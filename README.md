@@ -19,6 +19,7 @@ Pre-build. Milestone 1 (the clean room, end to end, on both sign-in routes) is u
 | `Tools/threshold-dev/` | The development command-line tool, linking ThresholdKit and MockShop. |
 | `Guest/helper/` | The guest helper, cross-compiled for Linux. It depends only on `Envelope`. |
 | `Guest/` | The guest image's build record and cloud-init configuration. |
+| `Guest/probe/` | Milestone 1 probe seeds (cloud-init). The probe image carries a root shell on vsock port 6999, so it is never a task image. |
 | `scripts/build.sh` | Builds the host tool or the guest helper. |
 
 ## Requirements

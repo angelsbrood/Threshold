@@ -1,0 +1,166 @@
+import Foundation
+import HTTPTypes
+import Hummingbird
+import MCP
+import NIOCore
+import NIOFoundationCompat
+import Synchronization
+
+/// Threshold's tool set, offered over MCP to one request-scoped provider process.
+///
+/// It's inert: it lists the tools and never answers a call. A `tools/call` is
+/// handed to the step through `calls`, and the step stops the process. The
+/// actions themselves run in the clean room, under the loop's control.
+///
+/// It listens on 127.0.0.1 only, at a random port and a random path that are
+/// new for every step.
+public final class InertMCPServer: Sendable {
+    public struct ToolCall: Sendable, CustomStringConvertible {
+        public let name: String
+        public let arguments: [String: Value]
+
+        public var description: String { "\(name) \(arguments)" }
+    }
+
+    /// The server's address, for the provider's MCP configuration.
+    public let url: URL
+    /// Every `tools/call` that arrives, in order. None is ever answered.
+    public let calls: AsyncStream<ToolCall>
+
+    private let server: Server
+    private let gate: Gate
+    private let application: Task<Void, any Error>
+
+    private init(url: URL, calls: AsyncStream<ToolCall>, server: Server, gate: Gate, application: Task<Void, any Error>) {
+        self.url = url
+        self.calls = calls
+        self.server = server
+        self.gate = gate
+        self.application = application
+    }
+
+    public static func start(name: String = "threshold", tools: [Tool]) async throws -> InertMCPServer {
+        let (calls, callContinuation) = AsyncStream<ToolCall>.makeStream()
+        let gate = Gate()
+
+        let server = Server(
+            name: name,
+            version: "0.1.0",
+            capabilities: .init(tools: .init(listChanged: false))
+        )
+        await server.withMethodHandler(ListTools.self) { _ in
+            ListTools.Result(tools: tools)
+        }
+        await server.withMethodHandler(CallTool.self) { parameters in
+            callContinuation.yield(ToolCall(name: parameters.name, arguments: parameters.arguments ?? [:]))
+            // Never answered: the step stops the process. The call waits here until the
+            // server stops, and then gets an error that nobody is left to read.
+            await gate.wait()
+            throw MCPError.internalError("a Threshold tool call is never answered")
+        }
+        let transport = StatelessHTTPServerTransport()
+        try await server.start(transport: transport)
+
+        let path = "/mcp-" + randomHex(bytes: 16)
+        let router = Router()
+        router.on(RouterPath(path), method: .post) { request, _ in
+            try await respond(to: request, path: path, through: transport)
+        }
+        router.on(RouterPath(path), method: .get) { request, _ in
+            try await respond(to: request, path: path, through: transport)
+        }
+        router.on(RouterPath(path), method: .delete) { request, _ in
+            try await respond(to: request, path: path, through: transport)
+        }
+
+        let (ports, portContinuation) = AsyncStream<Int?>.makeStream()
+        let application = Application(
+            router: router,
+            configuration: .init(address: .hostname("127.0.0.1", port: 0)),
+            onServerRunning: { channel in
+                portContinuation.yield(channel.localAddress?.port)
+                portContinuation.finish()
+            }
+        )
+        let running = Task { try await application.run() }
+
+        var iterator = ports.makeAsyncIterator()
+        guard let port = await iterator.next() ?? nil else {
+            running.cancel()
+            gate.open()
+            await server.stop()
+            throw InertMCPServerError.notListening
+        }
+        return InertMCPServer(
+            url: URL(string: "http://127.0.0.1:\(port)\(path)")!,
+            calls: calls,
+            server: server,
+            gate: gate,
+            application: running
+        )
+    }
+
+    /// Releases any unanswered call and closes the transport first, since the HTTP
+    /// server's shutdown waits for requests in flight, and a tool call is one.
+    public func stop() async {
+        gate.open()
+        await server.stop()
+        application.cancel()
+        _ = await application.result
+    }
+
+    /// Where unanswered calls wait until the server stops.
+    private final class Gate: Sendable {
+        private let state = Mutex<(open: Bool, waiting: [CheckedContinuation<Void, Never>])>((false, []))
+
+        func wait() async {
+            await withCheckedContinuation { continuation in
+                let resumeNow = state.withLock { state in
+                    if state.open { return true }
+                    state.waiting.append(continuation)
+                    return false
+                }
+                if resumeNow { continuation.resume() }
+            }
+        }
+
+        func open() {
+            let waiting = state.withLock { state in
+                state.open = true
+                defer { state.waiting = [] }
+                return state.waiting
+            }
+            waiting.forEach { $0.resume() }
+        }
+    }
+
+    private static func respond(to request: Request, path: String, through transport: StatelessHTTPServerTransport) async throws -> Response {
+        var headers: [String: String] = [:]
+        for field in request.headers {
+            let name = field.name.canonicalName
+            headers[name] = headers[name].map { "\($0), \(field.value)" } ?? field.value
+        }
+        let body = try await request.body.collect(upTo: 4 << 20)
+        let answer = await transport.handleRequest(MCP.HTTPRequest(
+            method: request.method.rawValue,
+            headers: headers,
+            body: Data(buffer: body),
+            path: path
+        ))
+        var fields = HTTPFields()
+        for (name, value) in answer.headers {
+            if let name = HTTPField.Name(name) { fields[name] = value }
+        }
+        let bytes = answer.bodyData.map { ByteBuffer(data: $0) } ?? ByteBuffer()
+        return Response(status: .init(code: answer.statusCode), headers: fields, body: .init(byteBuffer: bytes))
+    }
+
+    private static func randomHex(bytes count: Int) -> String {
+        var generator = SystemRandomNumberGenerator()
+        return (0..<count).map { _ in String(format: "%02x", UInt8.random(in: 0...255, using: &generator)) }.joined()
+    }
+}
+
+public enum InertMCPServerError: Error {
+    case notListening
+}

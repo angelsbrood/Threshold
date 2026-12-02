@@ -1,0 +1,5 @@
+#cloud-config
+# Probe 1: a stock Debian cloud image boots headless through Virtualization.
+# The marker and boot details go to the virtio console, which the host writes to a file.
+runcmd:
+  - [sh, -c, 'echo "THRESHOLD-BOOTED kernel=$(uname -r) cmdline=$(cat /proc/cmdline)" > /dev/hvc0']

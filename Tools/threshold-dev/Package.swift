@@ -11,6 +11,7 @@ let package = Package(
         .package(path: "../../ThresholdKit"),
         .package(path: "../../MockShop"),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.8.2"),
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk", exact: "0.12.1"),
     ],
     targets: [
         .executableTarget(
@@ -21,6 +22,7 @@ let package = Package(
                 .product(name: "Providers", package: "ThresholdKit"),
                 .product(name: "Loop", package: "ThresholdKit"),
                 .product(name: "MockShop", package: "MockShop"),
+                .product(name: "MCP", package: "swift-sdk"),
             ]
         ),
     ]

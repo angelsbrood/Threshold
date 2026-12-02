@@ -12,6 +12,13 @@ let package = Package(
         .library(name: "Providers", targets: ["Providers"]),
         .library(name: "Loop", targets: ["Loop"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk", exact: "0.12.1"),
+        .package(url: "https://github.com/hummingbird-project/hummingbird", from: "2.29.0"),
+        // Already resolved through Hummingbird; named here because Providers uses them directly.
+        .package(url: "https://github.com/apple/swift-nio", from: "2.105.3"),
+        .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
+    ],
     targets: [
         // Framing on the virtio socket. Foundation only: the guest helper
         // builds this same target for Linux.
@@ -21,7 +28,16 @@ let package = Package(
         .target(name: "CleanRoom", dependencies: ["Envelope"]),
 
         // The tool set, and the OpenAI and Claude adapters.
-        .target(name: "Providers"),
+        .target(
+            name: "Providers",
+            dependencies: [
+                .product(name: "MCP", package: "swift-sdk"),
+                .product(name: "Hummingbird", package: "hummingbird"),
+                .product(name: "NIOCore", package: "swift-nio"),
+                .product(name: "NIOFoundationCompat", package: "swift-nio"),
+                .product(name: "HTTPTypes", package: "swift-http-types"),
+            ]
+        ),
 
         // Orchestration: the task's loop, its history and the request it composes each step.
         .target(name: "Loop", dependencies: ["CleanRoom", "Providers"]),

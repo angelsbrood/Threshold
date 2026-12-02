@@ -2,7 +2,7 @@
 
 A personal agent whose singular job is to get things done through other people's agents without any of them learning who you are.
 
-Status: pre-build. Milestone 1 is next (see `PLAN.md`, kept on disk and never committed).
+Status: milestone 1 is under way (see `PLAN.md`, kept on disk and never committed).
 This document is the source of truth for the shape of the project. When a decision changes, change it here first.
 Last revised: 2026-12-02.
 
@@ -68,15 +68,18 @@ All settled as of 2026-12-02.
 - It has to be a local VM, not a provider-hosted cloud machine. The handoff only works on a machine whose screen Threshold owns.
 - **No cloud comparison arm.** The demo uses the local VM only.
 - The VM holds only disposable identities. No real account ever logs in while a frontier model can see the screen.
-- **The narrow door.** The only channel between Threshold and the VM is a virtio socket.
+- **The narrow door.** The only channel between Threshold and the VM is a virtio socket. The VM has no network device.
 - Threshold runs every provider's loop from the host. Sign-ins never enter the VM, the VM never talks to a provider, and every frame passes through Threshold.
-- **Network egress** is deferred. The VM's traffic leaves through the Mac's connection for now, with a VPN later. In Apple's own version this would be Private Relay.
+- **Network egress goes through the door too (decided 2026-12-02).** Chromium's only way out is a proxy. A forwarder on the guest's loopback carries it over the virtio socket to Threshold, which resolves names and dials out through the Mac's own connection, so a VPN on the Mac applies. Threshold refuses loopback, private, link-local and the Mac's own addresses, except the demo endpoint.
+  - Why: in milestone 1's probes, a VM on Virtualization's NAT could reach every Mac service listening on all interfaces (AirPlay, oMLX, a media server), and a VPN on the Mac (Mullvad) blocked the NAT's traffic outright.
+  - What sits behind the proxy, a VPN or a relay, is still open. In Apple's own version this would be Private Relay.
 
 ### Providers
 - **No API keys.** Every provider is reached through the person's own consumer sign-in, and usage draws on their subscription.
 - **Threshold owns the loop, and providers supply only inference.** Each step is one request that Threshold composes from the brief, the history Threshold keeps and the latest screenshot. The provider answers with one action. Nothing runs between steps, so at the threshold there's nothing to stop: Threshold simply sends no further request.
 - **One tool set for every provider.** Neither sign-in route offers a provider's native computer-use tool. So Threshold defines its own actions as function tools (screenshot, mouse move, click, drag, scroll, type, key, wait) and returns screenshots as images. Each adapter carries requests to its provider and back. None translates actions, and nothing else in Threshold knows which provider is working.
 - **OpenAI comes first,** through the plan usage that Sign in with ChatGPT offers open-source, locally hosted apps.
+  - **Stubbed for now (2026-12-02).** Plan usage needs a ChatGPT Plus or Pro account, and there isn't one yet. Until there is, the OpenAI adapter stays a stub and Claude is proven first.
   - Threshold registers as its own OAuth client. The person signs in on OpenAI's own page and grants plan usage.
   - Requests go to the Responses API with `store: false` and `stream: true`, carrying the whole context each time, so OpenAI holds no conversation state.
   - The grant gives Threshold no access to the person's ChatGPT conversations or other account context.
@@ -171,7 +174,7 @@ Each of these should become an automated check as soon as the milestone that tou
 - Every release of personal information is preceded by Face ID on the iPhone.
 - No real account logs in inside the VM while a frontier model can see the screen.
 - Each task's VM is destroyed when the task ends, along with its disk clone.
-- No host service accepts connections from the VM network except the demo endpoint. oMLX binds to loopback only, and the link listener refuses the VM network as well as requiring mutual TLS.
+- The VM has no network device. Its only way out is Threshold's egress proxy, which refuses loopback, private, link-local and the Mac's own addresses except the demo endpoint. oMLX binds to loopback only, and the link listener requires mutual TLS.
 
 ## 7. Architecture
 
@@ -185,7 +188,7 @@ Each of these should become an automated check as soon as the milestone that tou
  │ Face ID · vault      │ mTLS,  │ clean-room manager               │◄────►│ Chromium · xdotool      │
  │ ceremony client      │ LAN or │ provider adapters (sign-in)      │      │ disposable identity     │
  │ WireGuard tunnel     │ mesh   │  · OpenAI, then Claude           │      └──────┬──────────────────┘
- └──────────────────────┘        │ threshold filler · ledger        │            │ NAT
+ └──────────────────────┘        │ threshold filler · ledger        │            │ egress proxy (vsock, out via the Mac)
                                  │ vault client (memory only)       │            ▼
                                  │ identity · CA · mesh (Reach)     │      mock shop on the host
                                  └──────────────────────────────────┘      (logs all it receives)
@@ -215,7 +218,7 @@ Each of these should become an automated check as soon as the milestone that tou
 
 **Guest (Linux, ARM64)**
 - Xvfb virtual display, a lightweight window manager, Chromium and xdotool.
-- A guest helper, in Swift (built with the static Linux SDK), that executes actions, takes screenshots, and proxies the DevTools Protocol over the virtio socket. Nothing listens on the guest's network.
+- A guest helper, in Swift (built with the static Linux SDK), that executes actions, takes screenshots, and proxies the DevTools Protocol over the virtio socket. The guest has no network device: a forwarder on its loopback carries Chromium's proxy traffic over the virtio socket.
 
 **Endpoint (demo)**
 - A mock shop or booking site, in Swift, that Threshold's demo controls, which logs exactly what it received. (Proposed; milestone 1 builds it.)
@@ -268,7 +271,7 @@ Reach is at `angelsbrood/Reach` (Apache-2.0). Read it at the revision being port
 
 ## 10. Milestones
 
-1. **The clean room, end to end, on both sign-in routes.** A cloned Linux VM boots headless. The guest helper returns screenshots over the virtio socket. The OpenAI adapter, on the person's own ChatGPT plan through Sign in with ChatGPT, drives Chromium through Threshold's tool set to put an item in the mock shop's cart, and stops at checkout. Then the Claude adapter, on the person's own Claude plan through request-scoped Claude Code, does the same task with the same tool set. No personal information is involved, and no API key exists anywhere.
+1. **The clean room, end to end, on both sign-in routes.** A cloned Linux VM boots headless. The guest helper returns screenshots over the virtio socket. The OpenAI adapter, on the person's own ChatGPT plan through Sign in with ChatGPT, drives Chromium through Threshold's tool set to put an item in the mock shop's cart, and stops at checkout. Then the Claude adapter, on the person's own Claude plan through request-scoped Claude Code, does the same task with the same tool set. No personal information is involved, and no API key exists anywhere. While the OpenAI adapter is stubbed (section 4), Claude goes first.
 2. **The handoff.** At checkout Threshold takes control, fills the form through the DevTools Protocol by autocomplete token using test details, and withholds those frames. The invariants in section 6 become tests.
 3. **The link and the iPhone app.** Reach's wire, identity, ceremony and mesh come into Threshold. The iPhone app gets typed input, the App Intent, cards, Face ID and the vault (data source decided here). The frame vocabulary is designed here.
 4. **The local layer.** The DecisionFoundationModels cascade with Inkling 2 Mini and Clef through oMLX. Then the behavior spec, the data and LoRA adaptation, measured against the baselines.
@@ -284,7 +287,7 @@ Reach is at `angelsbrood/Reach` (Apache-2.0). Read it at the revision being port
 - **The Mac's end of the mesh:** carry over Reach's `wg-quick` host, with its one visible `sudo`, or move to an embedded tunnel now that a paid team exists? To be decided at milestone 3.
 - **Where the pairing QR appears on a headless Mac:** a command (as with `reachd pair`) or a transient window? To be decided at milestone 3.
 - **The frame vocabulary** for tasks, cards, authorization and release. To be designed at milestone 3.
-- **The VM's network egress:** VPN or relay, and when.
+- **What sits behind the egress proxy:** the Mac's own connection for now; a VPN or a relay, and when.
 - **Generic tools:** do frontier models drive the clean room as well through Threshold's tool set as through their native computer-use tools? Neither sign-in route offers the native ones. Milestone 1 measures it for both OpenAI and Claude.
 - **The Claude adapter's request:** what does Claude Code add beyond what Threshold supplies (paths, environment details, reminders)? And how does a task's history, screenshots included, replay into a fresh `claude -p`? Read Hermes's plugin at a pinned revision first. To be settled at milestone 1.
 - **Whether the per-step Claude Code process** also runs as its own unprivileged macOS user. To be settled at milestone 1.

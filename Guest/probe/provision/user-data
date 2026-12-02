@@ -1,0 +1,140 @@
+#cloud-config
+# The probe image for probes 2–6: Xvfb, a window manager, Chromium, xdotool,
+# a screenshot tool, the guest helper, and a probe shell.
+#
+# NOT a task golden image. The probe shell is a root shell on vsock port 6999,
+# there only so the host can probe the guest. Work item 2 builds the real
+# image without it.
+hostname: cleanroom
+
+users:
+  - name: browser
+    shell: /bin/bash
+    lock_passwd: true
+
+write_files:
+  # Clones get a fresh random MAC, so match the NIC by name, not by the MAC
+  # cloud-init saw while provisioning. Its own MAC-bound file is removed below.
+  - path: /etc/netplan/90-threshold.yaml
+    permissions: '0600'
+    content: |
+      network:
+        version: 2
+        ethernets:
+          nic:
+            match:
+              name: "en*"
+            dhcp4: true
+
+  # Nothing listens on the guest's network: no LLMNR or mDNS responder.
+  - path: /etc/systemd/resolved.conf.d/90-threshold.conf
+    content: |
+      [Resolve]
+      LLMNR=no
+      MulticastDNS=no
+
+  # Packages go through the host's build proxy when it's offered
+  # (threshold-dev probe boot --build-proxy 3142), since the VM's NAT egress
+  # can be blocked, by a VPN for one. Otherwise apt goes direct.
+  - path: /usr/local/sbin/provision-packages
+    permissions: '0755'
+    content: |
+      #!/bin/bash
+      set -eu
+      gateway=$(ip -4 route show default | awk '{print $3; exit}')
+      if [ -n "$gateway" ] && timeout 2 bash -c "exec 3<>/dev/tcp/$gateway/3142" 2>/dev/null; then
+        sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources
+        echo "Acquire::https::Proxy \"http://$gateway:3142\";" > /etc/apt/apt.conf.d/90threshold-build-proxy
+        echo "THRESHOLD-PROVISION using the build proxy on $gateway:3142" > /dev/hvc0
+      fi
+      apt-get update
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        xvfb openbox chromium fonts-liberation fonts-dejavu-core xdotool scrot socat curl nmap x11-utils
+      rm -f /etc/apt/apt.conf.d/90threshold-build-proxy
+
+  - path: /etc/modules-load.d/vsock.conf
+    content: |
+      vmw_vsock_virtio_transport
+
+  - path: /usr/local/sbin/probe-shell-session
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      # One probe-shell connection: read one command line, run it, and close.
+      read -r command
+      exec /bin/sh -c "$command" 2>&1
+
+  - path: /etc/systemd/system/probe-shell.service
+    content: |
+      [Unit]
+      Description=Probe shell on vsock port 6999 (probe images only)
+      [Service]
+      Environment=DISPLAY=:99
+      ExecStart=/usr/bin/socat VSOCK-LISTEN:6999,reuseaddr,fork EXEC:/usr/local/sbin/probe-shell-session
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /etc/systemd/system/xvfb.service
+    content: |
+      [Unit]
+      Description=Xvfb virtual display :99
+      [Service]
+      User=browser
+      ExecStart=/usr/bin/Xvfb :99 -screen 0 1280x800x24 -nolisten tcp
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /etc/systemd/system/openbox.service
+    content: |
+      [Unit]
+      Description=Openbox on :99
+      Requires=xvfb.service
+      After=xvfb.service
+      [Service]
+      User=browser
+      Environment=DISPLAY=:99
+      ExecStartPre=/bin/sh -c 'until [ -S /tmp/.X11-unix/X99 ]; do sleep 0.2; done'
+      ExecStart=/usr/bin/openbox
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /etc/systemd/system/chromium.service
+    content: |
+      [Unit]
+      Description=Chromium on :99
+      Requires=openbox.service
+      After=openbox.service
+      [Service]
+      User=browser
+      Environment=DISPLAY=:99 HOME=/home/browser
+      ExecStart=/usr/bin/chromium --no-first-run --no-default-browser-check --password-store=basic --disable-features=Translate,MediaRouter --user-data-dir=/home/browser/.chromium-profile --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --start-maximized --window-position=0,0 --window-size=1280,800 about:blank
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /etc/systemd/system/threshold-guest.service
+    content: |
+      [Unit]
+      Description=Threshold guest helper
+      [Service]
+      ExecStart=/usr/local/bin/threshold-guest
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - [sh, -c, '/usr/local/sbin/provision-packages > /dev/hvc0 2>&1 || echo "THRESHOLD-PROVISION packages failed" > /dev/hvc0']
+  - [sh, -c, 'mkdir -p /mnt/seed && mount -o ro "$(blkid -t TYPE=iso9660 -o device | head -n 1)" /mnt/seed && install -m 0755 /mnt/seed/threshold-guest /usr/local/bin/threshold-guest && umount /mnt/seed']
+  - [apt-get, purge, -y, openssh-server]
+  - [systemctl, daemon-reload]
+  - [systemctl, enable, xvfb.service, openbox.service, chromium.service, probe-shell.service, threshold-guest.service]
+  - [rm, -f, /etc/netplan/50-cloud-init.yaml, /usr/local/sbin/provision-packages]
+  - [touch, /etc/cloud/cloud-init.disabled]
+  - [sh, -c, 'echo "THRESHOLD-PROVISIONED $(dpkg-query -W -f="\${Package} \${Version}, " chromium xvfb openbox xdotool scrot socat nmap)" > /dev/hvc0']
+
+power_state:
+  mode: poweroff
+  condition: true

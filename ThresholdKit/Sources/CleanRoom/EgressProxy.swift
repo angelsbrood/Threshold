@@ -1,0 +1,348 @@
+// The room's only way out (THRESHOLD.md, section 3: the narrow door).
+//
+// The VM has no network device. Chromium speaks SOCKS5 to a forwarder on the
+// guest's loopback, which carries each connection across the virtio socket to
+// here. This end resolves the name on the Mac, checks the policy, and dials out
+// through the Mac's own connection, so a VPN on the Mac applies.
+
+import Darwin
+import Foundation
+import Synchronization
+
+/// Where the room may go.
+public struct EgressPolicy: Sendable {
+    /// Names that reach a port on the Mac's loopback instead of the internet: the demo endpoint.
+    public var demoEndpoints: [String: UInt16]
+    /// Ports the room may reach on the internet.
+    public var ports: Set<UInt16>
+
+    public init(demoEndpoints: [String: UInt16] = [:], ports: Set<UInt16> = [80, 443]) {
+        self.demoEndpoints = demoEndpoints
+        self.ports = ports
+    }
+
+    public enum Decision: Sendable, Equatable {
+        case connect([IPAddress], port: UInt16)
+        case refuse(String)
+    }
+
+    /// Resolves `host` on the Mac and decides. Every address the name resolves to
+    /// must be public, so a name can't smuggle in a private one beside a public one.
+    public func decide(host: String, port: UInt16) -> Decision {
+        let name = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if let local = demoEndpoints[name] {
+            return port == 80 ? .connect([.v4(127, 0, 0, 1)], port: local) : .refuse("the demo endpoint is on port 80 only")
+        }
+        guard ports.contains(port) else { return .refuse("port \(port) isn't allowed") }
+        let addresses: [IPAddress]
+        if let literal = IPAddress(literal: name) {
+            addresses = [literal]
+        } else {
+            addresses = IPAddress.resolve(name)
+            guard !addresses.isEmpty else { return .refuse("\(name) doesn't resolve") }
+        }
+        let own = IPAddress.ownAddresses()
+        for address in addresses {
+            if let reason = address.nonPublicReason { return .refuse("\(address) is \(reason)") }
+            if own.contains(address) { return .refuse("\(address) is this Mac") }
+        }
+        return .connect(addresses, port: port)
+    }
+}
+
+/// An IPv4 or IPv6 address, as bytes.
+public enum IPAddress: Sendable, Hashable, CustomStringConvertible {
+    case v4(UInt8, UInt8, UInt8, UInt8)
+    case v6([UInt8])
+
+    public init?(literal: String) {
+        var v4 = in_addr()
+        var v6 = in6_addr()
+        if inet_pton(AF_INET, literal, &v4) == 1 {
+            self = withUnsafeBytes(of: v4) { .v4($0[0], $0[1], $0[2], $0[3]) }
+        } else if inet_pton(AF_INET6, literal, &v6) == 1 {
+            self = .v6(withUnsafeBytes(of: v6) { Array($0) })
+        } else {
+            return nil
+        }
+    }
+
+    init?(_ address: UnsafePointer<sockaddr>) {
+        switch Int32(address.pointee.sa_family) {
+        case AF_INET:
+            let bytes = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { pointer in
+                withUnsafeBytes(of: pointer.pointee.sin_addr) { Array($0) }
+            }
+            self = .v4(bytes[0], bytes[1], bytes[2], bytes[3])
+        case AF_INET6:
+            self = .v6(address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { pointer in
+                withUnsafeBytes(of: pointer.pointee.sin6_addr) { Array($0) }
+            })
+        default:
+            return nil
+        }
+    }
+
+    public var description: String {
+        switch self {
+        case .v4(let a, let b, let c, let d): return "\(a).\(b).\(c).\(d)"
+        case .v6(let bytes):
+            var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+            var raw = in6_addr()
+            withUnsafeMutableBytes(of: &raw) { $0.copyBytes(from: bytes) }
+            return inet_ntop(AF_INET6, &raw, &buffer, socklen_t(buffer.count)).map { String(cString: $0) } ?? "?"
+        }
+    }
+
+    /// Why the address isn't on the public internet, or nil if it is.
+    public var nonPublicReason: String? {
+        switch self {
+        case .v4(let a, let b, _, _):
+            switch (a, b) {
+            case (0, _): return "unspecified"
+            case (10, _), (172, 16...31), (192, 168): return "private"
+            case (100, 64...127): return "shared (carrier-grade NAT)"
+            case (127, _): return "loopback"
+            case (169, 254): return "link-local"
+            case (192, 0), (198, 18...19): return "reserved"
+            case (224...239, _): return "multicast"
+            case (240...255, _): return "reserved"
+            default: return nil
+            }
+        case .v6(let bytes):
+            if bytes.allSatisfy({ $0 == 0 }) { return "unspecified" }
+            if bytes.dropLast().allSatisfy({ $0 == 0 }), bytes.last == 1 { return "loopback" }
+            // IPv4-mapped (::ffff:a.b.c.d) and NAT64 (64:ff9b::a.b.c.d) carry an IPv4 address: judge that.
+            if bytes.prefix(10).allSatisfy({ $0 == 0 }), bytes[10] == 0xFF, bytes[11] == 0xFF
+                || bytes.prefix(4) == [0x00, 0x64, 0xFF, 0x9B] && bytes[4..<12].allSatisfy({ $0 == 0 }) {
+                return IPAddress.v4(bytes[12], bytes[13], bytes[14], bytes[15]).nonPublicReason
+            }
+            if bytes[0] == 0xFE, bytes[1] & 0xC0 == 0x80 { return "link-local" }
+            if bytes[0] & 0xFE == 0xFC { return "private (unique local)" }
+            if bytes[0] == 0xFF { return "multicast" }
+            return nil
+        }
+    }
+
+    var family: Int32 {
+        if case .v4 = self { AF_INET } else { AF_INET6 }
+    }
+
+    /// Resolves a name through the Mac's own resolver.
+    static func resolve(_ name: String) -> [IPAddress] {
+        var hints = addrinfo()
+        hints.ai_socktype = SOCK_STREAM
+        hints.ai_family = AF_UNSPEC
+        var result: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(name, nil, &hints, &result) == 0, let first = result else { return [] }
+        defer { freeaddrinfo(first) }
+        var addresses: [IPAddress] = []
+        for entry in sequence(first: first, next: { $0.pointee.ai_next }) {
+            if let pointer = entry.pointee.ai_addr, let address = IPAddress(pointer), !addresses.contains(address) {
+                addresses.append(address)
+            }
+        }
+        return addresses
+    }
+
+    /// Every address on this Mac's interfaces.
+    static func ownAddresses() -> Set<IPAddress> {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return [] }
+        defer { freeifaddrs(first) }
+        var addresses = Set<IPAddress>()
+        for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            if let pointer = entry.pointee.ifa_addr, let address = IPAddress(pointer) { addresses.insert(address) }
+        }
+        return addresses
+    }
+}
+
+/// A SOCKS5 server (CONNECT only, no authentication) for one room, fed the guest's
+/// connections across the virtio socket. Each connection runs on its own thread with
+/// blocking I/O, and every decision is logged.
+public final class EgressProxy: Sendable {
+    public let policy: EgressPolicy
+    private let entries = Mutex<[String]>([])
+
+    public init(policy: EgressPolicy) {
+        self.policy = policy
+    }
+
+    /// What the room asked for, and what happened.
+    public var log: [String] { entries.withLock { $0 } }
+
+    /// Serves one guest connection. Takes ownership of `descriptor`.
+    public func serve(_ descriptor: Int32) {
+        Thread.detachNewThread { [self] in
+            handle(descriptor)
+        }
+    }
+
+    private func record(_ line: String) {
+        entries.withLock { $0.append(line) }
+    }
+
+    private func handle(_ client: Int32) {
+        defer { close(client) }
+        Socket.noSigPipe(client)
+        // Greeting: version 5, then the methods offered. Only "no authentication" is accepted.
+        guard let greeting = Socket.read(client, count: 2), greeting[0] == 5,
+              let methods = Socket.read(client, count: Int(greeting[1])) else { return }
+        guard methods.contains(0) else {
+            _ = Socket.write(client, [5, 0xFF])
+            return
+        }
+        guard Socket.write(client, [5, 0]) else { return }
+
+        // Request: version, command, reserved, address type, address, port.
+        guard let head = Socket.read(client, count: 4), head[0] == 5 else { return }
+        let host: String
+        switch head[3] {
+        case 1:
+            guard let bytes = Socket.read(client, count: 4) else { return }
+            host = "\(bytes[0]).\(bytes[1]).\(bytes[2]).\(bytes[3])"
+        case 3:
+            guard let length = Socket.read(client, count: 1), let name = Socket.read(client, count: Int(length[0])) else { return }
+            host = String(decoding: name, as: UTF8.self)
+        case 4:
+            guard let bytes = Socket.read(client, count: 16) else { return }
+            host = IPAddress.v6(bytes).description
+        default:
+            reply(client, 8)
+            return
+        }
+        guard let portBytes = Socket.read(client, count: 2) else { return }
+        let port = UInt16(portBytes[0]) << 8 | UInt16(portBytes[1])
+        guard head[1] == 1 else {
+            record("refused \(host):\(port): only CONNECT is supported")
+            reply(client, 7)
+            return
+        }
+
+        switch policy.decide(host: host, port: port) {
+        case .refuse(let reason):
+            record("refused \(host):\(port): \(reason)")
+            reply(client, 2)
+        case .connect(let addresses, let target):
+            guard let (upstream, address) = Socket.connect(to: addresses, port: target, timeout: 10) else {
+                record("unreachable \(host):\(port) (\(addresses.map(\.description).joined(separator: ", ")))")
+                reply(client, 4)
+                return
+            }
+            defer { close(upstream) }
+            record("connected \(host):\(port) via \(address):\(target)")
+            guard reply(client, 0) else { return }
+            Socket.relay(client, upstream)
+        }
+    }
+
+    @discardableResult
+    private func reply(_ client: Int32, _ code: UInt8) -> Bool {
+        Socket.write(client, [5, code, 0, 1, 0, 0, 0, 0, 0, 0])
+    }
+}
+
+/// Blocking socket helpers for the proxy's threads.
+enum Socket {
+    static func noSigPipe(_ descriptor: Int32) {
+        var on: Int32 = 1
+        setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+    }
+
+    static func read(_ descriptor: Int32, count: Int) -> [UInt8]? {
+        guard count > 0 else { return [] }
+        var buffer = [UInt8](repeating: 0, count: count)
+        var filled = 0
+        while filled < count {
+            let got = buffer.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress! + filled, count - filled) }
+            guard got > 0 else { return nil }
+            filled += got
+        }
+        return buffer
+    }
+
+    static func write(_ descriptor: Int32, _ bytes: [UInt8]) -> Bool {
+        write(descriptor, bytes, count: bytes.count)
+    }
+
+    static func write(_ descriptor: Int32, _ bytes: UnsafeRawPointer, count: Int) -> Bool {
+        var sent = 0
+        while sent < count {
+            let wrote = Darwin.write(descriptor, bytes + sent, count - sent)
+            guard wrote > 0 else { return false }
+            sent += wrote
+        }
+        return true
+    }
+
+    /// Connects to the first address that answers within `timeout` seconds.
+    static func connect(to addresses: [IPAddress], port: UInt16, timeout: Int32) -> (Int32, IPAddress)? {
+        for address in addresses {
+            let descriptor = socket(address.family, SOCK_STREAM, IPPROTO_TCP)
+            guard descriptor >= 0 else { continue }
+            noSigPipe(descriptor)
+            let flags = fcntl(descriptor, F_GETFL)
+            _ = fcntl(descriptor, F_SETFL, flags | O_NONBLOCK)
+            var started: Int32
+            switch address {
+            case .v4(let a, let b, let c, let d):
+                var socketAddress = sockaddr_in()
+                socketAddress.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+                socketAddress.sin_family = sa_family_t(AF_INET)
+                socketAddress.sin_port = port.bigEndian
+                withUnsafeMutableBytes(of: &socketAddress.sin_addr) { $0.copyBytes(from: [a, b, c, d]) }
+                started = withUnsafePointer(to: &socketAddress) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+                }
+            case .v6(let bytes):
+                var socketAddress = sockaddr_in6()
+                socketAddress.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+                socketAddress.sin6_family = sa_family_t(AF_INET6)
+                socketAddress.sin6_port = port.bigEndian
+                withUnsafeMutableBytes(of: &socketAddress.sin6_addr) { $0.copyBytes(from: bytes) }
+                started = withUnsafePointer(to: &socketAddress) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) }
+                }
+            }
+            if started != 0, errno == EINPROGRESS {
+                var waiting = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
+                var error: Int32 = 0
+                var length = socklen_t(MemoryLayout<Int32>.size)
+                if poll(&waiting, 1, timeout * 1000) == 1,
+                   getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &error, &length) == 0, error == 0 {
+                    started = 0
+                }
+            }
+            if started == 0 {
+                _ = fcntl(descriptor, F_SETFL, flags)
+                return (descriptor, address)
+            }
+            close(descriptor)
+        }
+        return nil
+    }
+
+    /// Copies both ways until both sides have finished, passing each half-close on.
+    static func relay(_ first: Int32, _ second: Int32) {
+        var open = [true, true]  // first → second, second → first
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while open[0] || open[1] {
+            var descriptors = [
+                pollfd(fd: open[0] ? first : -1, events: Int16(POLLIN), revents: 0),
+                pollfd(fd: open[1] ? second : -1, events: Int16(POLLIN), revents: 0),
+            ]
+            guard poll(&descriptors, 2, -1) > 0 else { return }
+            for (index, (source, destination)) in [(first, second), (second, first)].enumerated()
+            where open[index] && descriptors[index].revents != 0 {
+                let got = buffer.withUnsafeMutableBytes { Darwin.read(source, $0.baseAddress!, $0.count) }
+                if got > 0, buffer.withUnsafeBytes({ write(destination, $0.baseAddress!, count: got) }) {
+                    continue
+                }
+                if got < 0 || got > 0 { return }  // an error either way ends the whole connection
+                open[index] = false
+                shutdown(destination, SHUT_WR)
+            }
+        }
+    }
+}
