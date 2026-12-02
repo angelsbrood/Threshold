@@ -1,0 +1,55 @@
+# Threshold
+
+A personal agent whose singular job is to get things done through other people's agents without any of them learning who you are.
+
+Threshold hands outside agents the task, never the person. Frontier models work each task inside a disposable Linux VM that Threshold owns, and when the task reaches the point where personal information is needed, Threshold takes back control and finishes the last mile itself, locally, after Face ID on the person's iPhone.
+
+`THRESHOLD.md` is the source of truth for the project's shape: the principle, the decisions, who sees what, the architecture and the milestones.
+
+## Status
+
+Pre-build. Milestone 1 (the clean room, end to end, on both sign-in routes) is under way.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `ThresholdKit/` | The core library: `Envelope` (socket framing), `CleanRoom` (VM lifecycle and the virtio socket), `Providers` (the tool set and provider adapters), `Loop` (orchestration). |
+| `MockShop/` | The demo endpoint, a small local shop that logs everything it receives. |
+| `Tools/threshold-dev/` | The development command-line tool, linking ThresholdKit and MockShop. |
+| `Guest/helper/` | The guest helper, cross-compiled for Linux. It depends only on `Envelope`. |
+| `Guest/` | The guest image's build record and cloud-init configuration. |
+| `scripts/build.sh` | Builds the host tool or the guest helper. |
+
+## Requirements
+
+- A Mac with Apple silicon, running macOS 27, with Xcode 27.
+- For the guest helper: the Swift 6.4.3 toolchain from swift.org and the matching Static Linux SDK. Xcode's toolchain can't build with the Static Linux SDK.
+
+```bash
+installer -pkg swift-6.4.3-RELEASE-osx.pkg -target CurrentUserHomeDirectory
+```
+
+```bash
+xcrun --toolchain "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' ~/Library/Developer/Toolchains/swift-6.4.3-RELEASE.xctoolchain/Info.plist)" swift sdk install https://download.swift.org/swift-6.4.3-release/static-sdk/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz --checksum 529e6982974de78793c8348c1459105a772f54b464a51edf074e5b9c4bfe7c73
+```
+
+Select the toolchain by its bundle identifier, as above. `xcrun --toolchain swift-6.4.3-RELEASE` silently falls back to Xcode's toolchain.
+
+## Building
+
+Build products are kept out of the source tree, under `~/Library/Caches/threshold-spm/`. File-syncing services stamp extended attributes onto files in synced folders, and `codesign` rejects binaries that carry them.
+
+```bash
+scripts/build.sh host
+```
+
+```bash
+scripts/build.sh guest
+```
+
+`host` builds `threshold-dev` and signs it ad hoc with the virtualization entitlement it needs to run VMs. `guest` cross-compiles `threshold-guest` as a static aarch64 Linux binary.
+
+## License
+
+Apache-2.0. See `LICENSE`.

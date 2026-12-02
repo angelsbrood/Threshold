@@ -1,0 +1,34 @@
+# Private working documents: kept on disk, never in history.
+# Globbed by family, not pinned per name, so a renamed draft can't slip in.
+PLAN*.md
+TASK*.md
+tasks/
+.claude/
+
+# Build output. Builds run with --scratch-path outside the iCloud-synced
+# tree (see README); these patterns catch strays.
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# VM disks, cloud-init seeds and downloaded SDKs
+*.img
+*.raw
+*.qcow2
+*.iso
+*.artifactbundle*
+
+# Debug artifacts: frame, request and shop logs
+*.jsonl
+logs/
+
+# Key material and secrets
+*.key
+*.pem
+*.p12
+.env*
+
+# OS noise
+.DS_Store
