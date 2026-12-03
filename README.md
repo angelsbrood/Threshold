@@ -14,7 +14,7 @@ Pre-build. Milestone 1 (the clean room, end to end, on both sign-in routes) is u
 
 | Path | What it is |
 | --- | --- |
-| `ThresholdKit/` | The core library: `Envelope` (socket framing), `CleanRoom` (VM lifecycle and the virtio socket), `Providers` (the tool set and provider adapters), `Loop` (orchestration). |
+| `ThresholdKit/` | The core library: `Envelope` (socket framing), `CleanRoom` (VM lifecycle and the virtio socket), `Providers` (the tool set and provider adapters), `Loop` (orchestration), `Handoff` (autofill tokens, the field plan, authorization and release, and the gate that seals the provider). |
 | `MockShop/` | The demo endpoint, a small local shop that logs everything it receives. |
 | `Tools/threshold-dev/` | The development command-line tool, linking ThresholdKit and MockShop. |
 | `Guest/helper/` | The guest helper, cross-compiled for Linux. It depends only on `Envelope`. |

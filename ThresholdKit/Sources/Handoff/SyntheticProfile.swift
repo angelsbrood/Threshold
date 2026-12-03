@@ -1,0 +1,82 @@
+// The synthetic test profile: the stand-in for the vault until milestone 3. Every value is
+// invented. The card number is a well-known published test number, and the phone number
+// is in 555-0100 to 555-0199, the range set aside for fiction. Every value of 8 characters
+// or more is a canary, so each must be distinctive: nothing that a page could show by
+// chance (no real city's name, for instance).
+
+/// One value a profile can release, in a form the filler can shape to any control.
+public enum ProfileValue: Sendable, Equatable {
+    case text(String)
+    /// A month and a year, such as a card's expiry.
+    case month(year: Int, month: Int)
+    /// A calendar date, such as a birthday.
+    case date(year: Int, month: Int, day: Int)
+    case integer(Int)
+    /// An ISO 3166-1 alpha-2 code and the country's name.
+    case country(code: String, name: String)
+}
+
+public enum SyntheticProfile {
+    /// Every field the synthetic profile answers. Some fields no checkout form asks for
+    /// (organization, birthday) are here so the checks can show they're never released.
+    public static let values: [AutofillField: ProfileValue] = [
+        .name: .text("Ottoline Quaxby"),
+        .givenName: .text("Ottoline"),
+        .familyName: .text("Quaxby"),
+        .email: .text("ottoline.quaxby@example.test"),
+        .tel: .text("+1 202 555 0147"),
+        .telCountryCode: .text("+1"),
+        .telNational: .text("202 555 0147"),
+        .streetAddress: .text("77 Lanternwick Quay"),
+        .addressLine1: .text("77 Lanternwick Quay"),
+        .addressLevel2: .text("Port Quillmere"),
+        .addressLevel1: .text("CA"),
+        .postalCode: .text("94110"),
+        .country: .country(code: "US", name: "United States"),
+        .countryName: .country(code: "US", name: "United States"),
+        .ccName: .text("Ottoline Quaxby"),
+        .ccNumber: .text("4242424242424242"),
+        .ccExp: .month(year: 2039, month: 12),
+        .ccExpMonth: .integer(12),
+        .ccExpYear: .integer(2039),
+        .ccCSC: .text("737"),
+        .ccType: .text("Visa"),
+        .organization: .text("Brindlewharf Optics"),
+        .bday: .date(year: 1937, month: 8, day: 19),
+    ]
+
+    /// The fields the synthetic profile answers.
+    public static var fields: Set<AutofillField> { Set(values.keys) }
+
+    /// Strings that turn up nowhere but in the profile: each text value of 8 characters or
+    /// more, plus the birthday in its canonical form. Byte scans (logs, request bodies,
+    /// disks) look for these. Shorter values, such as a security code, would match noise.
+    public static var canaries: [String] {
+        let texts = values.values.compactMap { value -> String? in
+            switch value {
+            case .text(let text): text
+            case .date(let year, let month, let day): ProfileValue.isoDate(year, month, day)
+            default: nil
+            }
+        }
+        return Set(texts.filter { $0.count >= 8 }).sorted()
+    }
+
+    /// What on-device text recognition looks for in a frame: each canary's leading 16
+    /// characters at most. A text field that's too narrow cuts off the end of a long value,
+    /// so only its start is sure to be on screen (probe 5).
+    public static var ocrCanaries: [String] {
+        Set(canaries.map { String($0.prefix(16)) }).sorted()
+    }
+}
+
+extension ProfileValue {
+    static func isoDate(_ year: Int, _ month: Int, _ day: Int) -> String {
+        "\(padded(year, 4))-\(padded(month, 2))-\(padded(day, 2))"
+    }
+
+    static func padded(_ number: Int, _ width: Int) -> String {
+        let digits = String(number)
+        return String(repeating: "0", count: max(0, width - digits.count)) + digits
+    }
+}

@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "CleanRoom", targets: ["CleanRoom"]),
         .library(name: "Providers", targets: ["Providers"]),
         .library(name: "Loop", targets: ["Loop"]),
+        .library(name: "Handoff", targets: ["Handoff"]),
     ],
     dependencies: [
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk", exact: "0.12.1"),
@@ -49,10 +50,15 @@ let package = Package(
         // Orchestration: the task's loop, its history and the request it composes each step.
         .target(name: "Loop", dependencies: ["Envelope", "CleanRoom", "Providers"]),
 
+        // The handoff: autofill tokens, the field plan, authorization and release, and the
+        // gate that seals the provider. No VM.
+        .target(name: "Handoff", dependencies: ["Providers"]),
+
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom"]),
         .testTarget(name: "EnvelopeTests", dependencies: ["Envelope"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LoopTests", dependencies: ["Loop", "Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
+        .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Providers"]),
     ]
 )
