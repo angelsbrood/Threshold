@@ -1,0 +1,18 @@
+# The room's only way out: 127.0.0.1:1080 across the virtio socket to Threshold's
+# egress proxy on the host (vsock port 6100). It only moves bytes.
+[Unit]
+Description=Threshold egress forwarder
+Before=chromium.service
+
+[Service]
+ExecStart=/usr/local/bin/threshold-guest egress
+Restart=always
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_VSOCK
+
+[Install]
+WantedBy=multi-user.target

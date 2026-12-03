@@ -49,6 +49,7 @@ struct Probe: AsyncParsableCommand {
         )
 
         @Option(help: "Probe image to clone.") var disk: String
+        @Option(help: "A disk image to attach read-only, such as an ISO with files for the commands.") var seed: String?
         @Option(help: "Directory for each command's output.") var out: String
         @Option(name: .customLong("run"), help: "A command for the probe shell. Repeatable. {gateway} expands to the host's VM-network address.")
         var commands: [String] = []
@@ -60,8 +61,11 @@ struct Probe: AsyncParsableCommand {
         @Option(help: "The demo endpoint's name inside the room.") var demoName: String = "shop.threshold.test"
         @Option(help: "After the commands, connect to this vsock port and save what it sends. Repeatable.") var readPort: [UInt32] = []
         @Option(help: "The probe shell's vsock port.") var shellPort: UInt32 = 6999
-        @Option(help: "Seconds to wait for the probe shell.") var readyTimeout: Int = 180
+        @Option(help: "Wait for the guest helper's ready line on this vsock port instead of the probe shell (images without one).")
+        var readyPort: UInt32?
+        @Option(help: "Seconds to wait for the probe shell or the helper.") var readyTimeout: Int = 180
         @Option(help: "Seconds each command may take.") var commandTimeout: Int = 60
+        @Option(help: "Seconds to leave the room idle after the commands, then report its egress.") var idle: Int = 0
 
         func validate() throws {
             if servePort != nil, !nat { throw ValidationError("--serve-port needs --nat.") }
@@ -145,11 +149,6 @@ private struct ProbeRoom {
     }
 }
 
-enum ThresholdPaths {
-    static let root = URL.applicationSupportDirectory.appending(path: "Threshold")
-    static let rooms = root.appending(path: "rooms")
-}
-
 func report(_ line: String) {
     print("[probe] \(line)")
 }
@@ -213,7 +212,7 @@ private func execProbe(_ options: Probe.Exec) async throws {
     let clock = ContinuousClock()
     let out = URL(filePath: options.out)
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-    let probe = try ProbeRoom.open(cloning: options.disk, seed: nil, growGiB: nil, network: options.nat ? .nat : .none)
+    let probe = try ProbeRoom.open(cloning: options.disk, seed: options.seed, growGiB: nil, network: options.nat ? .nat : .none)
     report("room \(probe.directory.lastPathComponent), network: \(options.nat ? "NAT" : "none")")
     var page: GatewayPage?
     var egress: EgressProxy?
@@ -232,15 +231,38 @@ private func execProbe(_ options: Probe.Exec) async throws {
             report("egress proxy on vsock port \(port)")
         }
 
-        // Time-to-ready: from start until the probe shell answers across the virtio socket.
+        // Time-to-ready: from start until the probe shell answers across the virtio socket,
+        // or, on an image without one, until the helper says Chromium's window is up.
         let deadline = clock.now + .seconds(options.readyTimeout)
-        while true {
-            if let answer = try? await probe.shell("echo ready", port: options.shellPort, timeout: .seconds(5)),
-               String(decoding: answer, as: UTF8.self).contains("ready") { break }
-            guard clock.now < deadline, !probe.room.isStopped else { throw CleanRoomError.timedOut("the probe shell") }
-            try await Task.sleep(for: .milliseconds(500))
+        if let readyPort = options.readyPort {
+            var line = ""
+            while line.isEmpty {
+                if let answer = try? await probe.read(port: readyPort, timeout: .seconds(90)) {
+                    line = String(decoding: answer, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                guard line.isEmpty else { break }
+                guard clock.now < deadline, !probe.room.isStopped else { throw CleanRoomError.timedOut("the helper on vsock port \(readyPort)") }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            report("time-to-ready \(started.duration(to: clock.now)): \(line)")
+        } else {
+            while true {
+                if let answer = try? await probe.shell("echo ready", port: options.shellPort, timeout: .seconds(5)),
+                   String(decoding: answer, as: UTF8.self).contains("ready") { break }
+                guard clock.now < deadline, !probe.room.isStopped else { throw CleanRoomError.timedOut("the probe shell") }
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            report("time-to-ready \(started.duration(to: clock.now))")
         }
-        report("time-to-ready \(started.duration(to: clock.now))")
+
+        // The egress each command (and the idle time) caused, from the proxy's log.
+        var egressSeen = egress?.log.count ?? 0
+        func newEgress() -> String {
+            guard let log = egress?.log else { return "" }
+            defer { egressSeen = log.count }
+            let lines = log.dropFirst(egressSeen)
+            return lines.isEmpty ? "\n  egress: none" : lines.map { "\n  egress: \($0)" }.joined()
+        }
 
         // The gateway is looked up just before the first command that needs it,
         // so earlier commands can bring the guest's network up.
@@ -278,12 +300,18 @@ private func execProbe(_ options: Probe.Exec) async throws {
                 try png.write(to: out.appending(path: "\(name).png"))
                 let text = String(decoding: output[..<start], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                 if !text.isEmpty { try Data(text.utf8).write(to: out.appending(path: "\(name).txt")) }
-                report("\(name) [\(took)] png \(size.width)x\(size.height), \(png.count) bytes: \(command)" + (text.isEmpty ? "" : "\n\(text)"))
+                report("\(name) [\(took)] png \(size.width)x\(size.height), \(png.count) bytes: \(command)" + (text.isEmpty ? "" : "\n\(text)") + newEgress())
             } else {
                 try output.write(to: out.appending(path: "\(name).txt"))
                 let text = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                report("\(name) [\(took)] \(command)\n\(text)")
+                report("\(name) [\(took)] \(command)\n\(text)" + newEgress())
             }
+        }
+
+        if options.idle > 0 {
+            report("idle for \(options.idle) s")
+            try await Task.sleep(for: .seconds(options.idle))
+            report("idle done" + newEgress())
         }
 
         for port in options.readPort {

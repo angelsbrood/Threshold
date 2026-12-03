@@ -15,10 +15,13 @@ public struct EgressPolicy: Sendable {
     public var demoEndpoints: [String: UInt16]
     /// Ports the room may reach on the internet.
     public var ports: Set<UInt16>
+    /// The only names the room may reach, or nil for any public host. An image build allows only Debian's archive.
+    public var allowedHosts: Set<String>?
 
-    public init(demoEndpoints: [String: UInt16] = [:], ports: Set<UInt16> = [80, 443]) {
+    public init(demoEndpoints: [String: UInt16] = [:], ports: Set<UInt16> = [80, 443], allowedHosts: Set<String>? = nil) {
         self.demoEndpoints = demoEndpoints
         self.ports = ports
+        self.allowedHosts = allowedHosts
     }
 
     public enum Decision: Sendable, Equatable {
@@ -34,6 +37,7 @@ public struct EgressPolicy: Sendable {
             return port == 80 ? .connect([.v4(127, 0, 0, 1)], port: local) : .refuse("the demo endpoint is on port 80 only")
         }
         guard ports.contains(port) else { return .refuse("port \(port) isn't allowed") }
+        if let allowedHosts, !allowedHosts.contains(name) { return .refuse("\(name) isn't on this room's list") }
         let addresses: [IPAddress]
         if let literal = IPAddress(literal: name) {
             addresses = [literal]
@@ -162,6 +166,9 @@ public enum IPAddress: Sendable, Hashable, CustomStringConvertible {
 /// connections across the virtio socket. Each connection runs on its own thread with
 /// blocking I/O, and every decision is logged.
 public final class EgressProxy: Sendable {
+    /// The vsock port the guest's forwarder connects to.
+    public static let vsockPort: UInt32 = 6100
+
     public let policy: EgressPolicy
     private let entries = Mutex<[String]>([])
 

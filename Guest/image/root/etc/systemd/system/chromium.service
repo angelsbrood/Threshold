@@ -1,0 +1,26 @@
+# Chromium's only route out is the egress forwarder (SOCKS5, names resolved on the
+# host). Background services are off here and in the managed policy
+# (/etc/chromium/policies/managed/threshold.json), so a room's only traffic is the
+# task's own navigation. Guest/README.md says why for each.
+[Unit]
+Description=Chromium on :99
+Requires=openbox.service threshold-egress.service
+After=openbox.service threshold-egress.service
+
+[Service]
+User=browser
+Environment=DISPLAY=:99 HOME=/home/browser
+ExecStart=/usr/bin/chromium \
+    --proxy-server=socks5://127.0.0.1:1080 \
+    --no-first-run --no-default-browser-check --password-store=basic \
+    --disable-background-networking --disable-component-update --disable-domain-reliability --disable-sync --no-pings \
+    --component-updater=url-source=http://127.0.0.1:9/ \
+    --disable-features=Translate,MediaRouter,AutofillServerCommunication,OptimizationHints,OptimizationHintsFetching,OptimizationGuideModelDownloading,NetworkTimeServiceQuerying \
+    --user-data-dir=/home/browser/.chromium-profile \
+    --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 \
+    --start-maximized --window-position=0,0 --window-size=1280,800 \
+    about:blank
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

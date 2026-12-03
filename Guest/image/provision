@@ -1,0 +1,93 @@
+#!/bin/bash
+# Provisions Threshold's golden image. cloud-init runs it once from the seed (see
+# user-data), with its output on the virtio port the host writes to the build
+# log. It stops at the first failure: the host treats a log that doesn't end in
+# THRESHOLD-IMAGE-BUILT as a failed build.
+set -euxo pipefail
+
+# Power off however this ends, so the host always gets its result: the success
+# marker below, or a log that stops at the failure. cloud-init is removed along
+# the way, so its own power_state can't be relied on.
+trap 'systemctl poweroff --no-block' EXIT
+
+seed=/mnt/seed
+packages=(xvfb openbox chromium xdotool scrot fonts-liberation fonts-dejavu-core fonts-noto-cjk)
+# The stock image's network tools, remote login and cloud-init. The room needs none
+# of them. cloud-init has done its one job, and without it no seed attached to a
+# room can reconfigure the image. (curl and wget take cloud-init with them anyway.)
+removed=(cloud-init openssh-server unattended-upgrades socat netcat-openbsd curl wget)
+units=(xvfb.service openbox.service threshold-egress.service chromium.service threshold-guest.service)
+
+# 1. The helper, from the seed. Its egress forwarder is the build's way out too:
+#    the VM has no network device, and the host's egress proxy lets the build
+#    reach deb.debian.org and nothing else.
+install -m 0755 "$seed/threshold-guest" /usr/local/bin/threshold-guest
+systemd-run --unit=threshold-build-egress --property=DynamicUser=yes /usr/local/bin/threshold-guest egress
+for attempt in $(seq 50); do
+  if (exec 3<>/dev/tcp/127.0.0.1/1080) 2>/dev/null; then break; fi
+  if [ "$attempt" = 50 ]; then echo "the egress forwarder didn't start"; exit 1; fi
+  sleep 0.1
+done
+
+# 2. Packages, through the forwarder, with names resolved on the host (socks5h).
+#    The proxy is given per command, so nothing of the build is left in /etc/apt.
+export DEBIAN_FRONTEND=noninteractive
+apt=(apt-get --yes --quiet
+     -o Acquire::http::Proxy=socks5h://127.0.0.1:1080
+     -o Acquire::https::Proxy=socks5h://127.0.0.1:1080
+     -o APT::Install-Recommends=false
+     -o Dpkg::Options::=--force-confold)
+"${apt[@]}" update
+"${apt[@]}" full-upgrade
+"${apt[@]}" install "${packages[@]}"
+"${apt[@]}" purge "${removed[@]}"
+"${apt[@]}" autoremove --purge
+apt-get clean
+
+# 3. The image's own files, from root/ in the repository. They travel as an archive
+#    because the seed's Joliet names drop the dots from folder names.
+tar -xvf "$seed/root.tar" -C / --no-same-owner
+
+# 4. Services. The room's own are enabled. The login prompts on the console and
+#    tty1 are masked: nobody can log in, and hvc0 carries only the journal's
+#    warnings and errors (journald.conf.d/90-threshold.conf).
+#    What the purged cloud-init left behind goes too.
+systemctl daemon-reload
+systemctl enable "${units[@]}"
+systemctl mask serial-getty@hvc0.service getty@tty1.service
+rm -rf /etc/cloud /var/lib/cloud
+
+# 5. Check the result before reporting it.
+for package in "${packages[@]}"; do
+  [ "$(dpkg-query -W -f='${db:Status-Status}' "$package")" = installed ]
+done
+for package in "${removed[@]}"; do
+  if [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" = installed ]; then
+    echo "$package is still installed"
+    exit 1
+  fi
+done
+for unit in "${units[@]}"; do
+  [ "$(systemctl is-enabled "$unit")" = enabled ]
+done
+while read -r file; do
+  [ -f "/$file" ]
+done < <(tar -tf "$seed/root.tar")
+if grep -rqs "127.0.0.1:1080" /etc/apt; then
+  echo "the build's proxy setting was left in /etc/apt"
+  exit 1
+fi
+# The static helper runs here: an unknown mode exits 64 with its usage line.
+status=0
+/usr/local/bin/threshold-guest self-check || status=$?
+[ "$status" = 64 ]
+
+kernel=$(find /boot -name 'vmlinuz-*' | sed 's|^/boot/vmlinuz-||' | sort -V | tail -n 1)
+chromium=$(dpkg-query -W -f='${Version}' chromium)
+set +x
+echo "THRESHOLD-PACKAGES-BEGIN"
+dpkg-query -W -f='${Package} ${Version}\n'
+echo "THRESHOLD-PACKAGES-END"
+df -h / | tail -n 1
+echo "THRESHOLD-IMAGE-BUILT chromium=$chromium kernel=$kernel"
+

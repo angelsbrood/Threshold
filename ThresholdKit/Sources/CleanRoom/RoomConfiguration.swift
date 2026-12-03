@@ -7,22 +7,28 @@ import Virtualization
 /// - EFI boot
 /// - virtio block storage on the room's own disk clone, plus an optional read-only cloud-init seed
 /// - no network device: the room's only way out is the egress proxy across the virtio socket
-///   (NAT only for building probe images, until work item 2 moves image builds onto the proxy too)
+///   (image builds use it too; NAT remains only for the milestone 1 probe image)
 /// - one virtio socket device, the narrow door
 /// - a virtio console written to a file, as a debug artifact
 /// - no graphics device: the guest's display is Xvfb, internal to the VM
+/// - for image builds only, a named virtio console port the provisioning script writes its log to
 public struct RoomConfiguration: Sendable {
     public enum Network: Sendable {
         /// No network device. The default, and the only choice for task rooms.
         case none
-        /// Virtualization's NAT. Building probe images only.
+        /// Virtualization's NAT. The milestone 1 probe image only; it goes with the probes.
         case nat
     }
+
+    /// The guest sees the provisioning log's port as `/dev/virtio-ports/threshold.build`.
+    public static let provisioningPortName = "threshold.build"
 
     public var disk: URL
     public var seed: URL?
     public var efiVariableStore: URL
     public var console: URL
+    /// Where the provisioning port is written, for image builds. Task rooms have no such port.
+    public var provisioningLog: URL?
     public var cpuCount: Int
     public var memorySize: UInt64
     public var network: Network
@@ -32,6 +38,7 @@ public struct RoomConfiguration: Sendable {
         seed: URL? = nil,
         efiVariableStore: URL,
         console: URL,
+        provisioningLog: URL? = nil,
         cpuCount: Int = 4,
         memorySize: UInt64 = 4 << 30,
         network: Network = .none
@@ -40,6 +47,7 @@ public struct RoomConfiguration: Sendable {
         self.seed = seed
         self.efiVariableStore = efiVariableStore
         self.console = console
+        self.provisioningLog = provisioningLog
         self.cpuCount = cpuCount
         self.memorySize = memorySize
         self.network = network
@@ -89,6 +97,18 @@ public struct RoomConfiguration: Sendable {
         let console = VZVirtioConsoleDeviceSerialPortConfiguration()
         console.attachment = try VZFileSerialPortAttachment(url: self.console, append: false)
         configuration.serialPorts = [console]
+
+        // A named port rather than a second hvc console: the guest finds it by name, and
+        // no getty attaches to it (one on hvc0 overwrote the probe build's output).
+        if let provisioningLog {
+            let port = VZVirtioConsolePortConfiguration()
+            port.name = Self.provisioningPortName
+            port.isConsole = false
+            port.attachment = try VZFileSerialPortAttachment(url: provisioningLog, append: false)
+            let device = VZVirtioConsoleDeviceConfiguration()
+            device.ports[0] = port
+            configuration.consoleDevices = [device]
+        }
 
         try configuration.validate()
         return configuration

@@ -30,7 +30,9 @@ case ${1:-} in
     fi
     id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$toolchain/Info.plist")
     args=(--package-path "$repo/Guest/helper" --scratch-path "$cache/guest-helper"
-          --swift-sdk aarch64-swift-linux-musl -c release)
+          --swift-sdk aarch64-swift-linux-musl -c release
+          # Stripped at link time: with Foundation and its ICU data, unstripped is 137 MB, stripped 54 MB.
+          -Xlinker --strip-all)
     xcrun --toolchain "$id" swift build "${args[@]}" >&2
     print -r -- "$(xcrun --toolchain "$id" swift build "${args[@]}" --show-bin-path)/threshold-guest"
     ;;

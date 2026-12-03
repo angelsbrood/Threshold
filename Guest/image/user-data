@@ -1,0 +1,24 @@
+#cloud-config
+# Threshold's golden image, built by `threshold-dev image build` and never booted
+# for tasks directly: each room boots its own clone.
+#
+# The VM has no network device. cloud-init only creates the browser user and runs
+# `provision` from this seed, with its output on the virtio port the host writes
+# to the build log. `provision` installs the files under `root/` (packed on the
+# seed as root.tar) as they are, then removes cloud-init.
+hostname: cleanroom
+
+# No default user, and the only account can't log in.
+users:
+  - name: browser
+    shell: /bin/bash
+    lock_passwd: true
+
+runcmd:
+  - [sh, -c, 'exec > /dev/virtio-ports/threshold.build 2>&1; mkdir -p /mnt/seed && mount -o ro /dev/disk/by-label/cidata /mnt/seed && bash /mnt/seed/provision']
+
+# A fallback for when provision never starts (the seed doesn't mount). provision
+# powers off by itself however it ends, since it removes cloud-init.
+power_state:
+  mode: poweroff
+  condition: true

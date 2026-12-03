@@ -18,7 +18,8 @@ Pre-build. Milestone 1 (the clean room, end to end, on both sign-in routes) is u
 | `MockShop/` | The demo endpoint, a small local shop that logs everything it receives. |
 | `Tools/threshold-dev/` | The development command-line tool, linking ThresholdKit and MockShop. |
 | `Guest/helper/` | The guest helper, cross-compiled for Linux. It depends only on `Envelope`. |
-| `Guest/` | The guest image's build record and cloud-init configuration. |
+| `Guest/` | The guest image's build record (`Guest/README.md`). |
+| `Guest/image/` | The golden image's configuration: cloud-init, the provisioning script and the files it installs. `threshold-dev image build` builds it. |
 | `Guest/probe/` | Milestone 1 probe seeds (cloud-init). The probe image carries a root shell on vsock port 6999, so it is never a task image. |
 | `scripts/build.sh` | Builds the host tool or the guest helper. |
 
@@ -50,6 +51,14 @@ scripts/build.sh guest
 ```
 
 `host` builds `threshold-dev` and signs it ad hoc with the virtualization entitlement it needs to run VMs. `guest` cross-compiles `threshold-guest` as a static aarch64 Linux binary.
+
+The tests that need no VM:
+
+```bash
+swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
+```
+
+The golden image is built by `threshold-dev image build`; `Guest/README.md` has the details.
 
 ## License
 

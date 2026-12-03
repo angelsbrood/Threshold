@@ -1,0 +1,13 @@
+# The guest helper, on vsock port 6000. It acts in the browser's session, so it runs as its user.
+[Unit]
+Description=Threshold guest helper
+After=chromium.service
+
+[Service]
+User=browser
+Environment=DISPLAY=:99
+ExecStart=/usr/local/bin/threshold-guest
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

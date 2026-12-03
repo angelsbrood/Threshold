@@ -30,9 +30,25 @@ struct Image: AsyncParsableCommand {
 
     struct Build: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Build the golden image from a Debian cloud image and the cloud-init seed."
+            abstract: "Build the golden image from a Debian cloud image and the cloud-init seed.",
+            discussion: """
+            Downloads and checks the pinned Debian image if needed, builds the guest helper, \
+            and boots a clone with no network device. Packages come through the room's egress \
+            proxy, which lets the build reach deb.debian.org and nothing else. Guest/README.md \
+            records the build.
+            """
         )
-        func run() async throws { throw NotBuiltYet(workItem: 2) }
+
+        @Option(help: "The image configuration folder.")
+        var config: String = Repository.root.appending(path: "Guest/image").path
+        @Option(help: "A built guest helper. Without it, scripts/build.sh guest builds one.")
+        var helper: String?
+        @Option(help: "Where the golden image goes. Its build log and record go beside it.")
+        var output: String = ThresholdPaths.images.appending(path: "golden.raw").path
+        @Option(help: "Minutes the build may take.")
+        var timeout: Int = 30
+
+        func run() async throws { try await buildImage(self) }
     }
 }
 

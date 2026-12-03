@@ -41,5 +41,8 @@ let package = Package(
 
         // Orchestration: the task's loop, its history and the request it composes each step.
         .target(name: "Loop", dependencies: ["CleanRoom", "Providers"]),
+
+        // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
+        .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom"]),
     ]
 )
