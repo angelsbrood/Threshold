@@ -118,6 +118,11 @@ public final class ClaudeProvider: StepProvider {
     nonisolated static func reply(to report: ClaudeCodeStep.Report, stream: ClaudeStream, leftover: [pid_t]) throws(ClaudeStepError) -> StepReply {
         if case .overage(let line) = report.ending { throw .overage(line) }
         if stream.overage { throw .overage("a rate-limit event shows the step drawing on extra usage") }
+        if report.ending == .cancelled {
+            let left = leftover + report.survivors
+            guard left.isEmpty else { throw .leftover(left) }
+            throw .cancelled
+        }
         let problems = stream.initProblems(expectedTools: expectedTools)
         guard problems.isEmpty else { throw .initEvent(problems) }
         guard stream.requestIDs.count <= 1 else { throw .modelRequests(stream.requestIDs) }
@@ -143,6 +148,8 @@ public final class ClaudeProvider: StepProvider {
             throw .failed("Claude Code exited (\(report.terminatedBySignal ? "signal" : "status") \(report.terminationStatus)) before a tool call or a result: \(report.standardError.suffix(500))")
         case .overage(let line):
             throw .overage(line)
+        case .cancelled:
+            throw .cancelled
         }
     }
 
@@ -252,6 +259,7 @@ public enum ClaudeStepError: Error, Equatable, CustomStringConvertible {
     case overage(String)
     case notStopped(status: Int32, bySignal: Bool)
     case leftover([pid_t])
+    case cancelled
     case failed(String)
 
     public var description: String {
@@ -261,6 +269,7 @@ public enum ClaudeStepError: Error, Equatable, CustomStringConvertible {
         case .overage(let detail): "STOPPED: Claude Code reports the step drawing on extra usage, beyond the plan. Nothing more is sent. \(detail)"
         case .notStopped(let status, let bySignal): "the step asked for a tool but its process ended with \(bySignal ? "signal" : "status") \(status), not SIGTERM"
         case .leftover(let pids): "Claude Code processes of Threshold's still running after the step: \(pids)"
+        case .cancelled: "the step was cancelled, and its Claude Code process stopped by SIGTERM"
         case .failed(let detail): detail
         }
     }

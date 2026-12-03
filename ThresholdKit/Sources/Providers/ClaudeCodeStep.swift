@@ -50,6 +50,8 @@ public enum ClaudeCodeStep {
         /// The process ended on its own before any of the above.
         case exited
         case timedOut
+        /// The step's task was cancelled, as when the run is interrupted. Stopped.
+        case cancelled
     }
 
     public struct Report: Sendable {
@@ -132,7 +134,9 @@ public enum ClaudeCodeStep {
             }
             nextBatch += 1
         }
+        var decided = false
         func stop(_ why: Ending) {
+            decided = true
             ending = why
             descendants = Self.descendants(of: pid)
             kill(pid, SIGTERM)
@@ -159,6 +163,7 @@ public enum ClaudeCodeStep {
                 stop(why)
                 break loop
             case .finish(let why):
+                decided = true
                 ending = why
                 if why == .result { try? input.fileHandleForWriting.close() }
                 break loop
@@ -167,11 +172,14 @@ public enum ClaudeCodeStep {
         grace?.cancel()
         timer.cancel()
         callWatcher.cancel()
+        // The signals never finish on their own, so a loop that ended undecided was
+        // cancelled, as when the run is interrupted: stop the process now.
+        if !decided { stop(.cancelled) }
 
         // Give it time to exit on its own, then force it.
         let deadline = ContinuousClock.now + .seconds(10)
         while process.isRunning, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(50))
+            await Self.pause(.milliseconds(50))
         }
         if process.isRunning {
             if descendants.isEmpty { descendants = Self.descendants(of: pid) }
@@ -194,6 +202,12 @@ public enum ClaudeCodeStep {
             arguments: arguments,
             held: held
         )
+    }
+
+    /// Sleeps even when the step's task is cancelled, as a plain `Task.sleep` wouldn't,
+    /// so waiting for a stopped process can't turn into a spin.
+    private static func pause(_ duration: Duration) async {
+        await Task.detached { try? await Task.sleep(for: duration) }.value
     }
 
     // MARK: - The command

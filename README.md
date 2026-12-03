@@ -81,6 +81,16 @@ A task's loop:
 - `--provider scripted` is a stand-in that answers from the shop's own layout reports, for checking the loop without a model. `openai` is stubbed until there's a ChatGPT Plus or Pro account.
 - `--provider claude` runs each step as one fresh Claude Code process (`claude -p`) on the person's own Claude plan. A local MCP server that executes nothing offers it Threshold's tool set. At its first tool call the call is held unanswered until the step's rate-limit event shows whether it drew on extra usage, and then the process is stopped by SIGTERM. Every step's stream is checked: Threshold's tools and server only, no API key, one model request, no extra usage, and no Claude Code process of Threshold's left running. The run's `claude/` folder keeps each step's stream and Claude Code's command line.
 - `threshold-dev signin claude` checks the sign-in of Threshold's own Claude Code configuration, in `Application Support/Threshold/claude-config`. If it isn't signed in, it starts Claude Code's own sign-in (`claude auth login --claudeai`) in the same terminal. Only a Claude plan counts; a Console or API-key sign-in is refused. Threshold reads the sign-in's status, never the credential.
+- `--repeat N` does N runs one after another, each in a fresh room with its own folder (`run-1`, `run-2` …), and stops at the first failure. It then writes `summary.txt`: each run's end state, steps, time-to-ready and run time, and the per-step latencies across the runs that passed.
+- `threshold-dev probe tools --provider claude --trials 5` is probe 13. It measures how often a model hits a page element through Threshold's generic tools, from three single steps: click the search box, choose size M, open the cart. Each trial is one request from a fresh page load. A hit is a click inside the element's rectangle, as the shop's own layout report gives it. `--provider scripted` is an oracle that checks the probe itself.
+
+The definition of done, end to end:
+
+```bash
+scripts/integration.sh
+```
+
+It builds `threshold-dev`, then runs the definition of done's command with `--repeat 5` for each provider, OpenAI then Claude, or only the providers named (`scripts/integration.sh claude`). It exits non-zero unless every provider passed, so it fails while OpenAI is stubbed.
 
 ## License
 

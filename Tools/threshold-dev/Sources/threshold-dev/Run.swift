@@ -36,21 +36,52 @@ struct Run: AsyncParsableCommand {
     @Option(help: "The run's folder. Default: a new folder in Application Support/Threshold/runs.")
     var out: String?
 
+    @Option(name: .customLong("repeat"), help: "Runs to do one after another, each in a fresh room and its own folder (run-1, run-2 …), then a summary. The first failure stops them.")
+    var repeats: Int = 1
+
     @OptionGroup var room: VM.RoomOptions
 
     func validate() throws {
         guard maxSteps >= 1 else { throw ValidationError("--max-steps must be at least 1") }
+        guard repeats >= 1 else { throw ValidationError("--repeat must be at least 1") }
     }
 
     func run() async throws {
         let options = self
-        try await Interrupt.cancelling(tag: "run") { try await runTask(options) }
+        try await Interrupt.cancelling(tag: "run") { try await runTasks(options) }
     }
 }
 
+/// One run, or `--repeat` consecutive runs and their summary.
 @MainActor
-private func runTask(_ options: Run) async throws {
-    switch options.provider {
+private func runTasks(_ options: Run) async throws {
+    try await checkProvider(options.provider)
+    let out = options.out.map { URL(filePath: $0) }
+        ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-\(options.provider.rawValue)")
+    guard options.repeats > 1 else {
+        if try await runOnce(options, out: out).passed { return }
+        throw ExitCode.failure
+    }
+
+    var records: [RunRecord] = []
+    for index in 1...options.repeats {
+        print("[run] run \(index) of \(options.repeats)")
+        let record = try await runOnce(options, out: out.appending(path: "run-\(index)"))
+        records.append(record)
+        if !record.passed { break }
+    }
+    let summary = RunSummary(provider: options.provider, task: options.task, planned: options.repeats, records: records).lines
+    try summary.joined(separator: "\n").appending("\n").write(to: out.appending(path: "summary.txt"), atomically: true, encoding: .utf8)
+    print("")
+    for line in summary { print("[run] \(line)") }
+    print("[run] summary in \(out.appending(path: "summary.txt").path)")
+    if records.count < options.repeats || !records.allSatisfy(\.passed) { throw ExitCode.failure }
+}
+
+/// Refuses a provider that can't run: OpenAI while it's stubbed, Claude unless signed in to a Claude plan.
+@MainActor
+func checkProvider(_ provider: ProviderName) async throws {
+    switch provider {
     case .openai:
         throw Refusal(description: "the OpenAI adapter is stubbed: Sign in with ChatGPT's plan usage needs a ChatGPT Plus or Pro account, and there isn't one yet (PLAN.md, work item 6)")
     case .claude:
@@ -61,9 +92,33 @@ private func runTask(_ options: Run) async throws {
     case .scripted:
         break
     }
+}
 
-    let out = options.out.map { URL(filePath: $0) }
-        ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-\(options.provider.rawValue)")
+/// What one run did, for `--repeat`'s summary.
+struct RunRecord {
+    var folder: URL
+    var passed = false
+    var endState: TaskLoop.EndState?
+    var steps = 0
+    var timeToReady: Duration?
+    var timings: [TaskLoop.StepTiming] = []
+    var claude: [ClaudeStepRecord] = []
+    /// From just before the shop starts until the room is deleted.
+    var total: Duration = .zero
+
+    /// The report's first failed check, for a run that failed.
+    var firstFailure: String? {
+        guard let report = try? String(contentsOf: folder.appending(path: "report.txt"), encoding: .utf8) else { return nil }
+        return report.split(separator: "\n").first { $0.hasPrefix("FAIL ") }.map { String($0.dropFirst(5)) }
+    }
+}
+
+/// One run in a fresh room, with its own shop and logs in `out`. Failed checks are
+/// reported in the record; errors before the room, such as the shop not starting, are thrown.
+@MainActor
+private func runOnce(_ options: Run, out: URL) async throws -> RunRecord {
+    let started = ContinuousClock.now
+    var record = RunRecord(folder: out)
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     let shopLog = out.appending(path: "shop.jsonl")
     try? FileManager.default.removeItem(at: shopLog)
@@ -82,7 +137,10 @@ private func runTask(_ options: Run) async throws {
     do {
         try await RoomCheck.run("run", out: out, host: RunningShop.host, manager: manager, afterClose: { run, room in
             run.check(room.removed == true && room.isStopped, "the room was stopped, and its folder and disk clone deleted")
+            record.total = started.duration(to: .now)
+            run.note("run time, from the shop's start to the room's deletion: \(record.total.brief)")
         }) { run, room in
+            record.timeToReady = room.timings.ready
             run.note("provider: \(options.provider.rawValue)" + (options.provider == .scripted ? " (a stand-in that answers from the shop's layout reports, not a model)" : ""))
             run.note("task: \(options.task)")
             run.note("shop: storefront 127.0.0.1:\(shop.storefrontPort) as \(RunningShop.host)")
@@ -91,9 +149,14 @@ private func runTask(_ options: Run) async throws {
                 outcome = try await TaskLoop.run(settings, screen: room, provider: provider, checkout: checkout, frames: frames, requests: requests)
             } catch {
                 // A refused step ends the run; what each process did is still reported.
+                record.claude = claude?.records ?? []
                 claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
                 throw error
             }
+            record.endState = outcome.endState
+            record.steps = outcome.requests
+            record.timings = outcome.timings
+            record.claude = claude?.records ?? []
             RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: provider.name).write()
             claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
             run.checkEgress(room)
@@ -105,11 +168,61 @@ private func runTask(_ options: Run) async throws {
                 run.note("Claude Code: each step's stream in \(transcripts.path), its command line in command.txt")
             }
         }
+        record.passed = true
+    } catch let exit as ExitCode where exit == .failure {
+        // RoomCheck has reported the failed checks.
     } catch {
         await shop.stop()
         throw error
     }
     await shop.stop()
+    if record.total == .zero { record.total = started.duration(to: .now) }
+    return record
+}
+
+/// `--repeat`'s summary: each run, then the measurements across the runs that passed.
+private struct RunSummary {
+    let provider: ProviderName
+    let task: String
+    let planned: Int
+    let records: [RunRecord]
+
+    var lines: [String] {
+        var lines = ["provider: \(provider.rawValue)", "task: \(task)"]
+        let passed = records.filter(\.passed)
+        if passed.count == planned {
+            lines.append("\(planned) of \(planned) consecutive runs reached readyForAuthorization with every check passing")
+        } else {
+            let reason = records.last?.firstFailure ?? "it failed"
+            lines.append("stopped at run \(records.count) of \(planned), after \(passed.count) passed: \(reason)")
+        }
+        for (index, record) in records.enumerated() {
+            lines.append("  run \(index + 1): \(record.passed ? "passed" : "FAILED"), \(record.endState?.description ?? "no end state") after \(record.steps) step\(record.steps == 1 ? "" : "s"); time-to-ready \(record.timeToReady?.brief ?? "none"); run time \(record.total.brief)")
+        }
+        guard !passed.isEmpty else { return lines }
+
+        lines.append("")
+        lines.append("across the \(passed.count) run\(passed.count == 1 ? "" : "s") that passed:")
+        if let ready = passed.compactMap(\.timeToReady).nonEmpty {
+            lines.append("  time-to-ready: \(ready.spread)")
+        }
+        lines.append("  steps per run: \(passed.map { String($0.steps) }.joined(separator: ", "))")
+        let timings = passed.flatMap(\.timings)
+        if let providerTimes = timings.map(\.provider).nonEmpty {
+            lines.append("  per step (\(timings.count)): provider round trip \(providerTimes.meanAndP95); action \(timings.compactMap(\.action).nonEmpty?.meanAndP95 ?? "none"); screenshot \(timings.compactMap(\.screenshot).nonEmpty?.meanAndP95 ?? "none")")
+        }
+        lines.append("  run time: \(passed.map(\.total).spread)")
+        let steps = passed.flatMap(\.claude)
+        if let took = steps.map(\.took).nonEmpty {
+            let requests = steps.map(\.requestIDs.count).reduce(0, +)
+            lines.append("  Claude Code: \(steps.count) processes and \(requests) model requests for \(timings.count) steps; process start to stop \(took.meanAndP95); longest call hold \(steps.compactMap(\.held).max()?.brief ?? "none")")
+            let use = steps.compactMap(\.fiveHour)
+            if let first = use.first, let last = use.last {
+                lines.append("  plan use: five-hour window \(Int((first * 100).rounded()))% at the first step, \(Int((last * 100).rounded()))% at the last")
+            }
+        }
+        return lines
+    }
 }
 
 /// What the run did, and the checks read from its logs.
@@ -170,7 +283,7 @@ private struct RunReport {
 
 /// Claude's part of the report: what each step's Claude Code process did, and the checks on it.
 @MainActor
-private struct ClaudeReport {
+struct ClaudeReport {
     let run: RoomCheck
     let provider: ClaudeProvider
     /// Records in the request log.
@@ -211,6 +324,6 @@ private struct ClaudeReport {
     }
 }
 
-private extension Array {
+extension Array {
     var nonEmpty: Self? { isEmpty ? nil : self }
 }

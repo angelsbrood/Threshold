@@ -163,6 +163,14 @@ struct ClaudeProviderTests {
         }
     }
 
+    @Test("A cancelled step ends the run as cancelled, unless it left a process running")
+    func cancelledStep() {
+        // Cancelled before the init event: the cancellation is the reason, not the missing init.
+        #expect(throws: ClaudeStepError.cancelled) { try verdict(report(.cancelled, [], status: SIGTERM, bySignal: true)) }
+        #expect(throws: ClaudeStepError.leftover([77])) { try verdict(report(.cancelled, [], survivors: [77])) }
+        #expect(throws: ClaudeStepError.leftover([88])) { try verdict(report(.cancelled, []), leftover: [88]) }
+    }
+
     @Test("The record reads the exit, the requests and the plan's use")
     func record() {
         let step = report(.toolCall(click), toolStep)

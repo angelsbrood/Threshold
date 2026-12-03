@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import MCP
 @testable import Providers
@@ -39,6 +40,32 @@ struct ClaudeCodeStepTests {
         #expect(steer([.rateLimit, .result, .rateLimit, .result], batches: 2) == [.wait, .writeNextBatch, .wait, .finish(.result)])
         #expect(steer([.rateLimit, .result, .toolCall(click), .rateLimit], batches: 2) == [.wait, .writeNextBatch, .holdCall, .stop(.toolCall(click))])
         #expect(steer([.unexpectedTool("Bash")]) == [.stop(.unexpectedTool("Bash"))])
+    }
+
+    @Test("A cancelled step stops its process by SIGTERM at once")
+    func cancelled() async throws {
+        // A stand-in for Claude Code that ignores its arguments and waits.
+        let folder = URL.temporaryDirectory.appending(path: "threshold-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let executable = folder.appending(path: "stand-in")
+        try "#!/bin/sh\nexec /bin/sleep 30\n".write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+
+        let server = try await InertMCPServer.start(tools: ToolSet.mcpTools)
+        let configuration = ClaudeCodeStep.Configuration(executable: executable, configDirectory: folder, systemPrompt: "test", timeout: .seconds(60))
+        let step = Task { try await ClaudeCodeStep.run(configuration, server: server, batches: [[Data("{}".utf8)]]) }
+        try await Task.sleep(for: .milliseconds(300))
+        let cancelling = ContinuousClock.now
+        step.cancel()
+        let report = try await step.value
+        let took = cancelling.duration(to: .now)
+        await server.stop()
+
+        #expect(report.ending == .cancelled)
+        #expect(report.terminatedBySignal && report.terminationStatus == SIGTERM)
+        #expect(report.survivors.isEmpty && kill(report.pid, 0) != 0)
+        #expect(took < .seconds(2), "took \(took)")
     }
 
     @Test("Rate-limit events are classified as the plan or as extra usage")
