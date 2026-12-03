@@ -16,7 +16,7 @@ packages=(xvfb openbox chromium xdotool scrot fonts-liberation fonts-dejavu-core
 # of them. cloud-init has done its one job, and without it no seed attached to a
 # room can reconfigure the image. (curl and wget take cloud-init with them anyway.)
 removed=(cloud-init openssh-server unattended-upgrades socat netcat-openbsd curl wget)
-units=(xvfb.service openbox.service threshold-egress.service chromium.service threshold-guest.service)
+units=(threshold-home.service xvfb.service openbox.service threshold-egress.service chromium.service threshold-guest.service threshold-lift.socket)
 
 # 1. The helper, from the seed. Its egress forwarder is the build's way out too:
 #    the VM has no network device, and the host's egress proxy lets the build
@@ -48,14 +48,25 @@ apt-get clean
 #    because the seed's Joliet names drop the dots from folder names.
 tar -xvf "$seed/root.tar" -C / --no-same-owner
 
-# 4. Chromium's profile, seeded with one preference: no spell-check dictionaries.
+# 4. The browser user's home, as a seed. At boot threshold-home.service mounts a tmpfs
+#    on /home/browser and copies the seed in, so nothing the browser writes reaches the
+#    disk (milestone 2, probe 6). The disk's own /home/browser is left empty and root's,
+#    so a browser without that home can't write there.
+#    The seed's Chromium profile has one preference: no spell-check dictionaries.
 #    The SpellcheckEnabled policy turns spell checking off, yet Chromium 156 still
 #    downloads its en-US dictionary from redirector.gvt1.com the first time a page's
 #    text field gets focus (found by `threshold-dev vm door`, item 4). An empty
 #    dictionary list stops it. Debian's master_preferences can't carry the setting:
 #    --no-first-run skips initial preferences. Chromium runs as browser, so the
 #    profile is browser's.
-profile=/home/browser/.chromium-profile
+home=/usr/local/share/threshold/browser-home
+install -d -o root -g root -m 0700 /usr/local/share/threshold
+install -d -o browser -g browser -m 0700 "$home"
+cp -a /home/browser/. "$home"/
+find /home/browser -mindepth 1 -delete
+chown root:root /home/browser
+chmod 0755 /home/browser
+profile=$home/.chromium-profile
 install -d -o browser -g browser -m 0700 "$profile" "$profile/Default"
 printf '%s\n' '{"spellcheck":{"dictionaries":[],"dictionary":""}}' > "$profile/Default/Preferences"
 chown browser:browser "$profile/Default/Preferences"
@@ -88,6 +99,16 @@ while read -r file; do
 done < <(tar -tf "$seed/root.tar")
 [ "$(stat -c %U:%G:%a "$profile" "$profile/Default" "$profile/Default/Preferences" | tr '\n' ' ')" = "browser:browser:700 browser:browser:700 browser:browser:600 " ]
 grep -q '"dictionaries":\[\]' "$profile/Default/Preferences"
+[ "$(stat -c %U:%G:%a /home/browser)" = root:root:755 ]
+[ -z "$(ls -A /home/browser)" ]
+# Chromium's DevTools: the pipe and no port, under the lockdown, with the lift in place.
+grep -q -- '--remote-debugging-pipe' /etc/systemd/system/chromium.service
+if grep -q -- '--remote-debugging-port' /etc/systemd/system/chromium.service; then
+  echo "chromium.service still opens a DevTools port"
+  exit 1
+fi
+grep -q '"DeveloperToolsAvailability": 2' /etc/chromium/policies/managed/lockdown.json
+[ "$(stat -c %U:%G:%a /etc/chromium/policies/managed /etc/chromium/policies/managed/lockdown.json | tr '\n' ' ')" = "root:root:755 root:root:644 " ]
 if grep -rqs "127.0.0.1:1080" /etc/apt; then
   echo "the build's proxy setting was left in /etc/apt"
   exit 1

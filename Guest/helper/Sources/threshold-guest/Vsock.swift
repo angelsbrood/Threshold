@@ -29,6 +29,30 @@ func withSocketAddress<T>(_ address: [UInt8], _ body: (UnsafePointer<sockaddr>, 
     }
 }
 
+/// A listening vsock socket on `port`, closed on exec so no child inherits it.
+func listenVsock(port: UInt32) -> Int32 {
+    let listener = socket(AF_VSOCK, Int32(SOCK_STREAM) | Int32(SOCK_CLOEXEC), 0)
+    guard listener >= 0 else { fail("socket") }
+    let bound = withSocketAddress(vsockAddress(port: port, cid: anyCID)) { bind(listener, $0, $1) }
+    guard bound == 0 else { fail("bind") }
+    guard listen(listener, 8) == 0 else { fail("listen") }
+    return listener
+}
+
+/// Whether a connected vsock socket's peer is the host. Only the host should ever reach
+/// the guest's ports; this makes sure of it for the ones that matter most.
+func peerIsHost(_ descriptor: Int32) -> Bool {
+    var address = [UInt8](repeating: 0, count: 16)
+    var length = socklen_t(address.count)
+    let got = address.withUnsafeMutableBytes {
+        getpeername(descriptor, $0.baseAddress!.assumingMemoryBound(to: sockaddr.self), &length)
+    }
+    guard got == 0, length >= 12 else { return false }
+    let family = address.withUnsafeBytes { $0.load(fromByteOffset: 0, as: UInt16.self) }
+    let cid = address.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self) }
+    return Int32(family) == AF_VSOCK && cid == hostCID
+}
+
 func fail(_ what: String) -> Never {
     print("threshold-guest: \(what) failed: \(String(cString: strerror(errno)))")
     exit(1)

@@ -155,7 +155,8 @@ func goldenChromiumFlags() throws -> [String] {
         if inExec, !line.hasSuffix("\\") { break }
     }
     let words = joined.replacingOccurrences(of: "\\", with: " ").split(whereSeparator: \.isWhitespace).map(String.init)
-    return words.dropFirst().filter { !$0.hasPrefix("--remote-debugging-") && $0 != "about:blank" }
+    // Chromium's own arguments: the words after its path (the unit starts it through the helper).
+    return words.drop { $0 != "/usr/bin/chromium" }.dropFirst().filter { !$0.hasPrefix("--remote-debugging-") && $0 != "about:blank" }
 }
 
 /// Restarts Chromium behind socat with --remote-debugging-pipe on file descriptors 3 and 4,

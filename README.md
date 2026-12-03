@@ -14,7 +14,7 @@ Pre-build. Milestone 1 (the clean room, end to end, on both sign-in routes) is u
 
 | Path | What it is |
 | --- | --- |
-| `ThresholdKit/` | The core library: `Envelope` (socket framing), `CleanRoom` (VM lifecycle and the virtio socket), `Providers` (the tool set and provider adapters), `Loop` (orchestration), `Handoff` (autofill tokens, the field plan, authorization and release, and the gate that seals the provider). |
+| `ThresholdKit/` | The core library: `Envelope` (socket framing, the door's and the DevTools relay's), `CleanRoom` (VM lifecycle, the virtio socket, and a DevTools session over the helper's relay), `Providers` (the tool set and provider adapters), `Loop` (orchestration), `Handoff` (autofill tokens, the field plan, authorization and release, and the gate that seals the provider). |
 | `MockShop/` | The demo endpoint, a small local shop that logs everything it receives. |
 | `Tools/threshold-dev/` | The development command-line tool, linking ThresholdKit and MockShop. |
 | `Guest/helper/` | The guest helper, cross-compiled for Linux. It depends only on `Envelope`. |
@@ -69,6 +69,7 @@ Rooms by hand:
 - `threshold-dev vm up` clones the golden image into a fresh clean room and boots it. It stays up, printing its egress and console lines, until Ctrl-C or `threshold-dev vm down`, and is then deleted.
 - `threshold-dev vm cycle --count 50` creates, readies, stops and deletes rooms in turn. It fails if a room's folder, a VM process or a file descriptor outlives its cycle.
 - `threshold-dev vm door --out <folder>` checks the narrow door end to end in one room. It serves a test page, opens it through the address bar, and performs every action in the tool set. Each action must produce the page's matching event at the action's coordinates and a change on screen where the page says it should. It also checks the helper's answers to protocol errors and that the room's only egress was the test page. Screenshots and `report.txt` go to the folder.
+- `threshold-dev vm devtools --out <folder>` checks the DevTools route in one room (`Guest/README.md` describes it). Over the helper's relay it checks a round trip, that the lockdown refuses an attach, one host connection at a time, and the lift and how long Chromium takes to apply it. Then it attaches, reads the page and types into it. It checks that no route a page or the keyboard has reaches DevTools, that the relay and the door refuse each other's frames, that a value typed into the page isn't on the room's disk clone, and that the room reached only its test page. Screenshots and `report.txt` go to the folder.
 
 The mock shop:
 - `threshold-dev shop start` runs the shop until Ctrl-C, printing each request and checkout signal. The storefront and a control listener listen on 127.0.0.1 at ports the system picks. The log is JSON lines, in `Application Support/Threshold/shop/` unless `--log` names a file; it's appended to and never truncated.

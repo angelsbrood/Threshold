@@ -1,0 +1,18 @@
+# The browser user's home is in memory: a tmpfs, seeded from the image's copy at each
+# boot, so nothing the browser writes reaches the room's disk, which is a file on the
+# Mac. Milestone 2's probe 6 found Chromium's session restore writing a filled form's
+# values to the disk within 5 s. On the disk, /home/browser is root's and empty, so a
+# browser without this home fails to start rather than writing there.
+[Unit]
+Description=The browser user's home, on a tmpfs
+Before=xvfb.service openbox.service chromium.service threshold-guest.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/mount -t tmpfs -o size=1g,mode=0700,nosuid,nodev tmpfs /home/browser
+ExecStart=/usr/bin/cp -a /usr/local/share/threshold/browser-home/. /home/browser/
+ExecStart=/usr/bin/chown browser:browser /home/browser
+
+[Install]
+RequiredBy=xvfb.service openbox.service chromium.service threshold-guest.service

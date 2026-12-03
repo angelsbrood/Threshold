@@ -1,0 +1,16 @@
+# Removes /etc/chromium/policies/managed/lockdown.json, the policy that closes DevTools
+# while the model drives, and answers on the connection. It runs as root because the
+# policy folder is root's: neither Chromium nor anything it saves can lift the lockdown.
+[Unit]
+Description=Threshold's DevTools lockdown lift
+
+[Service]
+ExecStart=/usr/local/bin/threshold-guest lift
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/chromium/policies/managed
+ProtectHome=yes
+PrivateTmp=yes

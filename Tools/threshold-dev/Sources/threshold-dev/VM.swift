@@ -9,7 +9,7 @@ struct VM: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "vm",
         abstract: "Start, stop or cycle clean rooms by hand, for debugging.",
-        subcommands: [Up.self, Down.self, Cycle.self, DoorCheck.self]
+        subcommands: [Up.self, Down.self, Cycle.self, DoorCheck.self, DevToolsCheck.self]
     )
 
     /// What every room needs: the golden image and the VM's size.

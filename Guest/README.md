@@ -43,8 +43,10 @@ Packages come from Debian's archive at build time (`full-upgrade`, then the inst
 | `xvfb.service` | The display, `:99` at 1280×800×24, with no TCP listener. |
 | `openbox.service` | The window manager. |
 | `threshold-egress.service` | `threshold-guest egress`: carries 127.0.0.1:1080 across the virtio socket to Threshold's egress proxy (vsock port 6100). It runs as a dynamic user with a read-only system, and may only use IPv4 and vsock sockets. |
-| `chromium.service` | Chromium, as `browser`, with the egress forwarder as its SOCKS5 proxy. Names resolve on the host. |
+| `threshold-home.service` | The browser user's home: a 1 GiB tmpfs on `/home/browser`, seeded at boot from `/usr/local/share/threshold/browser-home`. Every unit that runs as `browser` requires it. |
+| `chromium.service` | Chromium, as `browser`, with the egress forwarder as its SOCKS5 proxy. Names resolve on the host. The helper starts it (`threshold-guest browser`) as its own child and relays its DevTools pipe on vsock port 6001. |
 | `threshold-guest.service` | The helper on vsock port 6000, as `browser`: the narrow door. On each connection it sends `Ready` once Chromium's window is mapped and focused, then answers `Screenshot` with `Image` (scrot) and `Act` with `ActResult` (xdotool, run with argv, never a shell). The frames are ThresholdKit's `Envelope`. |
+| `threshold-lift.socket` | vsock port 6002, for the host only. Each connection starts `threshold-lift@.service`, which runs `threshold-guest lift` as root: it lifts the DevTools lockdown and answers with one line. |
 
 Also:
 - `vmw_vsock_virtio_transport` loads at boot.
@@ -53,7 +55,16 @@ Also:
 - journald forwards warnings and errors to hvc0, so the room's console log on the host shows a failed unit. Kernel and boot messages go to tty0, which nobody reads, so without this the console log would be empty.
 - cloud-init is gone, so clones boot straight to the room.
 
-**Nothing listens on the guest's network.** There is no network device. On loopback: the egress forwarder (1080), Chromium's DevTools port (9222, for the helper at milestone 2), and systemd-resolved's stub.
+**Nothing listens on the guest's network.** There is no network device. On loopback: the egress forwarder (1080) and systemd-resolved's stub. DevTools has no port (below).
+
+**DevTools reaches the host only, and only after the handoff's lift.** Milestone 2's filler drives Chromium through the DevTools Protocol, so the route to it is narrow:
+
+- **No port.** Chromium runs with `--remote-debugging-pipe`, which carries the protocol on its file descriptors 3 and 4. `threshold-guest browser` starts Chromium as its child with those joined to pipes it holds, and relays them on vsock port 6001, one host connection at a time. Each message crosses in an `Envelope` frame of its own type (`devtools`), with the door's 16 MiB cap and the same rule that an unknown type is an error. Chromium exits when its pipe closes, so the helper holds the pipe for Chromium's whole life; when Chromium exits, the helper does too, and systemd restarts both. No page can reach the protocol: with a port, a page could send blind requests to it and the model could read its endpoint off the screen (milestone 2, probe 1).
+- **The lockdown.** While the model drives, `/etc/chromium/policies/managed/lockdown.json` sets `DeveloperToolsAvailability` to 2. That closes F12, `ctrl+shift+i` and DevTools itself, and it refuses the pipe's attach as well ("Not allowed").
+- **The lift.** Once the provider is sealed, the handoff connects to vsock port 6002. systemd runs `threshold-guest lift` as root, which removes `lockdown.json` and answers `lifted`. Chromium applies the change with no restart, and the attach then works. `vm devtools` found the first attempt allowed 2–3 ms after the answer. Probe 1, which rewrote the file instead, waited about 5 s, so the handoff still retries the attach until it's allowed. Nothing puts the lockdown back: a room ends at its handoff. The policy folder is root's, so neither Chromium nor a file it saves can lift the lockdown, and nothing in the browser can open a vsock socket. The lift and the relay also check that the peer is the host.
+- **Always closed:** the `URLBlocklist` in `threshold.json` blocks typed `javascript:` URLs and `chrome://inspect`. Since Chromium 147 a `chrome://` page is blocked only when it's named.
+
+**The browser's home is in memory.** The room's disk is a file on the Mac, and probe 6 of milestone 2 found Chromium's session restore writing a filled form's values to it within 5 s, before any sync. So `/home/browser` is a tmpfs (1 GiB, mode 0700), seeded at boot from the image's copy in `/usr/local/share/threshold/browser-home`, which holds the Chromium profile and the account's dot files. On the disk, `/home/browser` is empty and belongs to root: if the tmpfs were missing, the browser couldn't write its home, and Chromium wouldn't start.
 
 **Chromium's background traffic is off.** The room's only traffic should be the task's own navigation. The probes saw Chromium reach out on its own for component updates, autofill predictions, optimization-guide hints, address-bar suggestions and a network time check, and work item 4 found a spell-check dictionary download. These are switched off in three places:
 
@@ -74,8 +85,10 @@ Also:
   - no QUIC (it can't cross a SOCKS5 proxy), no DNS over HTTPS, and no WebRTC UDP outside the proxy
   - no extensions
   - no surveys or feedback
+  - typed `javascript:` URLs and `chrome://inspect` are blocked (`URLBlocklist`, above)
   - `AutofillAddressEnabled` and `AutofillCreditCardEnabled` show as deprecated on chrome://policy. They still apply.
-- A seeded profile: `provision` writes `/home/browser/.chromium-profile/Default/Preferences` with one setting, an empty spell-check dictionary list. `SpellcheckEnabled` is off, yet Chromium 156 still downloads its en-US dictionary (`en-US-10-2.bdic`, 452 KB, from redirector.gvt1.com) the first time a page's text field gets focus. `vm door` found it, and the probe image reproduced it with nothing but a Tab into a field. With the empty list there is no download. Debian's `/etc/chromium/master_preferences` can't carry the setting, because `--no-first-run` skips initial preferences.
+  - `lockdown.json`, beside it, holds only `DeveloperToolsAvailability`, until the handoff lifts it (above).
+- A seeded profile: `provision` writes `.chromium-profile/Default/Preferences` into the home's seed with one setting, an empty spell-check dictionary list. `SpellcheckEnabled` is off, yet Chromium 156 still downloads its en-US dictionary (`en-US-10-2.bdic`, 452 KB, from redirector.gvt1.com) the first time a page's text field gets focus. `vm door` found it, and the probe image reproduced it with nothing but a Tab into a field. With the empty list there is no download. Debian's `/etc/chromium/master_preferences` can't carry the setting, because `--no-first-run` skips initial preferences.
 
 **Safe Browsing is off.** Its list updates and lookups go to Google in the background. The room is disposable, and it only goes where the task goes.
 
@@ -83,7 +96,7 @@ There's no `--enable-automation`, which would mark the browser as automated to s
 
 ## Build record
 
-**2026-12-02**, `threshold-dev image build`, for work item 4: the helper now speaks the door's frames, and Chromium's profile is seeded with an empty spell-check dictionary list. The base image was already on disk. The first build of the image, from scratch with the download included, took 520 s.
+**2026-12-03**, `threshold-dev image build`, for milestone 2's work item 2. Chromium now runs on the DevTools pipe with the helper as its parent, under the lockdown from boot, with the lift on vsock port 6002 and the `URLBlocklist`. The browser's home is a tmpfs seeded at boot. The base image was already on disk.
 
 | | |
 | --- | --- |
@@ -92,12 +105,13 @@ There's no `--enable-automation`, which would mark the browser as automated to s
 | Kernel | 6.12.118+deb13-cloud-arm64 |
 | Packages | 173 installed (269 MB fetched), 11 purged and 36 autoremoved, 447 in the final list. `full-upgrade` found nothing to upgrade. |
 | Size | 1.7 GB used of the 16 GiB root, 2.6 GB allocated on the Mac |
-| Time | 458 s |
+| Time | 281 s. The build before it took 458 s; the probe image, built the same day, took 283 s. |
 | Egress | 4 connections, all to `deb.debian.org:443`. None refused. |
-| SHA-256 | configuration `352482bd…10dfbcd8804b`, helper `2db4699e…86d41641` |
+| SHA-256 | configuration `538007f5…afa69c7c421a`, helper `cb7f09c9…cefd7452` |
 
 **Golden rooms:** boots of clones, with no network device.
-- Ten cycles (`vm cycle --count 10`): the helper's `Ready` came after 3.41–3.57 s (median 3.53 s), measured from start. The image before this one, whose helper sent a line instead, took 3.37–3.42 s.
-- `vm door` passed all 45 checks: every action, the protocol errors, and egress only to the test page (33 connections). Typing in the address bar and 3 s of suggestions made no egress.
-- There was no egress in 5 idle minutes after Chromium started.
-- Each console log held one warning, polkitd exiting at shutdown, and no failed units.
+- Ten cycles (`vm cycle --count 10`): the helper's `Ready` came after 3.21–3.36 s (median 3.30 s), measured from start, about 0.2 s sooner than the image before it (median 3.53 s). Every cycle was clean.
+- `vm devtools` passed all 37 checks, twice: the round trip (median under 1 ms), the lockdown's refusal, one host connection at a time, every page route and the keyboard routes closed, the lift (the attach allowed 2–3 ms after it), reading and typing through the pipe, the relay's and the door's refusals of each other's frames, no typed value on the disk clone 32 s later, and egress only to the test page (29 connections).
+- `vm door` passed all 45 checks, three times in a row, with egress only to the test page (33 connections). Typing in the address bar and 3 s of suggestions made no egress. Before the first address-bar step it now waits 1 s and clicks the page: with `Ready` sooner, its first screenshot sometimes already showed Chromium's startup focus on the address bar, and 2 of 3 runs failed there.
+- `shop check` passed all 29 checks, with egress only to the shop.
+- There was no egress in 5 idle minutes after Chromium started, and the console printed nothing.

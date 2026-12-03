@@ -12,14 +12,10 @@ enum Helper {
 
     static func run() -> Never {
         signal(SIGPIPE, SIG_IGN)
-        let listener = socket(AF_VSOCK, Int32(SOCK_STREAM), 0)
-        guard listener >= 0 else { fail("socket") }
-        let bound = withSocketAddress(vsockAddress(port: port, cid: anyCID)) { bind(listener, $0, $1) }
-        guard bound == 0 else { fail("bind") }
-        guard listen(listener, 8) == 0 else { fail("listen") }
+        let listener = listenVsock(port: port)
         print("threshold-guest: listening on vsock port \(port)")
         while true {
-            let connection = accept(listener, nil, nil)
+            let connection = accept4(listener, nil, nil, Int32(SOCK_CLOEXEC))
             guard connection >= 0 else { continue }
             serve(connection)
             close(connection)
@@ -93,7 +89,7 @@ enum Helper {
             } catch {
                 return send(connection, Door.ErrorFrame("\(error)"))
             }
-        case .ready, .image, .actResult, .errorFrame:
+        case .ready, .image, .actResult, .errorFrame, .devtools:
             _ = send(connection, Door.ErrorFrame("the helper doesn't take \(frame.type) frames"))
             return false
         }

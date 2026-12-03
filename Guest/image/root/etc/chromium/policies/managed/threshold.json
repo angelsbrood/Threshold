@@ -22,6 +22,7 @@
   "SpellcheckEnabled": false,
   "SyncDisabled": true,
   "TranslateEnabled": false,
+  "URLBlocklist": ["javascript://*", "chrome://inspect"],
   "UrlKeyedAnonymizedDataCollectionEnabled": false,
   "UserFeedbackAllowed": false,
   "WebRtcIPHandling": "disable_non_proxied_udp"

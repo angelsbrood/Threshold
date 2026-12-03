@@ -1,0 +1,12 @@
+# The DevTools lockdown's lift, on vsock port 6002. Only the host can reach it: the
+# room has no network device, and nothing in the browser can open a vsock socket.
+# Each connection starts threshold-lift@.service, which lifts the lockdown and answers.
+[Unit]
+Description=Threshold's DevTools lockdown lift, on vsock port 6002
+
+[Socket]
+ListenStream=vsock::6002
+Accept=yes
+
+[Install]
+WantedBy=sockets.target

@@ -9,7 +9,9 @@
 
 import Foundation
 
-/// The door's frame types. The door's band is 1–19, so it can grow without renumbering.
+/// The frame types. The door's band is 1–19 and the DevTools relay's starts at 20, so
+/// each can grow without renumbering. Each port takes only its own band, plus
+/// `errorFrame`, which both use.
 public enum FrameType: UInt8, Codable, Sendable, CaseIterable {
     case ready = 1
     case screenshot = 2
@@ -17,6 +19,8 @@ public enum FrameType: UInt8, Codable, Sendable, CaseIterable {
     case act = 4
     case actResult = 5
     case errorFrame = 6
+    /// One DevTools Protocol message, either way (DevTools.swift).
+    case devtools = 20
 }
 
 /// A frame that can cross the door. Its body is JSON.
@@ -68,13 +72,17 @@ public enum FrameCodec {
     public static func encode(_ frame: some DoorFrame) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let body = try encoder.encode(frame)
+        return try encode(type: type(of: frame).frameType, body: encoder.encode(frame))
+    }
+
+    /// Frames a body that's already JSON.
+    public static func encode(type: FrameType, body: Data) throws -> Data {
         let frameLength = body.count + 1
         guard frameLength <= Int(maxFrameLength) else { throw EnvelopeError.frameTooLarge(UInt32(clamping: frameLength)) }
         var out = Data(capacity: 4 + frameLength)
         var length = UInt32(frameLength).bigEndian
         withUnsafeBytes(of: &length) { out.append(contentsOf: $0) }
-        out.append(type(of: frame).frameType.rawValue)
+        out.append(type.rawValue)
         out.append(body)
         return out
     }

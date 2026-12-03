@@ -182,6 +182,35 @@ public final class Room {
         return try await request(Door.Act(action), timeout: timeout).decode(Door.ActResult.self)
     }
 
+    /// Opens a connection to the helper's DevTools relay (`DevTools.port`). The relay serves
+    /// one connection at a time: while another is open, this one gets the relay's error.
+    /// Close the session when done with it.
+    public func openDevTools() async throws -> DevToolsSession {
+        guard let machine else { throw CleanRoomError.closed }
+        let connection = try await machine.connect(port: DevTools.port)
+        // A duplicate the session owns: the connection object closes its own descriptor when it goes.
+        let descriptor = dup(connection.fileDescriptor)
+        connection.close()
+        guard descriptor >= 0 else { throw CleanRoomError.helper("dup failed: \(String(cString: strerror(errno)))") }
+        return DevToolsSession(descriptor: descriptor)
+    }
+
+    /// Lifts the DevTools lockdown (`DevTools.liftPort`), and returns the guest's answer:
+    /// "lifted", or "already lifted". Chromium applies it once its policy settles, about 5 s
+    /// later, so retry the attach until then. There's no way to put the lockdown back.
+    public func liftLockdown(timeout: Duration = .seconds(10)) async throws -> String {
+        guard let machine else { throw CleanRoomError.closed }
+        let connection = try await machine.connect(port: DevTools.liftPort)
+        defer { connection.close() }
+        let fd = connection.fileDescriptor
+        let data = try await Task.detached { try FileDescriptorIO.readToEnd(fd, timeout: timeout) }.value
+        let answer = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard answer == "lifted" || answer == "already lifted" else {
+            throw CleanRoomError.helper("the lockdown's lift answered \"\(answer)\"")
+        }
+        return answer
+    }
+
     /// Closes the room's door and opens a separate connection to the helper, for checking
     /// how it treats a peer that breaks the protocol. The room's next request reopens its own.
     public func openRawDoor() async throws -> DoorConnection {
