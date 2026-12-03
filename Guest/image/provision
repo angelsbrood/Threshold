@@ -48,7 +48,20 @@ apt-get clean
 #    because the seed's Joliet names drop the dots from folder names.
 tar -xvf "$seed/root.tar" -C / --no-same-owner
 
-# 4. Services. The room's own are enabled. The login prompts on the console and
+# 4. Chromium's profile, seeded with one preference: no spell-check dictionaries.
+#    The SpellcheckEnabled policy turns spell checking off, yet Chromium 156 still
+#    downloads its en-US dictionary from redirector.gvt1.com the first time a page's
+#    text field gets focus (found by `threshold-dev vm door`, item 4). An empty
+#    dictionary list stops it. Debian's master_preferences can't carry the setting:
+#    --no-first-run skips initial preferences. Chromium runs as browser, so the
+#    profile is browser's.
+profile=/home/browser/.chromium-profile
+install -d -o browser -g browser -m 0700 "$profile" "$profile/Default"
+printf '%s\n' '{"spellcheck":{"dictionaries":[],"dictionary":""}}' > "$profile/Default/Preferences"
+chown browser:browser "$profile/Default/Preferences"
+chmod 0600 "$profile/Default/Preferences"
+
+# 5. Services. The room's own are enabled. The login prompts on the console and
 #    tty1 are masked: nobody can log in, and hvc0 carries only the journal's
 #    warnings and errors (journald.conf.d/90-threshold.conf).
 #    What the purged cloud-init left behind goes too.
@@ -57,7 +70,7 @@ systemctl enable "${units[@]}"
 systemctl mask serial-getty@hvc0.service getty@tty1.service
 rm -rf /etc/cloud /var/lib/cloud
 
-# 5. Check the result before reporting it.
+# 6. Check the result before reporting it.
 for package in "${packages[@]}"; do
   [ "$(dpkg-query -W -f='${db:Status-Status}' "$package")" = installed ]
 done
@@ -73,6 +86,8 @@ done
 while read -r file; do
   [ -f "/$file" ]
 done < <(tar -tf "$seed/root.tar")
+[ "$(stat -c %U:%G:%a "$profile" "$profile/Default" "$profile/Default/Preferences" | tr '\n' ' ')" = "browser:browser:700 browser:browser:700 browser:browser:600 " ]
+grep -q '"dictionaries":\[\]' "$profile/Default/Preferences"
 if grep -rqs "127.0.0.1:1080" /etc/apt; then
   echo "the build's proxy setting was left in /etc/apt"
   exit 1

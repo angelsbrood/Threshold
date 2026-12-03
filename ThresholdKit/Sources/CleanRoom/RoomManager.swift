@@ -1,3 +1,4 @@
+import Envelope
 import Foundation
 import Virtualization
 
@@ -6,8 +7,8 @@ import Virtualization
 /// `withRoom` runs the room's whole life, and its cleanup runs on every exit path.
 @MainActor
 public final class RoomManager {
-    /// The guest helper's vsock port. Until work item 4 it answers each connection with
-    /// one line, `threshold-guest ready window=<id>`, once Chromium's window is mapped.
+    /// The guest helper's vsock port: the narrow door. The helper sends `Ready` once
+    /// Chromium's window is mapped, then answers `Screenshot` and `Act` frames.
     public static let helperPort: UInt32 = 6000
 
     public struct Settings: Sendable {
@@ -84,13 +85,14 @@ public final class RoomManager {
             let starting = clock.now
             try await vm.start()
             let started = clock.now
-            let line = try await HelperReadiness.wait(vm, port: Self.helperPort, until: opened + settings.readyTimeout)
+            let (door, hello) = try await HelperDoor.open(vm, port: Self.helperPort, until: opened + settings.readyTimeout)
             let ready = clock.now
             return Room(
                 directory: directory,
                 machine: vm,
                 egress: egress,
-                readyLine: line,
+                door: door,
+                ready: hello,
                 timings: Room.Timings(
                     clone: opened.duration(to: cloned),
                     start: starting.duration(to: started),
@@ -127,17 +129,20 @@ public final class Room {
     private let directory: RoomDirectory
     private var machine: CleanRoom?
     private let egress: EgressProxy
+    private var door: DoorConnection?
 
-    public let readyLine: String
+    /// What the helper said when the door opened: Chromium's window and the screen's size.
+    public private(set) var ready: Door.Ready
     public private(set) var timings: Timings
     /// Whether the room's folder was deleted, once closed.
     public private(set) var removed: Bool?
 
-    init(directory: RoomDirectory, machine: CleanRoom, egress: EgressProxy, readyLine: String, timings: Timings) {
+    init(directory: RoomDirectory, machine: CleanRoom, egress: EgressProxy, door: DoorConnection, ready: Door.Ready, timings: Timings) {
         self.directory = directory
         self.machine = machine
         self.egress = egress
-        self.readyLine = readyLine
+        self.door = door
+        self.ready = ready
         self.timings = timings
     }
 
@@ -157,9 +162,60 @@ public final class Room {
         return try await machine.connect(port: port)
     }
 
-    /// Forces the VM off, lets it go, and deletes the room's folder and disk clone.
+    /// The screen, as a PNG at the size the helper reported in `Ready`.
+    public func screenshot() async throws -> Door.Image {
+        let image = try await request(Door.Screenshot(), timeout: .seconds(15)).decode(Door.Image.self)
+        guard image.png.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) else {
+            throw CleanRoomError.helper("the screenshot isn't a PNG")
+        }
+        guard image.width == ready.width, image.height == ready.height else {
+            throw CleanRoomError.helper("the screenshot is \(image.width)×\(image.height), not \(ready.width)×\(ready.height)")
+        }
+        return image
+    }
+
+    /// Performs one action. It's checked here first, and again by the helper.
+    @discardableResult
+    public func act(_ action: Door.Action) async throws -> Door.ActResult {
+        try action.validate(width: ready.width, height: ready.height)
+        let timeout = Duration.milliseconds(action.expectedMilliseconds) + .seconds(10)
+        return try await request(Door.Act(action), timeout: timeout).decode(Door.ActResult.self)
+    }
+
+    /// Closes the room's door and opens a separate connection to the helper, for checking
+    /// how it treats a peer that breaks the protocol. The room's next request reopens its own.
+    public func openRawDoor() async throws -> DoorConnection {
+        guard let machine else { throw CleanRoomError.closed }
+        door?.close()
+        door = nil
+        return try await HelperDoor.open(machine, port: RoomManager.helperPort, until: .now + .seconds(15)).0
+    }
+
+    /// Sends a request on the door, reopening it first if it broke, and returns the answer.
+    /// An `ErrorFrame` answer throws.
+    private func request(_ frame: some DoorFrame, timeout: Duration) async throws -> RawFrame {
+        guard let machine else { throw CleanRoomError.closed }
+        let current: DoorConnection
+        if let door, !door.isBroken {
+            current = door
+        } else {
+            let (reopened, hello) = try await HelperDoor.open(machine, port: RoomManager.helperPort, until: .now + .seconds(15))
+            door = reopened
+            ready = hello
+            current = reopened
+        }
+        let answer = try await current.exchange(frame, timeout: timeout)
+        if answer.type == .errorFrame {
+            throw CleanRoomError.helper((try? answer.decode(Door.ErrorFrame.self).message) ?? "an unreadable error")
+        }
+        return answer
+    }
+
+    /// Closes the door, forces the VM off, lets it go, and deletes the room's folder and disk clone.
     func close() async {
         guard let machine else { return }
+        door?.close()
+        door = nil
         let clock = ContinuousClock()
         let stopping = clock.now
         await machine.stop(grace: .zero)
@@ -168,38 +224,5 @@ public final class Room {
         removed = directory.remove()
         timings.stop = stopping.duration(to: deleting)
         timings.delete = deleting.duration(to: clock.now)
-    }
-}
-
-/// Waits for the guest helper's ready line. Item 4 replaces the line with the Envelope `Ready` frame.
-enum HelperReadiness {
-    @MainActor
-    static func wait(_ vm: CleanRoom, port: UInt32, until deadline: ContinuousClock.Instant) async throws -> String {
-        while true {
-            try Task.checkCancellation()
-            if vm.isStopped { throw CleanRoomError.stopped(vm.stopError.map { "\($0)" } ?? "the guest shut down before it was ready") }
-            if let connection = try? await vm.connect(port: port) {
-                defer { connection.close() }
-                let line = try await readLine(connection.fileDescriptor, vm: vm, until: deadline)
-                if line.hasPrefix("threshold-guest ready") { return line }
-                if !line.isEmpty { throw CleanRoomError.notReady(line) }
-            }
-            guard ContinuousClock.now < deadline else { throw CleanRoomError.timedOut("the guest helper on vsock port \(port)") }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-    }
-
-    /// Reads until the helper closes the connection, in short slices so cancellation and a stopped VM are noticed.
-    @MainActor
-    private static func readLine(_ fd: Int32, vm: CleanRoom, until deadline: ContinuousClock.Instant) async throws -> String {
-        var data = Data()
-        while ContinuousClock.now < deadline, !vm.isStopped {
-            try Task.checkCancellation()
-            guard let chunk = try await Task.detached(operation: { try FileDescriptorIO.read(fd, timeout: .milliseconds(250)) }).value else {
-                break
-            }
-            data.append(chunk)
-        }
-        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

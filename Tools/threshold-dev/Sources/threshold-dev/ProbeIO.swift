@@ -22,21 +22,24 @@ final class GatewayPage: @unchecked Sendable {
         """
 
     private let listener: NWListener
+    private let page: String
     private let queue = DispatchQueue(label: "threshold.probe.gateway-page")
     private let lock = NSLock()
     private var entries: [String] = []
 
     var log: [String] { lock.withLock { entries } }
 
-    private init(listener: NWListener) {
+    private init(listener: NWListener, page: String) {
         self.listener = listener
+        self.page = page
     }
 
-    static func start(host: String, port: UInt16) async throws -> GatewayPage {
+    /// Serves `body` for every request; the request lines are the log.
+    static func start(host: String, port: UInt16, body: String = GatewayPage.body) async throws -> GatewayPage {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!)
         parameters.allowLocalEndpointReuse = true
-        let page = GatewayPage(listener: try NWListener(using: parameters))
+        let page = GatewayPage(listener: try NWListener(using: parameters), page: body)
         page.listener.newConnectionHandler = { [page] connection in page.serve(connection) }
         page.listener.start(queue: page.queue)
         let deadline = ContinuousClock.now + .seconds(3)
@@ -60,7 +63,7 @@ final class GatewayPage: @unchecked Sendable {
             let requestLine = data.flatMap { String(data: $0, encoding: .utf8) }?
                 .split(separator: "\r\n").first.map(String.init) ?? "(no request)"
             lock.withLock { entries.append("\(connection.endpoint) \(requestLine)") }
-            let body = Self.body
+            let body = page
             let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
             connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
         }

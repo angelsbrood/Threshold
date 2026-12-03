@@ -19,19 +19,6 @@ public enum FileDescriptorIO {
         }
     }
 
-    /// Waits up to `timeout` for data. Returns what arrived (empty if nothing did), or nil once the peer has closed.
-    public static func read(_ fd: Int32, timeout: Duration) throws -> Data? {
-        var pollfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-        let milliseconds = Int32(max(0, timeout.components.seconds * 1000 + timeout.components.attoseconds / 1_000_000_000_000_000))
-        let ready = poll(&pollfd, 1, milliseconds)
-        if ready < 0 { throw Failure(description: "poll failed: \(String(cString: strerror(errno)))") }
-        if ready == 0 { return Data() }
-        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-        let count = Darwin.read(fd, &buffer, buffer.count)
-        if count < 0 { throw Failure(description: "read failed: \(String(cString: strerror(errno)))") }
-        return count == 0 ? nil : Data(buffer[0..<count])
-    }
-
     /// Reads until the peer closes. When `allowTimeout` is set, a timeout returns what arrived so far.
     public static func readToEnd(_ fd: Int32, timeout: Duration, allowTimeout: Bool = false) throws -> Data {
         let deadline = ContinuousClock.now + timeout

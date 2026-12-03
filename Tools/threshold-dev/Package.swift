@@ -19,6 +19,7 @@ let package = Package(
             dependencies: [
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "CleanRoom", package: "ThresholdKit"),
+                .product(name: "Envelope", package: "ThresholdKit"),
                 .product(name: "Providers", package: "ThresholdKit"),
                 .product(name: "Loop", package: "ThresholdKit"),
                 .product(name: "MockShop", package: "MockShop"),

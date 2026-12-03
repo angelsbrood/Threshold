@@ -44,7 +44,7 @@ Packages come from Debian's archive at build time (`full-upgrade`, then the inst
 | `openbox.service` | The window manager. |
 | `threshold-egress.service` | `threshold-guest egress`: carries 127.0.0.1:1080 across the virtio socket to Threshold's egress proxy (vsock port 6100). It runs as a dynamic user with a read-only system, and may only use IPv4 and vsock sockets. |
 | `chromium.service` | Chromium, as `browser`, with the egress forwarder as its SOCKS5 proxy. Names resolve on the host. |
-| `threshold-guest.service` | The helper on vsock port 6000, as `browser`. Until work item 4 it answers each connection with one line once Chromium's window is mapped. |
+| `threshold-guest.service` | The helper on vsock port 6000, as `browser`: the narrow door. On each connection it sends `Ready` once Chromium's window is mapped and focused, then answers `Screenshot` with `Image` (scrot) and `Act` with `ActResult` (xdotool, run with argv, never a shell). The frames are ThresholdKit's `Envelope`. |
 
 Also:
 - `vmw_vsock_virtio_transport` loads at boot.
@@ -55,7 +55,7 @@ Also:
 
 **Nothing listens on the guest's network.** There is no network device. On loopback: the egress forwarder (1080), Chromium's DevTools port (9222, for the helper at milestone 2), and systemd-resolved's stub.
 
-**Chromium's background traffic is off.** The room's only traffic should be the task's own navigation. The probes saw Chromium reach out on its own for component updates, autofill predictions, optimization-guide hints, address-bar suggestions and a network time check. These are switched off in two places:
+**Chromium's background traffic is off.** The room's only traffic should be the task's own navigation. The probes saw Chromium reach out on its own for component updates, autofill predictions, optimization-guide hints, address-bar suggestions and a network time check, and work item 4 found a spell-check dictionary download. These are switched off in three places:
 
 - Flags, in `chromium.service`:
   - `--disable-background-networking`
@@ -75,6 +75,7 @@ Also:
   - no extensions
   - no surveys or feedback
   - `AutofillAddressEnabled` and `AutofillCreditCardEnabled` show as deprecated on chrome://policy. They still apply.
+- A seeded profile: `provision` writes `/home/browser/.chromium-profile/Default/Preferences` with one setting, an empty spell-check dictionary list. `SpellcheckEnabled` is off, yet Chromium 156 still downloads its en-US dictionary (`en-US-10-2.bdic`, 452 KB, from redirector.gvt1.com) the first time a page's text field gets focus. `vm door` found it, and the probe image reproduced it with nothing but a Tab into a field. With the empty list there is no download. Debian's `/etc/chromium/master_preferences` can't carry the setting, because `--no-first-run` skips initial preferences.
 
 **Safe Browsing is off.** Its list updates and lookups go to Google in the background. The room is disposable, and it only goes where the task goes.
 
@@ -82,7 +83,7 @@ There's no `--enable-automation`, which would mark the browser as automated to s
 
 ## Build record
 
-**2026-12-02**, `threshold-dev image build`, from scratch: the Debian image was downloaded, checked and extracted in the same run.
+**2026-12-02**, `threshold-dev image build`, for work item 4: the helper now speaks the door's frames, and Chromium's profile is seeded with an empty spell-check dictionary list. The base image was already on disk. The first build of the image, from scratch with the download included, took 520 s.
 
 | | |
 | --- | --- |
@@ -91,11 +92,12 @@ There's no `--enable-automation`, which would mark the browser as automated to s
 | Kernel | 6.12.118+deb13-cloud-arm64 |
 | Packages | 173 installed (269 MB fetched), 11 purged and 36 autoremoved, 447 in the final list. `full-upgrade` found nothing to upgrade. |
 | Size | 1.7 GB used of the 16 GiB root, 2.6 GB allocated on the Mac |
-| Time | 520 s, download and extraction included. The build before it, with the base image already on disk, took 464 s. |
+| Time | 458 s |
 | Egress | 4 connections, all to `deb.debian.org:443`. None refused. |
-| SHA-256 | configuration `69fc2753…6cd864da2da6`, helper `8cd9206b…2b9d3790` |
+| SHA-256 | configuration `352482bd…10dfbcd8804b`, helper `2db4699e…86d41641` |
 
-**Golden rooms:** five boots of clones, with no network device.
-- The helper's ready line, `threshold-guest ready window=…`, came after 3.42, 3.41, 3.37, 3.37 and 3.40 s, measured from start until Chromium's window was mapped.
+**Golden rooms:** boots of clones, with no network device.
+- Ten cycles (`vm cycle --count 10`): the helper's `Ready` came after 3.41–3.57 s (median 3.53 s), measured from start. The image before this one, whose helper sent a line instead, took 3.37–3.42 s.
+- `vm door` passed all 45 checks: every action, the protocol errors, and egress only to the test page (33 connections). Typing in the address bar and 3 s of suggestions made no egress.
 - There was no egress in 5 idle minutes after Chromium started.
 - Each console log held one warning, polkitd exiting at shutdown, and no failed units.

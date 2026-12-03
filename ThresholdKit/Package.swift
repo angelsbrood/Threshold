@@ -44,5 +44,6 @@ let package = Package(
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom"]),
+        .testTarget(name: "EnvelopeTests", dependencies: ["Envelope"]),
     ]
 )

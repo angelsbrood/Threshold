@@ -3,6 +3,7 @@
 
 import ArgumentParser
 import CleanRoom
+import Envelope
 import Foundation
 
 struct Probe: AsyncParsableCommand {
@@ -61,7 +62,7 @@ struct Probe: AsyncParsableCommand {
         @Option(help: "The demo endpoint's name inside the room.") var demoName: String = "shop.threshold.test"
         @Option(help: "After the commands, connect to this vsock port and save what it sends. Repeatable.") var readPort: [UInt32] = []
         @Option(help: "The probe shell's vsock port.") var shellPort: UInt32 = 6999
-        @Option(help: "Wait for the guest helper's ready line on this vsock port instead of the probe shell (images without one).")
+        @Option(help: "Wait for the guest helper's Ready frame on this vsock port instead of the probe shell (images without one).")
         var readyPort: UInt32?
         @Option(help: "Seconds to wait for the probe shell or the helper.") var readyTimeout: Int = 180
         @Option(help: "Seconds each command may take.") var commandTimeout: Int = 60
@@ -236,16 +237,9 @@ private func execProbe(_ options: Probe.Exec) async throws {
         // or, on an image without one, until the helper says Chromium's window is up.
         let deadline = clock.now + .seconds(options.readyTimeout)
         if let readyPort = options.readyPort {
-            var line = ""
-            while line.isEmpty {
-                if let answer = try? await probe.read(port: readyPort, timeout: .seconds(90)) {
-                    line = String(decoding: answer, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                }
-                guard line.isEmpty else { break }
-                guard clock.now < deadline, !probe.room.isStopped else { throw CleanRoomError.timedOut("the helper on vsock port \(readyPort)") }
-                try await Task.sleep(for: .milliseconds(100))
-            }
-            report("time-to-ready \(started.duration(to: clock.now)): \(line)")
+            let (door, ready) = try await HelperDoor.open(probe.room, port: readyPort, until: deadline)
+            door.close()
+            report("time-to-ready \(started.duration(to: clock.now)): Ready window=\(ready.window) \(ready.width)×\(ready.height)")
         } else {
             while true {
                 if let answer = try? await probe.shell("echo ready", port: options.shellPort, timeout: .seconds(5)),

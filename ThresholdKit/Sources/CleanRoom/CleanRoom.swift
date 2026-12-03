@@ -14,6 +14,7 @@ public enum CleanRoomError: Error, CustomStringConvertible {
     case notReady(String)
     case stopped(String)
     case closed
+    case helper(String)
 
     public var description: String {
         switch self {
@@ -22,6 +23,7 @@ public enum CleanRoomError: Error, CustomStringConvertible {
         case .notReady(let line): "the guest helper isn't ready: \(line)"
         case .stopped(let why): "the VM stopped: \(why)"
         case .closed: "the room is closed"
+        case .helper(let message): "the guest helper: \(message)"
         }
     }
 }

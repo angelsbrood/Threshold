@@ -63,6 +63,7 @@ The golden image is built by `threshold-dev image build`; `Guest/README.md` has 
 Rooms by hand:
 - `threshold-dev vm up` clones the golden image into a fresh clean room and boots it. It stays up, printing its egress and console lines, until Ctrl-C or `threshold-dev vm down`, and is then deleted.
 - `threshold-dev vm cycle --count 50` creates, readies, stops and deletes rooms in turn. It fails if a room's folder, a VM process or a file descriptor outlives its cycle.
+- `threshold-dev vm door --out <folder>` checks the narrow door end to end in one room. It serves a test page, opens it through the address bar, and performs every action in the tool set. Each action must produce the page's matching event at the action's coordinates and a change on screen where the page says it should. It also checks the helper's answers to protocol errors and that the room's only egress was the test page. Screenshots and `report.txt` go to the folder.
 
 ## License
 

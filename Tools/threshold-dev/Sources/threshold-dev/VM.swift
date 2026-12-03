@@ -9,7 +9,7 @@ struct VM: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "vm",
         abstract: "Start, stop or cycle clean rooms by hand, for debugging.",
-        subcommands: [Up.self, Down.self, Cycle.self]
+        subcommands: [Up.self, Down.self, Cycle.self, DoorCheck.self]
     )
 
     /// What every room needs: the golden image and the VM's size.
@@ -18,15 +18,16 @@ struct VM: AsyncParsableCommand {
         var golden: String = ThresholdPaths.images.appending(path: "golden.raw").path
         @Option(help: "Virtual CPUs.") var cpus: Int = 4
         @Option(name: .customLong("memory-gib"), help: "Memory, in GiB.") var memoryGiB: UInt64 = 4
-        @Option(help: "Seconds to wait for the guest helper's ready line.") var readyTimeout: Int = 60
+        @Option(help: "Seconds to wait for the guest helper's Ready frame.") var readyTimeout: Int = 60
 
         @MainActor
-        func manager() -> RoomManager {
+        func manager(egress: EgressPolicy = EgressPolicy()) -> RoomManager {
             let manager = RoomManager(settings: RoomManager.Settings(
                 golden: URL(filePath: golden),
                 rooms: ThresholdPaths.rooms,
                 cpuCount: cpus,
                 memorySize: memoryGiB << 30,
+                egress: egress,
                 readyTimeout: .seconds(readyTimeout)
             ))
             if !manager.swept.isEmpty { say("swept rooms whose owners had gone: \(manager.swept.joined(separator: ", "))") }
@@ -74,7 +75,7 @@ private func vmUp(_ options: VM.RoomOptions) async throws {
     do {
         try await manager.withRoom { room in
             last = room
-            say("room \(room.id) ready in \(room.timings.ready) (\(room.timings.total) with the clone): \(room.readyLine)")
+            say("room \(room.id) ready in \(room.timings.ready) (\(room.timings.total) with the clone): Chromium window \(room.ready.window), screen \(room.ready.width)×\(room.ready.height)")
             say("devices: \(room.devices.map { "\($0)" } ?? "none")")
             say("console log: \(room.console.path)")
             say("up. Ctrl-C or `threshold-dev vm down` stops it.")
