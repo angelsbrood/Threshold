@@ -1,0 +1,218 @@
+import Darwin
+import Foundation
+import MCP
+@testable import Providers
+import Testing
+
+// Synthetic stream-json lines, shaped like probe 11's.
+
+private func json(_ object: [String: Any]) -> String {
+    String(decoding: try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+}
+
+private func initEvent(
+    tools: [String] = ClaudeProvider.expectedTools,
+    servers: [[String: String]] = [["name": "threshold", "status": "connected", "source": "dynamic"]],
+    apiKeySource: String? = "none"
+) -> String {
+    var event: [String: Any] = ["type": "system", "subtype": "init", "tools": tools, "mcp_servers": servers, "model": "claude-opus-5-5"]
+    if let apiKeySource { event["apiKeySource"] = apiKeySource }
+    return json(event)
+}
+
+private func assistant(_ requestID: String, tool: String = "mcp__threshold__click") -> String {
+    json(["type": "assistant", "request_id": requestID, "message": ["id": "msg_\(requestID)", "content": [["type": "tool_use", "name": tool, "input": ["x": 262, "y": 268]]]]])
+}
+
+private func assistantText(_ requestID: String, _ text: String) -> String {
+    json(["type": "assistant", "request_id": requestID, "message": ["id": "msg_\(requestID)", "content": [["type": "text", "text": text]]]])
+}
+
+private func rateLimit(overage: Bool = false, fiveHour: Double = 0.08, sevenDay: Double = 0.3) -> String {
+    json(["type": "rate_limit_event", "rate_limit_info": [
+        "isUsingOverage": overage, "status": "allowed",
+        "unifiedWindows": ["five_hour": ["utilization": fiveHour], "seven_day": ["utilization": sevenDay]],
+    ]])
+}
+
+private let closedConnection = json(["type": "user", "message": ["content": [["type": "tool_result", "content": "MCP server \"threshold\" connection closed before the tool call was answered."]]]])
+
+private func result(_ subtype: String = "success", isError: Bool = false, text: String = "The cart is at checkout.") -> String {
+    json(["type": "result", "subtype": subtype, "is_error": isError, "result": text])
+}
+
+private let click = ToolCall(name: "click", arguments: ["x": 262, "y": 268])
+
+/// A tool step as probe 10 saw it: init, one assistant message, the rate limit, the
+/// synthetic tool_result and error_max_turns result after the SIGTERM.
+private let toolStep = [initEvent(), assistant("req_1"), rateLimit(), closedConnection, result("error_max_turns", isError: true, text: "")]
+
+private func report(
+    _ ending: ClaudeCodeStep.Ending,
+    _ events: [String],
+    status: Int32 = 143,
+    bySignal: Bool = false,
+    survivors: [pid_t] = []
+) -> ClaudeCodeStep.Report {
+    ClaudeCodeStep.Report(
+        pid: 4242, ending: ending, events: events, standardError: "", terminationStatus: status,
+        terminatedBySignal: bySignal, descendants: survivors, survivors: survivors, arguments: []
+    )
+}
+
+private func verdict(_ report: ClaudeCodeStep.Report, leftover: [pid_t] = []) throws(ClaudeStepError) -> StepReply {
+    try ClaudeProvider.reply(to: report, stream: ClaudeStream(lines: report.events), leftover: leftover)
+}
+
+@Suite("The Claude adapter")
+struct ClaudeProviderTests {
+    @Test("The step's stdin is one user message: the brief and history as text, then the screenshot")
+    func message() throws {
+        let frame = Frame(png: Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]), width: 1280, height: 800)
+        let history = [HistoryEntry(step: 1, call: click, outcome: "done", screenshot: frame)]
+        let request = StepRequest(step: 2, instructions: "Threshold's instructions", brief: "Find a plain white t-shirt.", history: history, screenshot: frame)
+        let line = try ClaudeProvider.message(for: request)
+        #expect(!line.contains(UInt8(ascii: "\n")))
+
+        let object = try #require(try JSONSerialization.jsonObject(with: line) as? [String: Any])
+        #expect(object["type"] as? String == "user")
+        #expect(object["parent_tool_use_id"] is NSNull)
+        let message = try #require(object["message"] as? [String: Any])
+        #expect(message["role"] as? String == "user")
+        let content = try #require(message["content"] as? [[String: Any]])
+        #expect(content.map { $0["type"] as? String } == ["text", "image"])
+        #expect(content[0]["text"] as? String == """
+            Find a plain white t-shirt.
+
+            What you've done so far:
+            Step 1: click(x: 262, y: 268) → done
+
+            The screenshot shows the screen now. Take the next action.
+            """)
+        let source = try #require(content[1]["source"] as? [String: Any])
+        #expect(source["type"] as? String == "base64" && source["media_type"] as? String == "image/png")
+        #expect(Data(base64Encoded: source["data"] as? String ?? "") == frame.png)
+        // Threshold's instructions travel as --system-prompt, not in the message.
+        #expect(!String(decoding: line, as: UTF8.self).contains("Threshold's instructions"))
+    }
+
+    @Test("A clean tool step gives its tool call")
+    func cleanToolStep() throws {
+        #expect(try verdict(report(.toolCall(click), toolStep)) == .toolCall(click))
+        // Killed by the signal itself rather than exiting 143 is a stop by SIGTERM too.
+        #expect(try verdict(report(.toolCall(click), toolStep, status: SIGTERM, bySignal: true)) == .toolCall(click))
+        // One request spread over two assistant events is still one model turn.
+        let split = [initEvent(), assistantText("req_1", "I'll click the search box."), assistant("req_1"), rateLimit()]
+        #expect(try verdict(report(.toolCall(click), split)) == .toolCall(click))
+    }
+
+    @Test("The init event must list Threshold's tools and server only, and no API key", arguments: [
+        (initEvent(tools: ClaudeProvider.expectedTools + ["Bash"]), "tools that aren't Threshold's: [\"Bash\"]"),
+        (initEvent(tools: Array(ClaudeProvider.expectedTools.dropLast())), "Threshold's tools missing: [\"mcp__threshold__wait\"]"),
+        (initEvent(servers: [["name": "threshold", "status": "connected"], ["name": "other", "status": "connected"]]), "MCP servers [\"threshold\", \"other\"], not only threshold"),
+        (initEvent(servers: [["name": "threshold", "status": "failed"]]), "the threshold server is failed"),
+        (initEvent(apiKeySource: "ANTHROPIC_API_KEY"), "apiKeySource is ANTHROPIC_API_KEY, not none"),
+        (initEvent(apiKeySource: nil), "apiKeySource is missing, not none"),
+        ("", "there's no init event"),
+    ])
+    func initEventChecked(_ line: String, _ problem: String) {
+        let events = [line, assistant("req_1"), rateLimit()].filter { !$0.isEmpty }
+        #expect(throws: ClaudeStepError.initEvent([problem])) { try verdict(report(.toolCall(click), events)) }
+    }
+
+    @Test("More than one model request in a step is refused")
+    func oneModelRequest() {
+        let events = [initEvent(), assistantText("req_1", "Let me look."), assistant("req_2"), rateLimit()]
+        #expect(throws: ClaudeStepError.modelRequests(["req_1", "req_2"])) { try verdict(report(.toolCall(click), events)) }
+        // The same holds when the step ends in a result rather than a tool call.
+        let answered = [initEvent(), assistantText("req_1", "Let me look."), assistantText("req_2", "Done."), rateLimit(), result()]
+        #expect(throws: ClaudeStepError.modelRequests(["req_1", "req_2"])) { try verdict(report(.result, answered, status: 0)) }
+        // A tool call with no model request in the stream isn't trusted either.
+        #expect(throws: ClaudeStepError.modelRequests([])) { try verdict(report(.toolCall(click), [initEvent(), rateLimit()])) }
+    }
+
+    @Test("Overage stops the run, however the step ended")
+    func overage() {
+        let line = rateLimit(overage: true)
+        #expect(throws: ClaudeStepError.overage(line)) { try verdict(report(.overage(line), [initEvent(), line])) }
+        #expect(throws: ClaudeStepError.overage("a rate-limit event shows the step drawing on extra usage")) {
+            try verdict(report(.toolCall(click), [initEvent(), assistant("req_1"), line]))
+        }
+    }
+
+    @Test("A tool step must end by SIGTERM, leaving nothing running")
+    func stoppedAndGone() {
+        #expect(throws: ClaudeStepError.notStopped(status: 0, bySignal: false)) { try verdict(report(.toolCall(click), toolStep, status: 0)) }
+        #expect(throws: ClaudeStepError.notStopped(status: SIGKILL, bySignal: true)) { try verdict(report(.toolCall(click), toolStep, status: SIGKILL, bySignal: true)) }
+        #expect(throws: ClaudeStepError.leftover([77])) { try verdict(report(.toolCall(click), toolStep, survivors: [77])) }
+        #expect(throws: ClaudeStepError.leftover([88])) { try verdict(report(.toolCall(click), toolStep), leftover: [88]) }
+    }
+
+    @Test("A result is the end of the turn, unless it's an error")
+    func results() throws {
+        let ended = [initEvent(), assistantText("req_1", "The cart is at checkout."), rateLimit(), result()]
+        #expect(try verdict(report(.result, ended, status: 0)) == .endTurn("The cart is at checkout."))
+        let failed = [initEvent(), rateLimit(), result("error_during_execution", isError: true, text: "API Error")]
+        #expect(throws: ClaudeStepError.failed("the step ended with an error result: error_during_execution API Error")) {
+            try verdict(report(.result, failed, status: 1))
+        }
+        #expect(throws: ClaudeStepError.self) { try verdict(report(.exited, [initEvent()], status: 1)) }
+        #expect(throws: ClaudeStepError.self) { try verdict(report(.timedOut, [initEvent()])) }
+        #expect(throws: ClaudeStepError.failed("the model asked for Bash, which isn't one of Threshold's tools")) {
+            try verdict(report(.unexpectedTool("Bash"), [initEvent(), assistant("req_1", tool: "Bash")]))
+        }
+    }
+
+    @Test("The record reads the exit, the requests and the plan's use")
+    func record() {
+        let step = report(.toolCall(click), toolStep)
+        let record = ClaudeStepRecord(step: 3, report: step, stream: ClaudeStream(lines: step.events), took: .seconds(2), leftover: [])
+        #expect(record.exit == "SIGTERM (143)")
+        #expect(record.requestIDs == ["req_1"])
+        #expect(record.fiveHour == 0.08 && record.sevenDay == 0.3 && record.rateLimitSeen && !record.overage)
+        #expect(record.initProblems.isEmpty && record.leftover.isEmpty)
+        // A step stopped before its rate-limit event can't show whether it drew on extra usage.
+        let blind = report(.toolCall(click), [initEvent(), assistant("req_1"), closedConnection])
+        #expect(!ClaudeStepRecord(step: 4, report: blind, stream: ClaudeStream(lines: blind.events), took: .seconds(2), leftover: []).rateLimitSeen)
+    }
+
+    @Test("The process check counts processes of the given executable that carry Threshold's tag, and only those")
+    func processCheck() throws {
+        // cat reads the open pipe until it closes, so it stays up with the tag in its arguments.
+        let tagged = Process()
+        tagged.executableURL = URL(filePath: "/bin/cat")
+        tagged.arguments = ["-", "mcp__threshold__test-\(UUID().uuidString)"]
+        let input = Pipe()
+        tagged.standardInput = input
+        tagged.standardOutput = FileHandle.nullDevice
+        tagged.standardError = FileHandle.nullDevice
+        try tagged.run()
+        let pid = tagged.processIdentifier
+
+        #expect(ClaudeProvider.executablePath(of: pid) == "/bin/cat")
+        #expect(ClaudeProvider.thresholdProcesses(executable: URL(filePath: "/bin/cat")).contains(pid))
+        // A process that only mentions the tag isn't one of Threshold's Claude Code processes.
+        #expect(!ClaudeProvider.thresholdProcesses(executable: URL(filePath: "/opt/claude-elsewhere")).contains(pid))
+
+        try input.fileHandleForWriting.close()
+        tagged.waitUntilExit()
+        #expect(!ClaudeProvider.thresholdProcesses(executable: URL(filePath: "/bin/cat")).contains(pid))
+    }
+
+    @Test("Sign-in status: only a Claude plan counts, and only four fields are kept")
+    func authStatus() throws {
+        let signedIn = Data(#"{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"pro","loginExpiresAt":"2027-01-01T00:00:00.000Z","email":"someone@example.com","orgName":"Org","orgId":"x"}"#.utf8)
+        let status = try ClaudeCodeStep.AuthStatus.decode(signedIn)
+        #expect(status == ClaudeCodeStep.AuthStatus(loggedIn: true, authMethod: "claude.ai", subscriptionType: "pro", loginExpiresAt: "2027-01-01T00:00:00.000Z"))
+        #expect(status.onClaudePlan)
+        #expect(Mirror(reflecting: status).children.map(\.label) == ["loggedIn", "authMethod", "subscriptionType", "loginExpiresAt"])
+
+        let console = try ClaudeCodeStep.AuthStatus.decode(Data(#"{"loggedIn":true,"authMethod":"console"}"#.utf8))
+        #expect(!console.onClaudePlan)
+        let signedOut = try ClaudeCodeStep.AuthStatus.decode(Data(#"{"loggedIn":false}"#.utf8))
+        #expect(!signedOut.onClaudePlan)
+        // A login that's gone, such as an expired one, doesn't count even if the method is still named.
+        let lapsed = try ClaudeCodeStep.AuthStatus.decode(Data(#"{"loggedIn":false,"authMethod":"claude.ai"}"#.utf8))
+        #expect(!lapsed.onClaudePlan)
+    }
+}

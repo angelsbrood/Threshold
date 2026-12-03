@@ -26,6 +26,7 @@ Pre-build. Milestone 1 (the clean room, end to end, on both sign-in routes) is u
 ## Requirements
 
 - A Mac with Apple silicon, running macOS 27, with Xcode 27.
+- For `run --provider claude`: Claude Code's native install (`~/.local/bin/claude`) and a Claude Pro or Max plan.
 - For the guest helper: the Swift 6.4.3 toolchain from swift.org and the matching Static Linux SDK. Xcode's toolchain can't build with the Static Linux SDK.
 
 ```bash
@@ -77,7 +78,9 @@ The mock shop:
 
 A task's loop:
 - `threshold-dev run --provider <provider> --task "…"` starts the mock shop, opens a room that reaches it as `shop.threshold.test`, opens the shop in the browser, and runs the task's loop. Each step sends the provider one request (Threshold's instructions, the brief, the history and the latest screenshot) and runs the one tool call that comes back. The loop stops at the shop's checkout signal (the end state `readyForAuthorization`), when the model ends its turn, or after `--max-steps` (default 30). The run's folder, in `Application Support/Threshold/runs/` unless `--out` names one, holds `requests.jsonl` (one line per request: provider, step, time, size and hashes, never content), `frames/` and `frames.jsonl` (every screenshot sent, with its hash), `shop.jsonl` and `report.txt`. It exits non-zero unless checkout was reached and every check passed.
-- `--provider scripted` is a stand-in that answers from the shop's own layout reports, for checking the loop without a model. `openai` is stubbed until there's a ChatGPT Plus or Pro account, and `claude` is work item 7.
+- `--provider scripted` is a stand-in that answers from the shop's own layout reports, for checking the loop without a model. `openai` is stubbed until there's a ChatGPT Plus or Pro account.
+- `--provider claude` runs each step as one fresh Claude Code process (`claude -p`) on the person's own Claude plan. A local MCP server that executes nothing offers it Threshold's tool set. At its first tool call the call is held unanswered until the step's rate-limit event shows whether it drew on extra usage, and then the process is stopped by SIGTERM. Every step's stream is checked: Threshold's tools and server only, no API key, one model request, no extra usage, and no Claude Code process of Threshold's left running. The run's `claude/` folder keeps each step's stream and Claude Code's command line.
+- `threshold-dev signin claude` checks the sign-in of Threshold's own Claude Code configuration, in `Application Support/Threshold/claude-config`. If it isn't signed in, it starts Claude Code's own sign-in (`claude auth login --claudeai`) in the same terminal. Only a Claude plan counts; a Console or API-key sign-in is refused. Threshold reads the sign-in's status, never the credential.
 
 ## License
 

@@ -18,7 +18,9 @@ struct Run: AsyncParsableCommand {
             log and report.txt. Exits non-zero unless checkout was reached and every check passed.
 
             Providers: scripted is a stand-in that answers from the shop's own layout reports, for checking the \
-            loop without a model. openai is stubbed until there's a ChatGPT Plus or Pro account. claude is work item 7.
+            loop without a model. openai is stubbed until there's a ChatGPT Plus or Pro account. claude runs each step as one fresh \
+            Claude Code process on the Claude plan that `signin claude` signed in, stopped at its first tool call; \
+            its streams go in the run's claude folder.
             """
     )
 
@@ -52,7 +54,10 @@ private func runTask(_ options: Run) async throws {
     case .openai:
         throw Refusal(description: "the OpenAI adapter is stubbed: Sign in with ChatGPT's plan usage needs a ChatGPT Plus or Pro account, and there isn't one yet (PLAN.md, work item 6)")
     case .claude:
-        throw NotBuiltYet(workItem: 7)
+        let status = try await ClaudeCodeStep.authStatus(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig)
+        guard status.onClaudePlan else {
+            throw Refusal(description: "Claude Code isn't signed in to a Claude plan in Threshold's configuration (\(ThresholdPaths.claudeConfig.path)): run `threshold-dev signin claude`")
+        }
     case .scripted:
         break
     }
@@ -69,6 +74,10 @@ private func runTask(_ options: Run) async throws {
     let requests = try RequestLog(url: out.appending(path: "requests.jsonl"))
     let settings = TaskLoop.Settings(task: options.task, startURL: "http://\(RunningShop.host)/", maxSteps: options.maxSteps)
     let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [RunningShop.host: UInt16(shop.storefrontPort)]))
+    let claude = options.provider == .claude
+        ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude")))
+        : nil
+    let provider: any StepProvider = claude ?? ScriptedProvider(shop: shop)
 
     do {
         try await RoomCheck.run("run", out: out, host: RunningShop.host, manager: manager, afterClose: { run, room in
@@ -77,14 +86,24 @@ private func runTask(_ options: Run) async throws {
             run.note("provider: \(options.provider.rawValue)" + (options.provider == .scripted ? " (a stand-in that answers from the shop's layout reports, not a model)" : ""))
             run.note("task: \(options.task)")
             run.note("shop: storefront 127.0.0.1:\(shop.storefrontPort) as \(RunningShop.host)")
-            let provider = ScriptedProvider(shop: shop)
-            let outcome = try await TaskLoop.run(settings, screen: room, provider: provider, checkout: checkout, frames: frames, requests: requests)
+            let outcome: TaskLoop.Outcome
+            do {
+                outcome = try await TaskLoop.run(settings, screen: room, provider: provider, checkout: checkout, frames: frames, requests: requests)
+            } catch {
+                // A refused step ends the run; what each process did is still reported.
+                claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
+                throw error
+            }
             RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: provider.name).write()
+            claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
             run.checkEgress(room)
             run.note("")
             run.note("request log: \(requests.url.path)")
             run.note("frame log:   \(frames.index.path) (PNGs in \(frames.folder.path))")
             run.note("shop log:    \(shop.logURL.path)")
+            if let claude, let transcripts = claude.settings.transcripts {
+                run.note("Claude Code: each step's stream in \(transcripts.path), its command line in command.txt")
+            }
         }
     } catch {
         await shop.stop()
@@ -146,6 +165,49 @@ private struct RunReport {
 
         let timings = outcome.timings
         run.note("per step: provider \(timings.map(\.provider).meanAndP95); action \(timings.compactMap(\.action).nonEmpty?.meanAndP95 ?? "none"); screenshot \(timings.compactMap(\.screenshot).nonEmpty?.meanAndP95 ?? "none")")
+    }
+}
+
+/// Claude's part of the report: what each step's Claude Code process did, and the checks on it.
+@MainActor
+private struct ClaudeReport {
+    let run: RoomCheck
+    let provider: ClaudeProvider
+    /// Records in the request log.
+    let requests: Int
+
+    func write() {
+        let records = provider.records
+        run.note("")
+        run.note("Claude Code, one process per step (\(provider.settings.model), \(provider.settings.executable.lastPathComponent)):")
+        for record in records {
+            let use = record.fiveHour.map { "plan use: five-hour \(percent($0))" + (record.sevenDay.map { ", seven-day \(percent($0))" } ?? "") } ?? "no rate-limit event"
+            let requestCount = "\(record.requestIDs.count) model request\(record.requestIDs.count == 1 ? "" : "s")"
+            let held = record.held.map { ", call held \($0.brief)" } ?? ""
+            run.note("     step \(record.step): pid \(record.pid), \(record.exit) after \(record.took.brief)\(held), \(requestCount), \(use)"
+                + (record.failure.map { "; refused: \($0)" } ?? ""))
+        }
+        run.check(!records.isEmpty && records.allSatisfy(\.initProblems.isEmpty),
+                  "every step's init event listed only Threshold's \(ClaudeProvider.expectedTools.count) tools and its threshold server, connected, with apiKeySource none")
+        run.check(records.count == requests && records.allSatisfy { $0.requestIDs.count == 1 },
+                  "one Claude Code process and one model request per step: \(records.count) processes, \(records.map(\.requestIDs.count).reduce(0, +)) model requests, \(requests) logged requests")
+        let toolSteps = records.filter { $0.tool != nil }
+        run.check(toolSteps.allSatisfy { $0.exit.hasPrefix("SIGTERM") },
+                  "every tool step (\(toolSteps.count)) was stopped at its first tool call by SIGTERM")
+        let after = ClaudeProvider.thresholdProcesses(executable: provider.settings.executable)
+        run.check(records.allSatisfy(\.leftover.isEmpty) && after.isEmpty,
+                  "no Claude Code process of Threshold's left running after any step, or after the run (pgrep -f mcp__threshold__)" + (after.isEmpty ? "" : ": \(after)"))
+        let blind = records.filter { !$0.rateLimitSeen }.map(\.step)
+        run.check(!records.isEmpty && blind.isEmpty && !records.contains(where: \.overage),
+                  "every step's rate-limit event showed the plan, and none drew on extra usage" + (blind.isEmpty ? "" : "; steps without one: \(blind)"))
+        if let first = records.first(where: { $0.fiveHour != nil }), let last = records.last(where: { $0.fiveHour != nil }) {
+            run.note("plan use: five-hour window \(percent(first.fiveHour!)) at step \(first.step), \(percent(last.fiveHour!)) at step \(last.step)"
+                + (last.sevenDay.map { "; seven-day \(percent($0))" } ?? ""))
+        }
+    }
+
+    private func percent(_ fraction: Double) -> String {
+        "\(Int((fraction * 100).rounded()))%"
     }
 }
 

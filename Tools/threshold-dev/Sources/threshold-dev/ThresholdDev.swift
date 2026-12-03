@@ -1,4 +1,6 @@
 import ArgumentParser
+import Foundation
+import Providers
 
 @main
 struct ThresholdDev: AsyncParsableCommand {
@@ -74,9 +76,19 @@ struct SignIn: AsyncParsableCommand {
     struct Claude: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "claude",
-            abstract: "Launch Claude Code's own sign-in, then check `claude auth status`. Threshold never handles the credential."
+            abstract: "Check Threshold's Claude Code sign-in, and run Claude Code's own sign-in if it's missing. Threshold never handles the credential.",
+            discussion: """
+                Reads `claude auth status` for Threshold's Claude Code configuration directory. If it isn't signed in \
+                to a Claude plan, runs `claude auth login --claudeai` in this terminal, then checks again. The sign-in \
+                is Anthropic's own flow, and its credential stays in Claude Code's store (the login Keychain).
+                """
         )
-        func run() async throws { throw NotBuiltYet(workItem: 7) }
+        @Option(help: "Threshold's Claude Code configuration directory.")
+        var configDir: String = ThresholdPaths.claudeConfig.path
+
+        func run() async throws {
+            try await signInClaude(configDirectory: URL(filePath: configDir))
+        }
     }
 }
 
@@ -94,4 +106,25 @@ struct SignOut: AsyncParsableCommand {
         )
         func run() async throws { throw NotBuiltYet(workItem: 6) }
     }
+}
+
+// MARK: - signin claude
+
+private func signInClaude(configDirectory: URL) async throws {
+    let executable = ThresholdPaths.claudeExecutable
+    try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+    var status = try await ClaudeCodeStep.authStatus(executable: executable, configDirectory: configDirectory)
+    if status.loggedIn, !status.onClaudePlan {
+        throw Refusal(description: "Claude Code is signed in with \(status.authMethod ?? "an unknown method"), not a Claude plan. Threshold uses no API billing: sign out with CLAUDE_CONFIG_DIR set to \(configDirectory.path), then run this again")
+    }
+    if !status.loggedIn {
+        print("[signin] Threshold's Claude Code isn't signed in. Starting Claude Code's own sign-in (claude auth login --claudeai).")
+        print("[signin] If its page opens in a browser without your passkey, open the URL it prints in Safari instead.")
+        let exit = try await ClaudeCodeStep.login(executable: executable, configDirectory: configDirectory)
+        status = try await ClaudeCodeStep.authStatus(executable: executable, configDirectory: configDirectory)
+        guard status.onClaudePlan else {
+            throw Refusal(description: "the sign-in didn't complete (claude auth login exited \(exit)); Claude Code still isn't signed in to a Claude plan")
+        }
+    }
+    print("[signin] Claude Code is signed in to a Claude \(status.subscriptionType?.capitalized ?? "") plan in \(configDirectory.path)" + (status.loginExpiresAt.map { ", login good until \($0)" } ?? "") + ". Threshold never reads the credential.")
 }

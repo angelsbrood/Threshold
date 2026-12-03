@@ -18,6 +18,10 @@ let package = Package(
         // Already resolved through Hummingbird; named here because Providers uses them directly.
         .package(url: "https://github.com/apple/swift-nio", from: "2.105.3"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
+        // Also through Hummingbird; named here because the inert MCP server quiets Hummingbird's
+        // logger and stops gracefully, as the mock shop does.
+        .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
+        .package(url: "https://github.com/swift-server/swift-service-lifecycle", from: "2.13.0"),
     ],
     targets: [
         // Framing on the virtio socket. Foundation only: the guest helper
@@ -37,6 +41,8 @@ let package = Package(
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOFoundationCompat", package: "swift-nio"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
+                .product(name: "Logging", package: "swift-log"),
+                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
             ]
         ),
 

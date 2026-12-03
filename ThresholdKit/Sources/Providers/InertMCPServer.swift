@@ -1,9 +1,11 @@
 import Foundation
 import HTTPTypes
 import Hummingbird
+import Logging
 import MCP
 import NIOCore
 import NIOFoundationCompat
+import ServiceLifecycle
 import Synchronization
 
 /// Threshold's tool set, offered over MCP to one request-scoped provider process.
@@ -22,13 +24,15 @@ public final class InertMCPServer: Sendable {
 
     private let server: Server
     private let gate: Gate
+    private let group: ServiceGroup
     private let application: Task<Void, any Error>
 
-    private init(url: URL, calls: AsyncStream<ToolCall>, server: Server, gate: Gate, application: Task<Void, any Error>) {
+    private init(url: URL, calls: AsyncStream<ToolCall>, server: Server, gate: Gate, group: ServiceGroup, application: Task<Void, any Error>) {
         self.url = url
         self.calls = calls
         self.server = server
         self.gate = gate
+        self.group = group
         self.application = application
     }
 
@@ -67,15 +71,24 @@ public final class InertMCPServer: Sendable {
         }
 
         let (ports, portContinuation) = AsyncStream<Int?>.makeStream()
+        var logger = Logger(label: "Threshold.InertMCPServer")
+        logger.logLevel = .warning
         let application = Application(
             router: router,
             configuration: .init(address: .hostname("127.0.0.1", port: 0)),
             onServerRunning: { channel in
                 portContinuation.yield(channel.localAddress?.port)
                 portContinuation.finish()
-            }
+            },
+            logger: logger
         )
-        let running = Task { try await application.run() }
+        // No signals: the step decides when it stops.
+        let group = ServiceGroup(configuration: .init(services: [application], logger: logger))
+        let running = Task {
+            // If the server fails before it runs, say so rather than wait for a port forever.
+            defer { portContinuation.finish() }
+            try await group.run()
+        }
 
         var iterator = ports.makeAsyncIterator()
         guard let port = await iterator.next() ?? nil else {
@@ -89,18 +102,29 @@ public final class InertMCPServer: Sendable {
             calls: calls,
             server: server,
             gate: gate,
+            group: group,
             application: running
         )
     }
 
-    /// Releases any unanswered call and closes the transport first, since the HTTP
-    /// server's shutdown waits for requests in flight, and a tool call is one.
+    /// Releases every unanswered call, so no handler is left waiting, and closes the
+    /// transport, then shuts the HTTP server down gracefully. Anything still running
+    /// after 1 s is cancelled.
     public func stop() async {
         gate.open()
         await server.stop()
-        application.cancel()
+        await group.triggerGracefulShutdown()
+        let application = self.application
+        let fallback = Task {
+            try await Task.sleep(for: .seconds(1))
+            application.cancel()
+        }
         _ = await application.result
+        fallback.cancel()
     }
+
+    /// Tool calls held unanswered right now.
+    var heldCalls: Int { gate.waiting }
 
     /// Where unanswered calls wait until the server stops.
     private final class Gate: Sendable {
@@ -115,6 +139,10 @@ public final class InertMCPServer: Sendable {
                 }
                 if resumeNow { continuation.resume() }
             }
+        }
+
+        var waiting: Int {
+            state.withLock { $0.waiting.count }
         }
 
         func open() {

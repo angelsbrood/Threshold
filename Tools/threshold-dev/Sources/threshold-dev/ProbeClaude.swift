@@ -25,7 +25,7 @@ extension Probe {
         @Option(help: "Directory for the events, stderr and report.") var out: String
         @Option(help: "Claude Code executable.") var claude: String = NSHomeDirectory() + "/.local/bin/claude"
         @Option(help: "Threshold's Claude Code configuration directory.")
-        var configDir: String = ThresholdPaths.root.appending(path: "claude-config").path
+        var configDir: String = ThresholdPaths.claudeConfig.path
         @Option(help: "Model.") var model: String = "claude-opus-5-5"
         @Option(help: "Seconds the step may take.") var timeout: Int = 180
         @Flag(help: "Write Claude Code's debug log into --out (local only).") var debug = false

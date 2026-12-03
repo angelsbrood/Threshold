@@ -1,0 +1,329 @@
+import Darwin
+import Foundation
+import MCP
+
+/// The Claude adapter: each step is one fresh `claude -p` on the person's own Claude
+/// plan (`ClaudeCodeStep`), offered Threshold's tool set by an `InertMCPServer` that
+/// executes nothing, and stopped at its first tool call. Its history arrives as one
+/// documented stream-json user message: the brief and the history as text, and the
+/// latest screenshot as an image.
+///
+/// Every step's stream is checked before its reply is used: Threshold's tools and
+/// server only, no API key, one model request, no overage, a stop by SIGTERM at the
+/// tool call, and no Claude Code process of Threshold's left running. Any failure
+/// ends the run.
+@MainActor
+public final class ClaudeProvider: StepProvider {
+    public struct Settings: Sendable {
+        /// The versioned Claude Code binary, not the symlink that moves on update.
+        public var executable: URL
+        /// Threshold's own Claude Code configuration directory, signed in through Anthropic's flow.
+        public var configDirectory: URL
+        public var model: String
+        public var timeout: Duration
+        /// Where each step's stream and stderr are kept, as local debug artifacts. Nil keeps none.
+        public var transcripts: URL?
+
+        public init(executable: URL, configDirectory: URL, model: String = "claude-opus-5-5", timeout: Duration = .seconds(180), transcripts: URL? = nil) {
+            self.executable = executable
+            self.configDirectory = configDirectory
+            self.model = model
+            self.timeout = timeout
+            self.transcripts = transcripts
+        }
+    }
+
+    public let name = "claude"
+    public let settings: Settings
+    /// What each step's process did, in order, including a step that failed its checks.
+    public private(set) var records: [ClaudeStepRecord] = []
+
+    public init(settings: Settings) {
+        self.settings = settings
+    }
+
+    public func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+        let line = try Self.message(for: request)
+        let server = try await InertMCPServer.start(tools: ToolSet.mcpTools)
+        let configuration = ClaudeCodeStep.Configuration(
+            executable: settings.executable,
+            configDirectory: settings.configDirectory,
+            model: settings.model,
+            systemPrompt: request.instructions,
+            timeout: settings.timeout
+        )
+        let started = ContinuousClock.now
+        let report: ClaudeCodeStep.Report
+        do {
+            log.record(provider: name, step: request.step, body: line, frames: [request.screenshot])
+            report = try await ClaudeCodeStep.run(configuration, server: server, batches: [[line]])
+        } catch {
+            await server.stop()
+            throw error
+        }
+        let took = started.duration(to: .now)
+        await server.stop()
+
+        try keepTranscript(step: request.step, report: report, serverURL: server.url)
+        let stream = ClaudeStream(lines: report.events)
+        let leftover = Self.thresholdProcesses(executable: settings.executable)
+        var record = ClaudeStepRecord(step: request.step, report: report, stream: stream, took: took, leftover: leftover)
+        do {
+            let reply = try Self.reply(to: report, stream: stream, leftover: leftover)
+            if case .toolCall(let call) = reply { record.tool = call.description }
+            records.append(record)
+            return reply
+        } catch {
+            record.failure = "\(error)"
+            records.append(record)
+            throw error
+        }
+    }
+
+    // MARK: - The request
+
+    /// The step's one stdin line: a stream-json user message carrying the brief and the
+    /// history as text, then the latest screenshot as an image.
+    nonisolated public static func message(for request: StepRequest) throws -> Data {
+        let text = """
+            \(request.brief)
+
+            What you've done so far:
+            \(request.historyText)
+
+            The screenshot shows the screen now. Take the next action.
+            """
+        let object: [String: Any] = [
+            "type": "user",
+            "message": [
+                "role": "user",
+                "content": [
+                    ["type": "text", "text": text],
+                    ["type": "image", "source": ["type": "base64", "media_type": "image/png", "data": request.screenshot.png.base64EncodedString()]],
+                ],
+            ],
+            "parent_tool_use_id": NSNull(),
+        ]
+        return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
+    }
+
+    /// Threshold's tool names as Claude Code lists them.
+    nonisolated public static var expectedTools: [String] {
+        ToolSet.definitions.map { "mcp__threshold__" + $0.name }
+    }
+
+    // MARK: - The verdict
+
+    /// The step's reply, once its stream and process have passed every check.
+    nonisolated static func reply(to report: ClaudeCodeStep.Report, stream: ClaudeStream, leftover: [pid_t]) throws(ClaudeStepError) -> StepReply {
+        if case .overage(let line) = report.ending { throw .overage(line) }
+        if stream.overage { throw .overage("a rate-limit event shows the step drawing on extra usage") }
+        let problems = stream.initProblems(expectedTools: expectedTools)
+        guard problems.isEmpty else { throw .initEvent(problems) }
+        guard stream.requestIDs.count <= 1 else { throw .modelRequests(stream.requestIDs) }
+        guard leftover.isEmpty else { throw .leftover(leftover) }
+
+        switch report.ending {
+        case .toolCall(let call):
+            let stoppedByTerm = report.terminatedBySignal ? report.terminationStatus == SIGTERM : report.terminationStatus == 128 + SIGTERM
+            guard stoppedByTerm else { throw .notStopped(status: report.terminationStatus, bySignal: report.terminatedBySignal) }
+            guard report.survivors.isEmpty else { throw .leftover(report.survivors) }
+            guard stream.requestIDs.count == 1 else { throw .modelRequests(stream.requestIDs) }
+            return .toolCall(call)
+        case .result:
+            guard let result = stream.result, !result.isError else {
+                throw .failed("the step ended with an error result: \(stream.result?.subtype ?? "none") \(stream.result?.text ?? "")")
+            }
+            return .endTurn(result.text ?? "")
+        case .unexpectedTool(let name):
+            throw .failed("the model asked for \(name), which isn't one of Threshold's tools")
+        case .timedOut:
+            throw .failed("the step timed out")
+        case .exited:
+            throw .failed("Claude Code exited (\(report.terminatedBySignal ? "signal" : "status") \(report.terminationStatus)) before a tool call or a result: \(report.standardError.suffix(500))")
+        case .overage(let line):
+            throw .overage(line)
+        }
+    }
+
+    // MARK: - Processes
+
+    /// Claude Code processes Threshold started that are still running: processes of
+    /// `executable` whose arguments carry `mcp__threshold__`, which every step's
+    /// `--allowedTools` does and the person's own Claude Code sessions don't. Found with
+    /// pgrep, then kept only if libproc says they run `executable`, so a process that
+    /// merely mentions the tag, such as someone's `pgrep -f mcp__threshold__`, isn't one.
+    /// [-1] if pgrep can't run.
+    nonisolated public static func thresholdProcesses(executable: URL) -> [pid_t] {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/pgrep")
+        process.arguments = ["-f", "mcp__threshold__"]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return [-1] }
+        let data = (try? output.fileHandleForReading.readToEnd()) ?? Data()
+        process.waitUntilExit()
+        let target = executable.resolvingSymlinksInPath().path
+        return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isWhitespace).compactMap { pid_t($0) }.filter {
+            executablePath(of: $0) == target
+        }
+    }
+
+    /// The file a process is running, from libproc; nil once it has gone.
+    nonisolated static func executablePath(of pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+
+    // MARK: - Transcripts
+
+    private func keepTranscript(step: Int, report: ClaudeCodeStep.Report, serverURL: URL) throws {
+        guard let folder = settings.transcripts else { return }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stem = String(format: "%03d", step)
+        try report.events.joined(separator: "\n").appending("\n").write(to: folder.appending(path: "\(stem)-events.jsonl"), atomically: true, encoding: .utf8)
+        if !report.standardError.isEmpty {
+            try report.standardError.write(to: folder.appending(path: "\(stem)-stderr.txt"), atomically: true, encoding: .utf8)
+        }
+        let command = folder.appending(path: "command.txt")
+        if !FileManager.default.fileExists(atPath: command.path) {
+            // The MCP address is new every step; it's shown masked.
+            let masked = report.arguments.map {
+                $0.replacingOccurrences(of: serverURL.absoluteString, with: "http://127.0.0.1:<port>/mcp-<32 random hex>")
+            }
+            let text = ([settings.executable.path] + masked).map { "'\($0.replacingOccurrences(of: "'", with: "'\\''"))'" }.joined(separator: " \\\n  ")
+            try (text + "\n").write(to: command, atomically: true, encoding: .utf8)
+        }
+    }
+}
+
+/// What one step's process did, for the run's report.
+public struct ClaudeStepRecord: Sendable {
+    public var step: Int
+    public var pid: pid_t
+    /// "SIGTERM (143)", "status 0" and so on.
+    public var exit: String
+    public var took: Duration
+    /// The model requests the stream shows: the distinct `request_id`s of its assistant events.
+    public var requestIDs: [String]
+    public var initProblems: [String]
+    /// The plan's use of its five-hour and seven-day windows, from the step's rate-limit event, 0 to 1.
+    public var fiveHour: Double?
+    public var sevenDay: Double?
+    /// Whether the step's stream had a rate-limit event, the only place Claude Code
+    /// says whether a step drew on extra usage.
+    public var rateLimitSeen: Bool
+    public var overage: Bool
+    /// How long the tool call was held for the rate-limit event before the stop.
+    public var held: Duration?
+    /// Threshold's Claude Code processes still running after the step.
+    public var leftover: [pid_t]
+    /// The tool call, as the model made it.
+    public var tool: String?
+    /// Why the step failed its checks, if it did.
+    public var failure: String?
+
+    init(step: Int, report: ClaudeCodeStep.Report, stream: ClaudeStream, took: Duration, leftover: [pid_t]) {
+        self.step = step
+        pid = report.pid
+        if report.terminatedBySignal {
+            exit = report.terminationStatus == SIGTERM ? "SIGTERM" : "signal \(report.terminationStatus)"
+        } else {
+            exit = report.terminationStatus == 128 + SIGTERM ? "SIGTERM (143)" : "status \(report.terminationStatus)"
+        }
+        self.took = took
+        requestIDs = stream.requestIDs
+        initProblems = stream.initProblems(expectedTools: ClaudeProvider.expectedTools)
+        fiveHour = stream.fiveHour
+        sevenDay = stream.sevenDay
+        rateLimitSeen = stream.sawRateLimit
+        overage = stream.overage
+        held = report.held
+        self.leftover = leftover + report.survivors
+    }
+}
+
+/// Why a Claude step was refused. Each one ends the run.
+public enum ClaudeStepError: Error, Equatable, CustomStringConvertible {
+    case initEvent([String])
+    case modelRequests([String])
+    case overage(String)
+    case notStopped(status: Int32, bySignal: Bool)
+    case leftover([pid_t])
+    case failed(String)
+
+    public var description: String {
+        switch self {
+        case .initEvent(let problems): "the step's init event isn't Threshold's alone: \(problems.joined(separator: "; "))"
+        case .modelRequests(let ids): "the step made \(ids.count) model requests, not one: \(ids.joined(separator: ", "))"
+        case .overage(let detail): "STOPPED: Claude Code reports the step drawing on extra usage, beyond the plan. Nothing more is sent. \(detail)"
+        case .notStopped(let status, let bySignal): "the step asked for a tool but its process ended with \(bySignal ? "signal" : "status") \(status), not SIGTERM"
+        case .leftover(let pids): "Claude Code processes of Threshold's still running after the step: \(pids)"
+        case .failed(let detail): detail
+        }
+    }
+}
+
+/// One step's stream-json output, read for the checks.
+struct ClaudeStream {
+    var tools: [String]?
+    var servers: [(name: String, status: String)] = []
+    var apiKeySource: String?
+    var sawInit = false
+    /// Distinct `request_id`s of the assistant events, in order.
+    var requestIDs: [String] = []
+    var result: (subtype: String?, isError: Bool, text: String?)?
+    var fiveHour: Double?
+    var sevenDay: Double?
+    var sawRateLimit = false
+    var overage = false
+
+    init(lines: [String]) {
+        for line in lines {
+            guard let event = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
+            switch (event["type"] as? String, event["subtype"] as? String) {
+            case ("system", "init"):
+                sawInit = true
+                tools = event["tools"] as? [String]
+                servers = (event["mcp_servers"] as? [[String: Any]] ?? []).map {
+                    ($0["name"] as? String ?? "?", $0["status"] as? String ?? "?")
+                }
+                apiKeySource = event["apiKeySource"] as? String
+            case ("assistant", _):
+                let id = event["request_id"] as? String ?? (event["message"] as? [String: Any])?["id"] as? String ?? "unknown"
+                if !requestIDs.contains(id) { requestIDs.append(id) }
+            case ("result", let subtype):
+                result = (subtype, event["is_error"] as? Bool ?? false, event["result"] as? String)
+            case ("rate_limit_event", _):
+                sawRateLimit = true
+                let info = event["rate_limit_info"] as? [String: Any] ?? [:]
+                if info["isUsingOverage"] as? Bool == true { overage = true }
+                let windows = info["unifiedWindows"] as? [String: Any] ?? [:]
+                fiveHour = (windows["five_hour"] as? [String: Any])?["utilization"] as? Double ?? fiveHour
+                sevenDay = (windows["seven_day"] as? [String: Any])?["utilization"] as? Double ?? sevenDay
+            default:
+                break
+            }
+        }
+    }
+
+    /// What's wrong with the init event, if anything: it must list exactly Threshold's
+    /// tools, only Threshold's server (connected), and no API key.
+    func initProblems(expectedTools: [String]) -> [String] {
+        guard sawInit else { return ["there's no init event"] }
+        var problems: [String] = []
+        let listed = tools ?? []
+        let extra = listed.filter { !expectedTools.contains($0) }
+        let missing = expectedTools.filter { !listed.contains($0) }
+        if !extra.isEmpty { problems.append("tools that aren't Threshold's: \(extra)") }
+        if !missing.isEmpty { problems.append("Threshold's tools missing: \(missing)") }
+        if servers.map(\.name) != ["threshold"] { problems.append("MCP servers \(servers.map(\.name)), not only threshold") }
+        if let threshold = servers.first(where: { $0.name == "threshold" }), threshold.status != "connected" {
+            problems.append("the threshold server is \(threshold.status)")
+        }
+        if apiKeySource != "none" { problems.append("apiKeySource is \(apiKeySource ?? "missing"), not none") }
+        return problems
+    }
+}

@@ -38,7 +38,7 @@ public enum ClaudeCodeStep {
         }
     }
 
-    public enum Ending: Sendable {
+    public enum Ending: Sendable, Equatable {
         /// The model asked for a Threshold tool, and the process was stopped.
         case toolCall(ToolCall)
         /// The model finished without asking for a tool.
@@ -53,6 +53,7 @@ public enum ClaudeCodeStep {
     }
 
     public struct Report: Sendable {
+        public var pid: pid_t
         public var ending: Ending
         /// Every stream-json line the process printed, in order, including any after it was stopped.
         public var events: [String]
@@ -64,7 +65,13 @@ public enum ClaudeCodeStep {
         public var descendants: [pid_t]
         public var survivors: [pid_t]
         public var arguments: [String]
+        /// How long the tool call was held unanswered, waiting for the step's rate-limit
+        /// event, before the stop. Nil unless the step stopped at a tool call.
+        public var held: Duration? = nil
     }
+
+    /// How long a tool call is held for the step's rate-limit event before the stop.
+    public static let rateLimitGrace = Duration.seconds(1)
 
     /// Runs one step. Each batch is a list of stream-json input lines. After every
     /// batch but the last, the step waits for a `result` event before writing the next.
@@ -79,7 +86,7 @@ public enum ClaudeCodeStep {
         process.executableURL = configuration.executable
         process.arguments = arguments
         process.currentDirectoryURL = workingDirectory
-        process.environment = environment(configuration)
+        process.environment = environment(configDirectory: configuration.configDirectory)
         let input = Pipe()
         let output = Pipe()
         let errors = Pipe()
@@ -117,6 +124,7 @@ public enum ClaudeCodeStep {
 
         var ending = Ending.exited
         var descendants: [pid_t] = []
+        var held: Duration?
         var nextBatch = 0
         func writeNextBatch() {
             for line in batches[nextBatch] {
@@ -130,34 +138,33 @@ public enum ClaudeCodeStep {
             kill(pid, SIGTERM)
         }
 
+        var steering = Steering(batches: batches.count)
+        var callArrived: ContinuousClock.Instant?
+        var grace: Task<Void, Never>?
         writeNextBatch()
         loop: for await event in signals {
-            switch event {
-            case .result:
-                if nextBatch < batches.count {
-                    writeNextBatch()
-                } else {
-                    ending = .result
-                    try? input.fileHandleForWriting.close()
-                    break loop
+            if case .toolCall = event, callArrived == nil { callArrived = .now }
+            switch steering.handle(event) {
+            case .wait:
+                continue
+            case .writeNextBatch:
+                writeNextBatch()
+            case .holdCall:
+                grace = Task {
+                    try? await Task.sleep(for: rateLimitGrace)
+                    if !Task.isCancelled { signal.yield(.graceOver) }
                 }
-            case .toolCall(let call):
-                stop(.toolCall(call))
+            case .stop(let why):
+                if case .toolCall = why { held = callArrived.map { $0.duration(to: .now) } }
+                stop(why)
                 break loop
-            case .overage(let line):
-                stop(.overage(line))
-                break loop
-            case .unexpectedTool(let name):
-                stop(.unexpectedTool(name))
-                break loop
-            case .timedOut:
-                stop(.timedOut)
-                break loop
-            case .outputClosed:
-                ending = .exited
+            case .finish(let why):
+                ending = why
+                if why == .result { try? input.fileHandleForWriting.close() }
                 break loop
             }
         }
+        grace?.cancel()
         timer.cancel()
         callWatcher.cancel()
 
@@ -176,6 +183,7 @@ public enum ClaudeCodeStep {
         let standardError = await errorReader.value
 
         return Report(
+            pid: pid,
             ending: ending,
             events: log.lines,
             standardError: standardError,
@@ -183,7 +191,8 @@ public enum ClaudeCodeStep {
             terminatedBySignal: process.terminationReason == .uncaughtSignal,
             descendants: descendants,
             survivors: descendants.filter { kill($0, 0) == 0 },
-            arguments: arguments
+            arguments: arguments,
+            held: held
         )
     }
 
@@ -214,7 +223,7 @@ public enum ClaudeCodeStep {
     }
 
     /// The whole environment, allowlisted. Nothing comes from Threshold's own.
-    static func environment(_ configuration: Configuration) -> [String: String] {
+    static func environment(configDirectory: URL) -> [String: String] {
         let user = NSUserName()
         return [
             "HOME": NSHomeDirectory(),
@@ -222,22 +231,144 @@ public enum ClaudeCodeStep {
             "LOGNAME": user,
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
             "TMPDIR": URL.temporaryDirectory.path,
-            "CLAUDE_CONFIG_DIR": configuration.configDirectory.path,
+            "CLAUDE_CONFIG_DIR": configDirectory.path,
             "DISABLE_AUTOUPDATER": "1",
             // Telemetry, error reporting and the update check off (probe 12: analytics were on by default).
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         ]
     }
 
+    // MARK: - Sign-in
+
+    /// What `claude auth status --json` says of a configuration directory. Only these four
+    /// fields are read; the account's email and organisation are never decoded. The status
+    /// holds no credential.
+    public struct AuthStatus: Sendable, Equatable, Decodable {
+        public var loggedIn: Bool
+        public var authMethod: String?
+        public var subscriptionType: String?
+        public var loginExpiresAt: String?
+
+        /// Signed in to a Claude plan, the only sign-in Threshold uses. A Console sign-in
+        /// bills the API, and Threshold uses no API keys.
+        public var onClaudePlan: Bool { loggedIn && authMethod == "claude.ai" }
+
+        public init(loggedIn: Bool, authMethod: String?, subscriptionType: String?, loginExpiresAt: String?) {
+            self.loggedIn = loggedIn
+            self.authMethod = authMethod
+            self.subscriptionType = subscriptionType
+            self.loginExpiresAt = loginExpiresAt
+        }
+
+        public static func decode(_ data: Data) throws -> AuthStatus {
+            try JSONDecoder().decode(AuthStatus.self, from: data)
+        }
+    }
+
+    /// Asks Claude Code whether `configDirectory` is signed in, with the steps' own environment.
+    public static func authStatus(executable: URL, configDirectory: URL) async throws -> AuthStatus {
+        let data = try await Task.detached {
+            let process = Process()
+            process.executableURL = executable
+            process.arguments = ["auth", "status", "--json"]
+            process.environment = environment(configDirectory: configDirectory)
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            let data = try output.fileHandleForReading.readToEnd() ?? Data()
+            process.waitUntilExit()
+            return data
+        }.value
+        return try AuthStatus.decode(data)
+    }
+
+    /// Runs Claude Code's own sign-in, `claude auth login --claudeai`, in this terminal: it
+    /// takes the terminal's input and output, so the person signs in through Anthropic's
+    /// flow and Threshold never sees the credential. Returns the exit status.
+    public static func login(executable: URL, configDirectory: URL) async throws -> Int32 {
+        try await Task.detached {
+            let process = Process()
+            process.executableURL = executable
+            process.arguments = ["auth", "login", "--claudeai"]
+            process.environment = environment(configDirectory: configDirectory)
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus
+        }.value
+    }
+
     // MARK: - The stream
 
-    enum Signal: Sendable {
+    enum Signal: Sendable, Equatable {
         case result
         case toolCall(ToolCall)
+        /// A rate-limit event showing the plan, without extra usage.
+        case rateLimit
         case overage(String)
         case unexpectedTool(String)
         case timedOut
+        /// A held tool call's wait for the rate-limit event is over.
+        case graceOver
         case outputClosed
+    }
+
+    /// What a step does with each signal. Pure, so its rules are tested without a process.
+    ///
+    /// A tool call is held unanswered until the step's rate-limit event has been seen, or
+    /// for `rateLimitGrace`, and only then is the process stopped. Claude Code emits that
+    /// event at the end of the model's response, which can come after the call reaches
+    /// Threshold, and a process stopped first never shows whether the step drew on extra
+    /// usage. While the call is held Claude Code is waiting on it, so it sends nothing.
+    struct Steering {
+        enum Action: Equatable {
+            case wait
+            case writeNextBatch
+            /// Hold the call, and send `.graceOver` after `rateLimitGrace`.
+            case holdCall
+            /// Stop the process with SIGTERM.
+            case stop(Ending)
+            /// The process is done without being stopped.
+            case finish(Ending)
+        }
+
+        let batches: Int
+        private var written = 1
+        private var heldCall: ToolCall?
+        private var sawRateLimit = false
+
+        init(batches: Int) {
+            self.batches = batches
+        }
+
+        mutating func handle(_ signal: Signal) -> Action {
+            switch signal {
+            case .result:
+                if let heldCall { return .stop(.toolCall(heldCall)) }
+                guard written < batches else { return .finish(.result) }
+                written += 1
+                // The next batch's request has its own rate-limit event.
+                sawRateLimit = false
+                return .writeNextBatch
+            case .toolCall(let call):
+                guard heldCall == nil else { return .wait }
+                heldCall = call
+                return sawRateLimit ? .stop(.toolCall(call)) : .holdCall
+            case .rateLimit:
+                sawRateLimit = true
+                return heldCall.map { .stop(.toolCall($0)) } ?? .wait
+            case .graceOver:
+                return heldCall.map { .stop(.toolCall($0)) } ?? .wait
+            case .overage(let line):
+                return .stop(.overage(line))
+            case .unexpectedTool(let name):
+                return .stop(.unexpectedTool(name))
+            case .timedOut:
+                return .stop(.timedOut)
+            case .outputClosed:
+                return .finish(.exited)
+            }
+        }
     }
 
     static func signal(for line: String) -> Signal? {
@@ -247,7 +378,7 @@ public enum ClaudeCodeStep {
             return .result
         case "rate_limit_event":
             let info = event["rate_limit_info"] as? [String: Any] ?? [:]
-            return info["isUsingOverage"] as? Bool == true ? .overage(line) : nil
+            return info["isUsingOverage"] as? Bool == true ? .overage(line) : .rateLimit
         case "assistant":
             let message = event["message"] as? [String: Any] ?? [:]
             for block in message["content"] as? [[String: Any]] ?? [] where block["type"] as? String == "tool_use" {
