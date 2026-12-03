@@ -5,7 +5,7 @@ struct ThresholdDev: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "threshold-dev",
         abstract: "Development tool for Threshold: the clean room, end to end.",
-        subcommands: [Image.self, VM.self, Run.self, SignIn.self, SignOut.self, Shop.self, Probe.self]
+        subcommands: [Image.self, VM.self, Run.self, SignIn.self, SignOut.self, ShopCommand.self, Probe.self]
     )
 }
 
@@ -107,28 +107,5 @@ struct SignOut: AsyncParsableCommand {
             abstract: "Delete the ChatGPT tokens from the host Keychain."
         )
         func run() async throws { throw NotBuiltYet(workItem: 6) }
-    }
-}
-
-// MARK: - shop
-
-struct Shop: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(
-        abstract: "Run the mock shop on the VM network's host-side address.",
-        subcommands: [Start.self, Reset.self]
-    )
-
-    struct Start: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(
-            abstract: "Start the mock shop and its request log."
-        )
-        func run() async throws { throw NotBuiltYet(workItem: 5) }
-    }
-
-    struct Reset: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(
-            abstract: "Empty the cart and start a fresh request log."
-        )
-        func run() async throws { throw NotBuiltYet(workItem: 5) }
     }
 }

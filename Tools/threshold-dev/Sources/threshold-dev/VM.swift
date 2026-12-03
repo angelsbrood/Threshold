@@ -41,8 +41,12 @@ struct VM: AsyncParsableCommand {
             discussion: "The room stays up, printing its egress and console lines, until Ctrl-C or `threshold-dev vm down`. Then it's stopped and deleted."
         )
         @OptionGroup var room: RoomOptions
+        @Flag(help: "Map shop.threshold.test to the storefront of the shop `threshold-dev shop start` is running.") var shop = false
 
-        func run() async throws { try await Interrupt.cancelling { try await vmUp(room) } }
+        func run() async throws {
+            let (room, shop) = (room, shop)
+            try await Interrupt.cancelling { try await vmUp(room, shop: shop) }
+        }
     }
 
     struct Down: AsyncParsableCommand {
@@ -69,8 +73,14 @@ struct VM: AsyncParsableCommand {
 // MARK: - vm up
 
 @MainActor
-private func vmUp(_ options: VM.RoomOptions) async throws {
-    let manager = options.manager()
+private func vmUp(_ options: VM.RoomOptions, shop: Bool) async throws {
+    var egress = EgressPolicy()
+    if shop {
+        let running = try RunningShop.find()
+        egress = EgressPolicy(demoEndpoints: [RunningShop.host: UInt16(running.storefrontPort)])
+        say("\(RunningShop.host) → 127.0.0.1:\(running.storefrontPort), the shop in process \(running.pid)")
+    }
+    let manager = options.manager(egress: egress)
     var last: Room?
     do {
         try await manager.withRoom { room in
@@ -249,7 +259,7 @@ enum VMProcesses {
 /// Turns SIGINT and SIGTERM into cancellation of the command's work, so a room's cleanup runs before the process exits.
 enum Interrupt {
     @MainActor
-    static func cancelling(_ work: @escaping @MainActor () async throws -> Void) async throws {
+    static func cancelling(tag: String = "vm", _ work: @escaping @MainActor () async throws -> Void) async throws {
         // Line by line, so progress shows even when the output goes to a file.
         setvbuf(stdout, nil, _IOLBF, 0)
         let task = Task { @MainActor in try await work() }
@@ -257,7 +267,7 @@ enum Interrupt {
             signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
             source.setEventHandler {
-                say("\(number == SIGINT ? "SIGINT" : "SIGTERM"): stopping")
+                print("[\(tag)] \(number == SIGINT ? "SIGINT" : "SIGTERM"): stopping")
                 task.cancel()
             }
             source.resume()

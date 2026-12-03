@@ -1,0 +1,286 @@
+import ArgumentParser
+import CleanRoom
+import CoreGraphics
+import Envelope
+import Foundation
+import ImageIO
+
+/// What `vm door` and `shop check` share: one room, a report of PASS and FAIL lines,
+/// actions and screenshots with their timings, numbered PNGs, screen diffs, and egress
+/// named by the step that caused it.
+@MainActor
+final class RoomCheck {
+    let out: URL
+    /// Printed before each line, such as "door".
+    let tag: String
+    /// The one host the room is expected to reach. Egress anywhere else is noted by step.
+    let host: String
+    private(set) var report: [String] = []
+    private(set) var failures = 0
+    /// The screenshot the next `screenChange` compares against.
+    var previous: Bitmap?
+    private var shots = 0
+    private var screenshotTimes: [Duration] = []
+    private var pngBytes: [Int] = []
+    private var actTimes: [(name: String, roundTrip: Duration, guest: Int)] = []
+    private var egressSeen = 0
+    let started = ContinuousClock.now
+
+    private init(out: URL, tag: String, host: String) {
+        self.out = out
+        self.tag = tag
+        self.host = host
+    }
+
+    /// Runs `body` in one room, then writes report.txt with a timing summary. A thrown
+    /// error is reported as a failure; any failure exits non-zero.
+    static func run(
+        _ tag: String,
+        out: URL,
+        host: String,
+        manager: RoomManager,
+        _ body: @MainActor (RoomCheck, Room) async throws -> Void
+    ) async throws {
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let run = RoomCheck(out: out, tag: tag, host: host)
+        do {
+            try await manager.withRoom { room in
+                run.note("room \(room.id) ready in \(room.timings.ready.brief): Chromium window \(room.ready.window), screen \(room.ready.width)×\(room.ready.height)")
+                try await body(run, room)
+            }
+        } catch {
+            run.fail("stopped early: \(error)")
+        }
+        run.summarize()
+        try run.report.joined(separator: "\n").appending("\n").write(to: out.appending(path: "report.txt"), atomically: true, encoding: .utf8)
+        print("[\(tag)] \(run.failures == 0 ? "all checks passed" : "\(run.failures) checks failed"); screenshots and report.txt in \(out.path)")
+        if run.failures > 0 { throw ExitCode.failure }
+    }
+
+    func note(_ line: String) {
+        print("[\(tag)] \(line)")
+        report.append(line)
+    }
+
+    func check(_ ok: Bool, _ what: String) {
+        note((ok ? "PASS " : "FAIL ") + what)
+        if !ok { failures += 1 }
+    }
+
+    func fail(_ what: String) { check(false, what) }
+
+    /// Performs an action and notes its round trip.
+    @discardableResult
+    func act(_ room: Room, _ name: String, _ action: Door.Action) async throws -> Door.ActResult {
+        let started = ContinuousClock.now
+        let result = try await room.act(action)
+        let took = started.duration(to: .now)
+        actTimes.append((name, took, result.milliseconds))
+        note("     \(name): round trip \(took.brief), \(result.milliseconds) ms in the guest")
+        return result
+    }
+
+    /// An action on the browser's own controls: it passes when the screen changes.
+    func chromeStep(_ room: Room, _ name: String, _ action: Door.Action) async throws {
+        try await act(room, name, action)
+        let change = try await screenChange(room, name, region: nil)
+        check(change.pixels > 0, "\(name): \(change.summary)")
+    }
+
+    /// Takes a screenshot, writes it as the next numbered PNG, and decodes it.
+    func shoot(_ room: Room, _ name: String) async throws -> Bitmap {
+        let started = ContinuousClock.now
+        let image = try await room.screenshot()
+        screenshotTimes.append(started.duration(to: .now))
+        pngBytes.append(image.png.count)
+        shots += 1
+        try image.png.write(to: out.appending(path: String(format: "%02d-", shots) + name + ".png"))
+        let bitmap = try Bitmap(png: image.png)
+        guard bitmap.width == image.width, bitmap.height == image.height else {
+            throw ValidationError("the screenshot says \(image.width)×\(image.height) but decodes at \(bitmap.width)×\(bitmap.height)")
+        }
+        return bitmap
+    }
+
+    /// The screen now, compared with the last screenshot. Any egress since the last step
+    /// that isn't to `host` is named with this step, so the report says what caused it.
+    func screenChange(_ room: Room, _ name: String, region: Rect?) async throws -> Bitmap.Change {
+        let after = try await shoot(room, name)
+        let egress = room.egressLog
+        for line in egress.dropFirst(egressSeen) where !line.contains(host) {
+            note("     egress by the end of \(name), \(started.duration(to: .now).brief) into the run: \(line)")
+        }
+        egressSeen = egress.count
+        defer { previous = after }
+        guard let before = previous else { return Bitmap.Change(pixels: 0, box: nil, inRegion: 0) }
+        return before.change(to: after, within: region)
+    }
+
+    /// The room's egress went to `host` and nowhere else.
+    func checkEgress(_ room: Room) {
+        let egress = room.egressLog
+        let elsewhere = egress.filter { !$0.contains(host) }
+        check(elsewhere.isEmpty, "the room's egress was \(egress.count) connection\(egress.count == 1 ? "" : "s"), all to \(host)" + (elsewhere.isEmpty ? "" : "; elsewhere: \(elsewhere)"))
+        let notConnected = egress.filter { !$0.hasPrefix("connected") }
+        if !notConnected.isEmpty { note("     refused or unreachable: \(notConnected)") }
+    }
+
+    private func summarize() {
+        guard !screenshotTimes.isEmpty else { return }
+        note("")
+        note("screenshots: \(screenshotTimes.count), round trip \(screenshotTimes.spread); PNG \(pngBytes.min()! / 1024)–\(pngBytes.max()! / 1024) KiB")
+        let instant = actTimes.filter { !$0.name.contains("wait") }
+        if !instant.isEmpty {
+            note("actions other than waits: \(instant.count), round trip \(instant.map(\.roundTrip).spread)")
+            let overhead = instant.map { $0.roundTrip - .milliseconds($0.guest) }
+            note("round trip less the guest's own time: \(overhead.spread)")
+        }
+        for (name, roundTrip, guest) in actTimes {
+            note("  \(name.padding(toLength: 22, withPad: " ", startingAt: 0)) \(roundTrip.brief) (guest \(guest) ms)")
+        }
+    }
+}
+
+/// A rectangle in screen coordinates.
+struct Rect: CustomStringConvertible {
+    var minX: Int, minY: Int, width: Int, height: Int
+    var maxX: Int { minX + width - 1 }
+    var maxY: Int { minY + height - 1 }
+    var midX: Int { minX + width / 2 }
+    var midY: Int { minY + height / 2 }
+    var description: String { "(\(minX), \(minY))–(\(maxX), \(maxY))" }
+}
+
+/// A query string as a page's script writes it with URLSearchParams: spaces as "+",
+/// a real "+" as %2B. The first of a repeated name wins.
+enum QueryString {
+    static func parse(_ query: some StringProtocol) -> [String: String] {
+        var fields: [String: String] = [:]
+        for pair in query.split(separator: "&") {
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            func decode(_ part: some StringProtocol) -> String {
+                let spaced = part.replacingOccurrences(of: "+", with: " ")
+                return spaced.removingPercentEncoding ?? spaced
+            }
+            let name = decode(parts[0])
+            if fields[name] == nil { fields[name] = parts.count > 1 ? decode(parts[1]) : "" }
+        }
+        return fields
+    }
+}
+
+/// Where a page's elements are, as its script reported them: the viewport's origin on
+/// the screen, and each element's centre and size as "x,y,w,h" under its id.
+struct PageLayout {
+    var originX: Int, originY: Int
+    var fields: [String: String]
+    var targets: [String: Rect]
+
+    init?(_ fields: [String: String]) {
+        guard let ox = fields["ox"].flatMap(Int.init), let oy = fields["oy"].flatMap(Int.init) else { return nil }
+        originX = ox
+        originY = oy
+        self.fields = fields
+        targets = [:]
+        for (key, value) in fields {
+            let numbers = value.split(separator: ",").compactMap { Int($0) }
+            guard numbers.count == 4 else { continue }
+            targets[key] = Rect(minX: numbers[0] - numbers[2] / 2, minY: numbers[1] - numbers[3] / 2, width: numbers[2], height: numbers[3])
+        }
+    }
+
+    func target(_ id: String) throws -> Rect {
+        guard let rect = targets[id] else { throw ValidationError("the page's layout has no \(id)") }
+        return rect
+    }
+}
+
+// MARK: - Screenshots
+
+/// A screenshot decoded with ImageIO into RGBA bytes, top row first.
+struct Bitmap {
+    let width: Int
+    let height: Int
+    let pixels: [UInt8]
+
+    init(png: Data) throws {
+        guard let source = CGImageSourceCreateWithData(png as CFData, nil),
+              CGImageSourceGetType(source) as String? == "public.png",
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw ValidationError("ImageIO couldn't decode the screenshot as a PNG")
+        }
+        width = image.width
+        height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        guard drawn else { throw ValidationError("couldn't draw the screenshot into a bitmap") }
+        self.pixels = pixels
+    }
+
+    struct Change {
+        var pixels: Int
+        var box: Rect?
+        var inRegion: Int
+
+        var summary: String {
+            guard let box else { return "no pixel changed" }
+            return "\(pixels) pixels changed within \(box)" + (inRegion == pixels ? "" : ", \(inRegion) in the target")
+        }
+    }
+
+    /// The pixels that differ from `other`, their bounding box, and how many fall inside `region`
+    /// (the whole screen when nil).
+    func change(to other: Bitmap, within region: Rect?) -> Change {
+        guard width == other.width, height == other.height else {
+            return Change(pixels: width * height, box: Rect(minX: 0, minY: 0, width: width, height: height), inRegion: width * height)
+        }
+        var count = 0, inRegion = 0
+        var minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
+        pixels.withUnsafeBufferPointer { a in
+            other.pixels.withUnsafeBufferPointer { b in
+                for y in 0..<height {
+                    for x in 0..<width {
+                        let i = (y * width + x) * 4
+                        guard a[i] != b[i] || a[i + 1] != b[i + 1] || a[i + 2] != b[i + 2] else { continue }
+                        count += 1
+                        minX = min(minX, x); maxX = max(maxX, x)
+                        minY = min(minY, y); maxY = max(maxY, y)
+                        if let region {
+                            if (region.minX...region.maxX).contains(x), (region.minY...region.maxY).contains(y) { inRegion += 1 }
+                        } else {
+                            inRegion += 1
+                        }
+                    }
+                }
+            }
+        }
+        let box = count == 0 ? nil : Rect(minX: minX, minY: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+        return Change(pixels: count, box: box, inRegion: inRegion)
+    }
+}
+
+// MARK: - Formatting
+
+extension Duration {
+    /// "82 ms", or "3.53 s" from a second up.
+    var brief: String {
+        let milliseconds = Double(components.seconds) * 1000 + Double(components.attoseconds) / 1e15
+        return milliseconds >= 1000 ? String(format: "%.2f s", milliseconds / 1000) : String(format: "%.0f ms", milliseconds)
+    }
+}
+
+extension [Duration] {
+    /// "min …, median …, max …"; the array mustn't be empty.
+    var spread: String {
+        let sorted = sorted()
+        return "min \(sorted.first!.brief), median \(sorted[sorted.count / 2].brief), max \(sorted.last!.brief)"
+    }
+}

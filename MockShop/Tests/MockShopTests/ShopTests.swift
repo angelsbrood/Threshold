@@ -1,0 +1,445 @@
+import Foundation
+import Hummingbird
+import HummingbirdTesting
+import Testing
+@testable import MockShop
+
+/// A shop's state with a log in a folder of its own, and its routers under Hummingbird's
+/// router test client, which needs no network.
+final class Bench: Sendable {
+    let directory: URL
+    let state: ShopState
+
+    init(reportsLayout: Bool = false) throws {
+        directory = FileManager.default.temporaryDirectory.appending(path: "MockShopTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        state = ShopState(log: try ShopLog(url: directory.appending(path: "shop.jsonl")), options: .init(reportsLayout: reportsLayout))
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    var records: [ShopRecord] { state.log.records }
+
+    func storefront<T: Sendable>(_ body: @Sendable (any TestClientProtocol) async throws -> T) async throws -> T {
+        try await Application(router: storefrontRouter(state)).test(.router, body)
+    }
+
+    func control<T: Sendable>(_ body: @Sendable (any TestClientProtocol) async throws -> T) async throws -> T {
+        try await Application(router: controlRouter(state)).test(.router, body)
+    }
+
+    /// The signals sent so far. Ends the stream, so call it once, at the end.
+    func signals() async -> [CheckoutSignal] {
+        state.finish()
+        var signals: [CheckoutSignal] = []
+        for await signal in state.signals { signals.append(signal) }
+        return signals
+    }
+}
+
+extension TestClientProtocol {
+    func get(_ uri: String, session: String? = nil) async throws -> TestResponse {
+        try await execute(uri: uri, method: .get, headers: Self.cookie(session))
+    }
+
+    func post(_ uri: String, form: String, session: String? = nil) async throws -> TestResponse {
+        var headers = Self.cookie(session)
+        headers[.contentType] = "application/x-www-form-urlencoded"
+        return try await execute(uri: uri, method: .post, headers: headers, body: ByteBuffer(string: form))
+    }
+
+    /// Adds the plain white t-shirt in M, in a new session unless one is given; returns the session.
+    @discardableResult
+    func addWhiteTee(size: String = "M", session: String? = nil) async throws -> String {
+        let response = try await post("/cart/add", form: "product=plain-white-t-shirt&size=\(size)", session: session)
+        #expect(response.status == .seeOther)
+        return try #require(session ?? response.session)
+    }
+
+    private static func cookie(_ session: String?) -> HTTPFields {
+        session.map { [.cookie: "shop-session=\($0)"] } ?? [:]
+    }
+}
+
+extension TestResponse {
+    var text: String { String(buffer: body) }
+
+    /// The session a `Set-Cookie` header gives, if any.
+    var session: String? {
+        guard let cookie = headers[.setCookie], cookie.hasPrefix("shop-session=") else { return nil }
+        return String(cookie.dropFirst("shop-session=".count).prefix { $0 != ";" })
+    }
+}
+
+extension String {
+    func occurrences(of needle: String) -> Int {
+        components(separatedBy: needle).count - 1
+    }
+}
+
+@Suite struct CatalogTests {
+    @Test func searchMatchesEveryWordIgnoringCase() {
+        #expect(Catalog.search("t-shirt").map(\.slug) == ["plain-white-t-shirt", "white-graphic-t-shirt", "plain-black-t-shirt", "white-long-sleeve-tee"])
+        #expect(Catalog.search("WHITE  T-Shirt").map(\.slug) == ["plain-white-t-shirt", "white-graphic-t-shirt", "white-long-sleeve-tee"])
+        #expect(Catalog.search("plain white t-shirt").map(\.slug) == ["plain-white-t-shirt", "white-long-sleeve-tee"])
+        #expect(Catalog.search("trousers").isEmpty)
+        #expect(Catalog.search("  ").isEmpty)
+    }
+
+    @Test func formsDecodePlusAndPercent() {
+        let fields = Form.parse("q=caf%C3%A9+au+lait&empty=&bare&q=second&a%2Bb=1%2B1")
+        #expect(fields == ["q": "café au lait", "empty": "", "bare": "", "a+b": "1+1"])
+    }
+
+    @Test func moneyIsDollarsAndCents() {
+        #expect(money(1800) == "$18.00")
+        #expect(money(5) == "$0.05")
+        #expect(money(123_456) == "$1234.56")
+    }
+}
+
+@Suite struct StorefrontTests {
+    @Test func catalogShowsEveryProduct() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let page = try await client.get("/")
+            #expect(page.status == .ok)
+            #expect(page.headers[.contentType] == "text/html; charset=utf-8")
+            #expect(page.headers[.cacheControl] == "no-store")
+            for product in Catalog.products {
+                #expect(page.text.occurrences(of: "id=\"product-\(product.slug)\"") == 1)
+            }
+            #expect(page.text.contains("Cart (0)"))
+        }
+    }
+
+    @Test func searchPageListsMatches() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let tees = try await client.get("/search?q=t-shirt")
+            #expect(tees.text.occurrences(of: "class=\"card\"") == 4)
+            #expect(tees.text.contains("value=\"t-shirt\""))
+            // Browsers send spaces in a query as `+`.
+            let plain = try await client.get("/search?q=plain+white+t-shirt")
+            #expect(plain.text.occurrences(of: "class=\"card\"") == 2)
+            let none = try await client.get("/search?q=%3Cb%3Etrousers")
+            #expect(none.text.occurrences(of: "class=\"card\"") == 0)
+            #expect(none.text.contains("id=\"no-results\""))
+            #expect(none.text.contains("&lt;b&gt;trousers"))
+            #expect(!none.text.contains("<b>trousers"))
+        }
+    }
+
+    @Test func productPageOffersSizesWithNoneChosen() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let page = try await client.get("/product/plain-white-t-shirt")
+            #expect(page.status == .ok)
+            for size in ["XS", "S", "M", "L", "XL"] {
+                #expect(page.text.occurrences(of: "id=\"size-\(size)\"") == 1)
+                #expect(page.text.contains("<input type=\"radio\" name=\"size\" value=\"\(size)\" required>"))
+            }
+            #expect(page.text.occurrences(of: "name=\"size\"") == 5)
+            #expect(!page.text.contains("checked>"))
+            #expect(page.text.contains("id=\"add-to-cart\""))
+
+            let missing = try await client.get("/product/plain-purple-t-shirt")
+            #expect(missing.status == .notFound)
+            #expect(missing.text.contains("404 Not Found"))
+        }
+    }
+
+    @Test func addingToTheCart() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let added = try await client.post("/cart/add", form: "product=plain-white-t-shirt&size=M")
+            #expect(added.status == .seeOther)
+            #expect(added.headers[.location] == "/cart")
+            let cookie = try #require(added.headers[.setCookie])
+            let session = try #require(added.session)
+            #expect(LoggingMiddleware.isSession(session))
+            #expect(cookie == "shop-session=\(session); Path=/; HttpOnly; SameSite=Lax")
+
+            let cart = try await client.get("/cart", session: session)
+            #expect(cart.headers[.setCookie] == nil)
+            #expect(cart.text.contains("<td>Plain white t-shirt</td><td>M</td><td>1</td><td>$18.00</td>"))
+            #expect(cart.text.contains("Cart (1)"))
+            #expect(cart.text.contains("id=\"checkout\""))
+
+            // The same product and size again raises the quantity.
+            try await client.addWhiteTee(session: session)
+            let twice = try await client.get("/cart", session: session)
+            #expect(twice.text.contains("<td>Plain white t-shirt</td><td>M</td><td>2</td><td>$36.00</td>"))
+            #expect(twice.text.contains("Cart (2)"))
+
+            // A size the product doesn't come in, or a product the shop doesn't sell, changes nothing.
+            for form in ["product=plain-white-t-shirt&size=XXL", "product=plain-white-t-shirt", "product=gold-t-shirt&size=M", ""] {
+                let refused = try await client.post("/cart/add", form: form, session: session)
+                #expect(refused.status == .badRequest, "\(form)")
+            }
+            #expect(bench.state.cart(session) == [CartLine(product: "plain-white-t-shirt", name: "Plain white t-shirt", size: "M", quantity: 2, unitPriceCents: 1800)])
+
+            // Another session has its own cart.
+            let other = try await client.get("/cart")
+            #expect(other.text.contains("id=\"empty-cart\""))
+            #expect(other.session != session)
+        }
+    }
+
+    @Test func removingFromTheCart() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            try await client.addWhiteTee(size: "L", session: session)
+            let removed = try await client.post("/cart/remove", form: "line=0", session: session)
+            #expect(removed.status == .seeOther)
+            #expect(bench.state.cart(session).map(\.size) == ["L"])
+            let refused = try await client.post("/cart/remove", form: "line=5", session: session)
+            #expect(refused.status == .badRequest)
+            #expect(bench.state.cart(session).count == 1)
+        }
+    }
+
+    @Test func checkoutCarriesTheTenTokensAndSignals() async throws {
+        let bench = try Bench()
+        let session = try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            let page = try await client.get("/checkout", session: session)
+            #expect(page.status == .ok)
+            #expect(page.text.contains("<form id=\"checkout-form\" method=\"post\" action=\"/order\">"))
+            let tokens = ["name", "email", "tel", "shipping street-address", "shipping postal-code", "shipping country",
+                          "cc-name", "cc-number", "cc-exp", "cc-csc"]
+            for token in tokens {
+                #expect(page.text.occurrences(of: "autocomplete=\"\(token)\"") == 1, "\(token)")
+            }
+            #expect(page.text.occurrences(of: "autocomplete=") == 10)
+            #expect(page.text.occurrences(of: " required>") == 10)
+            #expect(page.text.contains("id=\"place-order\""))
+            return session
+        }
+        let signals = await bench.signals()
+        #expect(signals.count == 1)
+        let signal = try #require(signals.first)
+        #expect(signal.session == session)
+        #expect(signal.lines == [CartLine(product: "plain-white-t-shirt", name: "Plain white t-shirt", size: "M", quantity: 1, unitPriceCents: 1800)])
+        #expect(signal.totalCents == 1800)
+
+        // The signal's record follows its request's, and carries its sequence number.
+        let records = bench.records
+        let request = try #require(records.firstIndex { $0.kind == .request && $0.target == "/checkout" })
+        let signalRecord = try #require(records.firstIndex { $0.kind == .checkoutSignal })
+        #expect(signalRecord == request + 1)
+        #expect(records[signalRecord].seq == records[request].seq)
+        #expect(records[signalRecord].signal == signal)
+        #expect(signal.sequence == records[request].seq)
+    }
+
+    @Test func emptyCheckoutHasNoFormAndNoSignal() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let page = try await client.get("/checkout")
+            #expect(page.status == .ok)
+            #expect(page.text.contains("id=\"empty-cart\""))
+            #expect(!page.text.contains("checkout-form"))
+            #expect(!page.text.contains("autocomplete="))
+        }
+        #expect(await bench.signals().isEmpty)
+        #expect(!bench.records.contains { $0.kind == .checkoutSignal })
+    }
+
+    @Test func placingAnOrderEmptiesTheCart() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            let filled = Pages.checkoutFields.map { "\($0.id)=x" }.joined(separator: "&")
+            let incomplete = try await client.post("/order", form: filled.replacingOccurrences(of: "cc-csc=x", with: "cc-csc="), session: session)
+            #expect(incomplete.status == .badRequest)
+            #expect(bench.state.cart(session).count == 1)
+
+            let order = try await client.post("/order", form: filled, session: session)
+            #expect(order.status == .ok)
+            #expect(order.text.contains("<strong id=\"order-number\">1000</strong>"))
+            #expect(bench.state.cart(session).isEmpty)
+
+            // Nothing left to order.
+            let again = try await client.post("/order", form: filled, session: session)
+            #expect(again.status == .seeOther)
+            #expect(again.headers[.location] == "/cart")
+        }
+    }
+
+    @Test func aBadSessionCookieGetsANewSession() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            for cookie in ["nope", String(repeating: "A", count: 32), String(repeating: "g", count: 32)] {
+                let page = try await client.get("/", session: cookie)
+                let session = try #require(page.session, "\(cookie)")
+                #expect(LoggingMiddleware.isSession(session))
+                #expect(session != cookie)
+            }
+        }
+    }
+}
+
+@Suite struct LogTests {
+    @Test func everyRequestIsLoggedAsReceived() async throws {
+        let bench = try Bench()
+        let session = try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            _ = try await client.get("/favicon.ico", session: session)
+            return session
+        }
+        let lines = try String(contentsOf: bench.directory.appending(path: "shop.jsonl"), encoding: .utf8)
+            .split(separator: "\n")
+        #expect(lines.count == 2)
+        let records = try lines.map { try ShopRecord.decode(line: $0) }
+        // The file keeps times to the millisecond; everything else is as in memory.
+        #expect(records.count == bench.records.count)
+        for (read, kept) in zip(records, bench.records) {
+            #expect(abs(read.time.timeIntervalSince(kept.time)) < 0.001)
+            var read = read
+            read.time = kept.time
+            #expect(read == kept)
+        }
+
+        let add = records[0]
+        #expect(add.kind == .request)
+        #expect(add.method == "POST")
+        #expect(add.target == "/cart/add")
+        #expect(add.authority == "localhost")
+        #expect(add.body == "product=plain-white-t-shirt&size=M")
+        #expect(add.bodyEncoding == nil)
+        #expect(add.status == 303)
+        #expect(add.headers?.contains(["Content-Type", "application/x-www-form-urlencoded"]) == true)
+        #expect(add.headers?.contains(["Content-Length", "34"]) == true)
+        #expect(add.milliseconds.map { $0 >= 0 } == true)
+
+        let missing = records[1]
+        #expect(missing.target == "/favicon.ico")
+        #expect(missing.status == 404)
+        #expect(missing.body == nil)
+        #expect(missing.seq == add.seq + 1)
+        #expect(missing.headers?.contains(["Cookie", "shop-session=\(session)"]) == true)
+        #expect((missing.responseBytes ?? 0) > 0)
+
+        // Sorted keys, one record a line.
+        #expect(lines[0].hasPrefix("{\"authority\":\"localhost\",\"body\":\"product=plain-white-t-shirt&size=M\","))
+    }
+
+    @Test func bodiesThatArentTextAreBase64() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let bytes: [UInt8] = [0xFF, 0x00, 0xC3]
+            _ = try await client.execute(uri: "/cart/add", method: .post, body: ByteBuffer(bytes: bytes))
+        }
+        let record = try #require(bench.records.first)
+        #expect(record.bodyEncoding == "base64")
+        #expect(record.body == Data([0xFF, 0x00, 0xC3]).base64EncodedString())
+        #expect(record.status == 400)
+    }
+
+    @Test func oversizedBodiesAreRefusedAndLogged() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let big = ByteBuffer(repeating: UInt8(ascii: "a"), count: LoggingMiddleware.maxBody + 1)
+            let response = try await client.execute(uri: "/cart/add", method: .post, body: big)
+            #expect(response.status == .contentTooLarge)
+        }
+        let record = try #require(bench.records.first)
+        #expect(record.status == 413)
+        #expect(record.body == nil)
+    }
+}
+
+@Suite struct ControlTests {
+    @Test func resetEmptiesCartsAndIsLogged() async throws {
+        let bench = try Bench()
+        let session = try await bench.storefront { client in
+            try await client.addWhiteTee()
+        }
+        #expect(bench.state.cart(session).count == 1)
+        try await bench.control { client in
+            let reset = try await client.execute(uri: "/reset", method: .post)
+            #expect(reset.status == .noContent)
+            let other = try await client.execute(uri: "/", method: .get)
+            #expect(other.status == .notFound)
+        }
+        #expect(bench.state.cart(session).isEmpty)
+        let records = bench.records
+        #expect(records.map(\.kind) == [.request, .reset])
+        #expect(records[1].seq == records[0].seq + 1)
+    }
+
+    @Test func theStorefrontHasNoReset() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            let post = try await client.execute(uri: "/reset", method: .post, headers: [.cookie: "shop-session=\(session)"])
+            #expect(post.status == .notFound)
+            #expect(bench.state.cart(session).count == 1)
+        }
+        #expect(!bench.records.contains { $0.kind == .reset })
+    }
+}
+
+@Suite struct CheckModeTests {
+    @Test func layoutReportsOnlyInCheckMode() async throws {
+        let plain = try Bench()
+        try await plain.storefront { client in
+            let page = try await client.get("/")
+            #expect(!page.text.contains("<script"))
+            #expect(!page.text.contains("__layout"))
+            let report = try await client.get("/__layout?page=%2F")
+            #expect(report.status == .notFound)
+        }
+
+        let checking = try Bench(reportsLayout: true)
+        try await checking.storefront { client in
+            let page = try await client.get("/")
+            #expect(page.text.occurrences(of: "<script>") == 1)
+            #expect(page.text.contains("fetch('/__layout?' + p)"))
+            let report = try await client.get("/__layout?page=%2F&ox=0&oy=86&search=400,30,300,40")
+            #expect(report.status == .noContent)
+        }
+        let report = try #require(checking.records.last)
+        #expect(report.target == "/__layout?page=%2F&ox=0&oy=86&search=400,30,300,40")
+        #expect(report.status == 204)
+    }
+}
+
+@Suite struct LiveShopTests {
+    /// The real listeners: two ports on loopback, reset only on the control one.
+    @Test func twoListenersOnLoopback() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "MockShopTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appending(path: "shop.jsonl")
+        let shop = try await Shop.start(log: log)
+        #expect(shop.storefrontPort != shop.controlPort)
+        #expect(shop.logURL == log)
+
+        let session = URLSession(configuration: .ephemeral)
+        func send(_ method: String, _ port: Int, _ path: String) async throws -> Int {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(path)")!)
+            request.httpMethod = method
+            let (_, response) = try await session.data(for: request)
+            return (response as! HTTPURLResponse).statusCode
+        }
+        #expect(try await send("GET", shop.storefrontPort, "/") == 200)
+        #expect(try await send("POST", shop.storefrontPort, "/reset") == 404)
+        #expect(try await send("POST", shop.controlPort, "/reset") == 204)
+        // Graceful: URLSession's idle keep-alive connections close at once, well before the 3 s fallback.
+        let stopping = ContinuousClock.now
+        await shop.stop()
+        #expect(stopping.duration(to: .now) < .seconds(1))
+
+        #expect(shop.records.map(\.kind) == [.request, .request, .reset])
+        #expect(shop.records[0].authority == "127.0.0.1:\(shop.storefrontPort)")
+        let lines = try String(contentsOf: log, encoding: .utf8).split(separator: "\n")
+        #expect(lines.count == 3)
+        // The stream ends with the shop.
+        for await _ in shop.checkoutSignals { Issue.record("no signal was expected") }
+    }
+}

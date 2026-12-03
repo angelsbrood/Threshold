@@ -58,12 +58,22 @@ The tests that need no VM:
 swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
 ```
 
+```bash
+swift test --package-path MockShop --scratch-path ~/Library/Caches/threshold-spm/MockShop
+```
+
 The golden image is built by `threshold-dev image build`; `Guest/README.md` has the details.
 
 Rooms by hand:
 - `threshold-dev vm up` clones the golden image into a fresh clean room and boots it. It stays up, printing its egress and console lines, until Ctrl-C or `threshold-dev vm down`, and is then deleted.
 - `threshold-dev vm cycle --count 50` creates, readies, stops and deletes rooms in turn. It fails if a room's folder, a VM process or a file descriptor outlives its cycle.
 - `threshold-dev vm door --out <folder>` checks the narrow door end to end in one room. It serves a test page, opens it through the address bar, and performs every action in the tool set. Each action must produce the page's matching event at the action's coordinates and a change on screen where the page says it should. It also checks the helper's answers to protocol errors and that the room's only egress was the test page. Screenshots and `report.txt` go to the folder.
+
+The mock shop:
+- `threshold-dev shop start` runs the shop until Ctrl-C, printing each request and checkout signal. The storefront and a control listener listen on 127.0.0.1 at ports the system picks. The log is JSON lines, in `Application Support/Threshold/shop/` unless `--log` names a file; it's appended to and never truncated.
+- `threshold-dev vm up --shop` starts a room that reaches the running shop's storefront as `shop.threshold.test`. The control listener is out of the room's reach.
+- `threshold-dev shop reset` empties every cart in the running shop and adds a reset record to its log.
+- `threshold-dev shop check --out <folder>` checks the shop end to end in one room. It does the definition of done's task through the narrow door (search for "t-shirt", the plain white t-shirt, size M, add to cart, checkout), with the shop's log and a screenshot confirming each step. It then checks the checkout signal, a live reset, and that the room reached the shop and nothing else. Screenshots, `shop.jsonl` and `report.txt` go to the folder.
 
 ## License
 

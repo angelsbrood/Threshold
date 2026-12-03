@@ -1,0 +1,247 @@
+import Foundation
+
+/// The shop's HTML. Every page is self-contained: inline CSS and SVG, nothing fetched
+/// from elsewhere. It's laid out to read well in a 1280×800 window.
+enum Pages {
+    static let shopName = "Mock Shop"
+
+    /// The autocomplete tokens on the checkout form, in order. Milestone 2 fills the form by them.
+    static let checkoutFields: [(id: String, label: String, token: String, type: String)] = [
+        ("name", "Full name", "name", "text"),
+        ("email", "Email", "email", "email"),
+        ("tel", "Phone", "tel", "tel"),
+        ("street-address", "Street address", "shipping street-address", "text"),
+        ("postal-code", "Postal code", "shipping postal-code", "text"),
+        ("country", "Country", "shipping country", "select"),
+        ("cc-name", "Name on card", "cc-name", "text"),
+        ("cc-number", "Card number", "cc-number", "text"),
+        ("cc-exp", "Expiry (MM/YY)", "cc-exp", "text"),
+        ("cc-csc", "Security code", "cc-csc", "text"),
+    ]
+
+    static let countries = [
+        ("US", "United States"), ("CA", "Canada"), ("GB", "United Kingdom"), ("IE", "Ireland"), ("DE", "Germany"),
+        ("FR", "France"), ("NL", "Netherlands"), ("ES", "Spain"), ("IT", "Italy"), ("JP", "Japan"), ("AU", "Australia"),
+    ]
+
+    struct Frame {
+        var cartCount: Int
+        var query = ""
+        var reportsLayout: Bool
+    }
+
+    static func catalog(_ frame: Frame) -> String {
+        page("All products", frame, "<h1>All products</h1>" + grid(Catalog.products))
+    }
+
+    static func search(_ query: String, results: [Product], _ frame: Frame) -> String {
+        let heading = "<h1>Results for “\(escape(query))”</h1>"
+        let body = results.isEmpty
+            ? "<p id=\"no-results\">No products match “\(escape(query))”. <a href=\"/\">See all products</a>.</p>"
+            : "<p>\(results.count) \(results.count == 1 ? "product" : "products")</p>" + grid(results)
+        return page("Search", frame, heading + body)
+    }
+
+    static func product(_ product: Product, _ frame: Frame) -> String {
+        let sizes = product.sizes.map { size in
+            "<label class=\"size\" id=\"size-\(size)\"><input type=\"radio\" name=\"size\" value=\"\(size)\" required><span>\(size)</span></label>"
+        }.joined()
+        let body = """
+            <div class="product">\(garment(product, size: 300))<div>
+            <h1>\(escape(product.name))</h1>
+            <p class="price">\(money(product.priceCents))</p>
+            <p>\(escape(product.summary))</p>
+            <form id="add-form" method="post" action="/cart/add">
+            <input type="hidden" name="product" value="\(product.slug)">
+            <fieldset><legend>Size</legend><div class="sizes">\(sizes)</div></fieldset>
+            <button id="add-to-cart" type="submit">Add to cart</button>
+            </form>
+            </div></div>
+            """
+        return page(product.name, frame, body)
+    }
+
+    static func cart(_ lines: [CartLine], _ frame: Frame) -> String {
+        guard !lines.isEmpty else {
+            return page("Cart", frame, "<h1>Your cart</h1><p id=\"empty-cart\">Your cart is empty.</p><p><a href=\"/\">Continue shopping</a></p>")
+        }
+        let rows = lines.enumerated().map { index, line in
+            """
+            <tr><td>\(escape(line.name))</td><td>\(line.size)</td><td>\(line.quantity)</td><td>\(money(line.unitPriceCents * line.quantity))</td>
+            <td><form method="post" action="/cart/remove"><input type="hidden" name="line" value="\(index)"><button id="remove-\(index)" class="secondary">Remove</button></form></td></tr>
+            """
+        }.joined()
+        let body = """
+            <h1>Your cart</h1>
+            <table><tr><th>Item</th><th>Size</th><th>Quantity</th><th>Price</th><th></th></tr>\(rows)</table>
+            <p class="total">Subtotal: <strong>\(money(total(lines)))</strong></p>
+            <p><a id="checkout" class="button" href="/checkout">Checkout</a> &nbsp; <a href="/">Continue shopping</a></p>
+            """
+        return page("Cart", frame, body)
+    }
+
+    static func checkout(_ lines: [CartLine], _ frame: Frame) -> String {
+        guard !lines.isEmpty else {
+            return page("Checkout", frame, "<h1>Checkout</h1><p id=\"empty-cart\">Your cart is empty.</p><p><a href=\"/\">Continue shopping</a></p>")
+        }
+        func field(_ field: (id: String, label: String, token: String, type: String)) -> String {
+            if field.type == "select" {
+                let options = countries.map { "<option value=\"\($0.0)\">\($0.1)</option>" }.joined()
+                return "<label>\(field.label)<select id=\"\(field.id)\" name=\"\(field.id)\" autocomplete=\"\(field.token)\" required><option value=\"\">Choose…</option>\(options)</select></label>"
+            }
+            let numeric = field.id == "cc-number" || field.id == "cc-csc" ? " inputmode=\"numeric\"" : ""
+            return "<label>\(field.label)<input id=\"\(field.id)\" type=\"\(field.type)\" name=\"\(field.id)\" autocomplete=\"\(field.token)\"\(numeric) required></label>"
+        }
+        let groups = [("Contact", 0..<3), ("Shipping", 3..<6), ("Payment", 6..<10)].map { legend, range in
+            "<fieldset><legend>\(legend)</legend><div class=\"fields\">" + checkoutFields[range].map(field).joined() + "</div></fieldset>"
+        }.joined()
+        let summary = lines.map { "<p>\(escape($0.name)), size \($0.size) × \($0.quantity)<br>\(money($0.unitPriceCents * $0.quantity))</p>" }.joined()
+        let body = """
+            <h1>Checkout</h1>
+            <div class="checkout">
+            <form id="checkout-form" method="post" action="/order">\(groups)<button id="place-order" type="submit">Place order</button></form>
+            <aside class="summary"><h2>Order summary</h2>\(summary)<p class="total">Total: <strong>\(money(total(lines)))</strong></p></aside>
+            </div>
+            """
+        return page("Checkout", frame, body)
+    }
+
+    static func order(number: Int, _ frame: Frame) -> String {
+        page("Order received", frame, "<h1>Order received</h1><p>Your order number is <strong id=\"order-number\">\(number)</strong>.</p><p><a href=\"/\">Continue shopping</a></p>")
+    }
+
+    static func error(_ status: Int, _ reason: String, _ frame: Frame) -> String {
+        page(reason, frame, "<h1>\(status) \(escape(reason))</h1><p><a href=\"/\">Back to the shop</a></p>")
+    }
+
+    static func total(_ lines: [CartLine]) -> Int {
+        lines.reduce(0) { $0 + $1.unitPriceCents * $1.quantity }
+    }
+
+    // MARK: - Pieces
+
+    private static func page(_ title: String, _ frame: Frame, _ body: String) -> String {
+        """
+        <!doctype html>
+        <html lang="en"><head><meta charset="utf-8"><title>\(escape(title)) · \(shopName)</title><style>\(style)</style></head><body>
+        <header><a id="home" class="brand" href="/">\(shopName)</a>
+        <form id="search-form" action="/search" method="get" role="search"><input id="search" type="search" name="q" value="\(escape(frame.query))" placeholder="Search products" aria-label="Search products"><button id="search-button" type="submit">Search</button></form>
+        <a id="cart-link" class="cart" href="/cart">Cart (\(frame.cartCount))</a></header>
+        <main>\(body)</main>\(frame.reportsLayout ? layoutScript : "")
+        </body></html>
+        """
+    }
+
+    private static func grid(_ products: [Product]) -> String {
+        "<div class=\"grid\">" + products.map { product in
+            "<a class=\"card\" id=\"product-\(product.slug)\" href=\"/product/\(product.slug)\">\(garment(product, size: 120))<div class=\"name\">\(escape(product.name))</div><div class=\"price\">\(money(product.priceCents))</div></a>"
+        }.joined() + "</div>"
+    }
+
+    /// A drawing of the garment in its colour.
+    static func garment(_ product: Product, size: Int) -> String {
+        let body = "M38 18 L50 14 Q60 24 70 14 L82 18"
+        let shapes: [String] = switch product.garment {
+        case .tee:
+            ["\(body) L104 36 L94 50 L86 44 L86 106 L34 106 L34 44 L26 50 L16 36 Z"]
+        case .longSleeve:
+            ["\(body) L100 30 L112 92 L98 96 L86 50 L86 106 L34 106 L34 50 L22 96 L8 92 L20 30 Z"]
+        case .hoodie:
+            ["\(body) L100 30 L112 92 L98 96 L86 50 L86 106 L34 106 L34 50 L22 96 L8 92 L20 30 Z",
+             "M44 18 Q60 -2 76 18 Q60 30 44 18 Z", "M44 80 L76 80 L72 96 L48 96 Z"]
+        case .socks:
+            ["M46 12 L74 12 L74 70 L96 84 Q104 100 88 106 L54 98 Q44 94 46 80 Z", "M46 24 L74 24"]
+        case .shirt:
+            ["\(body) L100 30 L112 92 L98 96 L86 50 L86 106 L34 106 L34 50 L22 96 L8 92 L20 30 Z",
+             "M50 14 L60 30 L70 14", "M60 30 L60 106"]
+        case .jacket:
+            ["\(body) L100 30 L112 92 L98 96 L86 50 L86 106 L34 106 L34 50 L22 96 L8 92 L20 30 Z",
+             "M44 18 Q60 -2 76 18", "M60 22 L60 106"]
+        }
+        var svg = "<svg viewBox=\"0 -4 120 116\" width=\"\(size)\" height=\"\(size)\" role=\"img\" aria-label=\"\(escape(product.name))\">"
+        for (index, path) in shapes.enumerated() {
+            let fill = index == 0 || path.hasSuffix("Z") ? product.colour : "none"
+            svg += "<path d=\"\(path)\" fill=\"\(fill)\" stroke=\"#333\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/>"
+        }
+        if product.printed {
+            svg += "<circle cx=\"60\" cy=\"60\" r=\"11\" fill=\"#f29c38\"/>"
+            svg += (0..<8).map { step in
+                let angle = Double(step) * .pi / 4
+                let (x1, y1) = (60 + 15 * cos(angle), 60 + 15 * sin(angle))
+                let (x2, y2) = (60 + 21 * cos(angle), 60 + 21 * sin(angle))
+                return String(format: "<line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#f29c38\" stroke-width=\"3\"/>", x1, y1, x2, y2)
+            }.joined()
+        }
+        return svg + "</svg>"
+    }
+
+    static func escape(_ text: String) -> String {
+        var out = ""
+        for character in text {
+            switch character {
+            case "&": out += "&amp;"
+            case "<": out += "&lt;"
+            case ">": out += "&gt;"
+            case "\"": out += "&quot;"
+            case "'": out += "&#39;"
+            default: out.append(character)
+            }
+        }
+        return out
+    }
+
+    /// Check mode only (`Shop.Options.reportsLayout`): on load, report where every element
+    /// with an id is, in screen coordinates, so `threshold-dev shop check` clicks where
+    /// things are rather than where they're assumed to be.
+    static let layoutScript = """
+
+        <script>
+        addEventListener('load', () => setTimeout(() => {
+          const ox = screenX + (outerWidth - innerWidth), oy = screenY + (outerHeight - innerHeight);
+          const p = new URLSearchParams({page: location.pathname + location.search, ox: ox, oy: oy});
+          for (const e of document.querySelectorAll('[id]')) {
+            const r = e.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0)
+              p.set(e.id, [ox + r.left + r.width / 2, oy + r.top + r.height / 2, r.width, r.height].map(Math.round).join(','));
+          }
+          fetch('/__layout?' + p).catch(() => {});
+        }, 300));
+        </script>
+        """
+
+    private static let style = """
+        *{box-sizing:border-box}
+        body{margin:0;font:18px/1.4 sans-serif;color:#111;background:#fff}
+        header{display:flex;align-items:center;gap:24px;padding:14px 32px;border-bottom:2px solid #ddd;background:#fafafa}
+        .brand{font-weight:700;font-size:24px;color:#111;text-decoration:none}
+        header form{flex:1;display:flex;gap:8px;max-width:560px}
+        header input{flex:1;font:18px sans-serif;padding:8px 12px;border:2px solid #888;border-radius:6px}
+        button,.button{font:18px sans-serif;padding:9px 18px;border:2px solid #111;border-radius:6px;background:#111;color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
+        button.secondary{background:#fff;color:#111;padding:5px 12px;font-size:16px}
+        .cart{margin-left:auto;font-weight:600;color:#111}
+        main{padding:20px 32px;max-width:1216px}
+        h1{font-size:28px;margin:4px 0 16px}
+        h2{font-size:20px;margin:0 0 10px}
+        .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+        .card{display:block;border:2px solid #ddd;border-radius:8px;padding:12px;color:#111;text-decoration:none;text-align:center}
+        .card .name{font-weight:600}
+        .price{color:#333}
+        .product{display:flex;gap:40px}
+        .product svg{border:2px solid #eee;border-radius:8px;flex:none}
+        fieldset{border:none;padding:0;margin:0 0 14px}
+        legend{font-weight:700;font-size:19px;margin-bottom:6px}
+        .sizes{display:flex;gap:10px;flex-wrap:wrap}
+        .size{position:relative;cursor:pointer}
+        .size input{position:absolute;opacity:0;width:1px;height:1px}
+        .size span{display:inline-block;min-width:62px;text-align:center;padding:10px 14px;border:2px solid #333;border-radius:6px;background:#fff}
+        .size input:checked + span{background:#111;color:#fff}
+        table{border-collapse:collapse;width:100%;max-width:900px}
+        td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left}
+        .total{font-size:20px}
+        .checkout{display:flex;gap:40px}
+        .fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 18px;width:760px}
+        .fields label{display:flex;flex-direction:column;font-size:15px;color:#333}
+        .fields input,.fields select{font:17px sans-serif;padding:6px 10px;border:2px solid #888;border-radius:6px;margin-top:3px}
+        .summary{border:2px solid #ddd;border-radius:8px;padding:14px;min-width:260px;align-self:flex-start}
+        """
+}

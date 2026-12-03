@@ -6,6 +6,8 @@ enum ThresholdPaths {
     static let root = URL.applicationSupportDirectory.appending(path: "Threshold")
     static let images = root.appending(path: "images")
     static let rooms = root.appending(path: "rooms")
+    /// The mock shop's logs, and `running.json` while `shop start` runs.
+    static let shop = root.appending(path: "shop")
 }
 
 /// This repository, for the files a dev build reads from it (the image configuration, the build script).
