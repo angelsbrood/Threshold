@@ -8,6 +8,13 @@ enum ThresholdPaths {
     static let rooms = root.appending(path: "rooms")
     /// The mock shop's logs, and `running.json` while `shop start` runs.
     static let shop = root.appending(path: "shop")
+    /// One folder per `run`: its request log, frame log, shop log and report.
+    static let runs = root.appending(path: "runs")
+
+    /// A UTC time for a file or folder name, such as 2026-12-02T18-04-05Z.
+    static func stamp(_ date: Date = Date()) -> String {
+        Date.ISO8601FormatStyle().format(date).replacingOccurrences(of: ":", with: "-")
+    }
 }
 
 /// This repository, for the files a dev build reads from it (the image configuration, the build script).

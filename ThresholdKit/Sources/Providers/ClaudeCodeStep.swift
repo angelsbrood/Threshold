@@ -40,7 +40,7 @@ public enum ClaudeCodeStep {
 
     public enum Ending: Sendable {
         /// The model asked for a Threshold tool, and the process was stopped.
-        case toolCall(InertMCPServer.ToolCall)
+        case toolCall(ToolCall)
         /// The model finished without asking for a tool.
         case result
         /// A rate-limit event showed the step drawing on extra usage. Stopped.
@@ -233,7 +233,7 @@ public enum ClaudeCodeStep {
 
     enum Signal: Sendable {
         case result
-        case toolCall(InertMCPServer.ToolCall)
+        case toolCall(ToolCall)
         case overage(String)
         case unexpectedTool(String)
         case timedOut

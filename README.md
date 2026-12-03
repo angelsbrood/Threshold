@@ -75,6 +75,10 @@ The mock shop:
 - `threshold-dev shop reset` empties every cart in the running shop and adds a reset record to its log.
 - `threshold-dev shop check --out <folder>` checks the shop end to end in one room. It does the definition of done's task through the narrow door (search for "t-shirt", the plain white t-shirt, size M, add to cart, checkout), with the shop's log and a screenshot confirming each step. It then checks the checkout signal, a live reset, and that the room reached the shop and nothing else. Screenshots, `shop.jsonl` and `report.txt` go to the folder.
 
+A task's loop:
+- `threshold-dev run --provider <provider> --task "…"` starts the mock shop, opens a room that reaches it as `shop.threshold.test`, opens the shop in the browser, and runs the task's loop. Each step sends the provider one request (Threshold's instructions, the brief, the history and the latest screenshot) and runs the one tool call that comes back. The loop stops at the shop's checkout signal (the end state `readyForAuthorization`), when the model ends its turn, or after `--max-steps` (default 30). The run's folder, in `Application Support/Threshold/runs/` unless `--out` names one, holds `requests.jsonl` (one line per request: provider, step, time, size and hashes, never content), `frames/` and `frames.jsonl` (every screenshot sent, with its hash), `shop.jsonl` and `report.txt`. It exits non-zero unless checkout was reached and every check passed.
+- `--provider scripted` is a stand-in that answers from the shop's own layout reports, for checking the loop without a model. `openai` is stubbed until there's a ChatGPT Plus or Pro account, and `claude` is work item 7.
+
 ## License
 
 Apache-2.0. See `LICENSE`.

@@ -1,0 +1,292 @@
+import Envelope
+import Foundation
+@testable import Loop
+import MCP
+import Providers
+import Testing
+
+/// A screen whose picture changes with every action it performs.
+@MainActor
+private final class FakeScreen: Screen {
+    let width = 1280
+    let height = 800
+    private(set) var actions: [Door.Action] = []
+    private var version = 0
+    /// Runs after each action is performed, with the count so far.
+    var afterAct: (Int) -> Void = { _ in }
+    /// Makes every action fail as a broken room would.
+    var broken = false
+
+    func screenshot() async throws -> Door.Image {
+        Door.Image(width: width, height: height, png: Data("screen \(version)".utf8))
+    }
+
+    func act(_ action: Door.Action) async throws -> Door.ActResult {
+        if broken { throw RoomBroke() }
+        try action.validate(width: width, height: height)
+        actions.append(action)
+        version += 1
+        afterAct(actions.count)
+        return Door.ActResult(milliseconds: 1)
+    }
+}
+
+private struct RoomBroke: Error, Equatable {}
+
+/// A provider that answers from a script, logs each request as a real adapter would,
+/// and keeps every request it was sent.
+@MainActor
+private final class FakeProvider: StepProvider {
+    let name = "fake"
+    var script: [StepReply]
+    private(set) var received: [StepRequest] = []
+    /// Runs while each step is being answered, with the step.
+    var whileAnswering: (Int) -> Void = { _ in }
+
+    init(_ script: [StepReply]) {
+        self.script = script
+    }
+
+    func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+        received.append(request)
+        log.record(provider: name, step: request.step, body: Data("request \(request.step)".utf8), frames: [request.screenshot])
+        whileAnswering(request.step)
+        return script.isEmpty ? .endTurn("out of script") : script.removeFirst()
+    }
+}
+
+private func click(_ x: Int = 10, _ y: Int = 10) -> StepReply {
+    .toolCall(ToolCall(name: "click", arguments: ["x": .int(x), "y": .int(y)]))
+}
+
+/// One run's logs in a temporary folder.
+@MainActor
+private struct Logs {
+    let folder = URL.temporaryDirectory.appending(path: "loop-\(UUID().uuidString)")
+    let frames: FrameLog
+    let requests: RequestLog
+
+    init() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        frames = try FrameLog(folder: folder.appending(path: "frames"), index: folder.appending(path: "frames.jsonl"))
+        requests = try RequestLog(url: folder.appending(path: "requests.jsonl"))
+    }
+
+    func remove() { try? FileManager.default.removeItem(at: folder) }
+}
+
+@MainActor
+@Suite("The task loop")
+struct TaskLoopTests {
+    let settings = TaskLoop.Settings(task: "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.", settle: .zero)
+
+    private func run(
+        _ screen: FakeScreen,
+        _ provider: FakeProvider,
+        _ checkout: CheckoutWatch = CheckoutWatch(),
+        settings: TaskLoop.Settings? = nil,
+        logs: Logs
+    ) async throws -> TaskLoop.Outcome {
+        try await TaskLoop.run(settings ?? self.settings, screen: screen, provider: provider, checkout: checkout, frames: logs.frames, requests: logs.requests)
+    }
+
+    @Test("One request per step, each with the history so far and the latest screenshot")
+    func oneRequestPerStep() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        let provider = FakeProvider([
+            click(),
+            .toolCall(ToolCall(name: "type", arguments: ["text": "t-shirt"])),
+            .toolCall(ToolCall(name: "key", arguments: ["keys": "Enter"])),
+            .endTurn("I'm done."),
+        ])
+        let outcome = try await run(screen, provider, logs: logs)
+
+        #expect(outcome.endState == .modelEnded("I'm done."))
+        #expect(outcome.requests == 4)
+        #expect(screen.actions == [.click(x: 10, y: 10, button: .left, count: 1), .type(text: "t-shirt"), .key(combination: "Return")])
+        #expect(provider.received.map(\.step) == [1, 2, 3, 4])
+        #expect(provider.received.map(\.history.count) == [0, 1, 2, 3])
+        #expect(provider.received[0].screenshot.png == Data("screen 0".utf8))
+        for request in provider.received.dropFirst() {
+            #expect(request.screenshot == request.history.last?.screenshot)
+        }
+        #expect(provider.received.allSatisfy { $0.brief == settings.task && $0.instructions.contains("1280×800") })
+        #expect(outcome.history.map(\.outcome) == ["done", "done", "done"])
+        let records = logs.requests.records
+        #expect(records.map(\.step) == [1, 2, 3, 4])
+        #expect(records.map(\.frames) == provider.received.map { [$0.screenshot.sha256] })
+        #expect(try RequestLog.read(logs.requests.url).count == 4)
+    }
+
+    @Test("Each frame is logged once, the first time a request carries it")
+    func eachFrameLoggedOnce() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        let provider = FakeProvider([.toolCall(ToolCall(name: "screenshot", arguments: [:])), click(), .endTurn("done")])
+        let outcome = try await run(screen, provider, logs: logs)
+
+        #expect(outcome.requests == 3)
+        // Steps 1 and 2 carry the same screen; step 3 carries the screen after the click.
+        #expect(provider.received[0].screenshot == provider.received[1].screenshot)
+        let records = logs.frames.records
+        #expect(records.map(\.step) == [1, 3])
+        #expect(records.map(\.sha256) == [provider.received[0].screenshot.sha256, provider.received[2].screenshot.sha256])
+        // The file holds the same records, its times to the millisecond.
+        let read = try FrameLog.read(logs.frames.index)
+        #expect(read.map(\.sha256) == records.map(\.sha256) && read.map(\.file) == records.map(\.file) && read.map(\.step) == records.map(\.step))
+        #expect(zip(read, records).allSatisfy { abs($0.time.timeIntervalSince($1.time)) < 0.001 })
+        for record in records {
+            #expect(try Data(contentsOf: logs.frames.folder.appending(path: record.file)).sha256 == record.sha256)
+        }
+        // Every frame a request carried is in the frame log.
+        let logged = Set(records.map(\.sha256))
+        #expect(logs.requests.records.allSatisfy { $0.frames.allSatisfy(logged.contains) })
+    }
+
+    @Test("Threshold opens the start page itself, before the first request")
+    func opensTheStartPage() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        var actionsBeforeFirstRequest: Int?
+        let provider = FakeProvider([.endTurn("done")])
+        provider.whileAnswering = { _ in actionsBeforeFirstRequest = screen.actions.count }
+        var settings = settings
+        settings.startURL = "http://shop.threshold.test/"
+        let outcome = try await run(screen, provider, settings: settings, logs: logs)
+
+        #expect(screen.actions == [.key(combination: "ctrl+l"), .type(text: "http://shop.threshold.test/"), .key(combination: "Return")])
+        #expect(actionsBeforeFirstRequest == 3)
+        #expect(outcome.requests == 1)
+        #expect(provider.received[0].brief.hasSuffix("The browser is already open at http://shop.threshold.test/."))
+        #expect(provider.received[0].screenshot.png == Data("screen 3".utf8))
+    }
+
+    @Test("A signal during an action means no further request")
+    func signalDuringAnAction() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        let checkout = CheckoutWatch()
+        screen.afterAct = { count in if count == 2 { checkout.fire() } }
+        let provider = FakeProvider([click(), click(), click(), click()])
+        let outcome = try await run(screen, provider, checkout, logs: logs)
+
+        #expect(outcome.endState == .readyForAuthorization)
+        #expect(outcome.requests == 2)
+        #expect(!outcome.droppedReply)
+        #expect(provider.received.count == 2)
+        #expect(logs.requests.records.count == 2)
+        #expect(screen.actions.count == 2)
+    }
+
+    @Test("A signal already fired means no request at all")
+    func signalBeforeTheFirstRequest() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let checkout = CheckoutWatch()
+        checkout.fire()
+        let provider = FakeProvider([click()])
+        let outcome = try await run(FakeScreen(), provider, checkout, logs: logs)
+
+        #expect(outcome.endState == .readyForAuthorization)
+        #expect(outcome.requests == 0)
+        #expect(logs.requests.records.isEmpty)
+    }
+
+    @Test("A signal while the provider answers drops the reply, unacted on")
+    func signalWhileAnswering() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        let checkout = CheckoutWatch()
+        let provider = FakeProvider([click(), click(20, 20), click()])
+        provider.whileAnswering = { step in if step == 2 { checkout.fire() } }
+        let outcome = try await run(screen, provider, checkout, logs: logs)
+
+        #expect(outcome.endState == .readyForAuthorization)
+        #expect(outcome.droppedReply)
+        #expect(outcome.requests == 2)
+        #expect(screen.actions == [.click(x: 10, y: 10, button: .left, count: 1)])
+        #expect(outcome.history.count == 1)
+    }
+
+    @Test("The model ending its turn ends the loop")
+    func endTurn() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        let provider = FakeProvider([.endTurn("The cart is at checkout."), click()])
+        let outcome = try await run(screen, provider, logs: logs)
+
+        #expect(outcome.endState == .modelEnded("The cart is at checkout."))
+        #expect(outcome.requests == 1)
+        #expect(screen.actions.isEmpty)
+    }
+
+    @Test("The step limit stops the loop after exactly that many requests")
+    func stepLimit() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        let provider = FakeProvider(Array(repeating: click(), count: 10))
+        var settings = settings
+        settings.maxSteps = 3
+        let outcome = try await run(screen, provider, settings: settings, logs: logs)
+
+        #expect(outcome.endState == .stepLimit)
+        #expect(outcome.requests == 3)
+        #expect(provider.received.count == 3)
+        #expect(logs.requests.records.count == 3)
+        #expect(outcome.history.count == 3)
+    }
+
+    @Test("A refused call goes back to the model, and the loop carries on")
+    func refusalsAreFedBack() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        let provider = FakeProvider([
+            .toolCall(ToolCall(name: "double_click", arguments: ["x": 1, "y": 1])),
+            click(5000, 10),
+            .endTurn("done"),
+        ])
+        let outcome = try await run(screen, provider, logs: logs)
+
+        #expect(outcome.requests == 3)
+        #expect(screen.actions.isEmpty)
+        #expect(outcome.history.map(\.outcome) == [
+            "refused: there's no tool \"double_click\"; the tools are screenshot, mouse_move, click, drag, scroll, type, key, wait",
+            "refused: (5000, 10) is off the 1280×800 screen",
+        ])
+        #expect(provider.received[2].historyText.contains("Step 2: click(x: 5000, y: 10) → refused: (5000, 10) is off the 1280×800 screen"))
+    }
+
+    @Test("A room that fails ends the run with its error")
+    func roomFailureThrows() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        screen.broken = true
+        let provider = FakeProvider([click(), click()])
+        await #expect(throws: RoomBroke()) { try await run(screen, provider, logs: logs) }
+        #expect(provider.received.count == 1)
+    }
+
+    @Test("A watch fed by a stream fires on its first signal, and keeps that time")
+    func watchFromAStream() async throws {
+        let (signals, continuation) = AsyncStream<Void>.makeStream()
+        let watch = CheckoutWatch(signals)
+        #expect(!watch.fired)
+        continuation.yield()
+        for _ in 0..<200 where !watch.fired { try await Task.sleep(for: .milliseconds(5)) }
+        let first = try #require(watch.firedAt)
+        continuation.yield()
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(watch.firedAt == first)
+        continuation.finish()
+    }
+}

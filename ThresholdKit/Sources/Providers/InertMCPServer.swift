@@ -15,13 +15,6 @@ import Synchronization
 /// It listens on 127.0.0.1 only, at a random port and a random path that are
 /// new for every step.
 public final class InertMCPServer: Sendable {
-    public struct ToolCall: Sendable, CustomStringConvertible {
-        public let name: String
-        public let arguments: [String: Value]
-
-        public var description: String { "\(name) \(arguments)" }
-    }
-
     /// The server's address, for the provider's MCP configuration.
     public let url: URL
     /// Every `tools/call` that arrives, in order. None is ever answered.

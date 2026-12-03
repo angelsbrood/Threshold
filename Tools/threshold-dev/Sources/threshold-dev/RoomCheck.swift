@@ -32,25 +32,30 @@ final class RoomCheck {
         self.host = host
     }
 
-    /// Runs `body` in one room, then writes report.txt with a timing summary. A thrown
-    /// error is reported as a failure; any failure exits non-zero.
+    /// Runs `body` in one room, then `afterClose` once the room is closed, then writes
+    /// report.txt with a timing summary. A thrown error is reported as a failure; any
+    /// failure exits non-zero.
     static func run(
         _ tag: String,
         out: URL,
         host: String,
         manager: RoomManager,
+        afterClose: (@MainActor (RoomCheck, Room) -> Void)? = nil,
         _ body: @MainActor (RoomCheck, Room) async throws -> Void
     ) async throws {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let run = RoomCheck(out: out, tag: tag, host: host)
+        var opened: Room?
         do {
             try await manager.withRoom { room in
+                opened = room
                 run.note("room \(room.id) ready in \(room.timings.ready.brief): Chromium window \(room.ready.window), screen \(room.ready.width)×\(room.ready.height)")
                 try await body(run, room)
             }
         } catch {
             run.fail("stopped early: \(error)")
         }
+        if let afterClose, let opened { afterClose(run, opened) }
         run.summarize()
         try run.report.joined(separator: "\n").appending("\n").write(to: out.appending(path: "report.txt"), atomically: true, encoding: .utf8)
         print("[\(tag)] \(run.failures == 0 ? "all checks passed" : "\(run.failures) checks failed"); screenshots and report.txt in \(out.path)")
@@ -282,5 +287,13 @@ extension [Duration] {
     var spread: String {
         let sorted = sorted()
         return "min \(sorted.first!.brief), median \(sorted[sorted.count / 2].brief), max \(sorted.last!.brief)"
+    }
+
+    /// "mean …, p95 …", the 95th percentile by nearest rank; the array mustn't be empty.
+    var meanAndP95: String {
+        let sorted = sorted()
+        let mean = sorted.reduce(Duration.zero, +) / sorted.count
+        let rank = Int((0.95 * Double(sorted.count)).rounded(.up))
+        return "mean \(mean.brief), p95 \(sorted[rank - 1].brief)"
     }
 }

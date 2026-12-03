@@ -18,6 +18,8 @@ struct NotBuiltYet: Error, CustomStringConvertible {
 enum ProviderName: String, CaseIterable, ExpressibleByArgument {
     case openai
     case claude
+    /// A stand-in that answers from the mock shop's layout reports, for checking the loop without a model.
+    case scripted
 }
 
 // MARK: - image
@@ -50,22 +52,6 @@ struct Image: AsyncParsableCommand {
 
         func run() async throws { try await buildImage(self) }
     }
-}
-
-// MARK: - run
-
-struct Run: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(
-        abstract: "Run one task in a fresh clean room up to checkout, then report."
-    )
-
-    @Option(help: "The provider whose model drives the clean room.")
-    var provider: ProviderName
-
-    @Option(help: "The task, as the person would state it.")
-    var task: String
-
-    func run() async throws { throw NotBuiltYet(workItem: 8) }
 }
 
 // MARK: - signin / signout

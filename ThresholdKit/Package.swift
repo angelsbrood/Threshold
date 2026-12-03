@@ -31,6 +31,7 @@ let package = Package(
         .target(
             name: "Providers",
             dependencies: [
+                "Envelope",
                 .product(name: "MCP", package: "swift-sdk"),
                 .product(name: "Hummingbird", package: "hummingbird"),
                 .product(name: "NIOCore", package: "swift-nio"),
@@ -40,10 +41,12 @@ let package = Package(
         ),
 
         // Orchestration: the task's loop, its history and the request it composes each step.
-        .target(name: "Loop", dependencies: ["CleanRoom", "Providers"]),
+        .target(name: "Loop", dependencies: ["Envelope", "CleanRoom", "Providers"]),
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom"]),
         .testTarget(name: "EnvelopeTests", dependencies: ["Envelope"]),
+        .testTarget(name: "ProvidersTests", dependencies: ["Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
+        .testTarget(name: "LoopTests", dependencies: ["Loop", "Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
     ]
 )

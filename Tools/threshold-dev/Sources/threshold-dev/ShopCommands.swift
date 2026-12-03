@@ -88,14 +88,14 @@ struct RunningShop: Codable {
 
     static func find() throws -> RunningShop {
         guard let running = current() else {
-            throw ShopRefusal(description: "no shop is running: start one with `threshold-dev shop start`")
+            throw Refusal(description: "no shop is running: start one with `threshold-dev shop start`")
         }
         return running
     }
 }
 
-/// Why a shop command can't go ahead. Not a usage error, so no usage hint follows it.
-struct ShopRefusal: Error, CustomStringConvertible {
+/// Why a command can't go ahead. Not a usage error, so no usage hint follows it.
+struct Refusal: Error, CustomStringConvertible {
     let description: String
 }
 
@@ -105,10 +105,9 @@ struct ShopRefusal: Error, CustomStringConvertible {
 private func shopStart(log: String?) async throws {
     try FileManager.default.createDirectory(at: ThresholdPaths.shop, withIntermediateDirectories: true)
     if let running = RunningShop.current() {
-        throw ShopRefusal(description: "a shop is already running: process \(running.pid), storefront port \(running.storefrontPort)")
+        throw Refusal(description: "a shop is already running: process \(running.pid), storefront port \(running.storefrontPort)")
     }
-    let stamp = Date.ISO8601FormatStyle().format(Date()).replacingOccurrences(of: ":", with: "-")
-    let logURL = log.map { URL(filePath: $0) } ?? ThresholdPaths.shop.appending(path: "shop-\(stamp).jsonl")
+    let logURL = log.map { URL(filePath: $0) } ?? ThresholdPaths.shop.appending(path: "shop-\(ThresholdPaths.stamp()).jsonl")
     let shop = try await Shop.start(log: logURL, options: Shop.Options(onRecord: { say(describe($0)) }))
     do {
         let running = RunningShop(pid: getpid(), storefrontPort: shop.storefrontPort, controlPort: shop.controlPort, log: logURL.path)
@@ -168,7 +167,7 @@ private func say(_ line: String) {
 private func shopReset() async throws {
     let running = try RunningShop.find()
     let status = try await post(URL(string: "http://127.0.0.1:\(running.controlPort)/reset")!)
-    guard status == 204 else { throw ShopRefusal(description: "the shop answered the reset with \(status), not 204") }
+    guard status == 204 else { throw Refusal(description: "the shop answered the reset with \(status), not 204") }
     say("reset: every cart is empty, and the log has a reset record (\(running.log))")
 }
 
@@ -283,7 +282,7 @@ private struct ShopWalk {
         let add = try product.target("add-to-cart")
         mark = shop.records.count
         try await run.act(room, "add-click", .click(x: add.midX, y: add.midY, button: .left, count: 1))
-        let posted = await waitForRecord(after: mark) { $0.kind == .request && $0.method == "POST" && $0.target == "/cart/add" }
+        let posted = await shop.waitForRecord(after: mark) { $0.kind == .request && $0.method == "POST" && $0.target == "/cart/add" }
         run.check(posted?.body == Self.form && posted?.status == 303,
                   "add: the shop logged POST /cart/add with the body \"\(posted?.body ?? "none")\" and answered \(posted?.status ?? 0); expected \"\(Self.form)\" and 303")
         guard let cart = try await pageLoad(room, "cart", after: mark, "GET", "/cart", page: "/cart") else { return }
@@ -349,38 +348,48 @@ private struct ShopWalk {
     /// After an action that loads a page: the shop logged `method target` from the room and
     /// answered 200, the page reported its layout, and the screen changed.
     private func pageLoad(_ room: Room, _ name: String, after mark: Int, _ method: String, _ target: String, page: String) async throws -> PageLayout? {
-        let request = await waitForRecord(after: mark) { $0.kind == .request && $0.method == method && $0.target == target }
+        let request = await shop.waitForRecord(after: mark) { $0.kind == .request && $0.method == method && $0.target == target }
         if let request {
             run.check(request.status == 200 && request.authority == RunningShop.host,
                       "\(name): the shop logged \(method) \(target) from \(request.authority ?? "?") and answered \(request.status ?? 0)")
         } else {
             run.fail("\(name): the shop didn't log \(method) \(target); it logged \(requests(after: mark))")
         }
-        let layout = await waitForLayout(after: mark, page: page)
+        let layout = await shop.layout(page: page, after: mark)
         let change = try await run.screenChange(room, name, region: nil)
         run.check(layout != nil && change.pixels > 0, "\(name): \(page) rendered and reported its layout; \(change.summary)")
         return layout
     }
 
-    private func waitForRecord(after mark: Int, timeout: Duration = .seconds(10), _ match: (ShopRecord) -> Bool) async -> ShopRecord? {
+    private func requests(after mark: Int) -> [String] {
+        shop.records.dropFirst(mark).filter { $0.kind == .request }.map { "\($0.method ?? "?") \($0.target ?? "?") \($0.status ?? 0)" }
+    }
+}
+
+// MARK: - Waiting on the shop's records
+
+@MainActor
+extension Shop {
+    /// The first record after the first `mark` records that matches, waiting up to `timeout` for one.
+    func waitForRecord(after mark: Int, timeout: Duration = .seconds(10), _ match: (ShopRecord) -> Bool) async -> ShopRecord? {
         let deadline = ContinuousClock.now + timeout
         while true {
-            if let found = shop.records.dropFirst(mark).first(where: match) { return found }
+            if let found = records.dropFirst(mark).first(where: match) { return found }
             guard ContinuousClock.now < deadline else { return nil }
             try? await Task.sleep(for: .milliseconds(50))
         }
     }
 
-    private func waitForLayout(after mark: Int, page: String) async -> PageLayout? {
+    /// The newest layout report for `page` after the first `mark` records, waiting up to `timeout`
+    /// for one. Only a shop in check mode makes them.
+    func layout(page: String, after mark: Int = 0, timeout: Duration = .seconds(10)) async -> PageLayout? {
         let prefix = "/__layout?"
-        let report = await waitForRecord(after: mark) { record in
+        func isReport(_ record: ShopRecord) -> Bool {
             guard record.kind == .request, let target = record.target, target.hasPrefix(prefix) else { return false }
             return QueryString.parse(target.dropFirst(prefix.count))["page"] == page
         }
+        guard await waitForRecord(after: mark, timeout: timeout, isReport) != nil else { return nil }
+        let report = records.dropFirst(mark).last(where: isReport)
         return report?.target.flatMap { PageLayout(QueryString.parse($0.dropFirst(prefix.count))) }
-    }
-
-    private func requests(after mark: Int) -> [String] {
-        shop.records.dropFirst(mark).filter { $0.kind == .request }.map { "\($0.method ?? "?") \($0.target ?? "?") \($0.status ?? 0)" }
     }
 }
