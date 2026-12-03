@@ -55,6 +55,14 @@ public struct RoomConfiguration: Sendable {
 
     /// Builds and validates the Virtualization configuration. Creates a fresh EFI variable store.
     func makeVirtualMachineConfiguration() throws -> VZVirtualMachineConfiguration {
+        let configuration = try buildVirtualMachineConfiguration()
+        try configuration.validate()
+        return configuration
+    }
+
+    /// Builds the configuration without validating it. Validation needs the virtualization
+    /// entitlement, which test binaries don't carry, so the tests check what's built here.
+    func buildVirtualMachineConfiguration() throws -> VZVirtualMachineConfiguration {
         let configuration = VZVirtualMachineConfiguration()
         configuration.platform = VZGenericPlatformConfiguration()
         configuration.cpuCount = cpuCount
@@ -110,7 +118,6 @@ public struct RoomConfiguration: Sendable {
             configuration.consoleDevices = [device]
         }
 
-        try configuration.validate()
         return configuration
     }
 }

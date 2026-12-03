@@ -1,11 +1,9 @@
 // CleanRoom: one disposable Linux VM per task.
 //
-// Clones the golden disk (APFS clonefile), boots it through Virtualization with
-// EFI, virtio block storage on the clone, a virtio socket device, and no network
-// or graphics device. Waits for the guest helper's Ready frame, and on every
-// exit path stops the VM and deletes the clone.
-//
-// Milestone 1, work item 3. What's here so far is what the probes need.
+// `CleanRoom` is the VM itself: EFI boot, virtio block storage on a disk clone, a
+// virtio socket device, and no network or graphics device. `RoomManager` gives each
+// task its own: it clones the golden disk, boots it, waits for the guest helper,
+// and on every exit path stops the VM and deletes the clone.
 
 import Foundation
 import Virtualization
@@ -13,11 +11,17 @@ import Virtualization
 public enum CleanRoomError: Error, CustomStringConvertible {
     case noSocketDevice
     case timedOut(String)
+    case notReady(String)
+    case stopped(String)
+    case closed
 
     public var description: String {
         switch self {
         case .noSocketDevice: "the VM has no virtio socket device"
         case .timedOut(let what): "timed out waiting for \(what)"
+        case .notReady(let line): "the guest helper isn't ready: \(line)"
+        case .stopped(let why): "the VM stopped: \(why)"
+        case .closed: "the room is closed"
         }
     }
 }
@@ -55,15 +59,43 @@ public final class CleanRoom: NSObject {
     }
 
     /// Asks the guest to shut down, and forces the VM off if it hasn't stopped within `grace`.
+    /// With a grace of zero it forces the VM off at once, as task rooms are: their disks are
+    /// deleted straight after, so nothing in the guest needs a clean shutdown.
     public func stop(grace: Duration = .seconds(15)) async {
         guard !watcher.stopped else { return }
-        if machine.canRequestStop, (try? machine.requestStop()) != nil {
+        if grace > .zero, machine.canRequestStop, (try? machine.requestStop()) != nil {
             try? await waitUntilStopped(timeout: grace)
         }
         if !watcher.stopped, machine.canStop {
-            try? await machine.stop()
-            watcher.stopped = true
+            do {
+                try await machine.stop()
+                watcher.stopped = true
+            } catch {
+                watcher.error = error
+            }
         }
+    }
+
+    /// The devices the running VM has, as Virtualization reports them.
+    public struct Devices: Sendable, Equatable, CustomStringConvertible {
+        public var network: Int
+        public var graphics: Int
+        public var socket: Int
+
+        public init(network: Int, graphics: Int, socket: Int) {
+            self.network = network
+            self.graphics = graphics
+            self.socket = socket
+        }
+
+        /// A task room's: no network device, no graphics device, one virtio socket.
+        public static let taskRoom = Devices(network: 0, graphics: 0, socket: 1)
+
+        public var description: String { "network \(network), graphics \(graphics), socket \(socket)" }
+    }
+
+    public var devices: Devices {
+        Devices(network: machine.networkDevices.count, graphics: machine.graphicsDevices.count, socket: machine.socketDevices.count)
     }
 
     /// Opens a connection to a port the guest listens on, across the virtio socket.

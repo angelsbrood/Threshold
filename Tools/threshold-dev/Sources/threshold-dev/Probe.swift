@@ -80,15 +80,17 @@ struct Probe: AsyncParsableCommand {
 
 // MARK: - Rooms for probes
 
-/// A probe's room directory: its disk clone, EFI variable store and console log. Deleted on every exit path.
+/// A probe's room folder: its disk clone, EFI variable store and console log. Deleted on every exit path.
 @MainActor
 private struct ProbeRoom {
-    let directory: URL
+    let folder: RoomDirectory
     let room: CleanRoom
 
+    var directory: URL { folder.url }
+
     static func open(cloning source: String, seed: String?, growGiB: UInt64?, network: RoomConfiguration.Network) throws -> ProbeRoom {
-        let directory = ThresholdPaths.rooms.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let folder = try RoomDirectory.create(in: ThresholdPaths.rooms, prefix: "probe-")
+        let directory = folder.url
         do {
             let disk = directory.appending(path: "disk.raw")
             try DiskClone.make(from: URL(filePath: source), at: disk, size: growGiB.map { $0 << 30 })
@@ -99,9 +101,9 @@ private struct ProbeRoom {
                 console: directory.appending(path: "console.log"),
                 network: network
             ))
-            return ProbeRoom(directory: directory, room: room)
+            return ProbeRoom(folder: folder, room: room)
         } catch {
-            try? FileManager.default.removeItem(at: directory)
+            folder.remove()
             throw error
         }
     }
@@ -125,8 +127,7 @@ private struct ProbeRoom {
             try? FileManager.default.removeItem(atPath: consoleTo)
             try? FileManager.default.copyItem(at: room.configuration.console, to: URL(filePath: consoleTo))
         }
-        try? FileManager.default.removeItem(at: directory)
-        report("room deleted: \(!FileManager.default.fileExists(atPath: directory.path))")
+        report("room deleted: \(folder.remove())")
     }
 
     /// Sends one command to the probe shell, and returns everything it prints until it closes the connection.

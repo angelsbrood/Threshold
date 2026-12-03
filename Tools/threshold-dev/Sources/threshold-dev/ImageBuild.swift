@@ -93,6 +93,8 @@ func buildImage(_ options: Image.Build) async throws {
     for required in ["user-data", "meta-data", "provision", "root"] where !files.fileExists(atPath: config.appending(path: required).path) {
         throw ImageBuildError("\(config.path) has no \(required)")
     }
+    // Made now rather than found missing at the end of a long build.
+    try files.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
 
     let base = try await BaseImage.prepare()
     let helper = try options.helper.map { URL(filePath: $0) } ?? buildHelper()
@@ -100,13 +102,10 @@ func buildImage(_ options: Image.Build) async throws {
     let helperDigest = try FileDigest.hex(SHA256.self, of: helper)
     let configDigest = try FileDigest.folder(config)
 
-    let directory = ThresholdPaths.rooms.appending(path: "image-\(UUID().uuidString)")
-    try files.createDirectory(at: directory, withIntermediateDirectories: true)
-    say("room \(directory.lastPathComponent)")
-    defer {
-        try? files.removeItem(at: directory)
-        say("room deleted: \(!files.fileExists(atPath: directory.path))")
-    }
+    let folder = try RoomDirectory.create(in: ThresholdPaths.rooms, prefix: "image-")
+    let directory = folder.url
+    say("room \(folder.id)")
+    defer { say("room deleted: \(folder.remove())") }
     var room: CleanRoom?
     var failure: (any Error)?
     let egress = EgressProxy(policy: EgressPolicy(allowedHosts: buildHosts))
@@ -144,11 +143,11 @@ func buildImage(_ options: Image.Build) async throws {
         var tail = LogTail(file: log)
         let deadline = started + .seconds(options.timeout * 60)
         while !building.isStopped {
-            tail.printNewLines()
+            for line in tail.newLines() { print("  │ " + line) }
             guard clock.now < deadline else { throw CleanRoomError.timedOut("the build, after \(options.timeout) minutes") }
             try await Task.sleep(for: .seconds(1))
         }
-        tail.printNewLines(flush: true)
+        for line in tail.newLines(flush: true) { print("  │ " + line) }
     } catch {
         failure = error
     }
@@ -232,28 +231,32 @@ enum RootArchive {
 }
 
 /// Prints a growing log file's complete lines as they arrive.
-private struct LogTail {
+/// Follows a growing log file, a line at a time.
+struct LogTail {
     let file: URL
     private var offset: UInt64 = 0
     private var partial = Data()
 
     init(file: URL) { self.file = file }
 
-    mutating func printNewLines(flush: Bool = false) {
-        guard let handle = try? FileHandle(forReadingFrom: file) else { return }
+    /// The complete lines written since the last call, and with `flush`, a final unfinished one.
+    mutating func newLines(flush: Bool = false) -> [String] {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return [] }
         defer { try? handle.close() }
         try? handle.seek(toOffset: offset)
         let data = (try? handle.readToEnd()) ?? Data()
         offset += UInt64(data.count)
         partial += data
+        var lines: [String] = []
         while let newline = partial.firstIndex(of: 0x0A) {
-            print("  │ " + String(decoding: partial[partial.startIndex..<newline], as: UTF8.self))
+            lines.append(String(decoding: partial[partial.startIndex..<newline], as: UTF8.self))
             partial = Data(partial[partial.index(after: newline)...])
         }
         if flush, !partial.isEmpty {
-            print("  │ " + String(decoding: partial, as: UTF8.self))
+            lines.append(String(decoding: partial, as: UTF8.self))
             partial = Data()
         }
+        return lines
     }
 }
 

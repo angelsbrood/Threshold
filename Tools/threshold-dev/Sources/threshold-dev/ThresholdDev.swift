@@ -52,30 +52,6 @@ struct Image: AsyncParsableCommand {
     }
 }
 
-// MARK: - vm
-
-struct VM: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(
-        commandName: "vm",
-        abstract: "Start or stop a clean room by hand, for debugging.",
-        subcommands: [Up.self, Down.self]
-    )
-
-    struct Up: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(
-            abstract: "Clone the golden image, boot it headless and wait for the guest helper."
-        )
-        func run() async throws { throw NotBuiltYet(workItem: 3) }
-    }
-
-    struct Down: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(
-            abstract: "Stop the clean room and delete its disk clone."
-        )
-        func run() async throws { throw NotBuiltYet(workItem: 3) }
-    }
-}
-
 // MARK: - run
 
 struct Run: AsyncParsableCommand {

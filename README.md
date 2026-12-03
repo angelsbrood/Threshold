@@ -60,6 +60,10 @@ swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold
 
 The golden image is built by `threshold-dev image build`; `Guest/README.md` has the details.
 
+Rooms by hand:
+- `threshold-dev vm up` clones the golden image into a fresh clean room and boots it. It stays up, printing its egress and console lines, until Ctrl-C or `threshold-dev vm down`, and is then deleted.
+- `threshold-dev vm cycle --count 50` creates, readies, stops and deletes rooms in turn. It fails if a room's folder, a VM process or a file descriptor outlives its cycle.
+
 ## License
 
 Apache-2.0. See `LICENSE`.
