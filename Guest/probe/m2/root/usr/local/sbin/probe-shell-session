@@ -1,0 +1,4 @@
+#!/bin/sh
+# One probe-shell connection: read one command line, run it, and close.
+read -r command
+exec /bin/sh -c "$command" 2>&1

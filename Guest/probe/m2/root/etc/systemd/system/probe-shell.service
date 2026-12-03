@@ -1,0 +1,11 @@
+# Probe images only: a root shell on vsock port 6999, so the host can probe the guest.
+[Unit]
+Description=Probe shell on vsock port 6999 (probe images only)
+
+[Service]
+Environment=DISPLAY=:99
+ExecStart=/usr/bin/socat VSOCK-LISTEN:6999,reuseaddr,fork EXEC:/usr/local/sbin/probe-shell-session
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

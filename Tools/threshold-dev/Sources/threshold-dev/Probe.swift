@@ -8,8 +8,8 @@ import Foundation
 
 struct Probe: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Milestone 1 probes (diagnostics, removed when the milestone lands).",
-        subcommands: [Boot.self, Exec.self, Claude.self, Tools.self]
+        abstract: "Milestone 1 and 2 probes (diagnostics, removed when the milestone lands).",
+        subcommands: [Boot.self, Exec.self, Claude.self, Tools.self, Devtools.self, Fill.self, Disk.self]
     )
 
     struct Boot: AsyncParsableCommand {

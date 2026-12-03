@@ -6,7 +6,7 @@ The clean room's Linux image, and the helper that runs inside it.
 | --- | --- |
 | `helper/` | `threshold-guest`, a Swift package built for aarch64 Linux with Swift's Static Linux SDK (`scripts/build.sh guest`). It depends only on ThresholdKit's `Envelope`. |
 | `image/` | The golden image's configuration: `user-data` and `meta-data` (cloud-init), `provision` (the build's steps), and `root/` (files installed as they are). |
-| `probe/` | Milestone 1 probe seeds. The probe image carries a root shell on vsock port 6999, so it is never a task image. |
+| `probe/` | Probe seeds: milestone 1's (`boot/`, `provision/`) and milestone 2's (`m2/`). `m2/make-config <folder>` writes a config built from `image/` with socat, curl and sqlite3 added, for `threshold-dev image build --config`. Probe images carry a root shell on vsock port 6999, so they are never task images. |
 
 ## Building the golden image
 

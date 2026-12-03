@@ -1,0 +1,23 @@
+#!/bin/zsh
+# Milestone 2's probe image: the golden image's configuration (Guest/image) plus a
+# root shell on vsock port 6999, and socat, curl and sqlite3 kept or added for the
+# probes. NOT a task image. Usage:
+#   Guest/probe/m2/make-config <folder>
+#   threshold-dev image build --config <folder> --output "$HOME/Library/Application Support/Threshold/images/probe-m2.raw"
+set -euo pipefail
+here=${0:A:h}
+image=$here/../../image
+out=${1:?usage: make-config <folder>}
+rm -rf "$out"
+mkdir -p "$out"
+cp -R "$image/user-data" "$image/meta-data" "$image/root" "$out/"
+cp -R "$here/root/" "$out/root/"
+sed -e 's/^packages=(\(.*\))$/packages=(\1 socat curl sqlite3)/' \
+    -e 's/^removed=(.*)$/removed=(cloud-init openssh-server unattended-upgrades netcat-openbsd wget)/' \
+    -e 's/^units=(\(.*\))$/units=(\1 probe-shell.service)/' \
+    "$image/provision" > "$out/provision"
+# Each substitution must have taken.
+grep -q '^packages=(.* socat curl sqlite3)$' "$out/provision"
+grep -q '^removed=(cloud-init openssh-server unattended-upgrades netcat-openbsd wget)$' "$out/provision"
+grep -q '^units=(.* probe-shell.service)$' "$out/provision"
+echo "$out"
