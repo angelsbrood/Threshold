@@ -21,14 +21,15 @@ struct VM: AsyncParsableCommand {
         @Option(help: "Seconds to wait for the guest helper's Ready frame.") var readyTimeout: Int = 60
 
         @MainActor
-        func manager(egress: EgressPolicy = EgressPolicy()) -> RoomManager {
+        func manager(egress: EgressPolicy = EgressPolicy(), outboundPatterns: [String] = []) -> RoomManager {
             let manager = RoomManager(settings: RoomManager.Settings(
                 golden: URL(filePath: golden),
                 rooms: ThresholdPaths.rooms,
                 cpuCount: cpus,
                 memorySize: memoryGiB << 30,
                 egress: egress,
-                readyTimeout: .seconds(readyTimeout)
+                readyTimeout: .seconds(readyTimeout),
+                outboundPatterns: outboundPatterns
             ))
             if !manager.swept.isEmpty { say("swept rooms whose owners had gone: \(manager.swept.joined(separator: ", "))") }
             return manager

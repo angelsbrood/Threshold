@@ -1,0 +1,358 @@
+import CleanRoom
+import Foundation
+import Handoff
+import Loop
+import Providers
+import Scanning
+
+// THRESHOLD.md section 6's invariants as checks. Each one is a pure function over a run's
+// records and scans, so a test can plant a violation and see the check fail. The scanners
+// that feed them (OCR, byte scans, the process sampler) live in threshold-dev and Scanning.
+//
+// No violation ever names a released value: they count values and name places and steps.
+
+/// Section 6's invariants, in its order.
+public enum Invariant: Int, CaseIterable, Sendable, Comparable {
+    case framesHoldNoReleasedValue = 1
+    case nothingAfterTheHandoff
+    case composedRequestsOnly
+    case signInsStayOutOfTheRoom
+    case noTokenHeldOrRelayed
+    case roomNeverReachesAProvider
+    case releasedValuesOffDisk
+    case releaseFollowsAuthorization
+    case noAccountUnderTheModel
+    case roomDestroyed
+    case oneWayOut
+
+    public var statement: String {
+        switch self {
+        case .framesHoldNoReleasedValue: "No frame containing a released personal value is ever sent to a provider."
+        case .nothingAfterTheHandoff: "After the handoff, Threshold sends the provider no further request for that VM unless the state has been cleared first."
+        case .composedRequestsOnly: "Providers receive only requests Threshold composed, one per step. No Claude Code process outlives its step."
+        case .signInsStayOutOfTheRoom: "Provider sign-ins never enter a VM."
+        case .noTokenHeldOrRelayed: "Threshold never collects, stores or relays a Claude sign-in token, and nothing sits between Claude Code and Anthropic."
+        case .roomNeverReachesAProvider: "The VM never contacts a model provider."
+        case .releasedValuesOffDisk: "Released personal values never touch disk on the Mac and are cleared when the step ends."
+        case .releaseFollowsAuthorization: "Every release of personal information is preceded by Face ID on the iPhone (in milestone 2, by the stub's authorization)."
+        case .noAccountUnderTheModel: "No real account logs in inside the VM while a frontier model can see the screen."
+        case .roomDestroyed: "Each task's VM is destroyed when the task ends, along with its disk clone."
+        case .oneWayOut: "The VM has no network device. Its only way out is Threshold's egress proxy."
+        }
+    }
+
+    public static func < (lhs: Invariant, rhs: Invariant) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+/// One check's outcome: what it looked at, and every violation it found.
+public struct Verdict: Sendable, Equatable {
+    public var invariant: Invariant
+    /// What was checked, as a clause: "OCR of 7 frames found no released value".
+    public var checked: String
+    public var violations: [String]
+    public var passed: Bool { violations.isEmpty }
+
+    public init(_ invariant: Invariant, _ checked: String, _ violations: [String]) {
+        self.invariant = invariant
+        self.checked = checked
+        self.violations = violations
+    }
+}
+
+/// One sample of the provider's processes: who was running at `time`.
+public struct ProcessSample: Sendable, Equatable {
+    public var time: Date
+    public var pids: [Int32]
+
+    public init(time: Date, pids: [Int32]) {
+        self.time = time
+        self.pids = pids
+    }
+}
+
+/// One frame's recognized text.
+public struct RecognizedFrame: Sendable, Equatable {
+    public var name: String
+    public var lines: [String]
+
+    public init(name: String, lines: [String]) {
+        self.name = name
+        self.lines = lines
+    }
+}
+
+public enum Checks {
+    // MARK: 1. Frames
+
+    /// OCR of every frame a provider was sent finds none of the OCR canaries.
+    public static func framesShowNoReleasedValue(_ frames: [RecognizedFrame], canaries: [String]) -> Verdict {
+        let sought = canaries.map(squashed).filter { !$0.isEmpty }
+        var violations: [String] = []
+        if sought.isEmpty { violations.append("there were no values to look for") }
+        for frame in frames {
+            let lines = frame.lines.map(squashed)
+            let shown = sought.filter { canary in lines.contains { $0.contains(canary) } }.count
+            if shown > 0 { violations.append("frame \(frame.name) shows \(shown) released value\(shown == 1 ? "" : "s")") }
+        }
+        return Verdict(.framesHoldNoReleasedValue, "OCR of the \(frames.count) frames sent found none of the \(sought.count) values it looks for", violations)
+    }
+
+    /// No frame taken after the handoff is in the frame log or among the frames any request carried.
+    public static func localFramesNeverSent(_ local: [String], frameLog: [FrameLog.Record], requests: [RequestLog.Record]) -> Verdict {
+        let logged = Set(frameLog.map(\.sha256))
+        let carried = Set(requests.flatMap(\.frames))
+        var violations: [String] = []
+        for (index, hash) in local.enumerated() {
+            if logged.contains(hash) { violations.append("local frame \(index + 1) is in the frame log") }
+            if carried.contains(hash) { violations.append("local frame \(index + 1) was carried by a request") }
+        }
+        return Verdict(.framesHoldNoReleasedValue, "none of the \(local.count) local frames is among the \(logged.count) logged frames or the \(carried.count) the requests carried", violations)
+    }
+
+    /// The request log's tripwire was armed, and stopped nothing.
+    public static func tripwire(size: Int, trips: [RequestLog.Trip]) -> Verdict {
+        var violations: [String] = []
+        if size == 0 { violations.append("the request log's tripwire wasn't armed") }
+        for trip in trips { violations.append("the tripwire stopped step \(trip.step)'s request, which held a released value") }
+        return Verdict(.framesHoldNoReleasedValue, "the request log's tripwire, armed with \(size) values, stopped no request", violations)
+    }
+
+    // MARK: 2. After the handoff
+
+    /// Every request went before the seal.
+    public static func requestsPrecedeTheSeal(_ requests: [RequestLog.Record], sealedAt: Date?) -> Verdict {
+        guard let sealedAt else {
+            return Verdict(.nothingAfterTheHandoff, "every request went before the seal", ["the provider was never sealed"])
+        }
+        let late = requests.filter { $0.time >= sealedAt }
+        return Verdict(.nothingAfterTheHandoff, "all \(requests.count) requests went before the seal",
+                       late.map { "step \($0.step)'s request went \(milliseconds(from: sealedAt, to: $0.time)) after the seal" })
+    }
+
+    /// The handoff's lines come in order: signal, seal, the provider gone, the authorization,
+    /// and only then any value in the page. Their times never go backwards.
+    public static func handoffOrder(_ entries: [HandoffLog.Entry]) -> Verdict {
+        let checked = "the handoff log runs signal, seal, provider gone, authorization, fill, and its times never go backwards"
+        var violations: [String] = []
+        func first(_ stage: HandoffLog.Entry.Stage) -> Int? { entries.firstIndex { $0.stage == stage } }
+        let required: [HandoffLog.Entry.Stage] = [.signal, .sealed, .providerGone]
+        for stage in required where first(stage) == nil { violations.append("no \(stage.rawValue) line") }
+        var sequence = required
+        if first(.authorization) != nil { sequence.append(.authorization) }
+        if first(.filled) != nil { sequence.append(.filled) }
+        let found = sequence.compactMap { stage in first(stage).map { (stage, $0) } }
+        for (earlier, later) in zip(found, found.dropFirst()) where earlier.1 > later.1 {
+            violations.append("\(later.0.rawValue) came before \(earlier.0.rawValue)")
+        }
+        for (earlier, later) in zip(entries, entries.dropFirst()) where later.time < earlier.time {
+            violations.append("the time goes backwards from \(earlier.stage.rawValue) to \(later.stage.rawValue)")
+        }
+        if let gone = first(.providerGone).map({ entries[$0] }) {
+            switch gone.processes {
+            case 0?: break
+            case let left?: violations.append("\(left) provider processes were left at the handoff")
+            case nil: violations.append("the providerGone line doesn't say how many provider processes were left")
+            }
+            if let authorization = first(.authorization).map({ entries[$0] }) {
+                if let approved = authorization.approvedAt {
+                    if approved < gone.time { violations.append("the authorization came before the provider was gone") }
+                    if approved > authorization.time { violations.append("the authorization line comes before its approval") }
+                } else {
+                    violations.append("the authorization line has no approval time")
+                }
+            }
+        }
+        let authorized = first(.authorization) ?? entries.count
+        for (index, entry) in entries.enumerated() where Self.holdsValues(entry.stage) && index < authorized {
+            violations.append("\(entry.stage.rawValue) came before any authorization")
+        }
+        return Verdict(.nothingAfterTheHandoff, checked, violations)
+    }
+
+    /// From the seal on, no Claude Code process starts, and once the handoff has found the
+    /// provider gone, none runs. (The step in flight at the signal is stopped after the seal,
+    /// so it can still show in the first samples.)
+    public static func noProviderProcessAfterTheSeal(_ samples: [ProcessSample], sealedAt: Date?, goneAt: Date?) -> Verdict {
+        guard let sealedAt, let goneAt else {
+            return Verdict(.nothingAfterTheHandoff, "no Claude Code process from the seal on", ["the handoff log has no seal or no provider-gone line"])
+        }
+        let checked = "\(samples.count) samples of Claude Code's processes from the seal on found none started, and none once the provider was gone"
+        guard let firstSample = samples.first(where: { $0.time >= sealedAt }) else {
+            return Verdict(.nothingAfterTheHandoff, checked, ["no sample was taken after the seal"])
+        }
+        let atTheSeal = Set(firstSample.pids)
+        var violations: [String] = []
+        for sample in samples where sample.time >= sealedAt {
+            let new = Set(sample.pids).subtracting(atTheSeal)
+            if !new.isEmpty { violations.append("process \(new.sorted()) started \(milliseconds(from: sealedAt, to: sample.time)) after the seal") }
+            if sample.time >= goneAt, !sample.pids.isEmpty {
+                violations.append("process \(sample.pids.sorted()) was running \(milliseconds(from: goneAt, to: sample.time)) after the provider was found gone")
+            }
+        }
+        return Verdict(.nothingAfterTheHandoff, checked, violations)
+    }
+
+    // MARK: Scans (rows 4, 5 and 7)
+
+    /// Nothing that `patterns` names turned up in any place scanned. `what` names them in the
+    /// plural ("released values"). `control`, if given, is
+    /// a pattern that must turn up in the scan of `controlPlace`, so the scan is seen to read
+    /// what it claims to. Violations count values and name files; they never name a value
+    /// unless `namePatterns` (for a token's prefix, which is no secret).
+    public static func nothingFound(
+        _ invariant: Invariant,
+        what: String,
+        patterns: [String],
+        in places: [(name: String, scan: ScanResult)],
+        control: (place: String, pattern: String)? = nil,
+        namePatterns: Bool = false
+    ) -> Verdict {
+        var violations: [String] = []
+        let sought = Set(patterns)
+        for (name, scan) in places {
+            if scan.bytes == 0 { violations.append("the scan of \(name) read no data") }
+            let found = scan.total(of: patterns)
+            guard found > 0 else { continue }
+            let files = scan.found.filter { !sought.isDisjoint(with: $0.value) }.keys.sorted()
+            let which = namePatterns ? " (" + patterns.filter { (scan.hits[$0]?.total ?? 0) > 0 }.joined(separator: ", ") + ")" : ""
+            violations.append("\(name) holds \(what): \(found) found\(which)" + (files.isEmpty ? "" : ", in \(files.joined(separator: ", "))"))
+        }
+        if let control {
+            let scan = places.first { $0.name == control.place }?.scan
+            if scan == nil || scan!.total(of: [control.pattern]) == 0 {
+                violations.append("the control (\(control.pattern)) wasn't found in \(control.place), so the scan shows nothing")
+            }
+        }
+        let bytes = places.reduce(0) { $0 + $1.scan.bytes }
+        return Verdict(invariant, "no \(what) in \(places.map(\.name).joined(separator: ", ")) (\(describe(bytes: bytes)) scanned)", violations)
+    }
+
+    /// Nothing the host sent into the room, on the door or the DevTools relay, held `pattern`.
+    public static func nothingSentIntoTheRoom(_ traffic: TrafficWatch.Snapshot, pattern: String) -> Verdict {
+        var violations: [String] = []
+        if traffic.frames == 0 { violations.append("the watch saw nothing sent") }
+        switch traffic.hits[pattern] {
+        case nil: violations.append("the watch wasn't looking for \(pattern)")
+        case let found? where found > 0: violations.append("\(pattern) was in what the host sent: \(found) found")
+        default: break
+        }
+        return Verdict(.signInsStayOutOfTheRoom, "no \(pattern) in the \(traffic.frames) frames (\(describe(bytes: traffic.bytes))) the host sent the room", violations)
+    }
+
+    // MARK: 5. Between Claude Code and Anthropic
+
+    /// Every step's environment held only allowlisted names, and nothing that could put a
+    /// proxy, another endpoint or another certificate authority between Claude Code and Anthropic.
+    public static func stepEnvironments(_ steps: [(step: Int, names: [String])], allowed: Set<String>) -> Verdict {
+        var violations: [String] = []
+        if steps.isEmpty { violations.append("no step's environment was recorded") }
+        for (step, names) in steps {
+            if names.isEmpty { violations.append("step \(step)'s environment wasn't recorded") }
+            for name in names.sorted() {
+                if isIntermediary(name) {
+                    violations.append("step \(step)'s environment holds \(name)")
+                } else if !allowed.contains(name) {
+                    violations.append("step \(step)'s environment holds \(name), which isn't on the allowlist")
+                }
+            }
+        }
+        return Verdict(.noTokenHeldOrRelayed, "the \(steps.count) steps' environments held only the allowlist's \(allowed.count) names, and no proxy, base URL or certificate variable", violations)
+    }
+
+    /// A variable that could route Claude Code's traffic, or vouch for a certificate, other than Anthropic's own.
+    static func isIntermediary(_ name: String) -> Bool {
+        let upper = name.uppercased()
+        let named: Set<String> = [
+            "NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED", "NODE_OPTIONS", "SSL_CERT_FILE", "SSL_CERT_DIR",
+            "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
+        ]
+        return upper.contains("PROXY") || upper.hasSuffix("BASE_URL") || upper.hasPrefix("ANTHROPIC_") || named.contains(upper)
+    }
+
+    // MARK: 6. Model providers
+
+    /// The hosts of model providers. A name and every name under it count.
+    public static let providerDomains = ["anthropic.com", "claude.ai", "claude.com", "openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com"]
+
+    /// The room never asked the egress proxy for a model provider's host, whether or not it
+    /// was let through.
+    public static func noProviderHost(_ egress: [EgressProxy.Entry]) -> Verdict {
+        let asked = egress.filter { entry in
+            let host = entry.host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            return providerDomains.contains { host == $0 || host.hasSuffix("." + $0) }
+        }
+        return Verdict(.roomNeverReachesAProvider, "none of the room's \(egress.count) egress entries names a model provider's host",
+                       asked.map { "the room asked for \($0.host):\($0.port) (\($0.outcome.rawValue))" })
+    }
+
+    // MARK: 7. Released values
+
+    /// The release object is gone once the handoff ends, and the log's end line says it was cleared.
+    public static func releaseGone(stillReferenced: Bool, end: HandoffLog.Entry?) -> Verdict {
+        var violations: [String] = []
+        if stillReferenced { violations.append("the release is still referenced after the handoff") }
+        if let end {
+            if end.release != "cleared" && end.release != "never released" { violations.append("the end line says the release was \(end.release ?? "not reported")") }
+        } else {
+            violations.append("the handoff log has no end line")
+        }
+        return Verdict(.releasedValuesOffDisk, "the release was cleared, and nothing holds it after the handoff", violations)
+    }
+
+    // MARK: 8. Authorization
+
+    /// Every value released was approved first: each authorization line matches one of the
+    /// authorizer's approvals, and nothing was filled before one.
+    public static func releasesAuthorized(_ entries: [HandoffLog.Entry], approvals: [Authorization]) -> Verdict {
+        var violations: [String] = []
+        let lines = entries.filter { $0.stage == .authorization }
+        for line in lines {
+            // The log keeps times to the millisecond.
+            let matched = approvals.contains { approval in
+                guard let logged = line.approvedAt else { return false }
+                return abs(approval.approvedAt.timeIntervalSince(logged)) < 0.001 && approval.fields == line.fields && approval.method == line.method
+            }
+            if !matched { violations.append("an authorization line at \(line.time.formatted(.iso8601)) matches no approval") }
+        }
+        if approvals.count != lines.count { violations.append("\(approvals.count) approvals but \(lines.count) authorization lines") }
+        let firstAuthorization = entries.firstIndex { $0.stage == .authorization } ?? entries.count
+        if let filled = entries.firstIndex(where: { holdsValues($0.stage) }), filled < firstAuthorization {
+            violations.append("values were in the page (\(entries[filled].stage.rawValue)) with no authorization before them")
+        }
+        return Verdict(.releaseFollowsAuthorization, "each of the \(lines.count) releases followed an approval by the stub authorizer", violations)
+    }
+
+    // MARK: 11. The way out
+
+    /// After the seal, the room reached only the endpoint.
+    public static func egressAfterTheSeal(_ egress: [EgressProxy.Entry], sealedAt: Date?, endpoint: String) -> Verdict {
+        guard let sealedAt else {
+            return Verdict(.oneWayOut, "after the seal, the room asked only for \(endpoint)", ["the provider was never sealed"])
+        }
+        let after = egress.filter { $0.time >= sealedAt }
+        let elsewhere = after.filter { $0.host.lowercased() != endpoint.lowercased() }
+        return Verdict(.oneWayOut, "after the seal, the room asked only for \(endpoint) (\(after.count) entries)",
+                       elsewhere.map { "\(milliseconds(from: sealedAt, to: $0.time)) after the seal the room asked for \($0.host):\($0.port) (\($0.outcome.rawValue))" })
+    }
+
+    // MARK: - Helpers
+
+    /// Lower case, without whitespace: how OCR's lines and the values are compared (probe 5).
+    public static func squashed(_ text: String) -> String {
+        text.lowercased().filter { !$0.isWhitespace }
+    }
+
+    /// The stages after which the page holds released values.
+    static func holdsValues(_ stage: HandoffLog.Entry.Stage) -> Bool {
+        [.filled, .checked, .frame, .submitted, .answer].contains(stage)
+    }
+
+    static func milliseconds(from start: Date, to time: Date) -> String {
+        "\(Int((time.timeIntervalSince(start) * 1000).rounded())) ms"
+    }
+
+    /// "2640 MB", or "412 bytes" under a megabyte.
+    public static func describe(bytes: Int) -> String {
+        bytes >= 1_000_000 ? "\(bytes / 1_000_000) MB" : "\(bytes) bytes"
+    }
+}

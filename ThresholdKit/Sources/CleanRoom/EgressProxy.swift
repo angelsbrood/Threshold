@@ -169,15 +169,42 @@ public final class EgressProxy: Sendable {
     /// The vsock port the guest's forwarder connects to.
     public static let vsockPort: UInt32 = 6100
 
+    /// One connection the room asked for, and what happened.
+    public struct Entry: Sendable, Equatable {
+        public enum Outcome: String, Sendable {
+            case connected, refused, unreachable
+        }
+
+        /// When the proxy decided.
+        public var time: Date
+        public var outcome: Outcome
+        /// The name or address the room asked for, as it asked.
+        public var host: String
+        public var port: UInt16
+        /// The whole line: "connected shop.threshold.test:80 via 127.0.0.1:64103" and so on.
+        public var text: String
+
+        public init(time: Date, outcome: Outcome, host: String, port: UInt16, text: String) {
+            self.time = time
+            self.outcome = outcome
+            self.host = host
+            self.port = port
+            self.text = text
+        }
+    }
+
     public let policy: EgressPolicy
-    private let entries = Mutex<[String]>([])
+    private let records = Mutex<[Entry]>([])
 
     public init(policy: EgressPolicy) {
         self.policy = policy
     }
 
     /// What the room asked for, and what happened.
-    public var log: [String] { entries.withLock { $0 } }
+    public var entries: [Entry] { records.withLock { $0 } }
+
+    /// The same, as lines of text.
+    public var log: [String] { entries.map(\.text) }
 
     /// Serves one guest connection. Takes ownership of `descriptor`.
     public func serve(_ descriptor: Int32) {
@@ -186,8 +213,9 @@ public final class EgressProxy: Sendable {
         }
     }
 
-    private func record(_ line: String) {
-        entries.withLock { $0.append(line) }
+    private func record(_ outcome: Entry.Outcome, _ host: String, _ port: UInt16, _ line: String) {
+        let entry = Entry(time: Date(), outcome: outcome, host: host, port: port, text: line)
+        records.withLock { $0.append(entry) }
     }
 
     private func handle(_ client: Int32) {
@@ -222,23 +250,23 @@ public final class EgressProxy: Sendable {
         guard let portBytes = Socket.read(client, count: 2) else { return }
         let port = UInt16(portBytes[0]) << 8 | UInt16(portBytes[1])
         guard head[1] == 1 else {
-            record("refused \(host):\(port): only CONNECT is supported")
+            record(.refused, host, port, "refused \(host):\(port): only CONNECT is supported")
             reply(client, 7)
             return
         }
 
         switch policy.decide(host: host, port: port) {
         case .refuse(let reason):
-            record("refused \(host):\(port): \(reason)")
+            record(.refused, host, port, "refused \(host):\(port): \(reason)")
             reply(client, 2)
         case .connect(let addresses, let target):
             guard let (upstream, address) = Socket.connect(to: addresses, port: target, timeout: 10) else {
-                record("unreachable \(host):\(port) (\(addresses.map(\.description).joined(separator: ", ")))")
+                record(.unreachable, host, port, "unreachable \(host):\(port) (\(addresses.map(\.description).joined(separator: ", ")))")
                 reply(client, 4)
                 return
             }
             defer { close(upstream) }
-            record("connected \(host):\(port) via \(address):\(target)")
+            record(.connected, host, port, "connected \(host):\(port) via \(address):\(target)")
             guard reply(client, 0) else { return }
             Socket.relay(client, upstream)
         }

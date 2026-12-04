@@ -52,6 +52,8 @@ struct RunHandoff {
     /// Text recognition, warming up since the run started.
     let textRecognition: Task<Duration, Never>
     let stub = StubAuthorizer()
+    /// The stub, passed through with only a weak hold on its release.
+    private let witness: Witness
     let log: HandoffLog
 
     init(run: RoomCheck, room: Room, gate: ProviderGate, checkout: CheckoutWatch, claude: ClaudeProvider?, options: Options, textRecognition: Task<Duration, Never>) throws {
@@ -62,8 +64,12 @@ struct RunHandoff {
         self.claude = claude
         self.options = options
         self.textRecognition = textRecognition
+        witness = Witness(stub)
         log = try HandoffLog(url: run.out.appending(path: "handoff.jsonl"))
     }
+
+    /// Whether anything still holds the release. Once the handoff has ended, nothing should.
+    var releaseStillReferenced: Bool { witness.release != nil }
 
     /// Hands off, and says how it ended. It throws only when cancelled, after the log's last
     /// line says so.
@@ -116,7 +122,7 @@ struct RunHandoff {
         attached.milliseconds = Int((opened.duration(to: .now) / .milliseconds(1)).rounded())
         log.append(attached)
 
-        let filler = Filler(endpoint: Self.endpoint, authorizer: stub, log: log, localFrame: { fields in try await localFrame(fields) })
+        let filler = Filler(endpoint: Self.endpoint, authorizer: witness, log: log, localFrame: { fields in try await localFrame(fields) })
         switch try await filler.run(DevToolsBrowser(cdp)) {
         case .refused(let refusal):
             return .handoffRefused(refusal.description)
@@ -267,5 +273,25 @@ extension DevToolsSession {
         defer { Task { _ = try? await send("Target.detachFromTarget", ["sessionId": .string(session)]) } }
         let result = try await send("Runtime.evaluate", ["expression": .string(expression), "returnByValue": true], session: session)
         return result["result"]?["value"]
+    }
+}
+
+/// An authorizer that passes requests to another, and keeps only a weak reference to the
+/// release it hands back: the run's way to show the release is gone after the handoff.
+@MainActor
+final class Witness: Authorizer {
+    let authorizer: any Authorizer
+    private(set) weak var release: Release?
+
+    init(_ authorizer: any Authorizer) {
+        self.authorizer = authorizer
+    }
+
+    var answerable: Set<AutofillField> { authorizer.answerable }
+
+    func authorize(_ request: AuthorizationRequest) async throws -> Release {
+        let release = try await authorizer.authorize(request)
+        self.release = release
+        return release
     }
 }

@@ -18,6 +18,8 @@ public final class RoomManager {
         public var memorySize: UInt64
         public var egress: EgressPolicy
         public var readyTimeout: Duration
+        /// Patterns that must never be in what the host sends a room (`Room.outbound`).
+        public var outboundPatterns: [String]
 
         public init(
             golden: URL,
@@ -25,7 +27,8 @@ public final class RoomManager {
             cpuCount: Int = 4,
             memorySize: UInt64 = 4 << 30,
             egress: EgressPolicy = EgressPolicy(),
-            readyTimeout: Duration = .seconds(60)
+            readyTimeout: Duration = .seconds(60),
+            outboundPatterns: [String] = []
         ) {
             self.golden = golden
             self.rooms = rooms
@@ -33,6 +36,7 @@ public final class RoomManager {
             self.memorySize = memorySize
             self.egress = egress
             self.readyTimeout = readyTimeout
+            self.outboundPatterns = outboundPatterns
         }
     }
 
@@ -49,15 +53,17 @@ public final class RoomManager {
     }
 
     /// Clones, boots and waits for a room, runs `body` with it, then stops the room and
-    /// deletes it, whether `body` returns, throws or is cancelled.
-    public func withRoom<T>(_ body: @MainActor (Room) async throws -> T) async throws -> T {
+    /// deletes it, whether `body` returns, throws or is cancelled. `beforeDelete`, if given,
+    /// runs once the VM is off and before its folder and disk clone are deleted, such as to
+    /// scan the clone (`Room.disk`).
+    public func withRoom<T>(beforeDelete: (@MainActor (Room) async -> Void)? = nil, _ body: @MainActor (Room) async throws -> T) async throws -> T {
         let room = try await open()
         do {
             let result = try await body(room)
-            await room.close()
+            await room.close(beforeDelete: beforeDelete)
             return result
         } catch {
-            await room.close()
+            await room.close(beforeDelete: beforeDelete)
             throw error
         }
     }
@@ -91,6 +97,7 @@ public final class RoomManager {
                 directory: directory,
                 machine: vm,
                 egress: egress,
+                watch: TrafficWatch(patterns: settings.outboundPatterns),
                 door: door,
                 ready: hello,
                 timings: Room.Timings(
@@ -129,6 +136,7 @@ public final class Room {
     private let directory: RoomDirectory
     private var machine: CleanRoom?
     private let egress: EgressProxy
+    private let watch: TrafficWatch
     private var door: DoorConnection?
 
     /// What the helper said when the door opened: Chromium's window and the screen's size.
@@ -137,10 +145,11 @@ public final class Room {
     /// Whether the room's folder was deleted, once closed.
     public private(set) var removed: Bool?
 
-    init(directory: RoomDirectory, machine: CleanRoom, egress: EgressProxy, door: DoorConnection, ready: Door.Ready, timings: Timings) {
+    init(directory: RoomDirectory, machine: CleanRoom, egress: EgressProxy, watch: TrafficWatch, door: DoorConnection, ready: Door.Ready, timings: Timings) {
         self.directory = directory
         self.machine = machine
         self.egress = egress
+        self.watch = watch
         self.door = door
         self.ready = ready
         self.timings = timings
@@ -150,8 +159,15 @@ public final class Room {
     public var folder: URL { directory.url }
     public var lockFile: URL { directory.lockURL }
     public var console: URL { folder.appending(path: "console.log") }
+    /// The room's disk clone, until the room is deleted.
+    public var disk: URL { folder.appending(path: "disk.raw") }
+    /// Every frame the host has sent the room on the door and the DevTools relay, and how
+    /// often each of the manager's `outboundPatterns` turned up in them.
+    public var outbound: TrafficWatch.Snapshot { watch.snapshot }
     /// Every connection the room asked the egress proxy for, and what happened.
     public var egressLog: [String] { egress.log }
+    /// The same, with each one's time, host and port.
+    public var egressEntries: [EgressProxy.Entry] { egress.entries }
     /// The running VM's devices; nil once closed.
     public var devices: CleanRoom.Devices? { machine?.devices }
     public var isStopped: Bool { machine?.isStopped ?? true }
@@ -192,7 +208,7 @@ public final class Room {
         let descriptor = dup(connection.fileDescriptor)
         connection.close()
         guard descriptor >= 0 else { throw CleanRoomError.helper("dup failed: \(String(cString: strerror(errno)))") }
-        return DevToolsSession(descriptor: descriptor)
+        return DevToolsSession(descriptor: descriptor, watch: watch)
     }
 
     /// Lifts the DevTools lockdown (`DevTools.liftPort`), and returns the guest's answer:
@@ -233,15 +249,16 @@ public final class Room {
             ready = hello
             current = reopened
         }
-        let answer = try await current.exchange(frame, timeout: timeout)
+        let answer = try await current.exchange(frame, timeout: timeout, watch: watch)
         if answer.type == .errorFrame {
             throw CleanRoomError.helper((try? answer.decode(Door.ErrorFrame.self).message) ?? "an unreadable error")
         }
         return answer
     }
 
-    /// Closes the door, forces the VM off, lets it go, and deletes the room's folder and disk clone.
-    func close() async {
+    /// Closes the door, forces the VM off, lets it go, runs `beforeDelete`, and deletes the
+    /// room's folder and disk clone.
+    func close(beforeDelete: (@MainActor (Room) async -> Void)? = nil) async {
         guard let machine else { return }
         door?.close()
         door = nil
@@ -249,9 +266,10 @@ public final class Room {
         let stopping = clock.now
         await machine.stop(grace: .zero)
         self.machine = nil
+        timings.stop = stopping.duration(to: clock.now)
+        await beforeDelete?(self)
         let deleting = clock.now
         removed = directory.remove()
-        timings.stop = stopping.duration(to: deleting)
         timings.delete = deleting.duration(to: clock.now)
     }
 }

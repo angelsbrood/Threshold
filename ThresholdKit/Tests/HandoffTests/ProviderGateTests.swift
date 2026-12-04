@@ -13,7 +13,7 @@ private final class CountingProvider: StepProvider {
 
     func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
         calls += 1
-        log.record(provider: name, step: request.step, body: Data("request \(request.step)".utf8), frames: [request.screenshot])
+        try log.record(provider: name, step: request.step, body: Data("request \(request.step)".utf8), frames: [request.screenshot])
         whileAnswering()
         return .endTurn("step \(request.step)")
     }

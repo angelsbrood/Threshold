@@ -38,7 +38,7 @@ final class ScriptedProvider: StepProvider {
     ]
 
     func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
-        log.record(provider: name, step: request.step, body: try Self.body(request), frames: [request.screenshot])
+        try log.record(provider: name, step: request.step, body: try Self.body(request), frames: [request.screenshot])
         let index = request.history.count
         guard index < Self.moves.count else {
             return .endTurn("The script is finished.")

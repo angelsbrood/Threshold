@@ -67,6 +67,8 @@ public enum ClaudeCodeStep {
         public var descendants: [pid_t]
         public var survivors: [pid_t]
         public var arguments: [String]
+        /// The names of the environment variables the process was given, sorted.
+        public var environment: [String] = []
         /// How long the tool call was held unanswered, waiting for the step's rate-limit
         /// event, before the stop. Nil unless the step stopped at a tool call.
         public var held: Duration? = nil
@@ -88,7 +90,8 @@ public enum ClaudeCodeStep {
         process.executableURL = configuration.executable
         process.arguments = arguments
         process.currentDirectoryURL = workingDirectory
-        process.environment = environment(configDirectory: configuration.configDirectory)
+        let environment = environment(configDirectory: configuration.configDirectory)
+        process.environment = environment
         let input = Pipe()
         let output = Pipe()
         let errors = Pipe()
@@ -200,6 +203,7 @@ public enum ClaudeCodeStep {
             descendants: descendants,
             survivors: descendants.filter { kill($0, 0) == 0 },
             arguments: arguments,
+            environment: environment.keys.sorted(),
             held: held
         )
     }
@@ -234,6 +238,11 @@ public enum ClaudeCodeStep {
             arguments += ["--debug-file", debugFile.path]
         }
         return arguments
+    }
+
+    /// The names a step's environment may hold: the allowlist below, and nothing else.
+    public static var allowedEnvironment: Set<String> {
+        Set(environment(configDirectory: URL(filePath: "/")).keys)
     }
 
     /// The whole environment, allowlisted. Nothing comes from Threshold's own.

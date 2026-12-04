@@ -15,8 +15,8 @@ struct RequestLogTests {
         let log = try RequestLog(url: url)
         let frame = Frame(png: Data("abc".utf8), width: 1, height: 1)
         let body = Data("the body that was sent, with a screenshot in it".utf8)
-        let first = log.record(provider: "scripted", step: 1, body: body, frames: [frame])
-        let second = log.record(provider: "scripted", step: 2, body: Data("abc".utf8), frames: [])
+        let first = try log.record(provider: "scripted", step: 1, body: body, frames: [frame])
+        let second = try log.record(provider: "scripted", step: 2, body: Data("abc".utf8), frames: [])
 
         // SHA-256 of "abc", from FIPS 180-2.
         let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -35,13 +35,32 @@ struct RequestLogTests {
         #expect(log.records == [first, second])
     }
 
+    @Test("The tripwire refuses a request that holds one of its values: nothing is logged, and the error doesn't name the value")
+    func tripwireRefusesARequestHoldingAValue() throws {
+        let url = URL.temporaryDirectory.appending(path: "request-log-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let log = try RequestLog(url: url, tripwire: ["Port Quillmere", "77 Lanternwick Quay"])
+        #expect(log.tripwireSize == 2)
+        try log.record(provider: "p", step: 1, body: Data(#"{"history":"typed Port Quillmer"}"#.utf8), frames: [])
+
+        let error = #expect(throws: RequestLog.Tripped.self) {
+            try log.record(provider: "p", step: 2, body: Data(#"{"history":"typed 77 Lanternwick Quay"}"#.utf8), frames: [])
+        }
+        #expect(error?.trip.step == 2)
+        #expect(error.map { !"\($0)".contains("Lanternwick") } == true)
+        #expect(log.trips.map(\.step) == [2])
+        #expect(log.records.map(\.step) == [1])
+        #expect(try RequestLog.read(url).map(\.step) == [1])
+        #expect(try RequestLog(url: url).tripwireSize == 0)
+    }
+
     @Test("A new log replaces an old file")
     func startsFresh() throws {
         let url = URL.temporaryDirectory.appending(path: "request-log-\(UUID().uuidString).jsonl")
         defer { try? FileManager.default.removeItem(at: url) }
         try Data("old\n".utf8).write(to: url)
         let log = try RequestLog(url: url)
-        log.record(provider: "p", step: 1, body: Data(), frames: [])
+        try log.record(provider: "p", step: 1, body: Data(), frames: [])
         #expect(try RequestLog.read(url).count == 1)
     }
 

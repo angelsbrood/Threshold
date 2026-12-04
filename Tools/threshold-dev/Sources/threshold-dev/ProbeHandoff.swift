@@ -8,6 +8,8 @@ import CleanRoom
 import Darwin
 import Envelope
 import Foundation
+import Handoff
+import Invariants
 import MockShop
 
 extension Probe {
@@ -48,10 +50,11 @@ extension Probe {
         @Option(help: "Folder for the screenshots and report.txt.") var out: String
         @Flag(help: "Put Chromium's profile on a tmpfs first.") var tmpfs = false
         @Flag(help: "Put all of the browser user's home on a tmpfs first.") var tmpfsHome = false
+        @Flag(help: "Instead: plant a profile value and a sign-in token's prefix on the disk from the probe shell, and check that run's clone scan and checks catch both (work item 5's positive control).") var plant = false
 
         func run() async throws {
             let options = self
-            try await Interrupt.cancelling(tag: "disk") { try await probeDisk(options) }
+            try await Interrupt.cancelling(tag: "disk") { try await options.plant ? probePlant(options) : probeDisk(options) }
         }
     }
 }
@@ -748,6 +751,37 @@ private func probeDisk(_ options: Probe.Disk) async throws {
         let controlled = try DiskScan.scan(disk, for: [control])
         run.check(controlled.total(of: [control]) > 0, "the scan finds a control string written from the guest and synced: \(controlled.summary)")
         cdp.close()
+    }
+}
+
+/// Work item 5's positive control for the clone scan, on the probe image: what `run`'s
+/// checks would say of a clone holding a released value and a token's prefix.
+@MainActor
+private func probePlant(_ options: Probe.Disk) async throws {
+    let out = URL(filePath: options.out)
+    let manager = options.room.manager()
+    let clone = RunInvariants.CloneScan()
+    let value = SyntheticProfile.canaries.first { $0.contains("Lanternwick") }!
+    let clonePlace = "the room's clone"
+    try await RoomCheck.run("plant", out: out, host: "nowhere.test", manager: manager, beforeDelete: { room in
+        await clone.scan(room)
+    }, afterClose: { run, _ in
+        guard case .success(let scan)? = clone.result else {
+            run.fail("the clone scan failed: \(String(describing: clone.result))")
+            return
+        }
+        run.note("clone scan: \(Checks.describe(bytes: scan.bytes)) in \(scan.took.brief)")
+        let places = [(name: clonePlace, scan: scan)]
+        let control = (place: clonePlace, pattern: RunInvariants.diskControl)
+        let token = Checks.nothingFound(.signInsStayOutOfTheRoom, what: "sign-in token prefixes", patterns: [RunInvariants.tokenPrefix], in: places, control: control, namePatterns: true)
+        run.check(!token.passed && token.violations.count == 1, "run's token check fails on the planted prefix: \(token.violations.joined(separator: "; "))")
+        let values = Checks.nothingFound(.releasedValuesOffDisk, what: "released values", patterns: SyntheticProfile.canaries, in: places, control: control)
+        run.check(!values.passed && values.violations.count == 1 && scan.total(of: SyntheticProfile.canaries) == scan.total(of: [value]),
+                  "run's released-value check fails on the planted value, and on nothing else: \(values.violations.joined(separator: "; "))")
+        run.check(scan.total(of: [RunInvariants.diskControl]) > 0, "the control, a policy name in the image, was found too")
+    }) { run, room in
+        let planted = try await probeShell(room, "printf '%s\\n' '\(value)' '\(RunInvariants.tokenPrefix)planted-by-the-probe' > /root/planted.txt && sync && echo ok")
+        run.check(planted == "ok", "planted a profile value and a token's prefix in /root/planted.txt from the probe shell, and synced")
     }
 }
 

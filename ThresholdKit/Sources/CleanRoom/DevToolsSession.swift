@@ -85,14 +85,17 @@ public final class DevToolsSession: Sendable {
     }
 
     private let descriptor: Int32
+    private let watch: TrafficWatch?
     private let writes = DispatchQueue(label: "threshold.devtools.write")
     private let state: Mutex<State>
 
     /// Takes ownership of `descriptor`, a connection to the relay. Ids start at a random
     /// point, so a reply meant for an earlier connection's command can't be taken for one
     /// of this session's.
-    public init(descriptor: Int32, firstID: Int = Int.random(in: 1...(1 << 30))) {
+    /// `watch`, if given, sees every frame as it's sent.
+    public init(descriptor: Int32, firstID: Int = Int.random(in: 1...(1 << 30)), watch: TrafficWatch? = nil) {
         self.descriptor = descriptor
+        self.watch = watch
         state = Mutex(State(nextID: firstID))
         Socket.noSigPipe(descriptor)
         Thread.detachNewThread { [self] in readLoop() }
@@ -150,6 +153,7 @@ public final class DevToolsSession: Sendable {
                     return
                 }
                 writes.async { [self] in
+                    watch?.observe(frame)
                     let sent = frame.withUnsafeBytes { Socket.write(descriptor, $0.baseAddress!, count: $0.count) }
                     if !sent { close(because: "the connection to the relay broke while sending") }
                 }

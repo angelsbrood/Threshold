@@ -23,6 +23,8 @@ let package = Package(
                 .product(name: "Providers", package: "ThresholdKit"),
                 .product(name: "Loop", package: "ThresholdKit"),
                 .product(name: "Handoff", package: "ThresholdKit"),
+                .product(name: "Invariants", package: "ThresholdKit"),
+                .product(name: "Scanning", package: "ThresholdKit"),
                 .product(name: "MockShop", package: "MockShop"),
                 .product(name: "MCP", package: "swift-sdk"),
             ]

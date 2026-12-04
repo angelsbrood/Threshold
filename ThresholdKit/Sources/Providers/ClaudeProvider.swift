@@ -55,7 +55,7 @@ public final class ClaudeProvider: StepProvider {
         let started = ContinuousClock.now
         let report: ClaudeCodeStep.Report
         do {
-            log.record(provider: name, step: request.step, body: line, frames: [request.screenshot])
+            try log.record(provider: name, step: request.step, body: line, frames: [request.screenshot])
             report = try await ClaudeCodeStep.run(configuration, server: server, batches: [[line]])
         } catch {
             await server.stop()
@@ -231,10 +231,13 @@ public struct ClaudeStepRecord: Sendable {
     public var tool: String?
     /// Why the step failed its checks, if it did.
     public var failure: String?
+    /// The names of the environment variables the step's process was given.
+    public var environment: [String]
 
     init(step: Int, report: ClaudeCodeStep.Report, stream: ClaudeStream, took: Duration, leftover: [pid_t]) {
         self.step = step
         pid = report.pid
+        environment = report.environment
         if report.terminatedBySignal {
             exit = report.terminationStatus == SIGTERM ? "SIGTERM" : "signal \(report.terminationStatus)"
         } else {

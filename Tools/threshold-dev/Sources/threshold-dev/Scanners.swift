@@ -2,6 +2,7 @@ import CoreGraphics
 import CoreText
 import Foundation
 import ImageIO
+import Invariants
 import UniformTypeIdentifiers
 import Vision
 
@@ -20,13 +21,13 @@ func recognizeText(_ png: Data) async throws -> [String] {
 
 /// Lower case, without whitespace, as OCR's lines and the canaries are compared.
 func squashed(_ text: String) -> String {
-    text.lowercased().filter { !$0.isWhitespace }
+    Checks.squashed(text)
 }
 
-/// Runs text recognition once on a line of rendered text, and says how long it took. Vision
-/// loads its models on a process's first request, which took 26 s in item 4's first run, so
-/// `run` starts this in the background as it starts, and the handoff waits for it before it
-/// lifts anything: the release is never live while the models load.
+/// Runs text recognition once on a line of rendered text, and says how long it took. The
+/// first request from a newly built binary took about 26 s (later runs of the same binary,
+/// 70–140 ms), so `run` starts this in the background as it starts, and the handoff waits
+/// for it before it lifts anything: the release is never live while Vision gets ready.
 func warmUpTextRecognition() async -> Duration {
     let started = ContinuousClock.now
     if let png = renderedText("Threshold warms up 0123456789") { _ = try? await recognizeText(png) }

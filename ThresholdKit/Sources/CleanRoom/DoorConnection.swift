@@ -33,10 +33,11 @@ public final class DoorConnection: @unchecked Sendable {
         try await onQueue { [self] in try receiveNow(until: .now + timeout) }
     }
 
-    /// Sends a request and waits for its answer.
-    public func exchange(_ request: some DoorFrame, timeout: Duration) async throws -> RawFrame {
+    /// Sends a request and waits for its answer. `watch`, if given, sees the frame's bytes as they're sent.
+    public func exchange(_ request: some DoorFrame, timeout: Duration, watch: TrafficWatch? = nil) async throws -> RawFrame {
         let data = try FrameCodec.encode(request)
         return try await onQueue { [self] in
+            watch?.observe(data)
             try sendNow(data)
             return try receiveNow(until: .now + timeout)
         }

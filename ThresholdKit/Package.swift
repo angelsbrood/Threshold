@@ -12,6 +12,8 @@ let package = Package(
         .library(name: "Providers", targets: ["Providers"]),
         .library(name: "Loop", targets: ["Loop"]),
         .library(name: "Handoff", targets: ["Handoff"]),
+        .library(name: "Scanning", targets: ["Scanning"]),
+        .library(name: "Invariants", targets: ["Invariants"]),
     ],
     dependencies: [
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk", exact: "0.12.1"),
@@ -30,7 +32,7 @@ let package = Package(
         .target(name: "Envelope"),
 
         // VM lifecycle through Virtualization, and the host end of the socket.
-        .target(name: "CleanRoom", dependencies: ["Envelope"]),
+        .target(name: "CleanRoom", dependencies: ["Envelope", "Scanning"]),
 
         // The tool set, and the OpenAI and Claude adapters.
         .target(
@@ -55,11 +57,22 @@ let package = Package(
         // DevTools session (CleanRoom). Its tests need no VM.
         .target(name: "Handoff", dependencies: ["Providers", "CleanRoom"]),
 
+        // Byte scans for values that must not be somewhere: one pass for many patterns.
+        // Optimized even in Debug builds: a room's clone holds about 2.6 GB of data, which
+        // it reads in under a second optimized and in about 17 s without.
+        .target(name: "Scanning", swiftSettings: [.unsafeFlags(["-O"])]),
+
+        // THRESHOLD.md section 6's invariants as checks: pure functions over a run's
+        // records, so each can be tested against a planted violation.
+        .target(name: "Invariants", dependencies: ["Providers", "Loop", "Handoff", "CleanRoom", "Scanning"]),
+
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
-        .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom"]),
+        .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
         .testTarget(name: "EnvelopeTests", dependencies: ["Envelope"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LoopTests", dependencies: ["Loop", "Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Providers"]),
+        .testTarget(name: "ScanningTests", dependencies: ["Scanning"]),
+        .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning"]),
     ]
 )

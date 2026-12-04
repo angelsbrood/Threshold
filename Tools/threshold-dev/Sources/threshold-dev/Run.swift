@@ -2,6 +2,7 @@ import ArgumentParser
 import CleanRoom
 import Foundation
 import Handoff
+import Invariants
 import Loop
 import MockShop
 import Providers
@@ -143,24 +144,41 @@ private func runOnce(_ options: Run, out: URL) async throws -> RunRecord {
     let shop = try await Shop.start(log: shopLog, options: Shop.Options(reportsLayout: options.provider == .scripted))
     let checkout = CheckoutWatch(shop.checkoutSignals)
     let frames = try FrameLog(folder: out.appending(path: "frames"), index: out.appending(path: "frames.jsonl"))
-    let requests = try RequestLog(url: out.appending(path: "requests.jsonl"))
+    // Armed with the synthetic profile's values: a request holding one is never sent.
+    let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries)
     let settings = TaskLoop.Settings(task: options.task, startURL: "http://\(RunningShop.host)/", maxSteps: options.maxSteps)
-    let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [RunningShop.host: UInt16(shop.storefrontPort)]))
+    let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [RunningShop.host: UInt16(shop.storefrontPort)]), outboundPatterns: [RunInvariants.tokenPrefix])
     let claude = options.provider == .claude
         ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude")))
         : nil
     // Sealed the moment the shop signals checkout: from then on nothing reaches the provider.
     let gate = ProviderGate(claude ?? ScriptedProvider(shop: shop))
-    checkout.whenFired { gate.seal() }
+    // Claude Code's processes, sampled from the seal to the end of the run.
+    let sampler = claude.map { ProcessSampler(executable: $0.settings.executable) }
+    checkout.whenFired {
+        gate.seal()
+        sampler?.start()
+    }
+    let clone = RunInvariants.CloneScan()
+    var handoff: RunHandoff?
     let handoffOptions = RunHandoff.Options(keepLocalFrames: options.keepLocalFrames, interruptBeforeSubmit: options.interruptBeforeSubmit)
     let textRecognition = Task { options.stopAtCheckout ? Duration.zero : await warmUpTextRecognition() }
     record.debug = options.keepLocalFrames && !options.stopAtCheckout
 
     do {
-        try await RoomCheck.run("run", out: out, host: RunningShop.host, manager: manager, afterClose: { run, room in
+        try await RoomCheck.run("run", out: out, host: RunningShop.host, manager: manager, beforeDelete: { room in
+            await clone.scan(room)
+        }, afterClose: { run, room in
             run.check(room.removed == true && room.isStopped, "the room was stopped, and its folder and disk clone deleted")
             record.total = started.duration(to: .now)
             run.note("run time, from the shop's start to the room's deletion: \(record.total.brief)")
+            let inputs = RunInvariants.Inputs(
+                room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, endpoint: RunningShop.host,
+                handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.stub.approvals ?? [],
+                releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claude?.records
+            )
+            // Not cancelled with an interrupted run: its report still checks everything it can.
+            await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
         }) { run, room in
             record.timeToReady = room.timings.ready
             run.note("provider: \(options.provider.rawValue)" + (options.provider == .scripted ? " (a stand-in that answers from the shop's layout reports, not a model)" : ""))
@@ -182,10 +200,11 @@ private func runOnce(_ options: Run, out: URL) async throws -> RunRecord {
             RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: gate.name).write()
             claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count, cancelledAtSignal: outcome.droppedReply).write() }
             if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
-                let handoff = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, claude: claude, options: handoffOptions, textRecognition: textRecognition)
-                let end = try await handoff.perform()
+                let started = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, claude: claude, options: handoffOptions, textRecognition: textRecognition)
+                handoff = started
+                let end = try await started.perform()
                 record.endState = end
-                handoff.report(end, shop: shop)
+                started.report(end, shop: shop)
                 if let claude {
                     let after = ClaudeProvider.thresholdProcesses(executable: claude.settings.executable)
                     run.check(after.isEmpty, "no Claude Code process of Threshold's running after the handoff" + (after.isEmpty ? "" : ": \(after)"))
