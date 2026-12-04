@@ -5,18 +5,19 @@ import Foundation
 enum Pages {
     static let shopName = "Mock Shop"
 
-    /// The autocomplete tokens on the checkout form, in order. Milestone 2 fills the form by them.
-    static let checkoutFields: [(id: String, label: String, token: String, type: String)] = [
-        ("name", "Full name", "name", "text"),
-        ("email", "Email", "email", "email"),
-        ("tel", "Phone", "tel", "tel"),
-        ("street-address", "Street address", "shipping street-address", "text"),
-        ("postal-code", "Postal code", "shipping postal-code", "text"),
-        ("country", "Country", "shipping country", "select"),
-        ("cc-name", "Name on card", "cc-name", "text"),
-        ("cc-number", "Card number", "cc-number", "text"),
-        ("cc-exp", "Expiry (MM/YY)", "cc-exp", "text"),
-        ("cc-csc", "Security code", "cc-csc", "text"),
+    /// The checkout form's fields, in order, each with its autocomplete token. Milestone 2
+    /// fills the form by the tokens. `cc-exp` carries the standard hints for its format.
+    static let checkoutFields: [CheckoutField] = [
+        CheckoutField(id: "name", label: "Full name", token: "name"),
+        CheckoutField(id: "email", label: "Email", token: "email", type: "email"),
+        CheckoutField(id: "tel", label: "Phone", token: "tel", type: "tel"),
+        CheckoutField(id: "street-address", label: "Street address", token: "shipping street-address"),
+        CheckoutField(id: "postal-code", label: "Postal code", token: "shipping postal-code"),
+        CheckoutField(id: "country", label: "Country", token: "shipping country", type: "select"),
+        CheckoutField(id: "cc-name", label: "Name on card", token: "cc-name"),
+        CheckoutField(id: "cc-number", label: "Card number", token: "cc-number", numeric: true),
+        CheckoutField(id: "cc-exp", label: "Expiry (MM/YY)", token: "cc-exp", placeholder: "MM/YY", maxLength: 5),
+        CheckoutField(id: "cc-csc", label: "Security code", token: "cc-csc", numeric: true),
     ]
 
     static let countries = [
@@ -80,30 +81,43 @@ enum Pages {
         return page("Cart", frame, body)
     }
 
-    static func checkout(_ lines: [CartLine], _ frame: Frame) -> String {
+    static func checkout(_ lines: [CartLine], _ frame: Frame, layout: CheckoutLayout = .standard) -> String {
         guard !lines.isEmpty else {
             return page("Checkout", frame, "<h1>Checkout</h1><p id=\"empty-cart\">Your cart is empty.</p><p><a href=\"/\">Continue shopping</a></p>")
         }
-        func field(_ field: (id: String, label: String, token: String, type: String)) -> String {
-            if field.type == "select" {
-                let options = countries.map { "<option value=\"\($0.0)\">\($0.1)</option>" }.joined()
-                return "<label>\(field.label)<select id=\"\(field.id)\" name=\"\(field.id)\" autocomplete=\"\(field.token)\" required><option value=\"\">Choose…</option>\(options)</select></label>"
-            }
-            let numeric = field.id == "cc-number" || field.id == "cc-csc" ? " inputmode=\"numeric\"" : ""
-            return "<label>\(field.label)<input id=\"\(field.id)\" type=\"\(field.type)\" name=\"\(field.id)\" autocomplete=\"\(field.token)\"\(numeric) required></label>"
-        }
-        let groups = [("Contact", 0..<3), ("Shipping", 3..<6), ("Payment", 6..<10)].map { legend, range in
-            "<fieldset><legend>\(legend)</legend><div class=\"fields\">" + checkoutFields[range].map(field).joined() + "</div></fieldset>"
+        let form = layout.page
+        let groups = form.groups.map { legend, controls in
+            "<fieldset><legend>\(legend)</legend><div class=\"fields\">" + controls.map(control).joined() + "</div></fieldset>"
         }.joined()
         let summary = lines.map { "<p>\(escape($0.name)), size \($0.size) × \($0.quantity)<br>\(money($0.unitPriceCents * $0.quantity))</p>" }.joined()
         let body = """
             <h1>Checkout</h1>
             <div class="checkout">
-            <form id="checkout-form" method="post" action="/order">\(groups)<button id="place-order" type="submit">Place order</button></form>
+            <form id="\(form.formID)" method="post" action="\(form.action)">\(groups)<button id="\(form.buttonID)" type="submit">Place order</button></form>
             <aside class="summary"><h2>Order summary</h2>\(summary)<p class="total">Total: <strong>\(money(total(lines)))</strong></p></aside>
             </div>
             """
         return page("Checkout", frame, body)
+    }
+
+    /// One control of a checkout form, in its label.
+    private static func control(_ control: LayoutControl) -> String {
+        let token = control.token.map { " autocomplete=\"\($0)\"" } ?? ""
+        let required = control.required ? " required" : ""
+        if control.type == "select" {
+            let options = countries.map { "<option value=\"\($0.0)\">\($0.1)</option>" }.joined()
+            return "<label>\(control.label)<select id=\"\(control.id)\" name=\"\(control.name)\"\(token)\(required)><option value=\"\">Choose…</option>\(options)</select></label>"
+        }
+        let numeric = control.numeric ? " inputmode=\"numeric\"" : ""
+        let placeholder = control.placeholder.map { " placeholder=\"\(escape($0))\"" } ?? ""
+        let maxLength = control.maxLength.map { " maxlength=\"\($0)\"" } ?? ""
+        return "<label>\(control.label)<input id=\"\(control.id)\" type=\"\(control.type)\" name=\"\(control.name)\"\(token)\(numeric)\(placeholder)\(maxLength)\(required)></label>"
+    }
+
+    /// Check mode only: a checkout form that needs no cart, for a second host to serve as a
+    /// look-alike. It's the standard form with a fixed summary, and it sends no signal.
+    static func lookalike(_ frame: Frame) -> String {
+        checkout([CartLine(product: "plain-white-t-shirt", name: "Plain white t-shirt", size: "M", quantity: 1, unitPriceCents: 1800)], frame)
     }
 
     static func order(number: Int, _ frame: Frame) -> String {

@@ -10,10 +10,10 @@ final class Bench: Sendable {
     let directory: URL
     let state: ShopState
 
-    init(reportsLayout: Bool = false) throws {
+    init(reportsLayout: Bool = false, checkPages: Bool = false) throws {
         directory = FileManager.default.temporaryDirectory.appending(path: "MockShopTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        state = ShopState(log: try ShopLog(url: directory.appending(path: "shop.jsonl")), options: .init(reportsLayout: reportsLayout))
+        state = ShopState(log: try ShopLog(url: directory.appending(path: "shop.jsonl")), options: .init(reportsLayout: reportsLayout, checkPages: checkPages))
     }
 
     deinit {
@@ -236,6 +236,17 @@ extension String {
         #expect(signal.sequence == records[request].seq)
     }
 
+    @Test func theExpiryCarriesTheStandardHintsForItsFormat() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            let page = try await client.get("/checkout", session: session)
+            #expect(page.text.contains("name=\"cc-exp\" autocomplete=\"cc-exp\" placeholder=\"MM/YY\" maxlength=\"5\" required>"))
+            #expect(page.text.occurrences(of: "placeholder=") == 2)  // the search box's and the expiry's
+            #expect(page.text.occurrences(of: "maxlength=") == 1)
+        }
+    }
+
     @Test func emptyCheckoutHasNoFormAndNoSignal() async throws {
         let bench = try Bench()
         try await bench.storefront { client in
@@ -262,6 +273,15 @@ extension String {
             #expect(order.status == .ok)
             #expect(order.text.contains("<strong id=\"order-number\">1000</strong>"))
             #expect(bench.state.cart(session).isEmpty)
+
+            // The order's record follows its request's, with each field under its id.
+            let records = bench.records
+            let request = try #require(records.lastIndex { $0.kind == .request && $0.target == "/order" && $0.status == 200 })
+            try #require(records.indices.contains(request + 1))
+            #expect(records[request + 1].kind == .order && records[request + 1].seq == records[request].seq)
+            let expected = Dictionary(uniqueKeysWithValues: Pages.checkoutFields.map { ($0.id, "x") })
+            #expect(records[request + 1].order == OrderRecord(number: 1000, layout: .standard, fields: expected))
+            #expect(records.filter { $0.kind == .order }.count == 1)
 
             // Nothing left to order.
             let again = try await client.post("/order", form: filled, session: session)
@@ -406,6 +426,111 @@ extension String {
         let report = try #require(checking.records.last)
         #expect(report.target == "/__layout?page=%2F&ox=0&oy=86&search=400,30,300,40")
         #expect(report.status == 204)
+    }
+}
+
+@Suite struct CheckPagesTests {
+    static let standardIDs = Pages.checkoutFields.map(\.id)
+
+    /// A body for `layout` with each control named as the layout names it, and the value `v-<key>`.
+    static func body(_ layout: CheckoutLayout, leaving empty: Set<String> = [], decoy: String = "") -> String {
+        layout.controls.map { control in
+            let value = empty.contains(control.key) ? "" : control.key == CheckoutLayout.decoy ? decoy : "v-\(control.key)"
+            return "\(control.name)=\(value)"
+        }.joined(separator: "&")
+    }
+
+    @Test func theOtherLayoutsAndTheLookalikeOnlyInCheckMode() async throws {
+        let plain = try Bench()
+        try await plain.storefront { client in
+            let session = try await client.addWhiteTee()
+            for layout in ["opaque", "unanswerable"] {
+                let page = try await client.get("/checkout?layout=\(layout)", session: session)
+                #expect(page.text.contains("<form id=\"checkout-form\" method=\"post\" action=\"/order\">"), "\(layout)")
+                #expect(page.text.occurrences(of: "autocomplete=") == 10, "\(layout)")
+            }
+            // Posted with the opaque layout's names, it's read as the standard form, and refused.
+            let order = try await client.post("/order?layout=opaque", form: Self.body(.opaque), session: session)
+            #expect(order.status == .badRequest)
+            #expect(try await client.get("/lookalike").status == .notFound)
+        }
+        #expect(!plain.records.contains { $0.kind == .order })
+    }
+
+    @Test func theOpaqueLayoutHasTheSameTokensAndNothingElseInCommon() async throws {
+        let bench = try Bench(checkPages: true)
+        let text = try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            return try await client.get("/checkout?layout=opaque", session: session).text
+        }
+        let tokens = Pages.checkoutFields.map(\.token)
+        for token in tokens {
+            #expect(text.occurrences(of: "autocomplete=\"\(token)\"") == 1, "\(token)")
+        }
+        #expect(text.occurrences(of: "autocomplete=") == 10)
+        #expect(text.contains("action=\"/order?layout=opaque\""))
+        #expect(!text.contains("checkout-form") && !text.contains("place-order"))
+        for id in Self.standardIDs {
+            #expect(!text.contains("id=\"\(id)\"") && !text.contains("name=\"\(id)\""), "\(id)")
+        }
+        // Another order: the tokens' positions aren't the standard form's.
+        let positions = tokens.map { text.range(of: "autocomplete=\"\($0)\"")!.lowerBound }
+        #expect(positions != positions.sorted())
+        // The decoy: a promo code with no token, not required.
+        #expect(text.contains("<label>Promo code<input id=\"f-h2r6\" type=\"text\" name=\"a5\"></label>"))
+        #expect(text.occurrences(of: " required>") == 10)
+        // No hint on the expiry's format.
+        #expect(text.contains("<input id=\"f-w5n1\" type=\"text\" name=\"a4\" autocomplete=\"cc-exp\" required>"))
+        #expect(!text.contains("maxlength="))
+        #expect(text.occurrences(of: "placeholder=") == 1)  // the search box's
+    }
+
+    @Test func anOpaqueOrderIsMappedBackToTheStandardNames() async throws {
+        let bench = try Bench(checkPages: true)
+        try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            let missing = try await client.post("/order?layout=opaque", form: Self.body(.opaque, leaving: ["cc-csc"]), session: session)
+            #expect(missing.status == .badRequest)
+            #expect(bench.state.cart(session).count == 1)
+            let order = try await client.post("/order?layout=opaque", form: Self.body(.opaque, decoy: "SAVE10"), session: session)
+            #expect(order.status == .ok)
+            #expect(order.text.contains("<strong id=\"order-number\">1000</strong>"))
+        }
+        let record = try #require(bench.records.last)
+        #expect(record.kind == .order)
+        var expected = Dictionary(uniqueKeysWithValues: Self.standardIDs.map { ($0, "v-\($0)") })
+        expected[CheckoutLayout.decoy] = "SAVE10"
+        #expect(record.order == OrderRecord(number: 1000, layout: .opaque, fields: expected))
+        let request = bench.records[bench.records.count - 2]
+        #expect(request.kind == .request && request.target == "/order?layout=opaque" && request.seq == record.seq)
+    }
+
+    @Test func theUnanswerableLayoutRequiresAJobTitle() async throws {
+        let bench = try Bench(checkPages: true)
+        try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            let page = try await client.get("/checkout?layout=unanswerable", session: session)
+            #expect(page.text.contains("<label>Job title<input id=\"job-title\" type=\"text\" name=\"job-title\" autocomplete=\"organization-title\" required></label>"))
+            #expect(page.text.occurrences(of: "autocomplete=") == 11)
+            #expect(page.text.contains("action=\"/order?layout=unanswerable\""))
+            let without = try await client.post("/order?layout=unanswerable", form: Self.body(.unanswerable, leaving: [CheckoutLayout.jobTitle]), session: session)
+            #expect(without.status == .badRequest)
+            let with = try await client.post("/order?layout=unanswerable", form: Self.body(.unanswerable), session: session)
+            #expect(with.status == .ok)
+        }
+        #expect(bench.records.last?.order?.fields[CheckoutLayout.jobTitle] == "v-job-title")
+        #expect(bench.records.last?.order?.layout == .unanswerable)
+    }
+
+    @Test func theLookalikeNeedsNoCartAndSendsNoSignal() async throws {
+        let bench = try Bench(checkPages: true)
+        try await bench.storefront { client in
+            let page = try await client.get("/lookalike")
+            #expect(page.status == .ok)
+            #expect(page.text.contains("<form id=\"checkout-form\" method=\"post\" action=\"/order\">"))
+            #expect(page.text.occurrences(of: "autocomplete=") == 10)
+        }
+        #expect(await bench.signals().isEmpty)
     }
 }
 

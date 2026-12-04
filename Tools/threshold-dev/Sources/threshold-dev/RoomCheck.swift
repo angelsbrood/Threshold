@@ -13,8 +13,10 @@ final class RoomCheck {
     let out: URL
     /// Printed before each line, such as "door".
     let tag: String
-    /// The one host the room is expected to reach. Egress anywhere else is noted by step.
+    /// The host the room is expected to reach. Egress anywhere else is noted by step.
     let host: String
+    /// Other hosts the room may reach, such as `shop check --handoff`'s look-alike.
+    var alsoAllowed: [String] = []
     private(set) var report: [String] = []
     private(set) var failures = 0
     /// The screenshot the next `screenChange` compares against.
@@ -85,6 +87,16 @@ final class RoomCheck {
         return result
     }
 
+    /// Chromium focuses its about:blank tab's address bar soon after the window appears:
+    /// before the first screenshot or after it, as startup's timing falls. So let it settle,
+    /// then give the page the focus, and the address-bar steps always start from the same
+    /// state. The click is at the screen's centre, where the pointer starts.
+    func focusThePage(_ room: Room) async throws {
+        try await act(room, "settle", .wait(milliseconds: 1000))
+        try await act(room, "focus-the-page", .click(x: 640, y: 400, button: .left, count: 1))
+        previous = try await shoot(room, "page-focused")
+    }
+
     /// An action on the browser's own controls: it passes when the screen changes.
     func chromeStep(_ room: Room, _ name: String, _ action: Door.Action) async throws {
         try await act(room, name, action)
@@ -112,7 +124,7 @@ final class RoomCheck {
     func screenChange(_ room: Room, _ name: String, region: Rect?) async throws -> Bitmap.Change {
         let after = try await shoot(room, name)
         let egress = room.egressLog
-        for line in egress.dropFirst(egressSeen) where !line.contains(host) {
+        for line in egress.dropFirst(egressSeen) where !allowed(line) {
             note("     egress by the end of \(name), \(started.duration(to: .now).brief) into the run: \(line)")
         }
         egressSeen = egress.count
@@ -121,11 +133,16 @@ final class RoomCheck {
         return before.change(to: after, within: region)
     }
 
-    /// The room's egress went to `host` and nowhere else.
+    private func allowed(_ line: String) -> Bool {
+        ([host] + alsoAllowed).contains { line.contains($0) }
+    }
+
+    /// The room's egress went to `host` (and `alsoAllowed`) and nowhere else.
     func checkEgress(_ room: Room) {
         let egress = room.egressLog
-        let elsewhere = egress.filter { !$0.contains(host) }
-        check(elsewhere.isEmpty, "the room's egress was \(egress.count) connection\(egress.count == 1 ? "" : "s"), all to \(host)" + (elsewhere.isEmpty ? "" : "; elsewhere: \(elsewhere)"))
+        let elsewhere = egress.filter { !allowed($0) }
+        let hosts = ([host] + alsoAllowed).joined(separator: " and ")
+        check(elsewhere.isEmpty, "the room's egress was \(egress.count) connection\(egress.count == 1 ? "" : "s"), all to \(hosts)" + (elsewhere.isEmpty ? "" : "; elsewhere: \(elsewhere)"))
         let notConnected = egress.filter { !$0.hasPrefix("connected") }
         if !notConnected.isEmpty { note("     refused or unreachable: \(notConnected)") }
     }

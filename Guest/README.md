@@ -66,7 +66,7 @@ Also:
 
 **The browser's home is in memory.** The room's disk is a file on the Mac, and probe 6 of milestone 2 found Chromium's session restore writing a filled form's values to it within 5 s, before any sync. So `/home/browser` is a tmpfs (1 GiB, mode 0700), seeded at boot from the image's copy in `/usr/local/share/threshold/browser-home`, which holds the Chromium profile and the account's dot files. On the disk, `/home/browser` is empty and belongs to root: if the tmpfs were missing, the browser couldn't write its home, and Chromium wouldn't start.
 
-**Chromium's background traffic is off.** The room's only traffic should be the task's own navigation. The probes saw Chromium reach out on its own for component updates, autofill predictions, optimization-guide hints, address-bar suggestions and a network time check, and work item 4 found a spell-check dictionary download. These are switched off in three places:
+**Chromium's background traffic is off.** The room's only traffic should be the task's own navigation. The probes saw Chromium reach out on its own for component updates, autofill predictions, optimization-guide hints, address-bar suggestions and a network time check, work item 4 found a spell-check dictionary download, and milestone 2's work item 3 found a new tab loading a search engine's start page. These are switched off in three places:
 
 - Flags, in `chromium.service`:
   - `--disable-background-networking`
@@ -86,6 +86,7 @@ Also:
   - no extensions
   - no surveys or feedback
   - typed `javascript:` URLs and `chrome://inspect` are blocked (`URLBlocklist`, above)
+  - new tabs open on about:blank (`NewTabPageLocation`). Debian's Chromium makes DuckDuckGo its default search engine, whose new tab page is `https://start.duckduckgo.com/`, so a new tab loaded it from the internet. `shop check --handoff` found it, being the first check to open a tab; `vm door` now opens one and checks that it sends nothing.
   - `AutofillAddressEnabled` and `AutofillCreditCardEnabled` show as deprecated on chrome://policy. They still apply.
   - `lockdown.json`, beside it, holds only `DeveloperToolsAvailability`, until the handoff lifts it (above).
 - A seeded profile: `provision` writes `.chromium-profile/Default/Preferences` into the home's seed with one setting, an empty spell-check dictionary list. `SpellcheckEnabled` is off, yet Chromium 156 still downloads its en-US dictionary (`en-US-10-2.bdic`, 452 KB, from redirector.gvt1.com) the first time a page's text field gets focus. `vm door` found it, and the probe image reproduced it with nothing but a Tab into a field. With the empty list there is no download. Debian's `/etc/chromium/master_preferences` can't carry the setting, because `--no-first-run` skips initial preferences.
@@ -96,7 +97,7 @@ There's no `--enable-automation`, which would mark the browser as automated to s
 
 ## Build record
 
-**2026-12-03**, `threshold-dev image build`, for milestone 2's work item 2. Chromium now runs on the DevTools pipe with the helper as its parent, under the lockdown from boot, with the lift on vsock port 6002 and the `URLBlocklist`. The browser's home is a tmpfs seeded at boot. The base image was already on disk.
+**2026-12-03**, `threshold-dev image build`, for milestone 2's work item 3. One policy is new: `NewTabPageLocation`, so a new tab opens on about:blank rather than DuckDuckGo's start page. The base image was already on disk.
 
 | | |
 | --- | --- |
@@ -105,13 +106,13 @@ There's no `--enable-automation`, which would mark the browser as automated to s
 | Kernel | 6.12.118+deb13-cloud-arm64 |
 | Packages | 173 installed (269 MB fetched), 11 purged and 36 autoremoved, 447 in the final list. `full-upgrade` found nothing to upgrade. |
 | Size | 1.7 GB used of the 16 GiB root, 2.6 GB allocated on the Mac |
-| Time | 281 s. The build before it took 458 s; the probe image, built the same day, took 283 s. |
+| Time | 272 s. The build before it, for work item 2 the same day, took 281 s. |
 | Egress | 4 connections, all to `deb.debian.org:443`. None refused. |
-| SHA-256 | configuration `538007f5…afa69c7c421a`, helper `cb7f09c9…cefd7452` |
+| SHA-256 | configuration `26ec923b…76455232`, helper `cb7f09c9…cefd7452` (unchanged) |
 
-**Golden rooms:** boots of clones, with no network device.
-- Ten cycles (`vm cycle --count 10`): the helper's `Ready` came after 3.21–3.36 s (median 3.30 s), measured from start, about 0.2 s sooner than the image before it (median 3.53 s). Every cycle was clean.
-- `vm devtools` passed all 37 checks, twice: the round trip (median under 1 ms), the lockdown's refusal, one host connection at a time, every page route and the keyboard routes closed, the lift (the attach allowed 2–3 ms after it), reading and typing through the pipe, the relay's and the door's refusals of each other's frames, no typed value on the disk clone 32 s later, and egress only to the test page (29 connections).
-- `vm door` passed all 45 checks, three times in a row, with egress only to the test page (33 connections). Typing in the address bar and 3 s of suggestions made no egress. Before the first address-bar step it now waits 1 s and clicks the page: with `Ready` sooner, its first screenshot sometimes already showed Chromium's startup focus on the address bar, and 2 of 3 runs failed there.
+**Golden rooms:** boots of clones, with no network device. They were ready in 3.24–3.35 s, and once in 4.25 s, straight after a host build.
+- `shop check --handoff` passed all 56 checks, four times, with egress only to the shop and the look-alike (2 connections). The filler filled and submitted both layouts, refused the unanswerable form, refused to choose when a second tab was at the shop, and left the look-alike untouched. The attach came 3 ms to 1.05 s after the lift (up to 10 attempts refused).
+- `vm door` passed all 48 checks, twice, with egress only to the test page (33 connections). A new tab and 3 s on it made no egress.
 - `shop check` passed all 29 checks, with egress only to the shop.
+- `vm devtools` passed all 37 checks. The attach came 3 ms after the lift, with none refused; in `shop check --handoff` it has also taken 1.05 s and 1.55 s, so the retry stays.
 - There was no egress in 5 idle minutes after Chromium started, and the console printed nothing.

@@ -54,13 +54,7 @@ private struct DoorRun {
         run.previous = first
         run.check(first.width == 1280 && first.height == 800, "the first screenshot is a PNG that ImageIO decodes at \(first.width)×\(first.height)")
 
-        // Chromium focuses its about:blank tab's address bar soon after the window appears:
-        // before this first screenshot or after it, as startup's timing falls. So let it
-        // settle, then give the page the focus, and the address-bar steps always start from
-        // the same state. The click is at the screen's centre, where the pointer starts.
-        try await run.act(room, "settle", .wait(milliseconds: 1000))
-        try await run.act(room, "focus-the-page", .click(x: 640, y: 400, button: .left, count: 1))
-        run.previous = try await run.shoot(room, "page-focused")
+        try await run.focusThePage(room)
 
         // 2. The address bar on its own sends nothing (item 2's silence, on the golden image).
         let egressBefore = room.egressLog.count
@@ -89,6 +83,18 @@ private struct DoorRun {
 
         // 4. Every action on the page.
         try await pageActions(room, layout)
+
+        // A new tab sends nothing either. Debian's Chromium makes DuckDuckGo the default search
+        // engine, and its new tab page is start.duckduckgo.com; policy opens new tabs on
+        // about:blank instead (`NewTabPageLocation`).
+        let egressBeforeTab = room.egressLog.count
+        try await run.act(room, "new-tab", .key(combination: "ctrl+t"))
+        try await run.act(room, "new-tab-wait", .wait(milliseconds: 3000))
+        let opened = try await run.screenChange(room, "new-tab-opened", region: nil)
+        run.check(opened.pixels > 0, "new-tab: ctrl+t opened a tab: \(opened.summary)")
+        let tabbed = Array(room.egressLog.dropFirst(egressBeforeTab))
+        run.check(tabbed.isEmpty, "a new tab, then 3 s, sent no egress" + (tabbed.isEmpty ? "" : ": \(tabbed)"))
+        try await run.chromeStep(room, "new-tab-close", .key(combination: "ctrl+w"))
 
         // 5. How the helper treats a peer that breaks the protocol.
         try await protocolErrors(room)

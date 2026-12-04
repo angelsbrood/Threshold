@@ -1,17 +1,20 @@
 import Foundation
 import Synchronization
 
-/// One line of the shop's log: a request the storefront received, a checkout signal,
-/// or a reset. Requests are logged exactly as received, headers and body included.
+/// One line of the shop's log: a request the storefront received, an order it took, a
+/// checkout signal, or a reset. Requests are logged exactly as received, headers and body
+/// included. An order follows the request that placed it.
 public struct ShopRecord: Sendable, Codable, Equatable {
     public enum Kind: String, Sendable, Codable {
         case request
+        case order
         case checkoutSignal = "checkout-signal"
         case reset
     }
 
     public var kind: Kind
-    /// The request's sequence number. A signal carries its request's; a reset takes the next one.
+    /// The request's sequence number. An order or a signal carries its request's; a reset takes
+    /// the next one.
     public var seq: Int
     public var time: Date
 
@@ -29,6 +32,9 @@ public struct ShopRecord: Sendable, Codable, Equatable {
     public var status: Int?
     public var responseBytes: Int?
     public var milliseconds: Double?
+
+    // An order.
+    public var order: OrderRecord?
 
     // A checkout signal.
     public var signal: CheckoutSignal?

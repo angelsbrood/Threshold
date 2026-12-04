@@ -51,8 +51,9 @@ let package = Package(
         .target(name: "Loop", dependencies: ["Envelope", "CleanRoom", "Providers"]),
 
         // The handoff: autofill tokens, the field plan, authorization and release, and the
-        // gate that seals the provider. No VM.
-        .target(name: "Handoff", dependencies: ["Providers"]),
+        // gate that seals the provider, and the filler, which drives the browser over a
+        // DevTools session (CleanRoom). Its tests need no VM.
+        .target(name: "Handoff", dependencies: ["Providers", "CleanRoom"]),
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom"]),

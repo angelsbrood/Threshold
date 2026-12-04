@@ -13,6 +13,7 @@
   "MediaRecommendationsEnabled": false,
   "MetricsReportingEnabled": false,
   "NetworkPredictionOptions": 2,
+  "NewTabPageLocation": "about:blank",
   "PasswordManagerEnabled": false,
   "PaymentMethodQueryEnabled": false,
   "QuicAllowed": false,

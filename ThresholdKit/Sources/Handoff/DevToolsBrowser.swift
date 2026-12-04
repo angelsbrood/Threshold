@@ -1,0 +1,201 @@
+import CleanRoom
+import Foundation
+
+/// Chromium, as the filler sees it, over a DevTools session (milestone 2's probe 4):
+/// - Text goes in by `DOM.focus` and `Input.insertText`, over whatever the control held
+///   (selected first, so the insert replaces it). The page sees trusted `focus`,
+///   `beforeinput`, `input`, `change` and `blur`.
+/// - Selects, and number, month and date inputs, take the native value setter, then `input`
+///   and `change`.
+/// - The form is submitted by `requestSubmit()`, which runs its validation and fires its
+///   submit event, and needs no place on the screen.
+@MainActor
+public final class DevToolsBrowser: FillerBrowser {
+    private let session: DevToolsSession
+
+    public init(_ session: DevToolsSession) {
+        self.session = session
+    }
+
+    public func pages() async throws -> [BrowserPage] {
+        try await session.targets().filter { $0.type == "page" }.map { BrowserPage(id: $0.id, url: $0.url) }
+    }
+
+    public func open(_ page: BrowserPage) async throws -> any FillerPage {
+        let target = try await session.attach(to: page.id)
+        try await session.send("Page.enable", session: target)
+        try await session.send("Page.bringToFront", session: target)
+        return DevToolsFormPage(session, target: target)
+    }
+}
+
+struct FillerPageError: Error, CustomStringConvertible {
+    let description: String
+}
+
+@MainActor
+final class DevToolsFormPage: FillerPage {
+    /// Every remote object the filler holds is in this group, released when it lets go.
+    static let group = "threshold-filler"
+
+    private let session: DevToolsSession
+    private let target: String
+
+    init(_ session: DevToolsSession, target: String) {
+        self.session = session
+        self.target = target
+    }
+
+    func origin() async throws -> String {
+        guard let origin = try await evaluate("location.origin").string else {
+            throw FillerPageError(description: "the page reported no origin")
+        }
+        return origin
+    }
+
+    func forms() async throws -> [PageForm] {
+        // The main frame's document only: `document.forms` never holds a frame's forms.
+        let forms = try await evaluateReference("[...document.forms]")
+        var result: [PageForm] = []
+        for form in try await items(of: forms) {
+            let controls = try await call(form, Self.controlsOfForm, byValue: false)
+            guard let list = controls["objectId"]?.string else { throw FillerPageError(description: "a form's controls came back without a handle") }
+            let handles = try await items(of: list)
+            let described = try await call(list, Self.describeControls)["value"]?.array ?? []
+            guard described.count == handles.count else {
+                throw FillerPageError(description: "a form's controls changed while they were read")
+            }
+            result.append(PageForm(handle: form, controls: zip(handles, described).map(Self.control)))
+        }
+        return result
+    }
+
+    func fill(_ fill: Fill) async throws {
+        switch fill.action {
+        case .type(let text) where Shaper.textTypes.contains(fill.control.type):
+            try await session.send("DOM.focus", ["objectId": .string(fill.control.id)], session: target)
+            try await call(fill.control.id, "function() { this.select(); }")
+            try await session.send("Input.insertText", ["text": .string(text.revealed)], session: target)
+        case .type(let value), .select(optionValue: let value):
+            try await call(fill.control.id, Self.setValue, [.string(value.revealed)])
+        }
+    }
+
+    func readBack(_ control: FormControl) async throws -> ReadBack {
+        let result = try await call(control.id, "function() { return {value: this.value, valid: this.validity.valid}; }")["value"]
+        guard let value = result?["value"]?.string, let valid = result?["valid"]?.bool else {
+            throw FillerPageError(description: "a control's value couldn't be read back")
+        }
+        return ReadBack(value: Sensitive(value), valid: valid)
+    }
+
+    func isValid(_ form: PageForm) async throws -> Bool {
+        // `validity` rather than `checkValidity()`, which would fire `invalid` events.
+        let result = try await call(form.handle, "function() { return [...this.elements].every(e => !e.willValidate || e.validity.valid); }")
+        return result["value"]?.bool ?? false
+    }
+
+    func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer {
+        let load = session.expect("Page.loadEventFired", session: target)
+        try await call(form.handle, "function() { this.requestSubmit(); }")
+        _ = try await load.wait(timeout: timeout)
+        let answer = try await evaluate("({url: location.origin + location.pathname, status: performance.getEntriesByType('navigation')[0]?.responseStatus ?? 0})")
+        return EndpointAnswer(status: answer["status"]?.int ?? 0, url: answer["url"]?.string ?? "")
+    }
+
+    func close() async {
+        _ = try? await session.send("Runtime.releaseObjectGroup", ["objectGroup": .string(Self.group)], session: target, timeout: .seconds(5))
+        _ = try? await session.send("Target.detachFromTarget", ["sessionId": .string(target)], timeout: .seconds(5))
+    }
+
+    // MARK: - Remote calls
+
+    private static let controlsOfForm = """
+        function() {
+          return [...this.elements].filter(e => e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement);
+        }
+        """
+
+    private static let describeControls = """
+        function() {
+          return this.map(e => ({
+            type: e.type,
+            autocomplete: e.getAttribute('autocomplete'),
+            required: e.required,
+            placeholder: e.placeholder ?? '',
+            maxLength: typeof e.maxLength === 'number' && e.maxLength >= 0 ? e.maxLength : null,
+            options: e instanceof HTMLSelectElement ? [...e.options].map(o => ({value: o.value, text: o.text})) : []
+          }));
+        }
+        """
+
+    private static let setValue = """
+        function(value) {
+          const proto = this instanceof HTMLSelectElement ? HTMLSelectElement.prototype
+            : this instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(proto, 'value').set.call(this, value);
+          this.dispatchEvent(new Event('input', {bubbles: true}));
+          this.dispatchEvent(new Event('change', {bubbles: true}));
+        }
+        """
+
+    private static func control(_ handle: String, _ described: JSONValue) -> FormControl {
+        FormControl(
+            id: handle,
+            type: described["type"]?.string ?? "",
+            autocomplete: described["autocomplete"]?.string,
+            required: described["required"]?.bool ?? false,
+            placeholder: described["placeholder"]?.string ?? "",
+            maxLength: described["maxLength"]?.int,
+            options: (described["options"]?.array ?? []).map {
+                FormControl.Option(value: $0["value"]?.string ?? "", text: $0["text"]?.string ?? "")
+            }
+        )
+    }
+
+    /// An expression's value.
+    private func evaluate(_ expression: String) async throws -> JSONValue {
+        let result = try await session.send("Runtime.evaluate", ["expression": .string(expression), "returnByValue": true], session: target)
+        try Self.check(result)
+        return result["result"]?["value"] ?? nil
+    }
+
+    /// A handle for an expression's object.
+    private func evaluateReference(_ expression: String) async throws -> String {
+        let result = try await session.send("Runtime.evaluate", ["expression": .string(expression), "objectGroup": .string(Self.group)], session: target)
+        try Self.check(result)
+        guard let handle = result["result"]?["objectId"]?.string else { throw FillerPageError(description: "\(expression) gave no object") }
+        return handle
+    }
+
+    /// Calls `function` on an object: its result's value, or (by reference) a handle for it.
+    @discardableResult
+    private func call(_ handle: String, _ function: String, _ arguments: [JSONValue] = [], byValue: Bool = true) async throws -> JSONValue {
+        let result = try await session.send("Runtime.callFunctionOn", [
+            "objectId": .string(handle),
+            "functionDeclaration": .string(function),
+            "arguments": .array(arguments.map { ["value": $0] }),
+            "returnByValue": .bool(byValue),
+            "objectGroup": .string(Self.group),
+        ], session: target)
+        try Self.check(result)
+        return result["result"] ?? nil
+    }
+
+    /// Handles for an array's items, in order.
+    private func items(of array: String) async throws -> [String] {
+        let properties = try await session.send("Runtime.getProperties", ["objectId": .string(array), "ownProperties": true], session: target)
+        let indexed = (properties["result"]?.array ?? []).compactMap { property -> (Int, String)? in
+            guard let index = property["name"]?.string.flatMap({ Int($0) }), let handle = property["value"]?["objectId"]?.string else { return nil }
+            return (index, handle)
+        }
+        return indexed.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+
+    /// A script that threw. Only the exception's kind is kept: its message could quote a value.
+    private static func check(_ result: JSONValue) throws {
+        guard let exception = result["exceptionDetails"] else { return }
+        let kind = exception["exception"]?["className"]?.string ?? exception["text"]?.string ?? "an exception"
+        throw FillerPageError(description: "a script in the page threw \(kind)")
+    }
+}

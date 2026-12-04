@@ -1,0 +1,346 @@
+import Foundation
+
+// The filler: at the handoff, it fills the endpoint's form by its autocomplete tokens with
+// values released for that form alone, checks them, and submits. It talks to the browser
+// through `FillerBrowser` and `FillerPage`: `DevToolsBrowser` is Chromium over a DevTools
+// session, and the tests use a fake.
+
+/// The browser as the filler sees it.
+@MainActor
+public protocol FillerBrowser: AnyObject {
+    /// The browser's top-level pages, never an iframe or a worker.
+    func pages() async throws -> [BrowserPage]
+    /// Opens a page for filling, and brings it to the front.
+    func open(_ page: BrowserPage) async throws -> any FillerPage
+}
+
+/// A top-level page.
+public struct BrowserPage: Sendable, Equatable {
+    public var id: String
+    public var url: String
+
+    public init(id: String, url: String) {
+        self.id = id
+        self.url = url
+    }
+}
+
+/// One page, opened for filling.
+@MainActor
+public protocol FillerPage: AnyObject {
+    /// The page's origin, as the page itself reports it.
+    func origin() async throws -> String
+    /// The document's forms, each with its controls in order. Never a frame's.
+    func forms() async throws -> [PageForm]
+    func fill(_ fill: Fill) async throws
+    /// A control's value as the page holds it now, and whether it passes its validation.
+    func readBack(_ control: FormControl) async throws -> ReadBack
+    /// Whether every control of the form passes its validation.
+    func isValid(_ form: PageForm) async throws -> Bool
+    /// Submits the form as a person would, with its validation and its submit event, and
+    /// waits for the page that answers.
+    func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer
+    /// Lets the page go. It never fails.
+    func close() async
+}
+
+/// A form and its controls, in order.
+public struct PageForm: Sendable, Equatable {
+    /// The browser's handle for the form.
+    public var handle: String
+    public var controls: [FormControl]
+
+    public init(handle: String, controls: [FormControl]) {
+        self.handle = handle
+        self.controls = controls
+    }
+}
+
+public struct ReadBack: Sendable, Equatable {
+    public var value: Sensitive
+    public var valid: Bool
+
+    public init(value: Sensitive, valid: Bool) {
+        self.value = value
+        self.valid = valid
+    }
+}
+
+/// The page the endpoint answered a submit with.
+public struct EndpointAnswer: Sendable, Equatable {
+    /// Its HTTP status.
+    public var status: Int
+    /// Its origin and path. Never its query, which a form sent by GET would fill with values.
+    public var url: String
+
+    public init(status: Int, url: String) {
+        self.status = status
+        self.url = url
+    }
+}
+
+/// An origin, as a page's `location.origin` gives it: `scheme://host`, with the port only
+/// when it isn't the scheme's default.
+public enum Origin {
+    public static func of(_ url: String) -> String? {
+        guard let parts = URLComponents(string: url), let scheme = parts.scheme?.lowercased(),
+              let host = parts.percentEncodedHost?.lowercased(), !host.isEmpty else { return nil }
+        let defaults = ["http": 80, "https": 443]
+        guard let port = parts.port, port != defaults[scheme] else { return "\(scheme)://\(host)" }
+        return "\(scheme)://\(host):\(port)"
+    }
+}
+
+@MainActor
+public final class Filler {
+    public enum Outcome: Sendable, Equatable {
+        /// The form was filled, checked and submitted, and the endpoint answered.
+        case submitted(EndpointAnswer)
+        /// The filler stopped short of submitting, and why. Nothing was submitted.
+        case refused(Refusal)
+    }
+
+    /// Why the filler wouldn't go on. Tokens and counts only, never a value.
+    public enum Refusal: Sendable, Equatable, CustomStringConvertible {
+        /// No top-level page is at the endpoint's origin.
+        case noPage
+        /// More than one is: which to fill is a guess, so the filler doesn't.
+        case pages(Int)
+        /// The page's own origin isn't the endpoint's: it has moved since it was listed.
+        case pageMoved(origin: String)
+        /// No form on the page has a control with a field's token.
+        case noForm
+        /// More than one does.
+        case forms(Int)
+        /// Required controls the plan would leave empty: each one's token (or type) and why.
+        case cannotSubmit([String])
+        /// The form names fields, but none the profile can answer, and none is required.
+        case nothingToFill
+        /// The release wasn't approved.
+        case notAuthorized(String)
+        /// Planned controls the released values can't fill as they are, and why.
+        case cannotFill([String])
+        /// Values that didn't hold once filled, or that the control won't accept.
+        case didNotHold([AutofillField])
+        /// The form's own validation fails once it's filled.
+        case invalid
+
+        public var description: String {
+            switch self {
+            case .noPage: "no top-level page is at the endpoint's origin"
+            case .pages(let count): "\(count) top-level pages are at the endpoint's origin"
+            case .pageMoved(let origin): "the page is now at \(origin)"
+            case .noForm: "no form on the page asks for a field"
+            case .forms(let count): "\(count) forms on the page ask for fields"
+            case .cannotSubmit(let blocking): "required controls would be left empty: \(blocking.joined(separator: ", "))"
+            case .nothingToFill: "the form asks for nothing the profile can answer"
+            case .notAuthorized(let why): "the release wasn't approved: \(why)"
+            case .cannotFill(let why): "the released values can't fill: \(why.joined(separator: ", "))"
+            case .didNotHold(let fields): "values didn't hold once filled: \(fields.map(\.rawValue).joined(separator: ", "))"
+            case .invalid: "the form's own validation fails once it's filled"
+            }
+        }
+    }
+
+    /// The origin that sent the checkout signal, such as `http://shop.threshold.test`.
+    public let endpoint: String
+    private let authorizer: any Authorizer
+    private let log: HandoffLog
+    private let answerTimeout: Duration
+    private let now: () -> Date
+    /// The release, once one is approved.
+    private var release: Release?
+
+    public init(endpoint: String, authorizer: any Authorizer, log: HandoffLog, answerTimeout: Duration = .seconds(30), now: @escaping () -> Date = Date.init) {
+        self.endpoint = endpoint
+        self.authorizer = authorizer
+        self.log = log
+        self.answerTimeout = answerTimeout
+        self.now = now
+    }
+
+    /// Fills the endpoint's form and submits it, or refuses. It throws when the browser
+    /// fails or the task is cancelled. However it ends, the release is cleared, and the log's
+    /// last line says how it ended.
+    public func run(_ browser: any FillerBrowser) async throws -> Outcome {
+        do {
+            let outcome = try await findAndFill(browser)
+            var end = entry(.end)
+            switch outcome {
+            case .submitted: end.outcome = "submitted"
+            case .refused(let refusal):
+                end.outcome = "refused"
+                end.reason = refusal.description
+            }
+            end.release = releaseState
+            log.append(end)
+            return outcome
+        } catch {
+            var end = entry(.end)
+            end.outcome = "failed"
+            end.reason = error is CancellationError ? "cancelled" : String(describing: error)
+            end.release = releaseState
+            log.append(end)
+            throw error
+        }
+    }
+
+    private var releaseState: String {
+        guard let release else { return "never released" }
+        return release.isCleared ? "cleared" : "not cleared"
+    }
+
+    // MARK: - The steps
+
+    /// 1. The one top-level page at the endpoint's origin.
+    private func findAndFill(_ browser: any FillerBrowser) async throws -> Outcome {
+        let pages = try await browser.pages()
+        let here = pages.filter { Origin.of($0.url) == endpoint }
+        var found = entry(.page)
+        found.endpoint = endpoint
+        found.pages = pages.count
+        found.pagesAtEndpoint = here.count
+        log.append(found)
+        guard here.count == 1, let target = here.first else { return .refused(here.isEmpty ? .noPage : .pages(here.count)) }
+
+        let page = try await browser.open(target)
+        do {
+            let outcome = try await fill(page)
+            await page.close()
+            return outcome
+        } catch {
+            await page.close()
+            throw error
+        }
+    }
+
+    /// 2–3. The form, its plan, and the release.
+    private func fill(_ page: any FillerPage) async throws -> Outcome {
+        let origin = try await page.origin()
+        guard origin == endpoint else { return .refused(.pageMoved(origin: origin)) }
+        let forms = try await page.forms()
+        let asking = forms.filter { form in
+            form.controls.contains { if case .detail = AutofillAttribute.parse($0.autocomplete) { true } else { false } }
+        }
+        guard asking.count == 1, let form = asking.first else {
+            var noted = entry(.form)
+            noted.forms = forms.count
+            log.append(noted)
+            return .refused(asking.isEmpty ? .noForm : .forms(asking.count))
+        }
+
+        let plan = FieldPlan(controls: form.controls, answerable: authorizer.answerable)
+        var planned = entry(.form)
+        planned.forms = forms.count
+        planned.controls = notes(form, plan, filled: false)
+        planned.fields = plan.fields
+        planned.unanswered = plan.unanswered
+        log.append(planned)
+        guard plan.canSubmit else { return .refused(.cannotSubmit(plan.blocking.map(Self.describe))) }
+        guard !plan.entries.isEmpty else { return .refused(.nothingToFill) }
+
+        do {
+            return try await authorizer.withRelease(plan.request(endpoint: endpoint)) { release in
+                self.release = release
+                var approved = entry(.authorization)
+                approved.fields = release.authorization.fields
+                approved.method = release.authorization.method
+                approved.approvedAt = release.authorization.approvedAt
+                log.append(approved)
+                return try await fillAndSubmit(page, form, plan, release)
+            }
+        } catch let error where release == nil && !(error is CancellationError) {
+            // The authorizer said no; nothing was released.
+            return .refused(.notAuthorized(String(describing: error)))
+        }
+    }
+
+    /// 4–6. Fill, read back, submit.
+    private func fillAndSubmit(_ page: any FillerPage, _ form: PageForm, _ plan: FieldPlan, _ release: Release) async throws -> Outcome {
+        let fills: [Fill]
+        do {
+            fills = try plan.fills(from: release)
+        } catch {
+            return .refused(.cannotFill(error.refusals.map { "\($0.control.autocomplete ?? $0.control.type): \($0.reason)" }))
+        }
+
+        let started = ContinuousClock.now
+        for fill in fills {
+            try await page.fill(fill)
+        }
+        var filled = entry(.filled)
+        filled.controls = notes(form, plan, filled: true)
+        filled.milliseconds = started.duration(to: .now).wholeMilliseconds
+        log.append(filled)
+
+        var didNotHold: [AutofillField] = []
+        for fill in fills {
+            let back = try await page.readBack(fill.control)
+            if !back.valid || back.value != fill.expected { didNotHold.append(fill.field) }
+        }
+        guard didNotHold.isEmpty else { return .refused(.didNotHold(didNotHold)) }
+        guard try await page.isValid(form) else { return .refused(.invalid) }
+        var checked = entry(.checked)
+        checked.fields = fills.map(\.field)
+        log.append(checked)
+
+        log.append(entry(.submitted))
+        let submitted = ContinuousClock.now
+        let answer = try await page.submit(form, timeout: answerTimeout)
+        var answered = entry(.answer)
+        answered.status = answer.status
+        answered.url = answer.url
+        answered.milliseconds = submitted.duration(to: .now).wholeMilliseconds
+        log.append(answered)
+        return .submitted(answer)
+    }
+
+    // MARK: - Pieces
+
+    private func entry(_ stage: HandoffLog.Entry.Stage) -> HandoffLog.Entry {
+        HandoffLog.Entry(stage: stage, time: now())
+    }
+
+    /// Each control of the form, by its token: planned (or filled), or left empty and why.
+    private func notes(_ form: PageForm, _ plan: FieldPlan, filled: Bool) -> [HandoffLog.ControlNote] {
+        form.controls.map { control in
+            if plan.entries.contains(where: { $0.control.id == control.id }) {
+                return HandoffLog.ControlNote(token: control.autocomplete, type: control.type, result: filled ? "filled" : "planned")
+            }
+            let why = plan.skipped.first { $0.control.id == control.id }.map { Self.describe($0.reason) }
+            return HandoffLog.ControlNote(token: control.autocomplete, type: control.type, result: "left empty", why: why)
+        }
+    }
+
+    private static func describe(_ skip: FieldPlan.Skip) -> String {
+        "\(skip.control.autocomplete ?? skip.control.type): \(describe(skip.reason))"
+    }
+
+    private static func describe(_ reason: FieldPlan.SkipReason) -> String {
+        switch reason {
+        case .hidden: "hidden"
+        case .notAField(.absent): "no token"
+        case .notAField(let why): "not a field (\(why))"
+        case .off: "autocomplete off"
+        case .on: "autocomplete on"
+        case .holdsNoValue(let type): "a \(type) holds no value to fill"
+        case .noProfileValue(let field): "the profile has no \(field.rawValue)"
+        }
+    }
+}
+
+extension Fill {
+    /// The value the control should hold once filled.
+    var expected: Sensitive {
+        switch action {
+        case .type(let text): text
+        case .select(let value): value
+        }
+    }
+}
+
+extension Duration {
+    var wholeMilliseconds: Int {
+        Int(components.seconds * 1000 + components.attoseconds / 1_000_000_000_000_000)
+    }
+}

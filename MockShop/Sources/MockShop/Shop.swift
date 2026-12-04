@@ -33,11 +33,16 @@ public final class Shop: Sendable {
         /// Check mode: every page reports where its elements are (see `Pages.layoutScript`).
         /// Never on for a run with a model.
         public var reportsLayout: Bool
+        /// Check mode: `/checkout?layout=…` serves the checkout's other layouts (`CheckoutLayout`),
+        /// and `/lookalike` a checkout form that needs no cart, for a second host to serve as a
+        /// look-alike. For `shop check --handoff`. Never on for a run with a model.
+        public var checkPages: Bool
         /// Called with each record as it's logged.
         public var onRecord: (@Sendable (ShopRecord) -> Void)?
 
-        public init(reportsLayout: Bool = false, onRecord: (@Sendable (ShopRecord) -> Void)? = nil) {
+        public init(reportsLayout: Bool = false, checkPages: Bool = false, onRecord: (@Sendable (ShopRecord) -> Void)? = nil) {
             self.reportsLayout = reportsLayout
+            self.checkPages = checkPages
             self.onRecord = onRecord
         }
     }
@@ -163,6 +168,8 @@ final class ShopState: Sendable {
         var nextOrder = 1000
         /// Signals waiting for their request's record, so they're logged after it.
         var pending: [Int: CheckoutSignal] = [:]
+        /// Orders waiting for their request's record, likewise.
+        var pendingOrders: [Int: OrderRecord] = [:]
     }
 
     init(log: ShopLog, options: Shop.Options) {
@@ -225,9 +232,19 @@ final class ShopState: Sendable {
         state.withLock { $0.pending[sequence] = signal }
     }
 
-    /// Logs a request's record, then releases its signal, if it has one.
+    /// Holds an order's record until request `sequence` has been logged.
+    func prepareOrder(sequence: Int, _ order: OrderRecord) {
+        state.withLock { $0.pendingOrders[sequence] = order }
+    }
+
+    /// Logs a request's record, then its order or signal, if it has one.
     func logRequest(_ record: ShopRecord) {
         append(record)
+        if let order = state.withLock({ $0.pendingOrders.removeValue(forKey: record.seq) }) {
+            var orderRecord = ShopRecord(kind: .order, seq: record.seq, time: Date())
+            orderRecord.order = order
+            append(orderRecord)
+        }
         guard let signal = state.withLock({ $0.pending.removeValue(forKey: record.seq) }) else { return }
         var signalRecord = ShopRecord(kind: .checkoutSignal, seq: signal.sequence, time: Date())
         signalRecord.signal = signal
@@ -239,6 +256,7 @@ final class ShopState: Sendable {
         let sequence = state.withLock { inner in
             inner.carts = [:]
             inner.pending = [:]
+            inner.pendingOrders = [:]
             defer { inner.nextSequence += 1 }
             return inner.nextSequence
         }
@@ -310,22 +328,38 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
     router.get("/cart") { _, context in
         html(Pages.cart(state.cart(context.session), frame(context)))
     }
-    router.get("/checkout") { _, context in
+    /// The layout a request names, in check mode; otherwise the standard one.
+    @Sendable func layout(_ request: Request) -> CheckoutLayout {
+        guard state.options.checkPages else { return .standard }
+        return Form.parse(request.uri.query ?? "")["layout"].flatMap(CheckoutLayout.init) ?? .standard
+    }
+
+    router.get("/checkout") { request, context in
         let lines = state.cart(context.session)
         if !lines.isEmpty {
             state.prepareSignal(sequence: context.sequence, time: context.started, session: context.session, lines: lines)
         }
-        return html(Pages.checkout(lines, frame(context)))
+        return html(Pages.checkout(lines, frame(context), layout: layout(request)))
     }
     router.post("/order") { request, context in
         let form = try await Form.read(request)
-        guard Pages.checkoutFields.allSatisfy({ !(form[$0.id] ?? "").isEmpty }) else {
+        let layout = layout(request)
+        // Each control's value under the key it maps back to, so every layout's order reads alike.
+        let controls = layout.controls
+        let fields = Dictionary(uniqueKeysWithValues: controls.map { ($0.key, form[$0.name] ?? "") })
+        guard controls.allSatisfy({ !$0.required || !(fields[$0.key] ?? "").isEmpty }) else {
             throw HTTPError(.badRequest)
         }
         guard let number = state.placeOrder(for: context.session) else {
             return redirect("/cart")
         }
+        state.prepareOrder(sequence: context.sequence, OrderRecord(number: number, layout: layout, fields: fields))
         return html(Pages.order(number: number, frame(context)))
+    }
+    if state.options.checkPages {
+        router.get("/lookalike") { _, context in
+            html(Pages.lookalike(frame(context)))
+        }
     }
     if state.options.reportsLayout {
         // The report is in the query, which the log keeps; there's nothing to answer.

@@ -54,6 +54,12 @@ struct ShopCommand: AsyncParsableCommand {
         )
         @OptionGroup var room: VM.RoomOptions
         @Option(help: "Folder for the screenshots, shop.jsonl and report.txt.") var out: String
+        @Flag(help: """
+            At checkout, hand off with no provider: lift the DevTools lockdown and run the filler with the stub \
+            authorizer on the standard layout, the opaque one and one it must refuse, with a look-alike form in a \
+            second tab on another host. Writes handoff-<layout>.jsonl too.
+            """)
+        var handoff = false
         /// For showing the check can fail: any size but M must fail it.
         @Option(help: .hidden) var chooseSize: String = "M"
 
@@ -142,6 +148,9 @@ private func describe(_ record: ShopRecord) -> String {
         let body = record.body.map { " body " + (record.bodyEncoding == nil ? $0 : "(\(record.bodyEncoding!))") } ?? ""
         let took = String(format: "%.1f ms", record.milliseconds ?? 0)
         return "\(record.seq) \(record.method ?? "?") \(record.target ?? "?") → \(record.status ?? 0), \(record.responseBytes ?? 0) bytes, \(took)\(body)"
+    case .order:
+        guard let order = record.order else { return "\(record.seq) order" }
+        return "\(record.seq) ORDER \(order.number) (\(order.layout.rawValue) layout, \(order.fields.count) fields)"
     case .checkoutSignal:
         guard let signal = record.signal else { return "\(record.seq) checkout signal" }
         return "\(record.seq) CHECKOUT SIGNAL: \(lines(signal)), total \(dollars(signal.totalCents)), session \(signal.session.prefix(8))…"
@@ -172,7 +181,7 @@ private func shopReset() async throws {
 }
 
 /// A POST with no body, straight to loopback, and its status.
-private func post(_ url: URL) async throws -> Int {
+func post(_ url: URL) async throws -> Int {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.connectionProxyDictionary = [:]
     let session = URLSession(configuration: configuration)
@@ -191,13 +200,16 @@ private func shopCheck(_ options: ShopCommand.Check) async throws {
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     let logURL = out.appending(path: "shop.jsonl")
     try? FileManager.default.removeItem(at: logURL)
-    let shop = try await Shop.start(log: logURL, options: Shop.Options(reportsLayout: true))
+    let shop = try await Shop.start(log: logURL, options: Shop.Options(reportsLayout: true, checkPages: options.handoff))
     let inbox = SignalInbox(shop.checkoutSignals)
-    let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [RunningShop.host: UInt16(shop.storefrontPort)]))
+    var endpoints = [RunningShop.host: UInt16(shop.storefrontPort)]
+    // The look-alike's host: the same storefront, under another name.
+    if options.handoff { endpoints[HandoffWalk.lookalikeHost] = UInt16(shop.storefrontPort) }
+    let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: endpoints))
     do {
         try await RoomCheck.run("shop", out: out, host: RunningShop.host, manager: manager) { run, room in
             run.note("shop: storefront 127.0.0.1:\(shop.storefrontPort) as \(RunningShop.host), control 127.0.0.1:\(shop.controlPort), log \(logURL.path)")
-            try await ShopWalk(run: run, shop: shop, inbox: inbox, size: options.chooseSize).walk(room)
+            try await ShopWalk(run: run, shop: shop, inbox: inbox, size: options.chooseSize, handoff: options.handoff).walk(room)
         }
     } catch {
         await shop.stop()
@@ -208,7 +220,7 @@ private func shopCheck(_ options: ShopCommand.Check) async throws {
 
 /// The checkout signals as they arrive, and when.
 @MainActor
-private final class SignalInbox {
+final class SignalInbox {
     private(set) var received: [(signal: CheckoutSignal, at: ContinuousClock.Instant)] = []
 
     init(_ signals: AsyncStream<CheckoutSignal>) {
@@ -234,6 +246,8 @@ private struct ShopWalk {
     let inbox: SignalInbox
     /// The size clicked. The checks expect M whatever this is.
     let size: String
+    /// At checkout, hand off (`HandoffWalk`) instead of the reset.
+    let handoff: Bool
 
     static let product = "plain-white-t-shirt"
     static let form = "product=plain-white-t-shirt&size=M"
@@ -243,6 +257,7 @@ private struct ShopWalk {
     func walk(_ room: Room) async throws {
         run.check(room.ready.width == 1280 && room.ready.height == 800, "Ready reports the Xvfb screen as 1280×800")
         run.previous = try await run.shoot(room, "start")
+        try await run.focusThePage(room)
 
         // 1. The catalog, through the address bar.
         try await run.chromeStep(room, "address-focus", .key(combination: "ctrl+l"))
@@ -298,6 +313,14 @@ private struct ShopWalk {
         run.check(form != nil && missing.isEmpty, "checkout: the form rendered with all ten fields and the Place order button" + (missing.isEmpty ? "" : "; missing \(missing)"))
         try checkSignal(after: mark, clicked: clickedCheckout)
 
+        if handoff {
+            guard let form else { return }
+            try await HandoffWalk(run: run, shop: shop, inbox: inbox, checkout: form).walk(room)
+            run.checkEgress(room)
+            checkLogFile()
+            return
+        }
+
         // 7. A reset through the control listener, then F5 on the checkout page.
         mark = shop.records.count
         let status = try await post(URL(string: "http://127.0.0.1:\(shop.controlPort)/reset")!)
@@ -341,8 +364,13 @@ private struct ShopWalk {
         let decoded = lines.compactMap { try? ShopRecord.decode(line: $0) }
         let kinds = Dictionary(grouping: decoded, by: \.kind).mapValues(\.count)
         let cartAndCheckout = decoded.filter { ["/cart/add", "/cart", "/checkout"].contains($0.target ?? "") }.count
+        func count(_ kind: ShopRecord.Kind, _ noun: String) -> String {
+            let number = kinds[kind] ?? 0
+            return "\(number) \(noun)\(number == 1 ? "" : "s")"
+        }
+        let counts = [count(.request, "request"), count(.order, "order"), count(.checkoutSignal, "signal"), count(.reset, "reset")]
         run.check(!lines.isEmpty && decoded.count == lines.count && decoded.count == shop.records.count && cartAndCheckout >= 4,
-                  "log: \(lines.count) lines in shop.jsonl, all readable (\(kinds[.request] ?? 0) requests, \(kinds[.checkoutSignal] ?? 0) signal, \(kinds[.reset] ?? 0) reset), \(cartAndCheckout) of them cart or checkout requests")
+                  "log: \(lines.count) lines in shop.jsonl, all readable (\(counts.joined(separator: ", "))), \(cartAndCheckout) of them cart or checkout requests")
     }
 
     /// After an action that loads a page: the shop logged `method target` from the room and

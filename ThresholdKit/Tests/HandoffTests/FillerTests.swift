@@ -1,0 +1,333 @@
+import CryptoKit
+import Foundation
+@testable import Handoff
+import Testing
+
+// The filler's decisions, against a fake browser. `shop check --handoff` runs the same
+// filler against Chromium in a room.
+
+private struct FakeFailure: Error, CustomStringConvertible {
+    var description: String { "the fake browser failed" }
+}
+
+@MainActor
+private final class FakeBrowser: FillerBrowser {
+    var list: [BrowserPage] = []
+    var byID: [String: FakePage] = [:]
+    private(set) var opened: [String] = []
+
+    func add(_ url: String, _ page: FakePage = FakePage()) {
+        let id = "target-\(list.count + 1)"
+        list.append(BrowserPage(id: id, url: url))
+        byID[id] = page
+    }
+
+    func pages() async throws -> [BrowserPage] { list }
+
+    func open(_ page: BrowserPage) async throws -> any FillerPage {
+        opened.append(page.id)
+        return byID[page.id]!
+    }
+}
+
+@MainActor
+private final class FakePage: FillerPage {
+    var reportedOrigin = FillerTests.endpoint
+    var formList: [PageForm]
+    /// What each control holds, by handle.
+    var values: [String: String] = [:]
+    /// Controls that keep something else than what's filled.
+    var mangled: [String: String] = [:]
+    var invalidControls: Set<String> = []
+    var formInvalid = false
+    var failOnFill = false
+    var hangOnFill = false
+    var answer = EndpointAnswer(status: 200, url: FillerTests.endpoint + "/order")
+    private(set) var filled: [AutofillField] = []
+    private(set) var formsRead = 0
+    private(set) var submitted: [String] = []
+    private(set) var closed = false
+
+    init(forms: [PageForm] = [FillerTests.checkout()]) {
+        formList = forms
+    }
+
+    func origin() async throws -> String { reportedOrigin }
+
+    func forms() async throws -> [PageForm] {
+        formsRead += 1
+        return formList
+    }
+
+    func fill(_ fill: Fill) async throws {
+        if failOnFill { throw FakeFailure() }
+        if hangOnFill { try await Task.sleep(for: .seconds(60)) }
+        filled.append(fill.field)
+        values[fill.control.id] = mangled[fill.control.id] ?? fill.expected.revealed
+    }
+
+    func readBack(_ control: FormControl) async throws -> ReadBack {
+        ReadBack(value: Sensitive(values[control.id] ?? ""), valid: !invalidControls.contains(control.id))
+    }
+
+    func isValid(_ form: PageForm) async throws -> Bool { !formInvalid }
+
+    func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer {
+        submitted.append(form.handle)
+        return answer
+    }
+
+    func close() async { closed = true }
+}
+
+/// An authorizer that says no.
+@MainActor
+private final class Refusing: Authorizer {
+    struct Declined: Error, CustomStringConvertible {
+        var description: String { "declined" }
+    }
+
+    var answerable: Set<AutofillField> { SyntheticProfile.fields }
+    func authorize(_ request: AuthorizationRequest) async throws -> Release { throw Declined() }
+}
+
+@MainActor
+struct FillerTests {
+    nonisolated static let endpoint = "http://shop.threshold.test"
+    nonisolated static let clock = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// The shop's checkout, as the filler reads it: ten fields, a token-less promo code and a
+    /// hidden input.
+    nonisolated static func checkout(handle: String = "form-1", extra: [FormControl] = []) -> PageForm {
+        func field(_ id: String, _ token: String, _ type: String = "text", placeholder: String = "", maxLength: Int? = nil) -> FormControl {
+            FormControl(id: id, type: type, autocomplete: token, required: true, placeholder: placeholder, maxLength: maxLength)
+        }
+        let countries = [("", "Choose…"), ("CA", "Canada"), ("US", "United States")].map { FormControl.Option(value: $0.0, text: $0.1) }
+        let controls = [
+            field("c-name", "name"), field("c-email", "email", "email"), field("c-tel", "tel", "tel"),
+            field("c-street", "shipping street-address"), field("c-postal", "shipping postal-code"),
+            FormControl(id: "c-country", type: "select-one", autocomplete: "shipping country", required: true, options: countries),
+            field("c-ccname", "cc-name"), field("c-ccnumber", "cc-number"),
+            field("c-ccexp", "cc-exp", placeholder: "MM/YY", maxLength: 5), field("c-csc", "cc-csc"),
+            FormControl(id: "c-promo", type: "text", autocomplete: nil),
+            FormControl(id: "c-csrf", type: "hidden", autocomplete: nil),
+        ]
+        return PageForm(handle: handle, controls: controls + extra)
+    }
+
+    nonisolated static let search = PageForm(handle: "form-search", controls: [FormControl(id: "s-q", type: "search", autocomplete: nil)])
+
+    /// A filler with a stub, logging to a file of its own, on a fixed clock.
+    private func filler(_ authorizer: any Authorizer = StubAuthorizer()) throws -> (Filler, HandoffLog) {
+        let url = FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl")
+        let log = try HandoffLog(url: url)
+        return (Filler(endpoint: Self.endpoint, authorizer: authorizer, log: log, now: { Self.clock }), log)
+    }
+
+    private func shop(_ page: FakePage = FakePage()) -> FakeBrowser {
+        let browser = FakeBrowser()
+        browser.add("http://lookalike.threshold.test/lookalike")
+        browser.add(Self.endpoint + "/checkout", page)
+        return browser
+    }
+
+    @Test func fillsThePlannedControlsChecksThemAndSubmits() async throws {
+        let stub = StubAuthorizer(now: { Self.clock })
+        let (filler, log) = try filler(stub)
+        let page = FakePage()
+        let browser = shop(page)
+        let outcome = try await filler.run(browser)
+
+        #expect(outcome == .submitted(EndpointAnswer(status: 200, url: Self.endpoint + "/order")))
+        #expect(browser.opened == ["target-2"])
+        #expect(page.submitted == ["form-1"])
+        #expect(page.closed)
+        #expect(page.values == [
+            "c-name": "Ottoline Quaxby", "c-email": "ottoline.quaxby@example.test", "c-tel": "+1 202 555 0147",
+            "c-street": "77 Lanternwick Quay", "c-postal": "94110", "c-country": "US", "c-ccname": "Ottoline Quaxby",
+            "c-ccnumber": "4242424242424242", "c-ccexp": "12/39", "c-csc": "737",
+        ])
+        let asked: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
+        #expect(stub.approvals.map(\.fields) == [asked])
+
+        let entries = log.entries
+        try #require(entries.map(\.stage) == [.page, .form, .authorization, .filled, .checked, .submitted, .answer, .end])
+        #expect(entries[0].pages == 2 && entries[0].pagesAtEndpoint == 1 && entries[0].endpoint == Self.endpoint)
+        #expect(entries[1].fields == asked && entries[1].unanswered == [])
+        let filledNotes = try #require(entries[3].controls)
+        #expect(filledNotes.map(\.result) == Array(repeating: "filled", count: 10) + ["left empty", "left empty"])
+        #expect(filledNotes[10] == HandoffLog.ControlNote(token: nil, type: "text", result: "left empty", why: "no token"))
+        #expect(filledNotes[11].why == "hidden")
+        #expect(entries[2].method == .stub && entries[2].fields == asked)
+        #expect(entries[6].status == 200 && entries[6].url == Self.endpoint + "/order")
+        #expect(entries[7].outcome == "submitted" && entries[7].release == "cleared")
+        #expect(try HandoffLog.read(log.url) == entries)
+    }
+
+    @Test(arguments: [
+        ([String](), Filler.Refusal.noPage),
+        ([endpoint + "/checkout", endpoint + "/"], .pages(2)),
+        (["https://shop.threshold.test/checkout"], .noPage),
+        (["http://shop.threshold.test:8080/checkout"], .noPage),
+        (["http://shop.threshold.test.example/checkout"], .noPage),
+        (["http://lookalike.threshold.test/?http://shop.threshold.test/"], .noPage),
+    ])
+    func refusesUnlessExactlyOnePageIsAtTheEndpoint(urls: [String], refusal: Filler.Refusal) async throws {
+        let stub = StubAuthorizer()
+        let (filler, log) = try filler(stub)
+        let browser = FakeBrowser()
+        browser.add("http://lookalike.threshold.test/lookalike")
+        for url in urls { browser.add(url) }
+        #expect(try await filler.run(browser) == .refused(refusal))
+        #expect(browser.opened.isEmpty)
+        #expect(stub.approvals.isEmpty)
+        #expect(log.entries.map(\.stage) == [.page, .end])
+        #expect(log.entries.last?.release == "never released")
+    }
+
+    @Test func refusesAPageThatHasMovedSinceItWasListed() async throws {
+        let stub = StubAuthorizer()
+        let (filler, _) = try filler(stub)
+        let page = FakePage()
+        page.reportedOrigin = "http://lookalike.threshold.test"
+        #expect(try await filler.run(shop(page)) == .refused(.pageMoved(origin: "http://lookalike.threshold.test")))
+        #expect(page.formsRead == 0 && stub.approvals.isEmpty && page.closed)
+    }
+
+    @Test func fillsTheOneFormThatAsksForFields() async throws {
+        let (filler, _) = try filler()
+        let page = FakePage(forms: [Self.search, Self.checkout()])
+        #expect(try await filler.run(shop(page)) == .submitted(page.answer))
+        #expect(page.submitted == ["form-1"])
+        #expect(page.values["s-q"] == nil)
+    }
+
+    @Test(arguments: [
+        ([search], Filler.Refusal.noForm),
+        ([search, checkout(handle: "form-1"), checkout(handle: "form-2")], .forms(2)),
+    ])
+    func refusesUnlessExactlyOneFormAsks(forms: [PageForm], refusal: Filler.Refusal) async throws {
+        let stub = StubAuthorizer()
+        let (filler, _) = try filler(stub)
+        let page = FakePage(forms: forms)
+        #expect(try await filler.run(shop(page)) == .refused(refusal))
+        #expect(stub.approvals.isEmpty && page.filled.isEmpty && page.submitted.isEmpty)
+    }
+
+    @Test(arguments: [
+        (FormControl(id: "c-title", type: "text", autocomplete: "organization-title", required: true), "organization-title: the profile has no organization-title"),
+        (FormControl(id: "c-terms", type: "checkbox", autocomplete: nil, required: true), "checkbox: no token"),
+    ])
+    func refusesBeforeAskingWhenARequiredControlWouldBeLeftEmpty(control: FormControl, why: String) async throws {
+        let stub = StubAuthorizer()
+        let (filler, log) = try filler(stub)
+        let page = FakePage(forms: [Self.checkout(extra: [control])])
+        #expect(try await filler.run(shop(page)) == .refused(.cannotSubmit([why])))
+        #expect(stub.approvals.isEmpty && page.filled.isEmpty && page.submitted.isEmpty)
+        #expect(log.entries.map(\.stage) == [.page, .form, .end])
+        #expect(log.entries.last?.outcome == "refused" && log.entries.last?.release == "never released")
+    }
+
+    @Test func refusesAFormThatAsksForNothingTheProfileHas() async throws {
+        let stub = StubAuthorizer()
+        let (filler, _) = try filler(stub)
+        let form = PageForm(handle: "form-1", controls: [FormControl(id: "c-title", type: "text", autocomplete: "organization-title")])
+        #expect(try await filler.run(shop(FakePage(forms: [form]))) == .refused(.nothingToFill))
+        #expect(stub.approvals.isEmpty)
+    }
+
+    @Test func refusesWhenTheReleaseIsntApproved() async throws {
+        let (filler, log) = try filler(Refusing())
+        let page = FakePage()
+        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("declined")))
+        #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
+        #expect(log.entries.last?.release == "never released")
+    }
+
+    @Test func refusesToFillAnythingWhenOneValueCantBeShaped() async throws {
+        let stub = StubAuthorizer()
+        let (filler, log) = try filler(stub)
+        var form = Self.checkout()
+        form.controls[0].maxLength = 4
+        let page = FakePage(forms: [form])
+        #expect(try await filler.run(shop(page)) == .refused(.cannotFill(["name: tooLong(limit: 4)"])))
+        #expect(stub.approvals.count == 1)
+        #expect(page.filled.isEmpty && page.submitted.isEmpty)
+        #expect(log.entries.last?.release == "cleared")
+    }
+
+    @Test(arguments: ["mangled", "invalid"])
+    func refusesToSubmitWhenAValueDoesntHold(how: String) async throws {
+        let (filler, log) = try filler()
+        let page = FakePage()
+        if how == "mangled" { page.mangled["c-email"] = "ottoline.quaxby" } else { page.invalidControls = ["c-email"] }
+        #expect(try await filler.run(shop(page)) == .refused(.didNotHold([.email])))
+        #expect(page.filled.count == 10 && page.submitted.isEmpty)
+        #expect(log.entries.map(\.stage) == [.page, .form, .authorization, .filled, .end])
+        #expect(log.entries.last?.release == "cleared")
+    }
+
+    @Test func refusesToSubmitAFormItsOwnValidationFails() async throws {
+        let (filler, _) = try filler()
+        let page = FakePage()
+        page.formInvalid = true
+        #expect(try await filler.run(shop(page)) == .refused(.invalid))
+        #expect(page.submitted.isEmpty)
+    }
+
+    @Test func aBrowserFailureThrowsAndTheReleaseIsCleared() async throws {
+        let (filler, log) = try filler()
+        let page = FakePage()
+        page.failOnFill = true
+        await #expect(throws: FakeFailure.self) { try await filler.run(shop(page)) }
+        #expect(page.closed)
+        #expect(log.entries.last?.outcome == "failed" && log.entries.last?.reason == "the fake browser failed")
+        #expect(log.entries.last?.release == "cleared")
+    }
+
+    @Test func cancellingTheHandoffClearsTheRelease() async throws {
+        let (filler, log) = try filler()
+        let page = FakePage()
+        page.hangOnFill = true
+        let browser = shop(page)
+        let task = Task { try await filler.run(browser) }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while log.entries.last?.stage != .authorization, ContinuousClock.now < deadline { await Task.yield() }
+        task.cancel()
+        try #require(log.entries.contains { $0.stage == .authorization })
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(page.submitted.isEmpty && page.closed)
+        #expect(log.entries.last?.reason == "cancelled" && log.entries.last?.release == "cleared")
+    }
+
+    @Test func theLogHoldsNoValueAndNoHashOfOne() async throws {
+        let (filler, log) = try filler()
+        _ = try await filler.run(shop())
+        let text = try String(contentsOf: log.url, encoding: .utf8)
+        // Every profile value, and every value as it was shaped for the form.
+        var values: Set<String> = ["12/39", "US", "737", "94110"]
+        for value in SyntheticProfile.values.values {
+            if case .text(let text) = value { values.insert(text) }
+        }
+        for value in values {
+            if value.count >= 3 { #expect(!text.contains(value), "\(value)") }
+            let hash = SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
+            #expect(!text.lowercased().contains(hash), "the hash of \(value)")
+        }
+        for canary in SyntheticProfile.canaries {
+            #expect(!text.contains(canary), "\(canary)")
+        }
+    }
+
+    @Test(arguments: [
+        ("http://shop.threshold.test/checkout?x=1", "http://shop.threshold.test"),
+        ("HTTP://Shop.Threshold.Test:80/", "http://shop.threshold.test"),
+        ("http://shop.threshold.test:8080/", "http://shop.threshold.test:8080"),
+        ("https://shop.threshold.test:443/a", "https://shop.threshold.test"),
+        ("http://lookalike.threshold.test/?http://shop.threshold.test", "http://lookalike.threshold.test"),
+        ("about:blank", nil),
+    ])
+    func originsAreWhatThePageWouldReport(url: String, origin: String?) {
+        #expect(Origin.of(url) == origin)
+    }
+}
