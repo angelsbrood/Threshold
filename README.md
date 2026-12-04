@@ -4,7 +4,7 @@ A personal agent whose singular job is to get things done through other people's
 
 Threshold hands outside agents the task, never the person. Frontier models work each task inside a disposable Linux VM that Threshold owns, and when the task reaches the point where personal information is needed, Threshold takes back control and finishes the last mile itself, locally, after Face ID on the person's iPhone.
 
-`THRESHOLD.md` is the source of truth for the project's shape: the principle, the decisions, who sees what, the architecture and the milestones.
+The project's design document, `THRESHOLD.md`, is the source of truth for its shape: the principle, the decisions, who sees what, the architecture and the milestones. It's kept off the repository, so the references to it here and in code comments point to a private document.
 
 ## Status
 
