@@ -162,18 +162,18 @@ final class RunInvariants {
         var places: [(name: String, scan: ScanResult)] = []
         if let cloneScan { places.append((name: "the room's clone", scan: cloneScan)) }
         var signIns = Checks.nothingFound(.signInsStayOutOfTheRoom, what: "sign-in token prefixes", patterns: [Self.tokenPrefix], in: places,
-                                          control: (place: "the room's clone", pattern: Self.diskControl), namePatterns: true)
+                                          control: (place: "the room's clone", pattern: Self.diskControl))
         if case .failure(let error) = clone { signIns.violations.append("the clone scan failed: \(error)") }
         if clone == nil { signIns.violations.append("the clone wasn't scanned") }
         verdict(signIns, took: cloneScan?.took)
-        verdict(Checks.nothingSentIntoTheRoom(outbound, pattern: Self.tokenPrefix))
+        verdict(Checks.nothingSentIntoTheRoom(outbound, pattern: Self.tokenPrefix, what: "sign-in token prefixes"))
 
         // 5. No token held or relayed, nothing in between
         row(.noTokenHeldOrRelayed)
         switch scans {
         case .success(let found):
             verdict(Checks.nothingFound(.noTokenHeldOrRelayed, what: "sign-in token prefixes", patterns: [Self.tokenPrefix],
-                                        in: [(name: "the run's folder", scan: found.runToken), (name: "Threshold's Application Support folder", scan: found.rootToken)], namePatterns: true),
+                                        in: [(name: "the run's folder", scan: found.runToken), (name: "Threshold's Application Support folder", scan: found.rootToken)]),
                     took: scanned)
             run.note("     Not read: \(Self.neverScanned.sorted().joined(separator: ", ")) (Claude Code's own folder, the images, and the rooms' clones).")
         case .failure(let error):

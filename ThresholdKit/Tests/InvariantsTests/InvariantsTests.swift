@@ -158,11 +158,12 @@ struct InvariantsTests {
         let traffic = ByteScan.data(Data(#"{"act":"type","text":"t-shirt"}"#.utf8), for: needles)
         let places = [(name: "the clone", scan: clone), (name: "the traffic into the room", scan: traffic)]
         let control = (place: "the clone", pattern: "UrlKeyedAnonymizedDataCollectionEnabled")
-        #expect(Checks.nothingFound(.signInsStayOutOfTheRoom, what: "sign-in token prefixes", patterns: ["sk-ant-"], in: places, control: control, namePatterns: true).passed)
+        #expect(Checks.nothingFound(.signInsStayOutOfTheRoom, what: "sign-in token prefixes", patterns: ["sk-ant-"], in: places, control: control).passed)
 
         let planted = ByteScan.data(Data(#"{"act":"type","text":"sk-ant-planted"}"#.utf8), for: needles)
-        #expect(Checks.nothingFound(.signInsStayOutOfTheRoom, what: "sign-in token prefixes", patterns: ["sk-ant-"], in: [places[0], (name: "the traffic into the room", scan: planted)], control: control, namePatterns: true).violations
-                == ["the traffic into the room holds sign-in token prefixes: 1 found (sk-ant-)"])
+        let found = Checks.nothingFound(.signInsStayOutOfTheRoom, what: "sign-in token prefixes", patterns: ["sk-ant-"], in: [places[0], (name: "the traffic into the room", scan: planted)], control: control)
+        #expect(found.violations == ["the traffic into the room holds sign-in token prefixes: 1 found"])
+        #expect(!found.namesAnyOf(["sk-ant-"]))
 
         let noControl = ByteScan.data(Data("nothing here".utf8), for: needles)
         #expect(Checks.nothingFound(.signInsStayOutOfTheRoom, what: "sign-in token prefixes", patterns: ["sk-ant-"], in: [(name: "the clone", scan: noControl)], control: control).violations
@@ -174,12 +175,19 @@ struct InvariantsTests {
     @Test("A token prefix in what the host sent the room fails, and so does a watch that saw nothing or wasn't looking")
     func trafficIntoTheRoom() {
         let watch = TrafficWatch(patterns: ["sk-ant-"])
-        #expect(Checks.nothingSentIntoTheRoom(watch.snapshot, pattern: "sk-ant-").violations == ["the watch saw nothing sent"])
+        func check(_ traffic: TrafficWatch.Snapshot) -> Verdict {
+            Checks.nothingSentIntoTheRoom(traffic, pattern: "sk-ant-", what: "sign-in token prefixes")
+        }
+        #expect(check(watch.snapshot).violations == ["the watch saw nothing sent"])
         watch.observe(Data(#"{"act":"type","text":"t-shirt"}"#.utf8))
-        #expect(Checks.nothingSentIntoTheRoom(watch.snapshot, pattern: "sk-ant-").passed)
+        #expect(check(watch.snapshot).passed)
+        #expect(!check(watch.snapshot).namesAnyOf(["sk-ant-"]))
         watch.observe(Data(#"{"act":"type","text":"sk-ant-planted"}"#.utf8))
-        #expect(Checks.nothingSentIntoTheRoom(watch.snapshot, pattern: "sk-ant-").violations == ["sk-ant- was in what the host sent: 1 found"])
-        #expect(Checks.nothingSentIntoTheRoom(TrafficWatch(patterns: []).snapshot, pattern: "sk-ant-").violations == ["the watch saw nothing sent", "the watch wasn't looking for sk-ant-"])
+        #expect(check(watch.snapshot).violations == ["what the host sent held sign-in token prefixes: 1 found"])
+        #expect(!check(watch.snapshot).namesAnyOf(["sk-ant-"]))
+        let blind = check(TrafficWatch(patterns: []).snapshot)
+        #expect(blind.violations == ["the watch saw nothing sent", "the watch wasn't looking for sign-in token prefixes"])
+        #expect(!blind.namesAnyOf(["sk-ant-"]))
     }
 
     @Test("A released value in a file fails, naming the file and never the value")
@@ -290,5 +298,13 @@ struct InvariantsTests {
         var early = narrowing
         early.time = at(-5)
         #expect(Checks.narrowedAtTheSeal(early, sealedAt: at(0), endpoint: "shop.threshold.test").violations == ["it was narrowed 5 ms before the seal"])
+    }
+}
+
+extension Verdict {
+    /// Whether the verdict's text holds any of `patterns`. A report on disk that held a
+    /// pattern would be found by the next run's scans of Threshold's own folder.
+    func namesAnyOf(_ patterns: [String]) -> Bool {
+        ([checked] + violations).contains { text in patterns.contains { text.contains($0) } }
     }
 }

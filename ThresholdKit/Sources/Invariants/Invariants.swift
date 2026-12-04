@@ -197,15 +197,14 @@ public enum Checks {
     /// Nothing that `patterns` names turned up in any place scanned. `what` names them in the
     /// plural ("released values"). `control`, if given, is
     /// a pattern that must turn up in the scan of `controlPlace`, so the scan is seen to read
-    /// what it claims to. Violations count values and name files; they never name a value
-    /// unless `namePatterns` (for a token's prefix, which is no secret).
+    /// what it claims to. Violations count what was found and name files. They never name a
+    /// pattern: a report on disk that held one would be found by the next run's scans.
     public static func nothingFound(
         _ invariant: Invariant,
         what: String,
         patterns: [String],
         in places: [(name: String, scan: ScanResult)],
-        control: (place: String, pattern: String)? = nil,
-        namePatterns: Bool = false
+        control: (place: String, pattern: String)? = nil
     ) -> Verdict {
         var violations: [String] = []
         let sought = Set(patterns)
@@ -214,8 +213,7 @@ public enum Checks {
             let found = scan.total(of: patterns)
             guard found > 0 else { continue }
             let files = scan.found.filter { !sought.isDisjoint(with: $0.value) }.keys.sorted()
-            let which = namePatterns ? " (" + patterns.filter { (scan.hits[$0]?.total ?? 0) > 0 }.joined(separator: ", ") + ")" : ""
-            violations.append("\(name) holds \(what): \(found) found\(which)" + (files.isEmpty ? "" : ", in \(files.joined(separator: ", "))"))
+            violations.append("\(name) holds \(what): \(found) found" + (files.isEmpty ? "" : ", in \(files.joined(separator: ", "))"))
         }
         if let control {
             let scan = places.first { $0.name == control.place }?.scan
@@ -228,15 +226,16 @@ public enum Checks {
     }
 
     /// Nothing the host sent into the room, on the door or the DevTools relay, held `pattern`.
-    public static func nothingSentIntoTheRoom(_ traffic: TrafficWatch.Snapshot, pattern: String) -> Verdict {
+    /// `what` names it in the plural; like `nothingFound`, the verdict never names the pattern.
+    public static func nothingSentIntoTheRoom(_ traffic: TrafficWatch.Snapshot, pattern: String, what: String) -> Verdict {
         var violations: [String] = []
         if traffic.frames == 0 { violations.append("the watch saw nothing sent") }
         switch traffic.hits[pattern] {
-        case nil: violations.append("the watch wasn't looking for \(pattern)")
-        case let found? where found > 0: violations.append("\(pattern) was in what the host sent: \(found) found")
+        case nil: violations.append("the watch wasn't looking for \(what)")
+        case let found? where found > 0: violations.append("what the host sent held \(what): \(found) found")
         default: break
         }
-        return Verdict(.signInsStayOutOfTheRoom, "no \(pattern) in the \(traffic.frames) frames (\(describe(bytes: traffic.bytes))) the host sent the room", violations)
+        return Verdict(.signInsStayOutOfTheRoom, "no \(what) in the \(traffic.frames) frames (\(describe(bytes: traffic.bytes))) the host sent the room", violations)
     }
 
     // MARK: 5. Between Claude Code and Anthropic

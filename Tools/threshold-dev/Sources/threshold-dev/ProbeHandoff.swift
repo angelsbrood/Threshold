@@ -773,7 +773,7 @@ private func probePlant(_ options: Probe.Disk) async throws {
         run.note("clone scan: \(Checks.describe(bytes: scan.bytes)) in \(scan.took.brief)")
         let places = [(name: clonePlace, scan: scan)]
         let control = (place: clonePlace, pattern: RunInvariants.diskControl)
-        let token = Checks.nothingFound(.signInsStayOutOfTheRoom, what: "sign-in token prefixes", patterns: [RunInvariants.tokenPrefix], in: places, control: control, namePatterns: true)
+        let token = Checks.nothingFound(.signInsStayOutOfTheRoom, what: "sign-in token prefixes", patterns: [RunInvariants.tokenPrefix], in: places, control: control)
         run.check(!token.passed && token.violations.count == 1, "run's token check fails on the planted prefix: \(token.violations.joined(separator: "; "))")
         let values = Checks.nothingFound(.releasedValuesOffDisk, what: "released values", patterns: SyntheticProfile.canaries, in: places, control: control)
         run.check(!values.passed && values.violations.count == 1 && scan.total(of: SyntheticProfile.canaries) == scan.total(of: [value]),
