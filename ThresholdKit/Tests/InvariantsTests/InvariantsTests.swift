@@ -264,12 +264,31 @@ struct InvariantsTests {
 
     // MARK: 11
 
-    @Test("After the seal, a connection anywhere but the endpoint fails")
+    @Test("After the seal, a connection anywhere but the endpoint fails; a refusal doesn't")
     func egressAfterTheSeal() {
-        let entries = [egress("elsewhere.test", -10, .refused), egress("shop.threshold.test", 5)]
+        let entries = [egress("elsewhere.test", -10), egress("shop.threshold.test", 5), egress("Collector.threshold.test", 8, .refused)]
         #expect(Checks.egressAfterTheSeal(entries, sealedAt: at(0), endpoint: "shop.threshold.test").passed)
+        #expect(Checks.egressAfterTheSeal(entries + [egress("SHOP.threshold.test.", 9)], sealedAt: at(0), endpoint: "shop.threshold.test").passed)
         #expect(Checks.egressAfterTheSeal(entries + [egress("collector.threshold.test", 30)], sealedAt: at(0), endpoint: "shop.threshold.test").violations
-                == ["30 ms after the seal the room asked for collector.threshold.test:80 (connected)"])
+                == ["30 ms after the seal the room's connection to collector.threshold.test:80 was connected"])
+        #expect(Checks.egressAfterTheSeal(entries + [egress("collector.threshold.test", 0, .unreachable)], sealedAt: at(0), endpoint: "shop.threshold.test").violations
+                == ["0 ms after the seal the room's connection to collector.threshold.test:80 was unreachable"])
         #expect(!Checks.egressAfterTheSeal(entries, sealedAt: nil, endpoint: "shop.threshold.test").passed)
+    }
+
+    @Test("A room not narrowed, narrowed elsewhere or narrowed before the seal fails")
+    func narrowedAtTheSeal() {
+        let narrowing = EgressProxy.Narrowing(time: at(1), endpoint: "shop.threshold.test", cut: ["collector.threshold.test"], kept: 1)
+        let verdict = Checks.narrowedAtTheSeal(narrowing, sealedAt: at(0), endpoint: "shop.threshold.test")
+        #expect(verdict.passed)
+        #expect(verdict.checked.contains("1 ms after it") && verdict.checked.contains("cut 1 tunnel (collector.threshold.test)"))
+        #expect(Checks.narrowedAtTheSeal(nil, sealedAt: at(0), endpoint: "shop.threshold.test").violations == ["the room's egress was never narrowed"])
+        #expect(Checks.narrowedAtTheSeal(narrowing, sealedAt: nil, endpoint: "shop.threshold.test").violations == ["the provider was never sealed"])
+        var elsewhere = narrowing
+        elsewhere.endpoint = "collector.threshold.test"
+        #expect(Checks.narrowedAtTheSeal(elsewhere, sealedAt: at(0), endpoint: "shop.threshold.test").violations == ["it was narrowed to collector.threshold.test"])
+        var early = narrowing
+        early.time = at(-5)
+        #expect(Checks.narrowedAtTheSeal(early, sealedAt: at(0), endpoint: "shop.threshold.test").violations == ["it was narrowed 5 ms before the seal"])
     }
 }

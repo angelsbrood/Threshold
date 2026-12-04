@@ -95,6 +95,10 @@ struct RunHandoff {
         log.append(signal)
         guard let sealedAt = gate.sealedAt else { return failBeforeFilling("the provider wasn't sealed at the signal") }
         log.append(HandoffLog.Entry(stage: .sealed, time: sealedAt))
+        // Nothing is released into a room that can still reach anywhere but the endpoint.
+        guard room.egressNarrowing?.endpoint == EgressPolicy.normalized(RunningShop.host) else {
+            return failBeforeFilling("the room's egress wasn't narrowed to \(RunningShop.host) at the signal")
+        }
 
         let left = try await providerProcesses()
         var gone = HandoffLog.Entry(stage: .providerGone, time: Date())

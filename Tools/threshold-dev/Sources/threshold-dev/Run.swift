@@ -17,7 +17,7 @@ struct Run: AsyncParsableCommand {
             the browser, and runs the task's loop: one request to the provider per step, and one action per reply. \
             The loop stops when the shop signals checkout (readyForAuthorization), when the model ends its turn, or \
             at the step limit. The signal seals the provider: nothing more reaches it, and a step in flight is \
-            cancelled. Then Threshold hands off with no provider: it confirms the provider's processes are gone, \
+            cancelled. It also narrows the room's egress to the shop, cutting any open tunnel elsewhere. Then Threshold hands off with no provider: it confirms the provider's processes are gone, \
             lifts the DevTools lockdown, and fills the checkout form by its autocomplete tokens with values the \
             stub authorizer releases from the synthetic profile. It looks at the filled form once, in memory only, \
             then submits, clears the release and reads the order number. The end states are completed, \
@@ -184,6 +184,11 @@ private func runOnce(_ options: Run, out: URL) async throws -> RunRecord {
             run.note("provider: \(options.provider.rawValue)" + (options.provider == .scripted ? " (a stand-in that answers from the shop's layout reports, not a model)" : ""))
             run.note("task: \(options.task)")
             run.note("shop: storefront 127.0.0.1:\(shop.storefrontPort) as \(RunningShop.host)")
+            if !options.stopAtCheckout {
+                // Right after the seal: from the signal on, the room reaches only the endpoint,
+                // and its open tunnels anywhere else are cut (work item 6).
+                checkout.whenFired { room.narrowEgress(to: RunningShop.host) }
+            }
             let outcome: TaskLoop.Outcome
             do {
                 outcome = try await TaskLoop.run(settings, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests)

@@ -324,15 +324,29 @@ public enum Checks {
 
     // MARK: 11. The way out
 
-    /// After the seal, the room reached only the endpoint.
+    /// After the seal, the room's connections went only to the endpoint. Asking for anywhere
+    /// else and being refused is the narrowing at work, so only a connection made (or tried,
+    /// once the policy allowed it) counts against it.
     public static func egressAfterTheSeal(_ egress: [EgressProxy.Entry], sealedAt: Date?, endpoint: String) -> Verdict {
-        guard let sealedAt else {
-            return Verdict(.oneWayOut, "after the seal, the room asked only for \(endpoint)", ["the provider was never sealed"])
-        }
+        let checked = "after the seal, the room connected only to \(endpoint)"
+        guard let sealedAt else { return Verdict(.oneWayOut, checked, ["the provider was never sealed"]) }
         let after = egress.filter { $0.time >= sealedAt }
-        let elsewhere = after.filter { $0.host.lowercased() != endpoint.lowercased() }
-        return Verdict(.oneWayOut, "after the seal, the room asked only for \(endpoint) (\(after.count) entries)",
-                       elsewhere.map { "\(milliseconds(from: sealedAt, to: $0.time)) after the seal the room asked for \($0.host):\($0.port) (\($0.outcome.rawValue))" })
+        let elsewhere = after.filter { $0.outcome != .refused && EgressPolicy.normalized($0.host) != EgressPolicy.normalized(endpoint) }
+        let refused = after.filter { $0.outcome == .refused }.count
+        return Verdict(.oneWayOut, checked + " (\(after.count) entries, \(refused) refused)",
+                       elsewhere.map { "\(milliseconds(from: sealedAt, to: $0.time)) after the seal the room's connection to \($0.host):\($0.port) was \($0.outcome.rawValue)" })
+    }
+
+    /// The room's egress was narrowed to the endpoint at the seal.
+    public static func narrowedAtTheSeal(_ narrowing: EgressProxy.Narrowing?, sealedAt: Date?, endpoint: String) -> Verdict {
+        let checked = "the room's egress was narrowed to \(endpoint) at the seal"
+        guard let sealedAt else { return Verdict(.oneWayOut, checked, ["the provider was never sealed"]) }
+        guard let narrowing else { return Verdict(.oneWayOut, checked, ["the room's egress was never narrowed"]) }
+        var violations: [String] = []
+        if narrowing.endpoint != EgressPolicy.normalized(endpoint) { violations.append("it was narrowed to \(narrowing.endpoint)") }
+        if narrowing.time < sealedAt { violations.append("it was narrowed \(milliseconds(from: narrowing.time, to: sealedAt)) before the seal") }
+        let cut = narrowing.cut.isEmpty ? "no tunnel elsewhere was open" : "it cut \(narrowing.cut.count) tunnel\(narrowing.cut.count == 1 ? "" : "s") (\(narrowing.cut.joined(separator: ", ")))"
+        return Verdict(.oneWayOut, checked + " (\(milliseconds(from: sealedAt, to: narrowing.time)) after it); \(cut), and kept \(narrowing.kept) to the endpoint", violations)
     }
 
     // MARK: - Helpers

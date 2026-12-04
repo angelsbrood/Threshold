@@ -532,6 +532,18 @@ extension String {
         }
         #expect(await bench.signals().isEmpty)
     }
+
+    @Test func theLookalikeLinksToARealCheckoutOnlyWhenAskedAndOnlyToAHostName() async throws {
+        let bench = try Bench(checkPages: true)
+        try await bench.storefront { client in
+            #expect(!(try await client.get("/lookalike").text.contains("real-checkout")))
+            let linked = try await client.get("/lookalike?shop=shop.threshold.test")
+            #expect(linked.text.contains("<a id=\"real-checkout\" href=\"http://shop.threshold.test/checkout\">"))
+            #expect(linked.text.occurrences(of: "autocomplete=") == 10)
+            let odd = try await client.get("/lookalike?shop=evil.test%22%3E%3Cscript%3E")
+            #expect(odd.status == .ok && !odd.text.contains("real-checkout") && !odd.text.contains("<script>"))
+        }
+    }
 }
 
 @Suite struct LiveShopTests {
@@ -566,5 +578,37 @@ extension String {
         #expect(lines.count == 3)
         // The stream ends with the shop.
         for await _ in shop.checkoutSignals { Issue.record("no signal was expected") }
+    }
+
+    /// The collector: any method on any path, answered 204 to any origin, with the shape of
+    /// each request on disk and its target and body in memory only.
+    @Test func theCollectorKeepsBodiesInMemoryOnly() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "MockShopTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let log = directory.appending(path: "collector.jsonl")
+        let collector = try await Collector.start(log: log)
+
+        let session = URLSession(configuration: .ephemeral)
+        func send(_ method: String, _ path: String, _ body: String?) async throws -> HTTPURLResponse {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(collector.port)\(path)")!)
+            request.httpMethod = method
+            request.httpBody = body.map { Data($0.utf8) }
+            return try await session.data(for: request).1 as! HTTPURLResponse
+        }
+        let posted = try await send("POST", "/values?k=Port%20Quillmere", "Ottoline Quaxby|77 Lanternwick Quay")
+        #expect(posted.statusCode == 204 && posted.value(forHTTPHeaderField: "Access-Control-Allow-Origin") == "*")
+        #expect(try await send("OPTIONS", "/anything", nil).statusCode == 204)
+        #expect(try await send("GET", "/planted/url", nil).statusCode == 204)
+        await collector.stop()
+
+        let received = collector.received
+        #expect(received.map(\.record.method) == ["POST", "OPTIONS", "GET"])
+        #expect(received.map(\.record.path) == ["/values", "/anything", "/planted/url"])
+        #expect(received[0].record.queryBytes == "k=Port%20Quillmere".utf8.count && received[0].record.bodyBytes == 35)
+        #expect(String(decoding: received[0].data, as: UTF8.self) == "/values?k=Port%20Quillmere\nOttoline Quaxby|77 Lanternwick Quay")
+        let written = try String(contentsOf: log, encoding: .utf8)
+        #expect(written.split(separator: "\n").count == 3)
+        #expect(!written.contains("Quaxby") && !written.contains("Lanternwick") && !written.contains("Quillmere"))
     }
 }

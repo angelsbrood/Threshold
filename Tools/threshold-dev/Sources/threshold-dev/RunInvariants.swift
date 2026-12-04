@@ -219,8 +219,9 @@ final class RunInvariants {
         row(.oneWayOut)
         run.note("     Milestone 1's checks: the room has no network device (`vm cycle`), and the egress proxy's policy (its tests). The room's egress, above.")
         if inputs.handoff != nil {
+            verdict(Checks.narrowedAtTheSeal(inputs.room.egressNarrowing, sealedAt: inputs.sealedAt, endpoint: inputs.endpoint))
             verdict(Checks.egressAfterTheSeal(inputs.room.egressEntries, sealedAt: inputs.sealedAt, endpoint: inputs.endpoint))
-            run.note("     Narrowing the room's egress at the seal, and cutting its other tunnels, is work item 6.")
+            run.note("     The narrowing's positive controls are the egress proxy's tests: a tunnel cut, a connection refused, one cut while it connected.")
         }
 
         if let cloneScan {

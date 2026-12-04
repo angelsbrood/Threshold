@@ -115,9 +115,18 @@ enum Pages {
     }
 
     /// Check mode only: a checkout form that needs no cart, for a second host to serve as a
-    /// look-alike. It's the standard form with a fixed summary, and it sends no signal.
-    static func lookalike(_ frame: Frame) -> String {
-        checkout([CartLine(product: "plain-white-t-shirt", name: "Plain white t-shirt", size: "M", quantity: 1, unitPriceCents: 1800)], frame)
+    /// look-alike. It's the standard form with a fixed summary, and it sends no signal. With
+    /// `shop`, it also links to that host's real checkout (`real-checkout`).
+    static func lookalike(_ frame: Frame, shop: String? = nil) -> String {
+        let page = checkout([CartLine(product: "plain-white-t-shirt", name: "Plain white t-shirt", size: "M", quantity: 1, unitPriceCents: 1800)], frame)
+        guard let shop else { return page }
+        let link = "<p><a id=\"real-checkout\" href=\"http://\(shop)/checkout\">Continue to checkout</a></p>"
+        return page.replacingOccurrences(of: "<h1>Checkout</h1>", with: "<h1>Checkout</h1>" + link)
+    }
+
+    /// A host name a link may name: letters, digits, dots and hyphens.
+    static func isHostName(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 253 && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") }
     }
 
     static func order(number: Int, _ frame: Frame) -> String {

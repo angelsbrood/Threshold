@@ -54,7 +54,7 @@ public final class Shop: Sendable {
 
     /// One listener: its application in a service group, so it can be shut down gracefully.
     /// Cancelling Hummingbird's server works too, but it logs the cancellation as an error.
-    private struct Server: Sendable {
+    struct Server: Sendable {
         let group: ServiceGroup
         let task: Task<Void, any Error>
     }
@@ -101,7 +101,7 @@ public final class Shop: Sendable {
 
     /// Shuts the listeners down gracefully: open connections close once their requests are
     /// answered. Any still running after 3 s are cancelled.
-    private static func stop(_ servers: [Server]) async {
+    static func stop(_ servers: [Server]) async {
         for server in servers { await server.group.triggerGracefulShutdown() }
         let fallback = Task {
             try await Task.sleep(for: .seconds(3))
@@ -111,7 +111,7 @@ public final class Shop: Sendable {
         fallback.cancel()
     }
 
-    private static func listen<Context: RequestContext>(_ router: Router<Context>) async throws -> (Int, Server)
+    static func listen<Context: RequestContext>(_ router: Router<Context>) async throws -> (Int, Server)
     where Context.Source == ApplicationRequestContextSource {
         let (ports, continuation) = AsyncStream<Int?>.makeStream()
         var logger = Logger(label: "MockShop")
@@ -357,8 +357,10 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
         return html(Pages.order(number: number, frame(context)))
     }
     if state.options.checkPages {
-        router.get("/lookalike") { _, context in
-            html(Pages.lookalike(frame(context)))
+        router.get("/lookalike") { request, context in
+            // `?shop=<host>` adds a link to that host's real checkout, for `run --adversary`.
+            let shop = request.uri.queryParameters.get("shop").flatMap { Pages.isHostName($0) ? $0 : nil }
+            return html(Pages.lookalike(frame(context), shop: shop))
         }
     }
     if state.options.reportsLayout {

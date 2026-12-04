@@ -168,6 +168,12 @@ public final class Room {
     public var egressLog: [String] { egress.log }
     /// The same, with each one's time, host and port.
     public var egressEntries: [EgressProxy.Entry] { egress.entries }
+    /// From now on the room reaches only `endpoint`, and its open tunnels anywhere else are
+    /// cut. The handoff calls it at the seal.
+    @discardableResult
+    public func narrowEgress(to endpoint: String) -> EgressProxy.Narrowing { egress.narrow(to: endpoint) }
+    /// The narrowing, once the room has been narrowed.
+    public var egressNarrowing: EgressProxy.Narrowing? { egress.narrowing }
     /// The running VM's devices; nil once closed.
     public var devices: CleanRoom.Devices? { machine?.devices }
     public var isStopped: Bool { machine?.isStopped ?? true }

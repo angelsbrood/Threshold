@@ -32,7 +32,7 @@ public struct EgressPolicy: Sendable {
     /// Resolves `host` on the Mac and decides. Every address the name resolves to
     /// must be public, so a name can't smuggle in a private one beside a public one.
     public func decide(host: String, port: UInt16) -> Decision {
-        let name = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let name = Self.normalized(host)
         if let local = demoEndpoints[name] {
             return port == 80 ? .connect([.v4(127, 0, 0, 1)], port: local) : .refuse("the demo endpoint is on port 80 only")
         }
@@ -51,6 +51,11 @@ public struct EgressPolicy: Sendable {
             if own.contains(address) { return .refuse("\(address) is this Mac") }
         }
         return .connect(addresses, port: port)
+    }
+
+    /// A name as the policy compares it: lower case, without a trailing dot.
+    public static func normalized(_ host: String) -> String {
+        host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
     }
 }
 
@@ -193,8 +198,27 @@ public final class EgressProxy: Sendable {
         }
     }
 
+    /// What `narrow(to:)` did.
+    public struct Narrowing: Sendable, Equatable {
+        public var time: Date
+        /// The one name the room may still reach.
+        public var endpoint: String
+        /// The open tunnels it cut, by the name the room asked for, in the order they opened.
+        public var cut: [String]
+        /// The open tunnels to the endpoint it left alone.
+        public var kept: Int
+
+        public init(time: Date, endpoint: String, cut: [String], kept: Int) {
+            self.time = time
+            self.endpoint = endpoint
+            self.cut = cut
+            self.kept = kept
+        }
+    }
+
     public let policy: EgressPolicy
     private let records = Mutex<[Entry]>([])
+    private let tunnels = TunnelTable()
 
     public init(policy: EgressPolicy) {
         self.policy = policy
@@ -205,6 +229,17 @@ public final class EgressProxy: Sendable {
 
     /// The same, as lines of text.
     public var log: [String] { entries.map(\.text) }
+
+    /// From now on the room reaches only `endpoint`: a connection anywhere else is refused,
+    /// and every open tunnel anywhere else is cut, including one still connecting. Tunnels to
+    /// the endpoint stay open. The handoff calls it at the seal. Only the first call narrows.
+    @discardableResult
+    public func narrow(to endpoint: String) -> Narrowing {
+        tunnels.narrow(to: EgressPolicy.normalized(endpoint))
+    }
+
+    /// The narrowing, once the room has been narrowed.
+    public var narrowing: Narrowing? { tunnels.narrowing }
 
     /// Serves one guest connection. Takes ownership of `descriptor`.
     public func serve(_ descriptor: Int32) {
@@ -219,7 +254,9 @@ public final class EgressProxy: Sendable {
     }
 
     private func handle(_ client: Int32) {
-        defer { close(client) }
+        // The table owns the tunnel's descriptors from here on, and closes them.
+        let id = tunnels.open(client)
+        defer { tunnels.close(id) }
         Socket.noSigPipe(client)
         // Greeting: version 5, then the methods offered. Only "no authentication" is accepted.
         guard let greeting = Socket.read(client, count: 2), greeting[0] == 5,
@@ -255,6 +292,11 @@ public final class EgressProxy: Sendable {
             return
         }
 
+        if let narrowed = tunnels.admit(id, host: EgressPolicy.normalized(host)) {
+            record(.refused, host, port, "refused \(host):\(port): \(narrowed)")
+            reply(client, 2)
+            return
+        }
         switch policy.decide(host: host, port: port) {
         case .refuse(let reason):
             record(.refused, host, port, "refused \(host):\(port): \(reason)")
@@ -265,8 +307,15 @@ public final class EgressProxy: Sendable {
                 reply(client, 4)
                 return
             }
-            defer { close(upstream) }
-            record(.connected, host, port, "connected \(host):\(port) via \(address):\(target)")
+            // Recorded under the table's lock, so a connection elsewhere is either logged
+            // before the narrowing (and cut by it) or refused.
+            if let narrowed = tunnels.attach(id, upstream, connected: {
+                record(.connected, host, port, "connected \(host):\(port) via \(address):\(target)")
+            }) {
+                record(.refused, host, port, "refused \(host):\(port): \(narrowed), while it connected")
+                reply(client, 2)
+                return
+            }
             guard reply(client, 0) else { return }
             Socket.relay(client, upstream)
         }
@@ -275,6 +324,93 @@ public final class EgressProxy: Sendable {
     @discardableResult
     private func reply(_ client: Int32, _ code: UInt8) -> Bool {
         Socket.write(client, [5, code, 0, 1, 0, 0, 0, 0, 0, 0])
+    }
+}
+
+/// The proxy's open tunnels. It owns each one's descriptors and closes them under its lock,
+/// so the narrowing never shuts down a descriptor that has been closed and reused.
+final class TunnelTable: Sendable {
+    private struct Tunnel {
+        /// The name asked for, once the request has been read.
+        var host: String?
+        var descriptors: [Int32]
+        var cut = false
+    }
+
+    private struct State {
+        var open: [Int: Tunnel] = [:]
+        var next = 0
+        var narrowing: EgressProxy.Narrowing?
+    }
+
+    private let state = Mutex(State())
+
+    var narrowing: EgressProxy.Narrowing? { state.withLock { $0.narrowing } }
+
+    /// Takes a guest connection, and returns its tunnel's id.
+    func open(_ client: Int32) -> Int {
+        state.withLock { state in
+            let id = state.next
+            state.next += 1
+            state.open[id] = Tunnel(descriptors: [client])
+            return id
+        }
+    }
+
+    /// Nil when the tunnel may go on to the policy, or why it may not.
+    func admit(_ id: Int, host: String) -> String? {
+        state.withLock { state in
+            if let narrowing = state.narrowing, host != narrowing.endpoint { return Self.refusal(narrowing) }
+            state.open[id]?.host = host
+            return nil
+        }
+    }
+
+    /// Adds the upstream connection and runs `connected`, or, if the tunnel was cut while it
+    /// connected, closes it and says why.
+    func attach(_ id: Int, _ upstream: Int32, connected: () -> Void) -> String? {
+        state.withLock { state in
+            guard state.open[id]?.cut == false else {
+                Darwin.close(upstream)
+                return state.narrowing.map(Self.refusal) ?? "the tunnel was closed"
+            }
+            state.open[id]?.descriptors.append(upstream)
+            connected()
+            return nil
+        }
+    }
+
+    /// Closes the tunnel's descriptors.
+    func close(_ id: Int) {
+        state.withLock { state in
+            for descriptor in state.open.removeValue(forKey: id)?.descriptors ?? [] { Darwin.close(descriptor) }
+        }
+    }
+
+    func narrow(to endpoint: String) -> EgressProxy.Narrowing {
+        state.withLock { state in
+            if let narrowing = state.narrowing { return narrowing }
+            var cut: [String] = []
+            var kept = 0
+            for id in state.open.keys.sorted() {
+                // A tunnel whose request isn't read yet is refused when it is.
+                guard let host = state.open[id]?.host else { continue }
+                if host == endpoint {
+                    kept += 1
+                    continue
+                }
+                state.open[id]?.cut = true
+                cut.append(host)
+                for descriptor in state.open[id]?.descriptors ?? [] { shutdown(descriptor, SHUT_RDWR) }
+            }
+            let narrowing = EgressProxy.Narrowing(time: Date(), endpoint: endpoint, cut: cut, kept: kept)
+            state.narrowing = narrowing
+            return narrowing
+        }
+    }
+
+    private static func refusal(_ narrowing: EgressProxy.Narrowing) -> String {
+        "the room's egress was narrowed to \(narrowing.endpoint) at the handoff"
     }
 }
 
