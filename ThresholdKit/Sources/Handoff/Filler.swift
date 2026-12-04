@@ -79,6 +79,23 @@ public struct EndpointAnswer: Sendable, Equatable {
     }
 }
 
+/// What the filler's local-frame step saw: frames of the filled form, taken in memory only
+/// and never sent anywhere.
+public struct LocalFrames: Sendable, Equatable {
+    /// SHA-256 of each frame taken, in order.
+    public var hashes: [String]
+    /// The filled fields whose values text recognition looked for.
+    public var sought: [AutofillField]
+    /// Those it found.
+    public var seen: [AutofillField]
+
+    public init(hashes: [String], sought: [AutofillField], seen: [AutofillField]) {
+        self.hashes = hashes
+        self.sought = sought
+        self.seen = seen
+    }
+}
+
 /// An origin, as a page's `location.origin` gives it: `scheme://host`, with the port only
 /// when it isn't the scheme's default.
 public enum Origin {
@@ -148,15 +165,27 @@ public final class Filler {
     private let log: HandoffLog
     private let answerTimeout: Duration
     private let now: () -> Date
+    private let localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)?
     /// The release, once one is approved.
     private var release: Release?
 
-    public init(endpoint: String, authorizer: any Authorizer, log: HandoffLog, answerTimeout: Duration = .seconds(30), now: @escaping () -> Date = Date.init) {
+    /// `localFrame`, if given, runs once the form is filled and checked, before the submit,
+    /// with the fields filled. What it returns is logged as the `frame` stage. The submit
+    /// goes ahead whatever it saw: judging that is the caller's.
+    public init(
+        endpoint: String,
+        authorizer: any Authorizer,
+        log: HandoffLog,
+        answerTimeout: Duration = .seconds(30),
+        now: @escaping () -> Date = Date.init,
+        localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)? = nil
+    ) {
         self.endpoint = endpoint
         self.authorizer = authorizer
         self.log = log
         self.answerTimeout = answerTimeout
         self.now = now
+        self.localFrame = localFrame
     }
 
     /// Fills the endpoint's form and submits it, or refuses. It throws when the browser
@@ -255,7 +284,7 @@ public final class Filler {
         }
     }
 
-    /// 4–6. Fill, read back, submit.
+    /// 4–6. Fill, read back, the local frame, submit.
     private func fillAndSubmit(_ page: any FillerPage, _ form: PageForm, _ plan: FieldPlan, _ release: Release) async throws -> Outcome {
         let fills: [Fill]
         do {
@@ -283,6 +312,17 @@ public final class Filler {
         var checked = entry(.checked)
         checked.fields = fills.map(\.field)
         log.append(checked)
+
+        if let localFrame {
+            let framing = ContinuousClock.now
+            let frames = try await localFrame(fills.map(\.field))
+            var framed = entry(.frame)
+            framed.milliseconds = framing.duration(to: .now).wholeMilliseconds
+            framed.frames = frames.hashes
+            framed.fields = frames.sought
+            framed.seen = frames.seen
+            log.append(framed)
+        }
 
         log.append(entry(.submitted))
         let submitted = ContinuousClock.now

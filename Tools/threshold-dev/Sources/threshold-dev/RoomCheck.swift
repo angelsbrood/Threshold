@@ -55,7 +55,7 @@ final class RoomCheck {
                 try await body(run, room)
             }
         } catch {
-            run.fail("stopped early: \(error)")
+            run.fail("stopped early: \(error is CancellationError ? "interrupted" : "\(error)")")
         }
         if let afterClose, let opened { afterClose(run, opened) }
         run.summarize()

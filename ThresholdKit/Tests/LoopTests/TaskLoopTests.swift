@@ -55,6 +55,37 @@ private final class FakeProvider: StepProvider {
     }
 }
 
+/// A provider whose step `hangAt` fires the signal (when told to) and then waits until it's
+/// cancelled, as a Claude Code step would wait on its model. It logs the request first,
+/// unless `logFirst` is false.
+@MainActor
+private final class HangingProvider: StepProvider {
+    let name = "hanging"
+    let hangAt: Int
+    var logFirst = true
+    var fire: () -> Void = {}
+    private(set) var cancelled: [Int] = []
+
+    init(hangAt: Int) {
+        self.hangAt = hangAt
+    }
+
+    func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+        if request.step != hangAt || logFirst {
+            log.record(provider: name, step: request.step, body: Data("request \(request.step)".utf8), frames: [request.screenshot])
+        }
+        guard request.step == hangAt else { return click() }
+        fire()
+        do {
+            try await Task.sleep(for: .seconds(30))
+        } catch {
+            cancelled.append(request.step)
+            throw error
+        }
+        return click()
+    }
+}
+
 private func click(_ x: Int = 10, _ y: Int = 10) -> StepReply {
     .toolCall(ToolCall(name: "click", arguments: ["x": .int(x), "y": .int(y)]))
 }
@@ -82,7 +113,7 @@ struct TaskLoopTests {
 
     private func run(
         _ screen: FakeScreen,
-        _ provider: FakeProvider,
+        _ provider: some StepProvider,
         _ checkout: CheckoutWatch = CheckoutWatch(),
         settings: TaskLoop.Settings? = nil,
         logs: Logs
@@ -212,6 +243,79 @@ struct TaskLoopTests {
         #expect(outcome.requests == 2)
         #expect(screen.actions == [.click(x: 10, y: 10, button: .left, count: 1)])
         #expect(outcome.history.count == 1)
+    }
+
+    @Test("A signal while a step is in flight cancels the step at once, unanswered")
+    func signalCancelsAStepInFlight() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        let checkout = CheckoutWatch()
+        let provider = HangingProvider(hangAt: 2)
+        provider.fire = { checkout.fire() }
+        let started = ContinuousClock.now
+        let outcome = try await run(screen, provider, checkout, logs: logs)
+
+        #expect(started.duration(to: .now) < .seconds(5))
+        #expect(provider.cancelled == [2])
+        #expect(outcome.endState == .readyForAuthorization)
+        #expect(outcome.droppedReply)
+        #expect(outcome.requests == 2)
+        #expect(logs.requests.records.map(\.step) == [1, 2])
+        #expect(screen.actions.count == 1)
+    }
+
+    @Test("A step cancelled before its adapter sent anything isn't counted as a request")
+    func aStepCancelledBeforeSendingIsntARequest() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let checkout = CheckoutWatch()
+        let provider = HangingProvider(hangAt: 2)
+        provider.logFirst = false
+        provider.fire = { checkout.fire() }
+        let outcome = try await run(FakeScreen(), provider, checkout, logs: logs)
+
+        #expect(outcome.endState == .readyForAuthorization)
+        #expect(outcome.requests == 1)
+        #expect(logs.requests.records.count == 1)
+    }
+
+    @Test("An interrupted step isn't taken for the signal: the run throws, cancelled")
+    func anInterruptedStepIsntTheSignal() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let checkout = CheckoutWatch()
+        let provider = HangingProvider(hangAt: 1)
+        let settings = settings
+        let task = Task { @MainActor in
+            try await TaskLoop.run(settings, screen: FakeScreen(), provider: provider, checkout: checkout, frames: logs.frames, requests: logs.requests)
+        }
+        while logs.requests.records.isEmpty { await Task.yield() }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(provider.cancelled == [1])
+        #expect(!checkout.fired)
+    }
+
+    @Test("whenFired runs at the signal, before anything waiting on it, and once")
+    func whenFiredRunsAtTheSignal() async throws {
+        let checkout = CheckoutWatch()
+        var events: [String] = []
+        checkout.whenFired { events.append("sealed at \(checkout.fired)") }
+        let waiting = Task { @MainActor in
+            await checkout.wait()
+            events.append("woke")
+        }
+        for _ in 0..<10 { await Task.yield() }
+        #expect(events.isEmpty)
+        checkout.fire()
+        checkout.fire()
+        await waiting.value
+        #expect(events == ["sealed at true", "woke"])
+
+        checkout.whenFired { events.append("at once") }
+        #expect(events.last == "at once")
+        await checkout.wait()
     }
 
     @Test("The model ending its turn ends the loop")

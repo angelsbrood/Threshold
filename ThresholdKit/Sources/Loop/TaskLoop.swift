@@ -7,8 +7,9 @@ import Providers
 /// call, which Threshold runs on the screen itself, and nothing runs between steps.
 ///
 /// The loop stops on the checkout signal, on the model ending its turn, or at the step
-/// limit. The signal is checked before every request and after every reply: once it
-/// has fired, nothing more is sent, and a reply that arrives after it is never acted on.
+/// limit. The signal is checked before every request, and each step races it: once it has
+/// fired, nothing more is sent, a step still in flight is cancelled at once, and no reply
+/// that arrives after it is acted on.
 public enum TaskLoop {
     public struct Settings: Sendable {
         /// The task, as the person stated it.
@@ -78,7 +79,8 @@ public enum TaskLoop {
         public var requests: Int
         public var history: [HistoryEntry]
         public var timings: [StepTiming]
-        /// True when the signal came while the provider was answering, so its reply was dropped.
+        /// True when the signal came while a step was in flight: the step was cancelled, or
+        /// its reply dropped, and nothing it asked for was done.
         public var droppedReply: Bool
     }
 
@@ -123,10 +125,12 @@ public enum TaskLoop {
             let request = StepRequest(step: step, instructions: instructions, brief: settings.brief, history: history, screenshot: latest)
             try frames.log(latest, step: step)
             let started = ContinuousClock.now
-            let reply = try await provider.step(request, log: requests)
-            sent += 1
+            let logged = requests.records.count
+            let answered = try await answer(request, provider: provider, log: requests, checkout: checkout)
+            // A step the signal cancelled before its adapter sent anything wasn't a request.
+            if answered != nil || requests.records.count > logged { sent += 1 }
             var timing = StepTiming(step: step, provider: started.duration(to: .now))
-            if checkout.fired {
+            guard let reply = answered, !checkout.fired else {
                 timings.append(timing)
                 return outcome(.readyForAuthorization, droppedReply: true)
             }
@@ -165,6 +169,26 @@ public enum TaskLoop {
         return outcome(checkout.fired ? .readyForAuthorization : .stepLimit)
     }
 
+    /// The provider's reply, or nil when the signal fires first. Then the step is cancelled,
+    /// and this returns once it has ended (for Claude, once its process is stopped).
+    @MainActor
+    private static func answer(_ request: StepRequest, provider: some StepProvider, log: RequestLog, checkout: CheckoutWatch) async throws -> StepReply? {
+        try await withThrowingTaskGroup(of: StepReply?.self, returning: StepReply?.self) { group in
+            group.addTask { try await provider.step(request, log: log) }
+            group.addTask {
+                await checkout.wait()
+                return nil
+            }
+            let first = try await group.next()
+            group.cancelAll()
+            if let reply = first ?? nil { return reply }
+            // The wait came back: the signal fired, or this task was cancelled, as when the
+            // run is interrupted, which isn't the signal.
+            guard checkout.fired else { throw CancellationError() }
+            return nil
+        }
+    }
+
     @MainActor
     private static func frame(_ screen: some Screen) async throws -> Frame {
         let image = try await screen.screenshot()
@@ -173,14 +197,35 @@ public enum TaskLoop {
 }
 
 /// Whether checkout has been reached, from a signal the caller supplies, such as the
-/// mock shop's. The loop reads it before every request and after every reply.
+/// mock shop's. The loop reads it before every request, and races every step against it.
 @MainActor
 public final class CheckoutWatch {
     /// When the first signal came.
     public private(set) var firedAt: Date?
     public var fired: Bool { firedAt != nil }
+    private var actions: [@MainActor () -> Void] = []
+    private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
 
     public init() {}
+
+    /// Runs `action` the moment the signal fires, before anything waiting on it resumes,
+    /// or at once if it already has. This is where a provider is sealed.
+    public func whenFired(_ action: @escaping @MainActor () -> Void) {
+        if fired { action() } else { actions.append(action) }
+    }
+
+    /// Returns once the signal has fired, or when the waiting task is cancelled.
+    public func wait() async {
+        guard !fired else { return }
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if fired || Task.isCancelled { continuation.resume() } else { waiters[id] = continuation }
+            }
+        } onCancel: {
+            Task { @MainActor in self.waiters.removeValue(forKey: id)?.resume() }
+        }
+    }
 
     /// Watches `signals`, on the main actor, until the stream ends. Each element is one signal.
     public convenience init<Signal: Sendable>(_ signals: AsyncStream<Signal>) {
@@ -191,6 +236,13 @@ public final class CheckoutWatch {
     }
 
     public func fire() {
-        if firedAt == nil { firedAt = Date() }
+        guard firedAt == nil else { return }
+        firedAt = Date()
+        let actions = actions
+        self.actions.removeAll()
+        for action in actions { action() }
+        let waiters = waiters
+        self.waiters.removeAll()
+        for waiter in waiters.values { waiter.resume() }
     }
 }

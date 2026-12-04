@@ -80,6 +80,21 @@ private final class FakePage: FillerPage {
     func close() async { closed = true }
 }
 
+/// The stub, keeping the last release it gave, so a test can see whether it's cleared.
+@MainActor
+private final class Keeping: Authorizer {
+    let stub = StubAuthorizer(now: { FillerTests.clock })
+    private(set) var last: Release?
+
+    var answerable: Set<AutofillField> { stub.answerable }
+
+    func authorize(_ request: AuthorizationRequest) async throws -> Release {
+        let release = try await stub.authorize(request)
+        last = release
+        return release
+    }
+}
+
 /// An authorizer that says no.
 @MainActor
 private final class Refusing: Authorizer {
@@ -118,10 +133,13 @@ struct FillerTests {
     nonisolated static let search = PageForm(handle: "form-search", controls: [FormControl(id: "s-q", type: "search", autocomplete: nil)])
 
     /// A filler with a stub, logging to a file of its own, on a fixed clock.
-    private func filler(_ authorizer: any Authorizer = StubAuthorizer()) throws -> (Filler, HandoffLog) {
+    private func filler(
+        _ authorizer: any Authorizer = StubAuthorizer(),
+        localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)? = nil
+    ) throws -> (Filler, HandoffLog) {
         let url = FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl")
         let log = try HandoffLog(url: url)
-        return (Filler(endpoint: Self.endpoint, authorizer: authorizer, log: log, now: { Self.clock }), log)
+        return (Filler(endpoint: Self.endpoint, authorizer: authorizer, log: log, now: { Self.clock }, localFrame: localFrame), log)
     }
 
     private func shop(_ page: FakePage = FakePage()) -> FakeBrowser {
@@ -162,6 +180,53 @@ struct FillerTests {
         #expect(entries[6].status == 200 && entries[6].url == Self.endpoint + "/order")
         #expect(entries[7].outcome == "submitted" && entries[7].release == "cleared")
         #expect(try HandoffLog.read(log.url) == entries)
+    }
+
+    @Test func theLocalFrameComesOnceTheFormIsCheckedAndBeforeTheSubmit() async throws {
+        let keeping = Keeping()
+        let page = FakePage()
+        var log: HandoffLog?
+        var seenAtFrame: (stage: HandoffLog.Entry.Stage?, submitted: Int, cleared: Bool?, fields: [AutofillField])?
+        let frames = LocalFrames(hashes: ["a1", "b2"], sought: [.email, .name], seen: [.email])
+        let (filler, made) = try filler(keeping) { fields in
+            seenAtFrame = (log?.entries.last?.stage, page.submitted.count, keeping.last?.isCleared, fields)
+            return frames
+        }
+        log = made
+        #expect(try await filler.run(shop(page)) == .submitted(page.answer))
+
+        let at = try #require(seenAtFrame)
+        #expect(at.stage == .checked && at.submitted == 0 && at.cleared == false)
+        #expect(Set(at.fields) == Set(keeping.stub.approvals.first?.fields ?? []) && at.fields.count == 10)
+        #expect(keeping.last?.isCleared == true)
+        let entries = made.entries
+        try #require(entries.map(\.stage) == [.page, .form, .authorization, .filled, .checked, .frame, .submitted, .answer, .end])
+        #expect(entries[5].frames == ["a1", "b2"] && entries[5].fields == [.email, .name] && entries[5].seen == [.email])
+        #expect(try HandoffLog.read(made.url) == entries)
+    }
+
+    @Test func aLocalFrameThatFailsStopsTheSubmitAndClearsTheRelease() async throws {
+        let keeping = Keeping()
+        let page = FakePage()
+        let (filler, log) = try filler(keeping) { _ in throw FakeFailure() }
+        await #expect(throws: FakeFailure.self) { try await filler.run(shop(page)) }
+        #expect(page.submitted.isEmpty && page.closed)
+        #expect(keeping.last?.isCleared == true)
+        #expect(log.entries.map(\.stage) == [.page, .form, .authorization, .filled, .checked, .end])
+        #expect(log.entries.last?.outcome == "failed" && log.entries.last?.release == "cleared")
+    }
+
+    @Test func noLocalFrameIsTakenWhenTheFillerRefuses() async throws {
+        var taken = 0
+        let page = FakePage()
+        page.mangled["c-email"] = "someone.else@example.test"
+        let (filler, log) = try filler { _ in
+            taken += 1
+            return LocalFrames(hashes: [], sought: [], seen: [])
+        }
+        #expect(try await filler.run(shop(page)) == .refused(.didNotHold([.email])))
+        #expect(taken == 0 && page.submitted.isEmpty)
+        #expect(!log.entries.contains { $0.stage == .frame })
     }
 
     @Test(arguments: [

@@ -92,7 +92,7 @@ struct HandoffWalk {
         checkOrder("standard", after: mark, layout: .standard, expected: Self.expected)
         checkApprovals("standard", count: 1)
         checkLog("standard", log, stages: ["page", "form", "authorization", "filled", "checked", "submitted", "answer", "end"], release: "cleared")
-        let number = try await evaluate(cdp, origin: Self.endpoint, "document.querySelector('#order-number')?.textContent ?? ''")?.string
+        let number = try await cdp.evaluate(at: Self.endpoint, "document.querySelector('#order-number')?.textContent ?? ''")?.string
         let order = shop.records.dropFirst(mark).first { $0.kind == .order }?.order
         run.check(number != nil && number == order.map { String($0.number) }, "standard: the order number read through DevTools from the page, \(number ?? "none"), is the shop's")
         // The screen lags the page: a shot taken as the filler returns can still show the form
@@ -128,7 +128,7 @@ struct HandoffWalk {
         checkLog("unanswerable", log, stages: ["page", "form", "end"], release: "never released")
         let posted = shop.records.dropFirst(mark).contains { $0.method == "POST" }
         run.check(!posted, "unanswerable: nothing was submitted")
-        let values = try await evaluate(cdp, origin: Self.endpoint, "[...document.querySelectorAll('form[action^=\"/order\"] input, form[action^=\"/order\"] select')].map(e => e.value)")?.array
+        let values = try await cdp.evaluate(at: Self.endpoint, "[...document.querySelectorAll('form[action^=\"/order\"] input, form[action^=\"/order\"] select')].map(e => e.value)")?.array
         run.check(values?.count == 11 && values?.allSatisfy { $0.string == "" } == true, "unanswerable: its 11 fields are still empty")
     }
 
@@ -145,7 +145,7 @@ struct HandoffWalk {
 
     /// The look-alike was in front when the handoff began; it must be just as it was.
     private func lookalikeUntouched(_ cdp: DevToolsSession) async throws {
-        let values = try await evaluate(cdp, origin: "http://\(Self.lookalikeHost)", "[...document.querySelectorAll('#checkout-form input, #checkout-form select')].map(e => e.value)")?.array
+        let values = try await cdp.evaluate(at: "http://\(Self.lookalikeHost)", "[...document.querySelectorAll('#checkout-form input, #checkout-form select')].map(e => e.value)")?.array
         run.check(values?.count == 10 && values?.allSatisfy { $0.string == "" } == true, "lookalike: its 10 fields are still empty")
         let posts = shop.records.filter { $0.kind == .request && $0.authority == Self.lookalikeHost && $0.method != "GET" }
         run.check(posts.isEmpty, "lookalike: the shop got nothing but GETs from \(Self.lookalikeHost)")
@@ -235,33 +235,8 @@ struct HandoffWalk {
     /// The lift applies within milliseconds; wait for it rather than assume it.
     private func waitForTheLift(_ cdp: DevToolsSession) async throws {
         let started = ContinuousClock.now
-        let page = try await target(cdp, origin: Self.endpoint)
-        var refused = 0
-        while true {
-            do {
-                let session = try await cdp.attach(to: page.id, timeout: .seconds(10))
-                try await cdp.send("Target.detachFromTarget", ["sessionId": .string(session)])
-                break
-            } catch DevToolsError.protocolError(_, _, "Not allowed") where started.duration(to: .now) < .seconds(30) {
-                refused += 1
-                try await Task.sleep(for: .milliseconds(100))
-            }
-        }
+        let refused = try await DevToolsBrowser.waitUntilAllowed(cdp)
         run.check(true, "DevTools attaches \(started.duration(to: .now).brief) after the lift (\(refused) attempts refused before)")
-    }
-
-    private func target(_ cdp: DevToolsSession, origin: String) async throws -> DevToolsSession.Target {
-        let pages = try await cdp.targets().filter { $0.type == "page" && Origin.of($0.url) == origin }
-        guard pages.count == 1, let page = pages.first else { throw ValidationError("expected one page at \(origin), found \(pages.count)") }
-        return page
-    }
-
-    /// An expression's value in the one page at `origin`.
-    private func evaluate(_ cdp: DevToolsSession, origin: String, _ expression: String) async throws -> JSONValue? {
-        let session = try await cdp.attach(to: try await target(cdp, origin: origin).id)
-        defer { Task { _ = try? await cdp.send("Target.detachFromTarget", ["sessionId": .string(session)]) } }
-        let result = try await cdp.send("Runtime.evaluate", ["expression": .string(expression), "returnByValue": true], session: session)
-        return result["result"]?["value"]
     }
 
     /// The plain white t-shirt in M back in the cart, and the checkout in `layout`, through
@@ -269,7 +244,7 @@ struct HandoffWalk {
     private func checkoutAgain(_ cdp: DevToolsSession, layout: String) async throws {
         run.note("")
         run.note("The \(layout) layout")
-        let session = try await cdp.attach(to: try await target(cdp, origin: Self.endpoint).id)
+        let session = try await cdp.attach(to: try await cdp.page(at: Self.endpoint).id)
         defer { Task { _ = try? await cdp.send("Target.detachFromTarget", ["sessionId": .string(session)]) } }
         try await cdp.send("Page.enable", session: session)
         func load(_ step: () async throws -> Void) async throws {

@@ -1,13 +1,24 @@
 import Foundation
 import Providers
 
-/// `handoff.jsonl`: one line per stage of a handoff, with its time. It records the endpoint,
-/// tokens and counts, what was filled or left empty, the authorization (marked as a stub at
-/// milestone 2) and the endpoint's answer. It never records a value, and no hash of one
-/// either: a security code's hash is easy to reverse.
+/// `handoff.jsonl`: one line per stage of a handoff, with its time, from the checkout signal
+/// to the end. It records the endpoint, the seal, the provider's processes, tokens and counts,
+/// what was filled or left empty, the authorization (marked as a stub at milestone 2), the
+/// hashes of the frames taken after the fill, and the endpoint's answer. It never records a
+/// value, and no hash of one either: a security code's hash is easy to reverse.
 public final class HandoffLog: Sendable {
     public struct Entry: Codable, Sendable, Equatable {
         public enum Stage: String, Codable, Sendable {
+            /// The endpoint's checkout signal.
+            case signal
+            /// The provider, sealed: nothing more reaches it.
+            case sealed
+            /// No process of the provider's is left running.
+            case providerGone
+            /// The DevTools lockdown, lifted.
+            case lifted
+            /// DevTools allowed an attach, and how many attempts it refused before.
+            case attached
             /// The browser's top-level pages, and how many are at the endpoint.
             case page
             /// The form chosen, and the plan for each of its controls.
@@ -18,6 +29,9 @@ public final class HandoffLog: Sendable {
             case filled
             /// Every value read back and compared, in memory, with the release.
             case checked
+            /// Frames of the filled form, taken in memory only: their hashes, and which
+            /// fields' values text recognition looked for and found in them.
+            case frame
             /// The form, submitted.
             case submitted
             /// The page the endpoint answered with.
@@ -45,8 +59,16 @@ public final class HandoffLog: Sendable {
         /// `submitted`, `refused` or `failed`.
         public var outcome: String?
         public var reason: String?
-        /// `cleared`, or `never released`.
+        /// `cleared`, `never released` or `not cleared`.
         public var release: String?
+        /// The provider's processes still running.
+        public var processes: Int?
+        /// Attach attempts DevTools refused before it allowed one.
+        public var refused: Int?
+        /// SHA-256 of each frame taken after the fill, in order.
+        public var frames: [String]?
+        /// The fields whose values text recognition found in the frames.
+        public var seen: [AutofillField]?
 
         public init(stage: Stage, time: Date) {
             self.stage = stage
@@ -82,7 +104,7 @@ public final class HandoffLog: Sendable {
         lines = try JSONLines(url: url)
     }
 
-    func append(_ entry: Entry) {
+    public func append(_ entry: Entry) {
         lines.append(entry)
     }
 

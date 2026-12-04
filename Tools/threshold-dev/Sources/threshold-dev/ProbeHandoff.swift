@@ -9,7 +9,6 @@ import Darwin
 import Envelope
 import Foundation
 import MockShop
-import Vision
 
 extension Probe {
     struct Devtools: AsyncParsableCommand {
@@ -236,19 +235,6 @@ func addressBar(_ room: Room, _ text: String, settle: Duration = .seconds(2)) as
 @MainActor
 func windowTitle(_ room: Room) async throws -> String {
     try await probeShell(room, "xdotool getactivewindow getwindowname")
-}
-
-/// Recognized text, by Vision on this Mac.
-func recognizeText(_ png: Data) async throws -> [String] {
-    var request = RecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    request.usesLanguageCorrection = false
-    let observations = try await request.perform(on: png)
-    return observations.compactMap { $0.topCandidates(1).first?.string }
-}
-
-func squashed(_ text: String) -> String {
-    text.lowercased().filter { !$0.isWhitespace }
 }
 
 // MARK: - Probe 1: DevTools

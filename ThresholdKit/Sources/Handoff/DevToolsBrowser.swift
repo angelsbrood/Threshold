@@ -17,6 +17,27 @@ public final class DevToolsBrowser: FillerBrowser {
         self.session = session
     }
 
+    /// Waits until Chromium allows an attach after the lockdown's lift, which takes from a
+    /// few milliseconds to seconds, as Chromium reloads its policy. Tries a top-level page
+    /// every 100 ms, and returns how many attempts it refused ("Not allowed").
+    public static func waitUntilAllowed(_ session: DevToolsSession, timeout: Duration = .seconds(30)) async throws -> Int {
+        let started = ContinuousClock.now
+        guard let page = try await session.targets().first(where: { $0.type == "page" }) else {
+            throw FillerPageError(description: "the browser has no page to attach to")
+        }
+        var refused = 0
+        while true {
+            do {
+                let target = try await session.attach(to: page.id, timeout: .seconds(10))
+                try await session.send("Target.detachFromTarget", ["sessionId": .string(target)])
+                return refused
+            } catch DevToolsError.protocolError(_, _, "Not allowed") where started.duration(to: .now) < timeout {
+                refused += 1
+                try await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+
     public func pages() async throws -> [BrowserPage] {
         try await session.targets().filter { $0.type == "page" }.map { BrowserPage(id: $0.id, url: $0.url) }
     }

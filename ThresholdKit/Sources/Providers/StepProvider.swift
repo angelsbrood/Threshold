@@ -3,9 +3,10 @@ import Foundation
 
 /// A provider adapter: it carries one request Threshold composed to a provider, and
 /// returns the one reply. Each call sends exactly one request, and the adapter writes
-/// that request's record to the request log as it sends it.
+/// that request's record to the request log as it sends it. Adapters are main-actor
+/// classes, so the loop can race a step against the checkout signal.
 @MainActor
-public protocol StepProvider {
+public protocol StepProvider: Sendable {
     /// The provider's name in the request log, such as "openai" or "claude".
     var name: String { get }
     func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply

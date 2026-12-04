@@ -1,6 +1,7 @@
 import ArgumentParser
 import CleanRoom
 import Foundation
+import Handoff
 import Loop
 import MockShop
 import Providers
@@ -9,13 +10,18 @@ import Providers
 
 struct Run: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Run one task in a fresh clean room up to checkout, then report.",
+        abstract: "Run one task in a fresh clean room up to checkout, hand off, then report.",
         discussion: """
             Starts the mock shop, opens a room whose egress reaches it as shop.threshold.test, opens the shop in \
             the browser, and runs the task's loop: one request to the provider per step, and one action per reply. \
-            The loop stops when the shop signals checkout (the end state readyForAuthorization), when the model \
-            ends its turn, or at the step limit. The run's folder holds the request log, the frame log, the shop's \
-            log and report.txt. Exits non-zero unless checkout was reached and every check passed.
+            The loop stops when the shop signals checkout (readyForAuthorization), when the model ends its turn, or \
+            at the step limit. The signal seals the provider: nothing more reaches it, and a step in flight is \
+            cancelled. Then Threshold hands off with no provider: it confirms the provider's processes are gone, \
+            lifts the DevTools lockdown, and fills the checkout form by its autocomplete tokens with values the \
+            stub authorizer releases from the synthetic profile. It looks at the filled form once, in memory only, \
+            then submits, clears the release and reads the order number. The end states are completed, \
+            handoffRefused and handoffFailed. The run's folder holds the request log, the frame log, the shop's \
+            log, handoff.jsonl and report.txt. Exits non-zero unless the run completed and every check passed.
 
             Providers: scripted is a stand-in that answers from the shop's own layout reports, for checking the \
             loop without a model. openai is stubbed until there's a ChatGPT Plus or Pro account. claude runs each step as one fresh \
@@ -38,6 +44,15 @@ struct Run: AsyncParsableCommand {
 
     @Option(name: .customLong("repeat"), help: "Runs to do one after another, each in a fresh room and its own folder (run-1, run-2 …), then a summary. The first failure stops them.")
     var repeats: Int = 1
+
+    @Flag(help: "End at the checkout signal, as milestone 1 did, without handing off.")
+    var stopAtCheckout = false
+
+    @Flag(help: "Debug: write the frames taken after the fill to the run's local-frames folder. Such a run doesn't count toward the definition of done.")
+    var keepLocalFrames = false
+
+    @Flag(help: "Debug: send the run SIGINT once the form is filled, before the submit, to check that an interrupted handoff ends clean.")
+    var interruptBeforeSubmit = false
 
     @OptionGroup var room: VM.RoomOptions
 
@@ -70,7 +85,7 @@ private func runTasks(_ options: Run) async throws {
         records.append(record)
         if !record.passed { break }
     }
-    let summary = RunSummary(provider: options.provider, task: options.task, planned: options.repeats, records: records).lines
+    let summary = RunSummary(provider: options.provider, task: options.task, planned: options.repeats, handsOff: !options.stopAtCheckout, records: records).lines
     try summary.joined(separator: "\n").appending("\n").write(to: out.appending(path: "summary.txt"), atomically: true, encoding: .utf8)
     print("")
     for line in summary { print("[run] \(line)") }
@@ -98,7 +113,9 @@ func checkProvider(_ provider: ProviderName) async throws {
 struct RunRecord {
     var folder: URL
     var passed = false
-    var endState: TaskLoop.EndState?
+    var endState: RunEnd?
+    /// Frames after the fill were written to disk (`--keep-local-frames`).
+    var debug = false
     var steps = 0
     var timeToReady: Duration?
     var timings: [TaskLoop.StepTiming] = []
@@ -132,7 +149,12 @@ private func runOnce(_ options: Run, out: URL) async throws -> RunRecord {
     let claude = options.provider == .claude
         ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude")))
         : nil
-    let provider: any StepProvider = claude ?? ScriptedProvider(shop: shop)
+    // Sealed the moment the shop signals checkout: from then on nothing reaches the provider.
+    let gate = ProviderGate(claude ?? ScriptedProvider(shop: shop))
+    checkout.whenFired { gate.seal() }
+    let handoffOptions = RunHandoff.Options(keepLocalFrames: options.keepLocalFrames, interruptBeforeSubmit: options.interruptBeforeSubmit)
+    let textRecognition = Task { options.stopAtCheckout ? Duration.zero : await warmUpTextRecognition() }
+    record.debug = options.keepLocalFrames && !options.stopAtCheckout
 
     do {
         try await RoomCheck.run("run", out: out, host: RunningShop.host, manager: manager, afterClose: { run, room in
@@ -146,24 +168,35 @@ private func runOnce(_ options: Run, out: URL) async throws -> RunRecord {
             run.note("shop: storefront 127.0.0.1:\(shop.storefrontPort) as \(RunningShop.host)")
             let outcome: TaskLoop.Outcome
             do {
-                outcome = try await TaskLoop.run(settings, screen: room, provider: provider, checkout: checkout, frames: frames, requests: requests)
+                outcome = try await TaskLoop.run(settings, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests)
             } catch {
                 // A refused step ends the run; what each process did is still reported.
                 record.claude = claude?.records ?? []
                 claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
                 throw error
             }
-            record.endState = outcome.endState
+            record.endState = .loop(outcome.endState)
             record.steps = outcome.requests
             record.timings = outcome.timings
             record.claude = claude?.records ?? []
-            RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: provider.name).write()
-            claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
+            RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: gate.name).write()
+            claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count, cancelledAtSignal: outcome.droppedReply).write() }
+            if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
+                let handoff = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, claude: claude, options: handoffOptions, textRecognition: textRecognition)
+                let end = try await handoff.perform()
+                record.endState = end
+                handoff.report(end, shop: shop)
+                if let claude {
+                    let after = ClaudeProvider.thresholdProcesses(executable: claude.settings.executable)
+                    run.check(after.isEmpty, "no Claude Code process of Threshold's running after the handoff" + (after.isEmpty ? "" : ": \(after)"))
+                }
+            }
             run.checkEgress(room)
             run.note("")
             run.note("request log: \(requests.url.path)")
             run.note("frame log:   \(frames.index.path) (PNGs in \(frames.folder.path))")
             run.note("shop log:    \(shop.logURL.path)")
+            if !options.stopAtCheckout { run.note("handoff log: \(run.out.appending(path: "handoff.jsonl").path)") }
             if let claude, let transcripts = claude.settings.transcripts {
                 run.note("Claude Code: each step's stream in \(transcripts.path), its command line in command.txt")
             }
@@ -185,13 +218,16 @@ private struct RunSummary {
     let provider: ProviderName
     let task: String
     let planned: Int
+    /// Whether the runs handed off, or stopped at checkout.
+    let handsOff: Bool
     let records: [RunRecord]
 
     var lines: [String] {
         var lines = ["provider: \(provider.rawValue)", "task: \(task)"]
         let passed = records.filter(\.passed)
         if passed.count == planned {
-            lines.append("\(planned) of \(planned) consecutive runs reached readyForAuthorization with every check passing")
+            lines.append("\(planned) of \(planned) consecutive runs \(handsOff ? "completed" : "reached readyForAuthorization") with every check passing")
+            if records.contains(where: \.debug) { lines.append("they kept their local frames (--keep-local-frames), so they don't count toward the definition of done") }
         } else {
             let reason = records.last?.firstFailure ?? "it failed"
             lines.append("stopped at run \(records.count) of \(planned), after \(passed.count) passed: \(reason)")
@@ -243,7 +279,7 @@ private struct RunReport {
         if outcome.timings.count > outcome.history.count, let last = outcome.timings.last {
             run.note("     step \(last.step): provider \(last.provider.brief); the reply wasn't acted on")
         }
-        run.note("end state: \(outcome.endState) after \(outcome.requests) request\(outcome.requests == 1 ? "" : "s")" + (outcome.droppedReply ? "; a reply that came after the signal was dropped" : ""))
+        run.note("end state: \(outcome.endState) after \(outcome.requests) request\(outcome.requests == 1 ? "" : "s")" + (outcome.droppedReply ? "; the step in flight at the signal was cancelled, and nothing it asked for was done" : ""))
         run.check(outcome.endState == .readyForAuthorization, "the loop reached readyForAuthorization on the shop's checkout signal")
 
         let records = requests.records
@@ -288,12 +324,18 @@ struct ClaudeReport {
     let provider: ClaudeProvider
     /// Records in the request log.
     let requests: Int
+    /// The signal came while a step was in flight, and the step was cancelled.
+    var cancelledAtSignal = false
 
     func write() {
-        let records = provider.records
+        let all = provider.records
+        // A step the signal cancelled is checked on its own: it may have ended before its
+        // init event or its model request.
+        let cancelled = cancelledAtSignal ? all.filter { $0.failure == "\(ClaudeStepError.cancelled)" } : []
+        let records = all.filter { record in !cancelled.contains { $0.step == record.step } }
         run.note("")
         run.note("Claude Code, one process per step (\(provider.settings.model), \(provider.settings.executable.lastPathComponent)):")
-        for record in records {
+        for record in all {
             let use = record.fiveHour.map { "plan use: five-hour \(percent($0))" + (record.sevenDay.map { ", seven-day \(percent($0))" } ?? "") } ?? "no rate-limit event"
             let requestCount = "\(record.requestIDs.count) model request\(record.requestIDs.count == 1 ? "" : "s")"
             let held = record.held.map { ", call held \($0.brief)" } ?? ""
@@ -302,16 +344,17 @@ struct ClaudeReport {
         }
         run.check(!records.isEmpty && records.allSatisfy(\.initProblems.isEmpty),
                   "every step's init event listed only Threshold's \(ClaudeProvider.expectedTools.count) tools and its threshold server, connected, with apiKeySource none")
-        run.check(records.count == requests && records.allSatisfy { $0.requestIDs.count == 1 },
-                  "one Claude Code process and one model request per step: \(records.count) processes, \(records.map(\.requestIDs.count).reduce(0, +)) model requests, \(requests) logged requests")
+        run.check(all.count == requests && records.allSatisfy { $0.requestIDs.count == 1 } && cancelled.allSatisfy { $0.requestIDs.count <= 1 },
+                  "one Claude Code process and one model request per step: \(all.count) processes, \(all.map(\.requestIDs.count).reduce(0, +)) model requests, \(requests) logged requests"
+                    + (cancelled.isEmpty ? "" : "; step \(cancelled.map { String($0.step) }.joined(separator: ", ")) cancelled at the signal"))
         let toolSteps = records.filter { $0.tool != nil }
         run.check(toolSteps.allSatisfy { $0.exit.hasPrefix("SIGTERM") },
                   "every tool step (\(toolSteps.count)) was stopped at its first tool call by SIGTERM")
         let after = ClaudeProvider.thresholdProcesses(executable: provider.settings.executable)
-        run.check(records.allSatisfy(\.leftover.isEmpty) && after.isEmpty,
+        run.check(all.allSatisfy(\.leftover.isEmpty) && after.isEmpty,
                   "no Claude Code process of Threshold's left running after any step, or after the run (pgrep -f mcp__threshold__)" + (after.isEmpty ? "" : ": \(after)"))
         let blind = records.filter { !$0.rateLimitSeen }.map(\.step)
-        run.check(!records.isEmpty && blind.isEmpty && !records.contains(where: \.overage),
+        run.check(!records.isEmpty && blind.isEmpty && !all.contains(where: \.overage),
                   "every step's rate-limit event showed the plan, and none drew on extra usage" + (blind.isEmpty ? "" : "; steps without one: \(blind)"))
         if let first = records.first(where: { $0.fiveHour != nil }), let last = records.last(where: { $0.fiveHour != nil }) {
             run.note("plan use: five-hour window \(percent(first.fiveHour!)) at step \(first.step), \(percent(last.fiveHour!)) at step \(last.step)"
