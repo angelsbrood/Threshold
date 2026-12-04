@@ -2,7 +2,7 @@
 
 A personal agent whose singular job is to get things done through other people's agents without any of them learning who you are.
 
-Status: milestone 1 is done for Claude; OpenAI waits for a ChatGPT account. Milestone 2 is done except its hostile-model check (see `PLAN-M2.md`, kept on disk and never committed, like `PLAN.md`).
+Status: milestone 1 is done for Claude; OpenAI waits for a ChatGPT account. Milestone 2 is done (see `PLAN-M2.md`, kept on disk and never committed, like `PLAN.md`).
 This document is the source of truth for the shape of the project. When a decision changes, change it here first.
 Last revised: 2026-12-04.
 
@@ -76,6 +76,8 @@ All settled as of 2026-12-04.
 - **Hostile models are in scope (decided 2026-12-03).** A model, or a page it visits, may try to leave code behind that sends the person's details somewhere after the handoff.
   - At the checkout signal, the room's egress narrows to the endpoint. The proxy refuses any connection elsewhere and cuts every open tunnel elsewhere, while tunnels to the endpoint stay open. Nothing is released into a room that wasn't narrowed.
   - While a model drives, Chromium's policy closes the keyboard's routes to running code: DevTools (F12, `ctrl+shift+i`, `chrome://inspect`) and typed `javascript:` URLs.
+  - **Cutting open tunnels is what holds, not only refusing new ones (found 2026-12-04).** In milestone 2's positive control, code planted before the handoff sent the filled values over a connection it had opened before the seal. No new connection was made, so only the cut stopped it.
+  - Both defences are tested by a scripted adversary. On an image with the routes left open, it plants code by the console and by a typed `javascript:` URL, and the narrowing keeps every value in. With the narrowing off, the values get out.
 
 ### Providers
 - **No API keys.** Every provider is reached through the person's own consumer sign-in, and usage draws on their subscription.
@@ -290,8 +292,8 @@ Reach is at `angelsbrood/Reach` (Apache-2.0). Read it at the revision being port
 
 1. **The clean room, end to end, on both sign-in routes.** A cloned Linux VM boots headless. The guest helper returns screenshots over the virtio socket. The OpenAI adapter, on the person's own ChatGPT plan through Sign in with ChatGPT, drives Chromium through Threshold's tool set to put an item in the mock shop's cart, and stops at checkout. Then the Claude adapter, on the person's own Claude plan through request-scoped Claude Code, does the same task with the same tool set. No personal information is involved, and no API key exists anywhere. While the OpenAI adapter is stubbed (section 4), Claude goes first.
 2. **The handoff.** At checkout Threshold takes control, fills the form through the DevTools Protocol by autocomplete token using test details, and withholds those frames. The invariants in section 6 become tests.
-   - **Status (2026-12-04): done except the hostile-model check.** The definition of done's command completes five runs in a row with the stand-in, and five in a row with Claude, through the handoff, with every invariant's check passing.
-   - Still open: the check that a model which plants code before the handoff gets nothing out. Section 4's defences against that are built, and each is tested on its own: the narrowing by the egress proxy's tests, and the keyboard routes by `vm devtools`.
+   - **Status (2026-12-04): done.** The definition of done's command completes five runs in a row with the stand-in, and five in a row with Claude, through the handoff, with every invariant's check passing.
+   - A scripted hostile model gets nothing out. That holds with the keyboard's routes closed, and with them open and the narrowing on; with both defences off, the values get out (section 4).
 3. **The link and the iPhone app.** Reach's wire, identity, ceremony and mesh come into Threshold. The iPhone app gets typed input, the App Intent, cards, Face ID and the vault (data source decided here). The frame vocabulary is designed here.
 4. **The local layer.** The DecisionFoundationModels cascade with Inkling 2 Mini and Clef through oMLX. Then the behavior spec, the data and LoRA adaptation, measured against the baselines.
 5. **More providers and the evaluations.** Gemini and others, once each one's sign-in route is checked. Then the measures table across the scenarios.

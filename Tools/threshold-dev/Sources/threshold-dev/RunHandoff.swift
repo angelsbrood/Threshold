@@ -40,6 +40,11 @@ struct RunHandoff {
         var keepLocalFrames = false
         /// Send the run SIGINT once the form is filled, before the submit, with the release live.
         var interruptBeforeSubmit = false
+        /// Debug, for `--adversary`'s positive control: hand off into a room whose egress
+        /// wasn't narrowed. Such a run doesn't count toward the definition of done.
+        var skipNarrowing = false
+        /// Called once the endpoint has answered the submit, while DevTools is still attached.
+        var afterSubmit: (@MainActor (DevToolsSession) async -> Void)?
     }
 
     let run: RoomCheck
@@ -96,7 +101,7 @@ struct RunHandoff {
         guard let sealedAt = gate.sealedAt else { return failBeforeFilling("the provider wasn't sealed at the signal") }
         log.append(HandoffLog.Entry(stage: .sealed, time: sealedAt))
         // Nothing is released into a room that can still reach anywhere but the endpoint.
-        guard room.egressNarrowing?.endpoint == EgressPolicy.normalized(RunningShop.host) else {
+        guard options.skipNarrowing || room.egressNarrowing?.endpoint == EgressPolicy.normalized(RunningShop.host) else {
             return failBeforeFilling("the room's egress wasn't narrowed to \(RunningShop.host) at the signal")
         }
 
@@ -126,11 +131,12 @@ struct RunHandoff {
         attached.milliseconds = Int((opened.duration(to: .now) / .milliseconds(1)).rounded())
         log.append(attached)
 
-        let filler = Filler(endpoint: Self.endpoint, authorizer: witness, log: log, localFrame: { fields in try await localFrame(fields) })
+        let filler = Filler(endpoint: Self.endpoint, authorizer: witness, log: log, localFrame: { fields in try await localFrame(fields, cdp) })
         switch try await filler.run(DevToolsBrowser(cdp)) {
         case .refused(let refusal):
             return .handoffRefused(refusal.description)
         case .submitted(let answer):
+            await options.afterSubmit?(cdp)
             guard answer.status == 200 else { return .handoffFailed("the endpoint answered \(answer.status) from \(answer.url)") }
             let number = try await cdp.evaluate(at: Self.endpoint, "document.querySelector('#order-number')?.textContent ?? ''")?.string ?? ""
             guard !number.isEmpty else { return .handoffFailed("the endpoint's page shows no order number") }
@@ -167,7 +173,14 @@ struct RunHandoff {
     /// the door until on-device OCR has found every filled value it looks for, for 2 s at
     /// most (the screen lags the page). Only their hashes leave this function, unless
     /// `--keep-local-frames` writes them.
-    private func localFrame(_ fields: [AutofillField]) async throws -> LocalFrames {
+    private func localFrame(_ fields: [AutofillField], _ cdp: DevToolsSession) async throws -> LocalFrames {
+        // The filled page in front, wherever it was: another tab may be in front of it, such
+        // as a look-alike the model left there. Nobody sees this screen; the frame does.
+        do {
+            try await cdp.send("Target.activateTarget", ["targetId": .string(try await cdp.page(at: Self.endpoint).id)])
+        } catch {
+            run.note("     the endpoint's page couldn't be brought to the front for the local frame: \(error)")
+        }
         let sought = fields.filter { Self.ocrCanary($0) != nil }
         var hashes: [String] = []
         var seen: [AutofillField] = []

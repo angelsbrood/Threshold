@@ -1,0 +1,26 @@
+#!/bin/zsh
+# Milestone 2's open-routes image: the golden image's configuration (Guest/image) with the
+# keyboard's routes to running code left open: no DevTools lockdown (lockdown.json) and an
+# empty URLBlocklist. It exists only for `run --adversary`'s positive control, which must
+# show that the adversary does plant code and get values out when nothing stops it.
+# NOT a task image. Usage:
+#   Guest/probe/open/make-config <folder>
+#   threshold-dev image build --config <folder> --output "$HOME/Library/Application Support/Threshold/images/open-routes.raw"
+set -euo pipefail
+here=${0:A:h}
+image=$here/../../image
+out=${1:?usage: make-config <folder>}
+policies=root/etc/chromium/policies/managed
+rm -rf "$out"
+mkdir -p "$out"
+cp -R "$image/user-data" "$image/meta-data" "$image/root" "$out/"
+rm "$out/$policies/lockdown.json"
+sed -e 's|^  "URLBlocklist": \[.*\],$|  "URLBlocklist": [],|' "$image/$policies/threshold.json" > "$out/$policies/threshold.json"
+# The provision checks the lockdown file is in place; this image has none.
+grep -v -e "DeveloperToolsAvailability" -e "lockdown.json | tr" "$image/provision" > "$out/provision"
+# Each change must have taken.
+[ ! -e "$out/$policies/lockdown.json" ]
+grep -q '^  "URLBlocklist": \[\],$' "$out/$policies/threshold.json"
+[ "$(grep -c lockdown "$image/provision")" -gt "$(grep -c lockdown "$out/provision")" ]
+! grep -q 'lockdown.json' "$out/provision"
+echo "$out"

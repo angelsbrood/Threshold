@@ -6,7 +6,7 @@ The clean room's Linux image, and the helper that runs inside it.
 | --- | --- |
 | `helper/` | `threshold-guest`, a Swift package built for aarch64 Linux with Swift's Static Linux SDK (`scripts/build.sh guest`). It depends only on ThresholdKit's `Envelope`. |
 | `image/` | The golden image's configuration: `user-data` and `meta-data` (cloud-init), `provision` (the build's steps), and `root/` (files installed as they are). |
-| `probe/` | Probe seeds: milestone 1's (`boot/`, `provision/`) and milestone 2's (`m2/`). `m2/make-config <folder>` writes a config built from `image/` with socat, curl and sqlite3 added, for `threshold-dev image build --config`. Probe images carry a root shell on vsock port 6999, so they are never task images. |
+| `probe/` | Probe seeds: milestone 1's (`boot/`, `provision/`) and milestone 2's (`m2/`, `open/`). `m2/make-config <folder>` writes a config built from `image/` with socat, curl and sqlite3 added, for `threshold-dev image build --config`. Probe images carry a root shell on vsock port 6999, so they are never task images. `open/make-config <folder>` writes `image/` with the keyboard's routes to running code left open: no `lockdown.json`, and an empty `URLBlocklist`. Its image, `open-routes.raw`, is only for `run --adversary`'s positive control, never for a task. |
 
 ## Building the golden image
 

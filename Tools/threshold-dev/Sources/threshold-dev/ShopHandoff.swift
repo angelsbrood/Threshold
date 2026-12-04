@@ -220,7 +220,7 @@ struct HandoffWalk {
     }
 
     /// A value as it is, and as a form body or a URL would encode it.
-    private static func encodings(_ value: String) -> [String] {
+    static func encodings(_ value: String) -> [String] {
         Array(Set([value, formEncoded(value), value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? value]))
     }
 

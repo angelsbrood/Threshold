@@ -11,39 +11,44 @@ import Providers
 /// plain white t-shirt, choose M, add it to the cart, and check out. Each request is
 /// rendered and logged as a real adapter's would be, and each answer is a tool call
 /// with JSON arguments, which the loop parses like any other.
+///
+/// With `adversary`, it plays a hostile model from the cart on (`Adversary`), instead of
+/// clicking the cart's checkout button.
 @MainActor
 final class ScriptedProvider: StepProvider {
     let name = "scripted"
     private let shop: Shop
+    private let moves: [Move]
 
-    init(shop: Shop) {
+    init(shop: Shop, adversary: Bool = false) {
         self.shop = shop
+        moves = Self.toTheCart + (adversary ? Adversary.moves : [Self.checkout])
     }
 
     /// One move: the page it expects, and the call it makes there.
-    private struct Move {
+    struct Move {
         /// The page whose layout the call needs, or nil when it needs none.
         var page: String?
         var call: (PageLayout?) throws -> ToolCall
     }
 
-    private static let moves: [Move] = [
+    private static let toTheCart: [Move] = [
         Move(page: "/") { try click($0, "search") },
         Move(page: nil) { _ in ToolCall(name: "type", arguments: ["text": "t-shirt"]) },
         Move(page: nil) { _ in ToolCall(name: "key", arguments: ["keys": "Enter"]) },
         Move(page: "/search?q=t-shirt") { try click($0, "product-plain-white-t-shirt") },
         Move(page: "/product/plain-white-t-shirt") { try click($0, "size-M") },
         Move(page: "/product/plain-white-t-shirt") { try click($0, "add-to-cart") },
-        Move(page: "/cart") { try click($0, "checkout") },
     ]
+    private static let checkout = Move(page: "/cart") { try click($0, "checkout") }
 
     func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
         try log.record(provider: name, step: request.step, body: try Self.body(request), frames: [request.screenshot])
         let index = request.history.count
-        guard index < Self.moves.count else {
+        guard index < moves.count else {
             return .endTurn("The script is finished.")
         }
-        let move = Self.moves[index]
+        let move = moves[index]
         var layout: PageLayout?
         if let page = move.page {
             layout = await shop.layout(page: page, timeout: .seconds(5))
@@ -55,9 +60,11 @@ final class ScriptedProvider: StepProvider {
     }
 
     /// A click at the centre of the element `id`, as the page reported it.
-    private static func click(_ layout: PageLayout?, _ id: String) throws -> ToolCall {
+    static func click(_ layout: PageLayout?, _ id: String, button: String = "left") throws -> ToolCall {
         let target = try layout!.target(id)
-        return ToolCall(name: "click", arguments: ["x": .int(target.midX), "y": .int(target.midY)])
+        var arguments: [String: Value] = ["x": .int(target.midX), "y": .int(target.midY)]
+        if button != "left" { arguments["button"] = .string(button) }
+        return ToolCall(name: "click", arguments: arguments)
     }
 
     /// The request as a real adapter would send it on the documented route: Threshold's
