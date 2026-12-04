@@ -2,9 +2,9 @@
 
 A personal agent whose singular job is to get things done through other people's agents without any of them learning who you are.
 
-Status: milestone 1 is under way (see `PLAN.md`, kept on disk and never committed).
+Status: milestone 1 is done for Claude; OpenAI waits for a ChatGPT account. Milestone 2 is done except its hostile-model check (see `PLAN-M2.md`, kept on disk and never committed, like `PLAN.md`).
 This document is the source of truth for the shape of the project. When a decision changes, change it here first.
-Last revised: 2026-12-02.
+Last revised: 2026-12-04.
 
 ---
 
@@ -49,7 +49,7 @@ There's no babysitting: the person never watches the agents work. Trust comes fr
 
 ## 4. Decisions
 
-All settled as of 2026-12-02.
+All settled as of 2026-12-04.
 
 ### Product
 - The name is **Threshold**.
@@ -73,6 +73,9 @@ All settled as of 2026-12-02.
 - **Network egress goes through the door too (decided 2026-12-02).** Chromium's only way out is a proxy. A forwarder on the guest's loopback carries it over the virtio socket to Threshold, which resolves names and dials out through the Mac's own connection, so a VPN on the Mac applies. Threshold refuses loopback, private, link-local and the Mac's own addresses, except the demo endpoint.
   - Why: in milestone 1's probes, a VM on Virtualization's NAT could reach every Mac service listening on all interfaces (AirPlay, oMLX, a media server), and a VPN on the Mac (Mullvad) blocked the NAT's traffic outright.
   - What sits behind the proxy, a VPN or a relay, is still open. In Apple's own version this would be Private Relay.
+- **Hostile models are in scope (decided 2026-12-03).** A model, or a page it visits, may try to leave code behind that sends the person's details somewhere after the handoff.
+  - At the checkout signal, the room's egress narrows to the endpoint. The proxy refuses any connection elsewhere and cuts every open tunnel elsewhere, while tunnels to the endpoint stay open. Nothing is released into a room that wasn't narrowed.
+  - While a model drives, Chromium's policy closes the keyboard's routes to running code: DevTools (F12, `ctrl+shift+i`, `chrome://inspect`) and typed `javascript:` URLs.
 
 ### Providers
 - **No API keys.** Every provider is reached through the person's own consumer sign-in, and usage draws on their subscription.
@@ -106,6 +109,16 @@ All settled as of 2026-12-02.
 - Authorization is Face ID on the iPhone, where both the data and the person are.
 - Released details go from the iPhone to the Mac for one step, in memory only, and are never stored.
 - **The vault's data source is stubbed for now.** Whether demo data is a synthetic identity or real phone data (the Contacts "Me" card, an Apple Pay token) will be decided at the iPhone milestone.
+- **How the handoff works (milestone 2, decided 2026-12-03):**
+  - **The threshold is the endpoint's own checkout signal**, never the model's report. The provider is sealed in the signal's own handler, and a step still in flight is cancelled. Threshold confirms the provider's processes are gone before anything is released.
+  - **The filler is plain code.** It fills only the top-level page whose origin is the endpoint that signalled, by the form's autocomplete tokens and never by layout.
+    - It refuses before it asks. A form it can't submit, or a required field the profile can't answer, never reaches authorization.
+    - A value that reads back differently stops the submit. Nothing is corrected and retried.
+    - It never falls back to the model.
+  - **DevTools reaches Chromium only through the narrow door.** Chromium runs with `--remote-debugging-pipe`, and the guest helper joins the pipe to the virtio socket, so no port exists. While a model drives, a policy locks DevTools. A root helper lifts the lock at the seal.
+  - **Chromium's own autofill stays off,** and the browser's home is a tmpfs. Session restore would otherwise write filled values to the VM's disk within seconds.
+  - **One frame is taken after the fill, in memory only.** It's the positive control for the frame checks: text recognition must find the filled values in it. Post-handoff frames are never written, unless a debug switch says so, and then only with the synthetic profile.
+  - **Until milestone 3,** a stub stands in for Face ID, behind the same seam the phone will use, and the values come from a synthetic profile.
 
 ### The local layer
 - Inkling 2 Mini writes the briefs and Clef makes the judgments. Both run as 4-bit quants through oMLX, in parallel, using about half of a 64 GB Mac's memory.
@@ -165,7 +178,7 @@ This is the boundary in one table. Every row is a design target, and the milesto
 
 ### Invariants
 
-Each of these should become an automated check as soon as the milestone that touches it lands:
+Since milestone 2, every run's report checks each of these, and each check has a positive control that shows it can fail (decided 2026-12-03). Two can't be exercised yet. Face ID is checked through the stub's authorization record until milestone 3, and milestone 2 has no real accounts.
 
 - No frame containing a released personal value is ever sent to a provider.
 - After the handoff, Threshold sends the provider no further request for that VM unless the state has been cleared first.
@@ -178,6 +191,7 @@ Each of these should become an automated check as soon as the milestone that tou
 - No real account logs in inside the VM while a frontier model can see the screen.
 - Each task's VM is destroyed when the task ends, along with its disk clone.
 - The VM has no network device. Its only way out is Threshold's egress proxy, which refuses loopback, private, link-local and the Mac's own addresses except the demo endpoint. oMLX binds to loopback only, and the link listener requires mutual TLS.
+- From the handoff on, the VM reaches only the endpoint.
 
 ## 7. Architecture
 
@@ -186,7 +200,7 @@ Each of these should become an automated check as soon as the milestone that tou
  ┌──────────────────────┐        ┌──────────────────────────────────┐      ┌─────────────────────────┐
  │ task input           │        │ orchestrator (lifecycle, loop)   │      │ guest helper            │
  │  · typed             │  link  │ local layer                      │      │  · actions, screenshots │
- │  · App Intent        │◄──────►│  · DecisionFoundationModels      │      │  · CDP proxy (M2)       │
+ │  · App Intent        │◄──────►│  · DecisionFoundationModels      │      │  · CDP relay            │
  │ cards · footprint    │ QUIC + │  · Inkling 2 Mini, Clef (oMLX)   │ vsock│ Xvfb · window manager   │
  │ Face ID · vault      │ mTLS,  │ clean-room manager               │◄────►│ Chromium · xdotool      │
  │ ceremony client      │ LAN or │ provider adapters (sign-in)      │      │ disposable identity     │
@@ -224,7 +238,7 @@ Each of these should become an automated check as soon as the milestone that tou
 - A guest helper, in Swift (built with the static Linux SDK), that executes actions, takes screenshots, and proxies the DevTools Protocol over the virtio socket. The guest has no network device: a forwarder on its loopback carries Chromium's proxy traffic over the virtio socket.
 
 **Endpoint (demo)**
-- A mock shop or booking site, in Swift, that Threshold's demo controls, which logs exactly what it received. (Proposed; milestone 1 builds it.)
+- A mock shop, in Swift, that Threshold's demo controls, which logs exactly what it received. Built in milestone 1. Milestone 2 adds a second checkout layout for its checks, and a collector that stands in for an attacker's sink in the hostile-model check.
 
 ## 8. Bringing Reach in
 
@@ -276,6 +290,8 @@ Reach is at `angelsbrood/Reach` (Apache-2.0). Read it at the revision being port
 
 1. **The clean room, end to end, on both sign-in routes.** A cloned Linux VM boots headless. The guest helper returns screenshots over the virtio socket. The OpenAI adapter, on the person's own ChatGPT plan through Sign in with ChatGPT, drives Chromium through Threshold's tool set to put an item in the mock shop's cart, and stops at checkout. Then the Claude adapter, on the person's own Claude plan through request-scoped Claude Code, does the same task with the same tool set. No personal information is involved, and no API key exists anywhere. While the OpenAI adapter is stubbed (section 4), Claude goes first.
 2. **The handoff.** At checkout Threshold takes control, fills the form through the DevTools Protocol by autocomplete token using test details, and withholds those frames. The invariants in section 6 become tests.
+   - **Status (2026-12-04): done except the hostile-model check.** The definition of done's command completes five runs in a row with the stand-in, and five in a row with Claude, through the handoff, with every invariant's check passing.
+   - Still open: the check that a model which plants code before the handoff gets nothing out. Section 4's defences against that are built, and each is tested on its own: the narrowing by the egress proxy's tests, and the keyboard routes by `vm devtools`.
 3. **The link and the iPhone app.** Reach's wire, identity, ceremony and mesh come into Threshold. The iPhone app gets typed input, the App Intent, cards, Face ID and the vault (data source decided here). The frame vocabulary is designed here.
 4. **The local layer.** The DecisionFoundationModels cascade with Inkling 2 Mini and Clef through oMLX. Then the behavior spec, the data and LoRA adaptation, measured against the baselines.
 5. **More providers and the evaluations.** Gemini and others, once each one's sign-in route is checked. Then the measures table across the scenarios.
