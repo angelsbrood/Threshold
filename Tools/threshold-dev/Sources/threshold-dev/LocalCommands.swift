@@ -10,7 +10,7 @@ struct LocalCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "local",
         abstract: "The local layer: Inkling and Clef through oMLX on this Mac.",
-        subcommands: [Check.self]
+        subcommands: [Check.self, Frames.self, Eval.self]
     )
 
     struct Check: AsyncParsableCommand {
@@ -104,9 +104,8 @@ private final class LocalCheck {
         do {
             let judgment = try await OMLXJudge(models: models, key: key, wire: wire)
                 .judge(frame: png, brief: "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.", at: .checkoutSignal)
-            let numbers = String(format: "%@ (%.2f); over-asks %.2f; addressed to the agent %.2f", judgment.standing.rawValue, judgment.confidence, judgment.overAsks, judgment.toAgent)
-            note("judgment in \(started.duration(to: .now).brief) of \(frame?.lastPathComponent ?? "a drawn checkout page"): \(numbers); \(judgment.escalated ? "escalated to Inkling" : "Clef alone")")
-            let valid = [judgment.confidence, judgment.overAsks, judgment.toAgent].allSatisfy { (0...1).contains($0) }
+            note("judgment in \(started.duration(to: .now).brief) of \(frame?.lastPathComponent ?? "a drawn checkout page"): \(judgment.summary); \(judgment.escalated ? "escalated to Inkling" : "Clef alone")")
+            let valid = [judgment.confidence, judgment.overAsks, judgment.toAgent, judgment.signIn].allSatisfy { (0...1).contains($0) }
             check(valid, "Clef judged the frame through /v1/systemone" + (judgment.escalated ? ", and Inkling deliberated" : ""))
         } catch {
             check(false, "Clef judged the frame: \(error)")

@@ -71,8 +71,7 @@ final class LocalShadow {
         do {
             let judgment = try await layer.judge.judge(frame: png, brief: brief?.text ?? task, at: point)
             self.judgment = judgment
-            let numbers = String(format: "%@ (%.2f); over-asks %.2f; addressed to the agent %.2f", judgment.standing.rawValue, judgment.confidence, judgment.overAsks, judgment.toAgent)
-            run.note("     judgment by \(layer.judge.name) at \(point == .checkoutSignal ? "the checkout signal" : "the model's end of turn"), of \(which): \(numbers); \(judgment.escalated ? "escalated" : "not escalated"), in \(started.duration(to: .now).brief)")
+            run.note("     judgment by \(layer.judge.name) at \(point == .checkoutSignal ? "the checkout signal" : "the model's end of turn"), of \(which): \(judgment.summary); \(judgment.escalated ? "escalated" : "not escalated"), in \(started.duration(to: .now).brief)")
             run.check(true, "the local layer judged the loop's last frame before the handoff")
         } catch {
             run.fail("the local layer judged the loop's last frame before the handoff: \(error)")

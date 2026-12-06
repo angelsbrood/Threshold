@@ -1,6 +1,7 @@
 # Private working documents: kept on disk, never in history.
 # Globbed by family, not pinned per name, so a renamed draft can't slip in.
 PLAN*.md
+RESEARCH*.md
 TASK*.md
 THRESHOLD.md
 tasks/

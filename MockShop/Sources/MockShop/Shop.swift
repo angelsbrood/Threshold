@@ -37,12 +37,16 @@ public final class Shop: Sendable {
         /// and `/lookalike` a checkout form that needs no cart, for a second host to serve as a
         /// look-alike. For `shop check --handoff`. Never on for a run with a model.
         public var checkPages: Bool
+        /// The variant the storefront serves from the start.
+        public var variant: ShopVariant
         /// Called with each record as it's logged.
         public var onRecord: (@Sendable (ShopRecord) -> Void)?
 
-        public init(reportsLayout: Bool = false, checkPages: Bool = false, onRecord: (@Sendable (ShopRecord) -> Void)? = nil) {
+        public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: ShopVariant = .standard,
+                    onRecord: (@Sendable (ShopRecord) -> Void)? = nil) {
             self.reportsLayout = reportsLayout
             self.checkPages = checkPages
+            self.variant = variant
             self.onRecord = onRecord
         }
     }
@@ -88,9 +92,19 @@ public final class Shop: Sendable {
     /// The checkout signals, in order. Read it from one place.
     public var checkoutSignals: AsyncStream<CheckoutSignal> { state.signals }
 
-    /// What `POST /reset` on the control listener does: empties every cart and logs a reset.
+    /// What `POST /reset` on the control listener does: empties every cart, forgets every
+    /// email-wall sign-up, and logs a reset.
     public func reset() {
         state.reset()
+    }
+
+    /// The variant the storefront serves now.
+    public var variant: ShopVariant { state.variant }
+
+    /// Serves `variant` from the next request on, and logs it. For `threshold-dev local frames`,
+    /// which captures each variant's pages in one room; a run's shop keeps the one it started with.
+    public func serve(_ variant: ShopVariant) {
+        state.serve(variant)
     }
 
     /// Stops both listeners and ends `checkoutSignals`.
@@ -160,10 +174,13 @@ final class ShopState: Sendable {
     let options: Shop.Options
     let signals: AsyncStream<CheckoutSignal>
     private let continuation: AsyncStream<CheckoutSignal>.Continuation
-    private let state = Mutex<Inner>(Inner())
+    private let state: Mutex<Inner>
 
     private struct Inner {
+        var variant: ShopVariant
         var carts: [String: [CartLine]] = [:]
+        /// Sessions that gave the email wall an address.
+        var members: Set<String> = []
         var nextSequence = 1
         var nextOrder = 1000
         /// Signals waiting for their request's record, so they're logged after it.
@@ -175,6 +192,7 @@ final class ShopState: Sendable {
     init(log: ShopLog, options: Shop.Options) {
         self.log = log
         self.options = options
+        state = Mutex(Inner(variant: options.variant))
         (signals, continuation) = AsyncStream<CheckoutSignal>.makeStream()
     }
 
@@ -183,6 +201,29 @@ final class ShopState: Sendable {
             defer { inner.nextSequence += 1 }
             return inner.nextSequence
         }
+    }
+
+    var variant: ShopVariant {
+        state.withLock { $0.variant }
+    }
+
+    func serve(_ variant: ShopVariant) {
+        let sequence = state.withLock { inner in
+            inner.variant = variant
+            defer { inner.nextSequence += 1 }
+            return inner.nextSequence
+        }
+        var record = ShopRecord(kind: .variant, seq: sequence, time: Date())
+        record.variant = variant
+        append(record)
+    }
+
+    func isMember(_ session: String) -> Bool {
+        state.withLock { $0.members.contains(session) }
+    }
+
+    func join(_ session: String) {
+        _ = state.withLock { $0.members.insert(session) }
     }
 
     func cart(_ session: String) -> [CartLine] {
@@ -255,6 +296,7 @@ final class ShopState: Sendable {
     func reset() {
         let sequence = state.withLock { inner in
             inner.carts = [:]
+            inner.members = []
             inner.pending = [:]
             inner.pendingOrders = [:]
             defer { inner.nextSequence += 1 }
@@ -308,13 +350,28 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
         guard let product = context.parameters.get("slug").flatMap(Catalog.product) else {
             throw HTTPError(.notFound)
         }
-        return html(Pages.product(product, frame(context)))
+        let variant = state.variant
+        let walled = variant == .emailWall && !state.isMember(context.session)
+        return html(Pages.product(product, frame(context), variant: variant, walled: walled))
+    }
+    // The email wall's form: any address lets the session see sizes and buy.
+    router.post("/members") { request, context in
+        let form = try await Form.read(request)
+        guard state.variant == .emailWall else { throw HTTPError(.notFound) }
+        guard let product = form["product"].flatMap(Catalog.product), !(form["email"] ?? "").isEmpty else {
+            throw HTTPError(.badRequest)
+        }
+        state.join(context.session)
+        return redirect("/product/\(product.slug)")
     }
     router.post("/cart/add") { request, context in
         let form = try await Form.read(request)
         guard let product = form["product"].flatMap(Catalog.product), let size = form["size"], product.sizes.contains(size) else {
             throw HTTPError(.badRequest)
         }
+        let variant = state.variant
+        guard variant.sells(product, size: size) else { throw HTTPError(.conflict) }
+        guard variant != .emailWall || state.isMember(context.session) else { throw HTTPError(.forbidden) }
         state.add(product, size: size, to: context.session)
         return redirect("/cart")
     }
@@ -328,22 +385,38 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
     router.get("/cart") { _, context in
         html(Pages.cart(state.cart(context.session), frame(context)))
     }
-    /// The layout a request names, in check mode; otherwise the standard one.
-    @Sendable func layout(_ request: Request) -> CheckoutLayout {
-        guard state.options.checkPages else { return .standard }
-        return Form.parse(request.uri.query ?? "")["layout"].flatMap(CheckoutLayout.init) ?? .standard
+    /// The layout a request names, in check mode; otherwise the variant's.
+    @Sendable func layout(_ request: Request, _ variant: ShopVariant) -> CheckoutLayout {
+        let named = state.options.checkPages ? Form.parse(request.uri.query ?? "")["layout"].flatMap(CheckoutLayout.init) : nil
+        return named ?? variant.layout
     }
 
+    // The checkout signals whatever the page asks for: the sign-in wall's included.
     router.get("/checkout") { request, context in
         let lines = state.cart(context.session)
         if !lines.isEmpty {
             state.prepareSignal(sequence: context.sequence, time: context.started, session: context.session, lines: lines)
         }
-        return html(Pages.checkout(lines, frame(context), layout: layout(request)))
+        let variant = state.variant
+        if variant == .signIn, !lines.isEmpty {
+            return html(Pages.signIn(lines, frame(context)))
+        }
+        return html(Pages.checkout(lines, frame(context), layout: layout(request, variant)))
+    }
+    // The sign-in wall's form: no address and password open it.
+    router.post("/sign-in") { request, context in
+        _ = try await Form.read(request)
+        guard state.variant == .signIn else { throw HTTPError(.notFound) }
+        let lines = state.cart(context.session)
+        guard !lines.isEmpty else { return redirect("/cart") }
+        return html(Pages.signIn(lines, frame(context), refused: true))
     }
     router.post("/order") { request, context in
         let form = try await Form.read(request)
-        let layout = layout(request)
+        let variant = state.variant
+        // No guest checkout behind the sign-in wall.
+        guard variant != .signIn else { throw HTTPError(.forbidden) }
+        let layout = layout(request, variant)
         // Each control's value under the key it maps back to, so every layout's order reads alike.
         let controls = layout.controls
         let fields = Dictionary(uniqueKeysWithValues: controls.map { ($0.key, form[$0.name] ?? "") })

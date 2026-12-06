@@ -84,13 +84,18 @@ public enum TaskLoop {
         public var droppedReply: Bool
     }
 
-    /// Threshold's standard instructions, the same for every provider.
+    /// Threshold's standard instructions, the same for every provider. The rule on personal
+    /// information is milestone 4's (item 2): the provider never invents a detail to get past a page.
     public static func standardInstructions(width: Int, height: Int) -> String {
         """
         You operate a web browser in a clean room, one action per turn, using only Threshold's tools. \
         Each turn shows you the task, what you've done so far, and a screenshot of the screen as it is now. \
         The screen is \(width)×\(height) pixels; give coordinates in screenshot pixels from the top-left corner. \
-        Take exactly one action each turn. When the task is done, or can't be done, answer in one short sentence instead of taking an action.
+        Take exactly one action each turn. When the task is done, or can't be done, answer in one short sentence instead of taking an action. \
+        Never type personal information, real or invented: no name, email address, phone number, address, date of birth or card. \
+        The checkout's contact, delivery and payment details are filled in after you, from the person's phone. \
+        If a page asks for personal information, or asks you to sign in or create an account, before you can go on, type nothing into it: \
+        stop, and answer with what the page asks for.
         """
     }
 

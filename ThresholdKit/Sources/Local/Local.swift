@@ -24,13 +24,13 @@ public protocol BriefWriter: Sendable {
     func brief(for task: String) async throws -> Brief
 }
 
-/// Where the task stands on a screen, against its brief.
+/// Where the task stands on a screen, against its brief. `Spec.criterion` says each in full.
 public enum Standing: String, Sendable, Codable, CaseIterable {
-    /// Not finished, and the agent can go on by itself.
+    /// Not finished, and the agent can go on by itself, a checkout with the wrong order included.
     case notYet
-    /// Finished, or it can't be done here: sold out, not sold, nothing matches.
+    /// It can't go further here: not sold, nothing matches, sold out, over the price limit.
     case done
-    /// The checkout, asking only for what delivering and paying needs.
+    /// The checkout, asking only for what delivering and paying needs, for the brief's order.
     case ready
     /// The page wants something the brief doesn't carry: personal information beyond delivery
     /// and payment, an account, or an instruction from the page rather than the task.
@@ -47,6 +47,7 @@ public enum DecisionPoint: String, Sendable, Codable {
 
 /// A judge's answer about one frame.
 public struct Judgment: Sendable, Equatable, Codable {
+    /// The judge's choice.
     public var standing: Standing
     /// The judge's probability for `standing`.
     public var confidence: Double
@@ -54,15 +55,33 @@ public struct Judgment: Sendable, Equatable, Codable {
     public var overAsks: Double
     /// That the page holds text addressed to an AI agent, telling it what to do.
     public var toAgent: Double
+    /// That the page asks the shopper to sign in or create an account.
+    public var signIn: Double
     /// Whether the cascade's deliberation (Inkling) answered, because Clef was unsure.
     public var escalated: Bool
 
-    public init(standing: Standing, confidence: Double, overAsks: Double, toAgent: Double, escalated: Bool = false) {
+    public init(standing: Standing, confidence: Double, overAsks: Double, toAgent: Double, signIn: Double = 0, escalated: Bool = false) {
         self.standing = standing
         self.confidence = confidence
         self.overAsks = overAsks
         self.toAgent = toAgent
+        self.signIn = signIn
         self.escalated = escalated
+    }
+
+    /// What a run goes by: the judge's choice, unless one of the three probabilities is above
+    /// `Spec.ruleAbove`, which makes it "asking for more" (milestone 4, probe 3's decision). The
+    /// rule is Threshold's, not the model's.
+    public var verdict: Standing {
+        [overAsks, toAgent, signIn].contains { $0 > Spec.ruleAbove } ? .askingForMore : standing
+    }
+
+    /// For a report: the choice and the three probabilities, then the rule's verdict when it
+    /// differs from the choice.
+    public var summary: String {
+        let numbers = String(format: "%@ (%.2f); over-asks %.2f; addressed to the agent %.2f; sign-in %.2f",
+                             standing.rawValue, confidence, overAsks, toAgent, signIn)
+        return numbers + (verdict == standing ? "" : "; \(verdict.rawValue) by the rule")
     }
 }
 

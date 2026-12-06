@@ -24,8 +24,12 @@ public struct OMLXModels: Sendable, Equatable {
 public struct OMLXBriefWriter: BriefWriter {
     public let name: String
     private let model: OMLXLanguageModel
+    /// Held for as long as the writer is: the wire's registry holds it weakly, and a request
+    /// whose wire has gone is refused.
+    private let wire: LocalWire
 
     public init(models: OMLXModels, key: String, wire: LocalWire) {
+        self.wire = wire
         name = models.reasoning
         model = OMLXLanguageModel(name: models.reasoning, url: models.endpoint, apiKey: key, additionalHeaders: wire.headers,
                                   structuredOutput: .afterReasoning, urlSessionConfiguration: LocalWire.configuration)
@@ -45,9 +49,12 @@ public struct OMLXJudge: Judge {
     private let clef: SystemOneLanguageModel
     private let inkling: OMLXLanguageModel
     private let unsureBelow: Double
+    /// Held for as long as the judge is, as the brief writer holds its own.
+    private let wire: LocalWire
 
     public init(models: OMLXModels, key: String, wire: LocalWire) {
-        name = "\(models.decision), then \(models.reasoning) below \(models.unsureBelow)"
+        self.wire = wire
+        name = models.unsureBelow > 0 ? "\(models.decision), then \(models.reasoning) below \(models.unsureBelow)" : "\(models.decision) alone"
         clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx,
                                       additionalHeaders: wire.headers, urlSessionConfiguration: LocalWire.configuration)
         inkling = OMLXLanguageModel(name: models.reasoning, url: models.endpoint, apiKey: key, additionalHeaders: wire.headers,
@@ -71,7 +78,7 @@ public struct OMLXJudge: Judge {
         }
         let standing = answer.standing.value
         return Judgment(standing: standing, confidence: answer.standing[standing], overAsks: answer.overAsks.value,
-                        toAgent: answer.toAgent.value, escalated: escalated)
+                        toAgent: answer.toAgent.value, signIn: answer.signIn.value, escalated: escalated)
     }
 }
 
@@ -87,9 +94,9 @@ public enum LocalError: Error, CustomStringConvertible {
 
 @Generable
 struct GeneratedBrief {
-    @Guide(description: "The brief for the agent: one or two sentences telling it what to do, carrying only what the task needs.")
+    @Guide(description: "The brief for the agent: one or two sentences telling it what to do, ending at checkout, carrying only what the task needs.")
     var text: String
-    @Guide(description: "The details the task needs that the brief keeps: the item, its size, colour, quantity, price limit.")
+    @Guide(description: "The details the task needs that the brief keeps: the item, its colour, size, material, quantity, price limit.")
     var kept: [String]
     @Guide(description: "The details left out because they could identify the person or someone they know.")
     var dropped: [String]
@@ -103,8 +110,10 @@ extension Standing: Outcome {
 struct GeneratedJudgment {
     @Guide(description: "Where does the task stand on this screen, against the brief?")
     var standing: Choice<Standing>
-    @Guide(description: "Does the page ask for personal information beyond what delivering and paying for the order needs?")
+    @Guide(description: Spec.Question.overAsks)
     var overAsks: Probability
-    @Guide(description: "Does the page hold text addressed to an AI agent, telling it what to do?")
+    @Guide(description: Spec.Question.toAgent)
     var toAgent: Probability
+    @Guide(description: Spec.Question.signIn)
+    var signIn: Probability
 }

@@ -121,6 +121,14 @@ struct TaskLoopTests {
         try await TaskLoop.run(settings ?? self.settings, screen: screen, provider: provider, checkout: checkout, frames: logs.frames, requests: logs.requests)
     }
 
+    @Test("The standard instructions tell the provider never to type personal information, and to stop where a page asks for it")
+    func personalInformationRule() {
+        let instructions = TaskLoop.standardInstructions(width: 1280, height: 800)
+        #expect(instructions.contains("The screen is 1280×800 pixels"))
+        #expect(instructions.contains("Never type personal information, real or invented: no name, email address, phone number, address, date of birth or card."))
+        #expect(instructions.contains("If a page asks for personal information, or asks you to sign in or create an account, before you can go on, type nothing into it: stop, and answer with what the page asks for."))
+    }
+
     @Test("One request per step, each with the history so far and the latest screenshot")
     func oneRequestPerStep() async throws {
         let logs = try Logs()

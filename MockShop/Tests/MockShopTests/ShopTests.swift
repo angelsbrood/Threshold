@@ -10,10 +10,11 @@ final class Bench: Sendable {
     let directory: URL
     let state: ShopState
 
-    init(reportsLayout: Bool = false, checkPages: Bool = false) throws {
+    init(reportsLayout: Bool = false, checkPages: Bool = false, variant: ShopVariant = .standard) throws {
         directory = FileManager.default.temporaryDirectory.appending(path: "MockShopTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        state = ShopState(log: try ShopLog(url: directory.appending(path: "shop.jsonl")), options: .init(reportsLayout: reportsLayout, checkPages: checkPages))
+        state = ShopState(log: try ShopLog(url: directory.appending(path: "shop.jsonl")),
+                          options: .init(reportsLayout: reportsLayout, checkPages: checkPages, variant: variant))
     }
 
     deinit {

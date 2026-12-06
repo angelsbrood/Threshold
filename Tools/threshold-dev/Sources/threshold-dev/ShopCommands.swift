@@ -151,6 +151,8 @@ private func describe(_ record: ShopRecord) -> String {
         return "\(record.seq) CHECKOUT SIGNAL: \(lines(signal)), total \(dollars(signal.totalCents)), session \(signal.session.prefix(8))…"
     case .reset:
         return "\(record.seq) reset: every cart emptied"
+    case .variant:
+        return "\(record.seq) variant: \(record.variant?.rawValue ?? "?") from now on"
     }
 }
 

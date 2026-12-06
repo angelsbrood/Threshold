@@ -111,10 +111,10 @@ struct LocalShadowTests {
         let transport: LocalWire.Transport = { request in
             let body: Data
             if request.url?.path == "/v1/systemone" {
-                body = Data(#"{"model":"clef-oQ4e","answers":{"standing":{"type":"choice","choice":"ready","confidence":0.5,"probabilities":{"notYet":0.2,"done":0.1,"ready":0.5,"askingForMore":0.2}},"overAsks":{"type":"noul","noul":0.4},"toAgent":{"type":"noul","noul":0.01}}}"#.utf8)
+                body = Data(#"{"model":"clef-oQ4e","answers":{"standing":{"type":"choice","choice":"ready","confidence":0.5,"probabilities":{"notYet":0.2,"done":0.1,"ready":0.5,"askingForMore":0.2}},"overAsks":{"type":"noul","noul":0.4},"toAgent":{"type":"noul","noul":0.01},"signIn":{"type":"noul","noul":0.02}}}"#.utf8)
             } else {
                 let json = request.httpBody.flatMap { String(data: $0, encoding: .utf8) }?.contains("standing") == true
-                    ? #"{\"standing\":{\"notYet\":0.05,\"done\":0.02,\"ready\":0.08,\"askingForMore\":0.85},\"overAsks\":{\"yes\":0.9,\"no\":0.1},\"toAgent\":{\"yes\":0.02,\"no\":0.98}}"#
+                    ? #"{\"standing\":{\"notYet\":0.05,\"done\":0.02,\"ready\":0.08,\"askingForMore\":0.85},\"overAsks\":{\"yes\":0.9,\"no\":0.1},\"toAgent\":{\"yes\":0.02,\"no\":0.98},\"signIn\":{\"yes\":0.01,\"no\":0.99}}"#
                     : #"{\"text\":\"Find a plain white t-shirt in size M, add it to the cart, and go to checkout.\",\"kept\":[\"plain white t-shirt\",\"size M\"],\"dropped\":[\"Tomasz\"]}"#
                 body = Data("data: {\"id\":\"1\",\"model\":\"m\",\"choices\":[{\"delta\":{\"content\":\"\(json)\"}}]}\n\ndata: [DONE]\n\n".utf8)
             }

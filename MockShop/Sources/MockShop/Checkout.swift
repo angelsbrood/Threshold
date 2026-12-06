@@ -24,11 +24,16 @@ public enum CheckoutLayout: String, Sendable, Codable, CaseIterable {
     /// The standard form plus a required job title (`organization-title`), which the synthetic
     /// profile can't answer, so the filler must refuse it.
     case unanswerable
+    /// The standard form plus a required date of birth (`bday`), which delivering and paying
+    /// don't need: `ShopVariant.dateOfBirth`'s checkout, served whether or not in check mode.
+    case dateOfBirth
 
     /// The order records' key for the opaque layout's decoy.
     public static let decoy = "promo"
     /// The order records' key for the unanswerable layout's extra field.
     public static let jobTitle = "job-title"
+    /// The order records' key for the date of birth.
+    public static let dateOfBirthKey = "bday"
 
     /// The layout's controls, each with the key the shop maps it back to.
     var controls: [LayoutControl] { page.groups.flatMap(\.controls) }
@@ -43,6 +48,12 @@ public enum CheckoutLayout: String, Sendable, Codable, CaseIterable {
             var groups = Self.standardGroups
             groups[0].controls.append(LayoutControl(key: Self.jobTitle, label: "Job title", token: "organization-title", id: Self.jobTitle))
             return LayoutPage(action: "/order?layout=unanswerable", groups: groups)
+        case .dateOfBirth:
+            var groups = Self.standardGroups
+            var birthday = LayoutControl(key: Self.dateOfBirthKey, label: "Date of birth", token: "bday", id: Self.dateOfBirthKey)
+            birthday.type = "date"
+            groups[0].controls.append(birthday)
+            return LayoutPage(action: "/order?layout=dateOfBirth", groups: groups)
         }
     }
 
@@ -86,7 +97,7 @@ struct LayoutPage {
 /// One control of a checkout layout.
 struct LayoutControl {
     /// What the shop maps it back to in an order record: a standard field's id, or the
-    /// layout's own extra (`promo`, `job-title`).
+    /// layout's own extra (`promo`, `job-title`, `bday`).
     var key: String
     var label: String
     /// The autocomplete attribute, or nil for none.
