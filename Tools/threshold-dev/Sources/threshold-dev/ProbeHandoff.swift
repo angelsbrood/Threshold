@@ -556,7 +556,7 @@ private func probeFill(_ options: Probe.Fill) async throws {
                 frames.append(ProbeFrame(name: "autofill-\(selector.dropFirst())", png: png, visible: []))
                 let text = try await recognizeText(png)
                 let suggested = TestProfile.canaries.filter { canary in text.contains { squashed($0).contains(squashed(canary)) } }
-                run.check(suggested.isEmpty, "autofill: a trusted click into \(selector)" + (typed.isEmpty ? " and Down" : " and typing \"\(typed)\"") + " shows no earlier value" + (suggested.isEmpty ? "" : ": \(suggested)"))
+                run.check(suggested.isEmpty, "autofill: a trusted click into \(selector)" + (typed.isEmpty ? " and Down" : " and typing \"\(typed)\"") + " shows no earlier value" + (suggested.isEmpty ? "" : ": it shows \(suggested.count) of the profile's \(TestProfile.canaries.count)"))
                 _ = try await run.shoot(room, "autofill-\(selector.dropFirst())")
                 try await room.act(.key(combination: "Escape"))
             }

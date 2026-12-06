@@ -25,6 +25,14 @@ struct FieldsTests {
         #expect(SyntheticProfile.ocrCanaries.allSatisfy { ocr in ocr.count <= 16 && canaries.contains { $0.hasPrefix(ocr) } })
     }
 
+    @Test func aCanaryIsKnownByItsField() {
+        #expect(SyntheticProfile.canary(for: .organization) == "Brindlewharf Optics")
+        #expect(SyntheticProfile.canary(for: .bday) == "1937-08-19")
+        #expect(SyntheticProfile.canary(for: .ccCSC) == nil, "too short")
+        #expect(SyntheticProfile.canary(for: .ccExpMonth) == nil, "not text")
+        #expect(Set(SyntheticProfile.fields.compactMap(SyntheticProfile.canary(for:))) == Set(SyntheticProfile.canaries))
+    }
+
     @Test func aFieldCodesAsItsAutocompleteToken() throws {
         let fields: [AutofillField] = [.ccNumber, .addressLevel2, .name]
         let json = try JSONEncoder().encode(fields)

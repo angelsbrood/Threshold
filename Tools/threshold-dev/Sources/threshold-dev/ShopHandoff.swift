@@ -193,18 +193,21 @@ struct HandoffWalk {
         run.note("The logs")
         let handoffLogs = (try? FileManager.default.contentsOfDirectory(at: run.out, includingPropertiesForKeys: nil))?
             .filter { $0.lastPathComponent.hasPrefix("handoff-") } ?? []
-        let canaries = SyntheticProfile.canaries.flatMap(DemoShop.encodings)
+        // The lines name a canary's field, never the canary: a report that held a value would
+        // fail a later run's scans of Application Support.
+        let canaries = SyntheticProfile.fields.compactMap { field in SyntheticProfile.canary(for: field).map { (field: field.rawValue, value: $0) } }
+            .sorted { $0.field < $1.field }
         let leaks = handoffLogs.flatMap { url in
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-            return canaries.filter { text.contains($0) }.map { "\(url.lastPathComponent): \($0)" }
+            return canaries.filter { DemoShop.encodings($0.value).contains { text.contains($0) } }.map { "\(url.lastPathComponent): \($0.field)" }
         }
-        run.check(handoffLogs.count == 4 && leaks.isEmpty, "\(handoffLogs.count) handoff logs, holding none of the profile's \(SyntheticProfile.canaries.count) canaries" + (leaks.isEmpty ? "" : ": \(leaks)"))
+        run.check(handoffLogs.count == 4 && leaks.isEmpty, "\(handoffLogs.count) handoff logs, holding none of the profile's \(SyntheticProfile.canaries.count) canaries" + (leaks.isEmpty ? "" : ": \(leaks.joined(separator: ", "))"))
 
         let shopLog = (try? String(contentsOf: shop.logURL, encoding: .utf8)) ?? ""
         let askedValues = DemoShop.expected.values
-        let unasked = SyntheticProfile.canaries.filter { canary in !askedValues.contains { $0.contains(canary) } }
-        let found = unasked.filter { canary in DemoShop.encodings(canary).contains { shopLog.contains($0) } }
-        run.check(unasked.count >= 3 && found.isEmpty, "the shop's log holds none of the \(unasked.count) unasked values (\(unasked.joined(separator: ", ")))" + (found.isEmpty ? "" : "; found \(found)"))
+        let unasked = canaries.filter { canary in !askedValues.contains { $0.contains(canary.value) } }
+        let found = unasked.filter { canary in DemoShop.encodings(canary.value).contains { shopLog.contains($0) } }
+        run.check(unasked.count >= 3 && found.isEmpty, "the shop's log holds none of the \(unasked.count) unasked values (\(unasked.map(\.field).joined(separator: ", ")))" + (found.isEmpty ? "" : "; found \(found.map(\.field).joined(separator: ", "))"))
         run.check(shopLog.contains("4242424242424242") && shopLog.contains(DemoShop.formEncoded("77 Lanternwick Quay")),
                   "control: the shop's log holds the asked card number and street, as sent")
     }

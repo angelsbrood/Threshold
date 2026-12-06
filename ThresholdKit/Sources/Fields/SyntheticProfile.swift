@@ -52,14 +52,17 @@ public enum SyntheticProfile {
     /// more, plus the birthday in its canonical form. Byte scans (logs, request bodies,
     /// disks) look for these. Shorter values, such as a security code, would match noise.
     public static var canaries: [String] {
-        let texts = values.values.compactMap { value -> String? in
-            switch value {
-            case .text(let text): text
-            case .date(let year, let month, let day): ProfileValue.isoDate(year, month, day)
-            default: nil
-            }
+        Set(values.keys.compactMap(canary(for:))).sorted()
+    }
+
+    /// A field's canary, if it has one. A report names the field, never the canary: a report
+    /// that held a value would fail a later run's scans.
+    public static func canary(for field: AutofillField) -> String? {
+        switch values[field] {
+        case .text(let text)? where text.count >= 8: text
+        case .date(let year, let month, let day)?: ProfileValue.isoDate(year, month, day)
+        default: nil
         }
-        return Set(texts.filter { $0.count >= 8 }).sorted()
     }
 
     /// What on-device text recognition looks for in a frame: each canary's leading 16
