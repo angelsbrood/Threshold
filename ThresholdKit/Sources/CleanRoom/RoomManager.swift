@@ -244,7 +244,7 @@ public final class Room {
 
     /// Sends a request on the door, reopening it first if it broke, and returns the answer.
     /// An `ErrorFrame` answer throws.
-    private func request(_ frame: some DoorFrame, timeout: Duration) async throws -> RawFrame {
+    private func request(_ frame: some WireFrame<Door.FrameType>, timeout: Duration) async throws -> RawFrame<Door.FrameType> {
         guard let machine else { throw CleanRoomError.closed }
         let current: DoorConnection
         if let door, !door.isBroken {

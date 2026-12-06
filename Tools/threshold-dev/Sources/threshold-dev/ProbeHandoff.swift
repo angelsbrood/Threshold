@@ -7,6 +7,7 @@ import ArgumentParser
 import CleanRoom
 import Darwin
 import Envelope
+import Fields
 import Foundation
 import Handoff
 import Invariants

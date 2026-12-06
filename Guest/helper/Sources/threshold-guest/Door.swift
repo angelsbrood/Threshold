@@ -35,14 +35,18 @@ enum Helper {
         }
         guard send(connection, Door.Ready(window: window, width: width, height: height)) else { return }
 
-        var reassembler = FrameReassembler()
+        var reassembler = FrameReassembler<Door.FrameType>()
         var buffer = [UInt8](repeating: 0, count: 64 * 1024)
         while true {
             let count = read(connection, &buffer, buffer.count)
             guard count > 0 else { return }  // the host hung up
-            let frames: [RawFrame]
+            let frames: [RawFrame<Door.FrameType>]
             do {
                 frames = try reassembler.feed(Data(buffer[0..<count]))
+            } catch EnvelopeError.unknownFrameType(let type, _) where DevTools.FrameType(rawValue: type) == .devtools {
+                // The relay's frame: outside the door's vocabulary. Named, as before the split.
+                _ = send(connection, Door.ErrorFrame("the helper doesn't take devtools frames"))
+                return
             } catch {
                 // Unknown types and broken framing end the connection: the stream can't be trusted.
                 _ = send(connection, Door.ErrorFrame("\(error)"))
@@ -55,7 +59,7 @@ enum Helper {
     }
 
     /// Answers one request. Returns false when the connection should close.
-    private static func answer(_ frame: RawFrame, on connection: Int32, width: Int, height: Int) -> Bool {
+    private static func answer(_ frame: RawFrame<Door.FrameType>, on connection: Int32, width: Int, height: Int) -> Bool {
         switch frame.type {
         case .screenshot:
             do {
@@ -89,13 +93,13 @@ enum Helper {
             } catch {
                 return send(connection, Door.ErrorFrame("\(error)"))
             }
-        case .ready, .image, .actResult, .errorFrame, .devtools:
+        case .ready, .image, .actResult, .errorFrame:
             _ = send(connection, Door.ErrorFrame("the helper doesn't take \(frame.type) frames"))
             return false
         }
     }
 
-    private static func send(_ connection: Int32, _ frame: some DoorFrame) -> Bool {
+    private static func send(_ connection: Int32, _ frame: some WireFrame<Door.FrameType>) -> Bool {
         guard let data = try? FrameCodec.encode(frame) else { return false }
         return data.withUnsafeBytes { writeAll(connection, $0.baseAddress!, count: $0.count) }
     }

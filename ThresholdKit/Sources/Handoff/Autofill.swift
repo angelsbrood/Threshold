@@ -2,74 +2,7 @@
 // processing model (HTML, "4.10.19.7 Autofill", read 2026-12-03). The filler fills a
 // control only when its attribute parses to a field name here.
 
-/// The standard's autofill field names, the last token of an `autocomplete` value.
-public enum AutofillField: String, Sendable, CaseIterable, Codable, Comparable {
-    case name
-    case honorificPrefix = "honorific-prefix"
-    case givenName = "given-name"
-    case additionalName = "additional-name"
-    case familyName = "family-name"
-    case honorificSuffix = "honorific-suffix"
-    case nickname
-    case organizationTitle = "organization-title"
-    case username
-    case newPassword = "new-password"
-    case currentPassword = "current-password"
-    case oneTimeCode = "one-time-code"
-    case organization
-    case streetAddress = "street-address"
-    case addressLine1 = "address-line1"
-    case addressLine2 = "address-line2"
-    case addressLine3 = "address-line3"
-    case addressLevel4 = "address-level4"
-    case addressLevel3 = "address-level3"
-    case addressLevel2 = "address-level2"
-    case addressLevel1 = "address-level1"
-    case country
-    case countryName = "country-name"
-    case postalCode = "postal-code"
-    case ccName = "cc-name"
-    case ccGivenName = "cc-given-name"
-    case ccAdditionalName = "cc-additional-name"
-    case ccFamilyName = "cc-family-name"
-    case ccNumber = "cc-number"
-    case ccExp = "cc-exp"
-    case ccExpMonth = "cc-exp-month"
-    case ccExpYear = "cc-exp-year"
-    case ccCSC = "cc-csc"
-    case ccType = "cc-type"
-    case transactionCurrency = "transaction-currency"
-    case transactionAmount = "transaction-amount"
-    case language
-    case bday
-    case bdayDay = "bday-day"
-    case bdayMonth = "bday-month"
-    case bdayYear = "bday-year"
-    case sex
-    case url
-    case photo
-    // The standard's "Contact" category: these may follow a contact kind (`home`, `work`, …).
-    case tel
-    case telCountryCode = "tel-country-code"
-    case telNational = "tel-national"
-    case telAreaCode = "tel-area-code"
-    case telLocal = "tel-local"
-    case telLocalPrefix = "tel-local-prefix"
-    case telLocalSuffix = "tel-local-suffix"
-    case telExtension = "tel-extension"
-    case email
-    case impp
-
-    /// The standard's Contact category, as opposed to Normal.
-    public var isContact: Bool {
-        switch self {
-        case .tel, .telCountryCode, .telNational, .telAreaCode, .telLocal, .telLocalPrefix, .telLocalSuffix, .telExtension, .email, .impp: true
-        default: false
-        }
-    }
-
-    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
-}
+import Fields
 
 /// `shipping` or `billing`.
 public enum AutofillMode: String, Sendable, Codable {

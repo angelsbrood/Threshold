@@ -71,11 +71,11 @@ public enum SyntheticProfile {
 }
 
 extension ProfileValue {
-    static func isoDate(_ year: Int, _ month: Int, _ day: Int) -> String {
+    package static func isoDate(_ year: Int, _ month: Int, _ day: Int) -> String {
         "\(padded(year, 4))-\(padded(month, 2))-\(padded(day, 2))"
     }
 
-    static func padded(_ number: Int, _ width: Int) -> String {
+    package static func padded(_ number: Int, _ width: Int) -> String {
         let digits = String(number)
         return String(repeating: "0", count: max(0, width - digits.count)) + digits
     }

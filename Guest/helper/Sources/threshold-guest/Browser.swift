@@ -131,15 +131,19 @@ final class Relay: @unchecked Sendable {
             lock.withLock { current = nil }
             close(connection)
         }
-        var reassembler = FrameReassembler()
+        var reassembler = FrameReassembler<DevTools.FrameType>()
         var buffer = [UInt8](repeating: 0, count: 256 * 1024)
         while true {
             let count = read(connection, &buffer, buffer.count)
             if count < 0, errno == EINTR { continue }
             guard count > 0 else { return }
-            let frames: [RawFrame]
+            let frames: [RawFrame<DevTools.FrameType>]
             do {
                 frames = try reassembler.feed(Data(buffer[0..<count]))
+            } catch EnvelopeError.unknownFrameType(let type, _) where Door.FrameType(rawValue: type) != nil {
+                // A door frame: outside the relay's vocabulary. Named, as before the split.
+                send(connection, "the DevTools relay takes only devtools frames, not \(Door.FrameType(rawValue: type)!)")
+                return
             } catch {
                 send(connection, "\(error)")
                 return
@@ -202,7 +206,7 @@ final class Relay: @unchecked Sendable {
     }
 
     static func sendError(_ connection: Int32, _ message: String) {
-        guard let data = try? FrameCodec.encode(Door.ErrorFrame(message)) else { return }
+        guard let data = try? FrameCodec.encode(DevTools.ErrorFrame(message)) else { return }
         _ = data.withUnsafeBytes { writeAll(connection, $0.baseAddress!, count: $0.count) }
     }
 }

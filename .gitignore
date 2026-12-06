@@ -9,7 +9,12 @@ tasks/
 # Build output. Builds run with --scratch-path outside the iCloud-synced
 # tree (see README); these patterns catch strays.
 .build/
-.swiftpm/
+# SwiftPM's and Xcode's package state, except shared schemes such as ThresholdKit-iOS,
+# which runs the iOS-capable tests in the Simulator (scripts/build.sh ios-tests).
+**/.swiftpm/*
+!**/.swiftpm/xcode/
+**/.swiftpm/xcode/*
+!**/.swiftpm/xcode/xcshareddata/
 DerivedData/
 xcuserdata/
 *.xcuserstate

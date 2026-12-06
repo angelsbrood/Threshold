@@ -1,4 +1,5 @@
 import CleanRoom
+import Fields
 import Foundation
 
 /// Chromium, as the filler sees it, over a DevTools session (milestone 2's probe 4):

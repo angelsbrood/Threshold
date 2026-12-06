@@ -5,10 +5,10 @@ import Testing
 @Suite struct DevToolsFramingTests {
     @Test func aMessageCrossesInADevToolsFrameUnchanged() throws {
         let message = Data(#"{"id":7,"method":"Browser.getVersion","params":{}}"#.utf8)
-        var reassembler = FrameReassembler()
+        var reassembler = FrameReassembler<DevTools.FrameType>()
         let frames = try reassembler.feed(DevTools.frame(message))
         #expect(frames == [RawFrame(type: .devtools, body: message)])
-        #expect(FrameType.devtools.rawValue == 20)
+        #expect(DevTools.FrameType.devtools.rawValue == 20)
     }
 
     @Test func aMessageWithANulByteIsRefused() {

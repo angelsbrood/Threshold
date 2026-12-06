@@ -3,6 +3,8 @@
 #
 #   scripts/build.sh host    threshold-dev, signed ad hoc with the virtualization entitlement
 #   scripts/build.sh guest   threshold-guest, a static aarch64 Linux binary
+#   scripts/build.sh ios-tests   ThresholdKit's iOS targets' tests (Envelope, Fields) in the
+#                                iOS Simulator; set THRESHOLD_SIMULATOR to a device's name or UDID
 #
 # Build output goes to stderr. The built binary's path is the only thing printed on stdout.
 #
@@ -36,8 +38,21 @@ case ${1:-} in
     xcrun --toolchain "$id" swift build "${args[@]}" >&2
     print -r -- "$(xcrun --toolchain "$id" swift build "${args[@]}" --show-bin-path)/threshold-guest"
     ;;
+  ios-tests)
+    # The shared scheme ThresholdKit-iOS holds only targets that build for iOS: the
+    # package's own scheme would build CleanRoom, which needs Virtualization.
+    device=${THRESHOLD_SIMULATOR:-$(xcrun simctl list devices available -j |
+      /usr/bin/python3 -c 'import json, sys
+for runtime, devices in sorted(json.load(sys.stdin)["devices"].items(), reverse=True):
+    phones = [d["udid"] for d in devices if "iOS" in runtime and d["name"].startswith("iPhone")]
+    if phones: print(phones[0]); break')}
+    [[ -n $device ]] || { print -u2 "No iPhone simulator is available."; exit 1; }
+    cd "$repo/ThresholdKit"
+    xcodebuild test -scheme ThresholdKit-iOS -destination "platform=iOS Simulator,id=$device" \
+      -derivedDataPath "$HOME/Library/Caches/threshold-xcode/ThresholdKit" >&2
+    ;;
   *)
-    print -u2 "usage: scripts/build.sh host|guest"
+    print -u2 "usage: scripts/build.sh host|guest|ios-tests"
     exit 64
     ;;
 esac

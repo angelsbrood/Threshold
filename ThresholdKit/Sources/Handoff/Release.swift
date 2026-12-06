@@ -1,31 +1,5 @@
+import Fields
 import Foundation
-
-/// What the filler asks to have released: the endpoint, and exactly the fields its form
-/// needs. A request never holds a value.
-public struct AuthorizationRequest: Sendable, Equatable {
-    /// The origin that sent the checkout signal, such as `http://shop.threshold.test`.
-    public let endpoint: String
-    /// Sorted, without repeats.
-    public let fields: [AutofillField]
-
-    public init(endpoint: String, fields: some Sequence<AutofillField>) {
-        self.endpoint = endpoint
-        self.fields = Set(fields).sorted()
-    }
-}
-
-/// The record of one approval. Values never appear in it, so it can be logged as it is.
-public struct Authorization: Sendable, Equatable, Codable {
-    public enum Method: String, Sendable, Codable {
-        /// Milestone 2's stand-in for Face ID. The iPhone replaces it at milestone 3.
-        case stub
-    }
-
-    public let endpoint: String
-    public let fields: [AutofillField]
-    public let approvedAt: Date
-    public let method: Method
-}
 
 public enum AuthorizationError: Error, Sendable, Equatable {
     /// A request for nothing.
@@ -98,18 +72,4 @@ public final class StubAuthorizer: Authorizer {
         approvals.append(authorization)
         return Release(authorization: authorization, values: SyntheticProfile.values.filter { request.fields.contains($0.key) })
     }
-}
-
-/// A released value as the filler holds it. Printing, interpolating or dumping it shows a
-/// placeholder; only `revealed` gives the value, for the one call that puts it in the page.
-public struct Sensitive: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    public let revealed: String
-
-    public init(_ value: String) {
-        revealed = value
-    }
-
-    public var description: String { "‹released value›" }
-    public var debugDescription: String { description }
-    public var customMirror: Mirror { Mirror(self, children: EmptyCollection<Mirror.Child>()) }
 }

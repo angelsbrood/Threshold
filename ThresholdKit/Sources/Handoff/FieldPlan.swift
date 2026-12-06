@@ -3,6 +3,8 @@
 // controls and the fields a release could hold. The values are shaped to each control
 // only once they're released.
 
+import Fields
+
 /// A form control as the filler reads it through DevTools.
 public struct FormControl: Sendable, Equatable, Codable {
     public struct Option: Sendable, Equatable, Codable {

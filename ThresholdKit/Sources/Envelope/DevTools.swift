@@ -10,6 +10,25 @@ import Foundation
 /// message's JSON, unchanged. The helper sends `errorFrame` when the host breaks the
 /// protocol, and then closes. It serves one host connection at a time.
 public enum DevTools {
+    /// The relay's vocabulary: `devtools` in its band from 20, and `errorFrame` at the
+    /// door's number, with the same body, so the wire is as it was when both shared one.
+    public enum FrameType: UInt8, FrameVocabulary, Codable {
+        case errorFrame = 6
+        case devtools = 20
+
+        public static let channel = "the DevTools relay"
+    }
+
+    /// Either way: the peer broke the protocol, and the connection closes.
+    public struct ErrorFrame: WireFrame, Equatable {
+        public static let frameType = FrameType.errorFrame
+        public var message: String
+
+        public init(_ message: String) {
+            self.message = message
+        }
+    }
+
     /// The relay's vsock port.
     public static let port: UInt32 = 6001
     /// The lockdown's lift, on its own port (`threshold-guest lift`). A connection there lifts
@@ -25,7 +44,7 @@ public enum DevTools {
         guard !message.contains(0) else {
             throw EnvelopeError.malformedFrame("a DevTools message holds a NUL byte, which the pipe reads as its end")
         }
-        return try FrameCodec.encode(type: .devtools, body: message)
+        return try FrameCodec.encode(type: FrameType.devtools, body: message)
     }
 }
 

@@ -1,4 +1,5 @@
 import CryptoKit
+import Fields
 import Foundation
 @testable import Handoff
 import Testing

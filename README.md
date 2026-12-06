@@ -14,7 +14,7 @@ Pre-build. Milestone 1 (the clean room, end to end, on both sign-in routes) is u
 
 | Path | What it is |
 | --- | --- |
-| `ThresholdKit/` | The core library: `Envelope` (socket framing, the door's and the DevTools relay's), `CleanRoom` (VM lifecycle, the virtio socket, and a DevTools session over the helper's relay), `Providers` (the tool set and provider adapters), `Loop` (orchestration), `Handoff` (autofill tokens, the field plan, authorization and release, the gate that seals the provider, and the filler, which fills and submits the endpoint's form over DevTools). |
+| `ThresholdKit/` | The core library: `Envelope` (framing, with a vocabulary for each channel: the door's and the DevTools relay's), `Fields` (autofill fields, the authorization request and record, and the synthetic profile; with `Envelope`, it also builds for iOS), `CleanRoom` (VM lifecycle, the virtio socket, and a DevTools session over the helper's relay), `Providers` (the tool set and provider adapters), `Loop` (orchestration), `Handoff` (the `autocomplete` parser, the field plan, authorization and release, the gate that seals the provider, and the filler, which fills and submits the endpoint's form over DevTools). |
 | `MockShop/` | The demo endpoint, a small local shop that logs everything it receives. |
 | `Tools/threshold-dev/` | The development command-line tool, linking ThresholdKit and MockShop. |
 | `Guest/helper/` | The guest helper, cross-compiled for Linux. It depends only on `Envelope`. |
@@ -61,6 +61,12 @@ swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold
 
 ```bash
 swift test --package-path MockShop --scratch-path ~/Library/Caches/threshold-spm/MockShop
+```
+
+`Envelope`'s and `Fields`' tests in the iOS Simulator, through the shared scheme `ThresholdKit-iOS` (set `THRESHOLD_SIMULATOR` to pick a device):
+
+```bash
+scripts/build.sh ios-tests
 ```
 
 The golden image is built by `threshold-dev image build`; `Guest/README.md` has the details.

@@ -7,8 +7,8 @@ import Testing
 /// The relay's end of a socketpair: reads what the session sends, and answers as a test says.
 private final class FakeRelay: @unchecked Sendable {
     let fd: Int32
-    private var reassembler = FrameReassembler()
-    private var received: [RawFrame] = []
+    private var reassembler = FrameReassembler<DevTools.FrameType>()
+    private var received: [RawFrame<DevTools.FrameType>] = []
     private let queue = DispatchQueue(label: "fake-relay")
 
     init(fd: Int32) {
@@ -26,7 +26,7 @@ private final class FakeRelay: @unchecked Sendable {
         return try JSONDecoder().decode(JSONValue.self, from: frame.body)
     }
 
-    func nextFrame(timeout: Duration) async throws -> RawFrame {
+    func nextFrame(timeout: Duration) async throws -> RawFrame<DevTools.FrameType> {
         try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
                 continuation.resume(with: Result {
@@ -152,7 +152,7 @@ private let canary = "Ottoline Quaxby 4242424242424242"
         let (session, relay) = pair()
         let pending = Task { try await session.send("Browser.getVersion") }
         _ = try await relay.next()
-        try relay.sendRaw(FrameCodec.encode(Door.ErrorFrame("another host connection is open")))
+        try relay.sendRaw(FrameCodec.encode(DevTools.ErrorFrame("another host connection is open")))
         await #expect(throws: DevToolsError.closed("the relay: another host connection is open")) { _ = try await pending.value }
     }
 
@@ -164,8 +164,8 @@ private let canary = "Ottoline Quaxby 4242424242424242"
         switch breakage {
         case "door frame": try relay.sendRaw(FrameCodec.encode(Door.Ready(window: "1", width: 1, height: 1)))
         case "unknown type": try relay.sendRaw(Data([0, 0, 0, 3, 99, 0x7B, 0x7D]))
-        case "not JSON": try relay.sendRaw(FrameCodec.encode(type: .devtools, body: Data("{\"id\":".utf8)))
-        default: try relay.sendRaw(FrameCodec.encode(type: .devtools, body: Data("[1]".utf8)))
+        case "not JSON": try relay.sendRaw(FrameCodec.encode(type: DevTools.FrameType.devtools, body: Data("{\"id\":".utf8)))
+        default: try relay.sendRaw(FrameCodec.encode(type: DevTools.FrameType.devtools, body: Data("[1]".utf8)))
         }
         await #expect(throws: DevToolsError.self) { _ = try await pending.value }
         #expect(session.closedReason != nil)

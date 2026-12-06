@@ -5,8 +5,8 @@ import Testing
 @Suite struct FramingTests {
     @Test func everyMessageRoundTrips() throws {
         let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 1, 2, 255])
-        var reassembler = FrameReassembler()
-        let frames: [any DoorFrame] = [
+        var reassembler = FrameReassembler<Door.FrameType>()
+        let frames: [any WireFrame<Door.FrameType>] = [
             Door.Ready(window: "4194306", width: 1280, height: 800),
             Door.Screenshot(),
             Door.Image(width: 1280, height: 800, png: png),
@@ -31,7 +31,7 @@ import Testing
             .scroll(x: 5, y: 6, direction: .left, amount: 7), .type(text: "blue socks café 東京\n"), .key(combination: "ctrl+shift+Tab"),
             .wait(milliseconds: 250),
         ]
-        var reassembler = FrameReassembler()
+        var reassembler = FrameReassembler<Door.FrameType>()
         for action in actions {
             let raw = try reassembler.feed(try FrameCodec.encode(Door.Act(action)))
             #expect(try raw.single().decode(Door.Act.self).action == action)
@@ -42,14 +42,20 @@ import Testing
         let wire = try FrameCodec.encode(Door.ErrorFrame("x"))
         let body = Data(#"{"message":"x"}"#.utf8)
         #expect(wire.prefix(4) == Data([0, 0, 0, UInt8(body.count + 1)]))
-        #expect(wire[4] == FrameType.errorFrame.rawValue)
+        #expect(wire[4] == Door.FrameType.errorFrame.rawValue)
         #expect(wire.dropFirst(5) == body)
+    }
+
+    @Test func aBodyIsJSONWithSortedKeys() throws {
+        // The same frame is the same bytes, whichever end or platform encodes it.
+        let wire = try FrameCodec.encode(Door.Ready(window: "1", width: 2, height: 3))
+        #expect(wire.dropFirst(5) == Data(#"{"height":3,"width":2,"window":"1"}"#.utf8))
     }
 
     @Test func chunksSplitAnywhereReassemble() throws {
         let wire = try FrameCodec.encode(Door.Ready(window: "1", width: 2, height: 3)) + FrameCodec.encode(Door.ActResult(milliseconds: 4))
         for split in 0...wire.count {
-            var reassembler = FrameReassembler()
+            var reassembler = FrameReassembler<Door.FrameType>()
             let first = try reassembler.feed(wire.prefix(split))
             let second = try reassembler.feed(wire.dropFirst(split))
             #expect((first + second).map(\.type) == [.ready, .actResult])
@@ -57,7 +63,7 @@ import Testing
     }
 
     @Test func aFrameOverTheCapIsRefused() {
-        var reassembler = FrameReassembler()
+        var reassembler = FrameReassembler<Door.FrameType>()
         let length = FrameCodec.maxFrameLength + 1
         let header = Data([UInt8(length >> 24), UInt8(length >> 16 & 0xFF), UInt8(length >> 8 & 0xFF), UInt8(length & 0xFF), 1])
         #expect(throws: EnvelopeError.frameTooLarge(length)) { try reassembler.feed(header) }
@@ -69,24 +75,24 @@ import Testing
     }
 
     @Test func aZeroLengthFrameIsMalformed() {
-        var reassembler = FrameReassembler()
+        var reassembler = FrameReassembler<Door.FrameType>()
         #expect(throws: EnvelopeError.malformedFrame("zero-length frame")) { try reassembler.feed(Data([0, 0, 0, 0, 1])) }
     }
 
     @Test func anUnknownTypeIsAnErrorNotSkipped() {
-        var reassembler = FrameReassembler()
-        #expect(throws: EnvelopeError.unknownFrameType(99)) { try reassembler.feed(Data([0, 0, 0, 3, 99, 0x7B, 0x7D])) }
+        var reassembler = FrameReassembler<Door.FrameType>()
+        #expect(throws: EnvelopeError.unknownFrameType(99, channel: "the door")) { try reassembler.feed(Data([0, 0, 0, 3, 99, 0x7B, 0x7D])) }
     }
 
     @Test func decodingAsTheWrongTypeFails() throws {
-        var reassembler = FrameReassembler()
+        var reassembler = FrameReassembler<Door.FrameType>()
         let raw = try reassembler.feed(try FrameCodec.encode(Door.Screenshot())).single()
-        #expect(throws: EnvelopeError.unexpectedFrame(.screenshot)) { try raw.decode(Door.Ready.self) }
+        #expect(throws: EnvelopeError.unexpectedFrame("screenshot")) { try raw.decode(Door.Ready.self) }
     }
 
     @Test func aBodyThatDoesNotMatchItsTypeIsMalformed() throws {
-        var reassembler = FrameReassembler()
-        let raw = try reassembler.feed(Data([0, 0, 0, 3, FrameType.ready.rawValue, 0x7B, 0x7D])).single()
+        var reassembler = FrameReassembler<Door.FrameType>()
+        let raw = try reassembler.feed(Data([0, 0, 0, 3, Door.FrameType.ready.rawValue, 0x7B, 0x7D])).single()
         #expect(throws: EnvelopeError.self) { try raw.decode(Door.Ready.self) }
     }
 }

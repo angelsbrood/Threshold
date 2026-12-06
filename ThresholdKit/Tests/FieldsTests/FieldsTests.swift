@@ -1,0 +1,60 @@
+import Fields
+import Foundation
+import Testing
+
+/// The field vocabulary on its own, as the iPhone app builds it. Run on macOS by `swift test`,
+/// and in the iOS Simulator by `scripts/build.sh ios-tests`.
+struct FieldsTests {
+    @Test func aRequestListsEachFieldOnceAndNeverAValue() {
+        let request = AuthorizationRequest(endpoint: "http://shop.threshold.test", fields: [.tel, .name, .tel, .email])
+        #expect(request.fields == [.email, .name, .tel])
+        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields"])
+    }
+
+    @Test func theProfilesCanaries() {
+        let canaries = SyntheticProfile.canaries
+        #expect(canaries.allSatisfy { $0.count >= 8 })
+        for value in ["Ottoline Quaxby", "ottoline.quaxby@example.test", "+1 202 555 0147", "77 Lanternwick Quay", "4242424242424242", "Brindlewharf Optics", "1937-08-19"] {
+            #expect(canaries.contains(value), "\(value)")
+        }
+        for short in ["737", "94110", "CA", "+1", "Visa", "Quaxby"] {
+            #expect(!canaries.contains(short), "\(short)")
+        }
+        #expect(SyntheticProfile.ocrCanaries.contains("ottoline.quaxby@"))
+        #expect(SyntheticProfile.ocrCanaries.contains("77 Lanternwick Q"))
+        #expect(SyntheticProfile.ocrCanaries.allSatisfy { ocr in ocr.count <= 16 && canaries.contains { $0.hasPrefix(ocr) } })
+    }
+
+    @Test func aFieldCodesAsItsAutocompleteToken() throws {
+        let fields: [AutofillField] = [.ccNumber, .addressLevel2, .name]
+        let json = try JSONEncoder().encode(fields)
+        #expect(String(decoding: json, as: UTF8.self) == #"["cc-number","address-level2","name"]"#)
+        #expect(try JSONDecoder().decode([AutofillField].self, from: json) == fields)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode([AutofillField].self, from: Data(#"["cc-pin"]"#.utf8)) }
+    }
+
+    @Test func anApprovalRecordsItsMethodByName() throws {
+        let when = Date(timeIntervalSince1970: 1_796_500_000)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        for (method, name) in [(Authorization.Method.stub, "stub"), (.faceID, "faceID")] {
+            let approval = Authorization(endpoint: "http://shop.threshold.test", fields: [.email, .name], approvedAt: when, method: method)
+            let json = String(decoding: try encoder.encode(approval), as: UTF8.self)
+            #expect(json.contains(#""method":"\#(name)""#), "\(json)")
+            #expect(try JSONDecoder().decode(Authorization.self, from: Data(json.utf8)) == approval)
+        }
+        let unknown = #"{"approvedAt":0,"endpoint":"e","fields":[],"method":"passcode"}"#
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(Authorization.self, from: Data(unknown.utf8)) }
+    }
+
+    @Test func aSensitiveValueShowsOnlyAPlaceholder() {
+        let value = Sensitive("4242424242424242")
+        var dumped = ""
+        dump(value, to: &dumped)
+        for text in ["\(value)", String(describing: value), String(reflecting: value), dumped, "\([value])"] {
+            #expect(!text.contains("4242"), "\(text)")
+            #expect(text.contains("released value"), "\(text)")
+        }
+        #expect(value.revealed == "4242424242424242")
+    }
+}

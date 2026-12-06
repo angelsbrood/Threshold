@@ -288,7 +288,8 @@ public final class DevToolsSession: Sendable {
     }
 
     private func readLoop() {
-        var reassembler = FrameReassembler()
+        // Door frames aren't in the relay's vocabulary: the reassembler throws on them.
+        var reassembler = FrameReassembler<DevTools.FrameType>()
         var buffer = [UInt8](repeating: 0, count: 256 * 1024)
         while true {
             let count = Darwin.read(descriptor, &buffer, buffer.count)
@@ -297,7 +298,7 @@ public final class DevToolsSession: Sendable {
                 close(because: count == 0 ? "the relay closed the connection" : "read failed: \(String(cString: strerror(errno)))")
                 return
             }
-            let frames: [RawFrame]
+            let frames: [RawFrame<DevTools.FrameType>]
             do {
                 frames = try reassembler.feed(Data(buffer[0..<count]))
             } catch {
@@ -313,11 +314,8 @@ public final class DevToolsSession: Sendable {
                     }
                     receive(message)
                 case .errorFrame:
-                    let text = (try? frame.decode(Door.ErrorFrame.self).message) ?? "an unreadable error"
+                    let text = (try? frame.decode(DevTools.ErrorFrame.self).message) ?? "an unreadable error"
                     close(because: "the relay: \(text)")
-                    return
-                case .ready, .screenshot, .image, .act, .actResult:
-                    close(because: "the relay sent a \(frame.type) frame, which belongs to the door")
                     return
                 }
             }

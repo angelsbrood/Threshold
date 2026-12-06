@@ -251,7 +251,7 @@ private final class DevToolsRun {
         cdp = nil
         let cases: [(String, Data, String)] = [
             ("a door frame", try FrameCodec.encode(Door.Screenshot()), "takes only devtools frames"),
-            ("a message holding a NUL", try FrameCodec.encode(type: .devtools, body: Data([0x7B, 0, 0x7D])), "NUL byte"),
+            ("a message holding a NUL", try FrameCodec.encode(type: DevTools.FrameType.devtools, body: Data([0x7B, 0, 0x7D])), "NUL byte"),
             ("an unknown frame type", Data([0, 0, 0, 3, 99, 0x7B, 0x7D]), "frame type 99"),
         ]
         for (name, bytes, expected) in cases {
@@ -404,9 +404,9 @@ private final class DevToolsRun {
                 return try FileDescriptorIO.readToEnd(fd, timeout: .seconds(10))
             }.value
             connection.close()
-            var reassembler = FrameReassembler()
+            var reassembler = FrameReassembler<DevTools.FrameType>()
             let frames = try reassembler.feed(data)
-            guard frames.count == 1, let message = try? frames[0].decode(Door.ErrorFrame.self).message else {
+            guard frames.count == 1, let message = try? frames[0].decode(DevTools.ErrorFrame.self).message else {
                 return "\(frames.count) frames: \(frames.map(\.type))"
             }
             // The previous connection may not have been let go yet.

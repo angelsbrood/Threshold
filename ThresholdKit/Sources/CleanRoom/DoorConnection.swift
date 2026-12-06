@@ -11,8 +11,8 @@ public final class DoorConnection: @unchecked Sendable {
     private let queue = DispatchQueue(label: "threshold.door")
     // Touched only on `queue`.
     private var descriptor: Int32
-    private var reassembler = FrameReassembler()
-    private var received: [RawFrame] = []
+    private var reassembler = FrameReassembler<Door.FrameType>()
+    private var received: [RawFrame<Door.FrameType>] = []
     private let state = Mutex<(broken: Bool, cancelled: Bool)>((false, false))
 
     /// Takes ownership of `descriptor`.
@@ -29,12 +29,12 @@ public final class DoorConnection: @unchecked Sendable {
     public var isBroken: Bool { state.withLock { $0.broken } }
 
     /// Waits for the next frame from the helper.
-    public func receive(timeout: Duration) async throws -> RawFrame {
+    public func receive(timeout: Duration) async throws -> RawFrame<Door.FrameType> {
         try await onQueue { [self] in try receiveNow(until: .now + timeout) }
     }
 
     /// Sends a request and waits for its answer. `watch`, if given, sees the frame's bytes as they're sent.
-    public func exchange(_ request: some DoorFrame, timeout: Duration, watch: TrafficWatch? = nil) async throws -> RawFrame {
+    public func exchange(_ request: some WireFrame<Door.FrameType>, timeout: Duration, watch: TrafficWatch? = nil) async throws -> RawFrame<Door.FrameType> {
         let data = try FrameCodec.encode(request)
         return try await onQueue { [self] in
             watch?.observe(data)
@@ -73,7 +73,7 @@ public final class DoorConnection: @unchecked Sendable {
         guard sent else { closeNow(); throw CleanRoomError.helper("the connection to the helper broke while sending") }
     }
 
-    private func receiveNow(until deadline: ContinuousClock.Instant) throws -> RawFrame {
+    private func receiveNow(until deadline: ContinuousClock.Instant) throws -> RawFrame<Door.FrameType> {
         state.withLock { $0.cancelled = false }
         var buffer = [UInt8](repeating: 0, count: 256 * 1024)
         while received.isEmpty {
@@ -125,7 +125,7 @@ public enum HelperDoor {
                 guard descriptor >= 0 else { throw CleanRoomError.helper("dup failed: \(String(cString: strerror(errno)))") }
                 let door = DoorConnection(descriptor: descriptor)
                 let remaining = ContinuousClock.now.duration(to: deadline)
-                let frame: RawFrame
+                let frame: RawFrame<Door.FrameType>
                 do {
                     frame = try await door.receive(timeout: max(remaining, .milliseconds(1)))
                 } catch CleanRoomError.helper {
@@ -145,7 +145,7 @@ public enum HelperDoor {
                     throw CleanRoomError.notReady((try? frame.decode(Door.ErrorFrame.self).message) ?? "an unreadable error")
                 default:
                     door.close()
-                    throw EnvelopeError.unexpectedFrame(frame.type)
+                    throw EnvelopeError.unexpectedFrame("\(frame.type)")
                 }
             }
             guard ContinuousClock.now < deadline else { throw CleanRoomError.timedOut("the guest helper on vsock port \(port)") }

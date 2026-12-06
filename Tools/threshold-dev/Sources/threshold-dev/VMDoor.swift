@@ -223,7 +223,7 @@ private struct DoorRun {
         }
     }
 
-    private func message(_ frame: RawFrame) -> String {
+    private func message(_ frame: RawFrame<Door.FrameType>) -> String {
         (try? frame.decode(Door.ErrorFrame.self).message).map { "\"\($0)\"" } ?? "\(frame.type)"
     }
 

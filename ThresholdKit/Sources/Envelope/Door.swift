@@ -4,8 +4,20 @@ import Foundation
 /// `Ready` once Chromium's window is up. Then each request from the host gets one
 /// answer: `Screenshot` → `Image`, `Act` → `ActResult`, or `ErrorFrame` for either.
 public enum Door {
+    /// The door's vocabulary: its band is 1–19. The DevTools relay has its own.
+    public enum FrameType: UInt8, FrameVocabulary, Codable {
+        case ready = 1
+        case screenshot = 2
+        case image = 3
+        case act = 4
+        case actResult = 5
+        case errorFrame = 6
+
+        public static let channel = "the door"
+    }
+
     /// Helper → host, first on every connection: Chromium's window is mapped and focused.
-    public struct Ready: DoorFrame, Equatable {
+    public struct Ready: WireFrame, Equatable {
         public static let frameType = FrameType.ready
         public var window: String
         public var width: Int
@@ -19,13 +31,13 @@ public enum Door {
     }
 
     /// Host → helper: send the screen.
-    public struct Screenshot: DoorFrame, Equatable {
+    public struct Screenshot: WireFrame, Equatable {
         public static let frameType = FrameType.screenshot
         public init() {}
     }
 
     /// Helper → host: the screen as a PNG (base64 in the JSON body).
-    public struct Image: DoorFrame, Equatable {
+    public struct Image: WireFrame, Equatable {
         public static let frameType = FrameType.image
         public var width: Int
         public var height: Int
@@ -39,7 +51,7 @@ public enum Door {
     }
 
     /// Host → helper: perform one action.
-    public struct Act: DoorFrame, Equatable {
+    public struct Act: WireFrame, Equatable {
         public static let frameType = FrameType.act
         public var action: Action
 
@@ -49,7 +61,7 @@ public enum Door {
     }
 
     /// Helper → host: the action is done.
-    public struct ActResult: DoorFrame, Equatable {
+    public struct ActResult: WireFrame, Equatable {
         public static let frameType = FrameType.actResult
         /// How long the action took inside the guest.
         public var milliseconds: Int
@@ -60,7 +72,7 @@ public enum Door {
     }
 
     /// Either way: the request failed, or the peer broke the protocol.
-    public struct ErrorFrame: DoorFrame, Equatable {
+    public struct ErrorFrame: WireFrame, Equatable {
         public static let frameType = FrameType.errorFrame
         public var message: String
 

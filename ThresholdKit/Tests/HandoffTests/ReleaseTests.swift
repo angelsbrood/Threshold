@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 @testable import Handoff
 import Testing
@@ -11,12 +12,6 @@ private final class Holder {
 @MainActor
 struct ReleaseTests {
     private let endpoint = "http://shop.threshold.test"
-
-    @Test func aRequestListsEachFieldOnceAndNeverAValue() {
-        let request = AuthorizationRequest(endpoint: endpoint, fields: [.tel, .name, .tel, .email])
-        #expect(request.fields == [.email, .name, .tel])
-        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields"])
-    }
 
     @Test func theStubReleasesExactlyTheRequestedFields() async throws {
         let stub = StubAuthorizer()
@@ -107,20 +102,6 @@ struct ReleaseTests {
         await #expect(throws: CancellationError.self) { try await handoff.value }
         #expect(kept.release?.isCleared == true)
         #expect(kept.release?.value(for: .ccNumber) == nil)
-    }
-
-    @Test func theProfilesCanaries() {
-        let canaries = SyntheticProfile.canaries
-        #expect(canaries.allSatisfy { $0.count >= 8 })
-        for value in ["Ottoline Quaxby", "ottoline.quaxby@example.test", "+1 202 555 0147", "77 Lanternwick Quay", "4242424242424242", "Brindlewharf Optics", "1937-08-19"] {
-            #expect(canaries.contains(value), "\(value)")
-        }
-        for short in ["737", "94110", "CA", "+1", "Visa", "Quaxby"] {
-            #expect(!canaries.contains(short), "\(short)")
-        }
-        #expect(SyntheticProfile.ocrCanaries.contains("ottoline.quaxby@"))
-        #expect(SyntheticProfile.ocrCanaries.contains("77 Lanternwick Q"))
-        #expect(SyntheticProfile.ocrCanaries.allSatisfy { ocr in ocr.count <= 16 && canaries.contains { $0.hasPrefix(ocr) } })
     }
 
     @Test func theProfileAnswersTheStandardCheckoutAndMore() {

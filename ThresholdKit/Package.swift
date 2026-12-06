@@ -5,9 +5,13 @@ let package = Package(
     name: "ThresholdKit",
     platforms: [
         .macOS("27.0"),
+        // Threshold for iPhone links only the targets that build for iOS (Envelope and
+        // Fields), so the rest never enter its build graph.
+        .iOS("27.0"),
     ],
     products: [
         .library(name: "Envelope", targets: ["Envelope"]),
+        .library(name: "Fields", targets: ["Fields"]),
         .library(name: "CleanRoom", targets: ["CleanRoom"]),
         .library(name: "Providers", targets: ["Providers"]),
         .library(name: "Loop", targets: ["Loop"]),
@@ -27,9 +31,14 @@ let package = Package(
         .package(url: "https://github.com/swift-server/swift-service-lifecycle", from: "2.13.0"),
     ],
     targets: [
-        // Framing on the virtio socket. Foundation only: the guest helper
-        // builds this same target for Linux.
+        // Framing for the door, the DevTools relay and the link, each with its own
+        // vocabulary. Foundation only: the guest helper builds it for Linux, and the
+        // iPhone app for iOS.
         .target(name: "Envelope"),
+
+        // What a release names and holds: autofill fields, the request, the approval's
+        // record, the synthetic profile. Foundation only: both ends of the link use it.
+        .target(name: "Fields"),
 
         // VM lifecycle through Virtualization, and the host end of the socket.
         .target(name: "CleanRoom", dependencies: ["Envelope", "Scanning"]),
@@ -55,7 +64,7 @@ let package = Package(
         // The handoff: autofill tokens, the field plan, authorization and release, and the
         // gate that seals the provider, and the filler, which drives the browser over a
         // DevTools session (CleanRoom). Its tests need no VM.
-        .target(name: "Handoff", dependencies: ["Providers", "CleanRoom"]),
+        .target(name: "Handoff", dependencies: ["Fields", "Providers", "CleanRoom"]),
 
         // Byte scans for values that must not be somewhere: one pass for many patterns.
         // Optimized even in Debug builds: a room's clone holds about 2.6 GB of data, which
@@ -64,15 +73,16 @@ let package = Package(
 
         // THRESHOLD.md section 6's invariants as checks: pure functions over a run's
         // records, so each can be tested against a planted violation.
-        .target(name: "Invariants", dependencies: ["Providers", "Loop", "Handoff", "CleanRoom", "Scanning"]),
+        .target(name: "Invariants", dependencies: ["Fields", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning"]),
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
         .testTarget(name: "EnvelopeTests", dependencies: ["Envelope"]),
+        .testTarget(name: "FieldsTests", dependencies: ["Fields"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LoopTests", dependencies: ["Loop", "Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
-        .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Providers"]),
+        .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Fields", "Providers"]),
         .testTarget(name: "ScanningTests", dependencies: ["Scanning"]),
-        .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning"]),
+        .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Fields", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning"]),
     ]
 )
