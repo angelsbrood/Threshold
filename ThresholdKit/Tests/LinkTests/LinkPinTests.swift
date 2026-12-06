@@ -45,6 +45,30 @@ struct LinkPinTests {
         #expect(!LinkTLS.verify(try trust([leaf(.client(device: UUID()), from: other)]), anchors: [anchor], verifyingClient: true))
     }
 
+    /// The session listener's pin: the CA's chain, and the paired phone's leaf only.
+    @Test func theListenerAdmitsOnlyThePairedLeaf() throws {
+        let paired = try leaf(.client(device: UUID()))
+        let other = try leaf(.client(device: UUID()))
+        let fingerprint = LinkWire.fingerprint(SecCertificateCopyData(paired) as Data)
+        let admits: (Data) -> Bool = { LinkWire.fingerprint($0) == fingerprint }
+        #expect(LinkTLS.verifyClient(try trust([paired]), anchors: [anchor], admits: admits))
+        #expect(!LinkTLS.verifyClient(try trust([other]), anchors: [anchor], admits: admits), "a leaf from the same CA that isn't the paired phone's")
+        #expect(!LinkTLS.verifyClient(try trust([leaf(.client(device: UUID()), from: TestCA().ca)]), anchors: [anchor], admits: { _ in true }),
+                "admission doesn't stand in for the chain")
+    }
+
+    /// The ceremony's pin: the chain must carry the certificate the QR's hash names.
+    @Test func theCeremonyPinsTheQRsHash() throws {
+        let server = try leaf(.server)
+        let hash = try test.ca.hash
+        #expect(LinkTLS.verifyPinned(try trust([server, anchor]), caHash: hash))
+        #expect(!LinkTLS.verifyPinned(try trust([server]), caHash: hash), "the listener didn't send its CA")
+        #expect(!LinkTLS.verifyPinned(try trust([server, anchor]), caHash: try TestCA().ca.hash), "another CA's hash")
+        let other = try TestCA().ca
+        #expect(!LinkTLS.verifyPinned(try trust([leaf(.server, from: other), anchor]), caHash: hash), "the named CA, sent beside another CA's leaf")
+        #expect(!LinkTLS.verifyPinned(try trust([try leaf(.client(device: UUID())), anchor]), caHash: hash), "a phone's leaf as the listener")
+    }
+
     @Test func noAnchorsRefuseEverything() throws {
         #expect(!LinkTLS.verify(try trust([leaf(.server)]), anchors: [], verifyingClient: false))
     }
@@ -55,7 +79,7 @@ struct LinkPinTests {
 
     @Test func aListenerCanBeKeptOffTunnels() throws {
         let identity = try test.identity(.server)
-        let options = LinkTLS.serverOptions(identity: identity, clientAnchors: [anchor])
+        let options = LinkTLS.serverOptions(identity: identity, clientAnchors: [anchor], admits: { _ in true })
         #expect(LinkTLS.parameters(options, prohibitTunnels: true).prohibitedInterfaceTypes == [.other])
         #expect(LinkTLS.parameters(options).prohibitedInterfaceTypes == nil || LinkTLS.parameters(options).prohibitedInterfaceTypes == [])
     }

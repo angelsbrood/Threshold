@@ -16,6 +16,8 @@ final class LinkFixture: Sendable {
     let hash: String
     let server: SecIdentity
     let client: SecIdentity
+    /// The client's leaf's fingerprint: the host admits it.
+    let admitted: String
     let log: LinkLog
     let host: LinkHost
     let port: UInt16
@@ -28,7 +30,8 @@ final class LinkFixture: Sendable {
         server = try test.identity(.server)
         client = try test.identity(.client(device: UUID()))
         log = LinkLog(url: logURL)
-        host = LinkHost(identity: server, clientAnchors: [anchor], caHash: hash, log: log, grace: .milliseconds(300), roads: { _ in Self.roads })
+        admitted = LinkWire.fingerprint(try #require(LinkIdentity.leafDER(of: client)))
+        host = LinkHost(identity: server, clientAnchors: [anchor], caHash: hash, admitted: [admitted], log: log, grace: .milliseconds(300), roads: { _ in Self.roads })
         self.port = try await host.start(port: port, advertise: nil)
     }
 
@@ -168,7 +171,7 @@ final class IteratorBox: @unchecked Sendable {
         // Another CA's listener that would accept the phone's certificate.
         let other = try TestCA()
         let impostorLog = LinkLog(url: nil)
-        let impostor = LinkHost(identity: try other.identity(.server), clientAnchors: [fixture.anchor], caHash: fixture.hash, log: impostorLog, roads: { _ in [] })
+        let impostor = LinkHost(identity: try other.identity(.server), clientAnchors: [fixture.anchor], caHash: fixture.hash, admitted: [fixture.admitted], log: impostorLog, roads: { _ in [] })
         let port = try await impostor.start(port: 0, advertise: nil)
         defer { impostor.stop() }
         await #expect(throws: (any Error).self) {
@@ -220,7 +223,7 @@ final class IteratorBox: @unchecked Sendable {
     /// Mid-session, a type outside the vocabulary ends the connection at its header (its
     /// other sessions too), and the listener goes on serving.
     @Test(arguments: [
-        ("unknown-frame-type", Data([0, 0, 0, 3, 30])),
+        ("unknown-frame-type", Data([0, 0, 0, 3, 99])),
         ("frame-too-large", Data([0x01, 0x00, 0x00, 0x01, 10])),
     ])
     func aBrokenHeaderEndsTheConnection(code: String, header: Data) async throws {
@@ -330,7 +333,7 @@ final class IteratorBox: @unchecked Sendable {
     /// late `Pong`.
     @Test func theKeeperEndsASessionWhosePongsStop() async throws {
         let fixture = try await LinkFixture()
-        let listener = try LinkListener(port: 0, parameters: LinkTLS.parameters(LinkTLS.serverOptions(identity: fixture.server, clientAnchors: [fixture.anchor])))
+        let listener = try LinkListener(port: 0, parameters: LinkTLS.parameters(LinkTLS.serverOptions(identity: fixture.server, clientAnchors: [fixture.anchor], admits: { _ in true })))
         defer { listener.cancel() }
         try await listener.waitUntilReady()
         // Answers Hello, then reads every Ping and answers none.
@@ -373,7 +376,7 @@ final class IteratorBox: @unchecked Sendable {
         // The Mac goes away and comes back on the same port.
         first.host.stop()
         guard case .lost? = await events.next() else { Issue.record("the loss wasn't noticed"); return }
-        let second = LinkHost(identity: first.server, clientAnchors: [first.anchor], caHash: first.hash, log: first.log, roads: { _ in [] })
+        let second = LinkHost(identity: first.server, clientAnchors: [first.anchor], caHash: first.hash, admitted: [first.admitted], log: first.log, roads: { _ in [] })
         defer { second.stop() }
         var bound = false
         for _ in 0..<20 where !bound {

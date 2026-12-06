@@ -1,3 +1,4 @@
+import AppKit
 import ArgumentParser
 import Foundation
 import Link
@@ -26,18 +27,26 @@ struct LinkCommand: AsyncParsableCommand {
                 Advertises "Threshold test …" with the test CA's hash, on a port the system picks. Writes to --out \
                 the CA's DER (ca.der), a client's PKCS#12 (client.p12), another CA's client (foreign.p12), the \
                 passphrase (\(TestCA.passphrase)), the port (port.txt) and the link log (link.jsonl). \
-                scripts/build.sh link-sim runs it.
+                The listener admits only client.p12's leaf. scripts/build.sh link-sim runs it.
+
+                With --enroll it also runs the pairing ceremony, advertised as \(LinkWire.enrollBonjourType), and \
+                prints a pairing code's payload as the only line on stdout (its other lines go to stderr). The \
+                payload holds a live token, so it's never written to a file. After each pairing it admits only \
+                the new phone's leaf, as the app does, and prints a fresh payload for the next. \
+                scripts/build.sh pair-sim runs it.
                 """
         )
         @Flag(help: "Required: this serves a test CA, never the app's.") var test = false
         @Option(help: "Folder for the material and the link log.") var out: String
         @Option(help: "The UDP port; 0 lets the system pick.") var port: UInt16 = 0
+        @Flag(help: "Also run the pairing ceremony, and print its payload on stdout.") var enroll = false
 
         func run() async throws {
             guard test else { throw ValidationError("only --test is served here; Threshold for macOS serves the real link") }
             let out = URL(filePath: out, directoryHint: .isDirectory)
             let port = port
-            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port) }
+            let enroll = enroll
+            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll) }
         }
     }
 
@@ -62,36 +71,124 @@ struct LinkCommand: AsyncParsableCommand {
     }
 }
 
+// MARK: - pair
+
+struct PairCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "pair",
+        abstract: "Open Threshold for macOS's pairing window.",
+        discussion: """
+            Opens the app, and opens it again once it runs, so the pairing window opens whether or not an \
+            iPhone is paired already (pairing again replaces it). The QR is only in the window.
+            """
+    )
+
+    func run() async throws {
+        let bundle = "moon.Threshold.mac"
+        try open(bundle)
+        for _ in 0..<40 where NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty {
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty else {
+            throw ValidationError("Threshold for macOS didn't start; build it with scripts/build.sh mac-app and open it once")
+        }
+        // A second open is a reopen event, which opens the window on a running app.
+        try open(bundle)
+        print("[pair] asked Threshold for macOS to open its pairing window")
+    }
+
+    private func open(_ bundle: String) throws {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/open")
+        process.arguments = ["-b", bundle]
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw ValidationError("open -b \(bundle) failed (\(process.terminationStatus))") }
+    }
+}
+
 private func say(_ line: String) {
     print("[link] \(line)")
 }
 
+/// With --enroll, stdout holds only payloads, so the rest goes to stderr.
+private func sayOnStderr(_ line: String) {
+    FileHandle.standardError.write(Data("[link] \(line)\n".utf8))
+}
+
 @MainActor
-private func serve(out: URL, port: UInt16) async throws {
+private func serve(out: URL, port: UInt16, enroll: Bool) async throws {
+    let tell = { (line: String) in if enroll { sayOnStderr(line) } else { say(line) } }
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     let test = try TestCA()
     let hash = try test.ca.hash
+    let client = try test.pkcs12(.client(device: UUID()))
     try test.ca.der.write(to: out.appending(path: "ca.der"))
-    try test.pkcs12(.client(device: UUID())).write(to: out.appending(path: "client.p12"))
+    try client.write(to: out.appending(path: "client.p12"))
     try TestCA().pkcs12(.client(device: UUID())).write(to: out.appending(path: "foreign.p12"))
+    guard let clientLeaf = LinkIdentity.leafDER(of: try LinkIdentity.identity(pkcs12: client, passphrase: TestCA.passphrase)) else {
+        throw ValidationError("the test client has no leaf")
+    }
     let log = LinkLog(url: out.appending(path: "link.jsonl"))
-    let host = LinkHost(identity: try test.identity(.server), clientAnchors: [try test.ca.secCertificate()], caHash: hash, log: log)
+    let server = try test.identity(.server)
+    let host = LinkHost(identity: server, clientAnchors: [try test.ca.secCertificate()], caHash: hash,
+                        admitted: [LinkWire.fingerprint(clientLeaf)], log: log)
     let name = LinkWire.serviceName(caHash: hash, prefix: "Threshold test")
     let bound = try await host.start(port: port, prohibitTunnels: true, advertise: .init(name: name))
     defer { host.stop() }
+
+    var ceremony: LinkPairingHost?
+    var enrollPort: UInt16 = 0
+    let tokens = PairingTokens()
+    let paired = AsyncStream<PairedDevice>.makeStream()
+    if enroll {
+        let ca = test.ca
+        let pairing = LinkPairingHost(
+            identity: server, ca: try ca.secCertificate(), tokens: tokens, log: log,
+            issue: { try ca.grant(device: $0.id, publicKeyX963: $0.devicePub) },
+            commit: { device in
+                host.admit(only: [device.leaf])
+                paired.continuation.yield(device)
+            },
+            events: { _ in })
+        enrollPort = try await pairing.start(port: 0, advertise: name)
+        ceremony = pairing
+        tell("the ceremony on udp/\(enrollPort), advertised as \(LinkWire.enrollBonjourType)")
+    }
+    defer { ceremony?.stop() }
     // Written last: a script waiting for it knows the rest is there.
     try "\(bound)\n".write(to: out.appending(path: "port.txt"), atomically: true, encoding: .utf8)
-    say("serving on udp/\(bound) as \"\(name)\"; material and link.jsonl in \(out.path)")
+    tell("serving on udp/\(bound) as \"\(name)\"; material and link.jsonl in \(out.path)")
+
+    /// A fresh token's payload, as the only line on stdout.
+    func printPayload() {
+        guard ceremony != nil else { return }
+        let (token, _) = tokens.mint()
+        let addresses = Roads.current(port: enrollPort).map(\.host)
+        let payload = PairingPayload(name: name, addrs: addresses, port: enrollPort, sport: bound, ca: hash, token: token)
+        print(String(decoding: payload.encoded(), as: UTF8.self))
+        fflush(stdout)
+        tell("a pairing code is live for \(Int(PairingTokens.lifetime / 60)) minutes, with \(addresses.count) address(es)")
+    }
+    printPayload()
+    let watching = Task {
+        for await device in paired.stream {
+            tell("paired \"\(device.name)\"; from now on the listener admits only its leaf")
+            printPayload()
+        }
+    }
+    defer { watching.cancel() }
+
     var seen = 0
     while !Task.isCancelled {
         try? await Task.sleep(for: .milliseconds(250))
         let entries = log.entries
         for entry in entries.dropFirst(seen) where entry.event != .frame {
-            say("session \(entry.session): \(entry.event.rawValue)\(entry.code.map { " (\($0))" } ?? "")")
+            tell("session \(entry.session): \(entry.event.rawValue)\(entry.code.map { " (\($0))" } ?? "")")
         }
         seen = entries.count
     }
-    say("stopped")
+    tell("stopped")
 }
 
 /// Runs the checks, prints each, and returns how many failed.

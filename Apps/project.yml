@@ -36,6 +36,8 @@ targets:
         product: Link
       - package: ThresholdKit
         product: LinkCA
+      - package: ThresholdKit
+        product: Scanning
     info:
       path: macOS/Info.plist
       properties:
@@ -59,7 +61,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: moon.Threshold.mac
         ENABLE_HARDENED_RUNTIME: YES
   # The person's surface. It links only ThresholdKit's iOS targets: the link's framing
-  # (Envelope), the field vocabulary (Fields) and the link (Link).
+  # (Envelope), the field vocabulary (Fields), the link (Link), and the byte scan (Scanning)
+  # for Debug builds' pairing checks.
   Threshold-iOS:
     type: application
     platform: iOS
@@ -71,6 +74,9 @@ targets:
         product: Fields
       - package: ThresholdKit
         product: Link
+      # Debug builds' pairing checks scan the container for the token (work item 4).
+      - package: ThresholdKit
+        product: Scanning
     info:
       path: iOS/Info.plist
       properties:
@@ -80,6 +86,8 @@ targets:
         # The link (work item 3): it finds the Mac by Bonjour. It dials nothing until pairing.
         NSLocalNetworkUsageDescription: Threshold finds Threshold on your Mac over your local network, and talks to it there.
         NSBonjourServices: [_threshold._udp, _threshold-enroll._udp]
+        # Pairing (work item 4): the Mac's QR is scanned in the app, so its token stays in it.
+        NSCameraUsageDescription: Threshold scans the pairing code that Threshold on your Mac shows.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:

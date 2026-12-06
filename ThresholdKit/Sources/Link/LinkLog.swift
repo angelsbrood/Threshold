@@ -13,6 +13,8 @@ public final class LinkLog: Sendable {
         case refused
         /// The stream ended; `code` says how.
         case ended
+        /// The pairing ceremony's record was committed: a phone is admitted.
+        case paired
     }
 
     public enum Direction: String, Codable, Sendable {

@@ -25,6 +25,8 @@
 		<string>_threshold._udp</string>
 		<string>_threshold-enroll._udp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Threshold scans the pairing code that Threshold on your Mac shows.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Threshold finds Threshold on your Mac over your local network, and talks to it there.</string>
 	<key>UILaunchScreen</key>

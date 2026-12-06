@@ -3,10 +3,11 @@ import Link
 @preconcurrency import Security
 import X509
 
-/// Threshold for macOS's CA and listener identity, in the data-protection Keychain under the
-/// app's own access group. Both keys are made in the Secure Enclave and never leave it. The
-/// CA's certificate is kept beside its key; the listener's leaf is a certificate item, so the
-/// Keychain pairs it with its key as an identity.
+/// Threshold for macOS's CA, listener identity and paired phone, in the data-protection
+/// Keychain under the app's own access group. Both keys are made in the Secure Enclave and
+/// never leave it. The CA's certificate is kept beside its key; the listener's leaf is a
+/// certificate item, so the Keychain pairs it with its key as an identity. The paired phone's
+/// record is kept beside the CA's certificate.
 ///
 /// Every query names the data-protection Keychain and the group, so nothing here can reach
 /// the login keychain, whose label matching isn't a filter (Reach deleted a signing key that
@@ -18,6 +19,7 @@ public struct LinkKeychain: Sendable {
     static let serverKeyTag = Data("moon.Threshold.link.server-key".utf8)
     static let service = "moon.Threshold.link"
     static let caAccount = "ca-certificate"
+    static let deviceAccount = "paired-device"
     static let serverLabel = "Threshold link server"
 
     public init(accessGroup: String) {
@@ -44,11 +46,11 @@ public struct LinkKeychain: Sendable {
         let signer = try Certificate.PrivateKey(caKey)
 
         let ca: LinkCA
-        if let der = try readCACertificate(), let certificate = try? Certificate(derEncoded: Array(der)), certificate.publicKey == signer.publicKey {
+        if let der = try read(Self.caAccount), let certificate = try? Certificate(derEncoded: Array(der)), certificate.publicKey == signer.publicKey {
             ca = LinkCA(certificate: certificate, key: signer)
         } else {
             ca = try LinkCA.create(key: signer, now: now)
-            try writeCACertificate(try ca.der)
+            try write(try ca.der, Self.caAccount)
             notes.append("CA certificate created")
         }
 
@@ -113,36 +115,55 @@ public struct LinkKeychain: Sendable {
         return key
     }
 
-    // MARK: - The CA's certificate
+    // MARK: - The paired phone
 
-    private var caItem: [String: Any] {
+    /// The paired phone's record, or nil while none is paired.
+    public func pairedDevice() throws -> PairedDevice? {
+        guard let data = try read(Self.deviceAccount) else { return nil }
+        do {
+            return try JSONDecoder().decode(PairedDevice.self, from: data)
+        } catch {
+            throw LinkCAError.keychain("the paired phone's record (it doesn't decode)", errSecDecode)
+        }
+    }
+
+    /// Keeps `device` as the paired phone, replacing the one before.
+    public func keepPairedDevice(_ device: PairedDevice) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try write(try encoder.encode(device), Self.deviceAccount)
+    }
+
+    // MARK: - Generic items: the CA's certificate, the paired phone
+
+    private func genericItem(_ account: String) -> [String: Any] {
         var item = scope
         item[kSecClass as String] = kSecClassGenericPassword
         item[kSecAttrService as String] = Self.service
-        item[kSecAttrAccount as String] = Self.caAccount
+        item[kSecAttrAccount as String] = account
         return item
     }
 
-    private func readCACertificate() throws -> Data? {
-        var query = caItem
+    private func read(_ account: String) throws -> Data? {
+        var query = genericItem(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess else { throw LinkCAError.keychain("the CA certificate's lookup", status) }
+        guard status == errSecSuccess else { throw LinkCAError.keychain("the \(account) item's lookup", status) }
         return item as? Data
     }
 
-    private func writeCACertificate(_ der: Data) throws {
-        let update = SecItemUpdate(caItem as CFDictionary, [kSecValueData as String: der] as CFDictionary)
+    private func write(_ data: Data, _ account: String) throws {
+        let update = SecItemUpdate(genericItem(account) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if update == errSecSuccess { return }
-        guard update == errSecItemNotFound else { throw LinkCAError.keychain("the CA certificate's update", update) }
-        var add = caItem
-        add[kSecValueData as String] = der
+        guard update == errSecItemNotFound else { throw LinkCAError.keychain("the \(account) item's update", update) }
+        var add = genericItem(account)
+        add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = SecItemAdd(add as CFDictionary, nil)
-        guard status == errSecSuccess else { throw LinkCAError.keychain("the CA certificate", status) }
+        guard status == errSecSuccess else { throw LinkCAError.keychain("the \(account) item", status) }
     }
 
     // MARK: - The listener's leaf

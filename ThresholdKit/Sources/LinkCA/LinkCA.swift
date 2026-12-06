@@ -114,6 +114,11 @@ public struct LinkCA: Sendable {
             && leaf.notValidBefore <= now
     }
 
+    /// A phone's leaf for its device key (X9.63), as the pairing ceremony grants it: DER.
+    public func grant(device id: UUID, publicKeyX963 x963: Data, now: Date = Date()) throws -> Data {
+        try Self.der(issue(.client(device: id), publicKey: Certificate.PublicKey(P256.Signing.PublicKey(x963Representation: x963)), now: now))
+    }
+
     public static func der(_ certificate: Certificate) throws -> Data {
         Data(try certificate.serializeAsPEM().derBytes)
     }

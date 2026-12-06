@@ -6,7 +6,7 @@ import Testing
 /// The link's vocabulary, its frames' bytes, negotiation, and the roads.
 struct LinkWireTests {
     @Test func theVocabularyIsReachsNumbers() {
-        #expect(LinkWire.FrameType.allCases.map(\.rawValue) == [1, 2, 10, 11, 12])
+        #expect(LinkWire.FrameType.allCases.map(\.rawValue) == [1, 2, 10, 11, 12, 30, 31, 32, 33, 34, 35])
         #expect(LinkWire.FrameType.channel == "the link")
         #expect(LinkWire.alpn == "threshold/0")
         #expect(LinkWire.port == 47390)
@@ -44,8 +44,8 @@ struct LinkWireTests {
 
     @Test func aTypeOutsideTheVocabularyEndsTheReadAtItsHeader() throws {
         var reader = FrameReassembler<LinkWire.FrameType>()
-        // Type 30, the ceremony's band, which this vocabulary doesn't have yet. Header only.
-        #expect(throws: EnvelopeError.unknownFrameType(30, channel: "the link")) { try reader.feed(Data([0, 0, 0, 3, 30])) }
+        // Type 99, outside every band. Header only.
+        #expect(throws: EnvelopeError.unknownFrameType(99, channel: "the link")) { try reader.feed(Data([0, 0, 0, 3, 99])) }
     }
 
     @Test func aLengthOverTheCapEndsTheReadAtItsHeader() throws {

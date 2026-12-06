@@ -7,6 +7,9 @@
 #                                iOS Simulator; set THRESHOLD_SIMULATOR to a device's name or UDID
 #   scripts/build.sh link-sim    the phone's side of the link in the iOS Simulator, against
 #                                threshold-dev link serve --test on this Mac (same variable)
+#   scripts/build.sh pair-sim    Threshold for iPhone pairs in the iOS Simulator with
+#                                threshold-dev link serve --test --enroll, pairs again, and
+#                                is refused a spent code
 #   scripts/build.sh mac-app     Threshold for macOS (Apps/Threshold.xcodeproj), team-signed
 #   scripts/build.sh ios-app     Threshold for iPhone, for the iOS Simulator
 #   scripts/build.sh ios-app device   … for an iPhone, team-signed
@@ -95,6 +98,65 @@ case ${1:-} in
     xcodebuild test -scheme ThresholdKit-iOS -destination "platform=iOS Simulator,id=$device" \
       -only-testing:LinkSimulatorTests -derivedDataPath "$HOME/Library/Caches/threshold-xcode/ThresholdKit" >&2
     ;;
+  pair-sim)
+    # Threshold for iPhone (Debug, Simulator) pairs with the test server, pairs again, then
+    # presents the second code again, which must be refused as spent. Each round, the app prints
+    # the result and its checks as PAIRSIM lines and exits; the re-pair's checks include the old
+    # certificate's refusal. Then the server's link log must hold two pairings and the refusal.
+    # The server prints each pairing code's payload as the only line on its stdout, read here
+    # through a coprocess, so the token goes from the server to the app's launch arguments and
+    # is never written to a file.
+    device=$(simulator)
+    bin=$("$0" host)
+    app=$("$0" ios-app simulator)
+    material=$cache/pair-sim
+    rm -rf "$material"
+    xcrun simctl boot "$device" 2>/dev/null || true
+    xcrun simctl bootstatus "$device" -b >&2
+    xcrun simctl install "$device" "$app" >&2
+    coproc "$bin" link serve --test --enroll --out "$material"
+    server=$!
+    trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
+    failures=0
+    for round in pairing re-pair spent; do
+      if [[ $round != spent ]]; then
+        read -r -t 30 -p payload || { print -u2 "No pairing code came from threshold-dev link serve --test --enroll."; exit 1; }
+      fi
+      print -u2 "[pair-sim] $round"
+      # A watchdog, in case the app never gets to exit.
+      ( sleep 120; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
+      watchdog=$!
+      lines=$(xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold -ThresholdPairSim "$payload" 2>&1 | grep '^PAIRSIM' || true)
+      kill $watchdog 2>/dev/null || true
+      print -u2 -r -- "$lines"
+      [[ $lines == *"PAIRSIM done"* ]] || { print -u2 "[pair-sim] FAIL $round: the app didn't finish"; failures=$((failures + 1)); }
+      if [[ $round == spent ]]; then
+        [[ $lines == *"PAIRSIM FAIL pairing: "*"(enroll-token)"* ]] || { print -u2 "[pair-sim] FAIL $round: the spent code wasn't refused with enroll-token"; failures=$((failures + 1)); }
+        [[ $lines == *"PAIRSIM PASS the pairing before is kept"* ]] || { print -u2 "[pair-sim] FAIL $round: the pairing before wasn't kept"; failures=$((failures + 1)); }
+        continue
+      fi
+      wanted=("PAIRSIM PASS paired" "PAIRSIM PASS a session opens" "PAIRSIM PASS the container scan")
+      [[ $round == re-pair ]] && wanted+=("PAIRSIM PASS the old certificate is refused")
+      for line in "${wanted[@]}"; do
+        [[ $lines == *"$line"* ]] || { print -u2 "[pair-sim] FAIL $round: no \"${line#PAIRSIM }\" line"; failures=$((failures + 1)); }
+      done
+      [[ $lines != *"PAIRSIM FAIL"* ]] || failures=$((failures + 1))
+    done
+    # The server's side: two pairings, the spent code refused, and sessions on two leaves.
+    summary=$(/usr/bin/python3 -I -c 'import json, sys
+entries = [json.loads(line) for line in open(sys.argv[1])]
+paired = sum(e["event"] == "paired" for e in entries)
+spent = sum(e["event"] == "refused" and e.get("code") == "enroll-token" for e in entries)
+peers = len({e["peer"] for e in entries if e["event"] == "opened" and "peer" in e})
+print(paired, spent, peers)' "$material/link.jsonl")
+    print -u2 "[pair-sim] the server's log: pairings, spent-code refusals, leaves with sessions: $summary"
+    [[ $summary == "2 1 2" ]] || { print -u2 "[pair-sim] FAIL the server's log isn't 2 pairings, 1 refusal, 2 leaves"; failures=$((failures + 1)); }
+    if (( failures > 0 )); then
+      print -u2 "[pair-sim] $failures check(s) failed"
+      exit 1
+    fi
+    print -u2 "[pair-sim] all checks passed"
+    ;;
   mac-app)
     app_build Threshold-macOS "platform=macOS" Debug
     ;;
@@ -106,7 +168,7 @@ case ${1:-} in
     esac
     ;;
   *)
-    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|mac-app|ios-app [simulator|device]"
+    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|mac-app|ios-app [simulator|device]"
     exit 64
     ;;
 esac

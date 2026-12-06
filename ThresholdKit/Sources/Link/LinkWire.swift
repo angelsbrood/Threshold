@@ -9,14 +9,22 @@ import Envelope
 import Foundation
 
 public enum LinkWire {
-    /// The link's vocabulary. The pairing ceremony's band (30–35) comes with work item 4, and
-    /// Threshold's own frames with item 5. Any other type byte ends the connection at its header.
+    /// The link's vocabulary, at Reach's numbers: the session's frames, and the pairing
+    /// ceremony's band (30–35, `LinkPairing.swift`), which runs on its own ALPN and listener.
+    /// Each host refuses the other's frames. Threshold's own frames come with item 5. Any
+    /// other type byte ends the connection at its header.
     public enum FrameType: UInt8, FrameVocabulary, Codable {
         case hello = 1
         case helloAck = 2
         case ping = 10
         case pong = 11
         case errorFrame = 12
+        case enrollBegin = 30
+        case enrollChallenge = 31
+        case enrollCertRequest = 32
+        case enrollGrant = 33
+        case enrollComplete = 34
+        case enrollConfirmed = 35
 
         public static let channel = "the link"
     }
@@ -47,12 +55,31 @@ public enum LinkWire {
         supported.first(where: Set(offered).contains)
     }
 
-    /// The CA's hash, as the TXT record and `HelloAck` carry it.
+    /// The CA's hash, as the TXT record, `HelloAck` and the pairing QR carry it.
     public static func caHash(der: Data) -> String {
-        Data(SHA256.hash(data: der)).base64EncodedString()
+        fingerprint(der)
+    }
+
+    /// A certificate's name in Threshold: the base64url SHA-256 of its DER, unpadded. The
+    /// CA's is its hash; a phone's leaf's is how the Mac admits it.
+    public static func fingerprint(_ der: Data) -> String {
+        base64url(Data(SHA256.hash(data: der)))
+    }
+
+    /// Unpadded base64url.
+    public static func base64url(_ data: Data) -> String {
+        data.base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
+    }
+
+    /// The bytes of unpadded base64url, or nil if `text` isn't that.
+    public static func data(base64url text: String) -> Data? {
+        guard text.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return nil }
+        var base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+        return Data(base64Encoded: base64)
     }
 
     /// The Bonjour name: "Threshold" and the start of the CA's hash. It never names the
@@ -72,9 +99,17 @@ public enum LinkWire {
         /// A frame the exchange doesn't allow where it came: anything but `Hello` first, or
         /// anything but `Ping` after it.
         public static let unexpectedFrame = "unexpected-frame"
-        /// The stream's tunnel carries no client certificate. TLS refuses that first, so this
-        /// is only ever a second lock.
+        /// The stream's tunnel carries no client certificate, or not the paired phone's. TLS
+        /// refuses those first, so this is only ever a second lock.
         public static let unauthenticated = "unauthenticated"
+        /// The ceremony: a frame out of its order.
+        public static let enrollSequence = "enroll-sequence"
+        /// The ceremony: the QR's token is spent, expired or unknown. One answer for all three.
+        public static let enrollToken = "enroll-token"
+        /// The ceremony: the proof of possession didn't verify.
+        public static let enrollProof = "enroll-pop"
+        /// The ceremony: the Mac couldn't issue the certificate or keep the record.
+        public static let enrollInternal = "enroll-internal"
     }
 
     // MARK: - Frames

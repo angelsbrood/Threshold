@@ -4,8 +4,10 @@ import ServiceManagement
 
 /// Threshold for macOS: the headless host. It's an accessory app (`LSUIElement`), with no
 /// Dock icon, no menu bar and no window, and it starts at login through `SMAppService`.
-/// At every launch it starts the link's listener (`LinkService`). Until pairing and the
-/// task's frames land, it takes a task only from its development switch (`DevelopmentRun`).
+/// At every launch it starts the link's listener (`LinkService`). While no iPhone is paired,
+/// every launch opens the pairing window, and opening the app while it runs (Finder,
+/// Spotlight, `open`) opens it at any time (the person, 2026-12-05). Until the task's frames
+/// land, it takes a task only from its development switch (`DevelopmentRun`).
 @main
 @MainActor
 enum ThresholdMac {
@@ -24,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var run: Task<Void, Never>?
     private var terminationSignal: DispatchSourceSignal?
     private let link = LinkService()
+    private var linkStarted: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The open event says whether macOS launched the app as a login item. Read it now:
@@ -34,7 +37,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.notice("launched\(atLogin ? " as a login item" : "", privacy: .public), pid \(getpid())")
         LoginItem.update(log: log)
         handleTermination()
-        Task { await link.start() }
+        let link = link
+        linkStarted = Task {
+            await link.start()
+            if link.paired == nil {
+                await link.showPairing()
+            }
+        }
 
         if let task = DevelopmentRun.take() {
             run = Task {
@@ -42,6 +51,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 run = nil
             }
         }
+    }
+
+    /// Opening the app while it runs opens the pairing window, once the link is up.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        log.notice("reopened")
+        let started = linkStarted
+        let link = link
+        Task {
+            await started?.value
+            await link.showPairing()
+        }
+        return false
     }
 
     /// Quit (an Apple event, or `osascript`) waits for a run to be cancelled, so its room is
