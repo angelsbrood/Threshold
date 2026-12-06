@@ -151,6 +151,7 @@ public enum Orchestrator {
                     let inputs = RunInvariants.Inputs(
                         room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, endpoint: DemoShop.host,
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
+                        asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claude?.records
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.

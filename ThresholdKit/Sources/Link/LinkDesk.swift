@@ -2,6 +2,7 @@ import CryptoKit
 import Envelope
 import Fields
 import Foundation
+import Synchronization
 
 /// Queues one frame for a session's writer, which sends the frames in order. It never
 /// waits, so neither desk suspends in the middle of a change.
@@ -29,10 +30,13 @@ public actor LinkDesk {
     /// One task's run, as the runner sees it.
     public struct Run: Sendable {
         public let task: LinkWire.TaskSubmit
-        /// The fields the phone said its vault answers, in the `Hello` of the session that
-        /// submitted the task.
-        public let answerable: [AutofillField]
         let desk: LinkDesk
+
+        /// The fields the phone's vault answers, from its latest `Hello` (or the record the
+        /// Mac kept, before any session).
+        public var answerable: [AutofillField] {
+            desk.vaultFields
+        }
 
         /// Changes the card: the state, and any of the rest that's given.
         public func update(_ state: LinkWire.CardState, provider: String? = nil, plan: String? = nil, result: String? = nil, detail: String? = nil) async {
@@ -89,6 +93,14 @@ public actor LinkDesk {
         }
     }
 
+    /// What the desk tells its owner as it happens.
+    public enum Notice: Sendable, Equatable {
+        /// A session's `Hello`: the fields the vault answers, and the phone's push token.
+        case greeted(fields: [AutofillField], push: Data?)
+        /// An ask is open, for the task whose text is given (for the push's summary).
+        case asked(LinkWire.AuthorizationAsk, text: String)
+    }
+
     private struct Entry {
         var card: LinkWire.Card
         var run: Task<Void, Never>?
@@ -104,27 +116,41 @@ public actor LinkDesk {
     private let runner: Runner
     private let window: Duration
     private let tripwire: LinkTripwire
+    private let notify: @Sendable (Notice) -> Void
+    private let known: Mutex<[AutofillField]>
     private var tasks: [UUID: Entry] = [:]
     private var order: [UUID] = []
     private var asks: [UUID: OpenAsk] = [:]
-    private var current: (id: Int, send: LinkSend, fields: [AutofillField])?
+    private var current: (id: Int, send: LinkSend)?
     private var sessions = 0
 
     /// `window` is how long an ask stays open: 5 minutes (the plan's rule). A card whose
-    /// text trips `tripwire` goes out with its text withheld.
-    public init(window: Duration = .seconds(300), tripwire: LinkTripwire = .profile, runner: @escaping Runner) {
+    /// text trips `tripwire` goes out with its text withheld. `fields` are the vault's, as
+    /// last known (the Mac keeps them with its record of the phone), until a `Hello` says.
+    public init(window: Duration = .seconds(300), tripwire: LinkTripwire = .profile, fields: [AutofillField] = [],
+                notify: @escaping @Sendable (Notice) -> Void = { _ in }, runner: @escaping Runner) {
         self.window = window
         self.tripwire = tripwire
+        self.notify = notify
+        self.known = Mutex(fields)
         self.runner = runner
+    }
+
+    /// The fields the phone's vault answers, as last known.
+    public nonisolated var vaultFields: [AutofillField] {
+        known.withLock { $0 }
     }
 
     // MARK: - Sessions
 
     /// Makes `send` the desk's way to the phone, in place of any session before, and sends
-    /// every open ask on it. Returns the session's id, for `detach`.
-    public func attach(_ send: @escaping LinkSend, fields: [AutofillField]) -> Int {
+    /// every open ask on it. `fields` and `push` are the session's `Hello`'s. Returns the
+    /// session's id, for `detach`.
+    public func attach(_ send: @escaping LinkSend, fields: [AutofillField], push: Data? = nil) -> Int {
         sessions += 1
-        current = (sessions, send, fields)
+        current = (sessions, send)
+        known.withLock { $0 = fields }
+        notify(.greeted(fields: fields, push: push))
         for ask in asks.values.sorted(by: { $0.frame.expires < $1.frame.expires }) {
             send(ask.frame)
         }
@@ -164,17 +190,46 @@ public actor LinkDesk {
     private func submit(_ submit: LinkWire.TaskSubmit) {
         send(LinkWire.TaskAccepted(id: submit.id))
         guard tasks[submit.id] == nil else { return }
-        let card = LinkWire.Card(id: submit.id, revision: 1, state: .accepted)
-        tasks[submit.id] = Entry(card: card)
-        order.append(submit.id)
-        send(card)
-        let run = Run(task: submit, answerable: current?.fields ?? [], desk: self)
+        open(submit)
+        let run = Run(task: submit, desk: self)
         let runner = runner
         tasks[submit.id]?.run = Task {
             await runner(run)
             self.ended(submit.id)
         }
     }
+
+    /// Runs a task the Mac started (its development switch) as a submitted one runs: with a
+    /// card, asks through `body`'s `Run`, and the phone's `TaskCancel`. Returns when `body`
+    /// does; cancelling the caller cancels `body`.
+    public func perform(_ text: String, id: UUID = UUID(), _ body: @escaping Runner) async {
+        let submit = LinkWire.TaskSubmit(id: id, text: text, source: .mac)
+        guard tasks[id] == nil else { return }
+        open(submit)
+        let run = Run(task: submit, desk: self)
+        let task = Task { await body(run) }
+        tasks[id]?.run = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        ended(id)
+    }
+
+    /// A new task's card, at revision 1, sent to the current session.
+    private func open(_ submit: LinkWire.TaskSubmit) {
+        var card = LinkWire.Card(id: submit.id, revision: 1, state: .accepted, text: submit.text)
+        if !tripwire.admits(card) {
+            card.text = nil
+            card.detail = Self.withheld
+        }
+        tasks[submit.id] = Entry(card: card)
+        order.append(submit.id)
+        send(card)
+    }
+
+    static let withheld = "withheld: the card's text held a value the vault could release"
 
     private func cancel(_ id: UUID) {
         guard let entry = tasks[id], !entry.card.state.isFinal, !entry.cancelled else { return }
@@ -214,10 +269,11 @@ public actor LinkDesk {
         guard card != before else { return }
         card.revision = before.revision + 1
         if !tripwire.admits(card) {
+            card.text = nil
             card.provider = nil
             card.plan = nil
             card.result = nil
-            card.detail = "withheld: the card's text held a value the vault could release"
+            card.detail = Self.withheld
         }
         tasks[id]?.card = card
         send(card)
@@ -247,6 +303,7 @@ public actor LinkDesk {
                 asks[request] = OpenAsk(frame: frame, waiter: waiter, expiry: expiry)
                 update(task) { $0.state = .waitingForYou }
                 send(frame)
+                notify(.asked(frame, text: tasks[task]?.card.text ?? ""))
             }
         } onCancel: {
             Task { await self.close(request, because: .cancelled, error: CancellationError()) }

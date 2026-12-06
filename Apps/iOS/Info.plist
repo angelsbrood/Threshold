@@ -27,6 +27,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Threshold scans the pairing code that Threshold on your Mac shows.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Threshold uses Face ID to show you what a checkout asks for, and to release it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Threshold finds Threshold on your Mac over your local network, and talks to it there.</string>
 	<key>UILaunchScreen</key>

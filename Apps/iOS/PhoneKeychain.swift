@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import Link
 @preconcurrency import Security
 
@@ -94,11 +95,14 @@ enum SimulatorSoftwareKey {
 enum PhoneKeychainError: Error, CustomStringConvertible {
     case key(String)
     case keychain(String, OSStatus)
+    /// The release key needs a fresh Face ID: the context it was given no longer opens it.
+    case needsFaceID
 
     var description: String {
         switch self {
         case .key(let why): why
         case .keychain(let what, let status): "the Keychain refused \(what) (\(status))"
+        case .needsFaceID: "the release key needs Face ID again"
         }
     }
 }
@@ -163,6 +167,40 @@ struct PhoneKeychain: Sendable {
     private var record: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service, kSecAttrAccount as String: Self.macAccount,
          kSecUseDataProtectionKeychain as String: true]
+    }
+
+    // MARK: - The release key
+
+    /// Signs `message` with `pairing`'s release key, through `context`, which Face ID must
+    /// already have evaluated: the context is set not to prompt, so without that evaluation
+    /// the Secure Enclave refuses. In the Simulator the stand-in key signs regardless (probe 3).
+    func signRelease(_ message: Data, pairing: UUID, context: LAContext) throws -> Data {
+        context.interactionNotAllowed = true
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassKey,
+            kSecAttrApplicationTag as String: Self.tag(.release, pairing),
+            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecReturnRef as String: true,
+            kSecUseAuthenticationContext as String: context,
+            kSecUseDataProtectionKeychain as String: true,
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess, let item, CFGetTypeID(item) == SecKeyGetTypeID() else {
+            throw PhoneKeychainError.keychain("the release key", status)
+        }
+        let key = item as! SecKey
+        var error: Unmanaged<CFError>?
+        guard let signature = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, message as CFData, &error) as Data? else {
+            let error = error?.takeRetainedValue()
+            // The context no longer opens the key: the sheet asks for Face ID again.
+            if let error, CFErrorGetCode(error) == Int(errSecInteractionNotAllowed) || CFErrorGetCode(error) == Int(errSecAuthFailed)
+                || CFErrorGetDomain(error) as String == LAErrorDomain {
+                throw PhoneKeychainError.needsFaceID
+            }
+            throw PhoneKeychainError.key("the release key didn't sign: \(error.map { "\($0)" } ?? "")")
+        }
+        return signature
     }
 
     // MARK: - Certificates and identities

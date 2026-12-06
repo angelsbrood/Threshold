@@ -15,13 +15,16 @@
 		3CEEC417603ED1962A2B13B5 /* ThresholdApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0DB3EB7682CE90DC44FF3D /* ThresholdApp.swift */; };
 		40549FF321B3503F06617E95 /* Link in Frameworks */ = {isa = PBXBuildFile; productRef = F38AA808A126D55935B68C12 /* Link */; };
 		422E54F0C31888F30CDF0A6A /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58A12373172B37390BBDDE0B /* PhoneLink.swift */; };
+		46ED630582B6EA5FF6409999 /* ReleaseSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F97DAB0D34BE86018C76DF79 /* ReleaseSheet.swift */; };
 		4AC219D31D2B190022C6BE6C /* PhoneKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6E2B8C4D0999F149A4EBBB /* PhoneKeychain.swift */; };
 		59EEBAC7E63C177716BE7E45 /* LinkCA in Frameworks */ = {isa = PBXBuildFile; productRef = AF8AF653A83B213492A95B97 /* LinkCA */; };
 		7232978A099225F6F639BC11 /* Scanning in Frameworks */ = {isa = PBXBuildFile; productRef = 37F40FAD07430DE2B3901B60 /* Scanning */; };
 		85C4CA68A09A411C0C1DC25C /* Scanning in Frameworks */ = {isa = PBXBuildFile; productRef = BDDF85613BD08F57D2EF129D /* Scanning */; };
 		9A29D382A9AEB6DE97E37CA5 /* DevelopmentRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58EA7ED8E409809E3AE525E0 /* DevelopmentRun.swift */; };
+		A767BEB8AC825288F7DFA7D8 /* Fields in Frameworks */ = {isa = PBXBuildFile; productRef = 42667B5734C3C0DF1F51BA15 /* Fields */; };
 		B5F99A4686E562928A91E8FF /* ThresholdMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */; };
 		C835551CDBBFFE142C9AC6F6 /* PairingChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92890C7E4EB87ADDA7492BB5 /* PairingChecks.swift */; };
+		CD013C49BA15E2969F956863 /* Vault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BB557011966E935CBEDA577 /* Vault.swift */; };
 		E28BEC1278B68D2326F95B35 /* CleanRoom in Frameworks */ = {isa = PBXBuildFile; productRef = 236B970D97BE75107B8AF231 /* CleanRoom */; };
 		E527134F789FFB10CD6DF748 /* Envelope in Frameworks */ = {isa = PBXBuildFile; productRef = 242979B6933655C10EA669B3 /* Envelope */; };
 		E72D71083172E8A4F43CDE90 /* PairingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38D674401D155283A7242D3C /* PairingSheet.swift */; };
@@ -41,7 +44,10 @@
 		875C3D428F7240E1B91032C9 /* Threshold-iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Threshold-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8FE6A9C28E7B660C16FD1EDA /* PairingWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingWindow.swift; sourceTree = "<group>"; };
 		92890C7E4EB87ADDA7492BB5 /* PairingChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingChecks.swift; sourceTree = "<group>"; };
+		9BB557011966E935CBEDA577 /* Vault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vault.swift; sourceTree = "<group>"; };
+		D30EAB9554CFEC35A8D5F297 /* Threshold.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Threshold.entitlements; sourceTree = "<group>"; };
 		D9AB8CC785981A29A2D2E28C /* ThresholdKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ThresholdKit; path = ../ThresholdKit; sourceTree = SOURCE_ROOT; };
+		F97DAB0D34BE86018C76DF79 /* ReleaseSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseSheet.swift; sourceTree = "<group>"; };
 		FD0DB3EB7682CE90DC44FF3D /* ThresholdApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThresholdApp.swift; sourceTree = "<group>"; };
 		FD92CED45C53F3FC487AFC1C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -57,6 +63,7 @@
 				40549FF321B3503F06617E95 /* Link in Frameworks */,
 				59EEBAC7E63C177716BE7E45 /* LinkCA in Frameworks */,
 				7232978A099225F6F639BC11 /* Scanning in Frameworks */,
+				A767BEB8AC825288F7DFA7D8 /* Fields in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -92,7 +99,10 @@
 				38D674401D155283A7242D3C /* PairingSheet.swift */,
 				2F6E2B8C4D0999F149A4EBBB /* PhoneKeychain.swift */,
 				58A12373172B37390BBDDE0B /* PhoneLink.swift */,
+				F97DAB0D34BE86018C76DF79 /* ReleaseSheet.swift */,
+				D30EAB9554CFEC35A8D5F297 /* Threshold.entitlements */,
 				FD0DB3EB7682CE90DC44FF3D /* ThresholdApp.swift */,
+				9BB557011966E935CBEDA577 /* Vault.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -171,6 +181,7 @@
 				F38AA808A126D55935B68C12 /* Link */,
 				AF8AF653A83B213492A95B97 /* LinkCA */,
 				37F40FAD07430DE2B3901B60 /* Scanning */,
+				42667B5734C3C0DF1F51BA15 /* Fields */,
 			);
 			productName = "Threshold-macOS";
 			productReference = 48B4E4355BE0C2480BA309FE /* Threshold-macOS.app */;
@@ -227,7 +238,9 @@
 				E72D71083172E8A4F43CDE90 /* PairingSheet.swift in Sources */,
 				4AC219D31D2B190022C6BE6C /* PhoneKeychain.swift in Sources */,
 				422E54F0C31888F30CDF0A6A /* PhoneLink.swift in Sources */,
+				46ED630582B6EA5FF6409999 /* ReleaseSheet.swift in Sources */,
 				3CEEC417603ED1962A2B13B5 /* ThresholdApp.swift in Sources */,
+				CD013C49BA15E2969F956863 /* Vault.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -249,6 +262,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = iOS/Threshold.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = iOS/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -284,6 +298,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = iOS/Threshold.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = iOS/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -499,6 +514,10 @@
 		37F40FAD07430DE2B3901B60 /* Scanning */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Scanning;
+		};
+		42667B5734C3C0DF1F51BA15 /* Fields */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Fields;
 		};
 		93FA1C4C2D6266C571AA545D /* Fields */ = {
 			isa = XCSwiftPackageProductDependency;

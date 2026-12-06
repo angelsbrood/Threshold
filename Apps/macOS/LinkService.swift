@@ -1,4 +1,5 @@
 import AppKit
+import Fields
 import Foundation
 import Link
 import LinkCA
@@ -26,6 +27,11 @@ final class LinkService {
     private var openingPairing = false
     /// The paired phone, or nil.
     private(set) var paired: PairedDevice?
+    /// The session protocol's Mac side (work items 5 and 6): it outlives the listener, which
+    /// a renewed leaf replaces.
+    private(set) var desk: LinkDesk?
+    /// APNs, once the team's key is in the Keychain (item 6).
+    private var push: APNsClient?
 
     /// `~/Library/Application Support/Threshold/link/link.jsonl`.
     static var logURL: URL {
@@ -33,6 +39,7 @@ final class LinkService {
     }
 
     func start() async {
+        setUpPush()
         await open()
         // The leaf lasts 30 days and is reissued within a day of its end; the app may run
         // longer than that, so it looks twice a day.
@@ -64,12 +71,14 @@ final class LinkService {
             self.keychain = keychain
             self.loaded = loaded
             self.paired = paired
+            let desk = desk ?? makeDesk(fields: paired?.fields ?? [])
+            self.desk = desk
             let leaf = LinkIdentity.leafDER(of: loaded.server)
             guard host == nil || leaf != self.leaf else { return }
             host?.stop()
             let hash = try loaded.ca.hash
             let host = LinkHost(identity: loaded.server, clientAnchors: [try loaded.ca.secCertificate()], caHash: hash,
-                                admitted: paired.map { [$0.leaf] } ?? [], log: LinkLog(url: Self.logURL))
+                                admitted: paired.map { [$0.leaf] } ?? [], log: LinkLog(url: Self.logURL), desk: desk)
             let name = LinkWire.serviceName(caHash: hash)
             let port = try await host.start(port: LinkWire.port, prohibitTunnels: true, advertise: .init(name: name))
             self.host = host
@@ -78,6 +87,108 @@ final class LinkService {
         } catch {
             log.error("link: not listening: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    // MARK: - The session protocol
+
+    /// The desk. Tasks the phone submits are refused until item 7 runs them; the Mac's own
+    /// (its development switch) run through `LinkDesk.perform`.
+    private func makeDesk(fields: [AutofillField]) -> LinkDesk {
+        LinkDesk(fields: fields, notify: { [weak self] notice in
+            Task { @MainActor in self?.notice(notice) }
+        }, runner: { run in
+            await run.update(.refused, detail: "tasks from the iPhone run from work item 7 on")
+        })
+    }
+
+    private func notice(_ notice: LinkDesk.Notice) {
+        switch notice {
+        case .greeted(let fields, let token):
+            guard var device = paired, let keychain, device.fields != fields || (token != nil && device.push != token) else { return }
+            device.fields = fields
+            if let token { device.push = token }
+            do {
+                try keychain.keepPairedDevice(device)
+                paired = device
+                log.notice("link: the iPhone's vault answers \(fields.count) field(s)\(token == nil ? "" : "; its push token is kept", privacy: .public)")
+            } catch {
+                log.error("link: the iPhone's record couldn't be updated: \(String(describing: error), privacy: .public)")
+            }
+        case .asked(let ask, let text):
+            send(ask, text)
+        }
+    }
+
+    /// The ask's alert, through APNs, so the phone hears of it with the app closed. It
+    /// summarizes the request and holds no value (`PushSummary`).
+    private func send(_ ask: LinkWire.AuthorizationAsk, _ text: String) {
+        guard let push else {
+            log.notice("push: none sent for an ask: no APNs key")
+            return
+        }
+        guard let token = paired?.push else {
+            log.notice("push: none sent for an ask: the iPhone hasn't sent a push token")
+            return
+        }
+        guard let payload = PushSummary.payload(for: ask, text: text) else {
+            log.error("push: none sent for an ask: its summary would hold a value")
+            return
+        }
+        let log = log
+        let started = ContinuousClock.now
+        Task {
+            do {
+                try await push.send(payload, to: token, collapse: ask.request.uuidString, expires: ask.expires)
+                log.notice("push: sent for an ask; APNs took it in \(ContinuousClock.now - started, privacy: .public)")
+            } catch {
+                log.error("push: not sent: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// The team's APNs key: from the Keychain, or, the first time, from the `AuthKey_<key ID>.p8`
+    /// file in Application Support/Threshold/apns, copied into the Keychain (the person,
+    /// 2026-12-05). The file stays, for the person to move to safe storage, since Apple lets a
+    /// key be downloaded only once. Nothing about the key is logged.
+    private func setUpPush() {
+        guard let group = Self.accessGroup else { return }
+        let keychain = LinkKeychain(accessGroup: group)
+        do {
+            var stored = try keychain.apnsKey()
+            if stored == nil, let file = Self.apnsKeyFile() {
+                let read = try APNsClient.readKeyFile(file)
+                try keychain.keepAPNsKey(read.key, keyID: read.keyID)
+                stored = read
+                log.notice("push: the APNs key was copied into the Keychain; its file can be moved to safe storage now")
+            }
+            guard let stored else {
+                log.notice("push: no APNs key, so an ask reaches the iPhone only while Threshold is open there")
+                return
+            }
+            guard let team = Self.teamID else {
+                log.error("push: the team's id isn't in the entitlements; no push")
+                return
+            }
+            push = APNsClient(key: stored.key, keyID: stored.keyID, teamID: team, topic: "moon.Threshold", environment: .sandbox)
+            log.notice("push: ready (APNs sandbox)")
+        } catch {
+            log.error("push: no push: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    static func apnsKeyFile() -> URL? {
+        let folder = URL.applicationSupportDirectory.appending(path: "Threshold/apns", directoryHint: .isDirectory)
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.lastPathComponent.hasPrefix("AuthKey_") && $0.pathExtension == "p8" }.sorted { $0.path < $1.path }.first
+    }
+
+    /// The team, from the entitlements, or the access group's prefix.
+    static var teamID: String? {
+        if let task = SecTaskCreateFromSelf(nil),
+           let team = SecTaskCopyValueForEntitlement(task, "com.apple.developer.team-identifier" as CFString, nil) as? String {
+            return team
+        }
+        return accessGroup.flatMap { $0.split(separator: ".").first.map(String.init) }
     }
 
     func stop() {

@@ -7,7 +7,8 @@ import ServiceManagement
 /// At every launch it starts the link's listener (`LinkService`). While no iPhone is paired,
 /// every launch opens the pairing window, and opening the app while it runs (Finder,
 /// Spotlight, `open`) opens it at any time (the person, 2026-12-05). Until the task's frames
-/// land, it takes a task only from its development switch (`DevelopmentRun`).
+/// land, it takes a task only from its development switch (`DevelopmentRun`), approved by the
+/// stub or by the paired iPhone's Face ID.
 @main
 @MainActor
 enum ThresholdMac {
@@ -45,17 +46,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        if let task = DevelopmentRun.take() {
-            run = Task {
-                await DevelopmentRun.perform(task, launchedAtLogin: atLogin)
-                run = nil
-            }
+        if let order = DevelopmentRun.take() {
+            startRun(order, launchedAtLogin: atLogin)
         }
     }
 
-    /// Opening the app while it runs opens the pairing window, once the link is up.
+    /// Opening the app while it runs takes the development switch, if `threshold-dev` set it;
+    /// otherwise it opens the pairing window, once the link is up.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         log.notice("reopened")
+        if run == nil, let order = DevelopmentRun.take() {
+            startRun(order, launchedAtLogin: false)
+            return false
+        }
         let started = linkStarted
         let link = link
         Task {
@@ -63,6 +66,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await link.showPairing()
         }
         return false
+    }
+
+    /// One development run at a time, once the link is up (the phone's runs need its desk).
+    private func startRun(_ order: DevelopmentRun.Switch, launchedAtLogin: Bool) {
+        let started = linkStarted
+        let link = link
+        run = Task {
+            await started?.value
+            await DevelopmentRun.perform(order, launchedAtLogin: launchedAtLogin, link: link)
+            run = nil
+        }
     }
 
     /// Quit (an Apple event, or `osascript`) waits for a run to be cancelled, so its room is

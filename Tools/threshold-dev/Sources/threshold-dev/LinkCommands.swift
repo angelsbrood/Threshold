@@ -1,6 +1,8 @@
 import AppKit
 import ArgumentParser
+import Fields
 import Foundation
+import Handoff
 import Link
 import LinkCA
 import Network
@@ -34,19 +36,27 @@ struct LinkCommand: AsyncParsableCommand {
                 payload holds a live token, so it's never written to a file. After each pairing it admits only \
                 the new phone's leaf, as the app does, and prints a fresh payload for the next. \
                 scripts/build.sh pair-sim runs it.
+
+                With --ask (and --enroll) it serves a desk too. Once a phone pairs and says hello, the desk \
+                runs one task whose checkout asks the phone for the mock shop's ten fields, with the phone's \
+                release key as the check, and prints how the ask ended on stderr, as one "ASK" line. \
+                scripts/build.sh auth-sim runs it.
                 """
         )
         @Flag(help: "Required: this serves a test CA, never the app's.") var test = false
         @Option(help: "Folder for the material and the link log.") var out: String
         @Option(help: "The UDP port; 0 lets the system pick.") var port: UInt16 = 0
         @Flag(help: "Also run the pairing ceremony, and print its payload on stdout.") var enroll = false
+        @Flag(help: "With --enroll: ask the paired phone for a release once, and print how it ended.") var ask = false
 
         func run() async throws {
             guard test else { throw ValidationError("only --test is served here; Threshold for macOS serves the real link") }
+            guard !ask || enroll else { throw ValidationError("--ask needs --enroll: it asks the phone that pairs") }
             let out = URL(filePath: out, directoryHint: .isDirectory)
             let port = port
             let enroll = enroll
-            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll) }
+            let ask = ask
+            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask) }
         }
     }
 
@@ -117,8 +127,8 @@ private func sayOnStderr(_ line: String) {
 }
 
 @MainActor
-private func serve(out: URL, port: UInt16, enroll: Bool) async throws {
-    let tell = { (line: String) in if enroll { sayOnStderr(line) } else { say(line) } }
+private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool) async throws {
+    let tell: @Sendable (String) -> Void = { line in if enroll { sayOnStderr(line) } else { say(line) } }
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     let test = try TestCA()
     let hash = try test.ca.hash
@@ -131,8 +141,15 @@ private func serve(out: URL, port: UInt16, enroll: Bool) async throws {
     }
     let log = LinkLog(url: out.appending(path: "link.jsonl"))
     let server = try test.identity(.server)
+    // With --ask, a desk: each hello's fields go to `greeted`, and the phone's own tasks are refused.
+    let greeted = AsyncStream<[AutofillField]>.makeStream()
+    let desk = ask ? LinkDesk(notify: { notice in
+        if case .greeted(let fields, _) = notice { greeted.continuation.yield(fields) }
+    }, runner: { run in
+        await run.update(.refused, detail: "the test host runs only its own task")
+    }) : nil
     let host = LinkHost(identity: server, clientAnchors: [try test.ca.secCertificate()], caHash: hash,
-                        admitted: [LinkWire.fingerprint(clientLeaf)], log: log)
+                        admitted: [LinkWire.fingerprint(clientLeaf)], log: log, desk: desk)
     let name = LinkWire.serviceName(caHash: hash, prefix: "Threshold test")
     let bound = try await host.start(port: port, prohibitTunnels: true, advertise: .init(name: name))
     defer { host.stop() }
@@ -171,13 +188,34 @@ private func serve(out: URL, port: UInt16, enroll: Bool) async throws {
         tell("a pairing code is live for \(Int(PairingTokens.lifetime / 60)) minutes, with \(addresses.count) address(es)")
     }
     printPayload()
+    // With --ask, each phone that pairs is asked once, after its first hello with fields.
+    let asking = AskOnce.Pending()
     let watching = Task {
         for await device in paired.stream {
             tell("paired \"\(device.name)\"; from now on the listener admits only its leaf")
             printPayload()
+            asking.device = device
         }
     }
     defer { watching.cancel() }
+    let greeting = Task {
+        guard let desk else { return }
+        for await fields in greeted.stream where !fields.isEmpty {
+            // The hello can come just before the pairing's commit is seen here.
+            for _ in 0..<20 where asking.device == nil {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard let device = asking.device else { continue }
+            asking.device = nil
+            tell("the phone's vault answers \(fields.count) field(s); asking it once")
+            Task {
+                await desk.perform(AskOnce.task) { run in
+                    tell(await AskOnce.ask(run, releaseKey: device.releasePub))
+                }
+            }
+        }
+    }
+    defer { greeting.cancel() }
 
     var seen = 0
     while !Task.isCancelled {
@@ -189,6 +227,40 @@ private func serve(out: URL, port: UInt16, enroll: Bool) async throws {
         seen = entries.count
     }
     tell("stopped")
+}
+
+/// `link serve --test --enroll --ask`'s one task: its checkout asks the phone for the mock
+/// shop's ten fields, and the release must pass `PhoneAuthorizer`'s check against the paired
+/// release key. The line it returns names fields and counts, never a value.
+@MainActor
+enum AskOnce {
+    /// The phone paired last, until it's asked.
+    final class Pending {
+        var device: PairedDevice?
+    }
+
+    static let task = "Buy a plain white t-shirt, size M"
+    static let endpoint = "http://shop.threshold.test"
+    static let fields: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
+
+    static func ask(_ run: LinkDesk.Run, releaseKey: Data) async -> String {
+        await run.update(.working, provider: "test host")
+        let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
+        let request = AuthorizationRequest(endpoint: endpoint, fields: fields)
+        do {
+            let line = try await authorizer.withRelease(request) { release in
+                let authorization = release.authorization
+                let proof = authorization.proof.map { _ in "with its proof" } ?? "WITHOUT a proof"
+                // PhoneAuthorizer took it only if its values are exactly these fields.
+                return "ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(proof), verified against the paired release key"
+            }
+            await run.update(.completed, result: "released and checked")
+            return line
+        } catch {
+            await run.update(.refused, detail: "\(error)")
+            return "ASK no release: \(error)"
+        }
+    }
 }
 
 /// Runs the checks, prints each, and returns how many failed.

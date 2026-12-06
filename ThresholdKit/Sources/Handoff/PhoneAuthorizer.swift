@@ -3,32 +3,44 @@ import Foundation
 import Link
 
 /// The person's iPhone behind the `Authorizer` seam (milestone 3). It answers the fields the
-/// phone named in its `Hello`, and `authorize` asks the phone over the link (`LinkDesk`),
-/// then waits for a release, a decline, or the ask's expiry (5 minutes). A decline, an
-/// expiry or a withdrawal throws, so the handoff ends refused, with nothing released.
+/// phone's vault answers, by its latest `Hello`, and `authorize` asks the phone over the link
+/// (`LinkDesk`), then waits for a release, a decline, or the ask's expiry (5 minutes). A
+/// decline, an expiry or a withdrawal throws, so the handoff ends refused, with nothing
+/// released.
 ///
-/// Item 5 builds the link half. Item 6 adds the rest: the signature checked against the
-/// paired release key, the released fields checked against the ask's, and `.faceID` on the
-/// record. Until then its records say `.stub`, so they never count as Face ID's.
+/// A release is used only once it passes the Mac's check (work item 6): its signature is the
+/// paired release key's, over the ask's own request id, nonce, endpoint and fields and the
+/// release's approval time (`ReleaseProof`); and its fields are exactly the ask's. The key
+/// needs a fresh Face ID for every use, so a release that passes was approved with Face ID,
+/// and its record says `.faceID`, with the proof. One that fails throws `.unverified`.
 @MainActor
 public final class PhoneAuthorizer: Authorizer {
-    public let answerable: Set<AutofillField>
+    public let releaseKey: Data?
+    public private(set) var asked: [Authorization.Asked] = []
+    private let fields: @Sendable () -> [AutofillField]
     private let ask: @Sendable (String, [AutofillField]) async throws -> LinkDesk.Answer
     private let cleared: @Sendable (UUID, Duration) async -> Void
 
-    /// For the task `run` is running.
-    public convenience init(run: LinkDesk.Run) {
-        self.init(answerable: Set(run.answerable),
+    /// For the task `run` is running, with the paired phone's release key (X9.63).
+    public convenience init(run: LinkDesk.Run, releaseKey: Data) {
+        self.init(releaseKey: releaseKey,
+                  fields: { run.answerable },
                   ask: { try await run.ask(endpoint: $0, fields: $1) },
                   cleared: { await run.cleared($0, held: $1) })
     }
 
-    init(answerable: Set<AutofillField>,
+    init(releaseKey: Data,
+         fields: @escaping @Sendable () -> [AutofillField],
          ask: @escaping @Sendable (String, [AutofillField]) async throws -> LinkDesk.Answer,
          cleared: @escaping @Sendable (UUID, Duration) async -> Void) {
-        self.answerable = answerable
+        self.releaseKey = releaseKey
+        self.fields = fields
         self.ask = ask
         self.cleared = cleared
+    }
+
+    public var answerable: Set<AutofillField> {
+        Set(fields())
     }
 
     public func authorize(_ request: AuthorizationRequest) async throws -> Release {
@@ -45,15 +57,38 @@ public final class PhoneAuthorizer: Authorizer {
             case .withdrawn: throw AuthorizationError.withdrawn
             }
         }
-        let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, approvedAt: answer.approvedAt, method: .stub)
-        var values: [AutofillField: ProfileValue] = [:]
-        for released in answer.values where request.fields.contains(released.field) {
-            values[released.field] = released.value
-        }
-        let request = answer.ask.request
+        let sent = answer.ask
+        asked.append(Authorization.Asked(request: sent.request, nonce: sent.nonce, endpoint: sent.endpoint, fields: sent.fields))
+        let values = try check(answer, against: request)
+        let authorization = Authorization(endpoint: sent.endpoint, fields: sent.fields, approvedAt: answer.approvedAt, method: .faceID,
+                                          proof: Authorization.Proof(request: sent.request, nonce: sent.nonce, signature: answer.signature))
         let cleared = cleared
         return Release(authorization: authorization, values: values) { held in
-            Task { await cleared(request, held) }
+            Task { await cleared(sent.request, held) }
         }
+    }
+
+    /// The release's values, if it passes: the ask is the request, the fields are exactly the
+    /// ask's, each once, and the signature is the release key's over the ask and the time.
+    private func check(_ answer: LinkDesk.Answer, against request: AuthorizationRequest) throws -> [AutofillField: ProfileValue] {
+        let sent = answer.ask
+        guard sent.endpoint == request.endpoint, sent.fields == request.fields else {
+            throw AuthorizationError.unverified("the ask it answers isn't this request")
+        }
+        var values: [AutofillField: ProfileValue] = [:]
+        for released in answer.values {
+            guard values.updateValue(released.value, forKey: released.field) == nil else {
+                throw AuthorizationError.unverified("it holds a field twice")
+            }
+        }
+        guard Set(values.keys) == Set(sent.fields) else {
+            throw AuthorizationError.unverified("its fields aren't exactly the ones asked for")
+        }
+        guard let releaseKey, ReleaseProof.verify(signature: answer.signature, releaseKey: releaseKey, request: sent.request, nonce: sent.nonce,
+                                                  endpoint: sent.endpoint, fields: sent.fields, approvedAt: answer.approvedAt)
+        else {
+            throw AuthorizationError.unverified("its signature isn't the paired release key's over this ask")
+        }
+        return values
     }
 }

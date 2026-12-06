@@ -12,6 +12,8 @@ public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConverti
     case expired
     /// The ask was withdrawn before it was answered: the task was cancelled or ended.
     case withdrawn
+    /// A release came, and failed the Mac's check (`why`): nothing of it is used.
+    case unverified(String)
 
     public var description: String {
         switch self {
@@ -20,6 +22,7 @@ public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConverti
         case .declined(let reason): "declined on the iPhone (\(reason))"
         case .expired: "no answer from the iPhone before the ask expired"
         case .withdrawn: "the ask was withdrawn"
+        case .unverified(let why): "the release failed its check (\(why))"
         }
     }
 }
@@ -31,6 +34,16 @@ public protocol Authorizer: AnyObject {
     var answerable: Set<AutofillField> { get }
     /// Approves a request, or throws, and returns the released values.
     func authorize(_ request: AuthorizationRequest) async throws -> Release
+    /// The asks sent to the phone, as sent: what each Face ID approval's proof answers.
+    var asked: [Authorization.Asked] { get }
+    /// The paired phone's release key (X9.63), which every Face ID approval is checked
+    /// against. Nil for the stub.
+    var releaseKey: Data? { get }
+}
+
+extension Authorizer {
+    public var asked: [Authorization.Asked] { [] }
+    public var releaseKey: Data? { nil }
 }
 
 extension Authorizer {

@@ -19,6 +19,8 @@ struct LinkWireTests {
         #expect(wire == Data([0, 0, 0, UInt8(body.utf8.count + 1), 1]) + Data(body.utf8))
         let named = try FrameCodec.encode(LinkWire.Hello(client: "tests", fields: [.email, .name]))
         #expect(String(decoding: named.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":["email","name"],"versions":[1]}"#)
+        let pushing = try FrameCodec.encode(LinkWire.Hello(client: "tests", push: Data([0xAB, 0xCD])))
+        #expect(String(decoding: pushing.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":[],"push":"q80=","versions":[1]}"#)
     }
 
     @Test func helloAckOnTheWire() throws {

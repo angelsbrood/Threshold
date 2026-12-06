@@ -1,0 +1,60 @@
+import CryptoKit
+import Foundation
+
+/// What the phone's release key signs for one release (milestone 3, work item 6): the ask's
+/// request id and nonce, its endpoint and fields, and the time the person approved. Never a
+/// value: a signature over a three-digit security code could be checked against all thousand
+/// candidates, which would make it as bad as a hash of the code (milestone 2's rule). The
+/// values travel beside the signature, in the same frame, over the mutually authenticated link.
+///
+/// The bytes: the context string and a zero byte, the request id's 16 bytes, then the nonce,
+/// the endpoint's UTF-8 and each field's name (sorted), each after its length as a big-endian
+/// `UInt32` (the fields after their count), then the approval time in whole milliseconds
+/// since 1970, as a big-endian `Int64`.
+public enum ReleaseProof {
+    public static let context = "threshold-release/1"
+
+    public static func message(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField], approvedAt: Date) -> Data {
+        var message = Data(context.utf8)
+        message.append(0)
+        message.append(contentsOf: withUnsafeBytes(of: request.uuid) { Array($0) })
+        append(nonce, to: &message)
+        append(Data(endpoint.utf8), to: &message)
+        let sorted = fields.sorted()
+        append(UInt32(sorted.count), to: &message)
+        for field in sorted {
+            append(Data(field.rawValue.utf8), to: &message)
+        }
+        append(UInt64(bitPattern: milliseconds(approvedAt)), to: &message)
+        return message
+    }
+
+    /// The approval time as the proof holds it: whole milliseconds since 1970.
+    public static func milliseconds(_ date: Date) -> Int64 {
+        Int64((date.timeIntervalSince1970 * 1000).rounded())
+    }
+
+    /// `date` cut to the proof's precision, so the time that's sent is the time that's signed.
+    public static func truncated(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: Double(milliseconds(date)) / 1000)
+    }
+
+    /// True if `signature` (ECDSA P-256 over SHA-256, DER, as the Secure Enclave makes it) is
+    /// `releaseKey`'s over this release. `releaseKey` is the X9.63 public key pairing kept.
+    public static func verify(signature: Data, releaseKey: Data, request: UUID, nonce: Data, endpoint: String,
+                              fields: [AutofillField], approvedAt: Date) -> Bool {
+        guard let key = try? P256.Signing.PublicKey(x963Representation: releaseKey),
+              let signature = try? P256.Signing.ECDSASignature(derRepresentation: signature)
+        else { return false }
+        return key.isValidSignature(signature, for: message(request: request, nonce: nonce, endpoint: endpoint, fields: fields, approvedAt: approvedAt))
+    }
+
+    private static func append(_ bytes: Data, to message: inout Data) {
+        append(UInt32(bytes.count), to: &message)
+        message.append(bytes)
+    }
+
+    private static func append<T: FixedWidthInteger>(_ value: T, to message: inout Data) {
+        withUnsafeBytes(of: value.bigEndian) { message.append(contentsOf: $0) }
+    }
+}

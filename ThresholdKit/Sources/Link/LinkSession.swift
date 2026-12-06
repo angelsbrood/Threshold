@@ -91,18 +91,19 @@ public final class LinkSession: Sendable {
     }
 
     /// Opens a stream to `endpoint` and does `Hello`/`HelloAck`. `fields` are the ones the
-    /// phone's vault answers, for `Hello`.
+    /// phone's vault answers, and `push` its APNs device token, for `Hello`.
     public static func open(
         _ endpoint: NWEndpoint,
         parameters: NWParameters,
         client: String,
         fields: [AutofillField] = [],
+        push: Data? = nil,
         timeout: Double = 10
     ) async throws -> LinkSession {
         let stream = try await LinkDialer(endpoint: endpoint, parameters: parameters).openStream(timeout: timeout)
         do {
             return try await withTaskCancellationHandler {
-                try await stream.send(LinkWire.Hello(client: client, fields: fields))
+                try await stream.send(LinkWire.Hello(client: client, fields: fields, push: push))
                 let (ack, frames) = try await within(timeout, or: LinkSessionError.noAnswer("HelloAck")) {
                     var frames = stream.frames.makeAsyncIterator()
                     switch await FrameEnding.next(from: &frames) {
@@ -136,12 +137,13 @@ public final class LinkSession: Sendable {
         parameters: @Sendable () -> NWParameters,
         client: String,
         fields: [AutofillField] = [],
+        push: Data? = nil,
         timeout: Double = 10
     ) async throws -> LinkSession {
         guard !candidates.isEmpty else { throw LinkSessionError.noCandidates }
         let attempts = candidates.map { candidate in
             let parameters = parameters()
-            return { @Sendable in try await open(candidate, parameters: parameters, client: client, fields: fields, timeout: timeout) }
+            return { @Sendable in try await open(candidate, parameters: parameters, client: client, fields: fields, push: push, timeout: timeout) }
         }
         return try await first(of: attempts, discard: { $0.close() })
     }

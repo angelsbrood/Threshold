@@ -59,6 +59,9 @@ struct RunHandoff {
     /// The record of each release the authorizer approved.
     var approvals: [Authorization] { witness.approvals }
 
+    /// The asks the authorizer sent the phone (item 6).
+    var asked: [Authorization.Asked] { witness.asked }
+
     /// Hands off, and says how it ended. It throws only when cancelled, after the log's last
     /// line says so.
     func perform() async throws -> RunEnd {
@@ -292,6 +295,8 @@ final class Witness: Authorizer {
     }
 
     var answerable: Set<AutofillField> { authorizer.answerable }
+    var asked: [Authorization.Asked] { authorizer.asked }
+    var releaseKey: Data? { authorizer.releaseKey }
 
     func authorize(_ request: AuthorizationRequest) async throws -> Release {
         let release = try await authorizer.authorize(request)

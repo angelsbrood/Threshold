@@ -22,7 +22,7 @@ Pre-build. Milestone 1 (the clean room, end to end, on both sign-in routes) is u
 | `Guest/` | The guest image's build record (`Guest/README.md`). |
 | `Guest/image/` | The golden image's configuration: cloud-init, the provisioning script and the files it installs. `threshold-dev image build` builds it. |
 | `Guest/probe/` | Milestone 1 probe seeds (cloud-init). The probe image carries a root shell on vsock port 6999, so it is never a task image. |
-| `scripts/build.sh` | Builds the host tool, the guest helper or the apps, and runs the iOS tests and the link's and pairing's Simulator checks. |
+| `scripts/build.sh` | Builds the host tool, the guest helper or the apps, and runs the iOS tests and the Simulator checks of the link, pairing and the release. |
 
 ## Requirements
 
@@ -95,11 +95,19 @@ Pairing in the iOS Simulator: Threshold for iPhone (a Debug build, with a softwa
 scripts/build.sh pair-sim
 ```
 
-Until the link to the phone lands, Threshold for macOS takes a task only from its development switch, and runs it with the scripted provider and the stub authorizer. The task is taken once, at the app's next launch, and the run's folder goes in `Application Support/Threshold/runs/`:
+The release in the iOS Simulator: Threshold for iPhone pairs with `threshold-dev link serve --test --enroll --ask`, whose desk then asks it for the mock shop's ten fields. The app answers through the release sheet's own review, three times, each after a fresh pairing: with a simulated Face ID match and Release, with Decline, and with a non-match that's stopped and then declined. The server checks each answer as the Mac does, against the paired release key, and prints how it ended. Face ID is enrolled and matched with `notifyutil`. The Simulator enforces no access control, so this checks the flow, and the iPhone checks the gating. A screenshot of the sheet showing the values goes to `~/Library/Caches/threshold-spm/auth-sim/`:
+
+```bash
+scripts/build.sh auth-sim
+```
+
+Until the phone's own tasks run (work item 7), Threshold for macOS takes a task only from its development switch, and runs it with the scripted provider. The stub approves the release, or with `DevelopmentAuthorizer` set to `phone`, the paired iPhone's Face ID does. The switch is taken once, at the app's next launch or when it's opened again while it runs, and the run's folder goes in `Application Support/Threshold/runs/`, or in `DevelopmentOut`. The run's ending goes in its folder's `app-run.json`:
 
 ```bash
 defaults write moon.Threshold.mac DevelopmentTask -string "Find a plain white t-shirt in size M, add it to the cart, and go to checkout."
 ```
+
+`threshold-dev run --provider scripted --authorizer phone --task "…"` sets that switch and opens the app. The link's keys are in the app's Keychain group, which threshold-dev can't open. It then waits for `app-run.json`, prints the report, and exits non-zero unless the run passed.
 
 At every launch, Threshold for macOS starts the link's listener on udp/47390 and advertises it as `_threshold._udp`, named "Threshold" and the start of its CA's hash. The CA and the listener's leaf are made at the first launch and kept in the data-protection Keychain, under the app's own access group, with their keys in the Secure Enclave. The leaf lasts 30 days and is reissued within a day of its end. It admits only the paired iPhone's certificate, at TLS, so until one is paired it refuses every client. The listener stays off VPN interfaces, and the link log (`link.jsonl`, in `Application Support/Threshold/link/`) records each frame's type, direction, size and time, and never a body.
 
@@ -111,7 +119,13 @@ defaults write moon.Threshold.mac PairingScan -bool YES
 
 Debug builds of Threshold for iPhone run the same checks after each pairing, in Settings: a session with the new certificate, the old certificate's refusal after a re-pair, and a scan of the folders in the app's container that the app can write.
 
-The session's protocol, in `Link` (the apps don't speak it yet): the phone submits tasks (each with its own id, so a retry never runs one twice), the Mac answers with cards (whole snapshots with a revision, so a phone that comes back gets only what's newer), and the Mac asks the phone to authorize the fields a checkout needs. An ask stays open for 5 minutes, and is sent again on every new session until it's answered, withdrawn or expired. The phone's answer is a release of the values, the only frame that may carry one, or a decline, which ends the handoff refused. Both ends check every frame against the wire's rules (its dialect, the side that sends it and its channel) and against a tripwire for vault values, and the link's frames are capped at 64 KiB.
+The session's protocol, in `Link`: the phone submits tasks (each with its own id, so a retry never runs one twice), the Mac answers with cards (whole snapshots with a revision, so a phone that comes back gets only what's newer), and the Mac asks the phone to authorize the fields a checkout needs. An ask stays open for 5 minutes, and is sent again on every new session until it's answered, withdrawn or expired. The phone's answer is a release of the values, the only frame that may carry one, or a decline, which ends the handoff refused. Both ends check every frame against the wire's rules (its dialect, the side that sends it and its channel) and against a tripwire for vault values, and the link's frames are capped at 64 KiB. Both apps speak it now. Threshold for macOS runs the tasks it starts itself (the development switch) through its desk, so they get a card and ask as a phone's would. Tasks typed on the phone are refused until work item 7.
+
+The release (work item 6):
+- **The vault.** Threshold for iPhone keeps the synthetic profile in its Keychain, one item per field, readable only after Face ID (`biometryCurrentSet`, this device only, only while a passcode is set). It seeds the profile at first launch, and again after each pairing. Its `Hello` names the fields, never a value.
+- **The sheet.** When the Mac asks, the sheet shows the endpoint, the task and the fields asked for. "Review with Face ID" runs one Face ID and shows the values, the card number as its last four digits only. "Release" signs and sends them with that same Face ID. "Decline" sends no, with nothing read or signed. Away from the Mac, the sheet says it can't be reached.
+- **The proof.** The release key, made in the Secure Enclave at pairing, signs the ask's request id, nonce, endpoint and fields, and the approval's time, never a value (`ReleaseProof`). The Mac takes a release only if the signature is the paired key's over its own ask and the fields are exactly the ones it asked for. The handoff log's authorization line keeps the proof, and invariant 8 checks it again from the log.
+- **The push.** For each ask, Threshold for macOS sends an alert through APNs (sandbox): "Face ID needed", the task, the endpoint and the fields' names. The payload passes the link's tripwire, and leaves the task out if it would trip. The phone's push token comes in its `Hello`, and a tap on the alert opens the app, which gets the ask over the link. The APNs key goes in `Application Support/Threshold/apns/` as Apple names it (`AuthKey_<key id>.p8`). The app copies it into its Keychain at the next launch, and from then the file can be moved to safe storage. The key is never printed or logged.
 
 The app registers itself as a login item at each launch (`defaults write moon.Threshold.mac LoginItem -bool NO` unregisters it instead). Its report lines go to the unified log:
 
@@ -130,6 +144,7 @@ Rooms by hand:
 The link:
 - `threshold-dev link serve --test --out <folder>` serves the link with a software test CA until Ctrl-C, advertised as "Threshold test …" on a port the system picks. It writes the CA's DER, a client's and another CA's client's PKCS#12, the port and the link log to the folder. `scripts/build.sh link-sim` runs it.
 - `threshold-dev link serve --test --enroll --out <folder>` also runs the pairing ceremony, and prints a pairing code's payload as the only line on stdout, never to a file. After each pairing it admits only the new phone's certificate, and prints a payload for the next. `scripts/build.sh pair-sim` runs it.
+- With `--ask` as well, it serves a desk, and asks each phone that pairs, once, for the mock shop's ten fields. It checks the answer against the phone's release key and prints how the ask ended on stderr, as an `ASK` line that names fields and counts, never a value. `scripts/build.sh auth-sim` runs it.
 - `threshold-dev pair` opens Threshold for macOS's pairing window.
 - `threshold-dev link check` dials Threshold for macOS's listener with no certificate and with another CA's, and each must be refused at TLS. Only the app holds its CA, so the check's client accepts any listener. With `--port` and `--material <folder>` it checks a `link serve --test` listener instead, pinned to its CA, and first opens a session with its client as the control.
 
@@ -145,7 +160,7 @@ The mock shop:
 
 A task's loop:
 - `threshold-dev run --provider <provider> --task "…"` starts the mock shop, opens a room that reaches it as `shop.threshold.test`, opens the shop in the browser, and runs the task's loop. Each step sends the provider one request (Threshold's instructions, the brief, the history and the latest screenshot) and runs the one tool call that comes back. The loop stops at the shop's checkout signal (the end state `readyForAuthorization`), when the model ends its turn, or after `--max-steps` (default 30). The run's folder, in `Application Support/Threshold/runs/` unless `--out` names one, holds `requests.jsonl` (one line per request: provider, step, time, size and hashes, never content), `frames/` and `frames.jsonl` (every screenshot sent, with its hash), `shop.jsonl` and `report.txt`. It exits non-zero unless the run ended `completed` (or reached checkout, with `--stop-at-checkout`) and every check passed.
-- At `readyForAuthorization`, `run` hands off. The provider is sealed at the signal, and a step still in flight is cancelled. At the same moment the room's egress narrows to the shop: any other connection is refused, and any open tunnel elsewhere is cut. The handoff won't release anything into a room that wasn't narrowed. Then it confirms that no provider process is left, lifts the room's DevTools lockdown, attaches through the relay, and runs the filler with the stub authorizer. One screenshot is taken after the fill and before the submit, and it stays in memory: OCR must find the filled values in it, and only its hash is logged. The run ends `completed` (with the order number, read from the page through DevTools), `handoffRefused` or `handoffFailed`. The folder gains `handoff.jsonl`: stages, tokens and counts, never a value. The report checks the shop's order against the profile, the stub's single approval, the log's stages and the cleared release.
+- At `readyForAuthorization`, `run` hands off. The provider is sealed at the signal, and a step still in flight is cancelled. At the same moment the room's egress narrows to the shop: any other connection is refused, and any open tunnel elsewhere is cut. The handoff won't release anything into a room that wasn't narrowed. Then it confirms that no provider process is left, lifts the room's DevTools lockdown, attaches through the relay, and runs the filler with the stub authorizer (or, with `--authorizer phone`, through Threshold for macOS and the iPhone's Face ID). One screenshot is taken after the fill and before the submit, and it stays in memory: OCR must find the filled values in it, and only its hash is logged. The run ends `completed` (with the order number, read from the page through DevTools), `handoffRefused` or `handoffFailed`. The folder gains `handoff.jsonl`: stages, tokens and counts, never a value. The report checks the shop's order against the profile, the single approval, the log's stages and the cleared release. A declined ask ends the run `handoffRefused`, with nothing filled.
 - Every report ends with section 6's invariants (`THRESHOLD.md`), a row each, with each row's checks:
   - OCR of every frame sent finds none of the profile's values. No frame taken after the handoff is in the frame log or in any request. The request log's tripwire refuses, unsent, any request whose bytes hold a profile value.
   - Every request went before the seal, and the handoff log's stages and times come in order. For Claude, a sampler of Claude Code's processes every 100 ms from the seal finds none started, and none once the handoff found the provider gone.
@@ -155,7 +170,7 @@ A task's loop:
   - Nothing the host sends the room, on the door or the DevTools relay, holds the token's prefix.
   - Each Claude step's environment holds only the allowlist's names, with no proxy, base URL or certificate variable.
   - The room's egress names no model provider. It was narrowed to the endpoint at the seal, and after the seal it connected only to the endpoint (a refusal there is the narrowing at work).
-  - The release is cleared and unreferenced, and each authorization line matches one of the stub's approvals.
+  - The release is cleared and unreferenced, and each authorization line matches one of the authorizer's approvals. A Face ID approval must also carry its proof: a signature by the paired release key over its ask and its time, for an ask the Mac sent, with a nonce used once. A stub run passes, and its row says it doesn't count as Face ID's.
   - A row the milestone doesn't exercise says so. The section ends with the scans' times.
 - `threshold-dev probe disk --plant --golden <probe image> --out <folder>` is the clone scan's positive control. On the probe image (it has a root shell), it plants a profile value and a token's prefix on the room's disk. `run`'s checks must catch both, and nothing else.
 - SIGINT or SIGTERM during the handoff clears the release, deletes the room, and exits 1 ("stopped early"). `--interrupt-before-submit` is a test switch: the run sends itself SIGINT while the release is live.

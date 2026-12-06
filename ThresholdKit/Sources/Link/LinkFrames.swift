@@ -13,6 +13,9 @@ extension LinkWire {
         case typed
         /// The App Intent: Shortcuts or Siri.
         case intent
+        /// Started on the Mac, by its development switch (`LinkDesk.perform`). The phone
+        /// never sends it.
+        case mac
     }
 
     /// Phone → Mac. The id is the phone's: the same id again is the same task, so a retry
@@ -102,6 +105,9 @@ extension LinkWire {
         public var id: UUID
         public var revision: Int
         public var state: CardState
+        /// The task as the person stated it (or as the Mac's development switch gave it), so
+        /// a card stands on its own.
+        public var text: String?
         /// The provider that drove the room, and its plan, once known.
         public var provider: String?
         public var plan: String?
@@ -110,10 +116,11 @@ extension LinkWire {
         /// Why it was refused or failed, in words that name no value.
         public var detail: String?
 
-        public init(id: UUID, revision: Int, state: CardState, provider: String? = nil, plan: String? = nil, result: String? = nil, detail: String? = nil) {
+        public init(id: UUID, revision: Int, state: CardState, text: String? = nil, provider: String? = nil, plan: String? = nil, result: String? = nil, detail: String? = nil) {
             self.id = id
             self.revision = revision
             self.state = state
+            self.text = text
             self.provider = provider
             self.plan = plan
             self.result = result

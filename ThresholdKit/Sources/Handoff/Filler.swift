@@ -276,6 +276,7 @@ public final class Filler {
                 approved.fields = release.authorization.fields
                 approved.method = release.authorization.method
                 approved.approvedAt = release.authorization.approvedAt
+                approved.proof = release.authorization.proof
                 log.append(approved)
                 return try await fillAndSubmit(page, form, plan, release)
             }

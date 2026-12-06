@@ -10,6 +10,8 @@
 #   scripts/build.sh pair-sim    Threshold for iPhone pairs in the iOS Simulator with
 #                                threshold-dev link serve --test --enroll, pairs again, and
 #                                is refused a spent code
+#   scripts/build.sh auth-sim    Threshold for iPhone answers the Mac's ask in the iOS Simulator,
+#                                with simulated Face ID: approve, decline and a non-match
 #   scripts/build.sh mac-app     Threshold for macOS (Apps/Threshold.xcodeproj), team-signed
 #   scripts/build.sh ios-app     Threshold for iPhone, for the iOS Simulator
 #   scripts/build.sh ios-app device   … for an iPhone, team-signed
@@ -157,6 +159,84 @@ print(paired, spent, peers)' "$material/link.jsonl")
     fi
     print -u2 "[pair-sim] all checks passed"
     ;;
+  auth-sim)
+    # Three rounds against threshold-dev link serve --test --enroll --ask, each pairing anew:
+    # the app answers the server's ask through the release sheet's review with approve,
+    # decline and a Face ID non-match, printing AUTHSIM lines, never a value. Face ID is
+    # enrolled and its matches posted with notifyutil (probe 3): the app prints "AWAIT match"
+    # or "AWAIT nomatch", and "SHOT" when the sheet shows the values, for a screenshot. The
+    # server prints how each ask ended as an "ASK" line. The Simulator enforces no access
+    # control, so this checks the flow; the gating is checked on the iPhone (probe 3). A fresh
+    # Simulator asks once to allow Face ID for the app; tap Allow, and the grant stays.
+    device=$(simulator)
+    bin=$("$0" host)
+    app=$("$0" ios-app simulator)
+    material=$cache/auth-sim
+    rm -rf "$material"
+    mkdir -p "$material"
+    xcrun simctl boot "$device" 2>/dev/null || true
+    xcrun simctl bootstatus "$device" -b >&2
+    xcrun simctl install "$device" "$app" >&2
+    xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+    xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChanged
+    coproc "$bin" link serve --test --enroll --ask --out "$material" 2>"$material/server.txt"
+    server=$!
+    trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
+    failures=0
+    for mode in approve decline nomatch; do
+      read -r -t 30 -p payload || { print -u2 "No pairing code came from threshold-dev link serve --test --enroll --ask."; exit 1; }
+      print -u2 "[auth-sim] $mode"
+      asks_before=$(grep -c '^\[link\] ASK ' "$material/server.txt" || true)
+      ( sleep 180; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
+      watchdog=$!
+      : > "$material/$mode.txt"
+      xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
+          -ThresholdPairSim "$payload" -ThresholdAuthSim "$mode" 2>&1 |
+        while IFS= read -r line; do
+          line=${line%$'\r'}
+          [[ $line == PAIRSIM* || $line == AUTHSIM* ]] || continue
+          print -r -- "$line" >> "$material/$mode.txt"
+          print -u2 -r -- "$line"
+          case $line in
+            "AUTHSIM AWAIT "*)
+              kind=${line#AUTHSIM AWAIT }
+              ( sleep 1.5; xcrun simctl spawn "$device" notifyutil -p "com.apple.BiometricKit_Sim.pearl.$kind" ) &
+              ;;
+            "AUTHSIM SHOT")
+              # A foldable has two displays, and simctl asks which: each is taken.
+              {
+                xcrun simctl io "$device" screenshot "$material/sheet.png" >/dev/null 2>&1 ||
+                  for d in $(xcrun simctl io "$device" screenshot "$material/displays.png" 2>&1 | sed -n 's/.*--display=\([0-9]*\).*/\1/p'); do
+                    xcrun simctl io "$device" screenshot --display="$d" "$material/sheet-$d.png" >/dev/null 2>&1
+                  done
+              } &
+              ;;
+          esac
+        done
+      kill $watchdog 2>/dev/null || true
+      lines=$(<"$material/$mode.txt")
+      [[ $lines == *"PAIRSIM done"* ]] || { print -u2 "[auth-sim] FAIL $mode: the app didn't finish"; failures=$((failures + 1)); }
+      [[ $lines == *"AUTHSIM PASS the ask came"* ]] || { print -u2 "[auth-sim] FAIL $mode: no ask came"; failures=$((failures + 1)); }
+      [[ $lines != *" FAIL "* ]] || failures=$((failures + 1))
+      # The server's side: one more ASK line, and how it ended.
+      for _ in {1..40}; do
+        (( $(grep -c '^\[link\] ASK ' "$material/server.txt" || true) > asks_before )) && break
+        sleep 0.25
+      done
+      ask=$(grep '^\[link\] ASK ' "$material/server.txt" | tail -n +$((asks_before + 1)) | head -1)
+      print -u2 -r -- "[auth-sim] the server: ${ask:-no ASK line}"
+      case $mode in
+        approve) wanted="ASK released: faceID, 10 field(s), with its proof, verified against the paired release key" ;;
+        *)       wanted="ASK no release: declined on the iPhone (the person tapped Decline)" ;;
+      esac
+      [[ $ask == *"$wanted"* ]] || { print -u2 "[auth-sim] FAIL $mode: the server's ASK line isn't \"$wanted\""; failures=$((failures + 1)); }
+    done
+    if (( failures > 0 )); then
+      print -u2 "[auth-sim] $failures check(s) failed"
+      exit 1
+    fi
+    print -u2 "[auth-sim] all checks passed; the sheet's screenshots are in $material (sheet*.png)"
+    ;;
   mac-app)
     app_build Threshold-macOS "platform=macOS" Debug
     ;;
@@ -168,7 +248,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     esac
     ;;
   *)
-    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|mac-app|ios-app [simulator|device]"
+    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|mac-app|ios-app [simulator|device]"
     exit 64
     ;;
 esac

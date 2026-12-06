@@ -91,6 +91,9 @@ public final class RunInvariants {
         /// Nil when the run didn't hand off.
         var handoff: [HandoffLog.Entry]?
         var approvals: [Authorization]
+        /// The asks sent to the phone, and the paired release key (item 6); empty and nil for the stub.
+        var asked: [Authorization.Asked] = []
+        var releaseKey: Data?
         var releaseStillReferenced: Bool
         /// Claude's steps; nil for the scripted stand-in.
         var claude: [ClaudeStepRecord]?
@@ -209,7 +212,7 @@ public final class RunInvariants {
         // 8. Releases follow authorization
         row(.releaseFollowsAuthorization)
         if inputs.handoff != nil {
-            verdict(Checks.releasesAuthorized(handoff, approvals: inputs.approvals))
+            verdict(Checks.releasesAuthorized(handoff, approvals: inputs.approvals, asked: inputs.asked, releaseKey: inputs.releaseKey))
         } else {
             run.note("     No handoff, so nothing was released.")
         }

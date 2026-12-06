@@ -218,11 +218,15 @@ public enum LinkWire {
         public var client: String
         /// The fields the phone's vault answers: names only, never a value.
         public var fields: [AutofillField]
+        /// The phone's APNs device token, once it has one (work item 6): the Mac's way to
+        /// tell the phone an ask is waiting while the app is closed. An address, not a value.
+        public var push: Data?
 
-        public init(versions: [UInt8] = LinkWire.dialects, client: String, fields: [AutofillField] = []) {
+        public init(versions: [UInt8] = LinkWire.dialects, client: String, fields: [AutofillField] = [], push: Data? = nil) {
             self.versions = versions
             self.client = client
             self.fields = fields
+            self.push = push
         }
     }
 

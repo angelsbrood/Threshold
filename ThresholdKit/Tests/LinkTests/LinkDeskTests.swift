@@ -280,6 +280,87 @@ struct LinkDeskTests {
 
     // MARK: - What the desk refuses
 
+    @Test func theVaultsFieldsOutliveTheSessionThatSentThem() async throws {
+        let desk = LinkDesk(fields: [.name]) { _ in }
+        #expect(desk.vaultFields == [.name])
+        let session = await desk.attach(Wire().send, fields: [.email, .name])
+        await desk.detach(session)
+        #expect(desk.vaultFields == [.email, .name])
+    }
+
+    @Test func eachHelloAndEachAskIsNoticed() async throws {
+        let notices = Collected<LinkDesk.Notice>()
+        let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.asking(into: Collected<String>()))
+        let push = Data([1, 2, 3])
+        _ = await desk.attach(Wire().send, fields: [.name], push: push)
+        _ = await desk.receive(try raw(Self.submit("buy oat milk")))
+        #expect(await until { notices.all.count == 2 })
+        let ask = try #require(await desk.openAsks.first)
+        #expect(notices.all == [.greeted(fields: [.name], push: push), .asked(ask, text: "buy oat milk")])
+    }
+
+    // MARK: - A task the Mac started
+
+    @Test func aTaskTheMacStartsHasACardWithItsTextAndAsksAsAnyOther() async throws {
+        let outcomes = Collected<String>()
+        let desk = LinkDesk { _ in Issue.record("the phone submitted nothing") }
+        let wire = Wire()
+        _ = await desk.attach(wire.send, fields: [.name])
+        let id = UUID()
+        let performing = Task { await desk.perform("buy oat milk", id: id, Self.asking(into: outcomes)) }
+        #expect(await until { wire.of(LinkWire.AuthorizationAsk.self).count == 1 })
+        let ask = try #require(wire.of(LinkWire.AuthorizationAsk.self).first)
+        #expect(ask.task == id)
+        _ = await desk.receive(try raw(Desks.release(ask.request)))
+        await performing.value
+        #expect(outcomes.all == ["released name"])
+        let cards = wire.of(LinkWire.Card.self)
+        #expect(cards.first?.text == "buy oat milk" && cards.first?.state == .accepted)
+        #expect(cards.map(\.state) == [.accepted, .waitingForYou, .working, .completed])
+        #expect(cards.allSatisfy { $0.text == "buy oat milk" })
+        #expect(wire.of(LinkWire.TaskAccepted.self).isEmpty)
+    }
+
+    @Test func thePhoneCanCancelATaskTheMacStarted() async throws {
+        let desk = LinkDesk { _ in }
+        let wire = Wire()
+        _ = await desk.attach(wire.send, fields: [.name])
+        let id = UUID()
+        let outcomes = Collected<String>()
+        let performing = Task { await desk.perform("buy oat milk", id: id, Self.asking(into: outcomes)) }
+        #expect(await until { wire.of(LinkWire.AuthorizationAsk.self).count == 1 })
+        _ = await desk.receive(try raw(LinkWire.TaskCancel(id: id)))
+        await performing.value
+        #expect(outcomes.all == ["CancellationError()"])
+        #expect(await desk.card(id)?.state == .cancelled)
+        #expect(wire.of(LinkWire.AuthorizationWithdrawn.self).map(\.because) == [.cancelled])
+    }
+
+    @Test func cancellingTheCallerCancelsTheTaskTheMacStarted() async throws {
+        let desk = LinkDesk { _ in }
+        let wire = Wire()
+        _ = await desk.attach(wire.send, fields: [.name])
+        let id = UUID()
+        let outcomes = Collected<String>()
+        let performing = Task { await desk.perform("buy oat milk", id: id, Self.asking(into: outcomes)) }
+        #expect(await until { wire.of(LinkWire.AuthorizationAsk.self).count == 1 })
+        performing.cancel()
+        await performing.value
+        #expect(outcomes.all == ["CancellationError()"])
+        #expect(await desk.openAsks.isEmpty)
+        #expect(await desk.card(id)?.state == .failed)
+    }
+
+    @Test func aTaskTheMacStartsWithAValueInItsTextKeepsItOffTheCard() async throws {
+        let desk = LinkDesk { _ in }
+        let wire = Wire()
+        _ = await desk.attach(wire.send, fields: [.name])
+        await desk.perform("ship to \(Desks.canary)") { run in await run.update(.completed, result: "1000") }
+        let cards = wire.of(LinkWire.Card.self)
+        #expect(cards.count == 2 && cards.allSatisfy { $0.text == nil })
+        #expect(cards.first?.detail == LinkDesk.withheld)
+    }
+
     @Test func theDeskRefusesWhatItDoesntTake() async throws {
         let desk = LinkDesk { _ in }
         #expect(await desk.receive(try raw(LinkWire.Card(id: UUID(), revision: 1, state: .accepted))) == .refuse(code: "unexpected-frame", message: "the Mac's desk doesn't take card"))

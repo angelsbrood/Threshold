@@ -69,4 +69,33 @@ public enum AutofillField: String, Sendable, CaseIterable, Codable, Comparable {
     }
 
     public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    /// The field in plain words, for the iPhone's sheet and the push's summary.
+    public var label: String {
+        switch self {
+        case .name: "Name"
+        case .ccName: "Name on card"
+        case .ccNumber: "Card number"
+        case .ccExp: "Expiry"
+        case .ccExpMonth: "Expiry month"
+        case .ccExpYear: "Expiry year"
+        case .ccCSC: "Security code"
+        case .ccType: "Card type"
+        case .tel: "Phone"
+        case .email: "Email"
+        case .streetAddress: "Street address"
+        case .addressLine1: "Address line 1"
+        case .addressLine2: "Address line 2"
+        case .addressLine3: "Address line 3"
+        case .addressLevel1: "State or region"
+        case .addressLevel2: "City"
+        case .postalCode: "Postal code"
+        case .country: "Country code"
+        case .countryName: "Country"
+        case .bday: "Birthday"
+        default:
+            // "organization-title" → "Organization title"
+            String(rawValue.prefix(1).uppercased() + rawValue.dropFirst().map { $0 == "-" ? " " : $0 })
+        }
+    }
 }

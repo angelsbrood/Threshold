@@ -32,6 +32,8 @@ struct LinkFramesTests {
             == #"{"id":"00000000-0000-0000-0000-000000000001","revision":2,"state":"waiting-for-you"}"#)
         #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 5, state: .completed, provider: "scripted", plan: "p", result: "1000", detail: "d"))
             == #"{"detail":"d","id":"00000000-0000-0000-0000-000000000001","plan":"p","provider":"scripted","result":"1000","revision":5,"state":"completed"}"#)
+        #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 1, state: .accepted, text: "buy oat milk"))
+            == #"{"id":"00000000-0000-0000-0000-000000000001","revision":1,"state":"accepted","text":"buy oat milk"}"#)
         #expect(LinkWire.CardState.allCases.map(\.rawValue) == ["accepted", "working", "waiting-for-you", "completed", "refused", "failed", "cancelled"])
         #expect(LinkWire.CardState.allCases.filter(\.isFinal) == [.completed, .refused, .failed, .cancelled])
     }

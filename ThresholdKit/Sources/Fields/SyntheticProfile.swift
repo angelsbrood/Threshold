@@ -74,6 +74,21 @@ public enum SyntheticProfile {
 }
 
 extension ProfileValue {
+    /// The value as the iPhone's sheet shows it before a release (the person, 2026-12-04):
+    /// whole, except a card number, which shows only its last four digits.
+    public func shown(as field: AutofillField) -> String {
+        switch self {
+        case .text(let text) where field == .ccNumber:
+            "•••• " + String(text.filter(\.isNumber).suffix(4))
+        case .text(let text): text
+        case .month(let year, let month): "\(Self.padded(month, 2))/\(Self.padded(year, 4))"
+        case .date(let year, let month, let day): Self.isoDate(year, month, day)
+        case .integer(let number): String(number)
+        // The `country` field gets the code (the fill's rule), so the sheet shows it too.
+        case .country(let code, let name): field == .countryName ? name : "\(name) (\(code))"
+        }
+    }
+
     package static func isoDate(_ year: Int, _ month: Int, _ day: Int) -> String {
         "\(padded(year, 4))-\(padded(month, 2))-\(padded(day, 2))"
     }

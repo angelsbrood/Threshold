@@ -26,7 +26,12 @@ public struct LinkTripwire: Sendable {
 
     /// True unless a frame of `type` other than `Release` holds a value in `body`.
     public func admits(_ type: LinkWire.FrameType, body: Data) -> Bool {
-        type == .release || !needles.contains { body.range(of: $0) != nil }
+        type == .release || admits(body)
+    }
+
+    /// True unless `bytes` hold a value: for what leaves by another road, such as a push.
+    public func admits(_ bytes: Data) -> Bool {
+        !needles.contains { bytes.range(of: $0) != nil }
     }
 
     /// True unless `frame` isn't a `Release` and holds a value. One that doesn't encode

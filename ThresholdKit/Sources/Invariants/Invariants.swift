@@ -35,7 +35,7 @@ public enum Invariant: Int, CaseIterable, Sendable, Comparable {
         case .noTokenHeldOrRelayed: "Threshold never collects, stores or relays a Claude sign-in token, and nothing sits between Claude Code and Anthropic."
         case .roomNeverReachesAProvider: "The VM never contacts a model provider."
         case .releasedValuesOffDisk: "Released personal values never touch disk on the Mac and are cleared when the step ends."
-        case .releaseFollowsAuthorization: "Every release of personal information is preceded by Face ID on the iPhone (in milestone 2, by the stub's authorization)."
+        case .releaseFollowsAuthorization: "Every release of personal information is preceded by Face ID on the iPhone (checked by the release key's signature; with the stub, by its authorization)."
         case .noAccountUnderTheModel: "No real account logs in inside the VM while a frontier model can see the screen."
         case .roomDestroyed: "Each task's VM is destroyed when the task ends, along with its disk clone."
         case .oneWayOut: "The VM has no network device. Its only way out is Threshold's egress proxy."
@@ -302,8 +302,12 @@ public enum Checks {
     // MARK: 8. Authorization
 
     /// Every value released was approved first: each authorization line matches one of the
-    /// authorizer's approvals, and nothing was filled before one.
-    public static func releasesAuthorized(_ entries: [HandoffLog.Entry], approvals: [Authorization]) -> Verdict {
+    /// authorizer's approvals, and nothing was filled before one. A Face ID approval (item 6)
+    /// must also prove it: its signature is `releaseKey`'s over its ask and its time, its ask is
+    /// one the Mac sent (the same request, nonce, endpoint and fields), and no nonce is used
+    /// twice. A stub's approvals pass, and the verdict says they don't count as Face ID's.
+    public static func releasesAuthorized(_ entries: [HandoffLog.Entry], approvals: [Authorization], asked: [Authorization.Asked] = [],
+                                          releaseKey: Data? = nil) -> Verdict {
         var violations: [String] = []
         let lines = entries.filter { $0.stage == .authorization }
         for line in lines {
@@ -311,6 +315,7 @@ public enum Checks {
             let matched = approvals.contains { approval in
                 guard let logged = line.approvedAt else { return false }
                 return abs(approval.approvedAt.timeIntervalSince(logged)) < 0.001 && approval.fields == line.fields && approval.method == line.method
+                    && approval.proof == line.proof
             }
             if !matched { violations.append("an authorization line at \(line.time.formatted(.iso8601)) matches no approval") }
         }
@@ -319,7 +324,39 @@ public enum Checks {
         if let filled = entries.firstIndex(where: { holdsValues($0.stage) }), filled < firstAuthorization {
             violations.append("values were in the page (\(entries[filled].stage.rawValue)) with no authorization before them")
         }
-        return Verdict(.releaseFollowsAuthorization, "each of the \(lines.count) releases followed an approval by the stub authorizer", violations)
+        var nonces = Set<Data>()
+        for (index, approval) in approvals.enumerated() where approval.method == .faceID {
+            let which = "Face ID approval \(index + 1)"
+            guard let proof = approval.proof else {
+                violations.append("\(which) has no signature")
+                continue
+            }
+            if !nonces.insert(proof.nonce).inserted { violations.append("\(which) uses a nonce an earlier approval used") }
+            let ask = asked.first { $0.request == proof.request }
+            if ask == nil {
+                violations.append("\(which) answers no ask the Mac sent")
+            } else if let ask, ask.nonce != proof.nonce || ask.endpoint != approval.endpoint || ask.fields != approval.fields {
+                violations.append("\(which) doesn't match its ask (nonce, endpoint or fields)")
+            }
+            guard let releaseKey else {
+                violations.append("\(which) has no paired release key to be checked against")
+                continue
+            }
+            if !ReleaseProof.verify(signature: proof.signature, releaseKey: releaseKey, request: proof.request, nonce: proof.nonce,
+                                    endpoint: approval.endpoint, fields: approval.fields, approvedAt: approval.approvedAt) {
+                violations.append("\(which)'s signature isn't the paired release key's over its ask")
+            }
+        }
+        let faceID = approvals.filter { $0.method == .faceID }.count
+        // A refused or declined handoff releases nothing, by the stub or by the phone.
+        let checked = approvals.isEmpty && lines.isEmpty
+            ? "no release was made, so none needed an approval"
+            : faceID == approvals.count && faceID > 0
+            ? "each of the \(lines.count) releases followed a Face ID approval on the paired iPhone, its signature checked against the release key"
+            : faceID == 0
+            ? "each of the \(lines.count) releases followed an approval by the stub authorizer (a stub run: it doesn't count as Face ID's)"
+            : "each of the \(lines.count) releases followed an approval: \(faceID) by Face ID, checked against the release key, and the rest by the stub"
+        return Verdict(.releaseFollowsAuthorization, checked, violations)
     }
 
     // MARK: 11. The way out

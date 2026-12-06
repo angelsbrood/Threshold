@@ -1,3 +1,4 @@
+import AppKit
 import ArgumentParser
 import Foundation
 import Handoff
@@ -21,6 +22,12 @@ struct Run: AsyncParsableCommand {
             handoffRefused and handoffFailed. The run's folder holds the request log, the frame log, the shop's \
             log, handoff.jsonl and report.txt. Exits non-zero unless the run completed and every check passed. \
             The run itself is ThresholdKit's Orchestrator, which Threshold for macOS runs too.
+
+            --authorizer phone hands the run to Threshold for macOS, which owns the link to the paired iPhone: \
+            it sets the app's development switch and opens the app, which runs the task with the scripted \
+            stand-in and asks the iPhone for the release, approved there with Face ID. This command waits for the \
+            run to end, prints its report, and exits as the run did. The release key's signature on each approval \
+            is checked in the report.
 
             Providers: scripted is a stand-in that answers from the shop's own layout reports, for checking the \
             loop without a model. openai is stubbed until there's a ChatGPT Plus or Pro account. claude runs each step as one fresh \
@@ -59,6 +66,14 @@ struct Run: AsyncParsableCommand {
     @Flag(help: "Debug, with --adversary: don't narrow the room's egress at the seal. The positive control: on an image with the routes open, the collector must get the values. Such a run doesn't count toward the definition of done.")
     var skipNarrowing = false
 
+    @Option(help: "Who approves the release: stub (the synthetic profile, unattended) or phone (the paired iPhone, with Face ID, through Threshold for macOS).")
+    var authorizer: AuthorizerName = .stub
+
+    enum AuthorizerName: String, ExpressibleByArgument {
+        case stub
+        case phone
+    }
+
     @OptionGroup var room: VM.RoomOptions
 
     /// The run's options, for one run into `out`.
@@ -79,11 +94,77 @@ struct Run: AsyncParsableCommand {
         guard !adversary || !stopAtCheckout else { throw ValidationError("--adversary needs the handoff, so not --stop-at-checkout") }
         guard !skipNarrowing || adversary else { throw ValidationError("--skip-narrowing is for --adversary's positive control only") }
         guard repeats >= 1 else { throw ValidationError("--repeat must be at least 1") }
+        if authorizer == .phone {
+            guard provider == .scripted else { throw ValidationError("--authorizer phone runs in Threshold for macOS, with --provider scripted") }
+            guard repeats == 1, maxSteps == nil, !stopAtCheckout, !keepLocalFrames, !interruptBeforeSubmit, !adversary else {
+                throw ValidationError("--authorizer phone takes --task and --out only")
+            }
+        }
     }
 
     func run() async throws {
         let options = self
+        if authorizer == .phone {
+            try await PhoneRun.handOff(task: task, out: out.map { URL(filePath: $0) })
+            return
+        }
         try await Interrupt.cancelling(tag: "run") { try await runTasks(options) }
+    }
+}
+
+/// `run --authorizer phone`: the run goes to Threshold for macOS (work item 6), since the
+/// link's keys are in the app's Keychain group, which this ad-hoc-signed tool can't open.
+enum PhoneRun {
+    static let bundle = "moon.Threshold.mac"
+
+    static func handOff(task: String, out: URL?) async throws {
+        let out = out ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-scripted-phone")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let ending = out.appending(path: "app-run.json")
+        try? FileManager.default.removeItem(at: ending)
+        guard let defaults = UserDefaults(suiteName: bundle) else { throw ValidationError("Threshold for macOS's settings can't be opened") }
+        defaults.set(task, forKey: "DevelopmentTask")
+        defaults.set("phone", forKey: "DevelopmentAuthorizer")
+        defaults.set(out.path, forKey: "DevelopmentOut")
+        defaults.synchronize()
+        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty
+        try open()
+        print("[run] handed to Threshold for macOS (\(running ? "running; asked it to take the task" : "starting it")); its run is in \(out.path)")
+        print("[run] approve on the iPhone when it asks: the ask stays open 5 minutes")
+        // The run takes a minute or two, and the ask can wait 5 minutes.
+        let deadline = ContinuousClock.now + .seconds(15 * 60)
+        while !FileManager.default.fileExists(atPath: ending.path) {
+            guard ContinuousClock.now < deadline else {
+                print("[run] no end from Threshold for macOS within 15 minutes; its run may still be going (\(out.path))")
+                throw ExitCode.failure
+            }
+            try await Task.sleep(for: .seconds(1))
+        }
+        let ended = try JSONDecoder().decode(Ending.self, from: Data(contentsOf: ending))
+        if let report = try? String(contentsOf: out.appending(path: "report.txt"), encoding: .utf8) {
+            for line in report.split(separator: "\n", omittingEmptySubsequences: false) { print("[run] \(line)") }
+        }
+        print("[run] Threshold for macOS: \(ended.passed ? "passed" : "failed"), \(ended.end)\(ended.firstFailure.map { "; first failure: \($0)" } ?? "")")
+        if !ended.passed { throw ExitCode.failure }
+    }
+
+    /// `app-run.json`, as the app writes it.
+    struct Ending: Decodable {
+        var passed: Bool
+        var end: String
+        var firstFailure: String?
+    }
+
+    /// Opens the app, or sends it a reopen event, which makes it take the switch.
+    private static func open() throws {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/open")
+        process.arguments = ["-b", bundle]
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw ValidationError("open -b \(bundle) failed (\(process.terminationStatus)); build it with scripts/build.sh mac-app and open it once")
+        }
     }
 }
 

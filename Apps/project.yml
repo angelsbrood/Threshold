@@ -38,6 +38,8 @@ targets:
         product: LinkCA
       - package: ThresholdKit
         product: Scanning
+      - package: ThresholdKit
+        product: Fields
     info:
       path: macOS/Info.plist
       properties:
@@ -88,8 +90,16 @@ targets:
         NSBonjourServices: [_threshold._udp, _threshold-enroll._udp]
         # Pairing (work item 4): the Mac's QR is scanned in the app, so its token stays in it.
         NSCameraUsageDescription: Threshold scans the pairing code that Threshold on your Mac shows.
+        # The release (work item 6): one Face ID shows the values an ask wants, and signs their release.
+        NSFaceIDUsageDescription: Threshold uses Face ID to show you what a checkout asks for, and to release it.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    # Push (work item 6): the Mac's ask arrives as an alert. Automatic signing adds the
+    # capability to the App ID (approved 2026-12-05).
+    entitlements:
+      path: iOS/Threshold.entitlements
+      properties:
+        aps-environment: development
     settings:
       base:
         PRODUCT_NAME: Threshold

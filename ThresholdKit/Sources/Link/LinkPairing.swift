@@ -13,6 +13,7 @@
 
 import CryptoKit
 import Envelope
+import Fields
 import Foundation
 import Network
 @preconcurrency import Security
@@ -243,6 +244,10 @@ public struct PairedDevice: Codable, Sendable, Equatable {
     /// `LinkWire.fingerprint` of the leaf it was granted: what the session listener admits.
     public var leaf: String
     public var pairedAt: Date
+    /// The fields its vault answers, and its APNs device token, from its latest `Hello`
+    /// (item 6), so a run can ask, and the push can reach it, before the phone connects.
+    public var fields: [AutofillField]?
+    public var push: Data?
 
     public init(id: UUID, name: String, devicePub: Data, releasePub: Data, leaf: String, pairedAt: Date) {
         self.id = id

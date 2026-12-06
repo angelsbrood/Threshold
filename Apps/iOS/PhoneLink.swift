@@ -1,4 +1,6 @@
+import Fields
 import Foundation
+import LocalAuthentication
 import Link
 import Network
 import Observation
@@ -7,7 +9,9 @@ import os
 import UIKit
 
 /// The phone's link to its Mac: pairing (work item 4) and, while the app is open, the
-/// standing connection (item 3's `LinkConnection`), with the identity the Mac granted.
+/// standing connection (item 3's `LinkConnection`), with the identity the Mac granted. Each
+/// session is served by the phone's desk (item 5), and the Mac's asks are answered here with
+/// the vault's values and the release key's signature (item 6).
 @MainActor
 @Observable
 final class PhoneLink {
@@ -31,15 +35,45 @@ final class PhoneLink {
     private(set) var mac: PairedMac?
     /// Debug builds' checks after the last pairing, one line each (`PairingChecks`).
     private(set) var checks: [String] = []
+    /// The Mac's open asks, soonest to expire first. The release sheet shows the first.
+    private(set) var asks: [LinkWire.AuthorizationAsk] = [] {
+        didSet {
+            guard review?.id != asks.first?.request else { return }
+            review?.finish()
+            review = asks.first.map { ReleaseReview(ask: $0, link: self) }
+        }
+    }
+    /// The first ask's review, which the release sheet shows.
+    private(set) var review: ReleaseReview?
+    /// The cards the Mac sent, by task: an ask's sheet takes its task's text from them. The
+    /// card list is work item 7's.
+    private(set) var cards: [UUID: LinkWire.Card] = [:]
+    /// Each ask the Mac closed before it was answered here, and why.
+    private(set) var withdrawn: [UUID: LinkWire.WithdrawnBecause] = [:]
+    /// The last release the Mac cleared, with how long it held the values.
+    private(set) var cleared: LinkWire.ReleaseCleared?
+    /// The fields the vault holds, which `Hello` names. No value is read to list them.
+    private(set) var vaultFields: [AutofillField] = []
+    /// The APNs device token, which `Hello` carries so the Mac can push an ask. A new one
+    /// starts the connection again, so the Mac has it.
+    var pushToken: Data? {
+        didSet {
+            guard pushToken != oldValue, connection != nil else { return }
+            connect()
+        }
+    }
 
     @ObservationIgnored private let keychain = PhoneKeychain()
+    @ObservationIgnored private let vault = Vault()
+    @ObservationIgnored private let desk = PhoneDesk()
     @ObservationIgnored private var connection: LinkConnection?
     @ObservationIgnored private var watching: Task<Void, Never>?
+    @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(subsystem: "moon.Threshold", category: "link")
 
     var isPaired: Bool { mac != nil }
 
-    /// Loads the paired Mac, if there is one.
+    /// Loads the paired Mac, if there is one, and seeds the vault if it's empty.
     init() {
         do {
             mac = try keychain.pairedMac()
@@ -48,6 +82,17 @@ final class PhoneLink {
             mac = nil
         }
         status = mac == nil ? .unpaired : .connecting
+        do {
+            vaultFields = try vault.seedIfEmpty()
+        } catch {
+            log.error("vault: \(String(describing: error), privacy: .public)")
+        }
+        let events = desk.events
+        reading = Task { [weak self] in
+            for await event in events {
+                self?.take(event)
+            }
+        }
     }
 
     /// The app is open: connect to the paired Mac, unless the connection is up already.
@@ -90,6 +135,10 @@ final class PhoneLink {
             }
             #endif
             keychain.removePairings(except: (id, grant.leafDER))
+            // A new face makes the vault's items unreadable as it does the old release key,
+            // and pairing again is the remedy for both: the synthetic profile is seeded anew.
+            vault.empty()
+            vaultFields = (try? vault.seedIfEmpty()) ?? []
             mac = paired
             pairing = .paired
             log.notice("link: paired\(previous == nil ? "" : "; the Mac paired before is forgotten", privacy: .public)")
@@ -120,13 +169,18 @@ final class PhoneLink {
         let connection = LinkConnection(
             candidates: { await Self.candidates(mac) },
             parameters: { LinkTLS.parameters(LinkTLS.clientOptions(identity: identity, serverAnchors: [ca])) },
-            client: "Threshold for iPhone")
+            client: "Threshold for iPhone",
+            fields: vaultFields,
+            push: pushToken)
         self.connection = connection
+        let desk = desk
         watching = Task { [weak self] in
             for await event in connection.events {
                 guard let self else { return }
                 switch event {
-                case .connected:
+                case .connected(let session):
+                    // The desk serves the session until it ends; the Mac sends its open asks again.
+                    Task { await desk.serve(session) }
                     status = .linked
                 case .lost:
                     status = .connecting
@@ -136,6 +190,66 @@ final class PhoneLink {
             }
         }
         connection.start()
+    }
+
+    // MARK: - Asks
+
+    private func take(_ event: PhoneDesk.Event) {
+        switch event {
+        case .ask(let ask):
+            asks.removeAll { $0.request == ask.request }
+            asks.append(ask)
+            asks.sort { $0.expires < $1.expires }
+            log.notice("ask: the Mac asks for \(ask.fields.count) field(s)")
+        case .withdrawn(let request, let because):
+            asks.removeAll { $0.request == request }
+            withdrawn[request] = because
+            log.notice("ask: withdrawn (\(because.rawValue, privacy: .public))")
+        case .cleared(let release):
+            cleared = release
+            log.notice("ask: the Mac cleared the release after \(release.heldMilliseconds) ms")
+        case .card(let card):
+            cards[card.id] = card
+        case .accepted:
+            break
+        }
+    }
+
+    /// The task an ask is for, as its card says, if the card holds its text.
+    func task(of ask: LinkWire.AuthorizationAsk) -> String? {
+        cards[ask.task]?.text
+    }
+
+    /// The values `ask` asks for, read from the vault with `context`, which Face ID has
+    /// evaluated.
+    func values(for ask: LinkWire.AuthorizationAsk, context: LAContext) throws -> [LinkWire.ReleasedValue] {
+        try vault.values(for: ask.fields, context: context)
+    }
+
+    /// Signs the release of `values` for `ask` with the release key, through `context`
+    /// (evaluated by Face ID), and sends it. The signature covers the ask and the approval's
+    /// time, never a value (`ReleaseProof`).
+    func release(_ ask: LinkWire.AuthorizationAsk, values: [LinkWire.ReleasedValue], context: LAContext) async throws {
+        guard let mac, status == .linked else { throw PhoneDesk.DeskError.notConnected }
+        let approvedAt = ReleaseProof.truncated(Date())
+        let message = ReleaseProof.message(request: ask.request, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields, approvedAt: approvedAt)
+        let signature = try keychain.signRelease(message, pairing: mac.pairing, context: context)
+        try await desk.release(ask.request, approvedAt: approvedAt, signature: signature, values: values)
+        asks.removeAll { $0.request == ask.request }
+        log.notice("ask: released \(values.count) value(s)")
+    }
+
+    /// Answers `ask` with no. Nothing is read or signed.
+    func decline(_ ask: LinkWire.AuthorizationAsk, reason: String) async throws {
+        try await desk.decline(ask.request, reason: reason)
+        asks.removeAll { $0.request == ask.request }
+        log.notice("ask: declined")
+    }
+
+    /// Closes `ask`'s sheet: it's past its expiry, and the Mac closes it too.
+    func drop(_ ask: LinkWire.AuthorizationAsk) {
+        asks.removeAll { $0.request == ask.request }
+        withdrawn[ask.request] = .expired
     }
 
     /// The Mac's Bonjour service, found by its CA's hash, and the addresses the QR named.

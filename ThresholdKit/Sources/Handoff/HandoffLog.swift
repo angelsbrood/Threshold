@@ -53,6 +53,8 @@ public final class HandoffLog: Sendable {
         public var unanswered: [AutofillField]?
         public var method: Authorization.Method?
         public var approvedAt: Date?
+        /// A Face ID approval's request id, nonce and signature (item 6): no value.
+        public var proof: Authorization.Proof?
         public var status: Int?
         /// The answering page's origin and path.
         public var url: String?

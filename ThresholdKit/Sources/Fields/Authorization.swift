@@ -23,16 +23,49 @@ public struct Authorization: Sendable, Equatable, Codable {
         case faceID
     }
 
+    /// A Face ID approval's proof: the ask it answered (the Mac's request id and nonce), and
+    /// the phone's release key's signature over `ReleaseProof.message`. None of it is a value.
+    public struct Proof: Sendable, Equatable, Codable {
+        public let request: UUID
+        public let nonce: Data
+        public let signature: Data
+
+        public init(request: UUID, nonce: Data, signature: Data) {
+            self.request = request
+            self.nonce = nonce
+            self.signature = signature
+        }
+    }
+
+    /// An ask, as the Mac sent it to the phone: what a Face ID approval's proof is checked
+    /// against.
+    public struct Asked: Sendable, Equatable, Codable {
+        public let request: UUID
+        public let nonce: Data
+        public let endpoint: String
+        public let fields: [AutofillField]
+
+        public init(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField]) {
+            self.request = request
+            self.nonce = nonce
+            self.endpoint = endpoint
+            self.fields = fields
+        }
+    }
+
     public let endpoint: String
     public let fields: [AutofillField]
     public let approvedAt: Date
     public let method: Method
+    /// Set for `.faceID`; nil for the stub.
+    public let proof: Proof?
 
-    public init(endpoint: String, fields: [AutofillField], approvedAt: Date, method: Method) {
+    public init(endpoint: String, fields: [AutofillField], approvedAt: Date, method: Method, proof: Proof? = nil) {
         self.endpoint = endpoint
         self.fields = fields
         self.approvedAt = approvedAt
         self.method = method
+        self.proof = proof
     }
 }
 

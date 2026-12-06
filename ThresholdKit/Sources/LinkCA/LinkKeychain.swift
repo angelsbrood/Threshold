@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Link
 @preconcurrency import Security
@@ -132,6 +133,40 @@ public struct LinkKeychain: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         try write(try encoder.encode(device), Self.deviceAccount)
+    }
+
+    // MARK: - The APNs key
+
+    static let apnsAccountPrefix = "apns-key."
+
+    /// The team's APNs signing key (work item 6), if it's been copied in: its key ID, and the
+    /// key. It never leaves this process.
+    public func apnsKey() throws -> (keyID: String, key: P256.Signing.PrivateKey)? {
+        var query = scope
+        query[kSecClass as String] = kSecClassGenericPassword
+        query[kSecAttrService as String] = Self.service
+        query[kSecReturnAttributes as String] = true
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitAll
+        var items: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &items)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let found = items as? [[String: Any]] else { throw LinkCAError.keychain("the APNs key's lookup", status) }
+        for item in found {
+            guard let account = item[kSecAttrAccount as String] as? String, account.hasPrefix(Self.apnsAccountPrefix),
+                  let raw = item[kSecValueData as String] as? Data
+            else { continue }
+            guard let key = try? P256.Signing.PrivateKey(rawRepresentation: raw) else {
+                throw LinkCAError.keychain("the APNs key (it doesn't decode)", errSecDecode)
+            }
+            return (String(account.dropFirst(Self.apnsAccountPrefix.count)), key)
+        }
+        return nil
+    }
+
+    /// Keeps `key` as the APNs signing key with ID `keyID`, this device only.
+    public func keepAPNsKey(_ key: P256.Signing.PrivateKey, keyID: String) throws {
+        try write(key.rawRepresentation, Self.apnsAccountPrefix + keyID)
     }
 
     // MARK: - Generic items: the CA's certificate, the paired phone
