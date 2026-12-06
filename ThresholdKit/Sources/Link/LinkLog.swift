@@ -36,6 +36,48 @@ public final class LinkLog: Sendable {
         /// On `opened`: the start of the peer leaf's SHA-256, which names the certificate,
         /// not the person.
         public var peer: String?
+
+        public init(time: Date, session: Int, event: Event, direction: Direction? = nil, type: String? = nil, size: Int? = nil,
+                    code: String? = nil, peer: String? = nil) {
+            self.time = time
+            self.session = session
+            self.event = event
+            self.direction = direction
+            self.type = type
+            self.size = size
+            self.code = code
+            self.peer = peer
+        }
+    }
+
+    /// Threshold for macOS's link log: `~/Library/Application Support/Threshold/link/link.jsonl`.
+    /// Every run's report reads it (work item 8), from Threshold for macOS or threshold-dev.
+    public static var standardURL: URL {
+        URL.applicationSupportDirectory.appending(path: "Threshold/link/link.jsonl")
+    }
+
+    /// The entries in the log at `url`, in order. A line that doesn't decode is counted, not
+    /// thrown: a log being appended to can end mid-line.
+    public static func read(_ url: URL) throws -> (entries: [Entry], unreadable: Int) {
+        let data = try Data(contentsOf: url)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let text = try decoder.singleValueContainer().decode(String.self)
+            guard let date = try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "not an ISO 8601 time"))
+            }
+            return date
+        }
+        var entries: [Entry] = []
+        var unreadable = 0
+        for line in data.split(separator: 0x0A) where !line.isEmpty {
+            if let entry = try? decoder.decode(Entry.self, from: line) {
+                entries.append(entry)
+            } else {
+                unreadable += 1
+            }
+        }
+        return (entries, unreadable)
     }
 
     private let url: URL?

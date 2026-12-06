@@ -3,9 +3,11 @@ import Fields
 import Foundation
 import Handoff
 import Invariants
+import Link
 import Loop
 import Providers
 import Scanning
+import SystemConfiguration
 
 // THRESHOLD.md section 6's invariants in every `run`'s report (milestone 2, work item 5).
 // The checks are ThresholdKit's (`Invariants`); this gathers what they read: the run's
@@ -97,6 +99,68 @@ public final class RunInvariants {
         var releaseStillReferenced: Bool
         /// Claude's steps; nil for the scripted stand-in.
         var claude: [ClaudeStepRecord]?
+        /// When the run started, for the link log's window.
+        var startedAt: Date
+        /// The dial with no certificate at the run's start (item 8), and whether it went to the
+        /// Mac's LAN address (the phone's road) or, with none, to loopback.
+        var listener: ListenerProbe.Answer?
+        var listenerOnLAN = true
+        /// The run's process serves the link (Threshold for macOS), so the listener must be up.
+        var servesTheLink = false
+    }
+
+    /// A file written into a scanned place for its control (item 8): one profile value and a
+    /// token's prefix, removed once the place is scanned. A leftover from a run that was killed
+    /// meanwhile is swept at the next run's start (`sweepPlants`).
+    struct Plant {
+        static let name = "planted-control"
+        let url: URL
+        let data: Data
+
+        static func write(_ url: URL) throws -> Plant {
+            let data = Data("Threshold's planted control, removed once this place is scanned: \(SyntheticProfile.canaries[0]) \(RunInvariants.tokenPrefix)planted\n".utf8)
+            try data.write(to: url)
+            return Plant(url: url, data: data)
+        }
+
+        /// The plant's own bytes, scanned with `needles`: what the place's scan subtracts.
+        func holds(_ needles: NeedleSet) -> ScanResult {
+            ByteScan.data(data, for: needles)
+        }
+
+        func remove() {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Removes plants older than two minutes (a scan takes seconds) from Threshold's folder
+    /// and its runs' folders: what a killed run left.
+    nonisolated static func sweepPlants() {
+        let manager = FileManager.default
+        let cutoff = Date().addingTimeInterval(-120)
+        var candidates = (try? manager.contentsOfDirectory(at: ThresholdPaths.root, includingPropertiesForKeys: nil)) ?? []
+        for run in (try? manager.contentsOfDirectory(at: ThresholdPaths.runs, includingPropertiesForKeys: nil)) ?? [] {
+            candidates.append(run.appending(path: "\(Plant.name).txt"))
+        }
+        for url in candidates where url.lastPathComponent.hasPrefix(Plant.name) {
+            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let modified, modified < cutoff { try? manager.removeItem(at: url) }
+        }
+    }
+
+    /// This Mac's addresses (every interface's but loopback, which the demo endpoint uses
+    /// and the policy refuses otherwise) and names, for the room's link check.
+    nonisolated static func macIdentity() -> (addresses: Set<IPAddress>, names: Set<String>) {
+        let addresses = IPAddress.ownAddresses().filter { address in
+            switch address {
+            case .v4(let first, _, _, _): first != 127
+            case .v6(let bytes): bytes != Array(repeating: 0, count: 15) + [1]
+            }
+        }
+        var names: Set<String> = []
+        if let local = SCDynamicStoreCopyLocalHostName(nil) as String? { names.insert("\(local).local") }
+        names.insert(ProcessInfo.processInfo.hostName)
+        return (addresses, names)
     }
 
     /// Runs every check and writes the report's section. Run once the room is deleted.
@@ -145,21 +209,39 @@ public final class RunInvariants {
         row(.composedRequestsOnly)
         run.note("     Milestone 1's checks, above: one request per step, in order, and none after the checkout signal" + (inputs.claude == nil ? "." : "; every step's stream, tools and leftover processes."))
 
-        // Scans of the run's folder and Threshold's own.
+        // Scans of the run's folder and Threshold's own, each with a plant as its control
+        // (item 8). The root scan leaves the run's own folder to its own scan.
         let scanning = ContinuousClock.now
         let token = NeedleSet([Self.tokenPrefix])
         let values = NeedleSet(SyntheticProfile.canaries)
         let root = ThresholdPaths.root
         let skipShop: @Sendable (String) -> Bool = { $0 == "shop.jsonl" || $0.hasSuffix("/shop.jsonl") }
+        let rootPath = root.standardizedFileURL.resolvingSymlinksInPath().path + "/"
+        let outPath = out.standardizedFileURL.resolvingSymlinksInPath().path
+        let ownFolder: String? = outPath.hasPrefix(rootPath) ? String(outPath.dropFirst(rootPath.count)) : nil
+        let skipOwn: @Sendable (String) -> Bool = { $0 == ownFolder }
+        let plants = Result {
+            (run: try Plant.write(out.appending(path: "\(Plant.name).txt")),
+             root: try Plant.write(root.appending(path: "\(Plant.name)-\(UUID().uuidString).txt")))
+        }
         let scans = await Task.detached { [out] in
             Result {
                 (runToken: try ByteScan.tree(out, for: token),
                  runValues: try ByteScan.tree(out, for: values, skip: skipShop),
-                 rootToken: try ByteScan.tree(root, for: token) { Self.neverScanned.contains($0) },
-                 rootValues: try ByteScan.tree(root, for: values) { Self.neverScanned.contains($0) || $0 == "shop" || skipShop($0) })
+                 rootToken: try ByteScan.tree(root, for: token) { Self.neverScanned.contains($0) || skipOwn($0) },
+                 rootValues: try ByteScan.tree(root, for: values) { Self.neverScanned.contains($0) || $0 == "shop" || skipShop($0) || skipOwn($0) })
             }
         }.value
+        if case .success(let plants) = plants {
+            plants.run.remove()
+            plants.root.remove()
+        }
         let scanned = scanning.duration(to: .now)
+        func controlled(_ needles: NeedleSet, run: ScanResult, root: ScanResult) -> [Scanned] {
+            guard case .success(let plants) = plants else { return [Scanned("the run's folder", run), Scanned("Threshold's Application Support folder", root)] }
+            return [Scanned("the run's folder", run, control: .planted(file: plants.run.url.lastPathComponent, holds: plants.run.holds(needles))),
+                    Scanned("Threshold's Application Support folder", root, control: .planted(file: plants.root.url.lastPathComponent, holds: plants.root.holds(needles)))]
+        }
         let cloneScan = try? clone?.get()
         let outbound = inputs.room.outbound
 
@@ -176,10 +258,11 @@ public final class RunInvariants {
 
         // 5. No token held or relayed, nothing in between
         row(.noTokenHeldOrRelayed)
+        if case .failure(let error) = plants { run.fail("the scans' plants couldn't be written: \(error)") }
         switch scans {
         case .success(let found):
-            verdict(Checks.nothingFound(.noTokenHeldOrRelayed, what: "sign-in token prefixes", patterns: [Self.tokenPrefix],
-                                        in: [(name: "the run's folder", scan: found.runToken), (name: "Threshold's Application Support folder", scan: found.rootToken)]),
+            verdict(Checks.onlyTheControls(.noTokenHeldOrRelayed, what: "sign-in token prefixes", patterns: [Self.tokenPrefix],
+                                           in: controlled(token, run: found.runToken, root: found.rootToken)),
                     took: scanned)
             run.note("     Not read: \(Self.neverScanned.sorted().joined(separator: ", ")) (Claude Code's own folder, the images, and the rooms' clones).")
         case .failure(let error):
@@ -198,12 +281,13 @@ public final class RunInvariants {
         // 7. Released values off disk
         row(.releasedValuesOffDisk)
         if case .success(let found) = scans {
-            var places = [(name: "the run's folder, the shop's log aside", scan: found.runValues), (name: "Threshold's Application Support folder", scan: found.rootValues)]
-            if let cloneScan { places.append((name: "the room's clone", scan: cloneScan)) }
-            var offDisk = Checks.nothingFound(.releasedValuesOffDisk, what: "released values", patterns: SyntheticProfile.canaries, in: places,
-                                              control: (place: "the room's clone", pattern: Self.diskControl))
+            var places = controlled(values, run: found.runValues, root: found.rootValues)
+            places[0].name = "the run's folder, the shop's log aside"
+            if let cloneScan { places.append(Scanned("the room's clone", cloneScan, control: .holds(pattern: Self.diskControl))) }
+            var offDisk = Checks.onlyTheControls(.releasedValuesOffDisk, what: "released values", patterns: SyntheticProfile.canaries, in: places)
             if clone == nil { offDisk.violations.append("the clone wasn't scanned") }
             verdict(offDisk)
+            run.note("     The link log is in Threshold's folder; it has its own scan under row \(Invariant.linkCarriesNoValue.rawValue). The phone's container is scanned after the runs (threshold-dev phone scan).")
         }
         if inputs.handoff != nil {
             verdict(Checks.releaseGone(stillReferenced: inputs.releaseStillReferenced, end: line(.end)))
@@ -229,10 +313,67 @@ public final class RunInvariants {
             verdict(Checks.egressAfterTheSeal(inputs.room.egressEntries, sealedAt: inputs.sealedAt, endpoint: inputs.endpoint))
             run.note("     The narrowing's positive controls are the egress proxy's tests: a tunnel cut, a connection refused, one cut while it connected.")
         }
+        let mac = Self.macIdentity()
+        verdict(Checks.roomNeverReachedTheLink(inputs.room.egressEntries, macAddresses: mac.addresses, macNames: mac.names,
+                                               linkPorts: [LinkWire.port, LinkWire.enrollPort]))
+        run.note("     Its active test is vm door's: the room asks for the Mac's LAN address and .local name on the link's port, and each is refused.")
+        if let answer = inputs.listener, !inputs.servesTheLink, answer == .notListening || answer == .silent {
+            run.note("     The link's listener isn't up (\(answer)): Threshold for macOS isn't running, so this run has no link to check.")
+        } else {
+            verdict(Checks.listenerRefusesWithoutCertificate(inputs.listener))
+            if !inputs.listenerOnLAN { run.note("     This Mac had no LAN address, so the listener was dialled on loopback.") }
+        }
+
+        // 12. The link
+        row(.linkCarriesNoValue)
+        await linkRow(inputs)
 
         if let cloneScan {
             run.note("     scans: the clone \(Checks.describe(bytes: cloneScan.bytes)) in \(cloneScan.took.brief); the run's folder and Threshold's own (\(Self.files(scans)) files) in \(scanned.brief); OCR of \(recognized.count) frames in \(reading.duration(to: scanning).brief)")
         }
+    }
+
+    /// Row 12: the link log scanned for values, with a canary planted in a copy of it, and
+    /// its lines from the run's window.
+    private func linkRow(_ inputs: Inputs) async {
+        let logURL = LinkLog.standardURL
+        guard FileManager.default.fileExists(atPath: logURL.path) else {
+            if inputs.servesTheLink {
+                run.fail("there's no link log at \(logURL.path), though this process serves the link")
+            } else {
+                run.note("     No link log: the link has never run on this Mac.")
+            }
+            return
+        }
+        let values = NeedleSet(SyntheticProfile.canaries)
+        let scanned = await Task.detached { () -> Result<(scan: ScanResult, copy: String, plant: ScanResult), any Error> in
+            Result {
+                let copy = FileManager.default.temporaryDirectory.appending(path: "threshold-link-\(UUID().uuidString).jsonl")
+                defer { try? FileManager.default.removeItem(at: copy) }
+                var data = try Data(contentsOf: logURL)
+                let plant = try JSONEncoder().encode(["planted": SyntheticProfile.canaries[0]]) + Data("\n".utf8)
+                data.append(plant)
+                try data.write(to: copy)
+                return (try ByteScan.file(copy, for: values), copy.path, ByteScan.data(plant, for: values))
+            }
+        }.value
+        switch scanned {
+        case .success(let found):
+            verdict(Checks.onlyTheControls(.linkCarriesNoValue, what: "released values", patterns: SyntheticProfile.canaries,
+                                           in: [Scanned("the link log (a copy, with a canary planted at its end)", found.scan,
+                                                        control: .planted(file: found.copy, holds: found.plant))]),
+                    took: found.scan.took)
+        case .failure(let error):
+            run.fail("the link log couldn't be scanned: \(error)")
+        }
+        do {
+            let read = try LinkLog.read(logURL)
+            verdict(Checks.linkStoppedNothing(read.entries, from: inputs.startedAt, to: Date(), expectRelease: !inputs.asked.isEmpty))
+            if read.unreadable > 0 { run.note("     \(read.unreadable) link log line\(read.unreadable == 1 ? "" : "s") didn't decode (a line being written can be cut short).") }
+        } catch {
+            run.fail("the link log couldn't be read: \(error)")
+        }
+        run.note("     No frame in the link's vocabulary carries an image, so nothing from the room can cross it (THRESHOLD.md, section 8; the wire's tests).")
     }
 
     private func row(_ invariant: Invariant) {

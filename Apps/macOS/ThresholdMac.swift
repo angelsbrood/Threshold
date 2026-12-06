@@ -55,6 +55,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// otherwise it opens the pairing window, once the link is up.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         log.notice("reopened")
+        if let seconds = DevelopmentRun.takeAway() {
+            let started = linkStarted
+            let link = link
+            Task {
+                await started?.value
+                await link.away(for: .seconds(seconds))
+            }
+            return false
+        }
         if run == nil, let order = DevelopmentRun.take() {
             startRun(order, launchedAtLogin: false)
             return false

@@ -134,6 +134,10 @@ struct EgressProxyTests {
         // The connection that was cut was logged before the narrowing, and only the first narrowing counts.
         let connected = proxy.entries.filter { $0.outcome == .connected && $0.host == "collector.threshold.test" }
         #expect(connected.count == 1 && connected[0].time <= narrowing.time)
+        // Each connection records where it went, the demo endpoint's loopback port (item 8),
+        // and a refusal records nowhere.
+        #expect(connected[0].via == IPAddress(literal: "127.0.0.1") && connected[0].target == collector.port)
+        #expect(proxy.entries.filter { $0.outcome == .refused }.allSatisfy { $0.via == nil && $0.target == nil })
         #expect(proxy.narrow(to: "collector.threshold.test") == narrowing)
     }
 

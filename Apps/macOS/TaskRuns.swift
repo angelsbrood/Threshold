@@ -18,7 +18,9 @@ enum TaskRuns {
     static let providerKey = "TaskProvider"
 
     static var provider: Orchestrator.Provider {
-        UserDefaults.standard.string(forKey: providerKey).flatMap(Orchestrator.Provider.init(rawValue:)) ?? .scripted
+        // Set from outside with `defaults write` while the app runs, so read it fresh.
+        UserDefaults.standard.synchronize()
+        return UserDefaults.standard.string(forKey: providerKey).flatMap(Orchestrator.Provider.init(rawValue:)) ?? .scripted
     }
 
     static let queue = RunQueue()
@@ -30,9 +32,11 @@ enum TaskRuns {
         var firstFailure: String?
     }
 
-    /// Runs `run`'s task with the paired iPhone's Face ID, when its turn comes. `releaseKey`
-    /// is read then, so a phone paired again in the meantime is the one asked.
-    static func onPhone(_ run: LinkDesk.Run, provider: Orchestrator.Provider, out: URL, notes: [String],
+    /// Runs `run`'s task with the paired iPhone's Face ID, when its turn comes. `plan` (the
+    /// provider and the run's folder) and `releaseKey` are read then, so a task queued behind
+    /// others runs with the provider switch as it is at its turn, and a phone paired again in
+    /// the meantime is the one asked.
+    static func onPhone(_ run: LinkDesk.Run, plan: @MainActor () -> (provider: Orchestrator.Provider, out: URL), notes: [String],
                         releaseKey: @MainActor () -> Data?, log: Logger) async -> Ending {
         do {
             try await queue.acquire()
@@ -40,6 +44,7 @@ enum TaskRuns {
             return Ending(passed: false, end: "cancelled while waiting its turn")
         }
         defer { Task { await queue.release() } }
+        let (provider, out) = plan()
         guard let releaseKey = releaseKey() else {
             await run.update(.failed, detail: "no iPhone is paired")
             return Ending(passed: false, end: "not started: no iPhone is paired")
@@ -72,6 +77,8 @@ enum TaskRuns {
         let room = RoomManager.Settings(golden: ThresholdPaths.images.appending(path: "golden.raw"), rooms: ThresholdPaths.rooms)
         var options = Orchestrator.Options(task: task, provider: provider, out: out, room: room)
         options.notes = notes
+        // This process serves the link: each run's report requires its listener's refusal.
+        options.servesTheLink = true
         return options
     }
 

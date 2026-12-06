@@ -1,0 +1,141 @@
+import ArgumentParser
+import Fields
+import Foundation
+import Invariants
+import Orchestrator
+import Scanning
+
+// MARK: - phone
+
+struct PhoneCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "phone",
+        abstract: "Checks on the paired iPhone's side, through devicectl.",
+        subcommands: [Scan.self]
+    )
+
+    struct Scan: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Scan Threshold for iPhone's app container for released values and a token's prefix.",
+            discussion: """
+                Released values never touch disk on either side (work item 8). This plants a file holding one \
+                profile value and a token's prefix in the app's container (tmp/), pulls the whole container to a \
+                temporary folder on this Mac, empties the plant on the phone, and scans every pulled file. The scan \
+                must find the plant and nothing beyond it. The pulled copy is deleted afterwards, and the report \
+                (in runs/<stamp>-phone-scan/) names no value. The phone must be unlocked and reachable by devicectl. \
+                The system's app-switcher snapshots are images in Apple's texture format, which this Mac doesn't \
+                decode, so they're scanned as bytes only; the release sheet hides its values while the app isn't in \
+                front (scripts/build.sh auth-sim checks that).
+                """
+        )
+
+        @Option(help: "The iPhone: its UDID, or anything devicectl's --device takes.") var device: String
+        @Option(help: "The app's bundle identifier.") var bundle = "moon.Threshold"
+
+        func run() async throws {
+            let out = ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-phone-scan")
+            try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            let failures = try await PhoneScan(device: device, bundle: bundle, out: out).run()
+            if failures > 0 { throw ExitCode(1) }
+        }
+    }
+}
+
+/// `phone scan`: the plant, the pull, the scan and the report.
+struct PhoneScan {
+    static let plantPath = "tmp/planted-control.txt"
+
+    let device: String
+    let bundle: String
+    let out: URL
+
+    func run() async throws -> Int {
+        var lines: [String] = []
+        var failures = 0
+        func say(_ line: String) {
+            print("[phone] \(line)")
+            lines.append(line)
+        }
+        func check(_ verdict: Verdict) {
+            if !verdict.passed { failures += 1 }
+            say("\(verdict.passed ? "PASS" : "FAIL") \(verdict.checked)" + (verdict.passed ? "" : ": " + verdict.violations.joined(separator: "; ")))
+        }
+        defer {
+            try? (lines.joined(separator: "\n") + "\n").write(to: out.appending(path: "report.txt"), atomically: true, encoding: .utf8)
+        }
+
+        let scratch = FileManager.default.temporaryDirectory.appending(path: "threshold-phone-scan-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let plantData = Data("Threshold's planted control, emptied once the container is pulled: \(SyntheticProfile.canaries[0]) \(RunInvariants.tokenPrefix)planted\n".utf8)
+        let plant = scratch.appending(path: "plant.txt")
+        let empty = scratch.appending(path: "empty.txt")
+        try plantData.write(to: plant)
+        try Data().write(to: empty)
+        let container = scratch.appending(path: "container", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+
+        say("the app's container (\(bundle)) on the paired iPhone, through devicectl")
+        let started = ContinuousClock.now
+        try copy(to: Self.plantPath, from: plant)
+        do {
+            try copy(from: "/", to: container)
+        } catch {
+            try? copy(to: Self.plantPath, from: empty)
+            throw error
+        }
+        // The plant holds a value only while the container is pulled.
+        try copy(to: Self.plantPath, from: empty)
+        let pulled = started.duration(to: .now)
+
+        let values = NeedleSet(SyntheticProfile.canaries)
+        let token = NeedleSet([RunInvariants.tokenPrefix])
+        let valueScan = try ByteScan.tree(container, for: values)
+        let tokenScan = try ByteScan.tree(container, for: token)
+        let images = try imageCount(container)
+        say("pulled \(valueScan.files) files (\(Checks.describe(bytes: valueScan.bytes))) in \(pulled.brief); \(images) images, the system's snapshots, scanned as bytes")
+        check(Checks.onlyTheControls(.releasedValuesOffDisk, what: "released values", patterns: SyntheticProfile.canaries,
+                                     in: [Scanned("the iPhone app's container", valueScan,
+                                                  control: .planted(file: Self.plantPath, holds: ByteScan.data(plantData, for: values)))]))
+        check(Checks.onlyTheControls(.noTokenHeldOrRelayed, what: "sign-in token prefixes", patterns: [RunInvariants.tokenPrefix],
+                                     in: [Scanned("the iPhone app's container", tokenScan,
+                                                  control: .planted(file: Self.plantPath, holds: ByteScan.data(plantData, for: token)))]))
+        say("the plant was emptied on the phone, and the pulled copy deleted")
+        say(failures == 0 ? "all checks passed" : "\(failures) checks failed")
+        return failures
+    }
+
+    private func imageCount(_ folder: URL) throws -> Int {
+        let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)
+        var count = 0
+        while let url = walk?.nextObject() as? URL {
+            if ["ktx", "png", "jpg", "jpeg", "heic"].contains(url.pathExtension.lowercased()) { count += 1 }
+        }
+        return count
+    }
+
+    private func copy(to path: String, from file: URL) throws {
+        try devicectl(["device", "copy", "to", "--device", device, "--domain-type", "appDataContainer", "--domain-identifier", bundle,
+                       "--source", file.path, "--destination", path])
+    }
+
+    private func copy(from path: String, to folder: URL) throws {
+        try devicectl(["device", "copy", "from", "--device", device, "--domain-type", "appDataContainer", "--domain-identifier", bundle,
+                       "--source", path, "--destination", folder.path + "/"])
+    }
+
+    private func devicectl(_ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/xcrun")
+        process.arguments = ["devicectl"] + arguments + ["--quiet", "--timeout", "120"]
+        let errors = Pipe()
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = errors
+        try process.run()
+        let detail = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw ValidationError("devicectl \(arguments.prefix(3).joined(separator: " ")) failed (\(process.terminationStatus)): \(detail.split(separator: "\n").suffix(3).joined(separator: " "))")
+        }
+    }
+}

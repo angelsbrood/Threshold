@@ -155,7 +155,7 @@ public enum IPAddress: Sendable, Hashable, CustomStringConvertible {
     }
 
     /// Every address on this Mac's interfaces.
-    static func ownAddresses() -> Set<IPAddress> {
+    public static func ownAddresses() -> Set<IPAddress> {
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0, let first = list else { return [] }
         defer { freeifaddrs(first) }
@@ -188,13 +188,20 @@ public final class EgressProxy: Sendable {
         public var port: UInt16
         /// The whole line: "connected shop.threshold.test:80 via 127.0.0.1:64103" and so on.
         public var text: String
+        /// For a connection the policy let through: the address it went to (the first it
+        /// tried, if none answered), and its port (a demo endpoint's port isn't the one asked
+        /// for). Nil for a refusal.
+        public var via: IPAddress?
+        public var target: UInt16?
 
-        public init(time: Date, outcome: Outcome, host: String, port: UInt16, text: String) {
+        public init(time: Date, outcome: Outcome, host: String, port: UInt16, text: String, via: IPAddress? = nil, target: UInt16? = nil) {
             self.time = time
             self.outcome = outcome
             self.host = host
             self.port = port
             self.text = text
+            self.via = via
+            self.target = target
         }
     }
 
@@ -248,8 +255,8 @@ public final class EgressProxy: Sendable {
         }
     }
 
-    private func record(_ outcome: Entry.Outcome, _ host: String, _ port: UInt16, _ line: String) {
-        let entry = Entry(time: Date(), outcome: outcome, host: host, port: port, text: line)
+    private func record(_ outcome: Entry.Outcome, _ host: String, _ port: UInt16, _ line: String, via: IPAddress? = nil, target: UInt16? = nil) {
+        let entry = Entry(time: Date(), outcome: outcome, host: host, port: port, text: line, via: via, target: target)
         records.withLock { $0.append(entry) }
     }
 
@@ -303,14 +310,14 @@ public final class EgressProxy: Sendable {
             reply(client, 2)
         case .connect(let addresses, let target):
             guard let (upstream, address) = Socket.connect(to: addresses, port: target, timeout: 10) else {
-                record(.unreachable, host, port, "unreachable \(host):\(port) (\(addresses.map(\.description).joined(separator: ", ")))")
+                record(.unreachable, host, port, "unreachable \(host):\(port) (\(addresses.map(\.description).joined(separator: ", ")))", via: addresses.first, target: target)
                 reply(client, 4)
                 return
             }
             // Recorded under the table's lock, so a connection elsewhere is either logged
             // before the narrowing (and cut by it) or refused.
             if let narrowed = tunnels.attach(id, upstream, connected: {
-                record(.connected, host, port, "connected \(host):\(port) via \(address):\(target)")
+                record(.connected, host, port, "connected \(host):\(port) via \(address):\(target)", via: address, target: target)
             }) {
                 record(.refused, host, port, "refused \(host):\(port): \(narrowed), while it connected")
                 reply(client, 2)

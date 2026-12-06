@@ -46,6 +46,20 @@ enum DevelopmentRun {
         return Switch(task: task, approver: approver, out: out)
     }
 
+    /// The link's "away" switch (work item 8): `threshold-dev link away --seconds N` sets it and
+    /// opens the app, which stops its listener for N seconds (1 to 900), as if the phone had
+    /// left the home network. The desk and its open asks stay. Taken once, like the run's.
+    static let awayKey = "DevelopmentLinkAway"
+
+    /// The away switch's seconds, if it's set, which it no longer is afterwards.
+    static func takeAway() -> Int? {
+        let defaults = UserDefaults.standard
+        defaults.synchronize()
+        let seconds = defaults.integer(forKey: awayKey)
+        defaults.removeObject(forKey: awayKey)
+        return (1...900).contains(seconds) ? seconds : nil
+    }
+
     /// What `app-run.json` holds: threshold-dev waits for it.
     typealias Ending = TaskRuns.Ending
 
@@ -73,7 +87,7 @@ enum DevelopmentRun {
             }
             let ended = OSAllocatedUnfairLock<Ending?>(initialState: nil)
             await desk.perform(order.task) { run in
-                let ending = await TaskRuns.onPhone(run, provider: .scripted, out: order.out, notes: notes,
+                let ending = await TaskRuns.onPhone(run, plan: { (.scripted, order.out) }, notes: notes,
                                                     releaseKey: { link.paired?.releasePub }, log: log)
                 ended.withLock { $0 = ending }
             }

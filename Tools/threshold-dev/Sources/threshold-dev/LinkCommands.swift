@@ -19,8 +19,33 @@ struct LinkCommand: AsyncParsableCommand {
             \(LinkWire.bonjourType). Its CA's key is in the Secure Enclave and only the app can use it, so these \
             commands serve with a software test CA, and check a listener's refusals from outside.
             """,
-        subcommands: [Serve.self, Check.self]
+        subcommands: [Serve.self, Check.self, Away.self]
     )
+
+    struct Away: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Have Threshold for macOS stop its listener for a while, as if the iPhone had left the home network.",
+            discussion: """
+                Sets the app's development switch (DevelopmentLinkAway) and sends it a reopen event. The listener \
+                and its Bonjour advertisement stop and every session ends, so the phone can't reach the Mac; the \
+                desk and its open asks stay. After --seconds the listener starts again. The app must be running.
+                """
+        )
+
+        @Option(help: "How long the Mac stays out of reach, 1 to 900 seconds.") var seconds: Int = 60
+
+        func run() async throws {
+            guard (1...900).contains(seconds) else { throw ValidationError("--seconds must be 1 to 900") }
+            guard !NSRunningApplication.runningApplications(withBundleIdentifier: PhoneRun.bundle).isEmpty else {
+                throw ValidationError("Threshold for macOS isn't running")
+            }
+            guard let defaults = UserDefaults(suiteName: PhoneRun.bundle) else { throw ValidationError("Threshold for macOS's settings can't be opened") }
+            defaults.set(seconds, forKey: "DevelopmentLinkAway")
+            defaults.synchronize()
+            try PhoneRun.open()
+            print("[link] asked Threshold for macOS to stop its listener for \(seconds) s")
+        }
+    }
 
     struct Serve: AsyncParsableCommand {
         static let configuration = CommandConfiguration(

@@ -35,9 +35,7 @@ final class LinkService {
     private var push: APNsClient?
 
     /// `~/Library/Application Support/Threshold/link/link.jsonl`.
-    static var logURL: URL {
-        URL.applicationSupportDirectory.appending(path: "Threshold/link/link.jsonl")
-    }
+    static var logURL: URL { LinkLog.standardURL }
 
     func start() async {
         setUpPush()
@@ -107,14 +105,15 @@ final class LinkService {
     private func runPhoneTask(_ run: LinkDesk.Run) async {
         let log = Logger(subsystem: "moon.Threshold.mac", category: "run")
         RoomCheck.echo = { line in log.notice("\(line, privacy: .public)") }
-        let provider = TaskRuns.provider
-        let out = TaskRuns.folder("phone", provider: provider)
-        log.notice("task from the iPhone (\(run.task.source.rawValue, privacy: .public)): its run is \(out.lastPathComponent, privacy: .public)")
+        log.notice("task from the iPhone (\(run.task.source.rawValue, privacy: .public)): it runs when its turn comes")
         let notes = [
             "started by: the paired iPhone (\(run.task.source == .intent ? "the App Intent" : "typed"))",
             "authorizer: the paired iPhone (Face ID)",
         ]
-        _ = await TaskRuns.onPhone(run, provider: provider, out: out, notes: notes, releaseKey: { [weak self] in self?.paired?.releasePub }, log: log)
+        _ = await TaskRuns.onPhone(run, plan: {
+            let provider = TaskRuns.provider
+            return (provider, TaskRuns.folder("phone", provider: provider))
+        }, notes: notes, releaseKey: { [weak self] in self?.paired?.releasePub }, log: log)
     }
 
     private func notice(_ notice: LinkDesk.Notice) {
@@ -205,6 +204,23 @@ final class LinkService {
             return team
         }
         return accessGroup.flatMap { $0.split(separator: ".").first.map(String.init) }
+    }
+
+    /// The development switch's "away" (work item 8): the listener and its advertisement stop
+    /// for `duration`, and every session ends, so the phone can't reach the Mac, as if it had
+    /// left the home network. The desk and its open asks stay, as they do while the phone is
+    /// away; then the listener starts again.
+    func away(for duration: Duration) async {
+        guard let host else {
+            log.notice("link: away asked for, but the listener isn't up")
+            return
+        }
+        log.notice("link: away for \(duration, privacy: .public) (development switch): the listener stops")
+        host.stop()
+        self.host = nil
+        try? await Task.sleep(for: duration)
+        await open()
+        log.notice("link: back from away")
     }
 
     func stop() {

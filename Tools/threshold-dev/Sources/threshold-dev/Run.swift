@@ -156,7 +156,7 @@ enum PhoneRun {
     }
 
     /// Opens the app, or sends it a reopen event, which makes it take the switch.
-    private static func open() throws {
+    static func open() throws {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/open")
         process.arguments = ["-b", bundle]

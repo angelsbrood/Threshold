@@ -25,6 +25,7 @@ public enum Invariant: Int, CaseIterable, Sendable, Comparable {
     case noAccountUnderTheModel
     case roomDestroyed
     case oneWayOut
+    case linkCarriesNoValue
 
     public var statement: String {
         switch self {
@@ -38,7 +39,8 @@ public enum Invariant: Int, CaseIterable, Sendable, Comparable {
         case .releaseFollowsAuthorization: "Every release of personal information is preceded by Face ID on the iPhone (checked by the release key's signature; with the stub, by its authorization)."
         case .noAccountUnderTheModel: "No real account logs in inside the VM while a frontier model can see the screen."
         case .roomDestroyed: "Each task's VM is destroyed when the task ends, along with its disk clone."
-        case .oneWayOut: "The VM has no network device. Its only way out is Threshold's egress proxy."
+        case .oneWayOut: "The VM has no network device. Its only way out is Threshold's egress proxy. It can't reach the link, whose listener requires mutual TLS."
+        case .linkCarriesNoValue: "The link carries no personal value outside a release, and nothing from the room. Its log records each frame's shape, never a body."
         }
     }
 

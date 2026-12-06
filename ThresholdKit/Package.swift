@@ -82,14 +82,14 @@ let package = Package(
 
         // THRESHOLD.md section 6's invariants as checks: pure functions over a run's
         // records, so each can be tested against a planted violation.
-        .target(name: "Invariants", dependencies: ["Fields", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning"]),
+        .target(name: "Invariants", dependencies: ["Fields", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning", "Link"]),
 
         // One task, end to end: the shop, a fresh room, the loop, the handoff, and the report
         // with every check. threshold-dev's `run` and Threshold for macOS both run it.
         .target(
             name: "Orchestrator",
             dependencies: [
-                "Fields", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants",
+                "Fields", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants", "Link",
                 .product(name: "MockShop", package: "MockShop"),
                 .product(name: "MCP", package: "swift-sdk"),
             ]
@@ -113,7 +113,7 @@ let package = Package(
         .testTarget(name: "LoopTests", dependencies: ["Loop", "Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Fields", "Providers", "Link", "Envelope"]),
         .testTarget(name: "ScanningTests", dependencies: ["Scanning"]),
-        .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Fields", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning"]),
+        .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Fields", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning", "Link"]),
         .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Loop"]),
         .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", .product(name: "X509", package: "swift-certificates")]),
         // Run in the iOS Simulator by `scripts/build.sh link-sim`, against `threshold-dev link

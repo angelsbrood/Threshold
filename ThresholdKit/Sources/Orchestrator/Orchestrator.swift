@@ -3,6 +3,7 @@ import Fields
 import Foundation
 import Handoff
 import Invariants
+import Link
 import Loop
 import MockShop
 import Providers
@@ -71,6 +72,10 @@ public enum Orchestrator {
         public var skipNarrowing = false
         /// Lines the report opens with, such as who started the run.
         public var notes: [String] = []
+        /// The run's process serves the link (Threshold for macOS), so its listener must be up
+        /// and refuse the run's dial with no certificate (item 8). threshold-dev dials it too,
+        /// and if nothing listens, the report says the link isn't up.
+        public var servesTheLink = false
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
             self.task = task
@@ -88,9 +93,15 @@ public enum Orchestrator {
     /// the room, such as the shop not starting, are thrown.
     public static func run(_ options: Options, authorizer: any Authorizer) async throws -> RunRecord {
         let started = ContinuousClock.now
+        let startedAt = Date()
         let out = options.out
         var record = RunRecord(folder: out)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        RunInvariants.sweepPlants()
+        // The listener's control (item 8): dialled with no certificate on the Mac's LAN
+        // address, the phone's road, before anything else of the run's starts.
+        let lan = Roads.dialable(Roads.current(port: LinkWire.port)).first?.host
+        let listener = await ListenerProbe.dialWithoutCertificate(host: lan ?? "127.0.0.1")
         let shopLog = out.appending(path: "shop.jsonl")
         try? FileManager.default.removeItem(at: shopLog)
         // Check mode only for the stand-in, which reads the layout reports. A model never gets them.
@@ -152,7 +163,8 @@ public enum Orchestrator {
                         room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, endpoint: DemoShop.host,
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
-                        releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claude?.records
+                        releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claude?.records,
+                        startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value

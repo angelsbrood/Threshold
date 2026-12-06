@@ -3,6 +3,9 @@ import Link
 import os
 import SwiftUI
 import UserNotifications
+#if DEBUG && targetEnvironment(simulator)
+import Vision
+#endif
 
 /// Threshold for iPhone: the person's only surface. Task input and the card list (work item
 /// 7), pairing with the Mac (item 4) over the link (item 3), and the Mac's asks, answered with
@@ -255,6 +258,9 @@ enum AuthSim {
             check(Set(values.map(\.field)) == Set(review.ask.fields), "Face ID matched, and the sheet shows a value for each field asked for")
             let card = values.first { $0.field == .ccNumber }.map { $0.value.shown(as: .ccNumber) }
             check(card.map { $0.hasPrefix("•••• ") && $0.count == 9 } ?? true, "the card number shows as its last four digits only")
+            let cover = await covered(review.ask, values)
+            check(cover.front > 0 && cover.away == 0,
+                  "the sheet hides its values while the app isn't in front: OCR of its fields rendered in front read \(cover.front) of \(values.count) values, and rendered inactive or in the background read \(cover.away)")
             say("SHOT")
             try? await Task.sleep(for: .seconds(3))
             await review.release()
@@ -277,6 +283,36 @@ enum AuthSim {
             check(review.stage == .answered(released: false), "Decline sent no after the failed Face ID")
         }
         try? await Task.sleep(for: .seconds(1))
+    }
+
+    /// How many of the values OCR reads in the sheet's fields rendered in front, and in the
+    /// two phases away from it together (work item 8). Nothing is written: the renders stay
+    /// in memory.
+    private static func covered(_ ask: LinkWire.AuthorizationAsk, _ values: [LinkWire.ReleasedValue]) async -> (front: Int, away: Int) {
+        func squashed(_ text: String) -> String { text.lowercased().filter { !$0.isWhitespace } }
+        let shown = values.map { squashed($0.value.shown(as: $0.field)) }
+        func read(_ phase: ScenePhase) async -> Int {
+            let renderer = ImageRenderer(content: VStack(alignment: .leading, spacing: 12) {
+                AskedFields(ask: ask, stage: .reviewing(values))
+            }
+            .padding()
+            .frame(width: 600)
+            .background(.white)
+            .environment(\.colorScheme, .light)
+            .environment(\.scenePhase, phase))
+            renderer.scale = 3
+            guard let image = renderer.cgImage else { return -1 }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            try? VNImageRequestHandler(cgImage: image).perform([request])
+            let text = squashed((request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " "))
+            return shown.filter { text.contains($0) }.count
+        }
+        let front = await read(.active)
+        let inactive = await read(.inactive)
+        let background = await read(.background)
+        return (front, max(inactive, 0) + max(background, 0) + (inactive < 0 || background < 0 ? 1 : 0))
     }
 
     private static func wait<T>(seconds: Int, for value: () -> T?) async -> T? {

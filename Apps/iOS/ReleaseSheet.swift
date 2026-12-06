@@ -237,7 +237,10 @@ private struct AskSummary: View {
 }
 
 /// The fields asked for: names before Face ID, and each value after, the card's last four only.
-private struct AskedFields: View {
+/// While Threshold isn't in front, the values are hidden: the system keeps the app switcher's
+/// snapshot in the app's container, and it must never hold a value (work item 8).
+struct AskedFields: View {
+    @Environment(\.scenePhase) private var phase
     let ask: LinkWire.AuthorizationAsk
     let stage: ReleaseReview.Stage
 
@@ -245,7 +248,13 @@ private struct AskedFields: View {
         Section("Asked for") {
             if case .reviewing(let values) = stage {
                 ForEach(values, id: \.field) { released in
-                    LabeledContent(released.field.label, value: released.value.shown(as: released.field))
+                    LabeledContent(released.field.label) {
+                        if phase == .active {
+                            Text(verbatim: released.value.shown(as: released.field))
+                        } else {
+                            Text("Hidden")
+                        }
+                    }
                 }
             } else {
                 ForEach(ask.fields, id: \.self) { field in

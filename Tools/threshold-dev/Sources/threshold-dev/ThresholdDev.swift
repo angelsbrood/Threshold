@@ -8,7 +8,7 @@ struct ThresholdDev: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "threshold-dev",
         abstract: "Development tool for Threshold: the clean room, end to end.",
-        subcommands: [Image.self, VM.self, Run.self, SignIn.self, SignOut.self, ShopCommand.self, LinkCommand.self, PairCommand.self, Probe.self]
+        subcommands: [Image.self, VM.self, Run.self, SignIn.self, SignOut.self, ShopCommand.self, LinkCommand.self, PairCommand.self, PhoneCommand.self, Probe.self]
     )
 }
 
