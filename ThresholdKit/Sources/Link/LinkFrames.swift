@@ -1,0 +1,226 @@
+import Envelope
+import Fields
+import Foundation
+
+// Threshold's own frames (work item 5): tasks, cards and authorization. `Release` is the
+// only frame whose body may hold a value; `LinkTripwire` refuses any other that does. No
+// frame carries an image.
+
+extension LinkWire {
+    // MARK: - Tasks (50–52)
+
+    public enum TaskSource: String, Codable, Sendable {
+        case typed
+        /// The App Intent: Shortcuts or Siri.
+        case intent
+    }
+
+    /// Phone → Mac. The id is the phone's: the same id again is the same task, so a retry
+    /// after a lost connection never runs it twice.
+    public struct TaskSubmit: WireFrame, Equatable {
+        public static let frameType = FrameType.taskSubmit
+        public var id: UUID
+        public var text: String
+        public var source: TaskSource
+
+        public init(id: UUID, text: String, source: TaskSource) {
+            self.id = id
+            self.text = text
+            self.source = source
+        }
+    }
+
+    /// Mac → phone, for each `TaskSubmit`, the first and any repeat.
+    public struct TaskAccepted: WireFrame, Equatable {
+        public static let frameType = FrameType.taskAccepted
+        public var id: UUID
+
+        public init(id: UUID) {
+            self.id = id
+        }
+    }
+
+    /// Phone → Mac.
+    public struct TaskCancel: WireFrame, Equatable {
+        public static let frameType = FrameType.taskCancel
+        public var id: UUID
+
+        public init(id: UUID) {
+            self.id = id
+        }
+    }
+
+    // MARK: - Cards (55–56)
+
+    /// A card the phone holds, at its revision.
+    public struct Held: Codable, Sendable, Equatable {
+        public var id: UUID
+        public var revision: Int
+
+        public init(id: UUID, revision: Int) {
+            self.id = id
+            self.revision = revision
+        }
+    }
+
+    /// Phone → Mac, on each session: the cards it holds. The Mac answers with every card
+    /// newer than that.
+    public struct CardsSubscribe: WireFrame, Equatable {
+        public static let frameType = FrameType.cardsSubscribe
+        public var held: [Held]
+
+        public init(held: [Held]) {
+            self.held = held
+        }
+    }
+
+    public enum CardState: String, Codable, Sendable, CaseIterable {
+        /// The Mac has it, and its run hasn't started.
+        case accepted
+        case working
+        /// An authorization is open: Face ID on the phone.
+        case waitingForYou = "waiting-for-you"
+        case completed
+        /// The handoff was refused: declined, expired, withdrawn, or a check refused it.
+        case refused
+        case failed
+        case cancelled
+
+        /// The task is over, and the card won't change again.
+        public var isFinal: Bool {
+            switch self {
+            case .accepted, .working, .waitingForYou: false
+            case .completed, .refused, .failed, .cancelled: true
+            }
+        }
+    }
+
+    /// Mac → phone: a task's card, whole. A higher revision replaces a lower one, and
+    /// nothing is replayed.
+    public struct Card: WireFrame, Equatable {
+        public static let frameType = FrameType.card
+        public var id: UUID
+        public var revision: Int
+        public var state: CardState
+        /// The provider that drove the room, and its plan, once known.
+        public var provider: String?
+        public var plan: String?
+        /// What the task produced (the order number), once completed.
+        public var result: String?
+        /// Why it was refused or failed, in words that name no value.
+        public var detail: String?
+
+        public init(id: UUID, revision: Int, state: CardState, provider: String? = nil, plan: String? = nil, result: String? = nil, detail: String? = nil) {
+            self.id = id
+            self.revision = revision
+            self.state = state
+            self.provider = provider
+            self.plan = plan
+            self.result = result
+            self.detail = detail
+        }
+    }
+
+    // MARK: - Authorization (60–64)
+
+    /// Mac → phone: the fields a task's endpoint asks for, until `expires`. Sent again on
+    /// each new session while it's open.
+    public struct AuthorizationAsk: WireFrame, Equatable {
+        public static let frameType = FrameType.authorizationAsk
+        public var request: UUID
+        public var task: UUID
+        public var endpoint: String
+        public var fields: [AutofillField]
+        /// 32 random bytes, which the release's signature covers (item 6).
+        public var nonce: Data
+        public var expires: Date
+
+        public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], nonce: Data, expires: Date) {
+            self.request = request
+            self.task = task
+            self.endpoint = endpoint
+            self.fields = fields
+            self.nonce = nonce
+            self.expires = expires
+        }
+    }
+
+    /// Phone → Mac: the person said no. Nothing is released.
+    public struct AuthorizationDecline: WireFrame, Equatable {
+        public static let frameType = FrameType.authorizationDecline
+        public var request: UUID
+        public var reason: String
+
+        public init(request: UUID, reason: String) {
+            self.request = request
+            self.reason = reason
+        }
+    }
+
+    /// One released value.
+    public struct ReleasedValue: Codable, Sendable, Equatable {
+        public var field: AutofillField
+        public var value: ProfileValue
+
+        public init(field: AutofillField, value: ProfileValue) {
+            self.field = field
+            self.value = value
+        }
+    }
+
+    /// Phone → Mac: the approved values, with the approval's time and signature. The only
+    /// frame whose body may hold a value. The Mac reads `request` first, and reads the
+    /// values only if that request is open.
+    public struct Release: WireFrame, Equatable {
+        public static let frameType = FrameType.release
+        public var request: UUID
+        public var approvedAt: Date
+        /// The release key's signature over the request id, the nonce, the endpoint, the
+        /// fields and the approval time, never the values (item 6 checks it).
+        public var signature: Data
+        public var values: [ReleasedValue]
+
+        public init(request: UUID, approvedAt: Date, signature: Data, values: [ReleasedValue]) {
+            self.request = request
+            self.approvedAt = approvedAt
+            self.signature = signature
+            self.values = values
+        }
+    }
+
+    /// The part of a `Release` the Mac reads before it knows the request is open.
+    struct ReleaseHeader: Decodable {
+        var request: UUID
+    }
+
+    /// Mac → phone: the values are gone from the Mac, and how long it held them.
+    public struct ReleaseCleared: WireFrame, Equatable {
+        public static let frameType = FrameType.releaseCleared
+        public var request: UUID
+        public var heldMilliseconds: Int
+
+        public init(request: UUID, heldMilliseconds: Int) {
+            self.request = request
+            self.heldMilliseconds = heldMilliseconds
+        }
+    }
+
+    public enum WithdrawnBecause: String, Codable, Sendable {
+        case expired
+        case cancelled
+        /// The task ended some other way before the ask was answered.
+        case taskEnded = "task-ended"
+    }
+
+    /// Mac → phone: the ask is closed, unanswered.
+    public struct AuthorizationWithdrawn: WireFrame, Equatable {
+        public static let frameType = FrameType.authorizationWithdrawn
+        public var request: UUID
+        public var because: WithdrawnBecause
+
+        public init(request: UUID, because: WithdrawnBecause) {
+            self.request = request
+            self.because = because
+        }
+    }
+}

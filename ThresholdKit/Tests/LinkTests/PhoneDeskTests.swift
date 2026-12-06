@@ -1,0 +1,216 @@
+import Envelope
+import Fields
+import Foundation
+@testable import Link
+import Testing
+
+/// The phone's desk in memory, against a fake Mac (`Wire`, and frames handed to `receive`).
+struct PhoneDeskTests {
+    static func ask(_ request: UUID = UUID(), expires: Date) -> LinkWire.AuthorizationAsk {
+        LinkWire.AuthorizationAsk(request: request, task: UUID(), endpoint: Desks.endpoint, fields: [.name], nonce: Data(repeating: 7, count: 32), expires: expires)
+    }
+
+    // MARK: - Tasks
+
+    @Test func aTaskIsSentAgainOnEachNewSessionUntilItsAccepted() async throws {
+        let phone = PhoneDesk()
+        let events = Next(phone.events)
+        let first = Wire()
+        let session = await phone.attach(first.send)
+        let id = try await phone.submit("buy the thing", source: .typed)
+        #expect(first.types == [.cardsSubscribe, .taskSubmit])
+        #expect(first.of(LinkWire.TaskSubmit.self) == [.init(id: id, text: "buy the thing", source: .typed)])
+
+        await phone.detach(session)
+        let second = Wire()
+        _ = await phone.attach(second.send)
+        #expect(second.types == [.cardsSubscribe, .taskSubmit])
+        #expect(await phone.receive(try raw(LinkWire.TaskAccepted(id: id))) == .handled)
+        #expect(await events() == .accepted(id))
+        #expect(await phone.pendingTasks.isEmpty)
+
+        let third = Wire()
+        _ = await phone.attach(third.send)
+        #expect(third.types == [.cardsSubscribe])
+    }
+
+    @Test func aTaskSubmittedWithNoSessionGoesOnTheNext() async throws {
+        let phone = PhoneDesk()
+        let id = try await phone.submit("buy the thing", source: .intent)
+        let wire = Wire()
+        _ = await phone.attach(wire.send)
+        #expect(wire.of(LinkWire.TaskSubmit.self).map(\.id) == [id])
+    }
+
+    @Test func aCardForAWaitingTaskAcceptsIt() async throws {
+        let phone = PhoneDesk()
+        let events = Next(phone.events)
+        _ = await phone.attach(Wire().send)
+        let id = try await phone.submit("buy the thing", source: .typed)
+        let card = LinkWire.Card(id: id, revision: 1, state: .accepted)
+        _ = await phone.receive(try raw(card))
+        #expect(await events() == .accepted(id))
+        #expect(await events() == .card(card))
+        #expect(await phone.pendingTasks.isEmpty)
+    }
+
+    @Test func aTaskHoldingAValueNeverLeavesThePhone() async throws {
+        let phone = PhoneDesk()
+        let wire = Wire()
+        _ = await phone.attach(wire.send)
+        await #expect(throws: LinkTripwire.Tripped(type: .taskSubmit)) {
+            try await phone.submit("ship to \(Desks.canary)", source: .typed)
+        }
+        #expect(await phone.pendingTasks.isEmpty)
+        #expect(wire.types == [.cardsSubscribe])
+    }
+
+    @Test func cancellingSendsTaskCancelAndDropsAWaitingTask() async throws {
+        let phone = PhoneDesk()
+        let id = try await phone.submit("buy the thing", source: .typed)
+        await #expect(throws: PhoneDesk.DeskError.notConnected) { try await phone.cancel(id) }
+        let wire = Wire()
+        _ = await phone.attach(wire.send)
+        try await phone.cancel(id)
+        #expect(wire.types == [.cardsSubscribe, .taskSubmit, .taskCancel])
+        #expect(await phone.pendingTasks.isEmpty)
+    }
+
+    // MARK: - Cards
+
+    @Test func cardsAreHeldByRevision() async throws {
+        let phone = PhoneDesk()
+        let events = Next(phone.events)
+        let id = UUID()
+        let second = LinkWire.Card(id: id, revision: 2, state: .working, provider: "scripted")
+        let third = LinkWire.Card(id: id, revision: 3, state: .completed, result: "1000")
+        for card in [second, LinkWire.Card(id: id, revision: 1, state: .accepted), second, third] {
+            #expect(await phone.receive(try raw(card)) == .handled)
+        }
+        #expect(await events() == .card(second))
+        #expect(await events() == .card(third))
+        #expect(await events(0.2) == nil)
+        #expect(await phone.heldCards == [third])
+
+        let wire = Wire()
+        _ = await phone.attach(wire.send)
+        #expect(wire.of(LinkWire.CardsSubscribe.self) == [.init(held: [.init(id: id, revision: 3)])])
+    }
+
+    @Test func keptCardsAreNamedOnTheFirstSession() async throws {
+        let id = UUID()
+        let phone = PhoneDesk(cards: [LinkWire.Card(id: id, revision: 4, state: .completed), LinkWire.Card(id: id, revision: 2, state: .working)])
+        let wire = Wire()
+        _ = await phone.attach(wire.send)
+        #expect(wire.of(LinkWire.CardsSubscribe.self) == [.init(held: [.init(id: id, revision: 4)])])
+    }
+
+    // MARK: - Asks
+
+    @Test func anAskSentAgainIsTheSameAsk() async throws {
+        let clock = HandClock()
+        let phone = PhoneDesk(now: { clock.now })
+        let events = Next(phone.events)
+        let ask = Self.ask(expires: clock.now.addingTimeInterval(300))
+        _ = await phone.receive(try raw(ask))
+        _ = await phone.receive(try raw(ask))
+        #expect(await events() == .ask(ask))
+        #expect(await events(0.2) == nil)
+        #expect(await phone.openAsks == [ask])
+    }
+
+    @Test func aReleaseGoesOutOnceAndClosesItsAsk() async throws {
+        let clock = HandClock()
+        let phone = PhoneDesk(now: { clock.now })
+        let wire = Wire()
+        _ = await phone.attach(wire.send)
+        let ask = Self.ask(expires: clock.now.addingTimeInterval(300))
+        _ = await phone.receive(try raw(ask))
+        let release = Desks.release(ask.request)
+        try await phone.release(ask.request, approvedAt: release.approvedAt, signature: release.signature, values: release.values)
+        #expect(wire.of(LinkWire.Release.self) == [release])
+        await #expect(throws: PhoneDesk.DeskError.notOpen) {
+            try await phone.release(ask.request, approvedAt: release.approvedAt, signature: release.signature, values: release.values)
+        }
+        #expect(await phone.openAsks.isEmpty)
+    }
+
+    @Test func noAnswerGoesWithoutASessionAndTheAskStaysOpen() async throws {
+        let clock = HandClock()
+        let phone = PhoneDesk(now: { clock.now })
+        let ask = Self.ask(expires: clock.now.addingTimeInterval(300))
+        _ = await phone.receive(try raw(ask))
+        await #expect(throws: PhoneDesk.DeskError.notConnected) {
+            try await phone.release(ask.request, approvedAt: clock.now, signature: Data(), values: Desks.released([.name]))
+        }
+        await #expect(throws: PhoneDesk.DeskError.notConnected) { try await phone.decline(ask.request, reason: "not now") }
+        #expect(await phone.openAsks == [ask])
+        let wire = Wire()
+        _ = await phone.attach(wire.send)
+        try await phone.decline(ask.request, reason: "not now")
+        #expect(wire.of(LinkWire.AuthorizationDecline.self) == [.init(request: ask.request, reason: "not now")])
+        #expect(await phone.openAsks.isEmpty)
+    }
+
+    @Test func aWithdrawnAskCantBeAnswered() async throws {
+        let clock = HandClock()
+        let phone = PhoneDesk(now: { clock.now })
+        let events = Next(phone.events)
+        _ = await phone.attach(Wire().send)
+        let ask = Self.ask(expires: clock.now.addingTimeInterval(300))
+        _ = await phone.receive(try raw(ask))
+        _ = await phone.receive(try raw(LinkWire.AuthorizationWithdrawn(request: ask.request, because: .cancelled)))
+        #expect(await events() == .ask(ask))
+        #expect(await events() == .withdrawn(ask.request, .cancelled))
+        await #expect(throws: PhoneDesk.DeskError.notOpen) { try await phone.decline(ask.request, reason: "not now") }
+    }
+
+    @Test func anAskPastItsExpiryIsDropped() async throws {
+        let clock = HandClock()
+        let phone = PhoneDesk(now: { clock.now })
+        let events = Next(phone.events)
+        let wire = Wire()
+        _ = await phone.attach(wire.send)
+        let stale = Self.ask(expires: clock.now.addingTimeInterval(-1))
+        _ = await phone.receive(try raw(stale))
+        #expect(await events(0.2) == nil)
+        let ask = Self.ask(expires: clock.now.addingTimeInterval(300))
+        _ = await phone.receive(try raw(ask))
+        clock.advance(301)
+        #expect(await phone.openAsks.isEmpty)
+        await #expect(throws: PhoneDesk.DeskError.notOpen) {
+            try await phone.release(ask.request, approvedAt: clock.now, signature: Data(), values: Desks.released([.name]))
+        }
+        #expect(wire.types == [.cardsSubscribe])
+    }
+
+    @Test func aDeclineHoldingAValueNeverLeavesThePhone() async throws {
+        let clock = HandClock()
+        let phone = PhoneDesk(now: { clock.now })
+        let wire = Wire()
+        _ = await phone.attach(wire.send)
+        let ask = Self.ask(expires: clock.now.addingTimeInterval(300))
+        _ = await phone.receive(try raw(ask))
+        await #expect(throws: LinkTripwire.Tripped(type: .authorizationDecline)) {
+            try await phone.decline(ask.request, reason: Desks.canary)
+        }
+        #expect(await phone.openAsks == [ask])
+        #expect(wire.types == [.cardsSubscribe])
+    }
+
+    @Test func aClearedReleaseIsPassedOn() async throws {
+        let phone = PhoneDesk()
+        let events = Next(phone.events)
+        let cleared = LinkWire.ReleaseCleared(request: UUID(), heldMilliseconds: 840)
+        _ = await phone.receive(try raw(cleared))
+        #expect(await events() == .cleared(cleared))
+    }
+
+    // MARK: - What the desk refuses
+
+    @Test func thePhonesDeskRefusesWhatItDoesntTake() async throws {
+        let phone = PhoneDesk()
+        #expect(await phone.receive(try raw(LinkWire.TaskSubmit(id: UUID(), text: "x", source: .typed))) == .refuse(code: "unexpected-frame", message: "the phone's desk doesn't take taskSubmit"))
+        #expect(await phone.receive(RawFrame(type: .card, body: Data("{}".utf8))) == .refuse(code: "unexpected-frame", message: "a card frame didn't decode"))
+    }
+}

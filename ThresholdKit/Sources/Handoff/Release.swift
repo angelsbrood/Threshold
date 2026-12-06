@@ -1,11 +1,27 @@
 import Fields
 import Foundation
 
-public enum AuthorizationError: Error, Sendable, Equatable {
+public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConvertible {
     /// A request for nothing.
     case emptyRequest
     /// The request named fields the profile can't answer.
     case unanswerable([AutofillField])
+    /// The person said no on the iPhone, for the reason given.
+    case declined(String)
+    /// No answer came from the iPhone before the ask expired.
+    case expired
+    /// The ask was withdrawn before it was answered: the task was cancelled or ended.
+    case withdrawn
+
+    public var description: String {
+        switch self {
+        case .emptyRequest: "emptyRequest"
+        case .unanswerable(let fields): "unanswerable(\(fields.map(\.rawValue)))"
+        case .declined(let reason): "declined on the iPhone (\(reason))"
+        case .expired: "no answer from the iPhone before the ask expired"
+        case .withdrawn: "the ask was withdrawn"
+        }
+    }
 }
 
 /// The seam where a release is approved: a stub at milestone 2, the person's iPhone at 3.
@@ -28,16 +44,20 @@ extension Authorizer {
 }
 
 /// The values approved for one handoff, held in memory only. `clear()` drops every one,
-/// and `Authorizer.withRelease` clears however the handoff ends.
+/// and `Authorizer.withRelease` clears however the handoff ends. `cleared` hears, once, how
+/// long they were held.
 @MainActor
 public final class Release {
     public let authorization: Authorization
     private var values: [AutofillField: ProfileValue]
     public private(set) var isCleared = false
+    private let received = ContinuousClock.now
+    private let cleared: ((Duration) -> Void)?
 
-    init(authorization: Authorization, values: [AutofillField: ProfileValue]) {
+    init(authorization: Authorization, values: [AutofillField: ProfileValue], cleared: ((Duration) -> Void)? = nil) {
         self.authorization = authorization
         self.values = values
+        self.cleared = cleared
     }
 
     /// A released value, until the release is cleared.
@@ -47,7 +67,9 @@ public final class Release {
 
     public func clear() {
         values.removeAll()
+        guard !isCleared else { return }
         isCleared = true
+        cleared?(ContinuousClock.now - received)
     }
 }
 

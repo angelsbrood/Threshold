@@ -6,13 +6,17 @@
 
 import CryptoKit
 import Envelope
+import Fields
 import Foundation
 
 public enum LinkWire {
-    /// The link's vocabulary, at Reach's numbers: the session's frames, and the pairing
-    /// ceremony's band (30–35, `LinkPairing.swift`), which runs on its own ALPN and listener.
-    /// Each host refuses the other's frames. Threshold's own frames come with item 5. Any
-    /// other type byte ends the connection at its header.
+    /// The link's vocabulary, at Reach's numbers where Reach has them: the session's frames,
+    /// the pairing ceremony's band (30–35, `LinkPairing.swift`), which runs on its own ALPN
+    /// and listener, and Threshold's own bands for tasks (50–52), cards (55–56) and
+    /// authorization (60–64, `LinkFrames.swift`). Bands leave gaps so each can grow. Each
+    /// type names the dialect that may send it, the side that sends it, and its channel
+    /// (`introducedIn`, `sender`, `channels`), and both ends check all three. Any other type
+    /// byte ends the connection at its header.
     public enum FrameType: UInt8, FrameVocabulary, Codable {
         case hello = 1
         case helloAck = 2
@@ -25,9 +29,92 @@ public enum LinkWire {
         case enrollGrant = 33
         case enrollComplete = 34
         case enrollConfirmed = 35
+        case taskSubmit = 50
+        case taskAccepted = 51
+        case taskCancel = 52
+        case cardsSubscribe = 55
+        case card = 56
+        case authorizationAsk = 60
+        case authorizationDecline = 61
+        case release = 62
+        case releaseCleared = 63
+        case authorizationWithdrawn = 64
 
         public static let channel = "the link"
+
+        /// The first dialect that may send it (Reach's second wire rule). Nothing has shipped,
+        /// so every type is in dialect 1.
+        public var introducedIn: UInt8 {
+            switch self {
+            case .hello, .helloAck, .ping, .pong, .errorFrame,
+                 .enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed,
+                 .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
+                 .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn:
+                1
+            }
+        }
+
+        /// Who may send it.
+        public var sender: Sender {
+            switch self {
+            case .hello, .enrollBegin, .enrollCertRequest, .enrollComplete, .taskSubmit, .taskCancel, .cardsSubscribe,
+                 .authorizationDecline, .release:
+                .phone
+            case .helloAck, .enrollChallenge, .enrollGrant, .enrollConfirmed, .taskAccepted, .card,
+                 .authorizationAsk, .releaseCleared, .authorizationWithdrawn:
+                .mac
+            case .ping, .pong, .errorFrame:
+                .either
+            }
+        }
+
+        /// The channels it may cross.
+        public var channels: Set<Channel> {
+            switch self {
+            case .errorFrame:
+                [.session, .ceremony]
+            case .enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed:
+                [.ceremony]
+            case .hello, .helloAck, .ping, .pong, .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
+                 .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn:
+                [.session]
+            }
+        }
     }
+
+    public enum Side: Sendable, Equatable {
+        case phone, mac
+    }
+
+    public enum Sender: Sendable, Equatable {
+        case phone, mac, either
+
+        func includes(_ side: Side) -> Bool {
+            switch self {
+            case .either: true
+            case .phone: side == .phone
+            case .mac: side == .mac
+            }
+        }
+    }
+
+    /// The session (`threshold/0`) or the ceremony (`threshold-enroll/0`).
+    public enum Channel: Sendable, Hashable {
+        case session, ceremony
+    }
+
+    /// Why a `type` from `side` may not cross `channel` in `dialect`, as the `ErrorFrame`
+    /// code to answer with, or nil if it may. The sender checks before it sends, and the
+    /// receiver again when it arrives.
+    public static func refusal(of type: FrameType, from side: Side, on channel: Channel, dialect: UInt8) -> String? {
+        guard type.channels.contains(channel), type.sender.includes(side) else { return Code.unexpectedFrame }
+        guard type.introducedIn <= dialect else { return Code.wireVersion }
+        return nil
+    }
+
+    /// The largest frame the link carries, type byte included. Nothing on the link is an
+    /// image, and the largest frame (a grant, with two certificates) is under 2 KiB.
+    public static let maxFrameLength: UInt32 = 64 * 1024
 
     // MARK: - Constants
 
@@ -96,8 +183,8 @@ public enum LinkWire {
     public enum Code {
         /// `Hello` offered no dialect this Mac speaks.
         public static let wireVersion = "wire-version"
-        /// A frame the exchange doesn't allow where it came: anything but `Hello` first, or
-        /// anything but `Ping` after it.
+        /// A frame the exchange doesn't allow where it came: anything but `Hello` first, a
+        /// frame from the wrong side or the ceremony's band, or one a desk doesn't take.
         public static let unexpectedFrame = "unexpected-frame"
         /// The stream's tunnel carries no client certificate, or not the paired phone's. TLS
         /// refuses those first, so this is only ever a second lock.
@@ -110,6 +197,15 @@ public enum LinkWire {
         public static let enrollProof = "enroll-pop"
         /// The ceremony: the Mac couldn't issue the certificate or keep the record.
         public static let enrollInternal = "enroll-internal"
+        /// A frame other than `Release` held a value: it's dropped.
+        public static let tripwire = "tripwire"
+        /// A `Release` for a request that isn't open (unknown, answered, withdrawn or
+        /// expired): its values were never read.
+        public static let releaseNotOpen = "release-not-open"
+
+        public static let all: Set<String> = [
+            wireVersion, unexpectedFrame, unauthenticated, enrollSequence, enrollToken, enrollProof, enrollInternal, tripwire, releaseNotOpen,
+        ]
     }
 
     // MARK: - Frames
@@ -120,10 +216,13 @@ public enum LinkWire {
         public var versions: [UInt8]
         /// The client's build, for the log on the Mac: "Threshold for iPhone 0.3 (1)".
         public var client: String
+        /// The fields the phone's vault answers: names only, never a value.
+        public var fields: [AutofillField]
 
-        public init(versions: [UInt8] = LinkWire.dialects, client: String) {
+        public init(versions: [UInt8] = LinkWire.dialects, client: String, fields: [AutofillField] = []) {
             self.versions = versions
             self.client = client
+            self.fields = fields
         }
     }
 

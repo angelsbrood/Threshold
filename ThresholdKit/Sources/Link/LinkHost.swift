@@ -9,10 +9,16 @@ import Synchronization
 /// session protocol on each stream. It admits only the paired phone's leaf, at TLS.
 ///
 /// The first frame must be `Hello`. The stream then gets `HelloAck`, with the CA's hash and
-/// the Mac's roads, and a `Pong` for each `Ping`. Anything else gets
-/// `ErrorFrame("unexpected-frame")` and the stream ends. A type outside the vocabulary, or a
-/// length over the cap, ends it at the frame's header. Each of those ends the peer's whole
-/// tunnel. The host never pings; QUIC's idle timeout ends a silent peer.
+/// the Mac's roads, and a `Pong` for each `Ping`. Every other frame is checked against the
+/// wire's rules (`LinkWire.refusal`: its dialect, sender and channel) and the tripwire, and
+/// then goes to the desk (`LinkDesk`), if there is one. A frame the rules refuse gets
+/// `ErrorFrame("unexpected-frame")` or `ErrorFrame("wire-version")`, and the peer's whole
+/// tunnel ends; one the tripwire or the desk refuses gets its `ErrorFrame`, and the stream
+/// ends. A type outside the vocabulary, or a length over the cap, ends the tunnel at the
+/// frame's header. The host never pings; QUIC's idle timeout ends a silent peer.
+///
+/// The desk's frames go out through one writer per stream, in order, after the same rules
+/// (from the Mac's side) and the tripwire. One they refuse is logged `withheld`, and not sent.
 public final class LinkHost: Sendable {
     public struct Advertisement: Sendable {
         public var name: String
@@ -30,6 +36,8 @@ public final class LinkHost: Sendable {
     private let roads: @Sendable (UInt16) -> [LinkWire.Road]
     private let admitted: Admitted
     private let server: LinkServer
+    private let desk: LinkDesk?
+    private let tripwire: LinkTripwire
 
     public var log: LinkLog { server.log }
 
@@ -43,8 +51,12 @@ public final class LinkHost: Sendable {
         admitted: Set<String>,
         log: LinkLog,
         grace: Duration = .seconds(1),
+        desk: LinkDesk? = nil,
+        tripwire: LinkTripwire = .profile,
         roads: @escaping @Sendable (UInt16) -> [LinkWire.Road] = Roads.current(port:)
     ) {
+        self.desk = desk
+        self.tripwire = tripwire
         self.identity = identity
         self.clientAnchors = clientAnchors
         self.caHash = caHash
@@ -108,15 +120,62 @@ public final class LinkHost: Sendable {
         }
         log.event(session, .opened, peer: peer)
 
+        let (outbox, post) = AsyncStream<any WireFrame<LinkWire.FrameType>>.makeStream()
+        let writer = Task { [server, log, tripwire] in
+            for await frame in outbox {
+                let type = type(of: frame).frameType
+                if let code = LinkWire.refusal(of: type, from: .mac, on: .session, dialect: version) {
+                    log.event(session, .withheld, code: code)
+                } else if !tripwire.admits(frame) {
+                    log.event(session, .withheld, code: LinkWire.Code.tripwire)
+                } else if (try? await server.send(frame, on: stream, session)) == nil {
+                    return log.event(session, .ended, code: "send-failed")
+                }
+            }
+        }
+        let attached = await desk?.attach({ post.yield($0) }, fields: hello.fields)
+        await converse(&frames, version: version, post: post, session, stream, tunnel)
+        if let attached { await desk?.detach(attached) }
+        post.finish()
+        await writer.value
+    }
+
+    /// The frames after `HelloAck`, until the stream ends or one is refused.
+    private func converse(
+        _ frames: inout AsyncThrowingStream<RawFrame<LinkWire.FrameType>, Error>.AsyncIterator,
+        version: UInt8,
+        post: AsyncStream<any WireFrame<LinkWire.FrameType>>.Continuation,
+        _ session: Int, _ stream: LinkStream, _ tunnel: LinkTunnel
+    ) async {
         while true {
             guard case .frame(let raw) = await server.read(&frames, session, stream, tunnel) else { return }
-            guard raw.type == .ping, let ping = try? raw.decode(LinkWire.Ping.self) else {
-                return await server.refuse(stream, tunnel, session, code: LinkWire.Code.unexpectedFrame, "only Ping is answered in a session, not \(raw.type)")
+            if let code = LinkWire.refusal(of: raw.type, from: .phone, on: .session, dialect: version) {
+                return await server.refuse(stream, tunnel, session, code: code, "the Mac doesn't take \(raw.type) from the phone in a session")
             }
-            do {
-                try await server.send(LinkWire.Pong(nonce: ping.nonce), on: stream, session)
-            } catch {
-                return log.event(session, .ended, code: "send-failed")
+            guard tripwire.admits(raw.type, body: raw.body) else {
+                return await server.refuse(stream, nil, session, code: LinkWire.Code.tripwire, "a \(raw.type) frame held a value the vault could release; it was dropped")
+            }
+            switch raw.type {
+            case .ping:
+                guard let ping = try? raw.decode(LinkWire.Ping.self) else {
+                    return await server.refuse(stream, tunnel, session, code: LinkWire.Code.unexpectedFrame, "a ping frame didn't decode")
+                }
+                post.yield(LinkWire.Pong(nonce: ping.nonce))
+            case .errorFrame:
+                // The phone refused something of ours, and ends the stream. Its code is logged
+                // only if it's one of the wire's own.
+                let code = (try? raw.decode(LinkWire.ErrorFrame.self))?.code
+                log.event(session, .ended, code: "peer-refused" + (code.flatMap { LinkWire.Code.all.contains($0) ? ": \($0)" : nil } ?? ""))
+                return stream.cancel()
+            case .hello:
+                return await server.refuse(stream, tunnel, session, code: LinkWire.Code.unexpectedFrame, "a session has one Hello")
+            default:
+                guard let desk else {
+                    return await server.refuse(stream, tunnel, session, code: LinkWire.Code.unexpectedFrame, "only Ping is answered in a session, not \(raw.type)")
+                }
+                if case .refuse(let code, let message) = await desk.receive(raw) {
+                    return await server.refuse(stream, nil, session, code: code, message)
+                }
             }
         }
     }

@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Network
 import Synchronization
@@ -18,6 +19,7 @@ public final class LinkConnection: Sendable {
     private let candidates: @Sendable () async -> [NWEndpoint]
     private let parameters: @Sendable () -> NWParameters
     private let client: String
+    private let fields: [AutofillField]
     private let keepEvery: Double
     private let pongTimeout: Double
     private let retry: Double
@@ -36,6 +38,7 @@ public final class LinkConnection: Sendable {
         candidates: @escaping @Sendable () async -> [NWEndpoint],
         parameters: @escaping @Sendable () -> NWParameters,
         client: String,
+        fields: [AutofillField] = [],
         keepEvery: Double = 10,
         pongTimeout: Double = 5,
         retry: Double = 2,
@@ -46,6 +49,7 @@ public final class LinkConnection: Sendable {
         self.candidates = candidates
         self.parameters = parameters
         self.client = client
+        self.fields = fields
         self.keepEvery = keepEvery
         self.pongTimeout = pongTimeout
         self.retry = retry
@@ -62,7 +66,7 @@ public final class LinkConnection: Sendable {
                 let session: LinkSession
                 do {
                     // A road that no longer answers holds a failing race for its whole timeout.
-                    session = try await LinkSession.race(all, parameters: parameters, client: client, timeout: dialTimeout)
+                    session = try await LinkSession.race(all, parameters: parameters, client: client, fields: fields, timeout: dialTimeout)
                 } catch {
                     continuation.yield(.failed("\(error)"))
                     try? await Task.sleep(for: .seconds(retry))

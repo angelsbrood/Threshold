@@ -54,7 +54,7 @@ public enum EnvelopeError: Error, Sendable, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .frameTooLarge(let bytes): "a frame declared \(bytes) bytes, past the 16 MiB cap"
+        case .frameTooLarge(let bytes): "a frame declared \(bytes) bytes, past its channel's cap"
         case .unknownFrameType(let type, let channel): "frame type \(type) isn't in \(channel)'s vocabulary"
         case .malformedFrame(let detail): "a frame didn't decode: \(detail)"
         case .unexpectedFrame(let type): "received \(type) where the exchange expected something else"
@@ -90,8 +90,13 @@ public enum FrameCodec {
 /// per direction. A type outside the vocabulary throws as soon as its header arrives.
 public struct FrameReassembler<Vocabulary: FrameVocabulary>: Sendable {
     private var buffer = Data()
+    /// This channel's cap, at most `FrameCodec.maxFrameLength`.
+    public let maxFrameLength: UInt32
 
-    public init() {}
+    /// `maxFrameLength` lowers the cap for a channel whose frames are small (the link's).
+    public init(maxFrameLength: UInt32 = FrameCodec.maxFrameLength) {
+        self.maxFrameLength = min(maxFrameLength, FrameCodec.maxFrameLength)
+    }
 
     /// Bytes received but not yet part of a whole frame.
     public var pendingByteCount: Int { buffer.count }
@@ -102,7 +107,7 @@ public struct FrameReassembler<Vocabulary: FrameVocabulary>: Sendable {
         while buffer.count >= 5 {
             let length = buffer.prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
             guard length >= 1 else { throw EnvelopeError.malformedFrame("zero-length frame") }
-            guard length <= FrameCodec.maxFrameLength else { throw EnvelopeError.frameTooLarge(length) }
+            guard length <= maxFrameLength else { throw EnvelopeError.frameTooLarge(length) }
             let typeByte = buffer[buffer.index(buffer.startIndex, offsetBy: 4)]
             guard let type = Vocabulary(rawValue: typeByte) else {
                 throw EnvelopeError.unknownFrameType(typeByte, channel: Vocabulary.channel)

@@ -6,7 +6,7 @@ import Testing
 /// The link's vocabulary, its frames' bytes, negotiation, and the roads.
 struct LinkWireTests {
     @Test func theVocabularyIsReachsNumbers() {
-        #expect(LinkWire.FrameType.allCases.map(\.rawValue) == [1, 2, 10, 11, 12, 30, 31, 32, 33, 34, 35])
+        #expect(LinkWire.FrameType.allCases.map(\.rawValue) == [1, 2, 10, 11, 12, 30, 31, 32, 33, 34, 35, 50, 51, 52, 55, 56, 60, 61, 62, 63, 64])
         #expect(LinkWire.FrameType.channel == "the link")
         #expect(LinkWire.alpn == "threshold/0")
         #expect(LinkWire.port == 47390)
@@ -15,8 +15,10 @@ struct LinkWireTests {
 
     @Test func helloOnTheWire() throws {
         let wire = try FrameCodec.encode(LinkWire.Hello(client: "tests"))
-        let body = #"{"client":"tests","versions":[1]}"#
+        let body = #"{"client":"tests","fields":[],"versions":[1]}"#
         #expect(wire == Data([0, 0, 0, UInt8(body.utf8.count + 1), 1]) + Data(body.utf8))
+        let named = try FrameCodec.encode(LinkWire.Hello(client: "tests", fields: [.email, .name]))
+        #expect(String(decoding: named.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":["email","name"],"versions":[1]}"#)
     }
 
     @Test func helloAckOnTheWire() throws {

@@ -55,7 +55,7 @@ public final class LinkStream: Sendable {
         if !started {
             connection.start(queue: linkQueue)
         }
-        Self.pump(connection, continuation, FrameReassembler())
+        Self.pump(connection, continuation, FrameReassembler(maxFrameLength: LinkWire.maxFrameLength))
     }
 
     /// Starts `connection` and waits for it to be ready. Cancelling the waiting task cancels
@@ -122,10 +122,13 @@ public final class LinkStream: Sendable {
         }
     }
 
-    /// Sends one frame, and returns its size on the wire.
+    /// Sends one frame, and returns its size on the wire. A frame over the link's cap is
+    /// refused here, as the peer would refuse it.
     @discardableResult
     public func send(_ frame: some WireFrame<LinkWire.FrameType>) async throws -> Int {
-        try await send(FrameCodec.encode(frame))
+        let data = try FrameCodec.encode(frame)
+        guard data.count - 4 <= Int(LinkWire.maxFrameLength) else { throw EnvelopeError.frameTooLarge(UInt32(clamping: data.count - 4)) }
+        return try await send(data)
     }
 
     /// Sends bytes that are already framed (or, in tests, aren't).

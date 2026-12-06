@@ -1,5 +1,6 @@
 import CryptoKit
 import Envelope
+import Fields
 import Foundation
 @testable import Link
 import Synchronization
@@ -23,7 +24,7 @@ final class LinkFixture: Sendable {
     let port: UInt16
     static let roads = [LinkWire.Road(host: "192.0.2.7", port: 47390), LinkWire.Road(host: "127.0.0.1", port: 47390)]
 
-    init(logURL: URL? = nil, port: UInt16 = 0) async throws {
+    init(logURL: URL? = nil, port: UInt16 = 0, desk: LinkDesk? = nil, tripwire: LinkTripwire = .profile) async throws {
         test = try TestCA()
         anchor = try test.ca.secCertificate()
         hash = try test.ca.hash
@@ -31,7 +32,8 @@ final class LinkFixture: Sendable {
         client = try test.identity(.client(device: UUID()))
         log = LinkLog(url: logURL)
         admitted = LinkWire.fingerprint(try #require(LinkIdentity.leafDER(of: client)))
-        host = LinkHost(identity: server, clientAnchors: [anchor], caHash: hash, admitted: [admitted], log: log, grace: .milliseconds(300), roads: { _ in Self.roads })
+        host = LinkHost(identity: server, clientAnchors: [anchor], caHash: hash, admitted: [admitted], log: log, grace: .milliseconds(300),
+                        desk: desk, tripwire: tripwire, roads: { _ in Self.roads })
         self.port = try await host.start(port: port, advertise: nil)
     }
 
@@ -47,8 +49,8 @@ final class LinkFixture: Sendable {
         LinkTLS.parameters(LinkTLS.clientOptions(identity: identity, serverAnchors: anchors ?? [anchor]))
     }
 
-    func open(identity: SecIdentity? = nil, client: String = "tests", timeout: Double = 5) async throws -> LinkSession {
-        try await LinkSession.open(endpoint, parameters: parameters(identity: identity ?? self.client), client: client, timeout: timeout)
+    func open(identity: SecIdentity? = nil, client: String = "tests", fields: [AutofillField] = [], timeout: Double = 5) async throws -> LinkSession {
+        try await LinkSession.open(endpoint, parameters: parameters(identity: identity ?? self.client), client: client, fields: fields, timeout: timeout)
     }
 
     /// A raw stream, past TLS, with nothing sent.

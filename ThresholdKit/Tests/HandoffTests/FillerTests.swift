@@ -2,6 +2,7 @@ import CryptoKit
 import Fields
 import Foundation
 @testable import Handoff
+import Link
 import Testing
 
 // The filler's decisions, against a fake browser. `shop check --handoff` runs the same
@@ -308,6 +309,36 @@ struct FillerTests {
         #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("declined")))
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
         #expect(log.entries.last?.release == "never released")
+    }
+
+    /// A decline on the iPhone, over the link's desk: the handoff ends refused with nothing
+    /// released, which `RunHandoff` reports as `handoffRefused`.
+    @Test func refusesWhenThePhoneDeclines() async throws {
+        let phone = await FakePhone(answer: .decline("not now"))
+        let (filler, log) = try filler(PhoneAuthorizer(run: try await phone.run()))
+        let page = FakePage()
+        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("declined on the iPhone (not now)")))
+        #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
+        #expect(log.entries.last?.release == "never released")
+        #expect(phone.sent(LinkWire.AuthorizationAsk.self).count == 1)
+        #expect(phone.sent(LinkWire.ReleaseCleared.self).isEmpty)
+    }
+
+    /// A release from the iPhone, over the link's desk: the filler fills and submits, clears
+    /// the values, and the phone hears how long they were held.
+    @Test func fillsFromTheReleaseThePhoneSent() async throws {
+        let phone = await FakePhone(answer: .release)
+        let (filler, log) = try filler(PhoneAuthorizer(run: try await phone.run()))
+        let page = FakePage()
+        #expect(try await filler.run(shop(page)) == .submitted(EndpointAnswer(status: 200, url: Self.endpoint + "/order")))
+        #expect(log.entries.last?.release == "cleared")
+        let ask = try #require(phone.sent(LinkWire.AuthorizationAsk.self).first)
+        #expect(ask.endpoint == Self.endpoint && ask.fields == log.entries.first { $0.stage == .authorization }?.fields)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while phone.sent(LinkWire.ReleaseCleared.self).isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(phone.sent(LinkWire.ReleaseCleared.self).map(\.request) == [ask.request])
     }
 
     @Test func refusesToFillAnythingWhenOneValueCantBeShaped() async throws {

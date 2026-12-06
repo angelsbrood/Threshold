@@ -1,4 +1,5 @@
 import Envelope
+import Fields
 import Foundation
 import Network
 import Security
@@ -13,6 +14,10 @@ public enum LinkSessionError: Error, Sendable, Equatable, CustomStringConvertibl
     case unexpected(String)
     /// Nothing to dial.
     case noCandidates
+    /// This side won't send the frame: the wire's rules or the tripwire refuse it.
+    case wontSend(type: String, code: String)
+    /// The session has ended.
+    case ended
 
     public var description: String {
         switch self {
@@ -20,15 +25,22 @@ public enum LinkSessionError: Error, Sendable, Equatable, CustomStringConvertibl
         case .noAnswer(let what): "no \(what) came in time"
         case .unexpected(let type): "the Mac sent \(type), which the exchange doesn't allow"
         case .noCandidates: "there's no address to dial"
+        case .wontSend(let type, let code): "the phone won't send \(type) (\(code))"
+        case .ended: "the session has ended"
         }
     }
 }
 
-/// The phone's side of one session: `Hello` answered by `HelloAck`, then `Ping`s.
+/// The phone's side of one session: `Hello` answered by `HelloAck`, then `Ping`s, and the
+/// session's own frames, which go to `incoming` (`PhoneDesk` reads them). Every frame from
+/// the Mac is checked against the wire's rules (`LinkWire.refusal`) and the tripwire, as is
+/// every frame `send` is given, and a frame that fails is refused with `ErrorFrame`.
 public final class LinkSession: Sendable {
     public enum Ending: Sendable, Equatable {
         case closed
         case refused(code: String)
+        /// This side sent `ErrorFrame` with `code`, and ended the session.
+        case refusedHere(code: String)
         case broke(String)
         case noPong
         case closedHere
@@ -37,6 +49,10 @@ public final class LinkSession: Sendable {
     public let ack: LinkWire.HelloAck
     /// The endpoint that won the race.
     public let endpoint: NWEndpoint
+    /// The Mac's session frames (all but `Ping`, `Pong`, `ErrorFrame` and `HelloAck`), after
+    /// the checks. It finishes when the session ends.
+    public let incoming: AsyncStream<RawFrame<LinkWire.FrameType>>
+    private let deliver: AsyncStream<RawFrame<LinkWire.FrameType>>.Continuation
     private let stream: LinkStream
     private let pending = Mutex<[UInt64: Latch<Void>]>([:])
     private let ending = Latch<Ending>()
@@ -46,17 +62,24 @@ public final class LinkSession: Sendable {
         self.stream = stream
         self.endpoint = endpoint
         self.ack = ack
+        (incoming, deliver) = AsyncStream<RawFrame<LinkWire.FrameType>>.makeStream()
         Task { [self] in
             var frames = frames.value
             while true {
                 switch await FrameEnding.next(from: &frames) {
                 case .frame(let raw):
-                    if raw.type == .pong, let pong = try? raw.decode(LinkWire.Pong.self) {
-                        pending.withLock { $0.removeValue(forKey: pong.nonce) }?.settle(.success(()))
-                    } else if raw.type == .errorFrame, let error = try? raw.decode(LinkWire.ErrorFrame.self) {
+                    if raw.type == .errorFrame, let error = try? raw.decode(LinkWire.ErrorFrame.self) {
                         return end(.refused(code: error.code))
+                    } else if let code = LinkWire.refusal(of: raw.type, from: .mac, on: .session, dialect: ack.version) {
+                        return await refuse(code: code, "the phone doesn't take \(raw.type) from the Mac in a session")
+                    } else if !LinkTripwire.profile.admits(raw.type, body: raw.body) {
+                        return await refuse(code: LinkWire.Code.tripwire, "a \(raw.type) frame held a value the vault could release; it was dropped")
+                    } else if raw.type == .pong, let pong = try? raw.decode(LinkWire.Pong.self) {
+                        pending.withLock { $0.removeValue(forKey: pong.nonce) }?.settle(.success(()))
+                    } else if raw.type == .pong || raw.type == .helloAck {
+                        return await refuse(code: LinkWire.Code.unexpectedFrame, "the phone doesn't take \(raw.type) here")
                     } else {
-                        return end(.broke("unexpected \(raw.type)"))
+                        deliver.yield(raw)
                     }
                 case .closed:
                     return end(.closed)
@@ -67,17 +90,19 @@ public final class LinkSession: Sendable {
         }
     }
 
-    /// Opens a stream to `endpoint` and does `Hello`/`HelloAck`.
+    /// Opens a stream to `endpoint` and does `Hello`/`HelloAck`. `fields` are the ones the
+    /// phone's vault answers, for `Hello`.
     public static func open(
         _ endpoint: NWEndpoint,
         parameters: NWParameters,
         client: String,
+        fields: [AutofillField] = [],
         timeout: Double = 10
     ) async throws -> LinkSession {
         let stream = try await LinkDialer(endpoint: endpoint, parameters: parameters).openStream(timeout: timeout)
         do {
             return try await withTaskCancellationHandler {
-                try await stream.send(LinkWire.Hello(client: client))
+                try await stream.send(LinkWire.Hello(client: client, fields: fields))
                 let (ack, frames) = try await within(timeout, or: LinkSessionError.noAnswer("HelloAck")) {
                     var frames = stream.frames.makeAsyncIterator()
                     switch await FrameEnding.next(from: &frames) {
@@ -110,12 +135,13 @@ public final class LinkSession: Sendable {
         _ candidates: [NWEndpoint],
         parameters: @Sendable () -> NWParameters,
         client: String,
+        fields: [AutofillField] = [],
         timeout: Double = 10
     ) async throws -> LinkSession {
         guard !candidates.isEmpty else { throw LinkSessionError.noCandidates }
         let attempts = candidates.map { candidate in
             let parameters = parameters()
-            return { @Sendable in try await open(candidate, parameters: parameters, client: client, timeout: timeout) }
+            return { @Sendable in try await open(candidate, parameters: parameters, client: client, fields: fields, timeout: timeout) }
         }
         return try await first(of: attempts, discard: { $0.close() })
     }
@@ -151,6 +177,30 @@ public final class LinkSession: Sendable {
     /// DER of the Mac's leaf, as TLS received it.
     public var peerCertificateDER: Data? {
         stream.peerCertificateDER()
+    }
+
+    /// Sends one of the session's frames, after the wire's rules and the tripwire. Throws
+    /// `wontSend` (and sends nothing) if either refuses it.
+    public func send(_ frame: some WireFrame<LinkWire.FrameType>) async throws {
+        let type = type(of: frame).frameType
+        if let code = LinkWire.refusal(of: type, from: .phone, on: .session, dialect: ack.version) {
+            throw LinkSessionError.wontSend(type: "\(type)", code: code)
+        }
+        guard LinkTripwire.profile.admits(frame) else {
+            throw LinkSessionError.wontSend(type: "\(type)", code: LinkWire.Code.tripwire)
+        }
+        guard endedNow == nil else { throw LinkSessionError.ended }
+        try await stream.send(frame)
+    }
+
+    /// Sends `ErrorFrame`, ends the session, and after `grace` cancels the stream.
+    public func refuse(code: String, _ message: String, grace: Duration = .seconds(1)) async {
+        guard endedNow == nil else { return }
+        end(.refusedHere(code: code))
+        _ = try? await stream.send(LinkWire.ErrorFrame(code: code, message: message))
+        stream.finishSending()
+        try? await Task.sleep(for: grace)
+        stream.cancel()
     }
 
     /// One `Ping`, answered by its `Pong` within `timeout`.
@@ -196,6 +246,7 @@ public final class LinkSession: Sendable {
 
     private func end(_ how: Ending) {
         ending.settle(.success(how))
+        deliver.finish()
         let waiting = pending.withLock { pending in
             defer { pending.removeAll() }
             return Array(pending.values)

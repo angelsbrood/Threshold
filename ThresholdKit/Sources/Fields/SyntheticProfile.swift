@@ -5,7 +5,7 @@
 // chance (no real city's name, for instance).
 
 /// One value a profile can release, in a form the filler can shape to any control.
-public enum ProfileValue: Sendable, Equatable {
+public enum ProfileValue: Sendable, Equatable, Codable {
     case text(String)
     /// A month and a year, such as a card's expiry.
     case month(year: Int, month: Int)

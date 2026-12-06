@@ -15,6 +15,9 @@ public final class LinkLog: Sendable {
         case ended
         /// The pairing ceremony's record was committed: a phone is admitted.
         case paired
+        /// The host didn't send a frame its desk queued: the wire's rules or the tripwire
+        /// refused it, and `code` says which.
+        case withheld
     }
 
     public enum Direction: String, Codable, Sendable {
