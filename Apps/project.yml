@@ -105,6 +105,19 @@ targets:
         PRODUCT_NAME: Threshold
         PRODUCT_BUNDLE_IDENTIFIER: moon.Threshold
         TARGETED_DEVICE_FAMILY: "1"
+  # The iPhone app's UI tests (work item 7), in the Simulator, against the app's fixture: a
+  # made-up Mac in memory, so they need no network and no pairing.
+  Threshold-iOS-UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [iOSUITests]
+    dependencies:
+      - target: Threshold-iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: moon.Threshold.UITests
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   Threshold-macOS:
     build:
@@ -118,3 +131,6 @@ schemes:
         Threshold-iOS: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets: [Threshold-iOS-UITests]

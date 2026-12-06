@@ -1,6 +1,5 @@
 import CleanRoom
 import Foundation
-import Handoff
 import Link
 import Orchestrator
 import os
@@ -48,84 +47,39 @@ enum DevelopmentRun {
     }
 
     /// What `app-run.json` holds: threshold-dev waits for it.
-    struct Ending: Codable, Sendable {
-        var passed: Bool
-        var end: String
-        var firstFailure: String?
-    }
+    typealias Ending = TaskRuns.Ending
 
+    /// Runs the switch's task through `TaskRuns`, in its turn with the iPhone's tasks.
     @MainActor
     static func perform(_ order: Switch, launchedAtLogin: Bool, link: LinkService) async {
         let log = Logger(subsystem: "moon.Threshold.mac", category: "run")
         // Each line holds no value, as report.txt doesn't (milestone 2, work item 3).
         RoomCheck.echo = { line in log.notice("\(line, privacy: .public)") }
         log.notice("development run: \(order.out.path, privacy: .public), authorizer \(order.approver.rawValue, privacy: .public)")
+        let notes = [
+            "started by: Threshold for macOS, from its development switch (pid \(getpid()))",
+            "launched as a login item: \(launchedAtLogin ? "yes" : "no"), by the open event",
+            "authorizer: \(order.approver == .phone ? "the paired iPhone (Face ID)" : "the stub (doesn't count as Face ID's)")",
+        ]
         let ending: Ending
         switch order.approver {
         case .stub:
-            ending = await run(options(order, launchedAtLogin: launchedAtLogin), authorizer: StubAuthorizer(), log: log).ending
+            ending = await TaskRuns.withStub(task: order.task, out: order.out, notes: notes, log: log)
         case .phone:
-            guard let desk = link.desk, let releaseKey = link.paired?.releasePub else {
+            guard let desk = link.desk, link.paired != nil else {
                 log.error("development run couldn't start: no iPhone is paired")
                 write(Ending(passed: false, end: "not started: no iPhone is paired"), to: order.out)
                 return
             }
             let ended = OSAllocatedUnfairLock<Ending?>(initialState: nil)
             await desk.perform(order.task) { run in
-                let ending = await phoneRun(order, launchedAtLogin: launchedAtLogin, run: run, releaseKey: releaseKey, log: log)
+                let ending = await TaskRuns.onPhone(run, provider: .scripted, out: order.out, notes: notes,
+                                                    releaseKey: { link.paired?.releasePub }, log: log)
                 ended.withLock { $0 = ending }
             }
             ending = ended.withLock { $0 } ?? Ending(passed: false, end: "cancelled")
         }
         write(ending, to: order.out)
-    }
-
-    /// The run on the phone's desk: its card says what happens, and Face ID approves.
-    @MainActor
-    private static func phoneRun(_ order: Switch, launchedAtLogin: Bool, run: LinkDesk.Run, releaseKey: Data, log: Logger) async -> Ending {
-        await run.update(.working, provider: "scripted")
-        let result = await Self.run(options(order, launchedAtLogin: launchedAtLogin), authorizer: PhoneAuthorizer(run: run, releaseKey: releaseKey), log: log)
-        await run.update(result.state, result: result.order, detail: result.detail)
-        return result.ending
-    }
-
-    @MainActor
-    private static func options(_ order: Switch, launchedAtLogin: Bool) -> Orchestrator.Options {
-        let room = RoomManager.Settings(golden: ThresholdPaths.images.appending(path: "golden.raw"), rooms: ThresholdPaths.rooms)
-        var options = Orchestrator.Options(task: order.task, provider: .scripted, out: order.out, room: room)
-        options.notes = [
-            "started by: Threshold for macOS, from its development switch (pid \(getpid()))",
-            "launched as a login item: \(launchedAtLogin ? "yes" : "no"), by the open event",
-            "authorizer: \(order.approver == .phone ? "the paired iPhone (Face ID)" : "the stub (doesn't count as Face ID's)")",
-        ]
-        return options
-    }
-
-    /// Runs, and says how it ended: for `app-run.json`, and for the task's card.
-    @MainActor
-    private static func run(_ options: Orchestrator.Options, authorizer: any Authorizer, log: Logger)
-        async -> (ending: Ending, state: LinkWire.CardState, order: String?, detail: String?) {
-        do {
-            let record = try await Orchestrator.run(options, authorizer: authorizer)
-            let end = record.endState?.description ?? "no end state"
-            if record.passed {
-                log.notice("development run passed: \(end, privacy: .public)")
-            } else {
-                log.error("development run failed: \(end, privacy: .public); first failure: \(record.firstFailure ?? "none", privacy: .public)")
-            }
-            let ending = Ending(passed: record.passed, end: end, firstFailure: record.firstFailure)
-            let failing = record.passed ? nil : "a check failed: \(record.firstFailure ?? "see the run's report")"
-            switch record.endState {
-            case .completed(let order)?: return (ending, .completed, order, failing)
-            case .handoffRefused(let why)?: return (ending, .refused, nil, why)
-            case .handoffFailed(let why)?: return (ending, .failed, nil, why)
-            case .loop(let state)?: return (ending, .failed, nil, "the provider stopped before checkout: \(state)")
-            case nil: return (ending, .failed, nil, "the run ended without an end state")
-            }
-        } catch {
-            log.error("development run couldn't start: \(String(describing: error), privacy: .public)")
-            return (Ending(passed: false, end: "not started: \(error)"), .failed, nil, "the run couldn't start")
-        }
     }
 
     private static func write(_ ending: Ending, to out: URL) {

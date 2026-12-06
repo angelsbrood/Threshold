@@ -159,6 +159,14 @@ public actor PhoneDesk {
         return id
     }
 
+    /// Drops task `id` if the Mac hasn't accepted it, so it isn't sent again on a later
+    /// session. True if it was waiting. The App Intent uses it when no `TaskAccepted` came in
+    /// time, so a task it said wasn't sent never leaves later (decided 2026-12-05).
+    @discardableResult
+    public func forget(_ id: UUID) -> Bool {
+        accept(id)
+    }
+
     /// Asks the Mac to cancel task `id`. A task not yet sent is dropped here.
     public func cancel(_ id: UUID) throws {
         guard let current else { throw DeskError.notConnected }

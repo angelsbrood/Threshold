@@ -1,11 +1,12 @@
+import AppIntents
 import Link
 import os
 import SwiftUI
 import UserNotifications
 
-/// Threshold for iPhone: the person's only surface. Task input, the card list, pairing with
-/// the Mac (work item 4) over the link (item 3), and the Mac's asks, answered with Face ID
-/// (item 6). Sending and the cards come with item 7.
+/// Threshold for iPhone: the person's only surface. Task input and the card list (work item
+/// 7), pairing with the Mac (item 4) over the link (item 3), and the Mac's asks, answered with
+/// Face ID (item 6). Tasks also come from the App Intent, through the same link.
 @main
 struct ThresholdApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
@@ -35,10 +36,10 @@ struct ThresholdApp: App {
 }
 
 extension ThresholdApp {
-    /// Launched by a Simulator harness, which answers no notification prompt.
+    /// Launched by a Simulator harness or the UI tests, which answer no notification prompt.
     static var harnessed: Bool {
         #if DEBUG && targetEnvironment(simulator)
-        ProcessInfo.processInfo.arguments.contains(PairSim.argument)
+        ProcessInfo.processInfo.arguments.contains(PairSim.argument) || Fixture.launched != nil
         #else
         false
         #endif
@@ -50,7 +51,7 @@ extension ThresholdApp {
 /// the ask comes over the link, so no banner shows.
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate {
-    let link = PhoneLink()
+    let link = PhoneLink.shared
     private let log = Logger(subsystem: "moon.Threshold", category: "push")
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -97,7 +98,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             List {
-                TaskInput(isPaired: link.isPaired)
+                TaskInput()
                 Cards()
             }
             .navigationTitle("Threshold")
@@ -113,36 +114,6 @@ struct HomeView: View {
         }
         .sheet(item: Binding(get: { link.review }, set: { _ in })) { review in
             ReleaseSheet(review: review)
-        }
-    }
-}
-
-/// The typed task, and Send, which waits for a paired Mac.
-struct TaskInput: View {
-    let isPaired: Bool
-    @State private var task = ""
-
-    var body: some View {
-        Section {
-            TextField("What should Threshold do?", text: $task, axis: .vertical)
-                .lineLimit(1...5)
-            Button("Send", systemImage: "paperplane") {}
-                .disabled(!isPaired || task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } header: {
-            Text("New task")
-        } footer: {
-            if !isPaired {
-                Text("Pair with your Mac to send tasks.")
-            }
-        }
-    }
-}
-
-/// One card per task, once tasks can be sent.
-struct Cards: View {
-    var body: some View {
-        Section("Tasks") {
-            ContentUnavailableView("No tasks yet", systemImage: "tray", description: Text("Each task you send appears here as a card."))
         }
     }
 }
@@ -168,6 +139,13 @@ struct SettingsView: View {
                 Text(link.isPaired
                      ? "Pairing again replaces this Mac's pairing, and this iPhone's old certificate stops working."
                      : "Open Threshold on your Mac to show its pairing code, then scan it here.")
+            }
+            Section {
+                ShortcutsLink()
+            } header: {
+                Text("Siri and Shortcuts")
+            } footer: {
+                Text("To send a task with Siri, find Threshold in the Shortcuts app and turn on its Siri switch, then say “Give Threshold a task”. Tasks are sent only while your iPhone is on your home network.")
             }
             ChecksSection(lines: link.checks)
         }

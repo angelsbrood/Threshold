@@ -1,0 +1,104 @@
+import CleanRoom
+import Foundation
+import Handoff
+import Link
+import Orchestrator
+import os
+
+/// Runs a task the Mac's desk hands it: the iPhone's (work item 7), or the development
+/// switch's. One at a time (the person, 2026-12-05): a task that comes during a run waits its
+/// turn, its card at Accepted. The run's card follows it: working with the provider, waiting
+/// for you at the ask, then completed with the order, or refused or failed with why.
+@MainActor
+enum TaskRuns {
+    /// The Mac's switch for the provider the iPhone's tasks run with (the person,
+    /// 2026-12-05): the scripted stand-in unless it says `claude`.
+    ///
+    ///     defaults write moon.Threshold.mac TaskProvider -string claude
+    static let providerKey = "TaskProvider"
+
+    static var provider: Orchestrator.Provider {
+        UserDefaults.standard.string(forKey: providerKey).flatMap(Orchestrator.Provider.init(rawValue:)) ?? .scripted
+    }
+
+    static let queue = RunQueue()
+
+    /// How a run ended: `app-run.json` for the development switch, and the card's last state.
+    struct Ending: Codable, Sendable {
+        var passed: Bool
+        var end: String
+        var firstFailure: String?
+    }
+
+    /// Runs `run`'s task with the paired iPhone's Face ID, when its turn comes. `releaseKey`
+    /// is read then, so a phone paired again in the meantime is the one asked.
+    static func onPhone(_ run: LinkDesk.Run, provider: Orchestrator.Provider, out: URL, notes: [String],
+                        releaseKey: @MainActor () -> Data?, log: Logger) async -> Ending {
+        do {
+            try await queue.acquire()
+        } catch {
+            return Ending(passed: false, end: "cancelled while waiting its turn")
+        }
+        defer { Task { await queue.release() } }
+        guard let releaseKey = releaseKey() else {
+            await run.update(.failed, detail: "no iPhone is paired")
+            return Ending(passed: false, end: "not started: no iPhone is paired")
+        }
+        await run.update(.working, provider: provider.rawValue)
+        let result = await Self.run(options(task: run.task.text, provider: provider, out: out, notes: notes),
+                                    authorizer: PhoneAuthorizer(run: run, releaseKey: releaseKey), log: log)
+        await run.update(result.state, result: result.order, detail: result.detail)
+        return result.ending
+    }
+
+    /// Runs a task approved by the stub, with no card (the development switch's stub runs),
+    /// when its turn comes.
+    static func withStub(task: String, out: URL, notes: [String], log: Logger) async -> Ending {
+        do {
+            try await queue.acquire()
+        } catch {
+            return Ending(passed: false, end: "cancelled while waiting its turn")
+        }
+        defer { Task { await queue.release() } }
+        return await run(options(task: task, provider: .scripted, out: out, notes: notes), authorizer: StubAuthorizer(), log: log).ending
+    }
+
+    /// A run's folder in `Application Support/Threshold/runs/`: `<stamp>-<tag>-<provider>`.
+    static func folder(_ tag: String, provider: Orchestrator.Provider) -> URL {
+        ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-\(tag)-\(provider.rawValue)")
+    }
+
+    private static func options(task: String, provider: Orchestrator.Provider, out: URL, notes: [String]) -> Orchestrator.Options {
+        let room = RoomManager.Settings(golden: ThresholdPaths.images.appending(path: "golden.raw"), rooms: ThresholdPaths.rooms)
+        var options = Orchestrator.Options(task: task, provider: provider, out: out, room: room)
+        options.notes = notes
+        return options
+    }
+
+    /// Runs, and says how it ended: for `app-run.json`, and for the task's card.
+    private static func run(_ options: Orchestrator.Options, authorizer: any Authorizer, log: Logger)
+        async -> (ending: Ending, state: LinkWire.CardState, order: String?, detail: String?) {
+        log.notice("run: \(options.out.path, privacy: .public), provider \(options.provider.rawValue, privacy: .public)")
+        do {
+            let record = try await Orchestrator.run(options, authorizer: authorizer)
+            let end = record.endState?.description ?? "no end state"
+            if record.passed {
+                log.notice("run passed: \(end, privacy: .public)")
+            } else {
+                log.error("run failed: \(end, privacy: .public); first failure: \(record.firstFailure ?? "none", privacy: .public)")
+            }
+            let ending = Ending(passed: record.passed, end: end, firstFailure: record.firstFailure)
+            let failing = record.passed ? nil : "a check failed: \(record.firstFailure ?? "see the run's report")"
+            switch record.endState {
+            case .completed(let order)?: return (ending, .completed, order, failing)
+            case .handoffRefused(let why)?: return (ending, .refused, nil, why)
+            case .handoffFailed(let why)?: return (ending, .failed, nil, why)
+            case .loop(let state)?: return (ending, .failed, nil, "the provider stopped before checkout: \(state)")
+            case nil: return (ending, Task.isCancelled ? .cancelled : .failed, nil, Task.isCancelled ? nil : "the run ended without an end state")
+            }
+        } catch {
+            log.error("run couldn't start: \(String(describing: error), privacy: .public)")
+            return (Ending(passed: false, end: "not started: \(error)"), .failed, nil, "the run couldn't start")
+        }
+    }
+}

@@ -1,0 +1,67 @@
+import Foundation
+import Link
+import os
+
+/// One task on the phone (work item 7): its card once the Mac has it, and before that the
+/// text that was sent ("Sent").
+struct TaskEntry: Identifiable, Equatable, Sendable {
+    let id: UUID
+    /// When the phone first had it: sent from here, or its first card from the Mac. The list
+    /// is newest first.
+    let seen: Date
+    /// The text as it was sent from here, until a card says.
+    var sent: String?
+    var card: LinkWire.Card?
+
+    var text: String? {
+        card?.text ?? sent
+    }
+
+    var isFinal: Bool {
+        card?.state.isFinal ?? false
+    }
+}
+
+/// The phone's cards, kept in the app's container so they outlive the app (work item 7):
+/// `cards.json` in Application Support, readable once the phone has been unlocked after a
+/// restart, so an intent run while it's locked can add to it. Finished cards stay as the
+/// record; nothing deletes them (the person, 2026-12-05).
+///
+/// Only cards are kept. A task the Mac hasn't accepted isn't: it's sent within seconds or
+/// not at all (decided 2026-12-05), and if the Mac did accept it, the next session's
+/// `CardsSubscribe` brings its card.
+struct CardStore: Sendable {
+    struct Kept: Codable, Sendable, Equatable {
+        var card: LinkWire.Card
+        var seen: Date
+    }
+
+    let url: URL
+
+    static var standard: CardStore {
+        CardStore(url: .applicationSupportDirectory.appending(path: "cards.json"))
+    }
+
+    /// The tasks kept, newest first. A file that's missing is no cards; one that can't be
+    /// read is logged and treated the same, so the app still opens.
+    func load() -> [TaskEntry] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        do {
+            return try JSONDecoder().decode([Kept].self, from: data)
+                .map { TaskEntry(id: $0.card.id, seen: $0.seen, card: $0.card) }
+                .sorted { $0.seen > $1.seen }
+        } catch {
+            Logger(subsystem: "moon.Threshold", category: "cards").error("cards: cards.json can't be read: \(String(describing: error), privacy: .public)")
+            return []
+        }
+    }
+
+    /// Keeps every task that has a card.
+    func save(_ tasks: [TaskEntry]) throws {
+        let kept = tasks.compactMap { entry in entry.card.map { Kept(card: $0, seen: entry.seen) } }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try encoder.encode(kept).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+}

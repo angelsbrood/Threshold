@@ -43,6 +43,19 @@ struct LinkDeskTests {
         #expect(wire.of(LinkWire.Card.self).map(\.revision) == [1, 2])
     }
 
+    /// Only the Mac starts a task of its own: a phone's `TaskSubmit` that says the Mac did is
+    /// refused, and runs nothing (work item 7).
+    @Test func aPhonesTaskClaimingTheMacStartedItIsRefused() async throws {
+        let runs = Collected<UUID>()
+        let desk = LinkDesk { run in runs.add(run.task.id) }
+        let wire = Wire()
+        _ = await desk.attach(wire.send, fields: [])
+        let claimed = LinkWire.TaskSubmit(id: UUID(), text: "buy the thing", source: .mac)
+        #expect(await desk.receive(try raw(claimed)) == .refuse(code: "unexpected-frame", message: "a task from the phone can't say the Mac started it"))
+        #expect(await desk.card(claimed.id) == nil)
+        #expect(wire.all.isEmpty && runs.all.isEmpty)
+    }
+
     @Test func aTaskSubmittedAgainOnANewSessionRunsOnce() async throws {
         let runs = Collected<UUID>()
         let desk = LinkDesk { run in
@@ -118,6 +131,67 @@ struct LinkDeskTests {
         #expect(card.state == .completed && card.result == nil && card.provider == nil)
         #expect(card.detail == "withheld: the card's text held a value the vault could release")
         #expect(wire.of(LinkWire.Card.self).allSatisfy { LinkTripwire.profile.admits($0) })
+    }
+
+    // MARK: - Sessions
+
+    /// The phone races its routes, so two sessions open at once, and the one it drops ends
+    /// first. The desk once attached the dropped one last, and when it ended had no session at
+    /// all, so a task's `TaskAccepted` went nowhere (2026-12-05, on the iPhone).
+    @Test func whenTheDroppedSessionEndsTheKeptOneIsAnswered() async throws {
+        let desk = LinkDesk { run in await run.update(.completed, provider: "scripted", result: "1000") }
+        let kept = Wire()
+        let dropped = Wire()
+        let keptSession = await desk.attach(kept.send, fields: [])
+        let droppedSession = await desk.attach(dropped.send, fields: [])
+        await desk.detach(droppedSession)
+        #expect(await desk.receive(try raw(LinkWire.CardsSubscribe(held: [])), session: keptSession) == .handled)
+        let submit = Self.submit()
+        #expect(await desk.receive(try raw(submit), session: keptSession) == .handled)
+        #expect(kept.of(LinkWire.TaskAccepted.self).map(\.id) == [submit.id])
+        #expect(await until { kept.of(LinkWire.Card.self).map(\.state) == [.accepted, .completed] })
+        #expect(dropped.all.isEmpty)
+    }
+
+    @Test func theSessionThePhoneSpeaksOnIsAnsweredWhileTheOtherIsStillOpen() async throws {
+        let desk = LinkDesk { run in await run.update(.completed, provider: "scripted", result: "1000") }
+        let kept = Wire()
+        let dropped = Wire()
+        let keptSession = await desk.attach(kept.send, fields: [])
+        let droppedSession = await desk.attach(dropped.send, fields: [])
+        #expect(await desk.receive(try raw(LinkWire.CardsSubscribe(held: [])), session: keptSession) == .handled)
+        let submit = Self.submit()
+        #expect(await desk.receive(try raw(submit), session: keptSession) == .handled)
+        #expect(kept.of(LinkWire.TaskAccepted.self).map(\.id) == [submit.id])
+        #expect(await until { kept.of(LinkWire.Card.self).map(\.state) == [.accepted, .completed] })
+        #expect(dropped.all.isEmpty, "nothing goes to the session the phone dropped")
+
+        await desk.detach(droppedSession)
+        #expect(kept.of(LinkWire.Card.self).count == 2, "the kept session was current, so nothing is sent again")
+    }
+
+    /// A session that becomes current after frames went to another gets the open asks and the
+    /// cards again; the phone keeps only what's newer.
+    @Test func aSessionThatTakesOverGetsWhatItMissed() async throws {
+        let outcomes = Collected<String>()
+        let desk = LinkDesk(runner: Self.asking(into: outcomes))
+        let older = Wire()
+        let newer = Wire()
+        let olderSession = await desk.attach(older.send, fields: Desks.fields)
+        let newerSession = await desk.attach(newer.send, fields: Desks.fields)
+        let submit = Self.submit()
+        #expect(await desk.receive(try raw(submit), session: newerSession) == .handled)
+        #expect(await until { !newer.of(LinkWire.AuthorizationAsk.self).isEmpty })
+        let ask = try #require(newer.of(LinkWire.AuthorizationAsk.self).first)
+        #expect(older.all.isEmpty)
+
+        await desk.detach(newerSession)
+        #expect(older.of(LinkWire.AuthorizationAsk.self) == [ask], "the open ask, again")
+        #expect(older.of(LinkWire.Card.self).last == (await desk.card(submit.id)), "the card as it stands")
+
+        #expect(await desk.receive(try raw(Desks.release(ask.request)), session: olderSession) == .handled)
+        #expect(await until { outcomes.all == ["released name"] })
+        #expect(await until { older.of(LinkWire.Card.self).last?.state == .completed })
     }
 
     // MARK: - Asks

@@ -12,6 +12,8 @@
 #                                is refused a spent code
 #   scripts/build.sh auth-sim    Threshold for iPhone answers the Mac's ask in the iOS Simulator,
 #                                with simulated Face ID: approve, decline and a non-match
+#   scripts/build.sh ui-tests    Threshold for iPhone's UI tests in the iOS Simulator, against
+#                                its fixture: a made-up Mac in memory, with no network
 #   scripts/build.sh mac-app     Threshold for macOS (Apps/Threshold.xcodeproj), team-signed
 #   scripts/build.sh ios-app     Threshold for iPhone, for the iOS Simulator
 #   scripts/build.sh ios-app device   … for an iPhone, team-signed
@@ -240,6 +242,13 @@ print(paired, spent, peers)' "$material/link.jsonl")
   mac-app)
     app_build Threshold-macOS "platform=macOS" Debug
     ;;
+  ui-tests)
+    # Tasks and cards (work item 7): input, the phone's check, the unreachable Mac, each
+    # card state, cancelling, and the cards surviving a relaunch.
+    device=$(simulator)
+    xcodebuild test -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
+      -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$apps_data" >&2
+    ;;
   ios-app)
     case ${2:-simulator} in
       simulator) app_build Threshold-iOS "generic/platform=iOS Simulator" Debug-iphonesimulator ;;
@@ -248,7 +257,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     esac
     ;;
   *)
-    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|mac-app|ios-app [simulator|device]"
+    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|ui-tests|mac-app|ios-app [simulator|device]"
     exit 64
     ;;
 esac

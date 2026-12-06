@@ -11,10 +11,14 @@ import UIKit
 /// The phone's link to its Mac: pairing (work item 4) and, while the app is open, the
 /// standing connection (item 3's `LinkConnection`), with the identity the Mac granted. Each
 /// session is served by the phone's desk (item 5), and the Mac's asks are answered here with
-/// the vault's values and the release key's signature (item 6).
+/// the vault's values and the release key's signature (item 6). Tasks go out here, typed or
+/// from the App Intent, and their cards come back (item 7).
 @MainActor
 @Observable
 final class PhoneLink {
+    /// The app's one link: the views', the push delegate's and the App Intent's.
+    static let shared = PhoneLink()
+
     enum Status: Equatable {
         case unpaired
         case connecting
@@ -45,9 +49,9 @@ final class PhoneLink {
     }
     /// The first ask's review, which the release sheet shows.
     private(set) var review: ReleaseReview?
-    /// The cards the Mac sent, by task: an ask's sheet takes its task's text from them. The
-    /// card list is work item 7's.
-    private(set) var cards: [UUID: LinkWire.Card] = [:]
+    /// The tasks, newest first: each one sent from here, and each card the Mac sent. An ask's
+    /// sheet takes its task's text from them.
+    private(set) var tasks: [TaskEntry] = []
     /// Each ask the Mac closed before it was answered here, and why.
     private(set) var withdrawn: [UUID: LinkWire.WithdrawnBecause] = [:]
     /// The last release the Mac cleared, with how long it held the values.
@@ -65,7 +69,8 @@ final class PhoneLink {
 
     @ObservationIgnored private let keychain = PhoneKeychain()
     @ObservationIgnored private let vault = Vault()
-    @ObservationIgnored private let desk = PhoneDesk()
+    @ObservationIgnored private let store: CardStore
+    @ObservationIgnored private let desk: PhoneDesk
     @ObservationIgnored private var connection: LinkConnection?
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -73,14 +78,31 @@ final class PhoneLink {
 
     var isPaired: Bool { mac != nil }
 
-    /// Loads the paired Mac, if there is one, and seeds the vault if it's empty.
-    init() {
+    #if DEBUG && targetEnvironment(simulator)
+    /// The UI tests' stand-in for the Mac, when the app was launched with one.
+    @ObservationIgnored private let fixture = Fixture.launched
+    #endif
+
+    /// Loads the paired Mac, if there is one, and the cards kept, and seeds the vault if it's
+    /// empty. The desk starts with the cards, so the first `CardsSubscribe` names them.
+    private init() {
+        var store = CardStore.standard
+        #if DEBUG && targetEnvironment(simulator)
+        if let fixture { store = fixture.store }
+        #endif
+        self.store = store
+        let kept = store.load()
+        desk = PhoneDesk(cards: kept.compactMap(\.card))
+        tasks = kept
         do {
             mac = try keychain.pairedMac()
         } catch {
             log.error("link: the paired Mac's record can't be read: \(String(describing: error), privacy: .public)")
             mac = nil
         }
+        #if DEBUG && targetEnvironment(simulator)
+        if fixture != nil { mac = Fixture.mac }
+        #endif
         status = mac == nil ? .unpaired : .connecting
         do {
             vaultFields = try vault.seedIfEmpty()
@@ -161,6 +183,12 @@ final class PhoneLink {
             status = .unpaired
             return
         }
+        #if DEBUG && targetEnvironment(simulator)
+        if let fixture {
+            status = fixture.connect(desk, fields: vaultFields)
+            return
+        }
+        #endif
         guard let identity = try? keychain.identity(leaf: mac.leaf), let ca = try? LinkIdentity.certificate(der: mac.caDER) else {
             status = .unreachable("this phone's certificate is missing; pair again")
             return
@@ -209,7 +237,13 @@ final class PhoneLink {
             cleared = release
             log.notice("ask: the Mac cleared the release after \(release.heldMilliseconds) ms")
         case .card(let card):
-            cards[card.id] = card
+            if let index = tasks.firstIndex(where: { $0.id == card.id }) {
+                tasks[index].card = card
+            } else {
+                tasks.insert(TaskEntry(id: card.id, seen: Date(), card: card), at: 0)
+            }
+            keep()
+            log.notice("card: \(card.state.rawValue, privacy: .public) (revision \(card.revision))")
         case .accepted:
             break
         }
@@ -217,7 +251,97 @@ final class PhoneLink {
 
     /// The task an ask is for, as its card says, if the card holds its text.
     func task(of ask: LinkWire.AuthorizationAsk) -> String? {
-        cards[ask.task]?.text
+        tasks.first { $0.id == ask.task }?.text
+    }
+
+    // MARK: - Tasks
+
+    /// How sending a task went.
+    enum Sent: Equatable {
+        case sent(UUID)
+        /// The task holds the value of a vault field (nil: the link's tripwire caught it), so
+        /// it never left the phone.
+        case holds(AutofillField?)
+        case unpaired
+        /// The Mac can't be reached, or didn't accept the task in time: nothing was sent, and
+        /// nothing will be later.
+        case unreachable
+    }
+
+    /// Sends `text` to the Mac, typed or from the App Intent (work item 7). The phone's check
+    /// comes first: a task that holds a vault value is refused here, naming the field, never
+    /// the value (milestone 3, question 7). Then the link has 6 seconds to come up, if it isn't,
+    /// and the Mac 4 more to accept the task. A task it hasn't accepted by then is forgotten,
+    /// so it never leaves later (decided 2026-12-05).
+    func send(_ text: String, source: LinkWire.TaskSource) async -> Sent {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let field = TaskCheck.heldField(in: text, values: vault.source.values) {
+            log.notice("task: refused on the phone; it holds the vault's \(field.rawValue, privacy: .public)")
+            return .holds(field)
+        }
+        guard isPaired else { return .unpaired }
+        if status != .linked {
+            resume()
+            guard await within(.seconds(6), { self.status == .linked }) else {
+                log.notice("task: not sent; the Mac can't be reached")
+                return .unreachable
+            }
+        }
+        let id = UUID()
+        tasks.insert(TaskEntry(id: id, seen: Date(), sent: text), at: 0)
+        do {
+            try await desk.submit(text, source: source, id: id)
+        } catch {
+            tasks.removeAll { $0.id == id }
+            log.error("task: refused by the link's tripwire after the phone's check passed it")
+            return .holds(nil)
+        }
+        let desk = desk
+        var accepted = await within(.seconds(4)) { await !desk.pendingTasks.contains(id) }
+        if !accepted {
+            // Accepted in the moment between: then it isn't forgotten, and it was sent.
+            accepted = !(await desk.forget(id))
+        }
+        if accepted {
+            log.notice("task: sent (\(source.rawValue, privacy: .public)), and the Mac accepted it")
+            return .sent(id)
+        }
+        tasks.removeAll { $0.id == id }
+        // The Mac may have it after all, with only its answer lost: cancel it there too, so
+        // "nothing was sent" holds. A Mac that never had it ignores the cancel.
+        try? await desk.cancel(id)
+        log.notice("task: not sent; the Mac didn't accept it in time")
+        return .unreachable
+    }
+
+    /// Asks the Mac to cancel task `id` (the person, 2026-12-05: a running task can be
+    /// cancelled; a finished card stays).
+    func cancel(_ id: UUID) async {
+        do {
+            try await desk.cancel(id)
+            log.notice("task: cancel asked")
+        } catch {
+            log.error("task: cancel not sent: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Writes the cards to `cards.json`.
+    private func keep() {
+        do {
+            try store.save(tasks)
+        } catch {
+            log.error("cards: not kept: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Waits up to `limit` for `condition`, looking every 100 ms.
+    private func within(_ limit: Duration, _ condition: () async -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + limit
+        while ContinuousClock.now < deadline {
+            if await condition() { return true }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return await condition()
     }
 
     /// The values `ask` asks for, read from the vault with `context`, which Face ID has

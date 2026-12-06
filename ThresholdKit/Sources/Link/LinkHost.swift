@@ -134,7 +134,7 @@ public final class LinkHost: Sendable {
             }
         }
         let attached = await desk?.attach({ post.yield($0) }, fields: hello.fields, push: hello.push)
-        await converse(&frames, version: version, post: post, session, stream, tunnel)
+        await converse(&frames, version: version, post: post, attached: attached, session, stream, tunnel)
         if let attached { await desk?.detach(attached) }
         post.finish()
         await writer.value
@@ -145,6 +145,7 @@ public final class LinkHost: Sendable {
         _ frames: inout AsyncThrowingStream<RawFrame<LinkWire.FrameType>, Error>.AsyncIterator,
         version: UInt8,
         post: AsyncStream<any WireFrame<LinkWire.FrameType>>.Continuation,
+        attached: Int?,
         _ session: Int, _ stream: LinkStream, _ tunnel: LinkTunnel
     ) async {
         while true {
@@ -173,7 +174,7 @@ public final class LinkHost: Sendable {
                 guard let desk else {
                     return await server.refuse(stream, tunnel, session, code: LinkWire.Code.unexpectedFrame, "only Ping is answered in a session, not \(raw.type)")
                 }
-                if case .refuse(let code, let message) = await desk.receive(raw) {
+                if case .refuse(let code, let message) = await desk.receive(raw, session: attached) {
                     return await server.refuse(stream, nil, session, code: code, message)
                 }
             }

@@ -82,6 +82,7 @@ public enum AutofillField: String, Sendable, CaseIterable, Codable, Comparable {
         case .ccCSC: "Security code"
         case .ccType: "Card type"
         case .tel: "Phone"
+        case .telNational: "Phone number"
         case .email: "Email"
         case .streetAddress: "Street address"
         case .addressLine1: "Address line 1"

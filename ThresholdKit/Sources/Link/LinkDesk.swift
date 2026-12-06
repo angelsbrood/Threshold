@@ -25,6 +25,11 @@ public enum LinkDeskOutcome: Sendable, Equatable {
 ///   `CardsSubscribe` gets every card newer than the phone holds. Nothing is replayed.
 /// - An open ask is sent again on every new session until it's answered, withdrawn or
 ///   expired.
+/// - The phone races its routes, so two sessions can open at once, and the one it drops
+///   ends a moment later (2026-12-05: the desk was left with none, and a task's
+///   `TaskAccepted` went nowhere). The current session is the one the phone last spoke on,
+///   or else the newest still open. A session that becomes current any other way than by
+///   opening gets every card and open ask again; the phone keeps only what's newer.
 /// - A `Release` for a request that isn't open is refused, and its values are never decoded.
 public actor LinkDesk {
     /// One task's run, as the runner sees it.
@@ -121,8 +126,13 @@ public actor LinkDesk {
     private var tasks: [UUID: Entry] = [:]
     private var order: [UUID] = []
     private var asks: [UUID: OpenAsk] = [:]
-    private var current: (id: Int, send: LinkSend)?
+    /// The sessions attached, oldest first. The last is current.
+    private var attached: [(id: Int, send: LinkSend)] = []
     private var sessions = 0
+
+    private var current: (id: Int, send: LinkSend)? {
+        attached.last
+    }
 
     /// `window` is how long an ask stays open: 5 minutes (the plan's rule). A card whose
     /// text trips `tripwire` goes out with its text withheld. `fields` are the vault's, as
@@ -143,12 +153,12 @@ public actor LinkDesk {
 
     // MARK: - Sessions
 
-    /// Makes `send` the desk's way to the phone, in place of any session before, and sends
+    /// Makes `send` the desk's way to the phone, ahead of any session before, and sends
     /// every open ask on it. `fields` and `push` are the session's `Hello`'s. Returns the
-    /// session's id, for `detach`.
+    /// session's id, for `receive` and `detach`.
     public func attach(_ send: @escaping LinkSend, fields: [AutofillField], push: Data? = nil) -> Int {
         sessions += 1
-        current = (sessions, send)
+        attached.append((sessions, send))
         known.withLock { $0 = fields }
         notify(.greeted(fields: fields, push: push))
         for ask in asks.values.sorted(by: { $0.frame.expires < $1.frame.expires }) {
@@ -157,17 +167,48 @@ public actor LinkDesk {
         return sessions
     }
 
-    /// Session `id` ended. If a later session replaced it, nothing changes.
+    /// Session `id` ended. If it was current, the newest session still open takes over.
     public func detach(_ id: Int) {
-        if current?.id == id { current = nil }
+        let wasCurrent = current?.id == id
+        attached.removeAll { $0.id == id }
+        if wasCurrent { catchUp(cards: true) }
     }
 
-    /// One frame from a session, after the host's checks (the wire's rules, the tripwire).
-    public func receive(_ raw: RawFrame<LinkWire.FrameType>) -> LinkDeskOutcome {
+    /// The phone spoke on session `id`, so that's the one it kept: it becomes current.
+    private func spoke(on id: Int, cards: Bool) {
+        guard current?.id != id, let index = attached.firstIndex(where: { $0.id == id }) else { return }
+        attached.append(attached.remove(at: index))
+        catchUp(cards: cards)
+    }
+
+    /// The current session changed, and it may have missed what went to another: it gets
+    /// every open ask again, and every card unless a `CardsSubscribe` is about to send them.
+    private func catchUp(cards: Bool) {
+        guard current != nil else { return }
+        if cards {
+            for id in order {
+                if let card = tasks[id]?.card { send(card) }
+            }
+        }
+        for ask in asks.values.sorted(by: { $0.frame.expires < $1.frame.expires }) {
+            send(ask.frame)
+        }
+    }
+
+    /// One frame from session `session` (the id `attach` gave it), after the host's checks
+    /// (the wire's rules, the tripwire). Without a session, the frame is taken as the current
+    /// session's.
+    public func receive(_ raw: RawFrame<LinkWire.FrameType>, session: Int? = nil) -> LinkDeskOutcome {
+        if let session { spoke(on: session, cards: raw.type != .cardsSubscribe) }
         do {
             switch raw.type {
             case .taskSubmit:
-                submit(try raw.decode(LinkWire.TaskSubmit.self))
+                let task = try raw.decode(LinkWire.TaskSubmit.self)
+                // Only the Mac starts a task of its own (`perform`); a phone can't say it did.
+                guard task.source != .mac else {
+                    return .refuse(code: LinkWire.Code.unexpectedFrame, message: "a task from the phone can't say the Mac started it")
+                }
+                submit(task)
             case .taskCancel:
                 cancel(try raw.decode(LinkWire.TaskCancel.self).id)
             case .cardsSubscribe:

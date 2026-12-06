@@ -42,6 +42,24 @@ struct PhoneDeskTests {
         #expect(wire.of(LinkWire.TaskSubmit.self).map(\.id) == [id])
     }
 
+    /// A task the Mac didn't accept in time is forgotten, so it never leaves on a later
+    /// session (the App Intent's "can't be reached", work item 7). An accepted one isn't waiting.
+    @Test func aForgottenTaskIsntSentAgain() async throws {
+        let phone = PhoneDesk()
+        let first = Wire()
+        let session = await phone.attach(first.send)
+        let id = try await phone.submit("buy the thing", source: .intent)
+        #expect(await phone.forget(id))
+        #expect(await phone.pendingTasks.isEmpty)
+        await phone.detach(session)
+        let second = Wire()
+        _ = await phone.attach(second.send)
+        #expect(second.types == [.cardsSubscribe])
+        let accepted = try await phone.submit("buy another", source: .typed)
+        #expect(await phone.receive(try raw(LinkWire.TaskAccepted(id: accepted))) == .handled)
+        #expect(await !phone.forget(accepted))
+    }
+
     @Test func aCardForAWaitingTaskAcceptsIt() async throws {
         let phone = PhoneDesk()
         let events = Next(phone.events)

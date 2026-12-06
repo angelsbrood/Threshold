@@ -101,7 +101,19 @@ The release in the iOS Simulator: Threshold for iPhone pairs with `threshold-dev
 scripts/build.sh auth-sim
 ```
 
-Until the phone's own tasks run (work item 7), Threshold for macOS takes a task only from its development switch, and runs it with the scripted provider. The stub approves the release, or with `DevelopmentAuthorizer` set to `phone`, the paired iPhone's Face ID does. The switch is taken once, at the app's next launch or when it's opened again while it runs, and the run's folder goes in `Application Support/Threshold/runs/`, or in `DevelopmentOut`. The run's ending goes in its folder's `app-run.json`:
+Tasks and cards in the iOS Simulator: Threshold for iPhone's UI tests run against its fixture, a paired Mac that's made up and served in memory by the Mac's own desk, with no network and no pairing. They cover sending a task and its card completing with the order, the phone's check refusing a task that holds a vault value (the fixture puts the value in the input, since XCTest logs what it types), Send off when the Mac can't be reached, each card state, cancelling a running task with a swipe, and the cards surviving a relaunch:
+
+```bash
+scripts/build.sh ui-tests
+```
+
+Threshold for macOS runs the iPhone's tasks (work item 7) and its development switch's, one at a time, in the order they came. A task that waits its turn shows Accepted. The iPhone's tasks run with the scripted provider unless the provider switch says `claude`, always with the paired iPhone's Face ID, into `Application Support/Threshold/runs/<stamp>-phone-<provider>`:
+
+```bash
+defaults write moon.Threshold.mac TaskProvider -string claude
+```
+
+The development switch's tasks run with the scripted provider. The stub approves the release, or with `DevelopmentAuthorizer` set to `phone`, the paired iPhone's Face ID does. The switch is taken once, at the app's next launch or when it's opened again while it runs, and the run's folder goes in `Application Support/Threshold/runs/`, or in `DevelopmentOut`. The run's ending goes in its folder's `app-run.json`:
 
 ```bash
 defaults write moon.Threshold.mac DevelopmentTask -string "Find a plain white t-shirt in size M, add it to the cart, and go to checkout."
@@ -119,13 +131,19 @@ defaults write moon.Threshold.mac PairingScan -bool YES
 
 Debug builds of Threshold for iPhone run the same checks after each pairing, in Settings: a session with the new certificate, the old certificate's refusal after a re-pair, and a scan of the folders in the app's container that the app can write.
 
-The session's protocol, in `Link`: the phone submits tasks (each with its own id, so a retry never runs one twice), the Mac answers with cards (whole snapshots with a revision, so a phone that comes back gets only what's newer), and the Mac asks the phone to authorize the fields a checkout needs. An ask stays open for 5 minutes, and is sent again on every new session until it's answered, withdrawn or expired. The phone's answer is a release of the values, the only frame that may carry one, or a decline, which ends the handoff refused. Both ends check every frame against the wire's rules (its dialect, the side that sends it and its channel) and against a tripwire for vault values, and the link's frames are capped at 64 KiB. Both apps speak it now. Threshold for macOS runs the tasks it starts itself (the development switch) through its desk, so they get a card and ask as a phone's would. Tasks typed on the phone are refused until work item 7.
+The session's protocol, in `Link`: the phone submits tasks (each with its own id, so a retry never runs one twice), the Mac answers with cards (whole snapshots with a revision, so a phone that comes back gets only what's newer), and the Mac asks the phone to authorize the fields a checkout needs. An ask stays open for 5 minutes, and is sent again on every new session until it's answered, withdrawn or expired. The phone's answer is a release of the values, the only frame that may carry one, or a decline, which ends the handoff refused. Both ends check every frame against the wire's rules (its dialect, the side that sends it and its channel) and against a tripwire for vault values, and the link's frames are capped at 64 KiB. Both apps speak it now. Threshold for macOS runs the phone's tasks and the ones it starts itself (the development switch) through its desk, so each gets a card and asks the same way. A phone's task that claims the Mac started it is refused. The phone races its routes, so two sessions can open at once; the Mac answers on the one the phone speaks on, and when that one ends, the newest still open takes over and gets every open ask and card again.
 
 The release (work item 6):
 - **The vault.** Threshold for iPhone keeps the synthetic profile in its Keychain, one item per field, readable only after Face ID (`biometryCurrentSet`, this device only, only while a passcode is set). It seeds the profile at first launch, and again after each pairing. Its `Hello` names the fields, never a value.
 - **The sheet.** When the Mac asks, the sheet shows the endpoint, the task and the fields asked for. "Review with Face ID" runs one Face ID and shows the values, the card number as its last four digits only. "Release" signs and sends them with that same Face ID. "Decline" sends no, with nothing read or signed. Away from the Mac, the sheet says it can't be reached.
 - **The proof.** The release key, made in the Secure Enclave at pairing, signs the ask's request id, nonce, endpoint and fields, and the approval's time, never a value (`ReleaseProof`). The Mac takes a release only if the signature is the paired key's over its own ask and the fields are exactly the ones it asked for. The handoff log's authorization line keeps the proof, and invariant 8 checks it again from the log.
 - **The push.** For each ask, Threshold for macOS sends an alert through APNs (sandbox): "Face ID needed", the task, the endpoint and the fields' names. The payload passes the link's tripwire, and leaves the task out if it would trip. The phone's push token comes in its `Hello`, and a tap on the alert opens the app, which gets the ask over the link. The APNs key goes in `Application Support/Threshold/apns/` as Apple names it (`AuthKey_<key id>.p8`). The app copies it into its Keychain at the next launch, and from then the file can be moved to safe storage. The key is never printed or logged.
+
+Tasks and cards (work item 7):
+- **Sending.** Threshold for iPhone sends a task typed in the app, or from the App Intent: "Send a Task" in Shortcuts, or "Give Threshold a task" to Siri, without opening the app. Siri needs the app's Siri switch in the Shortcuts app, and the intent asks for a locked phone to be unlocked first. Local Network permission comes from opening the app once, which pairing does.
+- **The phone's check.** Until briefs come (milestone 4), the task as typed is the brief, so a task that holds a vault value never leaves the phone. The app and the intent name the field, never the value. The check looks for each text value of 8 characters or more and each date, ignoring case, and for the card number and phone numbers by their digits alone, however they're spaced (`TaskCheck`).
+- **The Mac out of reach.** Send is off while the Mac can't be reached, and the intent says so. Nothing is queued to leave later: a task the Mac hasn't accepted within seconds is dropped, and cancelled on the Mac in case only its answer was lost. An iPhone plugged into the Mac reaches it over the cable's own network, Wi-Fi or not.
+- **Cards.** One per task, newest first: the task, its state (sent, accepted, working, waiting for you, completed, refused, failed, cancelled), the provider, the order number, and why it didn't complete. A task that hasn't finished can be cancelled with a swipe, and finished cards stay. The cards are kept in the app's container (`cards.json`) and seeded into the desk at launch, so a phone that comes back gets only what's newer.
 
 The app registers itself as a login item at each launch (`defaults write moon.Threshold.mac LoginItem -bool NO` unregisters it instead). Its report lines go to the unified log:
 
