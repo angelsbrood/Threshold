@@ -32,6 +32,10 @@ targets:
         product: Handoff
       - package: ThresholdKit
         product: CleanRoom
+      - package: ThresholdKit
+        product: Link
+      - package: ThresholdKit
+        product: LinkCA
     info:
       path: macOS/Info.plist
       properties:
@@ -40,6 +44,9 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.utilities
+        # The link's listener (work item 3), in case macOS asks about it.
+        NSLocalNetworkUsageDescription: Threshold listens on your local network so Threshold on your iPhone can reach it.
+        NSBonjourServices: [_threshold._udp, _threshold-enroll._udp]
     entitlements:
       path: macOS/Threshold.entitlements
       properties:
@@ -52,7 +59,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: moon.Threshold.mac
         ENABLE_HARDENED_RUNTIME: YES
   # The person's surface. It links only ThresholdKit's iOS targets: the link's framing
-  # (Envelope) and the field vocabulary (Fields).
+  # (Envelope), the field vocabulary (Fields) and the link (Link).
   Threshold-iOS:
     type: application
     platform: iOS
@@ -62,12 +69,17 @@ targets:
         product: Envelope
       - package: ThresholdKit
         product: Fields
+      - package: ThresholdKit
+        product: Link
     info:
       path: iOS/Info.plist
       properties:
         CFBundleDisplayName: Threshold
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The link (work item 3): it finds the Mac by Bonjour. It dials nothing until pairing.
+        NSLocalNetworkUsageDescription: Threshold finds Threshold on your Mac over your local network, and talks to it there.
+        NSBonjourServices: [_threshold._udp, _threshold-enroll._udp]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:

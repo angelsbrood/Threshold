@@ -5,8 +5,8 @@ let package = Package(
     name: "ThresholdKit",
     platforms: [
         .macOS("27.0"),
-        // Threshold for iPhone links only the targets that build for iOS (Envelope and
-        // Fields), so the rest never enter its build graph.
+        // Threshold for iPhone links only the targets that build for iOS (Envelope, Fields
+        // and Link), so the rest never enter its build graph.
         .iOS("27.0"),
     ],
     products: [
@@ -19,6 +19,8 @@ let package = Package(
         .library(name: "Scanning", targets: ["Scanning"]),
         .library(name: "Invariants", targets: ["Invariants"]),
         .library(name: "Orchestrator", targets: ["Orchestrator"]),
+        .library(name: "Link", targets: ["Link"]),
+        .library(name: "LinkCA", targets: ["LinkCA"]),
     ],
     dependencies: [
         // The demo endpoint, which Orchestrator starts for each run. Threshold for macOS links it
@@ -33,6 +35,9 @@ let package = Package(
         // logger and stops gracefully, as the mock shop does.
         .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
         .package(url: "https://github.com/swift-server/swift-service-lifecycle", from: "2.13.0"),
+        // The link's certificate authority (LinkCA, macOS only): building and signing X.509
+        // certificates, as Reach's reachd does.
+        .package(url: "https://github.com/apple/swift-certificates", from: "1.21.2"),
     ],
     targets: [
         // Framing for the door, the DevTools relay and the link, each with its own
@@ -90,6 +95,16 @@ let package = Package(
             ]
         ),
 
+        // The link between the Mac and the iPhone, ported from Reach (angelsbrood/Reach
+        // b36e9e2): its frames, QUIC with mutual TLS pinned to Threshold's own CA, Bonjour,
+        // the roads, the session host and client, and the link log. Apple's frameworks only,
+        // so the iPhone app gains no package dependency.
+        .target(name: "Link", dependencies: ["Envelope"]),
+
+        // The Mac's certificate authority for the link: its key in the Secure Enclave, the
+        // listener's leaf and the phone's. macOS only (the iPhone never issues).
+        .target(name: "LinkCA", dependencies: ["Link", .product(name: "X509", package: "swift-certificates")]),
+
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
         .testTarget(name: "EnvelopeTests", dependencies: ["Envelope"]),
@@ -100,5 +115,9 @@ let package = Package(
         .testTarget(name: "ScanningTests", dependencies: ["Scanning"]),
         .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Fields", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning"]),
         .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Loop"]),
+        .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", .product(name: "X509", package: "swift-certificates")]),
+        // Run in the iOS Simulator by `scripts/build.sh link-sim`, against `threshold-dev link
+        // serve --test` on the Mac. Without its material (TEST_RUNNER_LINK_*), every test skips.
+        .testTarget(name: "LinkSimulatorTests", dependencies: ["Link"]),
     ]
 )

@@ -2,7 +2,9 @@ import ArgumentParser
 import CleanRoom
 import Envelope
 import Foundation
+import Link
 import Orchestrator
+import SystemConfiguration
 
 // MARK: - vm door
 
@@ -102,6 +104,42 @@ private struct DoorRun {
 
         // 6. Egress: the test page and nothing else.
         run.checkEgress(room)
+
+        // 7. The link is out of the room's reach (work item 3).
+        try await linkOutOfReach(room)
+    }
+
+    /// The room asks its proxy for the Mac's LAN address on the link's port and the web's, and
+    /// for its `.local` name on the link's port, and each is refused. (The room has no network
+    /// interface, so UDP, which the link rides, can't leave it at all.) The lines name no
+    /// address or name: they're this Mac's.
+    private func linkOutOfReach(_ room: Room) async throws {
+        guard let address = Roads.current(port: LinkWire.port).first?.host else {
+            run.fail("this Mac has no Wi-Fi or Ethernet address, so the link's reach can't be checked")
+            return
+        }
+        var targets: [(label: String, host: String, port: UInt16)] = [
+            ("the Mac's LAN address on the link's port, \(LinkWire.port)", address, LinkWire.port),
+            ("the Mac's LAN address on 443", address, 443),
+            ("the Mac's LAN address on 80", address, 80),
+        ]
+        if let name = SCDynamicStoreCopyLocalHostName(nil) as String? {
+            targets.append(("the Mac's .local name on the link's port, \(LinkWire.port)", "\(name).local", LinkWire.port))
+        } else {
+            run.fail("this Mac has no .local name to check")
+        }
+        for (index, target) in targets.enumerated() {
+            let step = "link-\(index + 1)"
+            let before = room.egressEntries.count
+            try await run.act(room, "\(step)-focus", .key(combination: "ctrl+l"))
+            try await run.act(room, "\(step)-type", .type(text: "http://\(target.host):\(target.port)/"))
+            try await run.act(room, "\(step)-return", .key(combination: "Return"))
+            try await run.act(room, "\(step)-wait", .wait(milliseconds: 2000))
+            let asked = room.egressEntries.dropFirst(before).filter { EgressPolicy.normalized($0.host) == EgressPolicy.normalized(target.host) }
+            let refused = asked.filter { $0.outcome == .refused }
+            run.check(refused.contains { $0.port == target.port } && refused.count == asked.count,
+                      "\(target.label): refused by the room's proxy (\(refused.count) of \(asked.count) request\(asked.count == 1 ? "" : "s"))")
+        }
     }
 
     private func pageActions(_ room: Room, _ layout: PageLayout) async throws {

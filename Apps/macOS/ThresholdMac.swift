@@ -4,7 +4,8 @@ import ServiceManagement
 
 /// Threshold for macOS: the headless host. It's an accessory app (`LSUIElement`), with no
 /// Dock icon, no menu bar and no window, and it starts at login through `SMAppService`.
-/// Until the link lands, it takes a task only from its development switch (`DevelopmentRun`).
+/// At every launch it starts the link's listener (`LinkService`). Until pairing and the
+/// task's frames land, it takes a task only from its development switch (`DevelopmentRun`).
 @main
 @MainActor
 enum ThresholdMac {
@@ -22,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let log = Logger(subsystem: "moon.Threshold.mac", category: "app")
     private var run: Task<Void, Never>?
     private var terminationSignal: DispatchSourceSignal?
+    private let link = LinkService()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The open event says whether macOS launched the app as a login item. Read it now:
@@ -32,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.notice("launched\(atLogin ? " as a login item" : "", privacy: .public), pid \(getpid())")
         LoginItem.update(log: log)
         handleTermination()
+        Task { await link.start() }
 
         if let task = DevelopmentRun.take() {
             run = Task {
@@ -44,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Quit (an Apple event, or `osascript`) waits for a run to be cancelled, so its room is
     /// destroyed before the app exits.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        link.stop()
         guard run != nil else { return .terminateNow }
         Task {
             await stopRun()
@@ -59,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler { [weak self] in
             self?.log.notice("SIGTERM")
+            self?.link.stop()
             Task {
                 await self?.stopRun()
                 exit(0)

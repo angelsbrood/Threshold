@@ -12,6 +12,10 @@
             <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "FieldsTests" BuildableName = "FieldsTests" BlueprintName = "FieldsTests" ReferencedContainer = "container:">
             </BuildableReference>
          </TestableReference>
+         <TestableReference skipped = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "LinkSimulatorTests" BuildableName = "LinkSimulatorTests" BlueprintName = "LinkSimulatorTests" ReferencedContainer = "container:">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
 </Scheme>

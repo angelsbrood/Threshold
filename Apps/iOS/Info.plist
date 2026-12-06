@@ -20,6 +20,13 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_threshold._udp</string>
+		<string>_threshold-enroll._udp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Threshold finds Threshold on your Mac over your local network, and talks to it there.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

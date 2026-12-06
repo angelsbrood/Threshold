@@ -8,9 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		04B11A5700EA832FD51DB0EE /* Handoff in Frameworks */ = {isa = PBXBuildFile; productRef = D16FFFFB33DF385BBC74040F /* Handoff */; };
+		092F68887EE65ECBD5396E1D /* LinkService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22C17B6BA5C66826AD446394 /* LinkService.swift */; };
 		096B23895C44121A79AD0515 /* Orchestrator in Frameworks */ = {isa = PBXBuildFile; productRef = 30080B6151687BC5A96BFE5C /* Orchestrator */; };
+		0C8171927D6CF4E848988589 /* Link in Frameworks */ = {isa = PBXBuildFile; productRef = C3D71912D1A0FC7760BCE123 /* Link */; };
 		219D87854BDDEE618C0C1A5C /* Fields in Frameworks */ = {isa = PBXBuildFile; productRef = 93FA1C4C2D6266C571AA545D /* Fields */; };
 		3CEEC417603ED1962A2B13B5 /* ThresholdApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0DB3EB7682CE90DC44FF3D /* ThresholdApp.swift */; };
+		40549FF321B3503F06617E95 /* Link in Frameworks */ = {isa = PBXBuildFile; productRef = F38AA808A126D55935B68C12 /* Link */; };
+		59EEBAC7E63C177716BE7E45 /* LinkCA in Frameworks */ = {isa = PBXBuildFile; productRef = AF8AF653A83B213492A95B97 /* LinkCA */; };
 		9A29D382A9AEB6DE97E37CA5 /* DevelopmentRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58EA7ED8E409809E3AE525E0 /* DevelopmentRun.swift */; };
 		B5F99A4686E562928A91E8FF /* ThresholdMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */; };
 		E28BEC1278B68D2326F95B35 /* CleanRoom in Frameworks */ = {isa = PBXBuildFile; productRef = 236B970D97BE75107B8AF231 /* CleanRoom */; };
@@ -19,6 +23,7 @@
 
 /* Begin PBXFileReference section */
 		0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThresholdMac.swift; sourceTree = "<group>"; };
+		22C17B6BA5C66826AD446394 /* LinkService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkService.swift; sourceTree = "<group>"; };
 		48B4E4355BE0C2480BA309FE /* Threshold-macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Threshold-macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		58EA7ED8E409809E3AE525E0 /* DevelopmentRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevelopmentRun.swift; sourceTree = "<group>"; };
 		6A995B47B0FB1680F95D2CBD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -37,6 +42,8 @@
 				096B23895C44121A79AD0515 /* Orchestrator in Frameworks */,
 				04B11A5700EA832FD51DB0EE /* Handoff in Frameworks */,
 				E28BEC1278B68D2326F95B35 /* CleanRoom in Frameworks */,
+				40549FF321B3503F06617E95 /* Link in Frameworks */,
+				59EEBAC7E63C177716BE7E45 /* LinkCA in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -46,6 +53,7 @@
 			files = (
 				E527134F789FFB10CD6DF748 /* Envelope in Frameworks */,
 				219D87854BDDEE618C0C1A5C /* Fields in Frameworks */,
+				0C8171927D6CF4E848988589 /* Link in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -85,6 +93,7 @@
 			children = (
 				58EA7ED8E409809E3AE525E0 /* DevelopmentRun.swift */,
 				FD92CED45C53F3FC487AFC1C /* Info.plist */,
+				22C17B6BA5C66826AD446394 /* LinkService.swift */,
 				8360BAF30E00707128BEF9D0 /* Threshold.entitlements */,
 				0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */,
 			);
@@ -117,6 +126,7 @@
 			packageProductDependencies = (
 				242979B6933655C10EA669B3 /* Envelope */,
 				93FA1C4C2D6266C571AA545D /* Fields */,
+				C3D71912D1A0FC7760BCE123 /* Link */,
 			);
 			productName = "Threshold-iOS";
 			productReference = 875C3D428F7240E1B91032C9 /* Threshold-iOS.app */;
@@ -138,6 +148,8 @@
 				30080B6151687BC5A96BFE5C /* Orchestrator */,
 				D16FFFFB33DF385BBC74040F /* Handoff */,
 				236B970D97BE75107B8AF231 /* CleanRoom */,
+				F38AA808A126D55935B68C12 /* Link */,
+				AF8AF653A83B213492A95B97 /* LinkCA */,
 			);
 			productName = "Threshold-macOS";
 			productReference = 48B4E4355BE0C2480BA309FE /* Threshold-macOS.app */;
@@ -199,6 +211,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9A29D382A9AEB6DE97E37CA5 /* DevelopmentRun.swift in Sources */,
+				092F68887EE65ECBD5396E1D /* LinkService.swift in Sources */,
 				B5F99A4686E562928A91E8FF /* ThresholdMac.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -461,9 +474,21 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = Fields;
 		};
+		AF8AF653A83B213492A95B97 /* LinkCA */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LinkCA;
+		};
+		C3D71912D1A0FC7760BCE123 /* Link */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Link;
+		};
 		D16FFFFB33DF385BBC74040F /* Handoff */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Handoff;
+		};
+		F38AA808A126D55935B68C12 /* Link */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Link;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

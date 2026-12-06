@@ -1,0 +1,84 @@
+import Envelope
+import Foundation
+import Link
+import Testing
+
+/// The link's vocabulary, its frames' bytes, negotiation, and the roads.
+struct LinkWireTests {
+    @Test func theVocabularyIsReachsNumbers() {
+        #expect(LinkWire.FrameType.allCases.map(\.rawValue) == [1, 2, 10, 11, 12])
+        #expect(LinkWire.FrameType.channel == "the link")
+        #expect(LinkWire.alpn == "threshold/0")
+        #expect(LinkWire.port == 47390)
+        #expect(LinkWire.bonjourType == "_threshold._udp")
+    }
+
+    @Test func helloOnTheWire() throws {
+        let wire = try FrameCodec.encode(LinkWire.Hello(client: "tests"))
+        let body = #"{"client":"tests","versions":[1]}"#
+        #expect(wire == Data([0, 0, 0, UInt8(body.utf8.count + 1), 1]) + Data(body.utf8))
+    }
+
+    @Test func helloAckOnTheWire() throws {
+        let ack = LinkWire.HelloAck(version: 1, cluster: "abc", roads: [.init(host: "192.0.2.7", port: 47390)])
+        let wire = try FrameCodec.encode(ack)
+        #expect(String(decoding: wire.dropFirst(5), as: UTF8.self) == #"{"cluster":"abc","roads":[{"host":"192.0.2.7","port":47390}],"version":1}"#)
+        #expect(wire[4] == 2)
+        var reader = FrameReassembler<LinkWire.FrameType>()
+        #expect(try reader.feed(wire).first?.decode(LinkWire.HelloAck.self) == ack)
+    }
+
+    @Test func negotiation() {
+        #expect(LinkWire.negotiate(offered: [1]) == 1)
+        #expect(LinkWire.negotiate(offered: [2, 1, 0]) == 1)
+        #expect(LinkWire.negotiate(offered: [0]) == nil)
+        #expect(LinkWire.negotiate(offered: []) == nil)
+        #expect(LinkWire.negotiate(offered: [1, 2], supported: [2, 1]) == 2)
+    }
+
+    @Test func theCAHashIsUnpaddedBase64URLOfSHA256() {
+        #expect(LinkWire.caHash(der: Data()) == "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU")
+        #expect(LinkWire.serviceName(caHash: "47DEQpj8HBSa") == "Threshold 47DEQp")
+        #expect(LinkWire.txt(caHash: "h") == ["ca": "h", "v": "1"])
+    }
+
+    @Test func aTypeOutsideTheVocabularyEndsTheReadAtItsHeader() throws {
+        var reader = FrameReassembler<LinkWire.FrameType>()
+        // Type 30, the ceremony's band, which this vocabulary doesn't have yet. Header only.
+        #expect(throws: EnvelopeError.unknownFrameType(30, channel: "the link")) { try reader.feed(Data([0, 0, 0, 3, 30])) }
+    }
+
+    @Test func aLengthOverTheCapEndsTheReadAtItsHeader() throws {
+        var reader = FrameReassembler<LinkWire.FrameType>()
+        let length = FrameCodec.maxFrameLength + 1
+        let header = withUnsafeBytes(of: length.bigEndian) { Data($0) } + Data([10])
+        #expect(throws: EnvelopeError.frameTooLarge(length)) { try reader.feed(header) }
+    }
+
+    @Test func roadsAreTheUpWiFiAndEthernetAddresses() {
+        let interfaces: [Roads.Interface] = [
+            .init(name: "lo0", address: "127.0.0.1", up: true),
+            .init(name: "en0", address: "192.168.1.20", up: true),
+            .init(name: "en1", address: "192.168.7.4", up: false),
+            .init(name: "en5", address: "169.254.10.2", up: true),
+            .init(name: "utun3", address: "10.8.0.2", up: true),
+            .init(name: "awdl0", address: "10.9.0.1", up: true),
+            .init(name: "llw0", address: "10.9.0.2", up: true),
+            .init(name: "anpi0", address: "10.9.0.3", up: true),
+            .init(name: "bridge100", address: "192.168.2.1", up: true),
+            .init(name: "en7", address: "10.0.0.5", up: true),
+            .init(name: "en8", address: "10.0.0.5", up: true),
+        ]
+        #expect(Roads.select(interfaces, port: 47390) == [.init(host: "192.168.1.20", port: 47390), .init(host: "10.0.0.5", port: 47390)])
+    }
+
+    @Test func aDiallerDropsLoopbackRoads() {
+        let roads: [LinkWire.Road] = [.init(host: "127.0.0.1", port: 1), .init(host: "::1", port: 1), .init(host: "192.168.1.20", port: 1)]
+        #expect(Roads.dialable(roads) == [.init(host: "192.168.1.20", port: 1)])
+    }
+
+    @Test func thisMacsRoadsAreAllSelectable() {
+        let roads = Roads.current(port: 47390)
+        #expect(roads.allSatisfy { !$0.host.hasPrefix("127.") && $0.port == 47390 })
+    }
+}
