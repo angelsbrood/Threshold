@@ -21,6 +21,7 @@ let package = Package(
         .library(name: "Orchestrator", targets: ["Orchestrator"]),
         .library(name: "Link", targets: ["Link"]),
         .library(name: "LinkCA", targets: ["LinkCA"]),
+        .library(name: "Local", targets: ["Local"]),
     ],
     dependencies: [
         // The demo endpoint, which Orchestrator starts for each run. Threshold for macOS links it
@@ -38,6 +39,11 @@ let package = Package(
         // The link's certificate authority (LinkCA, macOS only): building and signing X.509
         // certificates, as Reach's reachd does.
         .package(url: "https://github.com/apple/swift-certificates", from: "1.21.2"),
+        // The local layer (milestone 4): Clef through oMLX's `/v1/systemone` and the cascade to
+        // Inkling (DecisionFoundationModels), and Inkling's chat completions (OMLXFoundationModels).
+        // Pinned: their behavior is part of what the evaluation measures.
+        .package(url: "https://github.com/angelsbrood/DecisionFoundationModels.git", exact: "0.1.0"),
+        .package(url: "https://github.com/angelsbrood/OMLXFoundationModels.git", exact: "0.2.0"),
     ],
     targets: [
         // Framing for the door, the DevTools relay and the link, each with its own
@@ -89,7 +95,7 @@ let package = Package(
         .target(
             name: "Orchestrator",
             dependencies: [
-                "Fields", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants", "Link",
+                "Fields", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants", "Link", "Local",
                 .product(name: "MockShop", package: "MockShop"),
                 .product(name: "MCP", package: "swift-sdk"),
             ]
@@ -105,6 +111,18 @@ let package = Package(
         // listener's leaf and the phone's. macOS only (the iPhone never issues).
         .target(name: "LinkCA", dependencies: ["Link", .product(name: "X509", package: "swift-certificates")]),
 
+        // The local layer: the brief writer and the judge, their scripted stand-ins, and the wire
+        // every request to oMLX passes (its endpoint, its cache header, the tripwire, a log by
+        // shape). macOS only in practice: the iPhone app links none of it.
+        .target(
+            name: "Local",
+            dependencies: [
+                "Providers", "Link", "Fields",
+                .product(name: "DecisionFoundationModels", package: "DecisionFoundationModels"),
+                .product(name: "OMLXFoundationModels", package: "OMLXFoundationModels"),
+            ]
+        ),
+
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
         .testTarget(name: "EnvelopeTests", dependencies: ["Envelope"]),
@@ -114,7 +132,8 @@ let package = Package(
         .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Fields", "Providers", "Link", "Envelope"]),
         .testTarget(name: "ScanningTests", dependencies: ["Scanning"]),
         .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Fields", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning", "Link"]),
-        .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Loop"]),
+        .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Loop", "Local", "Providers", "Link"]),
+        .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Providers"]),
         .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", .product(name: "X509", package: "swift-certificates")]),
         // Run in the iOS Simulator by `scripts/build.sh link-sim`, against `threshold-dev link
         // serve --test` on the Mac. Without its material (TEST_RUNNER_LINK_*), every test skips.

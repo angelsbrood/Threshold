@@ -27,6 +27,7 @@
 		8AEF002BFEDFC5B98A8240E4 /* SendTaskIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6D422CA5B927AA31FC1952B /* SendTaskIntent.swift */; };
 		9A29D382A9AEB6DE97E37CA5 /* DevelopmentRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58EA7ED8E409809E3AE525E0 /* DevelopmentRun.swift */; };
 		A767BEB8AC825288F7DFA7D8 /* Fields in Frameworks */ = {isa = PBXBuildFile; productRef = 42667B5734C3C0DF1F51BA15 /* Fields */; };
+		A7CED5BB866840CF6526CFC6 /* Local in Frameworks */ = {isa = PBXBuildFile; productRef = DC16180C7893AAD241B59CC9 /* Local */; };
 		B5F99A4686E562928A91E8FF /* ThresholdMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */; };
 		B7B591CCACFEEF70C67D1EBE /* TaskRuns.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F0EB2CAA94ED1E9E15EB72 /* TaskRuns.swift */; };
 		C835551CDBBFFE142C9AC6F6 /* PairingChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92890C7E4EB87ADDA7492BB5 /* PairingChecks.swift */; };
@@ -87,6 +88,7 @@
 				59EEBAC7E63C177716BE7E45 /* LinkCA in Frameworks */,
 				7232978A099225F6F639BC11 /* Scanning in Frameworks */,
 				A767BEB8AC825288F7DFA7D8 /* Fields in Frameworks */,
+				A7CED5BB866840CF6526CFC6 /* Local in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -220,6 +222,7 @@
 				AF8AF653A83B213492A95B97 /* LinkCA */,
 				37F40FAD07430DE2B3901B60 /* Scanning */,
 				42667B5734C3C0DF1F51BA15 /* Fields */,
+				DC16180C7893AAD241B59CC9 /* Local */,
 			);
 			productName = "Threshold-macOS";
 			productReference = 48B4E4355BE0C2480BA309FE /* Threshold-macOS.app */;
@@ -664,6 +667,10 @@
 		D16FFFFB33DF385BBC74040F /* Handoff */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Handoff;
+		};
+		DC16180C7893AAD241B59CC9 /* Local */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Local;
 		};
 		F38AA808A126D55935B68C12 /* Link */ = {
 			isa = XCSwiftPackageProductDependency;

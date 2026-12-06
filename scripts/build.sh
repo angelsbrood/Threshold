@@ -56,7 +56,11 @@ case ${1:-} in
     args=(--package-path "$repo/Tools/threshold-dev" --scratch-path "$cache/threshold-dev")
     swift build "${args[@]}" >&2
     bin=$(swift build "${args[@]}" --show-bin-path)/threshold-dev
-    codesign --force --sign - --entitlements "$repo/Tools/threshold-dev/threshold-dev.entitlements" "$bin" >&2
+    # Signed with the Apple Development identity, by its hash, when there is one: then the
+    # login keychain's "Always Allow" for Threshold's oMLX key names the team, not this
+    # build's code hash, and lasts across rebuilds. Ad hoc otherwise.
+    identity=$(security find-identity -v -p codesigning | awk '/"Apple Development: / { print $2; exit }')
+    codesign --force --sign "${identity:--}" --entitlements "$repo/Tools/threshold-dev/threshold-dev.entitlements" "$bin" >&2
     print -r -- "$bin"
     ;;
   guest)

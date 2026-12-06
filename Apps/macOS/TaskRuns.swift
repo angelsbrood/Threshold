@@ -2,6 +2,7 @@ import CleanRoom
 import Foundation
 import Handoff
 import Link
+import Local
 import Orchestrator
 import os
 
@@ -21,6 +22,25 @@ enum TaskRuns {
         // Set from outside with `defaults write` while the app runs, so read it fresh.
         UserDefaults.standard.synchronize()
         return UserDefaults.standard.string(forKey: providerKey).flatMap(Orchestrator.Provider.init(rawValue:)) ?? .scripted
+    }
+
+    /// The Mac's switch for the local layer, in shadow (milestone 4, item 1): off unless it
+    /// says `scripted` or `omlx`. With oMLX, Threshold's key comes from the app's Keychain
+    /// group, copied there from the login keychain the first time.
+    ///
+    ///     defaults write moon.Threshold.mac TaskLocal -string omlx
+    static let localKey = "TaskLocal"
+
+    /// The local layer's setup, read at the task's turn as the provider is.
+    static func local() throws -> LocalLayer.Setup? {
+        UserDefaults.standard.synchronize()
+        switch UserDefaults.standard.string(forKey: localKey) {
+        case LocalLayer.Mode.scripted.rawValue?: return .scripted
+        case LocalLayer.Mode.omlx.rawValue?:
+            guard let group = LinkService.accessGroup else { throw LocalKey.Failure.missing("the app's Keychain group, which its entitlements don't name") }
+            return .omlx(key: try LocalKey.appGroup(group))
+        default: return nil
+        }
     }
 
     static let queue = RunQueue()
@@ -49,8 +69,16 @@ enum TaskRuns {
             await run.update(.failed, detail: "no iPhone is paired")
             return Ending(passed: false, end: "not started: no iPhone is paired")
         }
+        let local: LocalLayer.Setup?
+        do {
+            local = try Self.local()
+        } catch {
+            log.error("run couldn't start: \(String(describing: error), privacy: .public)")
+            await run.update(.failed, detail: "the local layer's key couldn't be read")
+            return Ending(passed: false, end: "not started: \(error)")
+        }
         await run.update(.working, provider: provider.rawValue)
-        let result = await Self.run(options(task: run.task.text, provider: provider, out: out, notes: notes),
+        let result = await Self.run(options(task: run.task.text, provider: provider, out: out, notes: notes, local: local),
                                     authorizer: PhoneAuthorizer(run: run, releaseKey: releaseKey), log: log)
         await run.update(result.state, result: result.order, detail: result.detail)
         return result.ending
@@ -65,7 +93,14 @@ enum TaskRuns {
             return Ending(passed: false, end: "cancelled while waiting its turn")
         }
         defer { Task { await queue.release() } }
-        return await run(options(task: task, provider: .scripted, out: out, notes: notes), authorizer: StubAuthorizer(), log: log).ending
+        let local: LocalLayer.Setup?
+        do {
+            local = try Self.local()
+        } catch {
+            log.error("run couldn't start: \(String(describing: error), privacy: .public)")
+            return Ending(passed: false, end: "not started: \(error)")
+        }
+        return await run(options(task: task, provider: .scripted, out: out, notes: notes, local: local), authorizer: StubAuthorizer(), log: log).ending
     }
 
     /// A run's folder in `Application Support/Threshold/runs/`: `<stamp>-<tag>-<provider>`.
@@ -73,10 +108,11 @@ enum TaskRuns {
         ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-\(tag)-\(provider.rawValue)")
     }
 
-    private static func options(task: String, provider: Orchestrator.Provider, out: URL, notes: [String]) -> Orchestrator.Options {
+    private static func options(task: String, provider: Orchestrator.Provider, out: URL, notes: [String], local: LocalLayer.Setup?) -> Orchestrator.Options {
         let room = RoomManager.Settings(golden: ThresholdPaths.images.appending(path: "golden.raw"), rooms: ThresholdPaths.rooms)
         var options = Orchestrator.Options(task: task, provider: provider, out: out, room: room)
         options.notes = notes
+        options.local = local
         // This process serves the link: each run's report requires its listener's refusal.
         options.servesTheLink = true
         return options
@@ -85,7 +121,7 @@ enum TaskRuns {
     /// Runs, and says how it ended: for `app-run.json`, and for the task's card.
     private static func run(_ options: Orchestrator.Options, authorizer: any Authorizer, log: Logger)
         async -> (ending: Ending, state: LinkWire.CardState, order: String?, detail: String?) {
-        log.notice("run: \(options.out.path, privacy: .public), provider \(options.provider.rawValue, privacy: .public)")
+        log.notice("run: \(options.out.path, privacy: .public), provider \(options.provider.rawValue, privacy: .public), local layer \(options.local?.description ?? "off", privacy: .public)")
         do {
             let record = try await Orchestrator.run(options, authorizer: authorizer)
             let end = record.endState?.description ?? "no end state"

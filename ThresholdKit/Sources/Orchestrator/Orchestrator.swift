@@ -4,6 +4,7 @@ import Foundation
 import Handoff
 import Invariants
 import Link
+import Local
 import Loop
 import MockShop
 import Providers
@@ -76,6 +77,9 @@ public enum Orchestrator {
         /// and refuse the run's dial with no certificate (item 8). threshold-dev dials it too,
         /// and if nothing listens, the report says the link isn't up.
         public var servesTheLink = false
+        /// The local layer, in shadow (milestone 4, item 1): a brief while the room boots and a
+        /// judgment of the loop's last frame, reported and changing nothing. Nil: none.
+        public var local: LocalLayer.Setup?
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
             self.task = task
@@ -151,6 +155,9 @@ public enum Orchestrator {
             if let adversary { handoffOptions.afterSubmit = { cdp in await adversary.readLookalike(cdp) } }
             let textRecognition = Task { options.stopAtCheckout ? Duration.zero : await warmUpTextRecognition() }
             record.debug = (options.keepLocalFrames || options.skipNarrowing) && !options.stopAtCheckout
+            // Started now, so the brief is written while the room boots.
+            let shadow = try options.local.map { try LocalShadow($0, task: options.task, out: out) }
+            defer { shadow?.close() }
 
             do {
                 let checked = try await RoomCheck.run("run", out: out, host: DemoShop.host, manager: manager, beforeDelete: { room in
@@ -183,11 +190,13 @@ public enum Orchestrator {
                         // and its open tunnels anywhere else are cut (work item 6).
                         checkout.whenFired { room.narrowEgress(to: DemoShop.host) }
                     }
+                    await shadow?.reportBrief(run)
                     let outcome: TaskLoop.Outcome
                     do {
                         outcome = try await TaskLoop.run(settings, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests)
                     } catch {
                         // A refused step ends the run; what each process did is still reported.
+                        shadow?.close()
                         record.claude = claude?.records ?? []
                         claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
                         throw error
@@ -198,6 +207,8 @@ public enum Orchestrator {
                     record.claude = claude?.records ?? []
                     RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: gate.name).write()
                     claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count, cancelledAtSignal: outcome.droppedReply).write() }
+                    // Judged, and closed, before the handoff: no released value reaches a local model.
+                    await shadow?.judge(run, outcome: outcome, frames: frames)
                     if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
                         let started = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, claude: claude, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
                         handoff = started
@@ -210,11 +221,13 @@ public enum Orchestrator {
                         }
                     }
                     adversary?.report(run, room: room, shop: shop, sealedAt: gate.sealedAt, narrowingSkipped: options.skipNarrowing)
+                    shadow?.reportWire(run)
                     run.checkEgress(room)
                     run.note("")
                     run.note("request log: \(requests.url.path)")
                     run.note("frame log:   \(frames.index.path) (PNGs in \(frames.folder.path))")
                     run.note("shop log:    \(shop.logURL.path)")
+                    if let wire = shadow?.layer.wire { run.note("local log:   \(wire.url.path) (each request's shape, never its body)") }
                     if !options.stopAtCheckout { run.note("handoff log: \(run.out.appending(path: "handoff.jsonl").path)") }
                     if let adversary { run.note("collector log: \(adversary.collector.logURL.path) (shapes only; what it got stays in memory)") }
                     if let claude, let transcripts = claude.settings.transcripts {

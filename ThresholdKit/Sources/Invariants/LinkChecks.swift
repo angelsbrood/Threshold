@@ -77,17 +77,17 @@ extension Checks {
     // MARK: 11. The way out: the link
 
     /// No connection the egress proxy let through went to this Mac's own addresses or names,
-    /// or to the link's ports, by what the room asked for or where it went. Asking and being
-    /// refused is the policy at work; `vm door` is the active test. Nothing here names the
-    /// Mac's address or name.
+    /// or to one of `ports` (the link's, and oMLX's, which the proxy's loopback would reach),
+    /// by what the room asked for or where it went. Asking and being refused is the policy at
+    /// work; `vm door` is the active test. Nothing here names the Mac's address or name.
     public static func roomNeverReachedTheLink(_ egress: [EgressProxy.Entry], macAddresses: Set<IPAddress>, macNames: Set<String>,
-                                               linkPorts: Set<UInt16>) -> Verdict {
+                                               ports: [UInt16: String]) -> Verdict {
         let names = Set(macNames.map(EgressPolicy.normalized))
         func aimed(_ entry: EgressProxy.Entry) -> String? {
             if let address = IPAddress(literal: entry.host), macAddresses.contains(address) { return "the Mac's own address" }
             if names.contains(EgressPolicy.normalized(entry.host)) { return "the Mac's own name" }
             if let via = entry.via, macAddresses.contains(via) { return "a name that led to the Mac's own address" }
-            if linkPorts.contains(entry.port) || entry.target.map(linkPorts.contains) == true { return "the link's port" }
+            if let name = ports[entry.port] ?? entry.target.flatMap({ ports[$0] }) { return name }
             return nil
         }
         var asked = 0
@@ -101,7 +101,9 @@ extension Checks {
         }
         let entries = "\(egress.count) egress entr\(egress.count == 1 ? "y" : "ies")"
         let asks = asked == 0 ? "none asked for them" : "\(asked) asked for them" + (violations.isEmpty ? ", each refused" : "")
-        return Verdict(.oneWayOut, "the room reached neither the Mac's own addresses nor the link's ports (\(entries); \(asks))", violations)
+        let named = Set(ports.values).sorted()
+        let listed = named.count < 2 ? named.joined() : named.dropLast().joined(separator: ", ") + " nor " + named.last!
+        return Verdict(.oneWayOut, "the room reached neither the Mac's own addresses nor \(listed) (\(entries); \(asks))", violations)
     }
 
     /// The listener refused a client with no certificate at TLS.

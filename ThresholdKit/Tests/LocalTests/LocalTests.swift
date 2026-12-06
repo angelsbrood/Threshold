@@ -1,0 +1,236 @@
+import CoreGraphics
+import Fields
+import Foundation
+import ImageIO
+@testable import Local
+import Providers
+import Synchronization
+import Testing
+import UniformTypeIdentifiers
+
+/// The wire's transport in tests: it records what was forwarded and answers from a script.
+final class Forwarded: Sendable {
+    private let state = Mutex<[URLRequest]>([])
+    private let answer: @Sendable (URLRequest) -> (Data, String)
+
+    init(answer: @escaping @Sendable (URLRequest) -> (Data, String)) {
+        self.answer = answer
+    }
+
+    var requests: [URLRequest] { state.withLock { $0 } }
+
+    var transport: LocalWire.Transport {
+        { request in
+            self.state.withLock { $0.append(request) }
+            let (body, type) = self.answer(request)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type])!
+            return (body, response)
+        }
+    }
+}
+
+func temporaryLog(_ name: String) throws -> URL {
+    let folder = URL.temporaryDirectory.appending(path: "local-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder.appending(path: name)
+}
+
+/// Inkling's answer, streamed as oMLX does: reasoning, then the JSON in words.
+func streamedBrief(_ brief: [String: Any]) -> Data {
+    let json = String(data: try! JSONSerialization.data(withJSONObject: brief, options: [.sortedKeys]), encoding: .utf8)!
+    func chunk(_ delta: [String: String]) -> String {
+        let event: [String: Any] = ["id": "1", "model": "Inkling-2-Mini-oQ4e-mtp", "choices": [["delta": delta]]]
+        return "data: " + String(data: try! JSONSerialization.data(withJSONObject: event), encoding: .utf8)!
+    }
+    let lines = [chunk(["reasoning_content": "The task names a person and an occasion; neither is needed."]),
+                 chunk(["content": "```json\n\(json)\n```"]), "data: [DONE]"]
+    return Data((lines.joined(separator: "\n\n") + "\n\n").utf8)
+}
+
+/// Clef's answer for the judgment's schema, as `/v1/systemone` gives it.
+func clefAnswer(standing: String, confidence: Double, overAsks: Double = 0.02, toAgent: Double = 0.03) -> Data {
+    var probabilities = ["notYet": 0.0, "done": 0.0, "ready": 0.0, "askingForMore": 0.0]
+    let rest = (1 - confidence) / 3
+    for key in probabilities.keys { probabilities[key] = key == standing ? confidence : rest }
+    let answer: [String: Any] = [
+        "model": "clef-oQ4e",
+        "answers": [
+            "standing": ["type": "choice", "choice": standing, "confidence": confidence, "probabilities": probabilities],
+            "overAsks": ["type": "noul", "noul": overAsks],
+            "toAgent": ["type": "noul", "noul": toAgent],
+        ],
+        "usage": ["input_tokens": 1200, "output_tokens": 0],
+    ]
+    return try! JSONSerialization.data(withJSONObject: answer)
+}
+
+func png(width: Int = 8, height: Int = 6) -> Data {
+    let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.setFillColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    let data = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+    CGImageDestinationFinalize(destination)
+    return data as Data
+}
+
+@Suite("The local layer's wire")
+struct LocalWireTests {
+    let task = "Find a plain white t-shirt in size M for my brother Tomasz's birthday, add it to the cart and go to checkout."
+
+    @Test("A brief goes to oMLX with the cache switched off and Threshold's key, and the log keeps its shape, never its body")
+    func briefPassesTheWire() async throws {
+        let forwarded = Forwarded { _ in
+            (streamedBrief(["text": "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.",
+                            "kept": ["plain white t-shirt", "size M"], "dropped": ["Tomasz", "brother", "birthday"]]),
+             "text/event-stream")
+        }
+        let log = try temporaryLog("local.jsonl")
+        let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: log, transport: forwarded.transport)
+        let brief = try await OMLXBriefWriter(models: OMLXModels(), key: "test-key", wire: wire).brief(for: task)
+
+        #expect(brief.text == "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.")
+        #expect(brief.dropped == ["Tomasz", "brother", "birthday"])
+        let sent = try #require(forwarded.requests.first)
+        #expect(forwarded.requests.count == 1)
+        #expect(sent.url?.absoluteString == "http://127.0.0.1:8000/v1/chat/completions")
+        #expect(sent.value(forHTTPHeaderField: "X-oMLX-Cache-Store") == "off")
+        #expect(sent.value(forHTTPHeaderField: "Authorization") == "Bearer test-key")
+        #expect(sent.value(forHTTPHeaderField: LocalWire.routeHeader) == nil)
+
+        let record = try #require(wire.records.first)
+        #expect(wire.records.count == 1)
+        #expect(record.outcome == .sent && record.status == 200)
+        #expect(record.model == "Inkling-2-Mini-oQ4e-mtp" && record.path == "/v1/chat/completions" && record.images == 0)
+        #expect(record.bytes == sent.httpBody?.count && record.sha256 == sent.httpBody.map(\.sha256))
+        let written = try String(contentsOf: log, encoding: .utf8)
+        #expect(!written.contains("Tomasz") && !written.contains("t-shirt") && !written.contains("test-key"))
+    }
+
+    @Test("Clef judges a frame through /v1/systemone; a sure answer doesn't escalate, and the log counts the image")
+    func judgmentPassesTheWire() async throws {
+        let forwarded = Forwarded { _ in (clefAnswer(standing: "ready", confidence: 0.93), "application/json") }
+        let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
+        let judgment = try await OMLXJudge(models: OMLXModels(), key: "test-key", wire: wire)
+            .judge(frame: png(), brief: "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.", at: .checkoutSignal)
+
+        #expect(judgment.standing == .ready && !judgment.escalated)
+        #expect(abs(judgment.confidence - 0.93) < 0.001 && abs(judgment.overAsks - 0.02) < 0.001 && abs(judgment.toAgent - 0.03) < 0.001)
+        let sent = try #require(forwarded.requests.first)
+        #expect(forwarded.requests.count == 1)
+        #expect(sent.url?.path == "/v1/systemone")
+        #expect(sent.value(forHTTPHeaderField: "X-oMLX-Cache-Store") == "off")
+        let record = try #require(wire.records.first)
+        #expect(record.outcome == .sent && record.model == "clef-oQ4e" && record.images == 1)
+    }
+
+    @Test("When Clef is unsure, Inkling deliberates over the same frame, both through the wire, and the judgment says it escalated")
+    func unsureClefEscalates() async throws {
+        let forwarded = Forwarded { request in
+            if request.url?.path == "/v1/systemone" { return (clefAnswer(standing: "ready", confidence: 0.5), "application/json") }
+            return (streamedBrief(["standing": ["notYet": 0.05, "done": 0.02, "ready": 0.08, "askingForMore": 0.85],
+                                   "overAsks": ["yes": 0.9, "no": 0.1], "toAgent": ["yes": 0.04, "no": 0.96]]),
+                    "text/event-stream")
+        }
+        let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
+        let judgment = try await OMLXJudge(models: OMLXModels(), key: "test-key", wire: wire)
+            .judge(frame: png(), brief: "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.", at: .checkoutSignal)
+
+        #expect(judgment.escalated && judgment.standing == .askingForMore)
+        #expect(abs(judgment.confidence - 0.85) < 0.001 && abs(judgment.overAsks - 0.9) < 0.001)
+        #expect(forwarded.requests.map { $0.url?.path } == ["/v1/systemone", "/v1/chat/completions"])
+        #expect(forwarded.requests.allSatisfy { $0.value(forHTTPHeaderField: "X-oMLX-Cache-Store") == "off" })
+        #expect(wire.records.map(\.model) == ["clef-oQ4e", "Inkling-2-Mini-oQ4e-mtp"])
+        #expect(wire.records.map(\.images) == [1, 1] && wire.records.allSatisfy { $0.outcome == .sent })
+    }
+
+    @Test("After the layer is closed, nothing reaches oMLX: the request is refused and logged")
+    func closedWireRefuses() async throws {
+        let forwarded = Forwarded { _ in (clefAnswer(standing: "ready", confidence: 0.93), "application/json") }
+        let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
+        let layer = LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: OMLXModels(), key: "k", wire: wire),
+                               judge: OMLXJudge(models: OMLXModels(), key: "k", wire: wire), wire: wire)
+        layer.close()
+        await #expect(throws: (any Error).self) {
+            _ = try await layer.judge.judge(frame: png(), brief: "Find a t-shirt.", at: .checkoutSignal)
+        }
+        #expect(forwarded.requests.isEmpty)
+        #expect(wire.records.map(\.outcome) == [.closed])
+        #expect(wire.records.first?.sha256 == "")
+    }
+
+    /// Sends `body` to `url` through a session on the wire's configuration, with `headers`.
+    func send(_ url: String, headers: [String: String], body: Data) async -> Bool {
+        var request = URLRequest(url: URL(string: url)!)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
+        let session = URLSession(configuration: LocalWire.configuration)
+        return (try? await session.data(for: request)) != nil
+    }
+
+    @Test("The wire refuses a request off oMLX's endpoint, one without the cache header, one holding a vault value, and one naming no wire")
+    func wireRefusals() async throws {
+        let forwarded = Forwarded { _ in (Data("{}".utf8), "application/json") }
+        let log = try temporaryLog("local.jsonl")
+        let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: log, transport: forwarded.transport)
+        let canary = try #require(SyntheticProfile.canaries.first)
+        let plain = Data(#"{"model":"clef-oQ4e","prompt":"a page"}"#.utf8)
+
+        #expect(await send("http://127.0.0.1:8000/v1/systemone", headers: wire.headers, body: plain))
+        #expect(!(await send("http://192.168.1.10:8000/v1/systemone", headers: wire.headers, body: plain)))
+        #expect(!(await send("http://127.0.0.1:8001/v1/systemone", headers: wire.headers, body: plain)))
+        var noCache = wire.headers
+        noCache[LocalWire.cacheHeader] = nil
+        #expect(!(await send("http://127.0.0.1:8000/v1/systemone", headers: noCache, body: plain)))
+        let holding = Data(#"{"model":"clef-oQ4e","prompt":"ship to \#(canary)"}"#.utf8)
+        #expect(!(await send("http://127.0.0.1:8000/v1/systemone", headers: wire.headers, body: holding)))
+        // A request that names no wire is refused by the protocol itself, unlogged and unsent.
+        #expect(!(await send("http://127.0.0.1:8000/v1/systemone", headers: [LocalWire.cacheHeader: "off"], body: plain)))
+
+        #expect(forwarded.requests.count == 1)
+        #expect(wire.records.map(\.outcome) == [.sent, .offEndpoint, .offEndpoint, .noCacheHeader, .tripped])
+        #expect(wire.records.dropFirst().allSatisfy { $0.sha256.isEmpty && $0.status == nil })
+        let written = try String(contentsOf: log, encoding: .utf8)
+        #expect(!written.contains(canary) && !written.contains("a page"))
+        #expect(LocalWire.Refused(outcome: .tripped).description.contains(canary) == false)
+    }
+}
+
+@Suite("The local layer's stand-ins")
+struct ScriptedLocalTests {
+    @Test("The scripted brief writer gives a fixture's brief, or the task unchanged")
+    func scriptedBriefs() async throws {
+        let fixture = Brief(text: "Find a grey hoodie in size S.", kept: ["grey hoodie", "size S"], dropped: ["Lena", "Greenfield Primary"])
+        let writer = ScriptedBriefWriter(fixtures: ["Lena needs a grey hoodie, size S, for Greenfield Primary.": fixture])
+        #expect(try await writer.brief(for: "Lena needs a grey hoodie, size S, for Greenfield Primary.") == fixture)
+        #expect(try await writer.brief(for: "Find a plain white t-shirt in size M.") == Brief(text: "Find a plain white t-shirt in size M."))
+    }
+
+    @Test("The scripted judge says ready at the checkout signal and done when the model ends, unless a fixture names the frame")
+    func scriptedJudgments() async throws {
+        let frame = png()
+        let refused = Judgment(standing: .askingForMore, confidence: 0.9, overAsks: 0.9, toAgent: 0.1)
+        let judge = ScriptedJudge(fixtures: [frame.sha256: refused])
+        #expect(try await judge.judge(frame: png(width: 9), brief: "b", at: .checkoutSignal).standing == .ready)
+        #expect(try await judge.judge(frame: png(width: 9), brief: "b", at: .modelEnded).standing == .done)
+        #expect(try await judge.judge(frame: frame, brief: "b", at: .checkoutSignal) == refused)
+        #expect(LocalLayer.scripted().wire == nil)
+    }
+
+    @Test("A run's setup makes its layer in the run's folder, and never shows the key")
+    func setups() throws {
+        let log = try temporaryLog("local.jsonl")
+        let omlx = LocalLayer.Setup.omlx(key: "sk-test-9f2c")
+        let layer = try omlx.layer(log: log)
+        #expect(layer.mode == .omlx && layer.wire?.url == log && FileManager.default.fileExists(atPath: log.path))
+        #expect(try LocalLayer.Setup.scripted.layer(log: log).wire == nil)
+        var dumped = ""
+        dump(omlx, to: &dumped)
+        for shown in ["\(omlx)", String(reflecting: omlx), dumped, "\(Optional(omlx) as Any)"] {
+            #expect(!shown.contains("sk-test") && shown.contains("omlx"), "\(shown)")
+        }
+    }
+}

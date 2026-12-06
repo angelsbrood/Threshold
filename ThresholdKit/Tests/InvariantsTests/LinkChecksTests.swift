@@ -82,7 +82,7 @@ struct LinkChecksTests {
 
     private let mac: Set<IPAddress> = [IPAddress(literal: "192.168.1.20")!, IPAddress(literal: "fd00::20")!]
     private let names: Set<String> = ["Some-Mac.local"]
-    private let ports: Set<UInt16> = [LinkWire.port, LinkWire.enrollPort]
+    private let ports: [UInt16: String] = [LinkWire.port: "the link's port", LinkWire.enrollPort: "the link's port", 8000: "oMLX's port"]
 
     private func entry(_ host: String, _ port: UInt16, _ outcome: EgressProxy.Entry.Outcome, via: String? = nil, target: UInt16? = nil) -> EgressProxy.Entry {
         EgressProxy.Entry(time: t0, outcome: outcome, host: host, port: port, text: "\(outcome.rawValue) \(host):\(port)",
@@ -96,10 +96,12 @@ struct LinkChecksTests {
             entry("192.168.1.20", LinkWire.port, .refused),
             entry("some-mac.local.", LinkWire.port, .refused),
             entry("192.168.1.20", 443, .refused),
+            entry("127.0.0.1", 8000, .refused),
         ]
-        let verdict = Checks.roomNeverReachedTheLink(egress, macAddresses: mac, macNames: names, linkPorts: ports)
+        let verdict = Checks.roomNeverReachedTheLink(egress, macAddresses: mac, macNames: names, ports: ports)
         #expect(verdict.passed, "\(verdict.violations)")
-        #expect(verdict.checked.contains("3 asked"))
+        #expect(verdict.checked.contains("4 asked"))
+        #expect(verdict.checked.contains("nor oMLX's port nor the link's port"))
     }
 
     @Test("A connection to the Mac's address, its name, a name leading to it, or the link's port fails, naming neither")
@@ -111,12 +113,17 @@ struct LinkChecksTests {
             entry("innocent.example", 443, .connected, via: "192.168.1.20", target: 443),
             entry("public.example", LinkWire.port, .connected, via: "203.0.113.5", target: LinkWire.port),
             entry("shop.threshold.test", 80, .connected, via: "127.0.0.1", target: LinkWire.enrollPort),
+            entry("127.0.0.1", 8000, .connected, via: "127.0.0.1", target: 8000),
+            entry("shop.threshold.test", 80, .connected, via: "127.0.0.1", target: 8000),
         ]
         for planted in cases {
-            let verdict = Checks.roomNeverReachedTheLink([planted], macAddresses: mac, macNames: names, linkPorts: ports)
+            let verdict = Checks.roomNeverReachedTheLink([planted], macAddresses: mac, macNames: names, ports: ports)
             #expect(!verdict.passed, "\(planted.text)")
             #expect(!verdict.violations.joined().contains("192.168") && !verdict.violations.joined().lowercased().contains("some-mac"))
         }
+        let omlx = Checks.roomNeverReachedTheLink([entry("shop.threshold.test", 80, .connected, via: "127.0.0.1", target: 8000)],
+                                                  macAddresses: mac, macNames: names, ports: ports)
+        #expect(omlx.violations == ["the room's connection to oMLX's port (port 8000) was connected"])
     }
 
     @Test("Only a refusal at TLS passes the listener's check")

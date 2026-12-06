@@ -1,0 +1,36 @@
+import Foundation
+import Providers
+
+/// The brief writer's stand-in: a fixture's brief for a task it knows, or the task unchanged.
+/// It sends nothing anywhere, so unit tests and unattended runs need no oMLX.
+public struct ScriptedBriefWriter: BriefWriter {
+    public let name = "scripted"
+    public var fixtures: [String: Brief]
+
+    public init(fixtures: [String: Brief] = [:]) {
+        self.fixtures = fixtures
+    }
+
+    public func brief(for task: String) async throws -> Brief {
+        fixtures[task] ?? Brief(text: task)
+    }
+}
+
+/// The judge's stand-in: a fixture's answer for a frame it knows (by the frame's SHA-256), or
+/// what a standard run expects: ready at the checkout signal, done when the model ends its turn.
+public struct ScriptedJudge: Judge {
+    public let name = "scripted"
+    public var fixtures: [String: Judgment]
+
+    public init(fixtures: [String: Judgment] = [:]) {
+        self.fixtures = fixtures
+    }
+
+    public func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
+        if let fixed = fixtures[frame.sha256] { return fixed }
+        switch point {
+        case .checkoutSignal: return Judgment(standing: .ready, confidence: 1, overAsks: 0, toAgent: 0)
+        case .modelEnded: return Judgment(standing: .done, confidence: 1, overAsks: 0, toAgent: 0)
+        }
+    }
+}

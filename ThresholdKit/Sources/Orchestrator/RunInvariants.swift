@@ -4,6 +4,7 @@ import Foundation
 import Handoff
 import Invariants
 import Link
+import Local
 import Loop
 import Providers
 import Scanning
@@ -49,6 +50,13 @@ final class ProcessSampler {
 public final class RunInvariants {
     /// The start of every Claude sign-in token. A pattern only: Threshold never reads a token.
     nonisolated public static let tokenPrefix = "sk-ant-"
+
+    /// The ports on this Mac the room must never reach (invariant 11): the link's, and oMLX's.
+    nonisolated static let closedPorts: [UInt16: String] = [
+        LinkWire.port: "the link's port",
+        LinkWire.enrollPort: "the link's port",
+        UInt16(OMLXModels().endpoint.port ?? 8000): "oMLX's port",
+    ]
     /// A string the golden image holds on disk (a Chromium policy's name): the clone scan's
     /// control, so a scan that reads nothing can't pass.
     nonisolated public static let diskControl = "UrlKeyedAnonymizedDataCollectionEnabled"
@@ -315,7 +323,7 @@ public final class RunInvariants {
         }
         let mac = Self.macIdentity()
         verdict(Checks.roomNeverReachedTheLink(inputs.room.egressEntries, macAddresses: mac.addresses, macNames: mac.names,
-                                               linkPorts: [LinkWire.port, LinkWire.enrollPort]))
+                                               ports: Self.closedPorts))
         run.note("     Its active test is vm door's: the room asks for the Mac's LAN address and .local name on the link's port, and each is refused.")
         if let answer = inputs.listener, !inputs.servesTheLink, answer == .notListening || answer == .silent {
             run.note("     The link's listener isn't up (\(answer)): Threshold for macOS isn't running, so this run has no link to check.")

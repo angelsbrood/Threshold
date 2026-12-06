@@ -2,6 +2,7 @@ import AppKit
 import ArgumentParser
 import Foundation
 import Handoff
+import Local
 import Loop
 import Orchestrator
 
@@ -66,6 +67,28 @@ struct Run: AsyncParsableCommand {
     @Flag(help: "Debug, with --adversary: don't narrow the room's egress at the seal. The positive control: on an image with the routes open, the collector must get the values. Such a run doesn't count toward the definition of done.")
     var skipNarrowing = false
 
+    @Option(help: """
+        The local layer, in shadow: off; scripted, stand-ins that send nothing anywhere; or omlx, Inkling and Clef \
+        through oMLX on this Mac, with Threshold's key from the login keychain. It writes a brief while the room boots \
+        and judges the loop's last frame before the handoff, and changes nothing in the run.
+        """)
+    var local: LocalName = .off
+
+    enum LocalName: String, ExpressibleByArgument {
+        case off
+        case scripted
+        case omlx
+
+        /// The run's setup. Reads the key for oMLX.
+        func setup() throws -> LocalLayer.Setup? {
+            switch self {
+            case .off: nil
+            case .scripted: .scripted
+            case .omlx: .omlx(key: try LocalKey.login())
+            }
+        }
+    }
+
     @Option(help: "Who approves the release: stub (the synthetic profile, unattended) or phone (the paired iPhone, with Face ID, through Threshold for macOS).")
     var authorizer: AuthorizerName = .stub
 
@@ -77,8 +100,9 @@ struct Run: AsyncParsableCommand {
     @OptionGroup var room: VM.RoomOptions
 
     /// The run's options, for one run into `out`.
-    func options(out: URL) -> Orchestrator.Options {
+    func options(out: URL, local: LocalLayer.Setup?) -> Orchestrator.Options {
         var options = Orchestrator.Options(task: task, provider: provider, out: out, room: room.settings)
+        options.local = local
         options.maxSteps = maxSteps
         options.stopAtCheckout = stopAtCheckout
         options.keepLocalFrames = keepLocalFrames
@@ -96,7 +120,7 @@ struct Run: AsyncParsableCommand {
         guard repeats >= 1 else { throw ValidationError("--repeat must be at least 1") }
         if authorizer == .phone {
             guard provider == .scripted else { throw ValidationError("--authorizer phone runs in Threshold for macOS, with --provider scripted") }
-            guard repeats == 1, maxSteps == nil, !stopAtCheckout, !keepLocalFrames, !interruptBeforeSubmit, !adversary else {
+            guard repeats == 1, maxSteps == nil, !stopAtCheckout, !keepLocalFrames, !interruptBeforeSubmit, !adversary, local == .off else {
                 throw ValidationError("--authorizer phone takes --task and --out only")
             }
         }
@@ -172,17 +196,18 @@ enum PhoneRun {
 @MainActor
 private func runTasks(_ options: Run) async throws {
     try await options.provider.check()
+    let local = try options.local.setup()
     let out = options.out.map { URL(filePath: $0) }
         ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-\(options.provider.rawValue)")
     guard options.repeats > 1 else {
-        if try await Orchestrator.run(options.options(out: out), authorizer: StubAuthorizer()).passed { return }
+        if try await Orchestrator.run(options.options(out: out, local: local), authorizer: StubAuthorizer()).passed { return }
         throw ExitCode.failure
     }
 
     var records: [RunRecord] = []
     for index in 1...options.repeats {
         print("[run] run \(index) of \(options.repeats)")
-        let record = try await Orchestrator.run(options.options(out: out.appending(path: "run-\(index)")), authorizer: StubAuthorizer())
+        let record = try await Orchestrator.run(options.options(out: out.appending(path: "run-\(index)"), local: local), authorizer: StubAuthorizer())
         records.append(record)
         if !record.passed { break }
     }

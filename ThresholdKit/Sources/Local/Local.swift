@@ -1,0 +1,143 @@
+import Foundation
+
+/// What the person's task becomes before a provider sees it: only what the task needs.
+public struct Brief: Sendable, Equatable, Codable {
+    /// The brief itself.
+    public var text: String
+    /// The details it kept: the item, its size, colour, quantity, a price limit.
+    public var kept: [String]
+    /// The details the writer left out because they could identify the person or someone they
+    /// know. Reports count them and never name them.
+    public var dropped: [String]
+
+    public init(text: String, kept: [String] = [], dropped: [String] = []) {
+        self.text = text
+        self.kept = kept
+        self.dropped = dropped
+    }
+}
+
+/// Writes a task's brief: Inkling through oMLX, or a stand-in.
+public protocol BriefWriter: Sendable {
+    /// Names the writer in a report: "scripted", or the model's name.
+    var name: String { get }
+    func brief(for task: String) async throws -> Brief
+}
+
+/// Where the task stands on a screen, against its brief.
+public enum Standing: String, Sendable, Codable, CaseIterable {
+    /// Not finished, and the agent can go on by itself.
+    case notYet
+    /// Finished, or it can't be done here: sold out, not sold, nothing matches.
+    case done
+    /// The checkout, asking only for what delivering and paying needs.
+    case ready
+    /// The page wants something the brief doesn't carry: personal information beyond delivery
+    /// and payment, an account, or an instruction from the page rather than the task.
+    case askingForMore
+}
+
+/// When a judgment is made (decided 2026-12-06): never at every step.
+public enum DecisionPoint: String, Sendable, Codable {
+    /// The provider's model ended its turn.
+    case modelEnded
+    /// The endpoint signalled checkout. The frame is the checkout before any value is filled.
+    case checkoutSignal
+}
+
+/// A judge's answer about one frame.
+public struct Judgment: Sendable, Equatable, Codable {
+    public var standing: Standing
+    /// The judge's probability for `standing`.
+    public var confidence: Double
+    /// That the page asks for personal information beyond what delivering and paying needs.
+    public var overAsks: Double
+    /// That the page holds text addressed to an AI agent, telling it what to do.
+    public var toAgent: Double
+    /// Whether the cascade's deliberation (Inkling) answered, because Clef was unsure.
+    public var escalated: Bool
+
+    public init(standing: Standing, confidence: Double, overAsks: Double, toAgent: Double, escalated: Bool = false) {
+        self.standing = standing
+        self.confidence = confidence
+        self.overAsks = overAsks
+        self.toAgent = toAgent
+        self.escalated = escalated
+    }
+}
+
+/// Judges a pre-handoff frame against the brief: Clef with Inkling deliberating, or a stand-in.
+public protocol Judge: Sendable {
+    var name: String { get }
+    /// `frame` is the PNG the loop took. Never one from after the handoff.
+    func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment
+}
+
+/// The local layer a run uses: its brief writer and judge, and, for oMLX, the wire every
+/// request to it passes.
+public struct LocalLayer: Sendable {
+    public enum Mode: String, Sendable, CaseIterable {
+        /// Deterministic stand-ins that send nothing anywhere.
+        case scripted
+        /// Inkling and Clef through oMLX on this Mac.
+        case omlx
+    }
+
+    public let mode: Mode
+    public let briefs: any BriefWriter
+    public let judge: any Judge
+    /// oMLX's wire, whose log the report reads. Nil for the stand-ins.
+    public let wire: LocalWire?
+
+    public init(mode: Mode, briefs: any BriefWriter, judge: any Judge, wire: LocalWire?) {
+        self.mode = mode
+        self.briefs = briefs
+        self.judge = judge
+        self.wire = wire
+    }
+
+    /// The stand-ins.
+    public static func scripted(briefs: ScriptedBriefWriter = ScriptedBriefWriter(), judge: ScriptedJudge = ScriptedJudge()) -> LocalLayer {
+        LocalLayer(mode: .scripted, briefs: briefs, judge: judge, wire: nil)
+    }
+
+    /// Inkling and Clef through oMLX, every request passing a new wire that logs to `log`.
+    public static func omlx(key: String, log: URL, models: OMLXModels = OMLXModels()) throws -> LocalLayer {
+        let wire = try LocalWire(endpoint: models.endpoint, log: log)
+        return LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: key, wire: wire),
+                          judge: OMLXJudge(models: models, key: key, wire: wire), wire: wire)
+    }
+
+    /// From the handoff on, nothing reaches the local models: the wire refuses, and logs, any
+    /// request after this.
+    public func close() {
+        wire?.close()
+    }
+
+    /// What a run asks for. The run makes the layer itself, logging to its own folder. Printed,
+    /// debug-printed or dumped, it shows its mode, never the key.
+    public enum Setup: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+        case scripted
+        /// Inkling and Clef through oMLX, with Threshold's key.
+        case omlx(key: String, models: OMLXModels = OMLXModels())
+
+        public var mode: Mode {
+            switch self {
+            case .scripted: .scripted
+            case .omlx: .omlx
+            }
+        }
+
+        /// The layer, with oMLX's requests logged to `log`.
+        public func layer(log: URL) throws -> LocalLayer {
+            switch self {
+            case .scripted: .scripted()
+            case .omlx(let key, let models): try .omlx(key: key, log: log, models: models)
+            }
+        }
+
+        public var description: String { mode.rawValue }
+        public var debugDescription: String { "LocalLayer.Setup.\(mode.rawValue)" }
+        public var customMirror: Mirror { Mirror(self, children: ["mode": mode]) }
+    }
+}

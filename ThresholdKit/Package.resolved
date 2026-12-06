@@ -1,5 +1,5 @@
 {
-  "originHash" : "99a557f9ce9edbc33004a6a4b55aba354980009b4767a996142af58690163a72",
+  "originHash" : "d7278029439c106acd181dd2fa1e7d55d0471bb1d994e89edfa63f6f72cf0b22",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "d60edb0b2dba4d9f39dce0405e109bd613c3f1e3",
         "version" : "1.37.1"
+      }
+    },
+    {
+      "identity" : "decisionfoundationmodels",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/angelsbrood/DecisionFoundationModels.git",
+      "state" : {
+        "revision" : "81135aeac475b08c3a6b580ca40a4dd5320c1718",
+        "version" : "0.1.0"
       }
     },
     {
@@ -26,6 +35,15 @@
       "state" : {
         "revision" : "aa61ccf3fe6e6c012823a0c08a45d79855a26ee0",
         "version" : "2.29.0"
+      }
+    },
+    {
+      "identity" : "omlxfoundationmodels",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/angelsbrood/OMLXFoundationModels.git",
+      "state" : {
+        "revision" : "b02c12184eafc3994add49a63650c8858dace253",
+        "version" : "0.2.0"
       }
     },
     {

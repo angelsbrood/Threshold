@@ -40,6 +40,8 @@ targets:
         product: Scanning
       - package: ThresholdKit
         product: Fields
+      - package: ThresholdKit
+        product: Local
     info:
       path: macOS/Info.plist
       properties:

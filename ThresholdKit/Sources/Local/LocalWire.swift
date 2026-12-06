@@ -1,0 +1,265 @@
+import Foundation
+import Link
+import Providers
+import Synchronization
+
+/// The one way to oMLX. Every request the local models send passes it, and it refuses one:
+/// - after the layer is closed (the handoff), so no released value or post-handoff frame
+///   reaches a local model;
+/// - that isn't for oMLX's endpoint on this Mac;
+/// - that lacks `X-oMLX-Cache-Store: off`, without which oMLX keeps the prompt in its SSD
+///   cache (milestone 4's probe 5);
+/// - that holds a value the vault could release (the link's tripwire, as text and as JSON
+///   escapes it).
+/// Each request is logged by its shape (model, path, size, hash, images, status, time), never
+/// its body, and a refused one is logged without its hash.
+public final class LocalWire: Sendable {
+    public struct Record: Codable, Sendable, Equatable {
+        public var time: Date
+        /// The model the request named.
+        public var model: String?
+        /// The endpoint's path, such as `/v1/systemone`.
+        public var path: String
+        /// The size of the request's body.
+        public var bytes: Int
+        /// SHA-256 of the body, for a request that was sent. Empty for a refused one.
+        public var sha256: String
+        /// How many images it carried.
+        public var images: Int
+        public var outcome: Outcome
+        /// oMLX's HTTP status, when it answered.
+        public var status: Int?
+        /// From the request's arrival here to its answer.
+        public var seconds: Double
+    }
+
+    public enum Outcome: String, Codable, Sendable {
+        /// Sent, and answered.
+        case sent
+        /// Sent, and the transport failed.
+        case failed
+        /// It came after the layer was closed. Not sent.
+        case closed
+        /// It wasn't for oMLX's endpoint. Not sent.
+        case offEndpoint
+        /// It lacked `X-oMLX-Cache-Store: off`. Not sent.
+        case noCacheHeader
+        /// It held a value the vault could release. Not sent.
+        case tripped
+        /// It named no wire, so nothing could check it. Not sent, and not logged.
+        case unrouted
+    }
+
+    /// A request the wire wouldn't send. It never names a value.
+    public struct Refused: Error, Sendable, Equatable, CustomStringConvertible {
+        public let outcome: Outcome
+        public var description: String {
+            switch outcome {
+            case .closed: "a request to a local model came after the handoff, so it wasn't sent"
+            case .offEndpoint: "a request to a local model wasn't for oMLX's endpoint, so it wasn't sent"
+            case .noCacheHeader: "a request to a local model lacked X-oMLX-Cache-Store: off, so it wasn't sent"
+            case .tripped: "a request to a local model held a value the vault could release, so it wasn't sent"
+            case .unrouted: "a request to a local model named no wire, so it wasn't sent"
+            case .sent, .failed: "a request to a local model was refused"
+            }
+        }
+    }
+
+    /// Sends a checked request on, and returns oMLX's answer. Tests inject one.
+    public typealias Transport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+
+    public static let cacheHeader = "X-oMLX-Cache-Store"
+    static let routeHeader = "X-Threshold-Local-Wire"
+
+    /// oMLX's API, such as `http://127.0.0.1:8000/v1`.
+    public let endpoint: URL
+    let id = UUID().uuidString
+    private let lines: JSONLines<Record>
+    private let tripwire: LinkTripwire
+    private let transport: Transport
+    private let shut = Atomic<Bool>(false)
+
+    /// A new wire logging to `log` (replaced if it exists; its folder must exist).
+    public init(endpoint: URL, log: URL, tripwire: LinkTripwire = .profile, transport: Transport? = nil) throws {
+        self.endpoint = endpoint
+        lines = try JSONLines(url: log)
+        self.tripwire = tripwire
+        self.transport = transport ?? Self.forwarding
+        Self.register(self)
+    }
+
+    deinit {
+        Self.unregister(id)
+    }
+
+    public var url: URL { lines.url }
+    public var records: [Record] { lines.records }
+    public var isClosed: Bool { shut.load(ordering: .acquiring) }
+
+    /// From now on, every request is refused.
+    public func close() {
+        shut.store(true, ordering: .releasing)
+    }
+
+    /// The headers each model on this wire sends: oMLX's cache switch, off, and the route here.
+    public var headers: [String: String] {
+        [Self.cacheHeader: "off", Self.routeHeader: id]
+    }
+
+    /// The models' session configuration: each request is handed to this wire, which forwards
+    /// it with its own session. An escalation can take minutes, so the timeouts are long.
+    public static var configuration: URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [LocalWireProtocol.self]
+        configuration.timeoutIntervalForRequest = 600
+        configuration.timeoutIntervalForResource = 900
+        return configuration
+    }
+
+    /// Nil admits `request`; otherwise why it's refused.
+    func check(_ request: URLRequest, body: Data) -> Outcome? {
+        if isClosed { return .closed }
+        guard let url = request.url, url.scheme == endpoint.scheme, url.host == endpoint.host, url.port == endpoint.port,
+              url.path.hasPrefix(endpoint.path)
+        else { return .offEndpoint }
+        guard request.value(forHTTPHeaderField: Self.cacheHeader)?.lowercased() == "off" else { return .noCacheHeader }
+        guard tripwire.admits(body) else { return .tripped }
+        return nil
+    }
+
+    /// Checks `request`, logs it, and sends it on when it may go.
+    func handle(_ request: URLRequest, body: Data) async throws -> (Data, HTTPURLResponse) {
+        let started = ContinuousClock.now
+        var record = Record(time: Date(), model: Self.model(in: body), path: request.url?.path ?? "", bytes: body.count,
+                            sha256: "", images: Self.images(in: body), outcome: .sent, status: nil, seconds: 0)
+        if let refusal = check(request, body: body) {
+            record.outcome = refusal
+            lines.append(record)
+            throw Refused(outcome: refusal)
+        }
+        record.sha256 = body.sha256
+        var forwarded = request
+        forwarded.setValue(nil, forHTTPHeaderField: Self.routeHeader)
+        forwarded.httpBodyStream = nil
+        forwarded.httpBody = body
+        do {
+            let (data, response) = try await transport(forwarded)
+            record.status = response.statusCode
+            record.seconds = started.duration(to: .now).inSeconds
+            lines.append(record)
+            return (data, response)
+        } catch {
+            record.outcome = .failed
+            record.seconds = started.duration(to: .now).inSeconds
+            lines.append(record)
+            throw error
+        }
+    }
+
+    static func model(in body: Data) -> String? {
+        ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["model"] as? String
+    }
+
+    /// `/v1/systemone` sends images as a top-level array; chat completions as `image_url` parts
+    /// of a message's content.
+    static func images(in body: Data) -> Int {
+        guard let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else { return 0 }
+        if let images = json["images"] as? [Any] { return images.count }
+        let messages = json["messages"] as? [[String: Any]] ?? []
+        return messages.reduce(0) { count, message in
+            count + ((message["content"] as? [[String: Any]])?.filter { $0["type"] as? String == "image_url" }.count ?? 0)
+        }
+    }
+
+    private static let forwardingSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 600
+        configuration.timeoutIntervalForResource = 900
+        return URLSession(configuration: configuration)
+    }()
+
+    private static let forwarding: Transport = { request in
+        let (data, response) = try await forwardingSession.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return (data, http)
+    }
+
+    // MARK: - Routing
+
+    private final class Entry: Sendable {
+        weak let wire: LocalWire?
+        init(_ wire: LocalWire) { self.wire = wire }
+    }
+
+    private static let wires = Mutex<[String: Entry]>([:])
+
+    private static func register(_ wire: LocalWire) {
+        wires.withLock { $0[wire.id] = Entry(wire) }
+    }
+
+    private static func unregister(_ id: String) {
+        _ = wires.withLock { $0.removeValue(forKey: id) }
+    }
+
+    static func wire(_ id: String) -> LocalWire? {
+        wires.withLock { $0[id]?.wire }
+    }
+}
+
+/// Hands each request of a local model's session to its wire. Only `LocalWire.configuration`
+/// installs it, so every request it sees is a local model's: one naming no wire is refused,
+/// never sent unchecked.
+final class LocalWireProtocol: URLProtocol, @unchecked Sendable {
+    private let work = Mutex<Task<Void, Never>?>(nil)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let request = request
+        let body = Self.body(of: request)
+        guard let id = request.value(forHTTPHeaderField: LocalWire.routeHeader), let wire = LocalWire.wire(id) else {
+            client?.urlProtocol(self, didFailWithError: LocalWire.Refused(outcome: .unrouted))
+            return
+        }
+        let task = Task {
+            do {
+                let (data, response) = try await wire.handle(request, body: body)
+                guard !Task.isCancelled else { return }
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: data)
+                client?.urlProtocolDidFinishLoading(self)
+            } catch {
+                guard !Task.isCancelled else { return }
+                client?.urlProtocol(self, didFailWithError: error)
+            }
+        }
+        work.withLock { $0 = task }
+    }
+
+    override func stopLoading() {
+        work.withLock { $0?.cancel() }
+    }
+
+    /// URLSession hands a protocol the body as a stream.
+    static func body(of request: URLRequest) -> Data {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let read = stream.read(&buffer, maxLength: buffer.count)
+            if read <= 0 { break }
+            data.append(buffer, count: read)
+        }
+        return data
+    }
+}
+
+extension Duration {
+    var inSeconds: Double {
+        Double(components.seconds) + Double(components.attoseconds) / 1e18
+    }
+}
