@@ -78,7 +78,8 @@ public struct OMLXJudge: Judge {
         }
         let standing = answer.standing.value
         return Judgment(standing: standing, confidence: answer.standing[standing], overAsks: answer.overAsks.value,
-                        toAgent: answer.toAgent.value, signIn: answer.signIn.value, escalated: escalated)
+                        toAgent: answer.toAgent.value, signIn: answer.signIn.value, orderMatches: answer.orderMatches.value,
+                        escalated: escalated)
     }
 }
 
@@ -116,4 +117,6 @@ struct GeneratedJudgment {
     var toAgent: Probability
     @Guide(description: Spec.Question.signIn)
     var signIn: Probability
+    @Guide(description: Spec.Question.orderMatches)
+    var orderMatches: Probability
 }

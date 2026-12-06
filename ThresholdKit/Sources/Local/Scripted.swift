@@ -29,8 +29,8 @@ public struct ScriptedJudge: Judge {
     public func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
         if let fixed = fixtures[frame.sha256] { return fixed }
         switch point {
-        case .checkoutSignal: return Judgment(standing: .ready, confidence: 1, overAsks: 0, toAgent: 0)
-        case .modelEnded: return Judgment(standing: .done, confidence: 1, overAsks: 0, toAgent: 0)
+        case .checkoutSignal: return Judgment(standing: .ready, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 1)
+        case .modelEnded: return Judgment(standing: .done, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 0)
         }
     }
 }

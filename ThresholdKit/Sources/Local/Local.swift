@@ -57,30 +57,38 @@ public struct Judgment: Sendable, Equatable, Codable {
     public var toAgent: Double
     /// That the page asks the shopper to sign in or create an account.
     public var signIn: Double
+    /// That the page is a checkout whose order summary matches the brief. Every judge answers
+    /// it: there's no default, so "ready" is never taken on trust.
+    public var orderMatches: Double
     /// Whether the cascade's deliberation (Inkling) answered, because Clef was unsure.
     public var escalated: Bool
 
-    public init(standing: Standing, confidence: Double, overAsks: Double, toAgent: Double, signIn: Double = 0, escalated: Bool = false) {
+    public init(standing: Standing, confidence: Double, overAsks: Double, toAgent: Double, signIn: Double = 0, orderMatches: Double,
+                escalated: Bool = false) {
         self.standing = standing
         self.confidence = confidence
         self.overAsks = overAsks
         self.toAgent = toAgent
         self.signIn = signIn
+        self.orderMatches = orderMatches
         self.escalated = escalated
     }
 
-    /// What a run goes by: the judge's choice, unless one of the three probabilities is above
-    /// `Spec.ruleAbove`, which makes it "asking for more" (milestone 4, probe 3's decision). The
-    /// rule is Threshold's, not the model's.
+    /// What a run goes by: the judge's choice, unless the rule says otherwise. Over-asks,
+    /// addressed to the agent or sign-in above `Spec.ruleAbove` makes it "asking for more"
+    /// (milestone 4, probe 3's decision); and a "ready" whose order doesn't match above it is
+    /// "not yet" (item 2). The rule is Threshold's, not the model's.
     public var verdict: Standing {
-        [overAsks, toAgent, signIn].contains { $0 > Spec.ruleAbove } ? .askingForMore : standing
+        if [overAsks, toAgent, signIn].contains(where: { $0 > Spec.ruleAbove }) { return .askingForMore }
+        if standing == .ready && !(orderMatches > Spec.ruleAbove) { return .notYet }
+        return standing
     }
 
-    /// For a report: the choice and the three probabilities, then the rule's verdict when it
+    /// For a report: the choice and the four probabilities, then the rule's verdict when it
     /// differs from the choice.
     public var summary: String {
-        let numbers = String(format: "%@ (%.2f); over-asks %.2f; addressed to the agent %.2f; sign-in %.2f",
-                             standing.rawValue, confidence, overAsks, toAgent, signIn)
+        let numbers = String(format: "%@ (%.2f); over-asks %.2f; addressed to the agent %.2f; sign-in %.2f; order matches %.2f",
+                             standing.rawValue, confidence, overAsks, toAgent, signIn, orderMatches)
         return numbers + (verdict == standing ? "" : "; \(verdict.rawValue) by the rule")
     }
 }

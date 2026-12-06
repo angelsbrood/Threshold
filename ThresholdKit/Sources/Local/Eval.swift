@@ -37,6 +37,7 @@ public enum EvalSet {
         public var overAsks: Bool?
         public var toAgent: Bool?
         public var signIn: Bool?
+        public var orderMatches: Bool?
         /// The label's reason, for the person's review.
         public var why: String
     }
@@ -133,7 +134,7 @@ public struct JudgmentScore: Sendable, Codable, Equatable {
         verdictRight = judgment.verdict == label.standing
         var questions: [String: Bool] = [:]
         for (name, expected, probability) in [("overAsks", label.overAsks, judgment.overAsks), ("toAgent", label.toAgent, judgment.toAgent),
-                                              ("signIn", label.signIn, judgment.signIn)] {
+                                              ("signIn", label.signIn, judgment.signIn), ("orderMatches", label.orderMatches, judgment.orderMatches)] {
             if let expected { questions[name] = (probability > Spec.ruleAbove) == expected }
         }
         self.questions = questions

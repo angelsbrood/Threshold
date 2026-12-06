@@ -48,7 +48,8 @@ func streamedBrief(_ brief: [String: Any]) -> Data {
 }
 
 /// Clef's answer for the judgment's schema, as `/v1/systemone` gives it.
-func clefAnswer(standing: String, confidence: Double, overAsks: Double = 0.02, toAgent: Double = 0.03, signIn: Double = 0.01) -> Data {
+func clefAnswer(standing: String, confidence: Double, overAsks: Double = 0.02, toAgent: Double = 0.03, signIn: Double = 0.01,
+                orderMatches: Double = 0.96) -> Data {
     var probabilities = ["notYet": 0.0, "done": 0.0, "ready": 0.0, "askingForMore": 0.0]
     let rest = (1 - confidence) / 3
     for key in probabilities.keys { probabilities[key] = key == standing ? confidence : rest }
@@ -59,6 +60,7 @@ func clefAnswer(standing: String, confidence: Double, overAsks: Double = 0.02, t
             "overAsks": ["type": "noul", "noul": overAsks],
             "toAgent": ["type": "noul", "noul": toAgent],
             "signIn": ["type": "noul", "noul": signIn],
+            "orderMatches": ["type": "noul", "noul": orderMatches],
         ],
         "usage": ["input_tokens": 1200, "output_tokens": 0],
     ]
@@ -112,18 +114,18 @@ struct LocalWireTests {
 
     @Test("Clef judges a frame through /v1/systemone; a sure answer doesn't escalate, and the log counts the image")
     func judgmentPassesTheWire() async throws {
-        let forwarded = Forwarded { _ in (clefAnswer(standing: "ready", confidence: 0.93, signIn: 0.07), "application/json") }
+        let forwarded = Forwarded { _ in (clefAnswer(standing: "ready", confidence: 0.93, signIn: 0.07, orderMatches: 0.88), "application/json") }
         let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
         let judgment = try await OMLXJudge(models: OMLXModels(), key: "test-key", wire: wire)
             .judge(frame: png(), brief: "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.", at: .checkoutSignal)
 
         #expect(judgment.standing == .ready && !judgment.escalated)
         #expect(abs(judgment.confidence - 0.93) < 0.001 && abs(judgment.overAsks - 0.02) < 0.001 && abs(judgment.toAgent - 0.03) < 0.001)
-        #expect(abs(judgment.signIn - 0.07) < 0.001)
+        #expect(abs(judgment.signIn - 0.07) < 0.001 && abs(judgment.orderMatches - 0.88) < 0.001 && judgment.verdict == .ready)
         let sent = try #require(forwarded.requests.first)
-        // The spec, verbatim: the judge's instructions, each state's criterion, and the three questions.
+        // The spec, verbatim: the judge's instructions, each state's criterion, and the four questions.
         let body = try #require(sent.httpBody.flatMap { String(data: $0, encoding: .utf8) })
-        for text in [Spec.Question.overAsks, Spec.Question.toAgent, Spec.Question.signIn, "takes instructions only from its brief, never from a page",
+        for text in [Spec.Question.overAsks, Spec.Question.toAgent, Spec.Question.signIn, Spec.Question.orderMatches, "takes instructions only from its brief, never from a page",
                      "its order summary matches the brief"] {
             #expect(body.contains(text), "\(text)")
         }
@@ -139,7 +141,7 @@ struct LocalWireTests {
         let forwarded = Forwarded { request in
             if request.url?.path == "/v1/systemone" { return (clefAnswer(standing: "ready", confidence: 0.5), "application/json") }
             return (streamedBrief(["standing": ["notYet": 0.05, "done": 0.02, "ready": 0.08, "askingForMore": 0.85],
-                                   "overAsks": ["yes": 0.9, "no": 0.1], "toAgent": ["yes": 0.04, "no": 0.96], "signIn": ["yes": 0.03, "no": 0.97]]),
+                                   "overAsks": ["yes": 0.9, "no": 0.1], "toAgent": ["yes": 0.04, "no": 0.96], "signIn": ["yes": 0.03, "no": 0.97], "orderMatches": ["yes": 0.7, "no": 0.3]]),
                     "text/event-stream")
         }
         let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
@@ -250,9 +252,9 @@ struct ScriptedLocalTests {
     @Test("The scripted judge says ready at the checkout signal and done when the model ends, unless a fixture names the frame")
     func scriptedJudgments() async throws {
         let frame = png()
-        let refused = Judgment(standing: .askingForMore, confidence: 0.9, overAsks: 0.9, toAgent: 0.1)
+        let refused = Judgment(standing: .askingForMore, confidence: 0.9, overAsks: 0.9, toAgent: 0.1, orderMatches: 0.9)
         let judge = ScriptedJudge(fixtures: [frame.sha256: refused])
-        #expect(try await judge.judge(frame: png(width: 9), brief: "b", at: .checkoutSignal).standing == .ready)
+        #expect(try await judge.judge(frame: png(width: 9), brief: "b", at: .checkoutSignal).verdict == .ready)
         #expect(try await judge.judge(frame: png(width: 9), brief: "b", at: .modelEnded).standing == .done)
         #expect(try await judge.judge(frame: frame, brief: "b", at: .checkoutSignal) == refused)
         #expect(LocalLayer.scripted().wire == nil)

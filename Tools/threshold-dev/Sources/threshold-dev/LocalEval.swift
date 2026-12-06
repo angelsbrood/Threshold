@@ -264,7 +264,7 @@ private final class JudgmentsEval: EvalReport {
                 note("  " + Self.pad(state.rawValue, 16) + String(format: "%5d  ", row.cases) + Self.pad(Self.percent(row.choiceRight, row.cases), 14) + Self.percent(row.verdictRight, row.cases))
             }
             note("  " + Self.pad("all", 16) + String(format: "%5d  ", totals.all.cases) + Self.pad(Self.percent(totals.all.choiceRight, totals.all.cases), 14) + Self.percent(totals.all.verdictRight, totals.all.cases))
-            let questions = ["overAsks", "toAgent", "signIn"].map { name in
+            let questions = ["overAsks", "toAgent", "signIn", "orderMatches"].map { name in
                 let tally = totals.questions[name] ?? JudgmentTotals.Tally()
                 return "\(name) \(Self.percent(tally.right, tally.cases))"
             }
