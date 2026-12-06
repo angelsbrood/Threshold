@@ -17,8 +17,9 @@ let package = Package(
         .package(url: "https://github.com/swift-server/swift-service-lifecycle", from: "2.13.0"),
     ],
     targets: [
-        // The demo endpoint. It's its own package because it isn't part of
-        // Threshold, and no Threshold app links it.
+        // The demo endpoint. It's its own package because it isn't part of Threshold.
+        // While it's the only endpoint, Threshold for macOS links it through ThresholdKit's
+        // Orchestrator, which starts it for each run (the person, 2026-12-05).
         .target(
             name: "MockShop",
             dependencies: [

@@ -8,6 +8,7 @@
 import CleanRoom
 import CryptoKit
 import Foundation
+import Orchestrator
 
 /// The Debian cloud image every golden image starts from (PLAN.md, Decisions: Linux distribution).
 enum BaseImage {

@@ -7,33 +7,13 @@ import Loop
 import MockShop
 import Providers
 
-/// How a run ended: the loop's own ending, or, after the checkout signal, the handoff's.
-enum RunEnd: Equatable, CustomStringConvertible {
-    /// The loop ended without the signal, or at it with `--stop-at-checkout`.
-    case loop(TaskLoop.EndState)
-    /// The form was filled and submitted, and the endpoint took the order.
-    case completed(order: String)
-    /// The filler wouldn't fill, and why. Nothing was submitted.
-    case handoffRefused(String)
-    case handoffFailed(String)
-
-    var description: String {
-        switch self {
-        case .loop(let state): state.description
-        case .completed(let order): "completed (order \(order))"
-        case .handoffRefused(let why): "handoffRefused (\(why))"
-        case .handoffFailed(let why): "handoffFailed (\(why))"
-        }
-    }
-}
-
-/// `run`'s handoff, from the checkout signal to the endpoint's answer: the provider sealed
+/// A run's handoff, from the checkout signal to the endpoint's answer: the provider sealed
 /// at the signal and its processes confirmed gone, the DevTools lockdown lifted, the filler
-/// run with the stub authorizer, one look at the filled form in memory, and the order number
+/// run with the run's authorizer, one look at the filled form in memory, and the order number
 /// read through DevTools. `handoff.jsonl` records every stage, never a value.
 @MainActor
 struct RunHandoff {
-    static let endpoint = "http://\(RunningShop.host)"
+    static let endpoint = DemoShop.endpoint
 
     struct Options {
         /// Write the frames taken after the fill to `local-frames/`. Debug only: such a run
@@ -57,12 +37,11 @@ struct RunHandoff {
     let options: Options
     /// Text recognition, warming up since the run started.
     let textRecognition: Task<Duration, Never>
-    let stub = StubAuthorizer()
-    /// The stub, passed through with only a weak hold on its release.
+    /// The run's authorizer, passed through with only a weak hold on its release.
     private let witness: Witness
     let log: HandoffLog
 
-    init(run: RoomCheck, room: Room, gate: ProviderGate, checkout: CheckoutWatch, claude: ClaudeProvider?, options: Options, textRecognition: Task<Duration, Never>) throws {
+    init(run: RoomCheck, room: Room, gate: ProviderGate, checkout: CheckoutWatch, claude: ClaudeProvider?, authorizer: any Authorizer, options: Options, textRecognition: Task<Duration, Never>) throws {
         self.run = run
         self.room = room
         self.gate = gate
@@ -70,12 +49,15 @@ struct RunHandoff {
         self.claude = claude
         self.options = options
         self.textRecognition = textRecognition
-        witness = Witness(stub)
+        witness = Witness(authorizer)
         log = try HandoffLog(url: run.out.appending(path: "handoff.jsonl"))
     }
 
     /// Whether anything still holds the release. Once the handoff has ended, nothing should.
     var releaseStillReferenced: Bool { witness.release != nil }
+
+    /// The record of each release the authorizer approved.
+    var approvals: [Authorization] { witness.approvals }
 
     /// Hands off, and says how it ended. It throws only when cancelled, after the log's last
     /// line says so.
@@ -102,8 +84,8 @@ struct RunHandoff {
         guard let sealedAt = gate.sealedAt else { return failBeforeFilling("the provider wasn't sealed at the signal") }
         log.append(HandoffLog.Entry(stage: .sealed, time: sealedAt))
         // Nothing is released into a room that can still reach anywhere but the endpoint.
-        guard options.skipNarrowing || room.egressNarrowing?.endpoint == EgressPolicy.normalized(RunningShop.host) else {
-            return failBeforeFilling("the room's egress wasn't narrowed to \(RunningShop.host) at the signal")
+        guard options.skipNarrowing || room.egressNarrowing?.endpoint == EgressPolicy.normalized(DemoShop.host) else {
+            return failBeforeFilling("the room's egress wasn't narrowed to \(DemoShop.host) at the signal")
         }
 
         let left = try await providerProcesses()
@@ -241,13 +223,14 @@ struct RunHandoff {
         run.check(true, "end state: \(end)")
 
         let order = shop.records.first { $0.kind == .order }?.order
-        let wrong = Set(HandoffWalk.expected.keys).union(order?.fields.keys ?? [:].keys).filter { order?.fields[$0] != HandoffWalk.expected[$0] }.sorted()
+        let wrong = Set(DemoShop.expected.keys).union(order?.fields.keys ?? [:].keys).filter { order?.fields[$0] != DemoShop.expected[$0] }.sorted()
         run.check(order?.layout == .standard && wrong.isEmpty,
-                  "the shop's order holds exactly the profile's values for the \(HandoffWalk.expected.count) fields the form asked for" + (wrong.isEmpty ? "" : "; wrong: \(wrong)"))
+                  "the shop's order holds exactly the profile's values for the \(DemoShop.expected.count) fields the form asked for" + (wrong.isEmpty ? "" : "; wrong: \(wrong)"))
         run.check(order.map { String($0.number) } == number, "the order number read through DevTools from the page, \(number), is the shop's")
-        let approvals = stub.approvals
-        run.check(approvals.count == 1 && approvals.allSatisfy { $0.fields == HandoffWalk.asked && $0.method == .stub && $0.endpoint == Self.endpoint },
-                  "\(approvals.count) stub approval\(approvals.count == 1 ? "" : "s"), for exactly the ten fields at \(Self.endpoint)")
+        // Each approval's method is the authorizer's own: the stub's until Face ID's (item 6).
+        let methods = Set(approvals.map(\.method.rawValue)).sorted().joined(separator: " and ")
+        run.check(approvals.count == 1 && approvals.allSatisfy { $0.fields == DemoShop.asked && $0.endpoint == Self.endpoint },
+                  "\(approvals.count) \(methods.isEmpty ? "" : methods + " ")approval\(approvals.count == 1 ? "" : "s"), for exactly the ten fields at \(Self.endpoint)")
         let stages: [HandoffLog.Entry.Stage] = [.signal, .sealed, .providerGone, .lifted, .attached, .page, .form, .authorization, .filled, .checked, .frame, .submitted, .answer, .end]
         run.check(entries.map(\.stage) == stages && entries.last?.release == "cleared",
                   "handoff.jsonl has every stage in order, and the release was cleared: \(entries.map(\.stage.rawValue).joined(separator: ", "))")
@@ -279,14 +262,14 @@ struct RunHandoff {
 
 extension DevToolsSession {
     /// The one top-level page at `origin`.
-    func page(at origin: String) async throws -> Target {
+    public func page(at origin: String) async throws -> Target {
         let pages = try await targets().filter { $0.type == "page" && Origin.of($0.url) == origin }
         guard pages.count == 1, let page = pages.first else { throw Refusal(description: "expected one page at \(origin), found \(pages.count)") }
         return page
     }
 
     /// `expression`'s value in the one top-level page at `origin`.
-    func evaluate(at origin: String, _ expression: String) async throws -> JSONValue? {
+    public func evaluate(at origin: String, _ expression: String) async throws -> JSONValue? {
         let session = try await attach(to: try await page(at: origin).id)
         defer { Task { _ = try? await send("Target.detachFromTarget", ["sessionId": .string(session)]) } }
         let result = try await send("Runtime.evaluate", ["expression": .string(expression), "returnByValue": true], session: session)
@@ -294,12 +277,15 @@ extension DevToolsSession {
     }
 }
 
-/// An authorizer that passes requests to another, and keeps only a weak reference to the
-/// release it hands back: the run's way to show the release is gone after the handoff.
+/// An authorizer that passes requests to another, keeps the record of each approval, and
+/// keeps only a weak reference to the release it hands back: the run's way to show the
+/// release is gone after the handoff.
 @MainActor
 final class Witness: Authorizer {
     let authorizer: any Authorizer
     private(set) weak var release: Release?
+    /// The authorization of each release that passed through.
+    private(set) var approvals: [Authorization] = []
 
     init(_ authorizer: any Authorizer) {
         self.authorizer = authorizer
@@ -310,6 +296,7 @@ final class Witness: Authorizer {
     func authorize(_ request: AuthorizationRequest) async throws -> Release {
         let release = try await authorizer.authorize(request)
         self.release = release
+        approvals.append(release.authorization)
         return release
     }
 }

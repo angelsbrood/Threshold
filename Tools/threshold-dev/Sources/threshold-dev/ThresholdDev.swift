@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import Orchestrator
 import Providers
 
 @main
@@ -17,12 +18,10 @@ struct NotBuiltYet: Error, CustomStringConvertible {
     var description: String { "not built yet: work item \(workItem)" }
 }
 
-enum ProviderName: String, CaseIterable, ExpressibleByArgument {
-    case openai
-    case claude
-    /// A stand-in that answers from the mock shop's layout reports, for checking the loop without a model.
-    case scripted
-}
+/// The providers `run` and `probe tools` take: Orchestrator's.
+typealias ProviderName = Orchestrator.Provider
+
+extension Orchestrator.Provider: @retroactive ExpressibleByArgument {}
 
 // MARK: - image
 

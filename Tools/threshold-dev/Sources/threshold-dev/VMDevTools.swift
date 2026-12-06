@@ -2,6 +2,7 @@ import ArgumentParser
 import CleanRoom
 import Envelope
 import Foundation
+import Orchestrator
 
 // MARK: - vm devtools
 

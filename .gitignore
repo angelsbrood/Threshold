@@ -34,6 +34,8 @@ logs/
 *.key
 *.pem
 *.p12
+*.p8
+*.mobileprovision
 .env*
 
 # OS noise

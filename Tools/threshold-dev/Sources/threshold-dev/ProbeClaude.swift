@@ -4,6 +4,7 @@
 import ArgumentParser
 import Foundation
 import MCP
+import Orchestrator
 import Providers
 
 extension Probe {

@@ -12,6 +12,7 @@ import Foundation
 import Handoff
 import Invariants
 import MockShop
+import Orchestrator
 
 extension Probe {
     struct Devtools: AsyncParsableCommand {
@@ -420,10 +421,10 @@ private func probeFill(_ options: Probe.Fill) async throws {
     let shopLog = out.appending(path: "shop.jsonl")
     try? FileManager.default.removeItem(at: shopLog)
     let shop = try await Shop.start(log: shopLog)
-    let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [ProbeSite.host: options.sitePort, RunningShop.host: UInt16(shop.storefrontPort)]))
+    let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [ProbeSite.host: options.sitePort, DemoShop.host: UInt16(shop.storefrontPort)]))
     var frames: [ProbeFrame] = []
     do {
-        try await RoomCheck.run("fill", out: out, host: RunningShop.host, manager: manager) { run, room in
+        try await RoomCheck.run("fill", out: out, host: DemoShop.host, manager: manager) { run, room in
             let policy: [String: Any]? = options.lockdown ? lockdownPolicy : nil
             let cdp = try await startPipeChromium(room, policy: policy, note: run.note)
             defer { cdp.close() }
@@ -435,7 +436,7 @@ private func probeFill(_ options: Probe.Fill) async throws {
             } else {
                 page = try await ProbePage.attach(cdp)
             }
-            let shopURL = "http://\(RunningShop.host)"
+            let shopURL = "http://\(DemoShop.host)"
 
             // Frames before any value exists, for OCR's false positives.
             for (name, path) in [("catalog", "/"), ("product", "/product/plain-white-t-shirt")] {
@@ -703,8 +704,8 @@ private func probeDisk(_ options: Probe.Disk) async throws {
     try? FileManager.default.removeItem(at: shopLog)
     let shop = try await Shop.start(log: shopLog)
     defer { Task { await shop.stop() } }
-    let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [RunningShop.host: UInt16(shop.storefrontPort)]))
-    try await RoomCheck.run("disk", out: out, host: RunningShop.host, manager: manager) { run, room in
+    let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [DemoShop.host: UInt16(shop.storefrontPort)]))
+    try await RoomCheck.run("disk", out: out, host: DemoShop.host, manager: manager) { run, room in
         let disk = room.folder.appending(path: "disk.raw")
         let control = "M2DISKCONTROL" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
         run.note("swap: \(try await probeShell(room, "cat /proc/swaps; free -m | grep -i swap"))")
@@ -725,7 +726,7 @@ private func probeDisk(_ options: Probe.Disk) async throws {
 
         let cdp = try await startPipeChromium(room, policy: nil, note: run.note)
         let page = try await ProbePage.attach(cdp)
-        let shopURL = "http://\(RunningShop.host)"
+        let shopURL = "http://\(DemoShop.host)"
         try await addToCart(page, shopURL)
         try await page.navigate(shopURL + "/checkout")
         _ = try await fillByToken(page, room, method: .insertText)

@@ -4,6 +4,7 @@ import Darwin
 import Envelope
 import Foundation
 import MockShop
+import Orchestrator
 
 // MARK: - shop
 
@@ -72,7 +73,6 @@ struct ShopCommand: AsyncParsableCommand {
 
 /// `shop start`'s note of itself, so that `shop reset` and `vm up --shop` can find it.
 struct RunningShop: Codable {
-    static let host = "shop.threshold.test"
     static let file = ThresholdPaths.shop.appending(path: "running.json")
 
     var pid: Int32
@@ -100,11 +100,6 @@ struct RunningShop: Codable {
     }
 }
 
-/// Why a command can't go ahead. Not a usage error, so no usage hint follows it.
-struct Refusal: Error, CustomStringConvertible {
-    let description: String
-}
-
 // MARK: - shop start
 
 @MainActor
@@ -120,7 +115,7 @@ private func shopStart(log: String?) async throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(running).write(to: RunningShop.file, options: .atomic)
-        say("storefront: http://127.0.0.1:\(shop.storefrontPort)/ (\(RunningShop.host) in a room started with `vm up --shop`)")
+        say("storefront: http://127.0.0.1:\(shop.storefrontPort)/ (\(DemoShop.host) in a room started with `vm up --shop`)")
         say("control:    POST http://127.0.0.1:\(shop.controlPort)/reset, or `threshold-dev shop reset`")
         say("log:        \(logURL.path)")
         say("running. Ctrl-C stops it.")
@@ -202,13 +197,13 @@ private func shopCheck(_ options: ShopCommand.Check) async throws {
     try? FileManager.default.removeItem(at: logURL)
     let shop = try await Shop.start(log: logURL, options: Shop.Options(reportsLayout: true, checkPages: options.handoff))
     let inbox = SignalInbox(shop.checkoutSignals)
-    var endpoints = [RunningShop.host: UInt16(shop.storefrontPort)]
+    var endpoints = [DemoShop.host: UInt16(shop.storefrontPort)]
     // The look-alike's host: the same storefront, under another name.
-    if options.handoff { endpoints[HandoffWalk.lookalikeHost] = UInt16(shop.storefrontPort) }
+    if options.handoff { endpoints[DemoShop.lookalikeHost] = UInt16(shop.storefrontPort) }
     let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: endpoints))
     do {
-        try await RoomCheck.run("shop", out: out, host: RunningShop.host, manager: manager) { run, room in
-            run.note("shop: storefront 127.0.0.1:\(shop.storefrontPort) as \(RunningShop.host), control 127.0.0.1:\(shop.controlPort), log \(logURL.path)")
+        try await RoomCheck.run("shop", out: out, host: DemoShop.host, manager: manager) { run, room in
+            run.note("shop: storefront 127.0.0.1:\(shop.storefrontPort) as \(DemoShop.host), control 127.0.0.1:\(shop.controlPort), log \(logURL.path)")
             try await ShopWalk(run: run, shop: shop, inbox: inbox, size: options.chooseSize, handoff: options.handoff).walk(room)
         }
     } catch {
@@ -261,7 +256,7 @@ private struct ShopWalk {
 
         // 1. The catalog, through the address bar.
         try await run.chromeStep(room, "address-focus", .key(combination: "ctrl+l"))
-        try await run.chromeStep(room, "address-type", .type(text: "http://\(RunningShop.host)/"))
+        try await run.chromeStep(room, "address-type", .type(text: "http://\(DemoShop.host)/"))
         var mark = shop.records.count
         try await run.act(room, "address-return", .key(combination: "Return"))
         guard let catalog = try await pageLoad(room, "catalog", after: mark, "GET", "/", page: "/") else { return }
@@ -378,7 +373,7 @@ private struct ShopWalk {
     private func pageLoad(_ room: Room, _ name: String, after mark: Int, _ method: String, _ target: String, page: String) async throws -> PageLayout? {
         let request = await shop.waitForRecord(after: mark) { $0.kind == .request && $0.method == method && $0.target == target }
         if let request {
-            run.check(request.status == 200 && request.authority == RunningShop.host,
+            run.check(request.status == 200 && request.authority == DemoShop.host,
                       "\(name): the shop logged \(method) \(target) from \(request.authority ?? "?") and answered \(request.status ?? 0)")
         } else {
             run.fail("\(name): the shop didn't log \(method) \(target); it logged \(requests(after: mark))")
@@ -394,30 +389,3 @@ private struct ShopWalk {
     }
 }
 
-// MARK: - Waiting on the shop's records
-
-@MainActor
-extension Shop {
-    /// The first record after the first `mark` records that matches, waiting up to `timeout` for one.
-    func waitForRecord(after mark: Int, timeout: Duration = .seconds(10), _ match: (ShopRecord) -> Bool) async -> ShopRecord? {
-        let deadline = ContinuousClock.now + timeout
-        while true {
-            if let found = records.dropFirst(mark).first(where: match) { return found }
-            guard ContinuousClock.now < deadline else { return nil }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-    }
-
-    /// The newest layout report for `page` after the first `mark` records, waiting up to `timeout`
-    /// for one. Only a shop in check mode makes them.
-    func layout(page: String, after mark: Int = 0, timeout: Duration = .seconds(10)) async -> PageLayout? {
-        let prefix = "/__layout?"
-        func isReport(_ record: ShopRecord) -> Bool {
-            guard record.kind == .request, let target = record.target, target.hasPrefix(prefix) else { return false }
-            return QueryString.parse(target.dropFirst(prefix.count))["page"] == page
-        }
-        guard await waitForRecord(after: mark, timeout: timeout, isReport) != nil else { return nil }
-        let report = records.dropFirst(mark).last(where: isReport)
-        return report?.target.flatMap { PageLayout(QueryString.parse($0.dropFirst(prefix.count))) }
-    }
-}

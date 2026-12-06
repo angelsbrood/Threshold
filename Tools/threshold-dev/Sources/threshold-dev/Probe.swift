@@ -5,6 +5,7 @@ import ArgumentParser
 import CleanRoom
 import Envelope
 import Foundation
+import Orchestrator
 
 struct Probe: AsyncParsableCommand {
     static let configuration = CommandConfiguration(

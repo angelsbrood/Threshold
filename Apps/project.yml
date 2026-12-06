@@ -1,0 +1,90 @@
+# Threshold's two apps. Threshold.xcodeproj is generated from this file with XcodeGen: edit
+# this, then run `xcodegen` in this folder. Builds: scripts/build.sh mac-app | ios-app, with
+# derived data outside the iCloud-synced tree, since iCloud's extended attributes break codesign.
+name: Threshold
+options:
+  deploymentTarget:
+    macOS: "27.0"
+    iOS: "27.0"
+  createIntermediateGroups: true
+packages:
+  ThresholdKit:
+    path: ../ThresholdKit
+settings:
+  base:
+    DEVELOPMENT_TEAM: 7BCP6LV7HJ
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.3"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  # The headless host: no Dock icon, no menu bar and no window. It starts at login, and runs
+  # Orchestrator: until the link lands, only from its development switch.
+  Threshold-macOS:
+    type: application
+    platform: macOS
+    sources: [macOS]
+    dependencies:
+      - package: ThresholdKit
+        product: Orchestrator
+      - package: ThresholdKit
+        product: Handoff
+      - package: ThresholdKit
+        product: CleanRoom
+    info:
+      path: macOS/Info.plist
+      properties:
+        CFBundleDisplayName: Threshold
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.utilities
+    entitlements:
+      path: macOS/Threshold.entitlements
+      properties:
+        com.apple.security.virtualization: true
+        # Its own group, for the cluster CA's key (work item 3).
+        keychain-access-groups: ["$(AppIdentifierPrefix)moon.Threshold.mac"]
+    settings:
+      base:
+        PRODUCT_NAME: Threshold
+        PRODUCT_BUNDLE_IDENTIFIER: moon.Threshold.mac
+        ENABLE_HARDENED_RUNTIME: YES
+  # The person's surface. It links only ThresholdKit's iOS targets: the link's framing
+  # (Envelope) and the field vocabulary (Fields).
+  Threshold-iOS:
+    type: application
+    platform: iOS
+    sources: [iOS]
+    dependencies:
+      - package: ThresholdKit
+        product: Envelope
+      - package: ThresholdKit
+        product: Fields
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Threshold
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_NAME: Threshold
+        PRODUCT_BUNDLE_IDENTIFIER: moon.Threshold
+        TARGETED_DEVICE_FAMILY: "1"
+schemes:
+  Threshold-macOS:
+    build:
+      targets:
+        Threshold-macOS: all
+    run:
+      config: Debug
+  Threshold-iOS:
+    build:
+      targets:
+        Threshold-iOS: all
+    run:
+      config: Debug

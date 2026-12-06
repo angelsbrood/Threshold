@@ -1,12 +1,18 @@
 #!/bin/zsh
-# Build Threshold's host tool or guest helper, outside the source tree.
+# Build Threshold's host tool, guest helper or apps, outside the source tree.
 #
 #   scripts/build.sh host    threshold-dev, signed ad hoc with the virtualization entitlement
 #   scripts/build.sh guest   threshold-guest, a static aarch64 Linux binary
 #   scripts/build.sh ios-tests   ThresholdKit's iOS targets' tests (Envelope, Fields) in the
 #                                iOS Simulator; set THRESHOLD_SIMULATOR to a device's name or UDID
+#   scripts/build.sh mac-app     Threshold for macOS (Apps/Threshold.xcodeproj), team-signed
+#   scripts/build.sh ios-app     Threshold for iPhone, for the iOS Simulator
+#   scripts/build.sh ios-app device   … for an iPhone, team-signed
 #
-# Build output goes to stderr. The built binary's path is the only thing printed on stdout.
+# The apps build with automatic signing and -allowProvisioningUpdates, so Xcode may fetch or
+# renew their development profiles. Their derived data is in ~/Library/Caches/threshold-xcode/Apps.
+#
+# Build output goes to stderr. The built binary's or app's path is the only thing printed on stdout.
 #
 # Products live under ~/Library/Caches/threshold-spm. Synced folders get extended
 # attributes stamped onto their files, and codesign rejects binaries that carry them.
@@ -15,6 +21,15 @@ set -euo pipefail
 repo=${0:A:h:h}
 cache=$HOME/Library/Caches/threshold-spm
 guest_swift=6.4.3   # must match the installed Static Linux SDK
+apps_data=$HOME/Library/Caches/threshold-xcode/Apps
+
+# Builds an app's scheme for a destination, and prints the app's path.
+app_build() {
+  local scheme=$1 destination=$2 products=$3
+  xcodebuild build -project "$repo/Apps/Threshold.xcodeproj" -scheme "$scheme" -configuration Debug \
+    -destination "$destination" -derivedDataPath "$apps_data" -allowProvisioningUpdates >&2
+  print -r -- "$apps_data/Build/Products/$products/Threshold.app"
+}
 
 case ${1:-} in
   host)
@@ -51,8 +66,18 @@ for runtime, devices in sorted(json.load(sys.stdin)["devices"].items(), reverse=
     xcodebuild test -scheme ThresholdKit-iOS -destination "platform=iOS Simulator,id=$device" \
       -derivedDataPath "$HOME/Library/Caches/threshold-xcode/ThresholdKit" >&2
     ;;
+  mac-app)
+    app_build Threshold-macOS "platform=macOS" Debug
+    ;;
+  ios-app)
+    case ${2:-simulator} in
+      simulator) app_build Threshold-iOS "generic/platform=iOS Simulator" Debug-iphonesimulator ;;
+      device)    app_build Threshold-iOS "generic/platform=iOS" Debug-iphoneos ;;
+      *) print -u2 "usage: scripts/build.sh ios-app [simulator|device]"; exit 64 ;;
+    esac
+    ;;
   *)
-    print -u2 "usage: scripts/build.sh host|guest|ios-tests"
+    print -u2 "usage: scripts/build.sh host|guest|ios-tests|mac-app|ios-app [simulator|device]"
     exit 64
     ;;
 esac

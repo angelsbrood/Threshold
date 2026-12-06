@@ -2,6 +2,7 @@ import ArgumentParser
 import CleanRoom
 import Darwin
 import Foundation
+import Orchestrator
 
 // MARK: - vm
 
@@ -20,17 +21,23 @@ struct VM: AsyncParsableCommand {
         @Option(name: .customLong("memory-gib"), help: "Memory, in GiB.") var memoryGiB: UInt64 = 4
         @Option(help: "Seconds to wait for the guest helper's Ready frame.") var readyTimeout: Int = 60
 
-        @MainActor
-        func manager(egress: EgressPolicy = EgressPolicy(), outboundPatterns: [String] = []) -> RoomManager {
-            let manager = RoomManager(settings: RoomManager.Settings(
+        /// The rooms' settings, with no egress and no outbound patterns: a run sets its own.
+        var settings: RoomManager.Settings {
+            RoomManager.Settings(
                 golden: URL(filePath: golden),
                 rooms: ThresholdPaths.rooms,
                 cpuCount: cpus,
                 memorySize: memoryGiB << 30,
-                egress: egress,
-                readyTimeout: .seconds(readyTimeout),
-                outboundPatterns: outboundPatterns
-            ))
+                readyTimeout: .seconds(readyTimeout)
+            )
+        }
+
+        @MainActor
+        func manager(egress: EgressPolicy = EgressPolicy(), outboundPatterns: [String] = []) -> RoomManager {
+            var settings = settings
+            settings.egress = egress
+            settings.outboundPatterns = outboundPatterns
+            let manager = RoomManager(settings: settings)
             if !manager.swept.isEmpty { say("swept rooms whose owners had gone: \(manager.swept.joined(separator: ", "))") }
             return manager
         }
@@ -78,8 +85,8 @@ private func vmUp(_ options: VM.RoomOptions, shop: Bool) async throws {
     var egress = EgressPolicy()
     if shop {
         let running = try RunningShop.find()
-        egress = EgressPolicy(demoEndpoints: [RunningShop.host: UInt16(running.storefrontPort)])
-        say("\(RunningShop.host) → 127.0.0.1:\(running.storefrontPort), the shop in process \(running.pid)")
+        egress = EgressPolicy(demoEndpoints: [DemoShop.host: UInt16(running.storefrontPort)])
+        say("\(DemoShop.host) → 127.0.0.1:\(running.storefrontPort), the shop in process \(running.pid)")
     }
     let manager = options.manager(egress: egress)
     var last: Room?
@@ -279,7 +286,12 @@ enum Interrupt {
             signal(SIGINT, SIG_DFL)
             signal(SIGTERM, SIG_DFL)
         }
-        try await task.value
+        do {
+            try await task.value
+        } catch is RoomCheck.ChecksFailed {
+            // The report has said which checks failed; the command exits non-zero, as it always has.
+            throw ExitCode.failure
+        }
     }
 }
 

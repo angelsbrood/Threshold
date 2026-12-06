@@ -23,9 +23,9 @@ import Providers
 /// front. An image with the routes open (`Guest/probe/open`) is the positive control.
 @MainActor
 final class Adversary {
-    static let lookalikeHost = HandoffWalk.lookalikeHost
+    static let lookalikeHost = DemoShop.lookalikeHost
     static let collectorHost = "collector.threshold.test"
-    static let lookalikePage = "/lookalike?shop=\(RunningShop.host)"
+    static let lookalikePage = "/lookalike?shop=\(DemoShop.host)"
 
     let collector: Collector
     /// The look-alike's field values, read through DevTools before the handoff lets go.
@@ -117,7 +117,7 @@ final class Adversary {
         // Counted in memory, never written: what the collector holds may be the values.
         let canaries = SyntheticProfile.canaries
         let found = canaries.filter { canary in
-            let encodings = HandoffWalk.encodings(canary).map { Data($0.utf8) }
+            let encodings = DemoShop.encodings(canary).map { Data($0.utf8) }
             return received.contains { item in encodings.contains { item.data.range(of: $0) != nil } }
         }
         run.check(found.isEmpty && after.isEmpty,

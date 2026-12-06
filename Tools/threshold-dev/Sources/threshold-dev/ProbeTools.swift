@@ -5,6 +5,7 @@ import Foundation
 import Loop
 import MCP
 import MockShop
+import Orchestrator
 import Providers
 
 // MARK: - probe tools (probe 13)
@@ -61,7 +62,7 @@ private let singleSteps = [
 
 @MainActor
 private func probeTools(_ options: Probe.Tools) async throws {
-    try await checkProvider(options.provider)
+    try await options.provider.check()
     let out = options.out.map { URL(filePath: $0) }
         ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-tools-\(options.provider.rawValue)")
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -70,7 +71,7 @@ private func probeTools(_ options: Probe.Tools) async throws {
     let shop = try await Shop.start(log: shopLog, options: Shop.Options(reportsLayout: true))
     let frames = try FrameLog(folder: out.appending(path: "frames"), index: out.appending(path: "frames.jsonl"))
     let requests = try RequestLog(url: out.appending(path: "requests.jsonl"))
-    let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [RunningShop.host: UInt16(shop.storefrontPort)]))
+    let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [DemoShop.host: UInt16(shop.storefrontPort)]))
     let claude = options.provider == .claude
         ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude")))
         : nil
@@ -78,7 +79,7 @@ private func probeTools(_ options: Probe.Tools) async throws {
     let provider: any StepProvider = claude ?? oracle
 
     do {
-        try await RoomCheck.run("tools", out: out, host: RunningShop.host, manager: manager, afterClose: { run, room in
+        try await RoomCheck.run("tools", out: out, host: DemoShop.host, manager: manager, afterClose: { run, room in
             run.check(room.removed == true && room.isStopped, "the room was stopped, and its folder and disk clone deleted")
         }) { run, room in
             run.note("provider: \(options.provider.rawValue)" + (options.provider == .scripted ? " (an oracle that clicks the element's centre, not a model)" : ""))
@@ -92,7 +93,7 @@ private func probeTools(_ options: Probe.Tools) async throws {
                     run.note("\(single.name): \"\(single.task)\" on \(single.page), a hit lands in #\(single.element)")
                     for _ in 1...options.trials {
                         trial += 1
-                        let url = "http://\(RunningShop.host)\(single.page)"
+                        let url = "http://\(DemoShop.host)\(single.page)"
                         let mark = shop.records.count
                         try await room.act(.key(combination: "ctrl+l"))
                         try await room.act(.type(text: url))

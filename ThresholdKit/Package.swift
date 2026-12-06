@@ -18,8 +18,12 @@ let package = Package(
         .library(name: "Handoff", targets: ["Handoff"]),
         .library(name: "Scanning", targets: ["Scanning"]),
         .library(name: "Invariants", targets: ["Invariants"]),
+        .library(name: "Orchestrator", targets: ["Orchestrator"]),
     ],
     dependencies: [
+        // The demo endpoint, which Orchestrator starts for each run. Threshold for macOS links it
+        // through Orchestrator while the mock shop is the only endpoint (the person, 2026-12-05).
+        .package(path: "../MockShop"),
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk", exact: "0.12.1"),
         .package(url: "https://github.com/hummingbird-project/hummingbird", from: "2.29.0"),
         // Already resolved through Hummingbird; named here because Providers uses them directly.
@@ -75,6 +79,17 @@ let package = Package(
         // records, so each can be tested against a planted violation.
         .target(name: "Invariants", dependencies: ["Fields", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning"]),
 
+        // One task, end to end: the shop, a fresh room, the loop, the handoff, and the report
+        // with every check. threshold-dev's `run` and Threshold for macOS both run it.
+        .target(
+            name: "Orchestrator",
+            dependencies: [
+                "Fields", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants",
+                .product(name: "MockShop", package: "MockShop"),
+                .product(name: "MCP", package: "swift-sdk"),
+            ]
+        ),
+
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
         .testTarget(name: "EnvelopeTests", dependencies: ["Envelope"]),
@@ -84,5 +99,6 @@ let package = Package(
         .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Fields", "Providers"]),
         .testTarget(name: "ScanningTests", dependencies: ["Scanning"]),
         .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Fields", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning"]),
+        .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Loop"]),
     ]
 )

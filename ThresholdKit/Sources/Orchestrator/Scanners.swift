@@ -11,7 +11,7 @@ import Vision
 // squashed to lower case without whitespace.
 
 /// Recognized text, by Vision on this Mac.
-func recognizeText(_ png: Data) async throws -> [String] {
+public func recognizeText(_ png: Data) async throws -> [String] {
     var request = RecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.usesLanguageCorrection = false
@@ -20,22 +20,22 @@ func recognizeText(_ png: Data) async throws -> [String] {
 }
 
 /// Lower case, without whitespace, as OCR's lines and the canaries are compared.
-func squashed(_ text: String) -> String {
+public func squashed(_ text: String) -> String {
     Checks.squashed(text)
 }
 
 /// Runs text recognition once on a line of rendered text, and says how long it took. The
 /// first request from a newly built binary took about 26 s (later runs of the same binary,
-/// 70–140 ms), so `run` starts this in the background as it starts, and the handoff waits
+/// 70–140 ms), so a run starts this in the background as it starts, and the handoff waits
 /// for it before it lifts anything: the release is never live while Vision gets ready.
-func warmUpTextRecognition() async -> Duration {
+public func warmUpTextRecognition() async -> Duration {
     let started = ContinuousClock.now
     if let png = renderedText("Threshold warms up 0123456789") { _ = try? await recognizeText(png) }
     return started.duration(to: .now)
 }
 
 /// A PNG of one line of black text on white.
-func renderedText(_ text: String) -> Data? {
+public func renderedText(_ text: String) -> Data? {
     let width = 720, height = 80
     guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }

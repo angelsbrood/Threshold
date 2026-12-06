@@ -44,12 +44,12 @@ final class ProcessSampler {
 
 /// The run's half of the invariants: the inputs the checks need, and the report's section.
 @MainActor
-final class RunInvariants {
+public final class RunInvariants {
     /// The start of every Claude sign-in token. A pattern only: Threshold never reads a token.
-    nonisolated static let tokenPrefix = "sk-ant-"
+    nonisolated public static let tokenPrefix = "sk-ant-"
     /// A string the golden image holds on disk (a Chromium policy's name): the clone scan's
     /// control, so a scan that reads nothing can't pass.
-    nonisolated static let diskControl = "UrlKeyedAnonymizedDataCollectionEnabled"
+    nonisolated public static let diskControl = "UrlKeyedAnonymizedDataCollectionEnabled"
     /// What Threshold's own folder scan leaves out, by path relative to it. `claude-config` is
     /// Claude Code's own, which Threshold never reads. `images` holds the golden image, whose
     /// data the clone scan reads, and build inputs. `rooms` holds the clones, each scanned on its own.
@@ -58,10 +58,12 @@ final class RunInvariants {
     /// The room's clone, scanned for released values, a token's prefix and the control once
     /// the VM is off and before the clone is deleted (`RoomCheck.run`'s `beforeDelete`).
     @MainActor
-    final class CloneScan {
-        private(set) var result: Result<ScanResult, any Error>?
+    public final class CloneScan {
+        public private(set) var result: Result<ScanResult, any Error>?
 
-        func scan(_ room: Room) async {
+        public init() {}
+
+        public func scan(_ room: Room) async {
             let disk = room.disk
             let needles = NeedleSet(SyntheticProfile.canaries + [RunInvariants.tokenPrefix, RunInvariants.diskControl])
             result = await Task.detached { Result { try ByteScan.file(disk, for: needles) } }.value
