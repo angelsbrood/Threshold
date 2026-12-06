@@ -56,7 +56,9 @@ enum PairingChecks {
         return lines
     }
 
-    /// Plants a control in the container, scans the container for it and for the token.
+    /// Plants a control in the container, scans the container for it and for the token. Only
+    /// the folders the app can write are scanned (Documents, Library, tmp): on an iPhone, the
+    /// container's own top level holds the system's metadata, which the app can't read.
     private static func scan(token: String) -> String {
         let home = URL(filePath: NSHomeDirectory(), directoryHint: .isDirectory)
         let control = "pairing-scan-control-\(UUID().uuidString)"
@@ -70,7 +72,10 @@ enum PairingChecks {
         defer { try? FileManager.default.removeItem(at: controlFile) }
         let forms = [token] + [LinkWire.data(base64url: token)?.base64EncodedString()].compactMap { $0 }
         do {
-            let result = try ByteScan.tree(home, for: NeedleSet([control] + forms))
+            let writable: Set<Substring> = ["Documents", "Library", "tmp"]
+            let result = try ByteScan.tree(home, for: NeedleSet([control] + forms)) { relative in
+                !writable.contains(relative.split(separator: "/").first ?? "")
+            }
             let controls = result.total(of: [control])
             let tokens = result.total(of: forms)
             let passed = controls > 0 && tokens == 0
