@@ -49,7 +49,7 @@ private final class FakeProvider: StepProvider {
 
     func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
         received.append(request)
-        try log.record(provider: name, step: request.step, body: Data("request \(request.step)".utf8), frames: [request.screenshot])
+        try log.record(provider: name, request: request, body: Data("request \(request.step)".utf8))
         whileAnswering(request.step)
         return script.isEmpty ? .endTurn("out of script") : script.removeFirst()
     }
@@ -72,7 +72,7 @@ private final class HangingProvider: StepProvider {
 
     func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
         if request.step != hangAt || logFirst {
-            try log.record(provider: name, step: request.step, body: Data("request \(request.step)".utf8), frames: [request.screenshot])
+            try log.record(provider: name, request: request, body: Data("request \(request.step)".utf8))
         }
         guard request.step == hangAt else { return click() }
         fire()

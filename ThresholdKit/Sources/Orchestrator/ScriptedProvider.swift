@@ -43,7 +43,7 @@ final class ScriptedProvider: StepProvider {
     private static let checkout = Move(page: "/cart") { try click($0, "checkout") }
 
     func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
-        try log.record(provider: name, step: request.step, body: try Self.body(request), frames: [request.screenshot])
+        try log.record(provider: name, request: request, body: try Self.body(request))
         let index = request.history.count
         guard index < moves.count else {
             return .endTurn("The script is finished.")
@@ -69,7 +69,7 @@ final class ScriptedProvider: StepProvider {
 
     /// The request as a real adapter would send it on the documented route: Threshold's
     /// instructions, the brief and history as text, and the latest screenshot as an image.
-    private static func body(_ request: StepRequest) throws -> Data {
+    static func body(_ request: StepRequest) throws -> Data {
         let object: [String: Any] = [
             "instructions": request.instructions,
             "brief": request.brief,

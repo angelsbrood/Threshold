@@ -4,6 +4,12 @@ import Synchronization
 /// Every request sent to a provider: which provider, which step, when, how many bytes,
 /// and hashes of the bytes and of each frame carried. Never the content, and never a
 /// token. It's how a run shows one request per step and none after the checkout signal.
+///
+/// It also stops requests before they're sent. Its tripwire looks for the synthetic profile's
+/// values in the request's bytes, screenshot included. Its screen (milestone 4, item 3) looks
+/// for the details the local layer's brief left out in the request's text, the brief and the
+/// history, as whole words ignoring case (`Phrase.words`): in a screenshot's base64, a short
+/// word like a name turns up by chance.
 public final class RequestLog: Sendable {
     public struct Record: Codable, Sendable, Equatable {
         public var provider: String
@@ -15,54 +21,92 @@ public final class RequestLog: Sendable {
         public var sha256: String
         /// SHA-256 of each frame the request carried, in order.
         public var frames: [String]
+        /// Whether the request's brief was the one the log was given (the local layer's). Nil
+        /// when it was given none.
+        public var carriesBrief: Bool?
     }
 
-    /// A request the tripwire stopped: it held one of the tripwire's values, and wasn't sent.
+    /// A request the log stopped: it held one of the tripwire's values or the screen's details,
+    /// and wasn't sent.
     public struct Trip: Sendable, Equatable {
+        public enum Kind: String, Sendable {
+            /// The tripwire: one of its values, in the request's bytes.
+            case tripwire
+            /// The screen: a detail the brief left out, in the request's text.
+            case screen
+        }
+
         public var provider: String
         public var step: Int
         public var time: Date
+        public var kind: Kind
     }
 
-    /// The error a tripped request throws. It never says which value was found.
+    /// The error a stopped request throws. It never says which value or detail was found.
     public struct Tripped: Error, Equatable, CustomStringConvertible {
         public var trip: Trip
         public var description: String {
-            "the request for step \(trip.step) held a value from the request log's tripwire, so it wasn't sent"
+            switch trip.kind {
+            case .tripwire: "the request for step \(trip.step) held a value from the request log's tripwire, so it wasn't sent"
+            case .screen: "the request for step \(trip.step) held a detail the brief left out, so it wasn't sent"
+            }
         }
     }
 
     private let lines: JSONLines<Record>
     private let needles: [Data]
+    private let screen: [String]
+    private let brief: String?
     private let tripped = Mutex<[Trip]>([])
 
     public var url: URL { lines.url }
     public var records: [Record] { lines.records }
     /// How many values the tripwire looks for.
     public var tripwireSize: Int { needles.count }
-    /// Requests the tripwire stopped.
+    /// How many details the screen looks for.
+    public var screenSize: Int { screen.count }
+    /// Requests the tripwire or the screen stopped.
     public var trips: [Trip] { tripped.withLock { $0 } }
 
-    /// Starts a new log at `url`, replacing any file there. The folder must exist. A request
-    /// whose bytes hold any of `tripwire` (UTF-8, such as the synthetic profile's canaries)
-    /// is refused, never logged and never sent.
-    public init(url: URL, tripwire: [String] = []) throws {
+    /// Starts a new log at `url`, replacing any file there. The folder must exist. A request is
+    /// refused, never logged and never sent, when its bytes hold any of `tripwire` (UTF-8, such
+    /// as the synthetic profile's canaries), or its text holds any of `screen` (the details a
+    /// brief left out, trimmed by `Phrase.detail`). `brief` is the brief every request should
+    /// carry, which each record says it did or didn't.
+    public init(url: URL, tripwire: [String] = [], screen: [String] = [], brief: String? = nil) throws {
         lines = try JSONLines(url: url)
         needles = tripwire.map { Data($0.utf8) }.filter { !$0.isEmpty }
+        self.screen = screen.compactMap(Phrase.detail)
+        self.brief = brief
     }
 
-    /// Records a request as it's sent: `body` is exactly what goes to the provider. Call it
-    /// before sending, because it throws `Tripped` if the tripwire finds a value in `body`.
+    /// Records `request` as it's sent: `body` is exactly what goes to the provider, rendered from
+    /// it. Call it before sending, because it throws `Tripped` if the tripwire finds a value in
+    /// `body`, or the screen a detail in the request's brief or history.
     @discardableResult
-    public func record(provider: String, step: Int, body: Data, frames: [Frame]) throws -> Record {
+    public func record(provider: String, request: StepRequest, body: Data) throws -> Record {
         if needles.contains(where: { body.range(of: $0) != nil }) {
-            let trip = Trip(provider: provider, step: step, time: Date())
-            tripped.withLock { $0.append(trip) }
-            throw Tripped(trip: trip)
+            throw trip(provider, request.step, .tripwire)
         }
-        let record = Record(provider: provider, step: step, time: Date(), bytes: body.count, sha256: body.sha256, frames: frames.map(\.sha256))
+        if wouldStop(request.brief + "\n" + request.historyText) {
+            throw trip(provider, request.step, .screen)
+        }
+        let record = Record(provider: provider, step: request.step, time: Date(), bytes: body.count, sha256: body.sha256,
+                            frames: [request.screenshot.sha256], carriesBrief: brief.map { request.brief == $0 })
         lines.append(record)
         return record
+    }
+
+    /// Whether the screen would stop a request holding `text`. It records nothing: a report uses
+    /// it for its control.
+    public func wouldStop(_ text: String) -> Bool {
+        screen.contains { Phrase.words($0, in: text) }
+    }
+
+    private func trip(_ provider: String, _ step: Int, _ kind: Trip.Kind) -> Tripped {
+        let trip = Trip(provider: provider, step: step, time: Date(), kind: kind)
+        tripped.withLock { $0.append(trip) }
+        return Tripped(trip: trip)
     }
 
     public static func read(_ url: URL) throws -> [Record] {

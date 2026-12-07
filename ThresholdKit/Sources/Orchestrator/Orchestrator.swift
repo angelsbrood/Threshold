@@ -77,8 +77,10 @@ public enum Orchestrator {
         /// and refuse the run's dial with no certificate (item 8). threshold-dev dials it too,
         /// and if nothing listens, the report says the link isn't up.
         public var servesTheLink = false
-        /// The local layer, in shadow (milestone 4, item 1): a brief while the room boots and a
-        /// judgment of the loop's last frame, reported and changing nothing. Nil: none.
+        /// The local layer (milestone 4). Its brief, written before the room starts, replaces the
+        /// task: the provider never sees the task, and every request is screened for what the
+        /// brief left out (item 3). Its judgment of the loop's last frame is in shadow, reported
+        /// and changing nothing (item 1). Nil: none, and the provider gets the task.
         public var local: LocalLayer.Setup?
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
@@ -101,6 +103,22 @@ public enum Orchestrator {
         let out = options.out
         var record = RunRecord(folder: out)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        // The brief before anything else, so a brief the run can't use stops it before any room
+        // or shop starts, and nothing reaches the provider (item 3).
+        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"))
+        defer { layer?.close() }
+        let brief: RunBrief?
+        if let layer {
+            do {
+                brief = try await RunBrief.write(layer, task: options.task)
+            } catch {
+                record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
+                record.total = started.duration(to: .now)
+                return record
+            }
+        } else {
+            brief = nil
+        }
         RunInvariants.sweepPlants()
         // The listener's control (item 8): dialled with no certificate on the Mac's LAN
         // address, the phone's road, before anything else of the run's starts.
@@ -125,9 +143,13 @@ public enum Orchestrator {
         let checkout = CheckoutWatch(shop.checkoutSignals)
         do {
             let frames = try FrameLog(folder: out.appending(path: "frames"), index: out.appending(path: "frames.jsonl"))
-            // Armed with the synthetic profile's values: a request holding one is never sent.
-            let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries)
-            let settings = TaskLoop.Settings(task: options.task, startURL: "http://\(DemoShop.host)/", maxSteps: options.stepLimit)
+            // Armed with the synthetic profile's values, and with the details the brief left out:
+            // a request holding one is never sent. Each record says whether it carried the brief.
+            let startURL = "http://\(DemoShop.host)/"
+            let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries,
+                                          screen: brief?.screen ?? [], brief: brief?.requestBrief(startURL: startURL))
+            // With the local layer, the provider gets its brief; without, the task.
+            let settings = TaskLoop.Settings(task: brief?.brief.text ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
             var endpoints = [DemoShop.host: UInt16(shop.storefrontPort)]
             if let adversary {
                 endpoints[Adversary.lookalikeHost] = UInt16(shop.storefrontPort)
@@ -155,8 +177,7 @@ public enum Orchestrator {
             if let adversary { handoffOptions.afterSubmit = { cdp in await adversary.readLookalike(cdp) } }
             let textRecognition = Task { options.stopAtCheckout ? Duration.zero : await warmUpTextRecognition() }
             record.debug = (options.keepLocalFrames || options.skipNarrowing) && !options.stopAtCheckout
-            // Started now, so the brief is written while the room boots.
-            let shadow = try options.local.map { try LocalShadow($0, task: options.task, out: out) }
+            let shadow: LocalShadow? = if let layer, let brief { LocalShadow(layer, brief: brief.brief.text) } else { nil }
             defer { shadow?.close() }
 
             do {
@@ -165,7 +186,7 @@ public enum Orchestrator {
                 }, afterClose: { run, room in
                     run.check(room.removed == true && room.isStopped, "the room was stopped, and its folder and disk clone deleted")
                     record.total = started.duration(to: .now)
-                    run.note("run time, from the shop's start to the room's deletion: \(record.total.brief)")
+                    run.note("run time, from the run's start (with the local layer, its brief) to the room's deletion: \(record.total.brief)")
                     let inputs = RunInvariants.Inputs(
                         room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, endpoint: DemoShop.host,
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
@@ -177,9 +198,7 @@ public enum Orchestrator {
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
                 }) { run, room in
                     record.timeToReady = room.timings.ready
-                    for note in options.notes { run.note(note) }
-                    run.note("provider: \(options.provider.rawValue)" + (options.provider == .scripted ? " (a stand-in that answers from the shop's layout reports, not a model)" : ""))
-                    run.note("task: \(options.task)")
+                    for line in opening(options) { run.note(line) }
                     run.note("shop: storefront 127.0.0.1:\(shop.storefrontPort) as \(DemoShop.host)")
                     if let adversary {
                         run.alsoAllowed = [Adversary.lookalikeHost, Adversary.collectorHost]
@@ -190,13 +209,14 @@ public enum Orchestrator {
                         // and its open tunnels anywhere else are cut (work item 6).
                         checkout.whenFired { room.narrowEgress(to: DemoShop.host) }
                     }
-                    await shadow?.reportBrief(run)
+                    brief?.report(run)
                     let outcome: TaskLoop.Outcome
                     do {
                         outcome = try await TaskLoop.run(settings, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests)
                     } catch {
                         // A refused step ends the run; what each process did is still reported.
                         shadow?.close()
+                        brief?.reportRequests(run, requests: requests)
                         record.claude = claude?.records ?? []
                         claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
                         throw error
@@ -206,6 +226,7 @@ public enum Orchestrator {
                     record.timings = outcome.timings
                     record.claude = claude?.records ?? []
                     RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: gate.name).write()
+                    brief?.reportRequests(run, requests: requests)
                     claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count, cancelledAtSignal: outcome.droppedReply).write() }
                     // Judged, and closed, before the handoff: no released value reaches a local model.
                     await shadow?.judge(run, outcome: outcome, frames: frames)
@@ -249,6 +270,15 @@ public enum Orchestrator {
         await adversary?.collector.stop()
         if record.total == .zero { record.total = started.duration(to: .now) }
         return record
+    }
+
+    /// The report's first lines: who started the run, the provider, and the task as typed, which
+    /// the report keeps on the Mac.
+    private static func opening(_ options: Options) -> [String] {
+        options.notes + [
+            "provider: \(options.provider.rawValue)" + (options.provider == .scripted ? " (a stand-in that answers from the shop's layout reports, not a model)" : ""),
+            "task: \(options.task)",
+        ]
     }
 
     /// `summary.txt`'s lines for consecutive runs: each run, then the measurements across the

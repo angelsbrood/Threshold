@@ -12,7 +12,8 @@ import Providers
 /// that arrives after it is acted on.
 public enum TaskLoop {
     public struct Settings: Sendable {
-        /// The task, as the person stated it.
+        /// The task the provider is told: the local layer's brief when there is one (milestone 4,
+        /// item 3), else the task as the person stated it.
         public var task: String
         /// Where the browser starts. Threshold opens it before the first step, without a request.
         public var startURL: String?

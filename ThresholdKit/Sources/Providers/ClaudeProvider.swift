@@ -55,7 +55,7 @@ public final class ClaudeProvider: StepProvider {
         let started = ContinuousClock.now
         let report: ClaudeCodeStep.Report
         do {
-            try log.record(provider: name, step: request.step, body: line, frames: [request.screenshot])
+            try log.record(provider: name, request: request, body: line)
             report = try await ClaudeCodeStep.run(configuration, server: server, batches: [[line]])
         } catch {
             await server.stop()

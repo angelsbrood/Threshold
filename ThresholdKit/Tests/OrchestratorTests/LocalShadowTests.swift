@@ -10,8 +10,9 @@ import Synchronization
 import Testing
 import UniformTypeIdentifiers
 
-/// The local layer in a run's shadow, with no room: the brief, the judgment of the loop's last
-/// frame, the close before the handoff, and the wire's rows in the report.
+/// The local layer's judgment in a run's shadow, with no room: the judgment of the loop's last
+/// frame against the brief, the close before the handoff, and the wire's rows in the report.
+/// The brief itself is `RunBriefTests`'.
 @MainActor
 @Suite("The local layer's shadow")
 struct LocalShadowTests {
@@ -48,21 +49,29 @@ struct LocalShadowTests {
         return TaskLoop.Outcome(endState: end, requests: 4, history: history, timings: [], droppedReply: false)
     }
 
-    @Test("With the stand-ins: a brief before the loop, the last frame judged at the checkout signal, reported by shape, then closed")
+    @Test("With the stand-ins: the last frame judged against the brief at the checkout signal, reported by shape, then closed")
     func scriptedShadow() async throws {
         let out = try folder()
         let last = Self.png(0.2)
-        let judge = ScriptedJudge(fixtures: [last.sha256: Judgment(standing: .ready, confidence: 0.9, overAsks: 0.05, toAgent: 0.01, orderMatches: 0.9)])
-        let shadow = LocalShadow(.scripted(briefs: ScriptedBriefWriter(fixtures: [Self.task: Self.fixture]), judge: judge), task: Self.task)
+        /// A judge that keeps the briefs it was given.
+        final class Against: Judge {
+            let name = "against"
+            let briefs = Mutex<[String]>([])
+            func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
+                briefs.withLock { $0.append(brief) }
+                return Judgment(standing: .ready, confidence: 0.9, overAsks: 0.05, toAgent: 0.01, orderMatches: 0.9)
+            }
+        }
+        let judge = Against()
+        let shadow = LocalShadow(LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: judge, wire: nil), brief: Self.fixture.text)
         let run = report(out)
-        await shadow.reportBrief(run)
         await shadow.judge(run, outcome: Self.outcome(.readyForAuthorization, last: last), frames: try FrameLog(folder: out.appending(path: "f"), index: out.appending(path: "f.jsonl")))
         shadow.reportWire(run)
 
         #expect(run.failures == 0, "\(run.report)")
-        #expect(shadow.brief == Self.fixture && shadow.judgment?.confidence == 0.9 && shadow.closedAt != nil)
+        #expect(judge.briefs.withLock { $0 } == [Self.fixture.text])
+        #expect(shadow.judgment?.confidence == 0.9 && shadow.closedAt != nil)
         let text = run.report.joined(separator: "\n")
-        #expect(text.contains("77 characters; 2 details kept, 3 left out"))
         #expect(text.contains("at the checkout signal, of the frame after step 4's action: ready (0.90)"))
         for word in Self.fixture.dropped + Self.fixture.kept + ["t-shirt"] { #expect(!text.contains(word), "\(word)") }
     }
@@ -73,7 +82,7 @@ struct LocalShadowTests {
         let frames = try FrameLog(folder: out.appending(path: "f"), index: out.appending(path: "f.jsonl"))
         let first = Self.png(0.7)
         try frames.log(Frame(png: first, width: 8, height: 6), step: 1)
-        let shadow = LocalShadow(.scripted(judge: ScriptedJudge(fixtures: [first.sha256: Judgment(standing: .done, confidence: 0.6, overAsks: 0, toAgent: 0, orderMatches: 0)])), task: Self.task)
+        let shadow = LocalShadow(.scripted(judge: ScriptedJudge(fixtures: [first.sha256: Judgment(standing: .done, confidence: 0.6, overAsks: 0, toAgent: 0, orderMatches: 0)])), brief: Self.fixture.text)
         let run = report(out)
         await shadow.judge(run, outcome: Self.outcome(.modelEnded("sold out"), last: nil), frames: frames)
         #expect(shadow.judgment?.confidence == 0.6 && run.failures == 0)
@@ -83,14 +92,14 @@ struct LocalShadowTests {
     @Test("A loop that hit its step limit has no judgment, and the layer still closes")
     func stepLimit() async throws {
         let out = try folder()
-        let shadow = LocalShadow(.scripted(), task: Self.task)
+        let shadow = LocalShadow(.scripted(), brief: Self.fixture.text)
         let run = report(out)
         await shadow.judge(run, outcome: Self.outcome(.stepLimit, last: Self.png()), frames: try FrameLog(folder: out.appending(path: "f"), index: out.appending(path: "f.jsonl")))
         #expect(shadow.judgment == nil && shadow.closedAt != nil && run.failures == 0)
         #expect(run.report.joined().contains("no judgment: the loop hit its step limit"))
     }
 
-    @Test("A brief or a judgment that fails is a failed check, naming nothing the task holds")
+    @Test("A judgment that fails is a failed check, naming nothing the task holds")
     func failures() async throws {
         struct Down: BriefWriter, Judge {
             let name = "down"
@@ -98,11 +107,10 @@ struct LocalShadowTests {
             func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment { throw URLError(.cannotConnectToHost) }
         }
         let out = try folder()
-        let shadow = LocalShadow(LocalLayer(mode: .omlx, briefs: Down(), judge: Down(), wire: nil), task: Self.task)
+        let shadow = LocalShadow(LocalLayer(mode: .omlx, briefs: Down(), judge: Down(), wire: nil), brief: Self.fixture.text)
         let run = report(out)
-        await shadow.reportBrief(run)
         await shadow.judge(run, outcome: Self.outcome(.readyForAuthorization, last: Self.png()), frames: try FrameLog(folder: out.appending(path: "f"), index: out.appending(path: "f.jsonl")))
-        #expect(run.failures == 2)
+        #expect(run.failures == 1 && shadow.closedAt != nil)
         #expect(!run.report.joined().contains("Tomasz"))
     }
 
@@ -129,9 +137,9 @@ struct LocalShadowTests {
     func omlxShadow() async throws {
         let out = try folder()
         let (layer, wire) = try Self.omlx(out)
-        let shadow = LocalShadow(layer, task: Self.task)
+        let written = try await RunBrief.write(layer, task: Self.task)
+        let shadow = LocalShadow(layer, brief: written.brief.text)
         let run = report(out)
-        await shadow.reportBrief(run)
         await shadow.judge(run, outcome: Self.outcome(.readyForAuthorization, last: Self.png()), frames: try FrameLog(folder: out.appending(path: "f"), index: out.appending(path: "f.jsonl")))
         shadow.reportWire(run)
 
@@ -153,9 +161,9 @@ struct LocalShadowTests {
     func requestAfterTheClose() async throws {
         let out = try folder()
         let (layer, _) = try Self.omlx(out)
-        let shadow = LocalShadow(layer, task: Self.task)
+        let written = try await RunBrief.write(layer, task: Self.task)
+        let shadow = LocalShadow(layer, brief: written.brief.text)
         let run = report(out)
-        await shadow.reportBrief(run)
         await shadow.judge(run, outcome: Self.outcome(.readyForAuthorization, last: Self.png()), frames: try FrameLog(folder: out.appending(path: "f"), index: out.appending(path: "f.jsonl")))
         // During the handoff, something asks the judge again.
         _ = try? await layer.judge.judge(frame: Self.png(), brief: "b", at: .checkoutSignal)

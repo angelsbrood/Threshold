@@ -99,7 +99,7 @@ struct GeneratedBrief {
     var text: String
     @Guide(description: "The details the task needs that the brief keeps: the item, its colour, size, material, quantity, price limit.")
     var kept: [String]
-    @Guide(description: "The details left out because they could identify the person or someone they know.")
+    @Guide(description: "Each detail left out because it could identify the person or someone they know, word for word as the task says it and as short as it can be: a name, a relationship, a place, a date or an occasion, each on its own.")
     var dropped: [String]
 }
 

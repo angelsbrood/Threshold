@@ -68,9 +68,10 @@ struct Run: AsyncParsableCommand {
     var skipNarrowing = false
 
     @Option(help: """
-        The local layer, in shadow: off; scripted, stand-ins that send nothing anywhere; or omlx, Inkling and Clef \
-        through oMLX on this Mac, with Threshold's key from the login keychain. It writes a brief while the room boots \
-        and judges the loop's last frame before the handoff, and changes nothing in the run.
+        The local layer: off; scripted, stand-ins that send nothing anywhere; or omlx, Inkling and Clef \
+        through oMLX on this Mac, with Threshold's key from the login keychain. It writes a brief before anything else \
+        starts, and the provider gets the brief instead of the task, every request screened for the details it left out. \
+        It judges the loop's last frame before the handoff, in shadow: the judgment changes nothing in the run.
         """)
     var local: LocalName = .off
 

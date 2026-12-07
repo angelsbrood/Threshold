@@ -24,8 +24,9 @@ enum TaskRuns {
         return UserDefaults.standard.string(forKey: providerKey).flatMap(Orchestrator.Provider.init(rawValue:)) ?? .scripted
     }
 
-    /// The Mac's switch for the local layer, in shadow (milestone 4, item 1): off unless it
-    /// says `scripted` or `omlx`. With oMLX, Threshold's key comes from the app's Keychain
+    /// The Mac's switch for the local layer (milestone 4): off unless it says `scripted` or
+    /// `omlx`. With it on, the provider gets the layer's brief instead of the task (item 3), and
+    /// its judgment is in shadow (item 1). With oMLX, Threshold's key comes from the app's Keychain
     /// group, copied there from the login keychain the first time.
     ///
     ///     defaults write moon.Threshold.mac TaskLocal -string omlx

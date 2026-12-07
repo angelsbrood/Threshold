@@ -96,6 +96,29 @@ struct ClaudeProviderTests {
         #expect(!String(decoding: line, as: UTF8.self).contains("Threshold's instructions"))
     }
 
+    /// The request log screens a request's brief and history (milestone 4, item 3), so nothing
+    /// else in the message's text may vary from request to request.
+    @Test("Besides the brief and the history, the step's text is Threshold's own wording, the same every step")
+    func messageTextIsTheScreenedText() throws {
+        let frame = Frame(png: Data([0x89, 0x50, 0x4E, 0x47, 4, 5, 6]), width: 1280, height: 800)
+        func text(_ request: StepRequest) throws -> String {
+            let object = try #require(try JSONSerialization.jsonObject(with: ClaudeProvider.message(for: request)) as? [String: Any])
+            let content = try #require((object["message"] as? [String: Any])?["content"] as? [[String: Any]])
+            #expect(content.filter { $0["type"] as? String == "text" }.count == 1)
+            return try #require(content.first { $0["type"] as? String == "text" }?["text"] as? String)
+        }
+        let requests = [
+            StepRequest(step: 1, instructions: "i", brief: "Find a plain white t-shirt in size M.", history: [], screenshot: frame),
+            StepRequest(step: 3, instructions: "other instructions", brief: "A blue hoodie, size S.\n\nThe browser is already open at http://shop/.",
+                        history: [HistoryEntry(step: 1, call: click, outcome: "done", screenshot: frame),
+                                  HistoryEntry(step: 2, call: click, outcome: "refused: off the screen", screenshot: frame)], screenshot: frame),
+        ]
+        let rest = try requests.map { request in
+            try text(request).replacingOccurrences(of: request.brief, with: "<brief>").replacingOccurrences(of: request.historyText, with: "<history>")
+        }
+        #expect(rest == Array(repeating: "<brief>\n\nWhat you've done so far:\n<history>\n\nThe screenshot shows the screen now. Take the next action.", count: 2))
+    }
+
     @Test("A clean tool step gives its tool call")
     func cleanToolStep() throws {
         #expect(try verdict(report(.toolCall(click), toolStep)) == .toolCall(click))

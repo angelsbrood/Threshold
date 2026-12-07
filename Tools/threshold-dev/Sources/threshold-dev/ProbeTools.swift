@@ -173,7 +173,7 @@ private final class ProbeOracle: StepProvider {
 
     func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
         let body = try JSONSerialization.data(withJSONObject: ["brief": request.brief, "screenshot": request.screenshot.sha256], options: [.sortedKeys])
-        try log.record(provider: name, step: request.step, body: body, frames: [request.screenshot])
+        try log.record(provider: name, request: request, body: body)
         guard let target else { return .endTurn("No element was named.") }
         return .toolCall(ToolCall(name: "click", arguments: ["x": .int(target.midX), "y": .int(target.midY)]))
     }

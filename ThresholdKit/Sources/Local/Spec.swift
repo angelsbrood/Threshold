@@ -20,6 +20,8 @@ public enum Spec {
 
     Keep a size or a quantity even when it sits beside a detail you leave out: from "two in size M, one for me and one for my sister", keep "two" and "size M".
 
+    List each detail you leave out word for word, as the task says it, and as short as it can be: a name, a relationship, a place, a date or an occasion, each on its own. From "for my godmother Bertil's christening in Whitby", list "godmother", "Bertil", "christening" and "Whitby".
+
     The person's name, delivery address, contact details and payment are filled in at checkout from their phone, so never put them in the brief, and never ask the agent to enter them. Add nothing of your own: no reminders, no advice, no detail the task doesn't give.
     """
 

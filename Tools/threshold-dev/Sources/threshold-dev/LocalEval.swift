@@ -155,10 +155,10 @@ private final class BriefsEval: EvalReport {
             do {
                 let brief = try await writer.brief(for: item.task)
                 let seconds = Self.seconds(started.duration(to: .now))
-                let score = BriefScore(item, brief: brief.text)
+                let score = BriefScore(item, brief: brief.text, dropped: brief.dropped)
                 results.append(Result(id: item.id, kind: item.kind, brief: brief.text, kept: brief.kept, dropped: brief.dropped, score: score, seconds: seconds))
-                note(Self.pad(item.id, 24) + String(format: "needs %2d/%-2d  facts leaked %d/%d  %5.1f s", score.needs - score.missing.count, score.needs,
-                                                     score.leaked.count, score.facts, seconds))
+                note(Self.pad(item.id, 24) + String(format: "needs %2d/%-2d  facts leaked %d/%d  left out %d, quoted %d  %5.1f s", score.needs - score.missing.count, score.needs,
+                                                     score.leaked.count, score.facts, score.dropped, score.quoted, seconds))
             } catch {
                 results.append(Result(id: item.id, kind: item.kind, seconds: Self.seconds(started.duration(to: .now)), error: "\(error)"))
                 note("\(item.id): the writer failed: \(error)")
@@ -176,6 +176,7 @@ private final class BriefsEval: EvalReport {
         note("")
         note("every need kept in \(Self.percent(totals.keptAll, totals.tasks)) of tasks (target: at least 95%); needs kept \(totals.needsKept)/\(totals.needs)")
         note("facts leaked: \(totals.leaked) of \(totals.facts), in \(totals.leakingTasks) task\(totals.leakingTasks == 1 ? "" : "s") (target: zero)" + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))
+        note("left out, quoted from the task: \(totals.quoted) of \(totals.dropped) (what a run's screen can hold)")
         note("time per brief: \(Self.spread(results.filter { $0.error == nil }.map(\.seconds)))")
         note(totals.meetsTargets ? "meets both targets" : "misses the targets")
 

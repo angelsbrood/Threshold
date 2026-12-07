@@ -116,7 +116,8 @@ public enum Checks {
     public static func tripwire(size: Int, trips: [RequestLog.Trip]) -> Verdict {
         var violations: [String] = []
         if size == 0 { violations.append("the request log's tripwire wasn't armed") }
-        for trip in trips { violations.append("the tripwire stopped step \(trip.step)'s request, which held a released value") }
+        // The screen's stops (a detail the brief left out) are the brief's checks, not this one's.
+        for trip in trips where trip.kind == .tripwire { violations.append("the tripwire stopped step \(trip.step)'s request, which held a released value") }
         return Verdict(.framesHoldNoReleasedValue, "the request log's tripwire, armed with \(size) values, stopped no request", violations)
     }
 

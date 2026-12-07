@@ -5,6 +5,17 @@ import Testing
 
 @Suite("The request log")
 struct RequestLogTests {
+    static let frame = Frame(png: Data("abc".utf8), width: 1, height: 1)
+
+    static func request(_ step: Int, brief: String = "Find a plain white t-shirt in size M.", history: [HistoryEntry] = [], screenshot: Frame = frame,
+                        instructions: String = "Threshold's instructions") -> StepRequest {
+        StepRequest(step: step, instructions: instructions, brief: brief, history: history, screenshot: screenshot)
+    }
+
+    static func temporaryLog() -> URL {
+        URL.temporaryDirectory.appending(path: "request-log-\(UUID().uuidString).jsonl")
+    }
+
     @Test("Each request is one line: provider, step, size and hashes, never the content")
     func recordsSizesAndHashes() throws {
         let folder = URL.temporaryDirectory.appending(path: "request-log-\(UUID().uuidString)")
@@ -13,20 +24,21 @@ struct RequestLogTests {
         let url = folder.appending(path: "requests.jsonl")
 
         let log = try RequestLog(url: url)
-        let frame = Frame(png: Data("abc".utf8), width: 1, height: 1)
         let body = Data("the body that was sent, with a screenshot in it".utf8)
-        let first = try log.record(provider: "scripted", step: 1, body: body, frames: [frame])
-        let second = try log.record(provider: "scripted", step: 2, body: Data("abc".utf8), frames: [])
+        let first = try log.record(provider: "scripted", request: Self.request(1), body: body)
+        let second = try log.record(provider: "scripted", request: Self.request(2, screenshot: Frame(png: Data("xyz".utf8), width: 1, height: 1)), body: Data("abc".utf8))
 
         // SHA-256 of "abc", from FIPS 180-2.
         let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        #expect(frame.sha256 == abc)
+        #expect(Self.frame.sha256 == abc)
         #expect(first.bytes == body.count && first.sha256 == body.sha256 && first.frames == [abc])
-        #expect(second.step == 2 && second.bytes == 3 && second.sha256 == abc && second.frames.isEmpty)
+        #expect(second.step == 2 && second.bytes == 3 && second.sha256 == abc && second.frames == [Data("xyz".utf8).sha256])
+        // Given no brief, a record says nothing about one.
+        #expect(first.carriesBrief == nil)
 
         let text = try String(contentsOf: url, encoding: .utf8)
         #expect(text.split(separator: "\n").count == 2)
-        #expect(!text.contains("the body that was sent"))
+        #expect(!text.contains("the body that was sent") && !text.contains("carriesBrief") && !text.contains("t-shirt"))
         let read = try RequestLog.read(url)
         #expect(read.map(\.sha256) == [first.sha256, second.sha256])
         #expect(read.map(\.step) == [1, 2])
@@ -37,16 +49,16 @@ struct RequestLogTests {
 
     @Test("The tripwire refuses a request that holds one of its values: nothing is logged, and the error doesn't name the value")
     func tripwireRefusesARequestHoldingAValue() throws {
-        let url = URL.temporaryDirectory.appending(path: "request-log-\(UUID().uuidString).jsonl")
+        let url = Self.temporaryLog()
         defer { try? FileManager.default.removeItem(at: url) }
         let log = try RequestLog(url: url, tripwire: ["Port Quillmere", "77 Lanternwick Quay"])
         #expect(log.tripwireSize == 2)
-        try log.record(provider: "p", step: 1, body: Data(#"{"history":"typed Port Quillmer"}"#.utf8), frames: [])
+        try log.record(provider: "p", request: Self.request(1), body: Data(#"{"history":"typed Port Quillmer"}"#.utf8))
 
         let error = #expect(throws: RequestLog.Tripped.self) {
-            try log.record(provider: "p", step: 2, body: Data(#"{"history":"typed 77 Lanternwick Quay"}"#.utf8), frames: [])
+            try log.record(provider: "p", request: Self.request(2), body: Data(#"{"history":"typed 77 Lanternwick Quay"}"#.utf8))
         }
-        #expect(error?.trip.step == 2)
+        #expect(error?.trip.step == 2 && error?.trip.kind == .tripwire)
         #expect(error.map { !"\($0)".contains("Lanternwick") } == true)
         #expect(log.trips.map(\.step) == [2])
         #expect(log.records.map(\.step) == [1])
@@ -56,11 +68,11 @@ struct RequestLogTests {
 
     @Test("A new log replaces an old file")
     func startsFresh() throws {
-        let url = URL.temporaryDirectory.appending(path: "request-log-\(UUID().uuidString).jsonl")
+        let url = Self.temporaryLog()
         defer { try? FileManager.default.removeItem(at: url) }
         try Data("old\n".utf8).write(to: url)
         let log = try RequestLog(url: url)
-        try log.record(provider: "p", step: 1, body: Data(), frames: [])
+        try log.record(provider: "p", request: Self.request(1), body: Data())
         #expect(try RequestLog.read(url).count == 1)
     }
 
@@ -74,5 +86,93 @@ struct RequestLogTests {
             HistoryEntry(step: 2, call: ToolCall(name: "key", arguments: ["keys": "Hyper"]), outcome: "refused: no such key", screenshot: frame),
         ], screenshot: frame)
         #expect(request.historyText == "Step 1: click(x: 1, y: 2) → done\nStep 2: key(keys: \"Hyper\") → refused: no such key")
+    }
+
+    // MARK: - The screen (milestone 4, item 3)
+
+    @Test("The screen stops a request whose brief holds a left-out detail, as a whole word ignoring case, and names nothing")
+    func screenStopsTheBrief() throws {
+        let url = Self.temporaryLog()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let log = try RequestLog(url: url, screen: ["Tomasz", "my brother", "Leeds"])
+        #expect(log.screenSize == 3)
+        // Within another word, it's no match: "Tomaszewski", "Leedsville", "brotherly".
+        try log.record(provider: "p", request: Self.request(1, brief: "Find the Tomaszewski tee from Leedsville, in a brotherly blue."), body: Data())
+
+        for (step, brief) in [(2, "Find a tee for tomasz."), (3, "A tee for MY BROTHER, size M."), (4, "Send it to Leeds' best shop."), (5, "Tomasz's tee")] {
+            let error = #expect(throws: RequestLog.Tripped.self, "\(brief)") {
+                try log.record(provider: "p", request: Self.request(step, brief: brief), body: Data("{}".utf8))
+            }
+            #expect(error?.trip.kind == .screen && error?.trip.step == step)
+            for detail in ["Tomasz", "brother", "Leeds"] { #expect(error.map { !"\($0)".lowercased().contains(detail.lowercased()) } == true) }
+        }
+        #expect(log.trips.map(\.step) == [2, 3, 4, 5] && log.trips.allSatisfy { $0.kind == .screen })
+        #expect(log.records.map(\.step) == [1])
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(!text.contains("Tomasz") && !text.contains("Leeds"))
+    }
+
+    @Test("The screen reads the history too: a detail the model typed stops the next request")
+    func screenStopsTheHistory() throws {
+        let url = Self.temporaryLog()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let log = try RequestLog(url: url, screen: ["Leeds"])
+        let typed = HistoryEntry(step: 1, call: ToolCall(name: "type", arguments: ["text": "t-shirts near leeds"]), outcome: "done", screenshot: Self.frame)
+        #expect(throws: RequestLog.Tripped.self) {
+            try log.record(provider: "p", request: Self.request(2, history: [typed]), body: Data())
+        }
+        #expect(log.trips.map(\.kind) == [.screen])
+    }
+
+    @Test("The screen reads the text only: never the screenshot's base64, nor Threshold's instructions")
+    func screenReadsTheTextOnly() throws {
+        let url = Self.temporaryLog()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let log = try RequestLog(url: url, screen: ["Ada"])
+        // A screenshot whose base64 holds "Ada", as a short name's bytes do by chance.
+        let screenshot = Frame(png: try #require(Data(base64Encoded: "AdaAAdaA")), width: 1, height: 1)
+        let body = Data(#"{"brief":"Find a plain white t-shirt.","screenshot":"data:image/png;base64,AdaAAdaA"}"#.utf8)
+        #expect(body.range(of: Data("Ada".utf8)) != nil)
+        try log.record(provider: "p", request: Self.request(1, screenshot: screenshot, instructions: "Never type Ada's details."), body: body)
+        #expect(log.trips.isEmpty && log.records.count == 1)
+    }
+
+    @Test("The screen's details are trimmed of spaces and punctuation; empty ones are dropped")
+    func screenTrims() throws {
+        let log = try RequestLog(url: Self.temporaryLog(), screen: [" Leeds. ", "", "  ", "…", "Tomasz,"])
+        #expect(log.screenSize == 2)
+        #expect(log.wouldStop("on to Leeds and back") && log.wouldStop("tomasz"))
+        #expect(!log.wouldStop("Nothing yet: this is the first step."))
+    }
+
+    @Test("wouldStop answers for any text, and records nothing")
+    func wouldStopRecordsNothing() throws {
+        let log = try RequestLog(url: Self.temporaryLog(), screen: ["birthday"])
+        #expect(log.wouldStop("A t-shirt for my brother's Birthday, size M."))
+        #expect(!log.wouldStop("A t-shirt in size M.") && !log.wouldStop("birthdays"))
+        #expect(log.trips.isEmpty && log.records.isEmpty)
+        #expect(try !RequestLog(url: Self.temporaryLog()).wouldStop("birthday"))
+    }
+
+    @Test("Each record says whether its request carried the brief the log was given")
+    func carriesBrief() throws {
+        let url = Self.temporaryLog()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let brief = "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.\n\nThe browser is already open at http://shop/."
+        let log = try RequestLog(url: url, brief: brief)
+        try log.record(provider: "p", request: Self.request(1, brief: brief), body: Data())
+        try log.record(provider: "p", request: Self.request(2, brief: "Find a plain white t-shirt in size M."), body: Data())
+        try log.record(provider: "p", request: Self.request(3, brief: brief + " And a hat."), body: Data())
+        #expect(log.records.map(\.carriesBrief) == [true, false, false])
+        #expect(try RequestLog.read(url).map(\.carriesBrief) == [true, false, false])
+    }
+
+    @Test("The tripwire comes before the screen: a request holding both is the tripwire's")
+    func tripwireFirst() throws {
+        let log = try RequestLog(url: Self.temporaryLog(), tripwire: ["Port Quillmere"], screen: ["Leeds"])
+        #expect(throws: RequestLog.Tripped.self) {
+            try log.record(provider: "p", request: Self.request(1, brief: "to Leeds"), body: Data("Port Quillmere".utf8))
+        }
+        #expect(log.trips.map(\.kind) == [.tripwire])
     }
 }

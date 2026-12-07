@@ -76,8 +76,10 @@ struct InvariantsTests {
     func tripwire() {
         #expect(Checks.tripwire(size: 9, trips: []).passed)
         #expect(Checks.tripwire(size: 0, trips: []).violations == ["the request log's tripwire wasn't armed"])
-        let trip = RequestLog.Trip(provider: "claude", step: 3, time: at(0))
+        let trip = RequestLog.Trip(provider: "claude", step: 3, time: at(0), kind: .tripwire)
         #expect(Checks.tripwire(size: 9, trips: [trip]).violations == ["the tripwire stopped step 3's request, which held a released value"])
+        // The screen's stops are the brief's checks.
+        #expect(Checks.tripwire(size: 9, trips: [RequestLog.Trip(provider: "claude", step: 2, time: at(0), kind: .screen)]).passed)
     }
 
     // MARK: 2

@@ -2,6 +2,7 @@ import CoreGraphics
 import Fields
 import Foundation
 import ImageIO
+import Providers
 import Testing
 @testable import Local
 
@@ -25,6 +26,21 @@ let evalFolder = URL(filePath: #filePath).deletingLastPathComponent().deletingLa
         #expect(Phrase.matches("check out|checkout", in: "then check out"))
         #expect(!Phrase.matches("", in: "anything"))
     }
+
+    @Test("Words match whole, ignoring case, with no alternatives: a \"|\" is only a character")
+    func words() {
+        #expect(Phrase.words("my brother", in: "for MY BROTHER's birthday"))
+        #expect(!Phrase.words("brother", in: "a brotherly gift") && !Phrase.words("Ada", in: "Adams and Canada"))
+        #expect(!Phrase.words("a|b", in: "a or b") && Phrase.words("a|b", in: "the a|b case"))
+        #expect(!Phrase.words("", in: "anything"))
+    }
+
+    @Test("A left-out detail is trimmed of spaces and punctuation at its ends; nothing left is nil")
+    func detail() {
+        #expect(Phrase.detail(" Leeds. ") == "Leeds" && Phrase.detail("\"Tomasz,\"") == "Tomasz")
+        #expect(Phrase.detail("St. Ives") == "St. Ives" && Phrase.detail("brother (relationship)") == "brother (relationship")
+        #expect(Phrase.detail("") == nil && Phrase.detail(" … ") == nil)
+    }
 }
 
 @Suite struct ScoringTests {
@@ -38,8 +54,20 @@ let evalFolder = URL(filePath: #filePath).deletingLastPathComponent().deletingLa
         #expect(noCheckout.missing == ["checkout|check out|check-out"])
         let leaky = BriefScore(Self.task, brief: "Find a white tee in M for Tomasz, add it to the cart, and go to checkout.")
         #expect(leaky.kept && leaky.leaked == ["Tomasz"])
+        #expect(clean.dropped == 0 && clean.quoted == 0)
         let lost = BriefScore(Self.task, brief: "Find a tee, add it to the cart, and go to checkout.")
         #expect(lost.missing == ["white", "m|medium"])
+    }
+
+    @Test("A brief's left-out details are counted, and those quoting the task word for word, which a run's screen can hold")
+    func quotedDetails() {
+        let task = EvalSet.BriefCase(id: "people-9", kind: "people", task: "A white tee in M for my brother Tomasz's birthday in Leeds.",
+                                     needs: ["white"], facts: ["Tomasz"])
+        let score = BriefScore(task, brief: "A white tee in M; cart; checkout.",
+                               dropped: ["Tomasz", " my brother. ", "recipient: brother Tomasz (name and relationship)", "Leedsville", "BIRTHDAY", ""])
+        #expect(score.dropped == 6 && score.quoted == 3)
+        let totals = BriefTotals([score, BriefScore(task, brief: "x", dropped: ["Leeds"]), nil])
+        #expect(totals.dropped == 7 && totals.quoted == 4)
     }
 
     @Test("The briefs' totals: 95% of tasks with every need kept and zero leaks meet the targets; an error never does")

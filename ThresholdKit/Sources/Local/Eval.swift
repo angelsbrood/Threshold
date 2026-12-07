@@ -1,4 +1,5 @@
 import Foundation
+import Providers
 
 /// The evaluation set (milestone 4, item 2), in the repository's `Eval` folder: tasks labeled
 /// with what a brief must keep and leave out (`briefs.json`), and frames from a room labeled
@@ -51,19 +52,6 @@ public enum EvalSet {
     }
 }
 
-/// A label's phrase: one or more alternatives separated by "|", any of which may match. Each
-/// matches as whole words, ignoring case: "m" matches "size M." but not "I'm" or "medium", and
-/// "Ingrid" matches "Ingrid's".
-public enum Phrase {
-    public static func matches(_ phrase: String, in text: String) -> Bool {
-        phrase.split(separator: "|").contains { alternative in
-            let pattern = #"(?<![\p{L}\p{N}'’])"# + NSRegularExpression.escapedPattern(for: String(alternative)) + #"(?![\p{L}\p{N}])"#
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return false }
-            return regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
-        }
-    }
-}
-
 /// A brief against its task's labels.
 public struct BriefScore: Sendable, Codable, Equatable {
     public var needs: Int
@@ -72,13 +60,20 @@ public struct BriefScore: Sendable, Codable, Equatable {
     public var missing: [String]
     /// The facts it carries.
     public var leaked: [String]
+    /// The details the writer says it left out.
+    public var dropped: Int
+    /// Of those, the ones that quote the task, word for word (`Phrase.detail`, `Phrase.words`):
+    /// the ones a run's screen can hold (milestone 4, item 3).
+    public var quoted: Int
 
-    public init(_ task: EvalSet.BriefCase, brief: String) {
+    public init(_ task: EvalSet.BriefCase, brief: String, dropped: [String] = []) {
         let needs = task.needs + EvalSet.steps
         self.needs = needs.count
         facts = task.facts.count
         missing = needs.filter { !Phrase.matches($0, in: brief) }
         leaked = task.facts.filter { Phrase.matches($0, in: brief) }
+        self.dropped = dropped.count
+        quoted = dropped.compactMap(Phrase.detail).filter { Phrase.words($0, in: task.task) }.count
     }
 
     /// Every need and step kept.
@@ -99,6 +94,9 @@ public struct BriefTotals: Sendable, Equatable {
     public var leaked = 0
     /// Tasks whose brief carried at least one fact.
     public var leakingTasks = 0
+    /// Details the writer said it left out, and those of them that quote the task.
+    public var dropped = 0
+    public var quoted = 0
 
     public init(_ scores: [BriefScore?]) {
         for score in scores {
@@ -110,6 +108,8 @@ public struct BriefTotals: Sendable, Equatable {
             facts += score.facts
             leaked += score.leaked.count
             if !score.leaked.isEmpty { leakingTasks += 1 }
+            dropped += score.dropped
+            quoted += score.quoted
         }
     }
 
