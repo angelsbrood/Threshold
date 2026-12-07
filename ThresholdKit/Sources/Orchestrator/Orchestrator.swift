@@ -230,7 +230,8 @@ public enum Orchestrator {
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claude?.records,
-                        startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink
+                        startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink,
+                        brief: brief, judgment: judgment
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
@@ -268,7 +269,6 @@ public enum Orchestrator {
                     } catch {
                         // A refused step ends the run; what each process did is still reported.
                         judgment?.close()
-                        brief?.reportRequests(run, requests: requests)
                         record.claude = claude?.records ?? []
                         claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
                         throw error
@@ -279,7 +279,6 @@ public enum Orchestrator {
                     record.claude = claude?.records ?? []
                     RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: gate.name,
                               passesTheSignal: expectation.passesTheSignal).write()
-                    brief?.reportRequests(run, requests: requests)
                     claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count, cancelledAtSignal: outcome.droppedReply).write() }
                     // At the signal, after the seal and before the ask: a fresh frame of the
                     // checkout judged, and the order's count checked against the brief's.
@@ -310,7 +309,6 @@ public enum Orchestrator {
                         expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout)
                     }
                     expectation.checkOrder(run, signal: shop.records.last { $0.kind == .checkoutSignal }?.signal)
-                    judgment?.reportWire(run)
                     run.checkEgress(room)
                     run.note("")
                     run.note("request log: \(requests.url.path)")

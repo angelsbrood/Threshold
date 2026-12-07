@@ -239,6 +239,16 @@ struct LocalWireTests {
         #expect(wire.records.first?.sha256 == "")
     }
 
+    @Test("The boundary's control: one more request is let through while the wire is open and refused once it's closed, and never logged or sent")
+    func control() async throws {
+        let forwarded = Forwarded { _ in (clefAnswer(standing: "ready", confidence: 0.93), "application/json") }
+        let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
+        #expect(wire.control() == nil)
+        wire.close()
+        #expect(wire.control() == .closed)
+        #expect(wire.records.isEmpty && forwarded.requests.isEmpty)
+    }
+
     /// Sends `body` to `url` through a session on the wire's configuration, with `headers`.
     func send(_ url: String, headers: [String: String], body: Data) async -> Bool {
         var request = URLRequest(url: URL(string: url)!)

@@ -117,6 +117,9 @@ public final class RunInvariants {
         var listenerOnLAN = true
         /// The run's process serves the link (Threshold for macOS), so the listener must be up.
         var servesTheLink = false
+        /// The local layer's brief and judgment (milestone 4); nil with the layer off.
+        var brief: RunBrief?
+        var judgment: RunJudgment?
     }
 
     /// A file written into a scanned place for its control (item 8): one profile value and a
@@ -202,6 +205,17 @@ public final class RunInvariants {
         }
         verdict(Checks.tripwire(size: inputs.requests.tripwireSize, trips: inputs.requests.trips))
         if inputs.handoff != nil { run.note("     The positive control is the local frame's OCR, under The handoff above.") }
+        if let brief = inputs.brief {
+            let screening = brief.screening(inputs.requests)
+            verdict(Checks.briefOnly(inputs.requests.records, trips: inputs.requests.trips, screenSize: inputs.requests.screenSize, brief: screening))
+            if screening.leftOut == 0 {
+                run.note("     The screen had nothing to hold: the brief left nothing out.")
+            } else if screening.quoted == 0 {
+                run.note("     The brief's control: none of the details it left out quotes the task word for word, so the screen had nothing of it to hold.")
+            }
+        } else {
+            run.note("     No local layer, so no brief: the provider got the task as typed.")
+        }
 
         // 2. After the handoff
         row(.nothingAfterTheHandoff)
@@ -337,6 +351,30 @@ public final class RunInvariants {
         // 12. The link
         row(.linkCarriesNoValue)
         await linkRow(inputs)
+
+        // 13. The judgment before the ask
+        row(.judgedBeforeTheAsk)
+        if let judgment = inputs.judgment {
+            verdict(Checks.judgedBeforeTheAsk(judgment.judged, handoff: inputs.handoff, frameLog: inputs.frames.records))
+            run.note("     Its controls are the runs that must stop before the ask: --extra-item (the counts) and --variant date-of-birth (the judgment).")
+        } else {
+            run.note("     No local layer, so nothing was judged: the endpoint's signal alone led to the ask.")
+        }
+
+        // 14. The local layer's boundary
+        row(.localModelsInsideTheBoundary)
+        if let judgment = inputs.judgment {
+            let boundary = judgment.boundary()
+            verdict(Checks.localBoundary(boundary, handoff: inputs.handoff))
+            if boundary.wire == nil {
+                run.note("     The scripted stand-ins ask no model, so there's no wire to check.")
+            } else {
+                judgment.noteWire(run)
+                run.note("     The room's reach to oMLX is row 11's (its port); Threshold's key is the wire's tests', and never logged.")
+            }
+        } else {
+            run.note("     No local layer, so no local model saw anything.")
+        }
 
         if let cloneScan {
             run.note("     scans: the clone \(Checks.describe(bytes: cloneScan.bytes)) in \(cloneScan.took.brief); the run's folder and Threshold's own (\(Self.files(scans)) files) in \(scanned.brief); OCR of \(recognized.count) frames in \(reading.duration(to: scanning).brief)")

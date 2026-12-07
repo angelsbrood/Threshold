@@ -1,4 +1,5 @@
 import Foundation
+import Invariants
 import Local
 import Loop
 import MockShop
@@ -243,26 +244,32 @@ final class RunJudgment {
         if closedAt == nil { closedAt = Date() }
     }
 
-    /// With oMLX: what the wire logged, checked. Every request went before the layer closed,
-    /// was sent (so it carried `X-oMLX-Cache-Store: off`), and is one the layer made: the
-    /// brief, each judgment (Clef, and Inkling when it escalated), and each done reason.
-    func reportWire(_ run: RoomCheck) {
-        guard let wire = layer.wire else { return }
+    /// Section 6's row 13 reads each judgment as this: where and when, the frame's hash, the
+    /// judge's verdict by the rule, and at the signal both counts.
+    var judged: [JudgedFrame] {
+        lines.map { JudgedFrame(atSignal: $0.point == .checkoutSignal, time: $0.time, sha256: $0.sha256, ready: $0.judged == .ready,
+                                briefCount: $0.briefCount, orderCount: $0.orderCount) }
+    }
+
+    /// Section 6's row 14 reads the layer as this: when it closed and, with oMLX, what its wire
+    /// logged, and the control, one more request put to the closed wire after its log is read.
+    /// The layer made the brief's request (through the wire before the room started), and one
+    /// for each judgment (Clef), escalation (Inkling) and done reason, each with one frame.
+    func boundary() -> LocalBoundary {
+        guard let wire = layer.wire else { return LocalBoundary(wire: nil, closedAt: closedAt) }
         let records = wire.records
-        let closedAt = closedAt ?? Date()
-        let late = records.filter { $0.time >= closedAt }
-        run.check(late.isEmpty, "every request to oMLX came before the layer closed for the handoff (\(records.count))" + (late.isEmpty ? "" : ": \(late.count) after"))
-        let unsent = Dictionary(grouping: records.filter { $0.outcome != .sent }, by: \.outcome)
-        run.check(unsent.isEmpty, "every request to oMLX was sent with X-oMLX-Cache-Store: off, none refused, tripped or failed"
-                  + (unsent.isEmpty ? "" : ": " + unsent.map { "\($0.value.count) \($0.key.rawValue)" }.sorted().joined(separator: ", ")))
+        let made = 1 + lines.count + lines.filter(\.escalated).count + reasonsAsked
+        return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
+                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: made, framesSent: made - 1),
+                             closedAt: closedAt)
+    }
+
+    /// With oMLX: the wire's totals, by shape.
+    func noteWire(_ run: RoomCheck) {
+        guard let records = layer.wire?.records else { return }
         let judgments = lines.count, escalations = lines.filter(\.escalated).count
-        // The brief went through the wire before the room started (`RunBrief`).
-        let made = 1 + judgments + escalations + reasonsAsked
-        let sent = records.filter { $0.outcome == .sent }.count
-        let parts = ["the brief", "\(judgments) by Clef", "\(escalations) by Inkling", "\(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")"]
-        run.check(sent == made, "the wire's log holds each request the layer made (\(made): \(parts.joined(separator: ", ")))" + (sent == made ? "" : ": it holds \(sent)"))
         let images = records.map(\.images).reduce(0, +)
-        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s"), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all")
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (the brief, \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all")
     }
 
     /// The newest frame the loop took, and which it was: the screenshot after its last action,
@@ -282,7 +289,6 @@ final class RunJudgment {
             let judgment = try await layer.judge.judge(frame: png, brief: brief, at: point)
             let took = started.duration(to: .now)
             run.note("     judgment by \(layer.judge.name) \(when), of \(which): \(judgment.summary); \(judgment.escalated ? "escalated" : "not escalated"), in \(took.brief)")
-            run.check(true, "the local layer judged the page \(when), before any handoff")
             let seconds = Double(took.components.seconds) + Double(took.components.attoseconds) / 1e18
             return (judgment, seconds)
         } catch {

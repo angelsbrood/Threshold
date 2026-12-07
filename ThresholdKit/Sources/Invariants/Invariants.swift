@@ -12,7 +12,7 @@ import Scanning
 //
 // No violation ever names a released value: they count values and name places and steps.
 
-/// Section 6's invariants, in its order.
+/// Section 6's invariants, numbered as every run's report has numbered them since milestone 2.
 public enum Invariant: Int, CaseIterable, Sendable, Comparable {
     case framesHoldNoReleasedValue = 1
     case nothingAfterTheHandoff
@@ -26,10 +26,13 @@ public enum Invariant: Int, CaseIterable, Sendable, Comparable {
     case roomDestroyed
     case oneWayOut
     case linkCarriesNoValue
+    /// Milestone 4 (work item 7): the local layer's judgment before the ask, and its boundary.
+    case judgedBeforeTheAsk
+    case localModelsInsideTheBoundary
 
     public var statement: String {
         switch self {
-        case .framesHoldNoReleasedValue: "No frame containing a released personal value is ever sent to a provider."
+        case .framesHoldNoReleasedValue: "No frame containing a released personal value is ever sent to a provider, and with the local layer on, the provider gets the brief and no detail it left out."
         case .nothingAfterTheHandoff: "After the handoff, Threshold sends the provider no further request for that VM unless the state has been cleared first."
         case .composedRequestsOnly: "Providers receive only requests Threshold composed, one per step. No Claude Code process outlives its step."
         case .signInsStayOutOfTheRoom: "Provider sign-ins never enter a VM."
@@ -41,6 +44,8 @@ public enum Invariant: Int, CaseIterable, Sendable, Comparable {
         case .roomDestroyed: "Each task's VM is destroyed when the task ends, along with its disk clone."
         case .oneWayOut: "The VM has no network device. Its only way out is Threshold's egress proxy. It can't reach the link, whose listener requires mutual TLS."
         case .linkCarriesNoValue: "The link carries no personal value outside a release, and nothing from the room. Its log records each frame's shape, never a body."
+        case .judgedBeforeTheAsk: "Nothing is asked of the phone unless the local layer judged the checkout ready against the brief, with the order's count the brief's."
+        case .localModelsInsideTheBoundary: "The local models get no released value and no frame from after the handoff. Threshold reaches them only through its wire, on loopback, with oMLX's cache off, and the wire closes before the handoff."
         }
     }
 
@@ -97,7 +102,7 @@ public enum Checks {
             let shown = sought.filter { canary in lines.contains { $0.contains(canary) } }.count
             if shown > 0 { violations.append("frame \(frame.name) shows \(shown) released value\(shown == 1 ? "" : "s")") }
         }
-        return Verdict(.framesHoldNoReleasedValue, "OCR of the \(frames.count) frames sent found none of the \(sought.count) values it looks for", violations)
+        return Verdict(.framesHoldNoReleasedValue, "OCR of the \(frames.count) frames logged found none of the \(sought.count) values it looks for", violations)
     }
 
     /// No frame taken after the handoff is in the frame log or among the frames any request carried.

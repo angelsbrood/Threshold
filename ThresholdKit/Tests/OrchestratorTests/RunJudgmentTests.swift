@@ -3,7 +3,9 @@ import CoreGraphics
 import Envelope
 import Fields
 import Foundation
+import Handoff
 import ImageIO
+import Invariants
 import Link
 import Local
 @testable import Loop
@@ -293,14 +295,18 @@ struct RunJudgmentTests {
         let run = report(out)
         let decision = await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.signal([1]), settle: .zero)
         judging.close()
-        judging.reportWire(run)
+        let boundary = judging.boundary()
+        let verdict = Checks.localBoundary(boundary, handoff: nil)
+        judging.noteWire(run)
 
         #expect(decision == .stop(Judged(point: .checkoutSignal, verdict: .askingForMore, reason: .personalInformation)))
         #expect(run.failures == 0, "\(run.report)")
+        #expect(verdict.passed, "\(verdict.violations)")
+        // The control was put to the closed wire after its log was read, and logged nothing.
+        #expect(boundary.wire?.control == "closed" && boundary.wire?.made == 3 && boundary.wire?.framesSent == 2)
         #expect(wire.isClosed && wire.records.count == 3)
-        let text = run.report.joined(separator: "\n")
-        #expect(text.contains("PASS the wire's log holds each request the layer made (3: the brief, 1 by Clef, 1 by Inkling, 0 done reasons)"))
-        #expect(text.contains("oMLX: 3 requests, 2 images"))
+        let text = run.report.joined(separator: "\n") + verdict.checked
+        #expect(text.contains("oMLX: 3 requests (the brief, 1 by Clef, 1 by Inkling, 0 done reasons), 2 images"))
         #expect(!text.contains("Tomasz") && !text.contains("t-shirt"))
     }
 
@@ -328,10 +334,11 @@ struct RunJudgmentTests {
         let run = report(out)
         let decision = await judging.atModelEnd(run, outcome: Self.outcome(.modelEnded("x"), last: Self.png()), frames: try frames(out), stepsLeft: 9)
         judging.close()
-        judging.reportWire(run)
+        let boundary = judging.boundary()
         #expect(decision == .stop(Judged(point: .modelEnded, verdict: .done, reason: .soldOut)))
         #expect(run.failures == 0, "\(run.report)")
-        #expect(run.report.joined(separator: "\n").contains("PASS the wire's log holds each request the layer made (3: the brief, 1 by Clef, 0 by Inkling, 1 done reason)"))
+        #expect(boundary.wire?.made == 3 && boundary.wire?.framesSent == 2)
+        #expect(Checks.localBoundary(boundary, handoff: nil).passed)
     }
 
     @Test("A request after the close is refused, and fails the report's rows")
@@ -345,11 +352,31 @@ struct RunJudgmentTests {
         judging.close()
         // During the handoff, something asks the judge again.
         _ = try? await layer.judge.judge(frame: Self.png(), brief: "b", at: .checkoutSignal)
-        let before = run.failures
-        judging.reportWire(run)
-        #expect(run.failures - before == 2, "\(run.report)")
-        #expect(run.report.contains { $0.hasPrefix("FAIL every request to oMLX came before the layer closed for the handoff (4): 1 after") })
-        #expect(run.report.contains { $0.hasPrefix("FAIL every request to oMLX was sent") && $0.hasSuffix(": 1 closed") })
+        let verdict = Checks.localBoundary(judging.boundary(), handoff: nil)
+        #expect(verdict.violations == ["1 request to oMLX came after the layer closed", "requests to oMLX that weren't sent: 1 closed"])
+    }
+
+    @Test("Row 13 reads a judgment at the signal as the run logged it: the judge's ready by the rule, and both counts")
+    func judgedAsLogged() async throws {
+        let out = try folder()
+        let frames = try frames(out)
+        let judging = try RunJudgment(.scripted(judge: ScriptedJudge()), brief: Self.fixture, log: out.appending(path: "judgment.jsonl"))
+        // One item too many: the judge says ready, and the count check says not yet.
+        let decision = await judging.atSignal(report(out), screen: Still(Self.png(0.7)), frames: frames, step: 6, signal: try Self.signal([1, 1]), settle: .zero)
+        // Not closed yet: row 14 says so, rather than taking the time it's read as the close.
+        #expect(judging.boundary().closedAt == nil)
+        #expect(Checks.localBoundary(judging.boundary(), handoff: nil).violations == ["the local layer was never closed"])
+        judging.close()
+        #expect(decision == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .orderDoesNotMatch)))
+        let judged = judging.judged
+        #expect(judged.count == 1 && judged[0].atSignal && judged[0].ready && judged[0].briefCount == 1 && judged[0].orderCount == 2)
+        // Had the handoff begun anyway, row 13 fails on the counts alone.
+        let began = HandoffLog.Entry(stage: .providerGone, time: Date().addingTimeInterval(1))
+        let verdict = Checks.judgedBeforeTheAsk(judged, handoff: [HandoffLog.Entry(stage: .signal, time: Date()), began], frameLog: frames.records)
+        #expect(verdict.violations == ["the order's count (2) isn't the brief's (1)"])
+        // With the stand-ins, row 14 checks the close and nothing else.
+        let boundary = judging.boundary()
+        #expect(boundary.wire == nil && boundary.closedAt != nil && Checks.localBoundary(boundary, handoff: [began]).passed)
     }
 
     @Test("Invariant 11's closed ports are the link's and oMLX's")

@@ -127,6 +127,16 @@ public final class LocalWire: Sendable {
         return nil
     }
 
+    /// The boundary's control (milestone 4, item 7): what the wire answers one more request to
+    /// oMLX's endpoint, with the models' headers and no body, built here and never logged or
+    /// sent. Nil means it would go; after the close it must be `.closed`.
+    public func control() -> Outcome? {
+        var request = URLRequest(url: endpoint.appending(path: "chat/completions"))
+        request.httpMethod = "POST"
+        for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
+        return check(request, body: Data())
+    }
+
     /// Checks `request`, logs it, and sends it on when it may go.
     func handle(_ request: URLRequest, body: Data) async throws -> (Data, HTTPURLResponse) {
         let started = ContinuousClock.now

@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Invariants
 import Local
 import Loop
 import Providers
@@ -76,28 +77,11 @@ struct RunBrief {
         run.check(refusal == nil, "the brief holds none of the details it left out, and no value of the profile's")
     }
 
-    /// After the loop: every request carried the brief, the screen was armed and stopped none,
-    /// and the control, the screen stopping the task as typed.
-    func reportRequests(_ run: RoomCheck, requests: RequestLog) {
-        let records = requests.records
-        let carried = records.filter { $0.carriesBrief == true }.count
-        let sharpened = requests.brief?.contains(RunJudgment.goOnSentence) == true
-        run.check(!records.isEmpty && carried == records.count, "every request carried the local layer's brief, not the task (\(carried) of \(records.count)"
-                  + (sharpened ? ", the later ones the sharper brief after the loop went back)" : ")"))
-        guard !screen.isEmpty else {
-            run.note("     the screen had nothing to hold: the brief left nothing out")
-            return
-        }
-        let stopped = requests.trips.filter { $0.kind == .screen }
-        var wrong: [String] = []
-        if requests.screenSize != screen.count { wrong.append("it held \(requests.screenSize)") }
-        if !stopped.isEmpty { wrong.append("it stopped step \(stopped.map { "\($0.step)" }.joined(separator: ", "))'s request") }
-        run.check(wrong.isEmpty, "the screen held the brief's \(Self.details(screen.count)) left out, and stopped no request" + (wrong.isEmpty ? "" : ": " + wrong.joined(separator: "; ")))
-        if quoted > 0 {
-            run.check(requests.wouldStop(task), "the control: the screen stops the task as typed (\(quoted) of the \(Self.details(screen.count)) quote it)")
-        } else {
-            run.note("     the control: none of the \(Self.details(screen.count)) left out quotes the task word for word, so the screen had nothing of it to hold")
-        }
+    /// What section 6's row 1 reads of the screen (item 7): the details it looks for, how many
+    /// quote the task, and its control, whether it stops the task as typed.
+    func screening(_ requests: RequestLog) -> BriefScreen {
+        BriefScreen(leftOut: screen.count, quoted: quoted, stopsTheTask: requests.wouldStop(task),
+                    sharpened: requests.brief?.contains(RunJudgment.goOnSentence) == true)
     }
 
     /// The report of a run stopped before its room, because the brief couldn't be written or

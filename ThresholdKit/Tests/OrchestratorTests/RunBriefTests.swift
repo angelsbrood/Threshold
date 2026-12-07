@@ -2,6 +2,7 @@ import CleanRoom
 import Fields
 import Foundation
 import Handoff
+import Invariants
 import Local
 import Loop
 @testable import Orchestrator
@@ -46,6 +47,11 @@ struct RunBriefTests {
         run.report.joined(separator: "\n")
     }
 
+    /// Section 6's row 1, for the brief (item 7), as `RunInvariants` checks it.
+    static func briefOnly(_ brief: RunBrief, _ requests: RequestLog) -> Verdict {
+        Checks.briefOnly(requests.records, trips: requests.trips, screenSize: requests.screenSize, brief: brief.screening(requests))
+    }
+
     @Test("A brief the run can use: the screen holds what it left out, every request carries it, and the report names no left-out detail")
     func cleanBrief() async throws {
         let out = try folder()
@@ -58,16 +64,16 @@ struct RunBriefTests {
         let run = RoomCheck(out: out, tag: "test", host: DemoShop.host)
         brief.report(run)
         for step in 1...2 { try requests.record(provider: "scripted", request: Self.request(step, told: brief.brief.text), body: Data("{}".utf8)) }
-        brief.reportRequests(run, requests: requests)
+        let verdict = Self.briefOnly(brief, requests)
 
         #expect(run.failures == 0, "\(run.report)")
         let text = Self.lines(run)
         #expect(text.contains("77 characters; kept \"plain white t-shirt\", \"size M\"; 3 details left out, 3 of them quoting the task"))
         #expect(text.contains("PASS the brief holds none of the details it left out, and no value of the profile's"))
-        #expect(text.contains("PASS every request carried the local layer's brief, not the task (2 of 2)"))
-        #expect(text.contains("PASS the screen held the brief's 3 details left out, and stopped no request"))
-        #expect(text.contains("PASS the control: the screen stops the task as typed (3 of the 3 details quote it)"))
-        for detail in ["Tomasz", "brother", "birthday"] { #expect(!text.contains(detail), "\(detail)") }
+        #expect(verdict.passed, "\(verdict.violations)")
+        #expect(verdict.invariant == .framesHoldNoReleasedValue)
+        #expect(verdict.checked == "every request carried the local layer's brief, not the task (2 of 2), and the screen, armed with its 3 details left out, stopped none; the control: it stops the task as typed (3 of the 3 details quote it)")
+        for detail in ["Tomasz", "brother", "birthday"] { #expect(!text.contains(detail) && !verdict.checked.contains(detail), "\(detail)") }
     }
 
     @Test("It fails closed: an empty brief, one holding a detail it left out, or one holding a profile value, and the refusal names none")
@@ -105,12 +111,11 @@ struct RunBriefTests {
         #expect(throws: RequestLog.Tripped.self) {
             try requests.record(provider: "scripted", request: Self.request(1, told: Self.task), body: Data("{}".utf8))
         }
-        brief.reportRequests(run, requests: requests)
+        let verdict = Self.briefOnly(brief, requests)
         #expect(requests.records.isEmpty && requests.trips.map(\.kind) == [.screen])
-        #expect(run.report.contains("FAIL every request carried the local layer's brief, not the task (0 of 0)"))
-        #expect(run.report.contains("FAIL the screen held the brief's 3 details left out, and stopped no request: it stopped step 1's request"))
-        #expect(run.failures == 2)
-        #expect(!Self.lines(run).contains("Tomasz"))
+        #expect(verdict.violations == ["no request was recorded", "the screen stopped step 1's request"])
+        #expect(!(verdict.checked + verdict.violations.joined()).contains("Tomasz"))
+        _ = run
     }
 
     @Test("A request whose brief isn't the local layer's fails the check, even when the screen has nothing to stop")
@@ -123,12 +128,10 @@ struct RunBriefTests {
         let requests = try Self.requests(out, for: brief)
         try requests.record(provider: "scripted", request: Self.request(1, told: brief.brief.text), body: Data("{}".utf8))
         try requests.record(provider: "scripted", request: Self.request(2, told: Self.task), body: Data("{}".utf8))
-        let run = RoomCheck(out: out, tag: "test", host: DemoShop.host)
-        brief.reportRequests(run, requests: requests)
-        #expect(run.report.contains("FAIL every request carried the local layer's brief, not the task (1 of 2)"))
-        // With nothing quoted, the control says so instead of passing.
-        #expect(run.report.contains("     the control: none of the 1 detail left out quotes the task word for word, so the screen had nothing of it to hold"))
-        #expect(!run.report.contains { $0.contains("the control") && $0.hasPrefix("PASS") })
+        let verdict = Self.briefOnly(brief, requests)
+        #expect(verdict.violations == ["1 of the 2 requests didn't carry the brief"])
+        // With nothing quoted, the control isn't checked (the report notes it instead of passing).
+        #expect(!verdict.checked.contains("the control"))
     }
 
     @Test("A screen that isn't armed fails, and so does the control")
@@ -137,11 +140,8 @@ struct RunBriefTests {
         let brief = try await RunBrief.write(Self.layer(Self.fixture), task: Self.task)
         let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries, brief: brief.requestBrief(startURL: Self.startURL))
         try requests.record(provider: "scripted", request: Self.request(1, told: brief.brief.text), body: Data("{}".utf8))
-        let run = RoomCheck(out: out, tag: "test", host: DemoShop.host)
-        brief.reportRequests(run, requests: requests)
-        #expect(run.report.contains("FAIL the screen held the brief's 3 details left out, and stopped no request: it held 0"))
-        #expect(run.report.contains("FAIL the control: the screen stops the task as typed (3 of the 3 details quote it)"))
-        #expect(run.failures == 2)
+        let verdict = Self.briefOnly(brief, requests)
+        #expect(verdict.violations == ["the screen held 0 of the brief's 3 details left out", "the control failed: the screen doesn't stop the task as typed"])
     }
 
     @Test("The scripted writer passes the task through: nothing left out, nothing to screen, and every request still carries the brief")
@@ -153,9 +153,9 @@ struct RunBriefTests {
         try requests.record(provider: "scripted", request: Self.request(1, told: Self.task), body: Data("{}".utf8))
         let run = RoomCheck(out: out, tag: "test", host: DemoShop.host)
         brief.report(run)
-        brief.reportRequests(run, requests: requests)
+        let verdict = Self.briefOnly(brief, requests)
         #expect(run.failures == 0, "\(run.report)")
-        #expect(run.report.contains("     the screen had nothing to hold: the brief left nothing out"))
+        #expect(verdict.passed && verdict.checked == "every request carried the local layer's brief, not the task (1 of 1)", "\(verdict)")
         #expect(Self.lines(run).contains("kept none named; 0 details left out, 0 of them quoting the task"))
     }
 
