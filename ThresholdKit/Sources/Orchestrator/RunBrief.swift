@@ -69,9 +69,10 @@ struct RunBrief {
 
     /// Before the loop: the brief, by its shape, and that it holds nothing it shouldn't.
     func report(_ run: RoomCheck) {
-        run.note("local layer: \(mode == .scripted ? "the scripted stand-ins, which send nothing anywhere" : "oMLX on this Mac"); the provider gets its brief, not the task, and its judgment is in shadow, changing nothing in this run")
+        run.note("local layer: \(mode == .scripted ? "the scripted stand-ins, which send nothing anywhere" : "oMLX on this Mac"); the provider gets its brief, not the task, and its judgment acts, when the model ends its turn and at the checkout signal")
         let kept = brief.kept.isEmpty ? "none named" : brief.kept.map { "\"\($0)\"" }.joined(separator: ", ")
-        run.note("     brief by \(writer) in \(took.brief), before the room: \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task")
+        run.note("     brief by \(writer) in \(took.brief), before the room: \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
+                 + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count, so the run can't pass the checkout signal"))
         run.check(refusal == nil, "the brief holds none of the details it left out, and no value of the profile's")
     }
 
@@ -80,7 +81,9 @@ struct RunBrief {
     func reportRequests(_ run: RoomCheck, requests: RequestLog) {
         let records = requests.records
         let carried = records.filter { $0.carriesBrief == true }.count
-        run.check(!records.isEmpty && carried == records.count, "every request carried the local layer's brief, not the task (\(carried) of \(records.count))")
+        let sharpened = requests.brief?.contains(RunJudgment.goOnSentence) == true
+        run.check(!records.isEmpty && carried == records.count, "every request carried the local layer's brief, not the task (\(carried) of \(records.count)"
+                  + (sharpened ? ", the later ones the sharper brief after the loop went back)" : ")"))
         guard !screen.isEmpty else {
             run.note("     the screen had nothing to hold: the brief left nothing out")
             return

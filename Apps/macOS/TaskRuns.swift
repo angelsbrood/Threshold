@@ -26,8 +26,9 @@ enum TaskRuns {
 
     /// The Mac's switch for the local layer (milestone 4): off unless it says `scripted` or
     /// `omlx`. With it on, the provider gets the layer's brief instead of the task (item 3), and
-    /// its judgment is in shadow (item 1). With oMLX, Threshold's key comes from the app's Keychain
-    /// group, copied there from the login keychain the first time.
+    /// its judgment acts (item 4): a stop it makes is a Refused card with a fixed reason. With
+    /// oMLX, Threshold's key comes from the app's Keychain group, copied there from the login
+    /// keychain the first time.
     ///
     ///     defaults write moon.Threshold.mac TaskLocal -string omlx
     static let localKey = "TaskLocal"
@@ -135,9 +136,10 @@ enum TaskRuns {
             let failing = record.passed ? nil : "a check failed: \(record.firstFailure ?? "see the run's report")"
             switch record.endState {
             case .completed(let order)?: return (ending, .completed, order, failing)
-            case .handoffRefused(let why)?: return (ending, .refused, nil, why)
-            case .handoffFailed(let why)?: return (ending, .failed, nil, why)
-            case .loop(let state)?: return (ending, .failed, nil, "the provider stopped before checkout: \(state)")
+            case let end?:
+                // A judged stop is Refused with a fixed reason; the model's words stay in the report.
+                let card = end.card
+                return (ending, card.state, nil, card.detail)
             case nil: return (ending, Task.isCancelled ? .cancelled : .failed, nil, Task.isCancelled ? nil : "the run ended without an end state")
             }
         } catch {

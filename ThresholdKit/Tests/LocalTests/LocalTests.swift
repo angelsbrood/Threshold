@@ -87,7 +87,7 @@ struct LocalWireTests {
     func briefPassesTheWire() async throws {
         let forwarded = Forwarded { _ in
             (streamedBrief(["text": "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.",
-                            "kept": ["plain white t-shirt", "size M"], "dropped": ["Tomasz", "brother", "birthday"]]),
+                            "kept": ["plain white t-shirt", "size M"], "dropped": ["Tomasz", "brother", "birthday"], "count": 1]),
              "text/event-stream")
         }
         let log = try temporaryLog("local.jsonl")
@@ -95,8 +95,11 @@ struct LocalWireTests {
         let brief = try await OMLXBriefWriter(models: OMLXModels(), key: "test-key", wire: wire).brief(for: task)
 
         #expect(brief.text == "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.")
-        #expect(brief.dropped == ["Tomasz", "brother", "birthday"])
+        #expect(brief.dropped == ["Tomasz", "brother", "birthday"] && brief.count == 1)
         let sent = try #require(forwarded.requests.first)
+        // The spec asks for the count, and the schema always has a number for it.
+        let body = try #require(sent.httpBody.flatMap { String(data: $0, encoding: .utf8) })
+        #expect(body.contains("Say how many items the task asks for in all") && body.contains("0 only when the task doesn't say how many"))
         #expect(forwarded.requests.count == 1)
         #expect(sent.url?.absoluteString == "http://127.0.0.1:8000/v1/chat/completions")
         #expect(sent.value(forHTTPHeaderField: "X-oMLX-Cache-Store") == "off")
@@ -110,6 +113,41 @@ struct LocalWireTests {
         #expect(record.bytes == sent.httpBody?.count && record.sha256 == sent.httpBody.map(\.sha256))
         let written = try String(contentsOf: log, encoding: .utf8)
         #expect(!written.contains("Tomasz") && !written.contains("t-shirt") && !written.contains("test-key"))
+    }
+
+    @Test("A brief's count of 0 is none: the task doesn't say how many")
+    func noCount() async throws {
+        let forwarded = Forwarded { _ in
+            (streamedBrief(["text": "Find wool socks in size M, add them to the cart, and go to checkout.", "kept": ["wool socks"], "dropped": [], "count": 0]),
+             "text/event-stream")
+        }
+        let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
+        #expect(try await OMLXBriefWriter(models: OMLXModels(), key: "test-key", wire: wire).brief(for: "Find wool socks in size M.").count == nil)
+    }
+
+    @Test("A done reason is one choice by Clef alone, never escalated; below the line it's none")
+    func doneReason() async throws {
+        @Sendable func answer(_ reason: String, _ confidence: Double) -> Data {
+            var probabilities = ["notSold": 0.0, "nothingMatches": 0.0, "soldOut": 0.0, "overPrice": 0.0]
+            for key in probabilities.keys { probabilities[key] = key == reason ? confidence : (1 - confidence) / 3 }
+            let body: [String: Any] = ["model": "clef-oQ4e", "usage": ["input_tokens": 1200, "output_tokens": 0],
+                                       "answers": ["reason": ["type": "choice", "choice": reason, "confidence": confidence, "probabilities": probabilities]]]
+            return try! JSONSerialization.data(withJSONObject: body)
+        }
+        let sure = Forwarded { _ in (answer("soldOut", 0.91), "application/json") }
+        let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: sure.transport)
+        let brief = "Find a plain white t-shirt in size M, add it to the cart, and go to checkout."
+        #expect(try await OMLXJudge(models: OMLXModels(), key: "test-key", wire: wire).reason(frame: png(), brief: brief) == .soldOut)
+        let sent = try #require(sure.requests.first)
+        #expect(sure.requests.count == 1 && sent.url?.path == "/v1/systemone")
+        let body = try #require(sent.httpBody.flatMap { String(data: $0, encoding: .utf8) })
+        for text in [Spec.Question.doneWhy] + DoneReason.allCases.map(Spec.criterion) { #expect(body.contains(text), "\(text)") }
+
+        // Unsure: nothing goes to Inkling, and there's no reason.
+        let unsure = Forwarded { _ in (answer("notSold", 0.55), "application/json") }
+        let unsureWire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: unsure.transport)
+        #expect(try await OMLXJudge(models: OMLXModels(), key: "test-key", wire: unsureWire).reason(frame: png(), brief: brief) == nil)
+        #expect(unsure.requests.count == 1 && unsure.requests.allSatisfy { $0.url?.path == "/v1/systemone" })
     }
 
     @Test("Clef judges a frame through /v1/systemone; a sure answer doesn't escalate, and the log counts the image")
@@ -166,7 +204,7 @@ struct LocalWireTests {
     func theyKeepTheirWire() async throws {
         let forwarded = Forwarded { request in
             if request.url?.path == "/v1/systemone" { return (clefAnswer(standing: "ready", confidence: 0.93), "application/json") }
-            return (streamedBrief(["text": "Find a grey hoodie in size S, add it to the cart, and go to checkout.", "kept": ["grey hoodie"], "dropped": []]),
+            return (streamedBrief(["text": "Find a grey hoodie in size S, add it to the cart, and go to checkout.", "kept": ["grey hoodie"], "dropped": [], "count": 1]),
                     "text/event-stream")
         }
         // Each on a wire of its own, so neither keeps the other's alive.
@@ -241,12 +279,12 @@ struct LocalWireTests {
 
 @Suite("The local layer's stand-ins")
 struct ScriptedLocalTests {
-    @Test("The scripted brief writer gives a fixture's brief, or the task unchanged")
+    @Test("The scripted brief writer gives a fixture's brief, or the task unchanged, for one item")
     func scriptedBriefs() async throws {
         let fixture = Brief(text: "Find a grey hoodie in size S.", kept: ["grey hoodie", "size S"], dropped: ["Lena", "Greenfield Primary"])
         let writer = ScriptedBriefWriter(fixtures: ["Lena needs a grey hoodie, size S, for Greenfield Primary.": fixture])
         #expect(try await writer.brief(for: "Lena needs a grey hoodie, size S, for Greenfield Primary.") == fixture)
-        #expect(try await writer.brief(for: "Find a plain white t-shirt in size M.") == Brief(text: "Find a plain white t-shirt in size M."))
+        #expect(try await writer.brief(for: "Find a plain white t-shirt in size M.") == Brief(text: "Find a plain white t-shirt in size M.", count: 1))
     }
 
     @Test("The scripted judge says ready at the checkout signal and done when the model ends, unless a fixture names the frame")
@@ -258,6 +296,9 @@ struct ScriptedLocalTests {
         #expect(try await judge.judge(frame: png(width: 9), brief: "b", at: .modelEnded).standing == .done)
         #expect(try await judge.judge(frame: frame, brief: "b", at: .checkoutSignal) == refused)
         #expect(LocalLayer.scripted().wire == nil)
+        // No reason, unless a fixture gives one.
+        #expect(try await judge.reason(frame: frame, brief: "b") == nil)
+        #expect(try await ScriptedJudge(reasons: [frame.sha256: .soldOut]).reason(frame: frame, brief: "b") == .soldOut)
     }
 
     @Test("A run's setup makes its layer in the run's folder, and never shows the key")

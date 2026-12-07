@@ -97,6 +97,8 @@ public final class RunInvariants {
         var frames: FrameLog
         var requests: RequestLog
         var sealedAt: Date?
+        /// When the judgment stopped the run at the model's end of turn, short of the seal (item 4).
+        var stoppedAt: Date?
         var endpoint: String
         /// Nil when the run didn't hand off.
         var handoff: [HandoffLog.Entry]?
@@ -203,7 +205,7 @@ public final class RunInvariants {
 
         // 2. After the handoff
         row(.nothingAfterTheHandoff)
-        verdict(Checks.requestsPrecedeTheSeal(inputs.requests.records, sealedAt: inputs.sealedAt))
+        verdict(Checks.requestsPrecedeTheSeal(inputs.requests.records, sealedAt: inputs.sealedAt, stoppedAt: inputs.stoppedAt))
         if inputs.handoff != nil {
             verdict(Checks.handoffOrder(handoff))
             if let sampler {

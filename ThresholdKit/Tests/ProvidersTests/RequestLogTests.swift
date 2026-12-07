@@ -167,6 +167,22 @@ struct RequestLogTests {
         #expect(try RequestLog.read(url).map(\.carriesBrief) == [true, false, false])
     }
 
+    @Test("After the brief it expects changes, each record is judged against the new one, and the screen stays armed")
+    func expectsTheSharperBrief() throws {
+        let url = Self.temporaryLog()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let brief = "Find a plain white t-shirt in size M, add it to the cart, and go to checkout."
+        let sharper = brief + "\n\nYou stopped before the task was done."
+        let log = try RequestLog(url: url, screen: ["Tomasz"], brief: brief)
+        try log.record(provider: "p", request: Self.request(1, brief: brief), body: Data())
+        log.expect(brief: sharper)
+        #expect(log.brief == sharper)
+        try log.record(provider: "p", request: Self.request(2, brief: sharper), body: Data())
+        try log.record(provider: "p", request: Self.request(3, brief: brief), body: Data())
+        #expect(log.records.map(\.carriesBrief) == [true, true, false])
+        #expect(throws: RequestLog.Tripped.self) { try log.record(provider: "p", request: Self.request(4, brief: sharper + " For Tomasz."), body: Data()) }
+    }
+
     @Test("The tripwire comes before the screen: a request holding both is the tripwire's")
     func tripwireFirst() throws {
         let log = try RequestLog(url: Self.temporaryLog(), tripwire: ["Port Quillmere"], screen: ["Leeds"])

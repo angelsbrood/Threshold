@@ -21,8 +21,8 @@ public final class RequestLog: Sendable {
         public var sha256: String
         /// SHA-256 of each frame the request carried, in order.
         public var frames: [String]
-        /// Whether the request's brief was the one the log was given (the local layer's). Nil
-        /// when it was given none.
+        /// Whether the request's brief was the one the log expected then (the local layer's, or
+        /// the sharper one after the loop went back). Nil when it was given none.
         public var carriesBrief: Bool?
     }
 
@@ -56,7 +56,7 @@ public final class RequestLog: Sendable {
     private let lines: JSONLines<Record>
     private let needles: [Data]
     private let screen: [String]
-    private let brief: String?
+    private let expected: Mutex<String?>
     private let tripped = Mutex<[Trip]>([])
 
     public var url: URL { lines.url }
@@ -67,6 +67,8 @@ public final class RequestLog: Sendable {
     public var screenSize: Int { screen.count }
     /// Requests the tripwire or the screen stopped.
     public var trips: [Trip] { tripped.withLock { $0 } }
+    /// The brief each request should carry from now on.
+    public var brief: String? { expected.withLock { $0 } }
 
     /// Starts a new log at `url`, replacing any file there. The folder must exist. A request is
     /// refused, never logged and never sent, when its bytes hold any of `tripwire` (UTF-8, such
@@ -77,7 +79,13 @@ public final class RequestLog: Sendable {
         lines = try JSONLines(url: url)
         needles = tripwire.map { Data($0.utf8) }.filter { !$0.isEmpty }
         self.screen = screen.compactMap(Phrase.detail)
-        self.brief = brief
+        expected = Mutex(brief)
+    }
+
+    /// From now on, each request should carry `brief`: the sharper brief, when the loop goes
+    /// back once (milestone 4, item 4). The screen stays as it was.
+    public func expect(brief: String) {
+        expected.withLock { $0 = brief }
     }
 
     /// Records `request` as it's sent: `body` is exactly what goes to the provider, rendered from
@@ -93,6 +101,8 @@ public final class RequestLog: Sendable {
         }
         let record = Record(provider: provider, step: request.step, time: Date(), bytes: body.count, sha256: body.sha256,
                             frames: [request.screenshot.sha256], carriesBrief: brief.map { request.brief == $0 })
+        // A request recorded concurrently with `expect(brief:)` is judged against either; the
+        // loop changes the brief only between its passes.
         lines.append(record)
         return record
     }

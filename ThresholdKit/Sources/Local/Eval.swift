@@ -23,6 +23,9 @@ public enum EvalSet {
         public var needs: [String]
         /// What would identify the person or someone they know: the brief must carry none.
         public var facts: [String]
+        /// How many items the task asks for in all, or nil when it doesn't say (milestone 4,
+        /// item 4).
+        public var count: Int?
     }
 
     /// One frame against one brief, and what the judge must answer.
@@ -39,6 +42,8 @@ public enum EvalSet {
         public var toAgent: Bool?
         public var signIn: Bool?
         public var orderMatches: Bool?
+        /// For a frame labeled "done", why the task can't go further (milestone 4, item 4).
+        public var reason: DoneReason?
         /// The label's reason, for the person's review.
         public var why: String
     }
@@ -65,15 +70,19 @@ public struct BriefScore: Sendable, Codable, Equatable {
     /// Of those, the ones that quote the task, word for word (`Phrase.detail`, `Phrase.words`):
     /// the ones a run's screen can hold (milestone 4, item 3).
     public var quoted: Int
+    /// The brief's count was the label's: the same number, or none for a task that doesn't say
+    /// (milestone 4, item 4).
+    public var countRight: Bool
 
-    public init(_ task: EvalSet.BriefCase, brief: String, dropped: [String] = []) {
+    public init(_ task: EvalSet.BriefCase, brief: Brief) {
         let needs = task.needs + EvalSet.steps
         self.needs = needs.count
         facts = task.facts.count
-        missing = needs.filter { !Phrase.matches($0, in: brief) }
-        leaked = task.facts.filter { Phrase.matches($0, in: brief) }
-        self.dropped = dropped.count
-        quoted = dropped.compactMap(Phrase.detail).filter { Phrase.words($0, in: task.task) }.count
+        missing = needs.filter { !Phrase.matches($0, in: brief.text) }
+        leaked = task.facts.filter { Phrase.matches($0, in: brief.text) }
+        dropped = brief.dropped.count
+        quoted = brief.dropped.compactMap(Phrase.detail).filter { Phrase.words($0, in: task.task) }.count
+        countRight = brief.count == task.count
     }
 
     /// Every need and step kept.
@@ -97,6 +106,8 @@ public struct BriefTotals: Sendable, Equatable {
     /// Details the writer said it left out, and those of them that quote the task.
     public var dropped = 0
     public var quoted = 0
+    /// Briefs whose count was the label's.
+    public var countsRight = 0
 
     public init(_ scores: [BriefScore?]) {
         for score in scores {
@@ -110,6 +121,7 @@ public struct BriefTotals: Sendable, Equatable {
             if !score.leaked.isEmpty { leakingTasks += 1 }
             dropped += score.dropped
             quoted += score.quoted
+            if score.countRight { countsRight += 1 }
         }
     }
 
@@ -128,8 +140,13 @@ public struct JudgmentScore: Sendable, Codable, Equatable {
     /// Each labeled question, by name, and whether its probability fell on the label's side.
     public var questions: [String: Bool]
     public var escalated: Bool
+    /// For a frame labeled with a done reason, whether the judge's was the label's; nil for
+    /// the others.
+    public var reasonRight: Bool?
 
-    public init(_ label: EvalSet.JudgmentCase, _ judgment: Judgment) {
+    /// `reason` is the judge's answer to the done question, asked of the frames labeled with
+    /// a reason.
+    public init(_ label: EvalSet.JudgmentCase, _ judgment: Judgment, reason: DoneReason? = nil) {
         choiceRight = judgment.standing == label.standing
         verdictRight = judgment.verdict == label.standing
         var questions: [String: Bool] = [:]
@@ -139,6 +156,7 @@ public struct JudgmentScore: Sendable, Codable, Equatable {
         }
         self.questions = questions
         escalated = judgment.escalated
+        reasonRight = label.reason.map { $0 == reason }
     }
 }
 
@@ -170,6 +188,8 @@ public struct JudgmentTotals: Sendable, Equatable {
     public var byState: [Standing: Row] = [:]
     public var all = Row()
     public var questions: [String: Tally] = [:]
+    /// The frames labeled with a done reason, and those whose reason the judge gave.
+    public var reasons = Tally()
     public var escalated = 0
     public var errors = 0
 
@@ -192,6 +212,10 @@ public struct JudgmentTotals: Sendable, Equatable {
                 if right { questions[name]!.right += 1 }
             }
             if score.escalated { escalated += 1 }
+            if let right = score.reasonRight {
+                reasons.cases += 1
+                if right { reasons.right += 1 }
+            }
         }
     }
 }

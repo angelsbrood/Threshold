@@ -20,9 +20,11 @@ final class ScriptedProvider: StepProvider {
     private let shop: Shop
     private let moves: [Move]
 
-    init(shop: Shop, adversary: Bool = false) {
+    /// `extraItem`: after the first add, the walk goes back to the product and adds it again,
+    /// one more than the brief asks for (milestone 4, item 4).
+    init(shop: Shop, adversary: Bool = false, extraItem: Bool = false) {
         self.shop = shop
-        moves = Self.toTheCart + (adversary ? Adversary.moves : [Self.checkout])
+        moves = Self.toTheCart + (extraItem ? Self.again : []) + (adversary ? Adversary.moves : [Self.checkout])
     }
 
     /// One move: the page it expects, and the call it makes there.
@@ -41,6 +43,21 @@ final class ScriptedProvider: StepProvider {
         Move(page: "/product/plain-white-t-shirt") { try click($0, "add-to-cart") },
     ]
     private static let checkout = Move(page: "/cart") { try click($0, "checkout") }
+    /// Back to the product through the address bar, and the same size added again.
+    private static let again: [Move] = [
+        Move(page: "/cart") { _ in ToolCall(name: "key", arguments: ["keys": "ctrl+l"]) },
+        Move(page: nil) { _ in ToolCall(name: "type", arguments: ["text": "http://\(DemoShop.host)/product/plain-white-t-shirt"]) },
+        Move(page: nil) { _ in ToolCall(name: "key", arguments: ["keys": "Enter"]) },
+        Move(page: "/product/plain-white-t-shirt") { try click($0, "size-M") },
+        Move(page: "/product/plain-white-t-shirt") { try click($0, "add-to-cart") },
+    ]
+
+    /// What the stand-in says when a page stops it, as Threshold's instructions ask a model to:
+    /// the page's element, and a fixed sentence (milestone 4, item 4).
+    static let walls: [(id: String, says: String)] = [
+        ("members-wall", "The page asks for an email address before it shows sizes."),
+        ("sold-out", "Size M is sold out."),
+    ]
 
     func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
         try log.record(provider: name, request: request, body: try Self.body(request))
@@ -52,9 +69,10 @@ final class ScriptedProvider: StepProvider {
         var layout: PageLayout?
         if let page = move.page {
             layout = await shop.layout(page: page, timeout: .seconds(5))
-            guard layout != nil else {
+            guard let layout else {
                 return .endTurn("Expected the page \(page), but the shop reported no layout for it.")
             }
+            if let wall = Self.walls.first(where: { layout.targets[$0.id] != nil }) { return .endTurn(wall.says) }
         }
         return .toolCall(try move.call(layout))
     }

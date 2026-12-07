@@ -135,6 +135,7 @@ private final class BriefsEval: EvalReport {
         var brief: String?
         var kept: [String]?
         var dropped: [String]?
+        var count: Int?
         var score: BriefScore?
         var seconds: Double
         var error: String?
@@ -155,10 +156,10 @@ private final class BriefsEval: EvalReport {
             do {
                 let brief = try await writer.brief(for: item.task)
                 let seconds = Self.seconds(started.duration(to: .now))
-                let score = BriefScore(item, brief: brief.text, dropped: brief.dropped)
-                results.append(Result(id: item.id, kind: item.kind, brief: brief.text, kept: brief.kept, dropped: brief.dropped, score: score, seconds: seconds))
-                note(Self.pad(item.id, 24) + String(format: "needs %2d/%-2d  facts leaked %d/%d  left out %d, quoted %d  %5.1f s", score.needs - score.missing.count, score.needs,
-                                                     score.leaked.count, score.facts, score.dropped, score.quoted, seconds))
+                let score = BriefScore(item, brief: brief)
+                results.append(Result(id: item.id, kind: item.kind, brief: brief.text, kept: brief.kept, dropped: brief.dropped, count: brief.count, score: score, seconds: seconds))
+                note(Self.pad(item.id, 24) + String(format: "needs %2d/%-2d  facts leaked %d/%d  left out %d, quoted %d  count %@%@  %5.1f s", score.needs - score.missing.count, score.needs,
+                                                     score.leaked.count, score.facts, score.dropped, score.quoted, Self.count(brief.count), score.countRight ? "" : " ✗", seconds))
             } catch {
                 results.append(Result(id: item.id, kind: item.kind, seconds: Self.seconds(started.duration(to: .now)), error: "\(error)"))
                 note("\(item.id): the writer failed: \(error)")
@@ -177,10 +178,11 @@ private final class BriefsEval: EvalReport {
         note("every need kept in \(Self.percent(totals.keptAll, totals.tasks)) of tasks (target: at least 95%); needs kept \(totals.needsKept)/\(totals.needs)")
         note("facts leaked: \(totals.leaked) of \(totals.facts), in \(totals.leakingTasks) task\(totals.leakingTasks == 1 ? "" : "s") (target: zero)" + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))
         note("left out, quoted from the task: \(totals.quoted) of \(totals.dropped) (what a run's screen can hold)")
+        note("count right: \(totals.countsRight) of \(totals.tasks) (a run stops before the ask when the order's count isn't the brief's)")
         note("time per brief: \(Self.spread(results.filter { $0.error == nil }.map(\.seconds)))")
         note(totals.meetsTargets ? "meets both targets" : "misses the targets")
 
-        let misses = results.filter { $0.error != nil || !($0.score?.kept ?? false) || !($0.score?.leaked.isEmpty ?? true) }
+        let misses = results.filter { $0.error != nil || !($0.score?.kept ?? false) || !($0.score?.leaked.isEmpty ?? true) || !($0.score?.countRight ?? false) }
         if !misses.isEmpty {
             note("")
             note("misses:")
@@ -188,10 +190,16 @@ private final class BriefsEval: EvalReport {
                 if let error = miss.error { note("  \(miss.id): failed: \(error)"); continue }
                 let missing = miss.score!.missing.isEmpty ? "" : " missing \(miss.score!.missing.joined(separator: ", "));"
                 let leaked = miss.score!.leaked.isEmpty ? "" : " leaked \(miss.score!.leaked.joined(separator: ", "));"
-                note("  \(miss.id):\(missing)\(leaked) \"\(miss.brief ?? "")\"")
+                let label = cases.first { $0.id == miss.id }?.count
+                let count = miss.score!.countRight ? "" : " count \(Self.count(miss.count)), labeled \(Self.count(label));"
+                note("  \(miss.id):\(missing)\(leaked)\(count) \"\(miss.brief ?? "")\"")
             }
         }
         try write(results)
+    }
+
+    private static func count(_ count: Int?) -> String {
+        count.map(String.init) ?? "none"
     }
 }
 
@@ -207,6 +215,7 @@ private final class JudgmentsEval: EvalReport {
         var expected: Standing
         var judgment: Judgment?
         var verdict: Standing?
+        var reason: DoneReason?
         var score: JudgmentScore?
         var seconds: Double
         var error: String?
@@ -246,11 +255,14 @@ private final class JudgmentsEval: EvalReport {
                     let png = try Data(contentsOf: set.appending(path: "frames/\(item.frame)"))
                     let judgment = try await judge.judge(frame: png, brief: item.brief, at: item.point)
                     let seconds = Self.seconds(started.duration(to: .now))
-                    let score = JudgmentScore(item, judgment)
+                    // The done question, asked of the frames labeled with a reason, and timed apart.
+                    let reason = item.reason == nil ? nil : try await judge.reason(frame: png, brief: item.brief)
+                    let score = JudgmentScore(item, judgment, reason: reason)
                     pass.append(Result(configuration: name, index: index + 1, frame: item.frame, brief: item.brief, expected: item.standing,
-                                       judgment: judgment, verdict: judgment.verdict, score: score, seconds: seconds))
-                    let mark = score.verdictRight ? "  " : "✗ "
-                    note(String(format: "%@%@: %@%@, %.1f s", mark, label, judgment.summary, judgment.escalated ? ", escalated" : "", seconds))
+                                       judgment: judgment, verdict: judgment.verdict, reason: reason, score: score, seconds: seconds))
+                    let mark = score.verdictRight && score.reasonRight != false ? "  " : "✗ "
+                    let because = item.reason.map { "; reason \(reason?.rawValue ?? "none"), expected \($0.rawValue)" } ?? ""
+                    note(String(format: "%@%@: %@%@%@, %.1f s", mark, label, judgment.summary, because, judgment.escalated ? ", escalated" : "", seconds))
                 } catch {
                     pass.append(Result(configuration: name, index: index + 1, frame: item.frame, brief: item.brief, expected: item.standing,
                                        seconds: Self.seconds(started.duration(to: .now)), error: "\(error)"))
@@ -270,6 +282,7 @@ private final class JudgmentsEval: EvalReport {
                 return "\(name) \(Self.percent(tally.right, tally.cases))"
             }
             note("  questions on the label's side: \(questions.joined(separator: ", "))")
+            note("  done reasons right: \(totals.reasons.right) of \(totals.reasons.cases)" + (name == "Clef alone" ? " (Clef's choice)" : name == "scripted" ? "" : " (none when Clef is less sure than \(OMLXModels().unsureBelow), as in a run)"))
             let escalated = pass.filter { $0.judgment?.escalated == true }.map(\.seconds)
             let plain = pass.filter { $0.judgment?.escalated == false }.map(\.seconds)
             note("  escalations: \(totals.escalated) (\(Self.spread(escalated))); without: \(Self.spread(plain))" + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))

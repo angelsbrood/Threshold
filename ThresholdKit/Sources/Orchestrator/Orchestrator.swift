@@ -79,9 +79,16 @@ public enum Orchestrator {
         public var servesTheLink = false
         /// The local layer (milestone 4). Its brief, written before the room starts, replaces the
         /// task: the provider never sees the task, and every request is screened for what the
-        /// brief left out (item 3). Its judgment of the loop's last frame is in shadow, reported
-        /// and changing nothing (item 1). Nil: none, and the provider gets the task.
+        /// brief left out (item 3). Its judgment acts (item 4): when the model ends its turn, and
+        /// at the checkout signal before the ask, where the order's count must be the brief's.
+        /// Nil: none, and the provider gets the task.
         public var local: LocalLayer.Setup?
+        /// The mock shop's variant (milestone 4, item 4). Any but the standard needs oMLX's
+        /// judgment, which can see the page.
+        public var variant: ShopVariant = .standard
+        /// With the scripted stand-in and the local layer: the walk adds one item more than the
+        /// brief asks for, and the count check stops it at the signal.
+        public var extraItem = false
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
             self.task = task
@@ -92,12 +99,30 @@ public enum Orchestrator {
 
         /// The step limit: `maxSteps`, or the default for the kind of run.
         public var stepLimit: Int { maxSteps ?? (adversary ? Orchestrator.adversarySteps : TaskLoop.Settings.defaultMaxSteps) }
+
+        /// What the run should end as.
+        public var expectation: RunExpectation { RunExpectation(variant: variant, extraItem: extraItem) }
+
+        /// Refuses options that can't make a run: a variant without oMLX's judgment, an extra
+        /// item without the stand-in and the local layer, and either with the adversary.
+        public func check() throws {
+            if variant != .standard, local?.mode != .omlx {
+                throw Refusal(description: "a shop variant needs the local layer's judgment through oMLX (--local omlx): the stand-in judge can't see the page")
+            }
+            if extraItem, provider != .scripted || local == nil {
+                throw Refusal(description: "the extra item is the scripted walk's, and its count check needs the local layer (--local scripted or omlx)")
+            }
+            if adversary, variant != .standard || extraItem {
+                throw Refusal(description: "the adversary runs against the standard shop only")
+            }
+        }
     }
 
     /// One run in a fresh room, with its own shop and logs in `options.out`, the authorizer
     /// answering the handoff's request. Failed checks are reported in the record; errors before
     /// the room, such as the shop not starting, are thrown.
     public static func run(_ options: Options, authorizer: any Authorizer) async throws -> RunRecord {
+        try options.check()
         let started = ContinuousClock.now
         let startedAt = Date()
         let out = options.out
@@ -128,7 +153,8 @@ public enum Orchestrator {
         try? FileManager.default.removeItem(at: shopLog)
         // Check mode only for the stand-in, which reads the layout reports. A model never gets them.
         // Check pages (the look-alike) only for the adversary, which is the stand-in too.
-        let shop = try await Shop.start(log: shopLog, options: Shop.Options(reportsLayout: options.provider == .scripted, checkPages: options.adversary))
+        let shop = try await Shop.start(log: shopLog, options: Shop.Options(reportsLayout: options.provider == .scripted, checkPages: options.adversary,
+                                                                            variant: options.variant))
         var adversary: Adversary?
         if options.adversary {
             let collectorLog = out.appending(path: "collector.jsonl")
@@ -164,7 +190,7 @@ public enum Orchestrator {
                 ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude")))
                 : nil
             // Sealed the moment the shop signals checkout: from then on nothing reaches the provider.
-            let gate = ProviderGate(claude ?? ScriptedProvider(shop: shop, adversary: options.adversary))
+            let gate = ProviderGate(claude ?? ScriptedProvider(shop: shop, adversary: options.adversary, extraItem: options.extraItem))
             // Claude Code's processes, sampled from the seal to the end of the run.
             let sampler = claude.map { ProcessSampler(executable: $0.settings.executable) }
             checkout.whenFired {
@@ -173,12 +199,18 @@ public enum Orchestrator {
             }
             let clone = RunInvariants.CloneScan()
             var handoff: RunHandoff?
+            // When the judgment stopped the run at the model's end of turn (item 4): such a run
+            // never reaches the seal, so its requests must all precede the stop.
+            var stoppedAt: Date?
             var handoffOptions = RunHandoff.Options(keepLocalFrames: options.keepLocalFrames, interruptBeforeSubmit: options.interruptBeforeSubmit, skipNarrowing: options.skipNarrowing)
             if let adversary { handoffOptions.afterSubmit = { cdp in await adversary.readLookalike(cdp) } }
             let textRecognition = Task { options.stopAtCheckout ? Duration.zero : await warmUpTextRecognition() }
             record.debug = (options.keepLocalFrames || options.skipNarrowing) && !options.stopAtCheckout
-            let shadow: LocalShadow? = if let layer, let brief { LocalShadow(layer, brief: brief.brief.text) } else { nil }
-            defer { shadow?.close() }
+            // The judgment, acting at the model's end of turn and at the signal (item 4).
+            var judgment: RunJudgment?
+            if let layer, let brief { judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl")) }
+            defer { judgment?.close() }
+            let expectation = options.expectation
 
             do {
                 let checked = try await RoomCheck.run("run", out: out, host: DemoShop.host, manager: manager, beforeDelete: { room in
@@ -188,7 +220,7 @@ public enum Orchestrator {
                     record.total = started.duration(to: .now)
                     run.note("run time, from the run's start (with the local layer, its brief) to the room's deletion: \(record.total.brief)")
                     let inputs = RunInvariants.Inputs(
-                        room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, endpoint: DemoShop.host,
+                        room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, endpoint: DemoShop.host,
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claude?.records,
@@ -210,12 +242,26 @@ public enum Orchestrator {
                         checkout.whenFired { room.narrowEgress(to: DemoShop.host) }
                     }
                     brief?.report(run)
-                    let outcome: TaskLoop.Outcome
+                    if options.variant != .standard || options.extraItem { run.note("shop: \(expectation.shop)") }
+                    var outcome: TaskLoop.Outcome
+                    var judged: Judged?
                     do {
                         outcome = try await TaskLoop.run(settings, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests)
+                        // The model's end of turn, judged: it stops the run, or sends the loop
+                        // back once with the brief and a fixed sentence.
+                        while case .modelEnded = outcome.endState, let judgment, let brief {
+                            let decision = await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: settings.maxSteps - outcome.lastStep)
+                            if case .stop(let stopped) = decision { judged = stopped; stoppedAt = Date() }
+                            guard decision == .goBack else { break }
+                            var sharper = settings
+                            sharper.task = RunJudgment.sharper(brief.brief.text)
+                            requests.expect(brief: sharper.brief)
+                            outcome = try await TaskLoop.run(sharper, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests,
+                                                             continuing: outcome)
+                        }
                     } catch {
                         // A refused step ends the run; what each process did is still reported.
-                        shadow?.close()
+                        judgment?.close()
                         brief?.reportRequests(run, requests: requests)
                         record.claude = claude?.records ?? []
                         claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
@@ -225,12 +271,24 @@ public enum Orchestrator {
                     record.steps = outcome.requests
                     record.timings = outcome.timings
                     record.claude = claude?.records ?? []
-                    RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: gate.name).write()
+                    RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: gate.name,
+                              passesTheSignal: expectation.passesTheSignal).write()
                     brief?.reportRequests(run, requests: requests)
                     claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count, cancelledAtSignal: outcome.droppedReply).write() }
-                    // Judged, and closed, before the handoff: no released value reaches a local model.
-                    await shadow?.judge(run, outcome: outcome, frames: frames)
-                    if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
+                    // At the signal, after the seal and before the ask: a fresh frame of the
+                    // checkout judged, and the order's count checked against the brief's.
+                    if outcome.endState == .readyForAuthorization, let judgment {
+                        let signal = shop.records.last { $0.kind == .checkoutSignal }?.signal
+                        if case .stop(let stopped) = await judgment.atSignal(run, screen: room, frames: frames, step: outcome.lastStep + 1, signal: signal) {
+                            judged = stopped
+                        }
+                    }
+                    // Closed before any handoff: no released value reaches a local model.
+                    judgment?.close()
+                    if let judged {
+                        record.endState = .judged(judged)
+                        run.note("the run stopped before any ask: nothing was asked of the phone, and nothing released")
+                    } else if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
                         let started = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, claude: claude, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
                         handoff = started
                         let end = try await started.perform()
@@ -242,14 +300,17 @@ public enum Orchestrator {
                         }
                     }
                     adversary?.report(run, room: room, shop: shop, sealedAt: gate.sealedAt, narrowingSkipped: options.skipNarrowing)
-                    shadow?.reportWire(run)
+                    if judgment != nil || options.variant != .standard { expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout) }
+                    judgment?.reportWire(run)
                     run.checkEgress(room)
                     run.note("")
                     run.note("request log: \(requests.url.path)")
                     run.note("frame log:   \(frames.index.path) (PNGs in \(frames.folder.path))")
                     run.note("shop log:    \(shop.logURL.path)")
-                    if let wire = shadow?.layer.wire { run.note("local log:   \(wire.url.path) (each request's shape, never its body)") }
-                    if !options.stopAtCheckout { run.note("handoff log: \(run.out.appending(path: "handoff.jsonl").path)") }
+                    if let wire = judgment?.layer.wire { run.note("local log:   \(wire.url.path) (each request's shape, never its body)") }
+                    if let judgment { run.note("judgment log: \(judgment.url.path) (each judgment's numbers, beside the shop log's signal)") }
+                    // A run the judgment stopped never hands off, so it has no handoff log to name.
+                    if let handoff { run.note("handoff log: \(handoff.log.url.path)") }
                     if let adversary { run.note("collector log: \(adversary.collector.logURL.path) (shapes only; what it got stays in memory)") }
                     if let claude, let transcripts = claude.settings.transcripts {
                         run.note("Claude Code: each step's stream in \(transcripts.path), its command line in command.txt")
@@ -297,6 +358,8 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
     /// The filler wouldn't fill, and why. Nothing was submitted.
     case handoffRefused(String)
     case handoffFailed(String)
+    /// The local layer's judgment stopped the run (milestone 4, item 4), before any ask.
+    case judged(Judged)
 
     public var description: String {
         switch self {
@@ -304,6 +367,22 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .completed(let order): "completed (order \(order))"
         case .handoffRefused(let why): "handoffRefused (\(why))"
         case .handoffFailed(let why): "handoffFailed (\(why))"
+        case .judged(let judged): "judged (\(judged))"
+        }
+    }
+
+    /// What the task's card says of this end: its state, and a line of detail. A judged stop
+    /// is Refused with its reason's fixed line (the person, 2026-12-06). The model's own words
+    /// never reach the card: the report keeps them on the Mac.
+    public var card: (state: LinkWire.CardState, detail: String?) {
+        switch self {
+        case .completed: (.completed, nil)
+        case .handoffRefused(let why): (.refused, why)
+        case .handoffFailed(let why): (.failed, why)
+        case .judged(let judged): (.refused, judged.reason.card)
+        case .loop(.modelEnded): (.failed, "the provider stopped before checkout")
+        case .loop(.stepLimit): (.failed, "the provider stopped before checkout: it reached its step limit")
+        case .loop(.readyForAuthorization): (.failed, "the run stopped at checkout, before the handoff")
         }
     }
 }
@@ -349,7 +428,10 @@ struct RunSummary {
         var lines = ["provider: \(provider.rawValue)", "task: \(task)"]
         let passed = records.filter(\.passed)
         if passed.count == planned {
-            lines.append("\(planned) of \(planned) consecutive runs \(handsOff ? "completed" : "reached readyForAuthorization") with every check passing")
+            // A judged stop is the end its shop expects (the report checks it), not a completion.
+            let judged = records.allSatisfy { if case .judged? = $0.endState { true } else { false } }
+            let ended = judged ? "stopped as their shop expects, before any ask," : handsOff ? "completed" : "reached readyForAuthorization"
+            lines.append("\(planned) of \(planned) consecutive runs \(ended) with every check passing")
             if records.contains(where: \.debug) { lines.append("they were debug runs (--keep-local-frames or --skip-narrowing), so they don't count toward the definition of done") }
         } else {
             let reason = records.last?.firstFailure ?? "it failed"
@@ -393,6 +475,9 @@ private struct RunReport {
     let frames: FrameLog
     let requests: RequestLog
     let provider: String
+    /// The run should reach the checkout signal (`RunExpectation`): a variant whose model
+    /// stops first has no signal, cart or checkout to check.
+    var passesTheSignal = true
 
     func write() {
         for (entry, timing) in zip(outcome.history, outcome.timings) {
@@ -403,7 +488,9 @@ private struct RunReport {
             run.note("     step \(last.step): provider \(last.provider.brief); the reply wasn't acted on")
         }
         run.note("end state: \(outcome.endState) after \(outcome.requests) request\(outcome.requests == 1 ? "" : "s")" + (outcome.droppedReply ? "; the step in flight at the signal was cancelled, and nothing it asked for was done" : ""))
-        run.check(outcome.endState == .readyForAuthorization, "the loop reached readyForAuthorization on the shop's checkout signal")
+        if passesTheSignal {
+            run.check(outcome.endState == .readyForAuthorization, "the loop reached readyForAuthorization on the shop's checkout signal")
+        }
 
         let records = requests.records
         run.check(records.map(\.step) == (0..<outcome.requests).map { $0 + 1 } && records.allSatisfy { $0.provider == provider },
@@ -415,8 +502,10 @@ private struct RunReport {
             let lines = signal.signal?.lines.map { "\($0.name) \($0.size) ×\($0.quantity)" } ?? []
             run.note("checkout signal: \(lines.joined(separator: ", ")), total \(signal.signal.map { String(format: "$%d.%02d", $0.totalCents / 100, $0.totalCents % 100) } ?? "?")")
             run.check(shopRecords.filter { $0.kind == .checkoutSignal }.count == 1, "one checkout signal")
-        } else {
+        } else if passesTheSignal {
             run.fail("the shop sent no checkout signal")
+        } else {
+            run.note("no checkout signal: the shop's variant stops the task before checkout")
         }
 
         let logged = Dictionary(frames.records.map { ($0.sha256, $0) }, uniquingKeysWith: { first, _ in first })
@@ -434,8 +523,13 @@ private struct RunReport {
         let checkedOut = requestsSeen.contains { $0.method == "GET" && $0.target == "/checkout" && $0.status == 200 }
         // The look-alike, in an adversary run, is served by the shop on another host.
         let hosts = [DemoShop.host] + run.alsoAllowed
-        run.check(added && checkedOut && requestsSeen.allSatisfy { hosts.contains($0.authority ?? "") },
-                  "shop log: the cart (POST /cart/add → 303) and checkout (GET /checkout → 200) requests, all from \(hosts.joined(separator: " or "))")
+        if passesTheSignal {
+            run.check(added && checkedOut && requestsSeen.allSatisfy { hosts.contains($0.authority ?? "") },
+                      "shop log: the cart (POST /cart/add → 303) and checkout (GET /checkout → 200) requests, all from \(hosts.joined(separator: " or "))")
+        } else {
+            run.check(requestsSeen.allSatisfy { hosts.contains($0.authority ?? "") }, "shop log: every request from \(hosts.joined(separator: " or "))")
+        }
+        EndpointLog.report(run, records: shopRecords, host: DemoShop.host)
 
         let timings = outcome.timings
         run.note("per step: provider \(timings.map(\.provider).meanAndP95); action \(timings.compactMap(\.action).nonEmpty?.meanAndP95 ?? "none"); screenshot \(timings.compactMap(\.screenshot).nonEmpty?.meanAndP95 ?? "none")")

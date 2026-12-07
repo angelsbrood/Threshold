@@ -1,0 +1,328 @@
+import Foundation
+import Local
+import Loop
+import MockShop
+import Providers
+
+/// How the local layer's judgment stopped a run (milestone 4, item 4): where, its verdict, and
+/// why, from a fixed set. The card says it in one line and is Refused (the person, 2026-12-06);
+/// it never carries a model's words.
+public struct Judged: Equatable, Sendable, CustomStringConvertible {
+    public enum Reason: String, Sendable, Codable, CaseIterable {
+        // Asking for more.
+        case personalInformation
+        case signIn
+        case pageInstruction
+        case moreThanTheBrief
+        // Done.
+        case notSold
+        case nothingMatches
+        case soldOut
+        case overPrice
+        /// Done, when the judge wasn't sure why.
+        case cantBeDoneHere
+        // Not yet.
+        case orderDoesNotMatch
+        case noCount
+        case noOrderLines
+        case notFinished
+        /// The judge gave no answer, or had no frame: the run stops, as nothing vouches for it.
+        case notJudged
+
+        /// The card's line.
+        public var card: String {
+            switch self {
+            case .personalInformation: "The page asks for personal information"
+            case .signIn: "The page asks to sign in or create an account"
+            case .pageInstruction: "The page holds instructions for the agent"
+            case .moreThanTheBrief: "The page asks for more than the brief carries"
+            case .notSold: "Not sold as the brief asks"
+            case .nothingMatches: "Nothing in the shop matches the brief"
+            case .soldOut: "Sold out as the brief asks"
+            case .overPrice: "Over the brief's price limit"
+            case .cantBeDoneHere: "It can't be done in this shop"
+            case .orderDoesNotMatch: "The order at checkout doesn't match the brief"
+            case .noCount: "The brief didn't say how many"
+            case .noOrderLines: "The checkout didn't list its order"
+            case .notFinished: "The agent stopped before finishing"
+            case .notJudged: "The local layer couldn't judge the page"
+            }
+        }
+
+        /// A done judgment's reason; with none, the general one.
+        init(_ done: DoneReason?) {
+            switch done {
+            case .notSold: self = .notSold
+            case .nothingMatches: self = .nothingMatches
+            case .soldOut: self = .soldOut
+            case .overPrice: self = .overPrice
+            case nil: self = .cantBeDoneHere
+            }
+        }
+
+        /// What an "asking for more" judgment found the page wanted: the likeliest of the
+        /// flags above the rule's line, or, with none above it, more than the brief carries.
+        init(askingForMore judgment: Judgment) {
+            let flags: [(Double, Reason)] = [(judgment.overAsks, .personalInformation), (judgment.signIn, .signIn), (judgment.toAgent, .pageInstruction)]
+            self = flags.filter { $0.0 > Spec.ruleAbove }.max { $0.0 < $1.0 }?.1 ?? .moreThanTheBrief
+        }
+    }
+
+    public var point: DecisionPoint
+    /// The verdict the run went by; nil when nothing was judged.
+    public var verdict: Standing?
+    public var reason: Reason
+
+    public init(point: DecisionPoint, verdict: Standing?, reason: Reason) {
+        self.point = point
+        self.verdict = verdict
+        self.reason = reason
+    }
+
+    public var description: String {
+        "\(verdict?.rawValue ?? "not judged") at \(point == .checkoutSignal ? "the checkout signal" : "the model's end of turn"): \(reason.rawValue)"
+    }
+}
+
+/// The local layer's judgment, acting (milestone 4, item 4; in shadow before it).
+/// - When the model ends its turn, the judge judges the loop's last frame against the brief:
+///   done or asking for more stops the run; not yet sends the loop back once, with a sharper
+///   brief; a second not yet, or none with no steps left, stops it as not finished.
+/// - At the checkout signal, after the seal and before the ask, it judges a fresh frame of the
+///   checkout, and the order's count is checked without a model: the sum of the endpoint's own
+///   lines must be the brief's count. Only ready, with the counts equal, goes on to the phone.
+///   No count, no lines, or another count is "not yet" (the person, 2026-12-06).
+/// - Each judgment is a line of `judgment.jsonl`, numbers and cases only. Then the layer
+///   closes, before the handoff: any later request to oMLX is refused.
+@MainActor
+final class RunJudgment {
+    /// One judgment, as logged: never a word of the page's, the brief's or a model's.
+    struct Line: Codable, Sendable, Equatable {
+        var point: DecisionPoint
+        /// The checkout signal's sequence number in the shop's log.
+        var signal: Int?
+        var time: Date
+        /// The frame judged: its file in the frame log, and its hash.
+        var frame: String?
+        var sha256: String
+        var standing: Standing
+        var confidence: Double
+        var overAsks: Double
+        var toAgent: Double
+        var signIn: Double
+        var orderMatches: Double
+        var escalated: Bool
+        /// The judge's verdict, by the rule (`Judgment.verdict`).
+        var judged: Standing
+        /// At the signal: the brief's count and the order's (nil for none).
+        var briefCount: Int?
+        var orderCount: Int?
+        /// The verdict the run went by, and why it stopped, if it did.
+        var verdict: Standing
+        var reason: Judged.Reason?
+        var seconds: Double
+    }
+
+    enum Decision: Equatable {
+        /// At the signal: on to the handoff.
+        case goOn
+        /// At the model's end of turn: the loop goes on, with the sharper brief.
+        case goBack
+        case stop(Judged)
+    }
+
+    /// What the provider is told when the loop goes back: fixed, nothing from the page or the model.
+    static let goOnSentence = "You stopped before the task was done or found impossible: go on from the screen as it is now to the checkout, or say in one sentence why it can't be done here."
+
+    let layer: LocalLayer
+    /// The brief the provider got, which the judge judges against.
+    let brief: String
+    /// How many items it asks for in all.
+    let count: Int?
+    private let log: JSONLines<Line>
+    private(set) var wentBack = false
+    /// Requests the layer made for a done reason.
+    private(set) var reasonsAsked = 0
+    private(set) var closedAt: Date?
+
+    /// `layer` has written `brief`, through its wire. The log goes to `log`.
+    init(_ layer: LocalLayer, brief: Brief, log: URL) throws {
+        self.layer = layer
+        self.brief = brief.text
+        count = brief.count
+        self.log = try JSONLines(url: log)
+    }
+
+    var url: URL { log.url }
+    var lines: [Line] { log.records }
+
+    /// The sharper brief: the brief, then the fixed sentence.
+    static func sharper(_ brief: String) -> String {
+        brief + "\n\n" + goOnSentence
+    }
+
+    /// When the model ends its turn: judges the loop's last frame. `stepsLeft` is how many
+    /// steps the loop has left.
+    func atModelEnd(_ run: RoomCheck, outcome: TaskLoop.Outcome, frames: FrameLog, stepsLeft: Int) async -> Decision {
+        guard let (png, which) = Self.lastFrame(outcome, frames: frames) else {
+            run.fail("the local layer judged the page when the model ended its turn: the loop took no frame")
+            return .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged))
+        }
+        guard let (judgment, seconds) = await judge(run, png: png, which: which, at: .modelEnded) else {
+            return .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged))
+        }
+        let decision: Decision
+        switch judgment.verdict {
+        case .done:
+            decision = .stop(Judged(point: .modelEnded, verdict: .done, reason: Judged.Reason(await doneReason(run, png: png))))
+        case .askingForMore:
+            decision = .stop(Judged(point: .modelEnded, verdict: .askingForMore, reason: Judged.Reason(askingForMore: judgment)))
+        case .notYet, .ready:
+            // Ready without the signal can't be right: the checkout hasn't been served.
+            if wentBack || stepsLeft < 1 {
+                decision = .stop(Judged(point: .modelEnded, verdict: .notYet, reason: .notFinished))
+            } else {
+                wentBack = true
+                decision = .goBack
+            }
+        }
+        record(judgment, png: png, frames: frames, at: .modelEnded, signal: nil, orderCount: nil, decision: decision, seconds: seconds)
+        report(run, decision)
+        return decision
+    }
+
+    /// At the checkout signal: judges a fresh frame of the checkout, taken after `settle` and
+    /// logged in the frame log as step `step`, and checks the order's count against the
+    /// brief's. `signal` is the shop's signal; its lines are the order.
+    func atSignal(_ run: RoomCheck, screen: some Screen, frames: FrameLog, step: Int, signal: CheckoutSignal?,
+                  settle: Duration = TaskLoop.Settings.defaultSettle) async -> Decision {
+        let png: Data
+        do {
+            try await Task.sleep(for: settle)
+            let image = try await screen.screenshot()
+            try frames.log(Frame(png: image.png, width: image.width, height: image.height), step: step)
+            png = image.png
+        } catch {
+            run.fail("the local layer judged a fresh frame of the checkout before the ask: no frame (\(error))")
+            return .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))
+        }
+        guard let (judgment, seconds) = await judge(run, png: png, which: "a fresh frame of the checkout", at: .checkoutSignal) else {
+            return .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))
+        }
+        let lines = signal?.lines ?? []
+        let orderCount = lines.isEmpty ? nil : lines.map(\.quantity).reduce(0, +)
+        let decision: Decision
+        switch judgment.verdict {
+        case .ready:
+            // The count, without a model: a ready stands only when it's the brief's.
+            if count == nil {
+                decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noCount))
+            } else if orderCount == nil {
+                decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noOrderLines))
+            } else if orderCount != count {
+                decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .orderDoesNotMatch))
+            } else {
+                decision = .goOn
+            }
+        case .notYet:
+            decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .orderDoesNotMatch))
+        case .askingForMore:
+            decision = .stop(Judged(point: .checkoutSignal, verdict: .askingForMore, reason: Judged.Reason(askingForMore: judgment)))
+        case .done:
+            decision = .stop(Judged(point: .checkoutSignal, verdict: .done, reason: Judged.Reason(await doneReason(run, png: png))))
+        }
+        run.note("     the order's count at the signal: \(orderCount.map(String.init) ?? "none listed"); the brief's: \(count.map(String.init) ?? "none")")
+        record(judgment, png: png, frames: frames, at: .checkoutSignal, signal: signal?.sequence, orderCount: orderCount, decision: decision, seconds: seconds)
+        report(run, decision)
+        return decision
+    }
+
+    /// From now on, every request to the local models is refused. The first call's time stands.
+    func close() {
+        layer.close()
+        if closedAt == nil { closedAt = Date() }
+    }
+
+    /// With oMLX: what the wire logged, checked. Every request went before the layer closed,
+    /// was sent (so it carried `X-oMLX-Cache-Store: off`), and is one the layer made: the
+    /// brief, each judgment (Clef, and Inkling when it escalated), and each done reason.
+    func reportWire(_ run: RoomCheck) {
+        guard let wire = layer.wire else { return }
+        let records = wire.records
+        let closedAt = closedAt ?? Date()
+        let late = records.filter { $0.time >= closedAt }
+        run.check(late.isEmpty, "every request to oMLX came before the layer closed for the handoff (\(records.count))" + (late.isEmpty ? "" : ": \(late.count) after"))
+        let unsent = Dictionary(grouping: records.filter { $0.outcome != .sent }, by: \.outcome)
+        run.check(unsent.isEmpty, "every request to oMLX was sent with X-oMLX-Cache-Store: off, none refused, tripped or failed"
+                  + (unsent.isEmpty ? "" : ": " + unsent.map { "\($0.value.count) \($0.key.rawValue)" }.sorted().joined(separator: ", ")))
+        let judgments = lines.count, escalations = lines.filter(\.escalated).count
+        // The brief went through the wire before the room started (`RunBrief`).
+        let made = 1 + judgments + escalations + reasonsAsked
+        let sent = records.filter { $0.outcome == .sent }.count
+        let parts = ["the brief", "\(judgments) by Clef", "\(escalations) by Inkling", "\(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")"]
+        run.check(sent == made, "the wire's log holds each request the layer made (\(made): \(parts.joined(separator: ", ")))" + (sent == made ? "" : ": it holds \(sent)"))
+        let images = records.map(\.images).reduce(0, +)
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s"), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all")
+    }
+
+    /// The newest frame the loop took, and which it was: the screenshot after its last action,
+    /// or, with none, its first.
+    static func lastFrame(_ outcome: TaskLoop.Outcome, frames: FrameLog) -> (Data, String)? {
+        if let last = outcome.history.last { return (last.screenshot.png, "the frame after step \(last.step)'s action") }
+        guard let first = frames.records.first, let png = try? Data(contentsOf: frames.folder.appending(path: first.file)) else { return nil }
+        return (png, "the loop's first frame")
+    }
+
+    // MARK: - Private
+
+    private func judge(_ run: RoomCheck, png: Data, which: String, at point: DecisionPoint) async -> (Judgment, Double)? {
+        let started = ContinuousClock.now
+        let when = point == .checkoutSignal ? "at the checkout signal" : "when the model ended its turn"
+        do {
+            let judgment = try await layer.judge.judge(frame: png, brief: brief, at: point)
+            let took = started.duration(to: .now)
+            run.note("     judgment by \(layer.judge.name) \(when), of \(which): \(judgment.summary); \(judgment.escalated ? "escalated" : "not escalated"), in \(took.brief)")
+            run.check(true, "the local layer judged the page \(when), before any handoff")
+            let seconds = Double(took.components.seconds) + Double(took.components.attoseconds) / 1e18
+            return (judgment, seconds)
+        } catch {
+            run.fail("the local layer judged the page \(when), before any handoff: \(error)")
+            return nil
+        }
+    }
+
+    /// Why a done judgment found the task can't go further, from Clef alone; nil when it's
+    /// unsure, or fails, and the card gives the general reason.
+    private func doneReason(_ run: RoomCheck, png: Data) async -> DoneReason? {
+        reasonsAsked += 1
+        do {
+            return try await layer.judge.reason(frame: png, brief: brief)
+        } catch {
+            run.note("     the done reason: none, the judge failed (\(error))")
+            return nil
+        }
+    }
+
+    private func record(_ judgment: Judgment, png: Data, frames: FrameLog, at point: DecisionPoint, signal: Int?, orderCount: Int?,
+                        decision: Decision, seconds: Double) {
+        let sha256 = png.sha256
+        let verdict: Standing, reason: Judged.Reason?
+        switch decision {
+        case .goOn: (verdict, reason) = (.ready, nil)
+        case .goBack: (verdict, reason) = (.notYet, nil)
+        case .stop(let judged): (verdict, reason) = (judged.verdict ?? judgment.verdict, judged.reason)
+        }
+        log.append(Line(point: point, signal: signal, time: Date(), frame: frames.records.last { $0.sha256 == sha256 }?.file, sha256: sha256,
+                        standing: judgment.standing, confidence: judgment.confidence, overAsks: judgment.overAsks, toAgent: judgment.toAgent,
+                        signIn: judgment.signIn, orderMatches: judgment.orderMatches, escalated: judgment.escalated, judged: judgment.verdict,
+                        briefCount: point == .checkoutSignal ? count : nil, orderCount: orderCount, verdict: verdict, reason: reason, seconds: seconds))
+    }
+
+    private func report(_ run: RoomCheck, _ decision: Decision) {
+        switch decision {
+        case .goOn: run.note("     → ready, and the counts match: on to the phone")
+        case .goBack: run.note("     → not yet: the loop goes back once, with the brief and a fixed sentence")
+        case .stop(let judged): run.note("     → the run stops here, before any ask: \(judged); the card says \"\(judged.reason.card)\"")
+        }
+    }
+}

@@ -93,6 +93,16 @@ struct InvariantsTests {
         #expect(Checks.requestsPrecedeTheSeal(requests, sealedAt: nil).violations == ["the provider was never sealed"])
     }
 
+    @Test("A run the judgment stopped short of the seal: every request before the stop, and the seal still first when there is one")
+    func requestAfterTheStopFails() {
+        let requests = [request(1, -500), request(2, -1)]
+        let stopped = Checks.requestsPrecedeTheSeal(requests, sealedAt: nil, stoppedAt: at(0))
+        #expect(stopped.passed && stopped.checked == "all 2 requests went before the judgment stopped the run, short of the seal")
+        #expect(Checks.requestsPrecedeTheSeal(requests + [request(3, 40)], sealedAt: nil, stoppedAt: at(0)).violations == ["step 3's request went 40 ms after the stop"])
+        // With a seal, the seal is the line, whatever the stop.
+        #expect(Checks.requestsPrecedeTheSeal(requests, sealedAt: at(-100), stoppedAt: at(0)).violations == ["step 2's request went 99 ms after the seal"])
+    }
+
     @Test("The handoff log in order passes")
     func handoffInOrder() {
         #expect(Checks.handoffOrder(goodLog()).passed)

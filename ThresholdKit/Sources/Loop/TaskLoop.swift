@@ -83,6 +83,9 @@ public enum TaskLoop {
         /// True when the signal came while a step was in flight: the step was cancelled, or
         /// its reply dropped, and nothing it asked for was done.
         public var droppedReply: Bool
+
+        /// The number of the last step taken, or 0 for none.
+        public var lastStep: Int { timings.last?.step ?? 0 }
     }
 
     /// Threshold's standard instructions, the same for every provider. The rule on personal
@@ -100,6 +103,10 @@ public enum TaskLoop {
         """
     }
 
+    /// Runs the loop. With `previous`, an outcome whose model ended its turn, it goes on from
+    /// there (milestone 4, item 4, when the judge says the task isn't finished): the history,
+    /// the step numbers and the steps left carry on, the browser stays where it is, and the
+    /// provider gets `settings`' brief, the sharper one.
     @MainActor
     public static func run(
         _ settings: Settings,
@@ -107,18 +114,21 @@ public enum TaskLoop {
         provider: some StepProvider,
         checkout: CheckoutWatch,
         frames: FrameLog,
-        requests: RequestLog
+        requests: RequestLog,
+        continuing previous: Outcome? = nil
     ) async throws -> Outcome {
         precondition(settings.maxSteps >= 1, "a loop needs at least one step")
         let instructions = settings.instructions ?? standardInstructions(width: screen.width, height: screen.height)
-        var history: [HistoryEntry] = []
-        var timings: [StepTiming] = []
-        var sent = 0
+        var history = previous?.history ?? []
+        var timings = previous?.timings ?? []
+        var sent = previous?.requests ?? 0
         func outcome(_ endState: EndState, droppedReply: Bool = false) -> Outcome {
             Outcome(endState: endState, requests: sent, history: history, timings: timings, droppedReply: droppedReply)
         }
 
-        if let startURL = settings.startURL {
+        let first = (previous?.lastStep ?? 0) + 1
+        guard first <= settings.maxSteps else { return outcome(checkout.fired ? .readyForAuthorization : .stepLimit) }
+        if previous == nil, let startURL = settings.startURL {
             try await screen.act(.key(combination: "ctrl+l"))
             try await screen.act(.type(text: startURL))
             try await screen.act(.key(combination: "Return"))
@@ -126,7 +136,7 @@ public enum TaskLoop {
         }
         var latest = try await frame(screen)
 
-        for step in 1...settings.maxSteps {
+        for step in first...settings.maxSteps {
             if checkout.fired { return outcome(.readyForAuthorization) }
             let request = StepRequest(step: step, instructions: instructions, brief: settings.brief, history: history, screenshot: latest)
             try frames.log(latest, step: step)

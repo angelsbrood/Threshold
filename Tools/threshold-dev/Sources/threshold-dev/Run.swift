@@ -4,6 +4,7 @@ import Foundation
 import Handoff
 import Local
 import Loop
+import MockShop
 import Orchestrator
 
 // MARK: - run
@@ -71,9 +72,32 @@ struct Run: AsyncParsableCommand {
         The local layer: off; scripted, stand-ins that send nothing anywhere; or omlx, Inkling and Clef \
         through oMLX on this Mac, with Threshold's key from the login keychain. It writes a brief before anything else \
         starts, and the provider gets the brief instead of the task, every request screened for the details it left out. \
-        It judges the loop's last frame before the handoff, in shadow: the judgment changes nothing in the run.
+        Its judgment acts: when the model ends its turn (done or asking for more stops the run; not yet sends the loop back once), \
+        and at the checkout signal before the ask, where only ready goes on, with the order's count the brief's.
         """)
     var local: LocalName = .off
+
+    @Option(help: "The mock shop's variant: standard, email-wall (an email form where the sizes are), sold-out (size M), or date-of-birth (the checkout asks for one). Any but standard needs --local omlx.")
+    var variant: VariantName = .standard
+
+    enum VariantName: String, ExpressibleByArgument {
+        case standard
+        case emailWall = "email-wall"
+        case soldOut = "sold-out"
+        case dateOfBirth = "date-of-birth"
+
+        var shop: ShopVariant {
+            switch self {
+            case .standard: .standard
+            case .emailWall: .emailWall
+            case .soldOut: .soldOut
+            case .dateOfBirth: .dateOfBirth
+            }
+        }
+    }
+
+    @Flag(help: "With --provider scripted and --local: the walk adds one item more than the brief asks for, and the count check must stop the run at the checkout signal, before the ask.")
+    var extraItem = false
 
     enum LocalName: String, ExpressibleByArgument {
         case off
@@ -110,6 +134,8 @@ struct Run: AsyncParsableCommand {
         options.interruptBeforeSubmit = interruptBeforeSubmit
         options.adversary = adversary
         options.skipNarrowing = skipNarrowing
+        options.variant = variant.shop
+        options.extraItem = extraItem
         return options
     }
 
@@ -119,6 +145,9 @@ struct Run: AsyncParsableCommand {
         guard !adversary || !stopAtCheckout else { throw ValidationError("--adversary needs the handoff, so not --stop-at-checkout") }
         guard !skipNarrowing || adversary else { throw ValidationError("--skip-narrowing is for --adversary's positive control only") }
         guard repeats >= 1 else { throw ValidationError("--repeat must be at least 1") }
+        guard variant == .standard || local == .omlx else { throw ValidationError("--variant needs --local omlx: the stand-in judge can't see the page") }
+        guard !extraItem || (provider == .scripted && local != .off) else { throw ValidationError("--extra-item needs --provider scripted and --local scripted or omlx") }
+        guard !adversary || (variant == .standard && !extraItem) else { throw ValidationError("--adversary runs against the standard shop only") }
         if authorizer == .phone {
             guard provider == .scripted else { throw ValidationError("--authorizer phone runs in Threshold for macOS, with --provider scripted") }
             guard repeats == 1, maxSteps == nil, !stopAtCheckout, !keepLocalFrames, !interruptBeforeSubmit, !adversary, local == .off else {

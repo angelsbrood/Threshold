@@ -339,6 +339,46 @@ struct TaskLoopTests {
         #expect(screen.actions.isEmpty)
     }
 
+    @Test("Going on from a model's end of turn keeps the history, the step numbers and the steps left, and doesn't reopen the start page")
+    func continuing() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        let provider = FakeProvider([click(1, 1), click(2, 2), .endTurn("I stopped."), click(3, 3), .endTurn("Stopped again.")])
+        var settings = settings
+        settings.startURL = "http://shop.threshold.test/"
+        settings.maxSteps = 10
+        let first = try await run(screen, provider, settings: settings, logs: logs)
+        #expect(first.endState == .modelEnded("I stopped.") && first.requests == 3 && first.history.count == 2 && first.lastStep == 3)
+
+        var sharper = settings
+        sharper.task = settings.task + "\n\nGo on."
+        let second = try await TaskLoop.run(sharper, screen: screen, provider: provider, checkout: CheckoutWatch(), frames: logs.frames,
+                                            requests: logs.requests, continuing: first)
+        #expect(second.endState == .modelEnded("Stopped again."))
+        #expect(second.requests == 5 && second.history.map(\.step) == [1, 2, 4] && second.lastStep == 5)
+        #expect(second.timings.map(\.step) == [1, 2, 3, 4, 5])
+        #expect(screen.actions.filter { if case .type = $0 { true } else { false } }.count == 1, "the start page is opened once")
+        let resumed = provider.received[3]
+        #expect(resumed.step == 4 && resumed.history.map(\.step) == [1, 2] && resumed.brief.hasPrefix(sharper.task))
+        #expect(provider.received[2].brief.hasPrefix(settings.task) && !provider.received[2].brief.contains("Go on."))
+        #expect(logs.requests.records.map(\.step) == [1, 2, 3, 4, 5])
+    }
+
+    @Test("Going on with no steps left sends nothing")
+    func continuingWithNoStepsLeft() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        let provider = FakeProvider([click(), click(), .endTurn("I stopped."), click()])
+        var settings = settings
+        settings.maxSteps = 3
+        let first = try await run(screen, provider, settings: settings, logs: logs)
+        let second = try await TaskLoop.run(settings, screen: screen, provider: provider, checkout: CheckoutWatch(), frames: logs.frames,
+                                            requests: logs.requests, continuing: first)
+        #expect(second.endState == .stepLimit && second.requests == 3 && provider.received.count == 3)
+    }
+
     @Test("The step limit stops the loop after exactly that many requests")
     func stepLimit() async throws {
         let logs = try Logs()

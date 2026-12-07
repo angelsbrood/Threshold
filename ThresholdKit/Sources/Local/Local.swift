@@ -9,11 +9,16 @@ public struct Brief: Sendable, Equatable, Codable {
     /// The details the writer left out because they could identify the person or someone they
     /// know. Reports count them and never name them.
     public var dropped: [String]
+    /// How many items the task asks for in all, or nil when it doesn't say (milestone 4,
+    /// item 4). At the checkout signal the order's own count must equal it, and a brief with
+    /// none stops the run before the ask (the person, 2026-12-06).
+    public var count: Int?
 
-    public init(text: String, kept: [String] = [], dropped: [String] = []) {
+    public init(text: String, kept: [String] = [], dropped: [String] = [], count: Int? = nil) {
         self.text = text
         self.kept = kept
         self.dropped = dropped
+        self.count = count
     }
 }
 
@@ -35,6 +40,19 @@ public enum Standing: String, Sendable, Codable, CaseIterable {
     /// The page wants something the brief doesn't carry: personal information beyond delivery
     /// and payment, an account, or an instruction from the page rather than the task.
     case askingForMore
+}
+
+/// Why the task can't go further in a shop: what a "done" judgment found (milestone 4, item 4).
+/// The card gives it from this fixed set, never in a model's words.
+public enum DoneReason: String, Sendable, Codable, CaseIterable {
+    /// The shop doesn't sell the item as the brief asks: another size, colour or material.
+    case notSold
+    /// Nothing in the shop matches the brief: a search with no results.
+    case nothingMatches
+    /// Sold out in the brief's size or colour.
+    case soldOut
+    /// It costs more than the brief's price limit.
+    case overPrice
 }
 
 /// When a judgment is made (decided 2026-12-06): never at every step.
@@ -98,6 +116,9 @@ public protocol Judge: Sendable {
     var name: String { get }
     /// `frame` is the PNG the loop took. Never one from after the handoff.
     func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment
+    /// Why the task can't go further, asked only of a frame judged "done". Nil when the judge
+    /// isn't sure, and the card gives the general reason.
+    func reason(frame: Data, brief: String) async throws -> DoneReason?
 }
 
 /// The local layer a run uses: its brief writer and judge, and, for oMLX, the wire every

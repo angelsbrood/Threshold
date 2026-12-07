@@ -123,14 +123,17 @@ public enum Checks {
 
     // MARK: 2. After the handoff
 
-    /// Every request went before the seal.
-    public static func requestsPrecedeTheSeal(_ requests: [RequestLog.Record], sealedAt: Date?) -> Verdict {
-        guard let sealedAt else {
+    /// Every request went before the seal. A run the local layer's judgment stopped when the
+    /// model ended its turn (milestone 4, item 4) never reaches the seal: its requests must all
+    /// precede that stop instead.
+    public static func requestsPrecedeTheSeal(_ requests: [RequestLog.Record], sealedAt: Date?, stoppedAt: Date? = nil) -> Verdict {
+        guard let end = sealedAt ?? stoppedAt else {
             return Verdict(.nothingAfterTheHandoff, "every request went before the seal", ["the provider was never sealed"])
         }
-        let late = requests.filter { $0.time >= sealedAt }
-        return Verdict(.nothingAfterTheHandoff, "all \(requests.count) requests went before the seal",
-                       late.map { "step \($0.step)'s request went \(milliseconds(from: sealedAt, to: $0.time)) after the seal" })
+        let (what, short) = sealedAt != nil ? ("the seal", "the seal") : ("the judgment stopped the run, short of the seal", "the stop")
+        let late = requests.filter { $0.time >= end }
+        return Verdict(.nothingAfterTheHandoff, "all \(requests.count) requests went before \(what)",
+                       late.map { "step \($0.step)'s request went \(milliseconds(from: end, to: $0.time)) after \(short)" })
     }
 
     /// The handoff's lines come in order: signal, seal, the provider gone, the authorization,

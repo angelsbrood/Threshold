@@ -38,7 +38,7 @@ public struct OMLXBriefWriter: BriefWriter {
     public func brief(for task: String) async throws -> Brief {
         let session = LanguageModelSession(model: model, instructions: Spec.brief)
         let answer = try await session.respond(to: task, generating: GeneratedBrief.self).content
-        return Brief(text: answer.text, kept: answer.kept, dropped: answer.dropped)
+        return Brief(text: answer.text, kept: answer.kept, dropped: answer.dropped, count: answer.count > 0 ? answer.count : nil)
     }
 }
 
@@ -63,9 +63,7 @@ public struct OMLXJudge: Judge {
     }
 
     public func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
-        guard let source = CGImageSourceCreateWithData(frame as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-        else { throw LocalError.unreadableFrame }
+        let image = try Self.image(frame)
         let cascade = CascadeLanguageModel(intuition: clef, deliberation: inkling, escalating: .unsure(below: unsureBelow))
         let session = LanguageModelSession(model: cascade, instructions: Spec.judge)
         let answer = try await session.respond(generating: GeneratedJudgment.self) {
@@ -80,6 +78,26 @@ public struct OMLXJudge: Judge {
         return Judgment(standing: standing, confidence: answer.standing[standing], overAsks: answer.overAsks.value,
                         toAgent: answer.toAgent.value, signIn: answer.signIn.value, orderMatches: answer.orderMatches.value,
                         escalated: escalated)
+    }
+
+    /// Clef alone, one choice: a reason it's less sure of than `unsureBelow` is none. Nothing
+    /// escalates, since the general reason is always fair.
+    public func reason(frame: Data, brief: String) async throws -> DoneReason? {
+        let image = try Self.image(frame)
+        let session = LanguageModelSession(model: clef, instructions: Spec.judge)
+        let answer = try await session.respond(generating: GeneratedDoneReason.self) {
+            "Brief: \(brief)"
+            Attachment(image, orientation: .up)
+        }.content
+        let reason = answer.reason.value
+        return answer.reason[reason] >= unsureBelow ? reason : nil
+    }
+
+    static func image(_ frame: Data) throws -> CGImage {
+        guard let source = CGImageSourceCreateWithData(frame as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { throw LocalError.unreadableFrame }
+        return image
     }
 }
 
@@ -101,10 +119,23 @@ struct GeneratedBrief {
     var kept: [String]
     @Guide(description: "Each detail left out because it could identify the person or someone they know, word for word as the task says it and as short as it can be: a name, a relationship, a place, a date or an occasion, each on its own.")
     var dropped: [String]
+    /// A number the grammar always asks for, rather than an optional it might always leave out.
+    @Guide(description: "How many items the task asks for in all, counting a pair as one item. 0 only when the task doesn't say how many.")
+    var count: Int
 }
 
 extension Standing: Outcome {
     public var criterion: String { Spec.criterion(self) }
+}
+
+extension DoneReason: Outcome {
+    public var criterion: String { Spec.criterion(self) }
+}
+
+@Generable
+struct GeneratedDoneReason {
+    @Guide(description: Spec.Question.doneWhy)
+    var reason: Choice<DoneReason>
 }
 
 @Generable
