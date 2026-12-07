@@ -22,6 +22,7 @@ let package = Package(
         .library(name: "Link", targets: ["Link"]),
         .library(name: "LinkCA", targets: ["LinkCA"]),
         .library(name: "Local", targets: ["Local"]),
+        .library(name: "Baseline", targets: ["Baseline"]),
     ],
     dependencies: [
         // The demo endpoint, which Orchestrator starts for each run. Threshold for macOS links it
@@ -122,6 +123,10 @@ let package = Package(
                 .product(name: "OMLXFoundationModels", package: "OMLXFoundationModels"),
             ]
         ),
+        // Claude with the local layer's spec, through the Claude Code route, as the baseline
+        // (milestone 4, item 5). threshold-dev's eval links it, and nothing else: no run can
+        // take Claude for its local layer.
+        .target(name: "Baseline", dependencies: ["Local", "Providers", .product(name: "MCP", package: "swift-sdk")]),
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
@@ -135,6 +140,7 @@ let package = Package(
         .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Loop", "Local", "Providers", "Link", "Envelope",
                                                              .product(name: "MockShop", package: "MockShop")]),
         .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Providers"]),
+        .testTarget(name: "BaselineTests", dependencies: ["Baseline", "Local", "Providers", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", .product(name: "X509", package: "swift-certificates")]),
         // Run in the iOS Simulator by `scripts/build.sh link-sim`, against `threshold-dev link
         // serve --test` on the Mac. Without its material (TEST_RUNNER_LINK_*), every test skips.

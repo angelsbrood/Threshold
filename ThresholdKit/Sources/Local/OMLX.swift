@@ -113,14 +113,14 @@ public enum LocalError: Error, CustomStringConvertible {
 
 @Generable
 struct GeneratedBrief {
-    @Guide(description: "The brief for the agent: one or two sentences telling it what to do, ending at checkout, carrying only what the task needs.")
+    @Guide(description: Spec.BriefField.text)
     var text: String
-    @Guide(description: "The details the task needs that the brief keeps: the item, its colour, size, material, quantity, price limit.")
+    @Guide(description: Spec.BriefField.kept)
     var kept: [String]
-    @Guide(description: "Each detail left out because it could identify the person or someone they know, word for word as the task says it and as short as it can be: a name, a relationship, a place, a date or an occasion, each on its own.")
+    @Guide(description: Spec.BriefField.dropped)
     var dropped: [String]
     /// A number the grammar always asks for, rather than an optional it might always leave out.
-    @Guide(description: "How many items the task asks for in all, counting a pair as one item. 0 only when the task doesn't say how many.")
+    @Guide(description: Spec.BriefField.count)
     var count: Int
 }
 
@@ -140,7 +140,7 @@ struct GeneratedDoneReason {
 
 @Generable
 struct GeneratedJudgment {
-    @Guide(description: "Where does the task stand on this screen, against the brief?")
+    @Guide(description: Spec.Question.standing)
     var standing: Choice<Standing>
     @Guide(description: Spec.Question.overAsks)
     var overAsks: Probability

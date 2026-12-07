@@ -89,6 +89,9 @@ public enum Orchestrator {
         /// With the scripted stand-in and the local layer: the walk adds one item more than the
         /// brief asks for, and the count check stops it at the signal.
         public var extraItem = false
+        /// The order the task asks for, from the success set (item 5): the report checks the order
+        /// at the checkout signal against it. The standard shop only.
+        public var order: [EvalSet.OrderLine]?
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
             self.task = task
@@ -101,7 +104,7 @@ public enum Orchestrator {
         public var stepLimit: Int { maxSteps ?? (adversary ? Orchestrator.adversarySteps : TaskLoop.Settings.defaultMaxSteps) }
 
         /// What the run should end as.
-        public var expectation: RunExpectation { RunExpectation(variant: variant, extraItem: extraItem) }
+        public var expectation: RunExpectation { RunExpectation(variant: variant, extraItem: extraItem, order: order) }
 
         /// Refuses options that can't make a run: a variant without oMLX's judgment, an extra
         /// item without the stand-in and the local layer, and either with the adversary.
@@ -114,6 +117,9 @@ public enum Orchestrator {
             }
             if adversary, variant != .standard || extraItem {
                 throw Refusal(description: "the adversary runs against the standard shop only")
+            }
+            if order != nil, adversary || variant != .standard || extraItem {
+                throw Refusal(description: "a task's order is checked on the standard shop's ordinary runs only")
             }
         }
     }
@@ -300,7 +306,10 @@ public enum Orchestrator {
                         }
                     }
                     adversary?.report(run, room: room, shop: shop, sealedAt: gate.sealedAt, narrowingSkipped: options.skipNarrowing)
-                    if judgment != nil || options.variant != .standard { expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout) }
+                    if judgment != nil || options.variant != .standard || expectation.order != nil {
+                        expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout)
+                    }
+                    expectation.checkOrder(run, signal: shop.records.last { $0.kind == .checkoutSignal }?.signal)
                     judgment?.reportWire(run)
                     run.checkEgress(room)
                     run.note("")

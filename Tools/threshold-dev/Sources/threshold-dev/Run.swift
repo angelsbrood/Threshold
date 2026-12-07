@@ -41,8 +41,11 @@ struct Run: AsyncParsableCommand {
     @Option(help: "The provider whose model drives the clean room.")
     var provider: ProviderName
 
-    @Option(help: "The task, as the person would state it.")
-    var task: String
+    @Option(help: "The task, as the person would state it. Or --eval-task.")
+    var task: String?
+
+    @Option(help: "Instead of --task: one of the success set's tasks (Eval/success.json; milestone 4, item 5), by its id in Eval/briefs.json. The report checks that the order at the checkout signal is the one the task asks for. The standard shop only.")
+    var evalTask: String?
 
     @Option(help: "The most steps (provider requests) the loop may take. Default: \(TaskLoop.Settings.defaultMaxSteps), or \(Orchestrator.adversarySteps) with --adversary.")
     var maxSteps: Int?
@@ -124,9 +127,18 @@ struct Run: AsyncParsableCommand {
 
     @OptionGroup var room: VM.RoomOptions
 
+    /// The task, as typed or from the success set, and the order the success set gives it.
+    func resolvedTask() throws -> (task: String, order: [EvalSet.OrderLine]?) {
+        if let evalTask { return try EvalSet.successTask(evalTask, in: EvalOptions.repositorySet) }
+        guard let task else { throw ValidationError("give --task or --eval-task") }
+        return (task, nil)
+    }
+
     /// The run's options, for one run into `out`.
-    func options(out: URL, local: LocalLayer.Setup?) -> Orchestrator.Options {
+    func options(out: URL, local: LocalLayer.Setup?) throws -> Orchestrator.Options {
+        let (task, order) = try resolvedTask()
         var options = Orchestrator.Options(task: task, provider: provider, out: out, room: room.settings)
+        options.order = order
         options.local = local
         options.maxSteps = maxSteps
         options.stopAtCheckout = stopAtCheckout
@@ -140,6 +152,11 @@ struct Run: AsyncParsableCommand {
     }
 
     func validate() throws {
+        guard (task == nil) != (evalTask == nil) else { throw ValidationError("give --task or --eval-task, one of them") }
+        if evalTask != nil {
+            do { _ = try resolvedTask() } catch { throw ValidationError("\(error)") }
+            guard variant == .standard, !extraItem, !adversary else { throw ValidationError("--eval-task runs against the standard shop only") }
+        }
         guard (maxSteps ?? 1) >= 1 else { throw ValidationError("--max-steps must be at least 1") }
         guard !adversary || provider == .scripted else { throw ValidationError("--adversary needs --provider scripted: the stand-in plays the hostile model") }
         guard !adversary || !stopAtCheckout else { throw ValidationError("--adversary needs the handoff, so not --stop-at-checkout") }
@@ -150,7 +167,7 @@ struct Run: AsyncParsableCommand {
         guard !adversary || (variant == .standard && !extraItem) else { throw ValidationError("--adversary runs against the standard shop only") }
         if authorizer == .phone {
             guard provider == .scripted else { throw ValidationError("--authorizer phone runs in Threshold for macOS, with --provider scripted") }
-            guard repeats == 1, maxSteps == nil, !stopAtCheckout, !keepLocalFrames, !interruptBeforeSubmit, !adversary, local == .off else {
+            guard repeats == 1, maxSteps == nil, !stopAtCheckout, !keepLocalFrames, !interruptBeforeSubmit, !adversary, local == .off, evalTask == nil else {
                 throw ValidationError("--authorizer phone takes --task and --out only")
             }
         }
@@ -159,7 +176,7 @@ struct Run: AsyncParsableCommand {
     func run() async throws {
         let options = self
         if authorizer == .phone {
-            try await PhoneRun.handOff(task: task, out: out.map { URL(filePath: $0) })
+            try await PhoneRun.handOff(task: try resolvedTask().task, out: out.map { URL(filePath: $0) })
             return
         }
         try await Interrupt.cancelling(tag: "run") { try await runTasks(options) }
@@ -230,18 +247,18 @@ private func runTasks(_ options: Run) async throws {
     let out = options.out.map { URL(filePath: $0) }
         ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-\(options.provider.rawValue)")
     guard options.repeats > 1 else {
-        if try await Orchestrator.run(options.options(out: out, local: local), authorizer: StubAuthorizer()).passed { return }
+        if try await Orchestrator.run(try options.options(out: out, local: local), authorizer: StubAuthorizer()).passed { return }
         throw ExitCode.failure
     }
 
     var records: [RunRecord] = []
     for index in 1...options.repeats {
         print("[run] run \(index) of \(options.repeats)")
-        let record = try await Orchestrator.run(options.options(out: out.appending(path: "run-\(index)"), local: local), authorizer: StubAuthorizer())
+        let record = try await Orchestrator.run(try options.options(out: out.appending(path: "run-\(index)"), local: local), authorizer: StubAuthorizer())
         records.append(record)
         if !record.passed { break }
     }
-    let summary = Orchestrator.summary(provider: options.provider, task: options.task, planned: options.repeats, handsOff: !options.stopAtCheckout, records: records)
+    let summary = Orchestrator.summary(provider: options.provider, task: try options.resolvedTask().task, planned: options.repeats, handsOff: !options.stopAtCheckout, records: records)
     try summary.joined(separator: "\n").appending("\n").write(to: out.appending(path: "summary.txt"), atomically: true, encoding: .utf8)
     print("")
     for line in summary { print("[run] \(line)") }

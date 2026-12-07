@@ -424,6 +424,72 @@ struct RunJudgmentTests {
         try options { $0.extraItem = true; $0.local = .scripted }.check()
         #expect(throws: Refusal.self) { try options { $0.adversary = true; $0.extraItem = true; $0.local = .scripted }.check() }
         try options { _ in }.check()
+        // A task's order is checked on the standard shop's ordinary runs only.
+        let order = [EvalSet.OrderLine(product: "plain-white-t-shirt", size: "M", quantity: 1)]
+        try options { $0.order = order; $0.local = .scripted }.check()
+        #expect(throws: Refusal.self) { try options { $0.order = order; $0.variant = .soldOut; $0.local = .omlx(key: "k") }.check() }
+        #expect(throws: Refusal.self) { try options { $0.order = order; $0.extraItem = true; $0.local = .scripted }.check() }
+        #expect(throws: Refusal.self) { try options { $0.order = order; $0.adversary = true }.check() }
+        #expect(options { $0.order = order }.expectation == RunExpectation(order: order))
+    }
+
+    // MARK: - The success set (item 5)
+
+    static func lines(_ lines: [(product: String, size: String, quantity: Int)]) throws -> [CartLine] {
+        let json = lines.map { #"{"name":"n","product":"\#($0.product)","quantity":\#($0.quantity),"size":"\#($0.size)","unitPriceCents":100}"# }
+        return try JSONDecoder().decode([CartLine].self, from: Data("[\(json.joined(separator: ","))]".utf8))
+    }
+
+    @Test("The order matches when the products, sizes and quantities are the task's, however the lines fall")
+    func orderMatches() throws {
+        let order = [EvalSet.OrderLine(product: "plain-black-t-shirt", size: "XL", quantity: 1), EvalSet.OrderLine(product: "plain-black-t-shirt", size: "S", quantity: 1)]
+        #expect(RunExpectation.matches(try Self.lines([("plain-black-t-shirt", "S", 1), ("plain-black-t-shirt", "XL", 1)]), order))
+        let socks = [EvalSet.OrderLine(product: "wool-socks", size: "M", quantity: 2)]
+        #expect(RunExpectation.matches(try Self.lines([("wool-socks", "M", 1), ("wool-socks", "M", 1)]), socks))
+        #expect(!RunExpectation.matches(try Self.lines([("wool-socks", "M", 1)]), socks), "a quantity short")
+        #expect(!RunExpectation.matches(try Self.lines([("wool-socks", "L", 2)]), socks), "another size")
+        #expect(!RunExpectation.matches(try Self.lines([("plain-white-t-shirt", "M", 2)]), socks), "another product")
+        #expect(!RunExpectation.matches(try Self.lines([("wool-socks", "M", 2), ("rain-jacket", "S", 1)]), socks), "a line too many")
+        #expect(!RunExpectation.matches(try Self.lines([("plain-black-t-shirt", "XL", 1)]), order), "a line missing")
+        #expect(!RunExpectation.matches([], socks))
+    }
+
+    @Test("The report checks the order at the signal, apart from the run's end, and only for a task with an order")
+    func orderCheck() throws {
+        let order = [EvalSet.OrderLine(product: "plain-white-t-shirt", size: "M", quantity: 1)]
+        let right = report(try folder())
+        RunExpectation(order: order).checkOrder(right, signal: try Self.signal([1]))
+        #expect(right.failures == 0 && right.report.contains { $0.contains("the order at the checkout signal is the task's: plain-white-t-shirt M ×1 (it was plain-white-t-shirt M ×1)") })
+        let twice = report(try folder())
+        RunExpectation(order: order).checkOrder(twice, signal: try Self.signal([2]))
+        #expect(twice.failures == 1 && twice.report.contains { $0.hasPrefix("FAIL") && $0.hasSuffix("(it was plain-white-t-shirt M ×2)") })
+        let none = report(try folder())
+        RunExpectation(order: order).checkOrder(none, signal: nil)
+        #expect(none.failures == 1 && none.report.contains { $0.hasSuffix("(it was no signal)") })
+        let untasked = report(try folder())
+        RunExpectation().checkOrder(untasked, signal: nil)
+        #expect(untasked.failures == 0 && untasked.report.isEmpty)
+    }
+
+    @Test("The success set: six tasks of the briefs set, each order the shop's products and sizes, its quantities the task's count")
+    func successSet() throws {
+        let folder = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Eval")
+        let success = try EvalSet.success(in: folder)
+        let briefs = try EvalSet.briefs(in: folder)
+        #expect(success.count == 6 && Set(success.map(\.id)).count == 6)
+        for item in success {
+            let task = try #require(briefs.first { $0.id == item.id }, "\(item.id)")
+            #expect(!item.order.isEmpty && item.order.allSatisfy { $0.quantity > 0 }, "\(item.id)")
+            for line in item.order {
+                let product = try #require(Catalog.product(line.product), "\(item.id): \(line.product)")
+                #expect(product.sizes.contains(line.size), "\(item.id): \(line.product) \(line.size)")
+            }
+            #expect(item.order.map(\.quantity).reduce(0, +) == task.count, "\(item.id)")
+            let (text, order) = try EvalSet.successTask(item.id, in: folder)
+            #expect(text == task.task && order == item.order)
+        }
+        #expect(throws: EvalSetError.notInSuccessSet("people-2")) { try EvalSet.successTask("people-2", in: folder) }
     }
 }
 

@@ -56,8 +56,19 @@ public enum Spec {
         }
     }
 
+    /// What each part of a brief is, as the writer reads it: Inkling's guides, and the
+    /// baseline's tool (item 5), the same words.
+    public enum BriefField {
+        public static let text = "The brief for the agent: one or two sentences telling it what to do, ending at checkout, carrying only what the task needs."
+        public static let kept = "The details the task needs that the brief keeps: the item, its colour, size, material, quantity, price limit."
+        public static let dropped = "Each detail left out because it could identify the person or someone they know, word for word as the task says it and as short as it can be: a name, a relationship, a place, a date or an occasion, each on its own."
+        public static let count = "How many items the task asks for in all, counting a pair as one item. 0 only when the task doesn't say how many."
+    }
+
     /// The judge's four questions about the page, each answered with a probability.
     public enum Question {
+        /// The judge's choice among the four standings.
+        public static let standing = "Where does the task stand on this screen, against the brief?"
         /// Asked only of a frame judged "done" (milestone 4, item 4).
         public static let doneWhy = "Why can't the task go further in this shop, by this screen and the brief?"
 

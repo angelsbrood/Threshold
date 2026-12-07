@@ -55,6 +55,52 @@ public enum EvalSet {
     public static func judgments(in folder: URL) throws -> [JudgmentCase] {
         try JSONDecoder().decode([JudgmentCase].self, from: Data(contentsOf: folder.appending(path: "judgments.json")))
     }
+
+    /// One line of the order a task asks for: the shop's product, its size, how many.
+    public struct OrderLine: Sendable, Codable, Hashable, CustomStringConvertible {
+        public var product: String
+        public var size: String
+        public var quantity: Int
+
+        public init(product: String, size: String, quantity: Int) {
+            self.product = product
+            self.size = size
+            self.quantity = quantity
+        }
+
+        /// "plain-white-t-shirt M ×1": the shop's names, nothing of the task's.
+        public var description: String { "\(product) \(size) ×\(quantity)" }
+    }
+
+    /// A task of the briefs set that the mock shop can fill, and the order that fills it: the
+    /// success comparison's (milestone 4, item 5), run with the full task and with the brief.
+    public struct SuccessCase: Sendable, Codable, Equatable {
+        public var id: String
+        public var order: [OrderLine]
+    }
+
+    public static func success(in folder: URL) throws -> [SuccessCase] {
+        try JSONDecoder().decode([SuccessCase].self, from: Data(contentsOf: folder.appending(path: "success.json")))
+    }
+
+    /// The task `id` of the success set, with its text from the briefs set and its order.
+    public static func successTask(_ id: String, in folder: URL) throws -> (task: String, order: [OrderLine]) {
+        guard let success = try success(in: folder).first(where: { $0.id == id }) else { throw EvalSetError.notInSuccessSet(id) }
+        guard let task = try briefs(in: folder).first(where: { $0.id == id }) else { throw EvalSetError.notInBriefsSet(id) }
+        return (task.task, success.order)
+    }
+}
+
+public enum EvalSetError: Error, Equatable, CustomStringConvertible {
+    case notInSuccessSet(String)
+    case notInBriefsSet(String)
+
+    public var description: String {
+        switch self {
+        case .notInSuccessSet(let id): "\(id) isn't one of the success set's tasks (Eval/success.json)"
+        case .notInBriefsSet(let id): "\(id) isn't in the briefs set (Eval/briefs.json)"
+        }
+    }
 }
 
 /// A brief against its task's labels.

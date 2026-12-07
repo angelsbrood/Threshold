@@ -9,10 +9,13 @@ public struct RunExpectation: Equatable, Sendable {
     public var variant: ShopVariant
     /// The scripted walk adds one item more than the brief asks for.
     public var extraItem: Bool
+    /// The order the task asks for (item 5's success set), or nil when the run has none.
+    public var order: [EvalSet.OrderLine]?
 
-    public init(variant: ShopVariant = .standard, extraItem: Bool = false) {
+    public init(variant: ShopVariant = .standard, extraItem: Bool = false, order: [EvalSet.OrderLine]? = nil) {
         self.variant = variant
         self.extraItem = extraItem
+        self.order = order
     }
 
     /// Whether the run should reach the checkout signal: then its report checks the cart, the
@@ -67,6 +70,28 @@ public struct RunExpectation: Equatable, Sendable {
             expected = stopAtCheckout ? "at the checkout signal" : "completed"
         }
         run.check(met(by: end, stopAtCheckout: stopAtCheckout), "the run ended as \(shop) expects: \(expected) (it ended \(end.map { "\($0)" } ?? "with an error"))")
+    }
+
+    /// Whether the signal's lines are the order: the same products, sizes and quantities, a
+    /// product and size over two lines counted together.
+    public static func matches(_ lines: [CartLine], _ order: [EvalSet.OrderLine]) -> Bool {
+        func tally(_ items: [(product: String, size: String, quantity: Int)]) -> [String: Int] {
+            items.reduce(into: [:]) { $0["\($1.product) \($1.size)", default: 0] += $1.quantity }.filter { $0.value != 0 }
+        }
+        return tally(lines.map { ($0.product, $0.size, $0.quantity) }) == tally(order.map { ($0.product, $0.size, $0.quantity) })
+    }
+
+    /// The report's check that the provider brought the task's order to the checkout signal,
+    /// apart from how the run ended: a judgment that stops a right order shows as the judgment's.
+    /// Products, sizes and quantities only.
+    @MainActor
+    func checkOrder(_ run: RoomCheck, signal: CheckoutSignal?) {
+        guard let order else { return }
+        let lines = signal?.lines ?? []
+        let was = signal == nil ? "no signal" : lines.isEmpty ? "no lines"
+            : lines.map { EvalSet.OrderLine(product: $0.product, size: $0.size, quantity: $0.quantity).description }.joined(separator: ", ")
+        run.check(signal != nil && Self.matches(lines, order),
+                  "the order at the checkout signal is the task's: \(order.map(\.description).joined(separator: ", ")) (it was \(was))")
     }
 
     private func isCompleted(_ end: RunEnd?) -> Bool {

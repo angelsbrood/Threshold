@@ -207,6 +207,38 @@ struct ClaudeProviderTests {
         #expect(!ClaudeStepRecord(step: 4, report: blind, stream: ClaudeStream(lines: blind.events), took: .seconds(2), leftover: []).rateLimitSeen)
     }
 
+    @Test("An answer step gives its one tool's arguments, once it passes every check a provider's step does")
+    func answerStep() throws {
+        let tools = ["mcp__threshold__brief"]
+        let call = ToolCall(name: "brief", arguments: ["text": "Find a plain white t-shirt in M.", "count": 1])
+        let clean = [initEvent(tools: tools), assistant("req_1", tool: tools[0]), rateLimit(), closedConnection, result("error_max_turns", isError: true, text: "")]
+        func answer(_ report: ClaudeCodeStep.Report, leftover: [pid_t] = []) throws(ClaudeStepError) -> [String: Value] {
+            try ClaudeProvider.answerArguments(to: report, stream: ClaudeStream(lines: report.events), leftover: leftover, tool: "brief")
+        }
+        #expect(try answer(report(.toolCall(call), clean)) == call.arguments)
+        let step = report(.toolCall(call), clean)
+        #expect(ClaudeStepRecord(step: 1, report: step, stream: ClaudeStream(lines: step.events), took: .seconds(2), leftover: [], expectedTools: tools)
+            .initProblems.isEmpty)
+
+        // Another tool, words instead of the call: neither is an answer.
+        #expect(throws: ClaudeStepError.failed("the model asked for judgment, not brief")) {
+            try answer(report(.toolCall(ToolCall(name: "judgment", arguments: [:])), clean))
+        }
+        let words = [initEvent(tools: tools), assistantText("req_1", "A white t-shirt."), rateLimit(), result(text: "A white t-shirt.")]
+        #expect(throws: ClaudeStepError.failed("the model answered in words, without calling brief")) { try answer(report(.result, words, status: 0)) }
+        // A provider step's checks hold: one request, no extra usage, stopped, nothing left running.
+        let twice = [initEvent(tools: tools), assistantText("req_1", "Let me think."), assistant("req_2", tool: tools[0]), rateLimit()]
+        #expect(throws: ClaudeStepError.modelRequests(["req_1", "req_2"])) { try answer(report(.toolCall(call), twice)) }
+        #expect(throws: ClaudeStepError.overage("a rate-limit event shows the step drawing on extra usage")) {
+            try answer(report(.toolCall(call), [initEvent(tools: tools), assistant("req_1", tool: tools[0]), rateLimit(overage: true)]))
+        }
+        #expect(throws: ClaudeStepError.notStopped(status: 0, bySignal: false)) { try answer(report(.toolCall(call), clean, status: 0)) }
+        #expect(throws: ClaudeStepError.leftover([88])) { try answer(report(.toolCall(call), clean), leftover: [88]) }
+        // The init event must list the answer's tool alone, not the provider's set.
+        let error = #expect(throws: ClaudeStepError.self) { try answer(report(.toolCall(call), toolStep)) }
+        if case .initEvent = error {} else { Issue.record("expected an init-event refusal, got \(String(describing: error))") }
+    }
+
     @Test("The process check counts processes of the given executable that carry Threshold's tag, and only those")
     func processCheck() throws {
         // cat reads the open pipe until it closes, so it stays up with the tag in its arguments.

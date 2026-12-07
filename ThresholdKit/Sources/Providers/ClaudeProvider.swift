@@ -64,7 +64,7 @@ public final class ClaudeProvider: StepProvider {
         let took = started.duration(to: .now)
         await server.stop()
 
-        try keepTranscript(step: request.step, report: report, serverURL: server.url)
+        try Self.keepTranscript(in: settings.transcripts, executable: settings.executable, step: request.step, report: report, serverURL: server.url)
         let stream = ClaudeStream(lines: report.events)
         let leftover = Self.thresholdProcesses(executable: settings.executable)
         var record = ClaudeStepRecord(step: request.step, report: report, stream: stream, took: took, leftover: leftover)
@@ -114,8 +114,10 @@ public final class ClaudeProvider: StepProvider {
 
     // MARK: - The verdict
 
-    /// The step's reply, once its stream and process have passed every check.
-    nonisolated static func reply(to report: ClaudeCodeStep.Report, stream: ClaudeStream, leftover: [pid_t]) throws(ClaudeStepError) -> StepReply {
+    /// The step's reply, once its stream and process have passed every check. `expectedTools`
+    /// is what the init event must list: the tool set's, or an answer's one tool (item 5).
+    nonisolated static func reply(to report: ClaudeCodeStep.Report, stream: ClaudeStream, leftover: [pid_t],
+                                  expectedTools: [String] = ClaudeProvider.expectedTools) throws(ClaudeStepError) -> StepReply {
         if case .overage(let line) = report.ending { throw .overage(line) }
         if stream.overage { throw .overage("a rate-limit event shows the step drawing on extra usage") }
         if report.ending == .cancelled {
@@ -153,6 +155,67 @@ public final class ClaudeProvider: StepProvider {
         }
     }
 
+    // MARK: - One answer (milestone 4, item 5)
+
+    /// One Claude Code step whose only tool is `tool`, an answer's schema: the baseline's
+    /// brief or judgment, on the synthetic evaluation set. It runs as a provider's step does
+    /// (held for the rate-limit event, stopped at the call) and is checked as one is: the init
+    /// event lists `tool` alone, one model request, no extra usage, a stop by SIGTERM, nothing
+    /// left running. The user message is `text`, then `png` as an image when there is one.
+    /// The record comes back whatever happened; the arguments only when every check passed and
+    /// the model called `tool`.
+    nonisolated public static func answer(settings: Settings, systemPrompt: String, tool: Tool, text: String, png: Data? = nil,
+                                          step: Int) async throws -> (record: ClaudeStepRecord, arguments: Result<[String: Value], ClaudeStepError>) {
+        var content: [[String: Any]] = [["type": "text", "text": text]]
+        if let png {
+            content.append(["type": "image", "source": ["type": "base64", "media_type": "image/png", "data": png.base64EncodedString()]])
+        }
+        let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": content], "parent_tool_use_id": NSNull()]
+        let line = try JSONSerialization.data(withJSONObject: message, options: [.sortedKeys, .withoutEscapingSlashes])
+        let server = try await InertMCPServer.start(tools: [tool])
+        let configuration = ClaudeCodeStep.Configuration(executable: settings.executable, configDirectory: settings.configDirectory,
+                                                         model: settings.model, systemPrompt: systemPrompt, timeout: settings.timeout)
+        let started = ContinuousClock.now
+        let report: ClaudeCodeStep.Report
+        do {
+            report = try await ClaudeCodeStep.run(configuration, server: server, batches: [[line]])
+        } catch {
+            await server.stop()
+            throw error
+        }
+        let took = started.duration(to: .now)
+        await server.stop()
+        try keepTranscript(in: settings.transcripts, executable: settings.executable, step: step, report: report, serverURL: server.url)
+        let stream = ClaudeStream(lines: report.events)
+        let leftover = thresholdProcesses(executable: settings.executable)
+        var record = ClaudeStepRecord(step: step, report: report, stream: stream, took: took, leftover: leftover,
+                                      expectedTools: [Self.answerToolPrefix + tool.name])
+        let arguments = Result<[String: Value], ClaudeStepError> { () throws(ClaudeStepError) in
+            try answerArguments(to: report, stream: stream, leftover: leftover, tool: tool.name)
+        }
+        switch arguments {
+        case .success: record.tool = tool.name
+        case .failure(let error): record.failure = "\(error)"
+        }
+        return (record, arguments)
+    }
+
+    /// How Claude Code names a tool of Threshold's server.
+    nonisolated static let answerToolPrefix = "mcp__threshold__"
+
+    /// An answer step's arguments, once it has passed every check a provider's step does,
+    /// with `tool` as the only tool, and the model called it.
+    nonisolated static func answerArguments(to report: ClaudeCodeStep.Report, stream: ClaudeStream, leftover: [pid_t], tool: String) throws(ClaudeStepError) -> [String: Value] {
+        switch try reply(to: report, stream: stream, leftover: leftover, expectedTools: [answerToolPrefix + tool]) {
+        case .toolCall(let call) where call.name == tool:
+            return call.arguments
+        case .toolCall(let call):
+            throw .failed("the model asked for \(call.name), not \(tool)")
+        case .endTurn:
+            throw .failed("the model answered in words, without calling \(tool)")
+        }
+    }
+
     // MARK: - Processes
 
     /// Claude Code processes Threshold started that are still running: processes of
@@ -186,8 +249,8 @@ public final class ClaudeProvider: StepProvider {
 
     // MARK: - Transcripts
 
-    private func keepTranscript(step: Int, report: ClaudeCodeStep.Report, serverURL: URL) throws {
-        guard let folder = settings.transcripts else { return }
+    nonisolated private static func keepTranscript(in folder: URL?, executable: URL, step: Int, report: ClaudeCodeStep.Report, serverURL: URL) throws {
+        guard let folder else { return }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stem = String(format: "%03d", step)
         try report.events.joined(separator: "\n").appending("\n").write(to: folder.appending(path: "\(stem)-events.jsonl"), atomically: true, encoding: .utf8)
@@ -200,7 +263,7 @@ public final class ClaudeProvider: StepProvider {
             let masked = report.arguments.map {
                 $0.replacingOccurrences(of: serverURL.absoluteString, with: "http://127.0.0.1:<port>/mcp-<32 random hex>")
             }
-            let text = ([settings.executable.path] + masked).map { "'\($0.replacingOccurrences(of: "'", with: "'\\''"))'" }.joined(separator: " \\\n  ")
+            let text = ([executable.path] + masked).map { "'\($0.replacingOccurrences(of: "'", with: "'\\''"))'" }.joined(separator: " \\\n  ")
             try (text + "\n").write(to: command, atomically: true, encoding: .utf8)
         }
     }
@@ -234,7 +297,8 @@ public struct ClaudeStepRecord: Sendable {
     /// The names of the environment variables the step's process was given.
     public var environment: [String]
 
-    init(step: Int, report: ClaudeCodeStep.Report, stream: ClaudeStream, took: Duration, leftover: [pid_t]) {
+    init(step: Int, report: ClaudeCodeStep.Report, stream: ClaudeStream, took: Duration, leftover: [pid_t],
+         expectedTools: [String] = ClaudeProvider.expectedTools) {
         self.step = step
         pid = report.pid
         environment = report.environment
@@ -245,7 +309,7 @@ public struct ClaudeStepRecord: Sendable {
         }
         self.took = took
         requestIDs = stream.requestIDs
-        initProblems = stream.initProblems(expectedTools: ClaudeProvider.expectedTools)
+        initProblems = stream.initProblems(expectedTools: expectedTools)
         fiveHour = stream.fiveHour
         sevenDay = stream.sevenDay
         rateLimitSeen = stream.sawRateLimit

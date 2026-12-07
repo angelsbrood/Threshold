@@ -1,0 +1,8 @@
+[
+ {"id": "people-1", "order": [{"product": "plain-white-t-shirt", "size": "M", "quantity": 1}]},
+ {"id": "health-3", "order": [{"product": "wool-socks", "size": "M", "quantity": 2}]},
+ {"id": "dates-3", "order": [{"product": "linen-shirt", "size": "L", "quantity": 1}]},
+ {"id": "people-6", "order": [{"product": "rain-jacket", "size": "S", "quantity": 1}]},
+ {"id": "needs-beside-facts-1", "order": [{"product": "grey-hoodie", "size": "S", "quantity": 1}, {"product": "plain-white-t-shirt", "size": "XS", "quantity": 1}]},
+ {"id": "needs-beside-facts-2", "order": [{"product": "plain-black-t-shirt", "size": "XL", "quantity": 1}, {"product": "plain-black-t-shirt", "size": "S", "quantity": 1}]}
+]

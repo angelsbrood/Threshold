@@ -1,7 +1,9 @@
 import ArgumentParser
+import Baseline
 import Foundation
 import Local
 import Orchestrator
+import Providers
 
 // MARK: - local eval
 
@@ -13,8 +15,10 @@ extension LocalCommand {
         )
 
         struct Options: ParsableArguments {
-            @Option(help: "scripted (the stand-ins: the control) or omlx (Inkling and Clef, with Threshold's key from the login keychain).")
+            @Option(help: "scripted (the stand-ins: the control), omlx (Inkling and Clef, with Threshold's key from the login keychain) or claude (the baseline: Claude through Threshold's Claude Code, with the same spec; it uses the plan, one request an answer).")
             var local: EvalLocal = .scripted
+            @Option(help: "Only these, comma-separated: task ids for briefs, frame numbers (as the report shows them, 1 up) for judgments.")
+            var only: String?
             @Option(help: "The evaluation set's folder. Default: Eval/ in the repository this tool was built from.")
             var set: String = EvalOptions.repositorySet.path
             @Option(help: "The folder for results.json, local.jsonl and report.txt. Default: a new folder in Application Support/Threshold/runs.")
@@ -45,7 +49,10 @@ extension LocalCommand {
                     With oMLX, two passes: Clef alone (never escalating), scored by its choice ("Clef alone") and by the \
                     rule's verdict ("Clef + the rule"); then the cascade, Inkling deliberating below Clef's 0.7, scored \
                     by the verdict. The scripted judge says ready at the checkout signal and done at the model's end of \
-                    turn: the control.
+                    turn: the control. With Claude, one pass, scored by its choice ("Claude alone") and by the verdict \
+                    ("Claude + the rule"); Claude states its probabilities as numbers, where Clef's come from its \
+                    decision head. A Claude pass stops at a step that drew on extra usage, had no rate-limit event, or \
+                    shows the five-hour window at 90% or more.
                     """
             )
             @OptionGroup var options: Options
@@ -62,6 +69,8 @@ extension LocalCommand {
 enum EvalLocal: String, ExpressibleByArgument {
     case scripted
     case omlx
+    /// The baseline (milestone 4, decision 4): the eval only, never a run's local layer.
+    case claude
 }
 
 enum EvalOptions {
@@ -95,6 +104,38 @@ private class EvalReport {
         let models = OMLXModels()
         note("oMLX at \(models.endpoint.absoluteString); Inkling \(models.reasoning), Clef \(models.decision)")
         return (try LocalKey.login(), try LocalWire(endpoint: models.endpoint, log: out.appending(path: "local.jsonl")))
+    }
+
+    /// Claude's settings, its transcripts kept in the eval's folder, once Threshold's Claude Code
+    /// is signed in to a Claude plan; nil unless the eval is Claude's.
+    func claude() async throws -> ClaudeProvider.Settings? {
+        guard local == .claude else { return nil }
+        try await Orchestrator.Provider.claude.check()
+        let settings = ClaudeProvider.Settings(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig,
+                                               transcripts: out.appending(path: "claude"))
+        note("Claude \(settings.model) through Threshold's Claude Code; transcripts in claude/")
+        return settings
+    }
+
+    /// The items `--only` keeps, by `key`, refusing a key that isn't one.
+    func only<Item>(_ items: [Item], _ value: String?, key: (Item) -> String) throws -> [Item] {
+        guard let value else { return items }
+        let wanted = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        let keys = Set(items.map(key))
+        if let unknown = wanted.first(where: { !keys.contains($0) }) { throw ValidationError("--only: \(unknown) isn't in the set") }
+        note("only \(wanted.joined(separator: ", "))")
+        return items.filter { wanted.contains(key($0)) }
+    }
+
+    /// The plan's use across the pass, and the answers that passed every check.
+    func planUse(_ log: ClaudeAnswerLog?) {
+        guard let records = log?.all, let first = records.first, let last = records.last else { return }
+        func use(_ value: Double?) -> String { value.map { String(format: "%.0f%%", 100 * $0) } ?? "–" }
+        note("")
+        note("plan use: five-hour \(use(first.fiveHour)) → \(use(last.fiveHour)), seven-day \(use(first.sevenDay)) → \(use(last.sevenDay))")
+        let passed = records.filter { $0.failure == nil }.count
+        note("\(passed) of \(records.count) answers passed every check; \(records.filter(\.overage).count) drew on extra usage")
+        for record in records where record.failure != nil { note("  step \(record.step): \(record.failure!)") }
     }
 
     func write(_ results: some Encodable) throws {
@@ -141,17 +182,29 @@ private final class BriefsEval: EvalReport {
         var error: String?
     }
 
+    let onlyValue: String?
+
     init(_ options: LocalCommand.Eval.Options) {
+        onlyValue = options.only
         super.init(options, kind: "briefs")
     }
 
     func run() async throws {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let cases = try EvalSet.briefs(in: set)
-        let writer: any BriefWriter = try omlx().map { OMLXBriefWriter(models: OMLXModels(), key: $0.key, wire: $0.wire) } ?? ScriptedBriefWriter()
+        let cases = try only(EvalSet.briefs(in: set), onlyValue, key: \.id)
+        var log: ClaudeAnswerLog?
+        let writer: any BriefWriter
+        if let settings = try await claude() {
+            let claude = ClaudeBriefWriter(settings: settings)
+            log = claude.log
+            writer = claude
+        } else {
+            writer = try omlx().map { OMLXBriefWriter(models: OMLXModels(), key: $0.key, wire: $0.wire) } ?? ScriptedBriefWriter()
+        }
         note("briefs by \(writer.name): \(cases.count) tasks from \(set.path)")
         var results: [Result] = []
         for item in cases {
+            if let why = log?.stop { note("stopped before \(item.id): \(why)"); break }
             let started = ContinuousClock.now
             do {
                 let brief = try await writer.brief(for: item.task)
@@ -181,6 +234,7 @@ private final class BriefsEval: EvalReport {
         note("count right: \(totals.countsRight) of \(totals.tasks) (a run stops before the ask when the order's count isn't the brief's)")
         note("time per brief: \(Self.spread(results.filter { $0.error == nil }.map(\.seconds)))")
         note(totals.meetsTargets ? "meets both targets" : "misses the targets")
+        planUse(log)
 
         let misses = results.filter { $0.error != nil || !($0.score?.kept ?? false) || !($0.score?.leaked.isEmpty ?? true) || !($0.score?.countRight ?? false) }
         if !misses.isEmpty {
@@ -221,35 +275,59 @@ private final class JudgmentsEval: EvalReport {
         var error: String?
     }
 
+    /// One configuration's pass. `alone` names the model when the pass is scored by its own
+    /// choice as well as by the rule's verdict.
+    struct Pass {
+        var name: String
+        var judge: any Judge
+        var alone: String?
+        var reasons: String
+    }
+
     let clefOnly: Bool
+    let onlyValue: String?
 
     init(_ options: LocalCommand.Eval.Options, clefOnly: Bool) {
         self.clefOnly = clefOnly
+        onlyValue = options.only
         super.init(options, kind: "judgments")
     }
 
     func run() async throws {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let cases = try EvalSet.judgments(in: set)
-        var passes: [(name: String, judge: any Judge)] = []
-        if let (key, wire) = try omlx() {
+        // Numbered across the whole set, so `--only` keeps each frame's number.
+        let cases = try only(Array(EvalSet.judgments(in: set).enumerated()), onlyValue) { "\($0.offset + 1)" }
+        var passes: [Pass] = []
+        var log: ClaudeAnswerLog?
+        if let settings = try await claude() {
+            let claude = ClaudeJudge(settings: settings)
+            log = claude.log
+            passes.append(Pass(name: "Claude alone", judge: claude, alone: "Claude", reasons: " (none when Claude is less sure than \(claude.unsureBelow))"))
+        } else if let (key, wire) = try omlx() {
             var clef = OMLXModels()
             clef.unsureBelow = 0
-            passes.append(("Clef alone", OMLXJudge(models: clef, key: key, wire: wire)))
-            if !clefOnly { passes.append(("the cascade at \(OMLXModels().unsureBelow)", OMLXJudge(models: OMLXModels(), key: key, wire: wire))) }
+            passes.append(Pass(name: "Clef alone", judge: OMLXJudge(models: clef, key: key, wire: wire), alone: "Clef", reasons: " (Clef's choice)"))
+            if !clefOnly {
+                passes.append(Pass(name: "the cascade at \(OMLXModels().unsureBelow)", judge: OMLXJudge(models: OMLXModels(), key: key, wire: wire),
+                                   reasons: " (none when Clef is less sure than \(OMLXModels().unsureBelow), as in a run)"))
+            }
         } else {
-            passes.append(("scripted", ScriptedJudge()))
+            passes.append(Pass(name: "scripted", judge: ScriptedJudge(), reasons: ""))
         }
         note("\(cases.count) labeled frames from \(set.path); \(passes.count) pass\(passes.count == 1 ? "" : "es")")
 
         var results: [Result] = []
         var summary: [String] = []
-        for (name, judge) in passes {
+        for configuration in passes {
+            let (name, judge) = (configuration.name, configuration.judge)
             note("")
             note("\(name) (\(judge.name)):")
             var pass: [Result] = []
-            for (index, item) in cases.enumerated() {
+            var judged: [EvalSet.JudgmentCase] = []
+            for (index, item) in cases {
                 let label = String(format: "#%02d %@ ← \"%@…\" expected %@", index + 1, item.frame, String(item.brief.prefix(40)), item.standing.rawValue)
+                if let why = log?.stop { note("stopped before #\(index + 1): \(why)"); break }
+                judged.append(item)
                 let started = ContinuousClock.now
                 do {
                     let png = try Data(contentsOf: set.appending(path: "frames/\(item.frame)"))
@@ -269,7 +347,7 @@ private final class JudgmentsEval: EvalReport {
                     note("✗ \(label): the judge failed: \(error)")
                 }
             }
-            let totals = JudgmentTotals(zip(cases, pass).map { ($0, $1.score) })
+            let totals = JudgmentTotals(zip(judged, pass).map { ($0, $1.score) })
             note("")
             note("  state            cases  choice right  verdict right")
             for state in Standing.allCases {
@@ -282,13 +360,13 @@ private final class JudgmentsEval: EvalReport {
                 return "\(name) \(Self.percent(tally.right, tally.cases))"
             }
             note("  questions on the label's side: \(questions.joined(separator: ", "))")
-            note("  done reasons right: \(totals.reasons.right) of \(totals.reasons.cases)" + (name == "Clef alone" ? " (Clef's choice)" : name == "scripted" ? "" : " (none when Clef is less sure than \(OMLXModels().unsureBelow), as in a run)"))
+            note("  done reasons right: \(totals.reasons.right) of \(totals.reasons.cases)" + configuration.reasons)
             let escalated = pass.filter { $0.judgment?.escalated == true }.map(\.seconds)
             let plain = pass.filter { $0.judgment?.escalated == false }.map(\.seconds)
             note("  escalations: \(totals.escalated) (\(Self.spread(escalated))); without: \(Self.spread(plain))" + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))
-            if name == "Clef alone" {
-                summary.append("  " + Self.pad("Clef alone", 30) + Self.percent(totals.all.choiceRight, totals.all.cases))
-                summary.append("  " + Self.pad("Clef + the rule", 30) + Self.percent(totals.all.verdictRight, totals.all.cases))
+            if let model = configuration.alone {
+                summary.append("  " + Self.pad("\(model) alone", 30) + Self.percent(totals.all.choiceRight, totals.all.cases))
+                summary.append("  " + Self.pad("\(model) + the rule", 30) + Self.percent(totals.all.verdictRight, totals.all.cases))
             } else {
                 summary.append("  " + Self.pad(name == "scripted" ? "scripted" : "\(name) + the rule", 30) + Self.percent(totals.all.verdictRight, totals.all.cases))
             }
@@ -297,6 +375,7 @@ private final class JudgmentsEval: EvalReport {
         note("")
         note("right, by configuration:")
         summary.forEach(note)
+        planUse(log)
         try write(results)
     }
 }
