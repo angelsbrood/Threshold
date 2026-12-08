@@ -656,6 +656,7 @@ final class JudgmentsEval: EvalReport {
             let escalated = pass.filter { $0.judgment?.escalated == true }.map(\.seconds)
             let plain = pass.filter { $0.judgment?.escalated == false }.map(\.seconds)
             lines.append("  escalations: \(totals.escalated) (\(spread(escalated))); without: \(spread(plain))" + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))
+            lines += JudgmentReport.metrics(pass.map { JudgmentReport.Judged($0.label, forecast: $0.judgment.map(Forecast.init), verdict: $0.verdict) })
             lines.append("")
             if name.hasSuffix(" alone") {
                 let model = String(name.dropLast(" alone".count))
@@ -665,7 +666,10 @@ final class JudgmentsEval: EvalReport {
                 summary.append("  " + pad(name == "scripted" ? "scripted" : "\(name) + the rule", 30) + percent(totals.all.verdictRight, totals.all.cases))
             }
         }
-        return lines + ["right, by configuration:"] + summary
+        // The baselines with no model, and the signal beside the last pass (the stock cascade with oMLX).
+        let last = results.filter { $0.configuration == names.last }
+        let baselines = names.isEmpty ? [] : [""] + JudgmentReport.baselines(last.map(\.label), judge: (names.last!, last.map(\.verdict)))
+        return lines + ["right, by configuration:"] + summary + baselines
     }
 }
 
