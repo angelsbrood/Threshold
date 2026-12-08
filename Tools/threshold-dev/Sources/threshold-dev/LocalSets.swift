@@ -8,7 +8,7 @@ extension LocalCommand {
     struct Sets: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Make the evaluation sets from their specs (Eval/dev/spec/, and Eval/sealed/spec/ on this Mac).",
-            subcommands: [Generate.self]
+            subcommands: [Generate.self, Import.self]
         )
 
         struct Generate: AsyncParsableCommand {
@@ -101,6 +101,38 @@ extension LocalCommand {
                     print("[sets]   minimums: " + (short.isEmpty ? "all met" : "short: \(short.joined(separator: "; "))"))
                 }
             }
+        }
+    }
+}
+
+extension LocalCommand.Sets {
+    struct Import: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Add the person's sealed tasks, from the writing page's file, to the sealed briefs.",
+            discussion: """
+                Checks every task by the briefs set's rules (each need and detail in the task's words, no detail a \
+                need, the labels the page offers, no value of the synthetic profile) and imports nothing if one \
+                fails. Replaces the person's tasks already there and keeps the rest; the file gets the canary and \
+                the pre-registration pins its new hash; a frozen pre-registration refuses. Prints counts only, \
+                never a task's words.
+                """
+        )
+        @Argument(help: "The writing page's download (threshold-sealed-tasks.json).")
+        var file: String
+        @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
+        var set: String = EvalOptions.repositorySet.path
+
+        func run() async throws {
+            let folder = EvalFolder(URL(filePath: set))
+            let imported = try PersonTasks.load(URL(filePath: file)).items()
+            let kept = try folder.importPersonTasks(imported)
+            let facts = imported.flatMap(\.facts)
+            let categories = Dictionary(grouping: facts, by: { $0.category ?? "" }).mapValues(\.count)
+            print("[sets] test briefs: \(imported.count) of the person's tasks imported, \(kept.count) kept; \(imported.map(\.needs.count).reduce(0, +)) needs, "
+                  + "\(facts.count) details (\(facts.filter { $0.identifier == .direct }.count) direct), \(imported.filter { $0.count != nil }.count) with a count")
+            print("[sets]   details per category: " + categories.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+            let wanted = try Preregistration.load(folder).minimum("briefs", .test, "person")
+            print("[sets]   the person's tasks: \(imported.count) of at least \(wanted)" + (imported.count >= wanted ? "" : ", short"))
         }
     }
 }
