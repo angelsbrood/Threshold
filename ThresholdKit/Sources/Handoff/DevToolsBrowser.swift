@@ -138,16 +138,26 @@ final class DevToolsFormPage: FillerPage {
         }
         """
 
+    /// Each control, with where the page shows it (the field check's rule A, probe 5): one
+    /// call for the form, so the read adds no round trip.
     private static let describeControls = """
         function() {
-          return this.map(e => ({
-            type: e.type,
-            autocomplete: e.getAttribute('autocomplete'),
-            required: e.required,
-            placeholder: e.placeholder ?? '',
-            maxLength: typeof e.maxLength === 'number' && e.maxLength >= 0 ? e.maxLength : null,
-            options: e instanceof HTMLSelectElement ? [...e.options].map(o => ({value: o.value, text: o.text})) : []
-          }));
+          const d = document.documentElement;
+          return this.map(e => {
+            const r = e.getBoundingClientRect();
+            return {
+              type: e.type,
+              autocomplete: e.getAttribute('autocomplete'),
+              required: e.required,
+              placeholder: e.placeholder ?? '',
+              maxLength: typeof e.maxLength === 'number' && e.maxLength >= 0 ? e.maxLength : null,
+              options: e instanceof HTMLSelectElement ? [...e.options].map(o => ({value: o.value, text: o.text})) : [],
+              shown: typeof e.checkVisibility === 'function' ? e.checkVisibility({opacityProperty: true, visibilityProperty: true}) : false,
+              width: r.width,
+              height: r.height,
+              inPage: r.right + window.scrollX > 0 && r.bottom + window.scrollY > 0 && r.left + window.scrollX < d.scrollWidth && r.top + window.scrollY < d.scrollHeight
+            };
+          });
         }
         """
 
@@ -171,8 +181,21 @@ final class DevToolsFormPage: FillerPage {
             maxLength: described["maxLength"]?.int,
             options: (described["options"]?.array ?? []).map {
                 FormControl.Option(value: $0["value"]?.string ?? "", text: $0["text"]?.string ?? "")
-            }
+            },
+            // What the read didn't give counts as not shown.
+            shown: described["shown"]?.bool ?? false,
+            width: number(described["width"]) ?? 0,
+            height: number(described["height"]) ?? 0,
+            inPage: described["inPage"]?.bool ?? false
         )
+    }
+
+    private static func number(_ value: JSONValue?) -> Double? {
+        switch value {
+        case .int(let number)?: Double(number)
+        case .double(let number)?: number
+        default: nil
+        }
     }
 
     /// An expression's value.

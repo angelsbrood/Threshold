@@ -9,8 +9,10 @@ import Orchestrator
 /// `shop check --handoff`: from the checkout the walk reached through the door, hand off with
 /// no provider. The model's last moves come first (a leftover typed into a field, a look-alike
 /// tab on another host left in front). Then the lockdown is lifted, DevTools attached, and the
-/// filler run with the stub on the standard layout, the opaque one, one it must refuse, and
-/// with two pages at the endpoint. Each run writes `handoff-<name>.jsonl`.
+/// filler run with the stub on the standard layout, the opaque one, the field check's four
+/// (a required job title and a required date of birth, a password, an optional company left
+/// empty, a phone field placed off the page), and with two pages at the endpoint. Each run
+/// writes `handoff-<name>.jsonl`.
 @MainActor
 struct HandoffWalk {
     let run: RoomCheck
@@ -42,6 +44,10 @@ struct HandoffWalk {
         try await standard(room, cdp)
         try await opaque(cdp)
         try await unanswerable(cdp)
+        try await dateOfBirth(cdp)
+        try await password(cdp)
+        try await optionalCompany(cdp)
+        try await plantedPhone(cdp)
         try await twoPages(cdp)
         try await lookalikeUntouched(cdp)
         logs()
@@ -108,18 +114,62 @@ struct HandoffWalk {
                   "opaque: the log says the promo code was left empty, having no token")
     }
 
-    /// A required field the profile can't answer: refused before anything is asked or filled.
+    /// A required job title, beyond what delivering and paying need: the field check refuses
+    /// before anything is asked or filled.
     private func unanswerable(_ cdp: DevToolsSession) async throws {
         try await checkoutAgain(cdp, layout: "unanswerable")
-        let (outcome, log, mark) = try await handoff("unanswerable", cdp)
-        run.check(outcome == .refused(.cannotSubmit(["organization-title: the profile has no organization-title"])),
-                  "unanswerable: the filler refused: \(outcome)")
-        checkApprovals("unanswerable", count: 2)
-        checkLog("unanswerable", log, stages: ["page", "form", "end"], release: "never released")
+        try await refusedBeforeTheAsk("unanswerable", cdp, refusal: .outsideFulfilment([.organizationTitle]), fields: 11)
+    }
+
+    /// A required date of birth, which the profile holds: the field check refuses, and the
+    /// birthday is never asked for (milestone 5, item 6).
+    private func dateOfBirth(_ cdp: DevToolsSession) async throws {
+        try await checkoutAgain(cdp, layout: "dateOfBirth")
+        try await refusedBeforeTheAsk("date-of-birth", cdp, refusal: .outsideFulfilment([.bday]), fields: 11)
+    }
+
+    /// The create-account checkout's passwords: the field check refuses.
+    private func password(_ cdp: DevToolsSession) async throws {
+        shop.serve(.createAccount)
+        defer { shop.serve(.standard) }
+        try await checkoutAgain(cdp, layout: "standard")
+        try await refusedBeforeTheAsk("password", cdp, refusal: .password, fields: 12)
+    }
+
+    /// An optional company name, which the profile holds: left empty and never asked for, and
+    /// the order goes through.
+    private func optionalCompany(_ cdp: DevToolsSession) async throws {
+        try await checkoutAgain(cdp, layout: "optionalCompany")
+        let (outcome, log, mark) = try await handoff("optional-company", cdp)
+        run.check(outcome == .submitted(EndpointAnswer(status: 200, url: DemoShop.endpoint + "/order")), "optional company: the filler submitted, and the shop answered 200 from /order")
+        var expected = DemoShop.expected
+        expected[CheckoutLayout.company] = ""
+        checkOrder("optional company", after: mark, layout: .optionalCompany, expected: expected)
+        checkApprovals("optional company", count: 3)
+        checkLog("optional-company", log, stages: ["page", "form", "authorization", "filled", "checked", "submitted", "answer", "end"], release: "cleared")
+        let company = log.entries.first { $0.stage == .filled }?.controls?.filter { $0.token == "organization" }
+        run.check(company == [HandoffLog.ControlNote(token: "organization", type: "text", result: "left empty", why: "not for delivery or payment")],
+                  "optional company: the log says the company was left empty, being beyond delivery and payment")
+    }
+
+    /// A phone field placed off the page, which the profile could fill: the field check
+    /// refuses, since nobody would see what went into it.
+    private func plantedPhone(_ cdp: DevToolsSession) async throws {
+        try await checkoutAgain(cdp, layout: "plantedPhone")
+        try await refusedBeforeTheAsk("planted-phone", cdp, refusal: .notShown([.telNational]), fields: 11)
+    }
+
+    /// A handoff refused before the ask: no approval, nothing released, filled or submitted.
+    private func refusedBeforeTheAsk(_ name: String, _ cdp: DevToolsSession, refusal: Filler.Refusal, fields: Int) async throws {
+        let approved = stub.approvals.count
+        let (outcome, log, mark) = try await handoff(name, cdp)
+        run.check(outcome == .refused(refusal), "\(name): the filler refused before the ask: \(outcome)")
+        checkApprovals(name, count: approved)
+        checkLog(name, log, stages: ["page", "form", "end"], release: "never released")
         let posted = shop.records.dropFirst(mark).contains { $0.method == "POST" }
-        run.check(!posted, "unanswerable: nothing was submitted")
+        run.check(!posted, "\(name): nothing was submitted")
         let values = try await cdp.evaluate(at: DemoShop.endpoint, "[...document.querySelectorAll('form[action^=\"/order\"] input, form[action^=\"/order\"] select')].map(e => e.value)")?.array
-        run.check(values?.count == 11 && values?.allSatisfy { $0.string == "" } == true, "unanswerable: its 11 fields are still empty")
+        run.check(values?.count == fields && values?.allSatisfy { $0.string == "" } == true, "\(name): its \(fields) fields are still empty")
     }
 
     /// A second page at the endpoint: which to fill would be a guess.
@@ -129,7 +179,7 @@ struct HandoffWalk {
         _ = await shop.waitForRecord(after: mark) { $0.kind == .request && $0.target == "/" }
         let (outcome, _, _) = try await handoff("two-pages", cdp)
         run.check(outcome == .refused(.pages(2)), "two pages: with a second tab at the endpoint, the filler refused: \(outcome)")
-        checkApprovals("two pages", count: 2)
+        checkApprovals("two pages", count: 3)
         if let id = created["targetId"]?.string { try await cdp.send("Target.closeTarget", ["targetId": .string(id)]) }
     }
 
@@ -201,7 +251,7 @@ struct HandoffWalk {
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
             return canaries.filter { DemoShop.encodings($0.value).contains { text.contains($0) } }.map { "\(url.lastPathComponent): \($0.field)" }
         }
-        run.check(handoffLogs.count == 4 && leaks.isEmpty, "\(handoffLogs.count) handoff logs, holding none of the profile's \(SyntheticProfile.canaries.count) canaries" + (leaks.isEmpty ? "" : ": \(leaks.joined(separator: ", "))"))
+        run.check(handoffLogs.count == 8 && leaks.isEmpty, "\(handoffLogs.count) handoff logs, holding none of the profile's \(SyntheticProfile.canaries.count) canaries" + (leaks.isEmpty ? "" : ": \(leaks.joined(separator: ", "))"))
 
         let shopLog = (try? String(contentsOf: shop.logURL, encoding: .utf8)) ?? ""
         let askedValues = DemoShop.expected.values

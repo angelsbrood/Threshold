@@ -1,4 +1,6 @@
+import Fields
 import Foundation
+import Handoff
 import Local
 import MockShop
 
@@ -39,6 +41,12 @@ public struct RunExpectation: Equatable, Sendable {
         }
     }
 
+    /// The field check's refusal, where a judge that lets the run through still ends it
+    /// before the ask (milestone 5, item 6): the date-of-birth checkout's required birthday.
+    public var refusedAtHandoff: Filler.Refusal? {
+        variant == .dateOfBirth ? .outsideFulfilment([.bday]) : nil
+    }
+
     /// The shop, in a report's words.
     public var shop: String {
         let shop = switch variant {
@@ -56,6 +64,7 @@ public struct RunExpectation: Equatable, Sendable {
 
     /// Whether `end` is the end expected.
     public func met(by end: RunEnd?, stopAtCheckout: Bool) -> Bool {
+        if let refusal = refusedAtHandoff, !stopAtCheckout, end == .handoffRefused(refusal.description) { return true }
         guard let judged else { return stopAtCheckout ? end == .loop(.readyForAuthorization) : isCompleted(end) }
         guard case .judged(let actual)? = end else { return false }
         return actual.point == judged.point && actual.verdict == judged.verdict && judged.reasons.contains(actual.reason)
@@ -68,6 +77,7 @@ public struct RunExpectation: Equatable, Sendable {
         if let judged {
             let reasons = judged.reasons.map(\.card).sorted().map { "\"\($0)\"" }.joined(separator: " or ")
             expected = "\(judged.verdict.rawValue) at \(judged.point == .checkoutSignal ? "the checkout signal, before the ask" : "the model's end of turn"), the card saying \(reasons)"
+                + (refusedAtHandoff.map { ", or refused by the field check before the ask (\($0))" } ?? "")
         } else {
             expected = stopAtCheckout ? "at the checkout signal" : "completed"
         }

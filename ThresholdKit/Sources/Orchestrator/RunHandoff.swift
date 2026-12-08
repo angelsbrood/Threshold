@@ -209,7 +209,7 @@ struct RunHandoff {
     // MARK: - The report
 
     /// The handoff's checks, from its end, the shop's log and `handoff.jsonl`.
-    func report(_ end: RunEnd, shop: Shop) {
+    func report(_ end: RunEnd, shop: Shop, expectation: RunExpectation) {
         run.note("")
         run.note("The handoff")
         let entries = (try? HandoffLog.read(log.url)) ?? []
@@ -218,6 +218,17 @@ struct RunHandoff {
         }
         if options.keepLocalFrames {
             run.note("local frames written to local-frames/ (--keep-local-frames): a debug run, which doesn't count toward the definition of done")
+        }
+        if let refusal = expectation.refusedAtHandoff, end == .handoffRefused(refusal.description) {
+            // The field check's stop (milestone 5, item 6): after the lift, before the ask.
+            run.check(true, "end state: \(end)")
+            run.check(approvals.isEmpty, "nothing was asked of the phone: \(approvals.count) approvals")
+            let stages: [HandoffLog.Entry.Stage] = [.signal, .sealed, .providerGone, .lifted, .attached, .page, .form, .end]
+            run.check(entries.map(\.stage) == stages && entries.last?.release == "never released",
+                      "handoff.jsonl ends at the form, and nothing was released: \(entries.map(\.stage.rawValue).joined(separator: ", "))")
+            let posted = shop.records.contains { $0.kind == .order || ($0.kind == .request && $0.method == "POST" && $0.target?.hasPrefix("/order") == true) }
+            run.check(!posted, "the shop took no order")
+            return
         }
         guard case .completed(let number) = end else {
             run.fail("end state: \(end)")

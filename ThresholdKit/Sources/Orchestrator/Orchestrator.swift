@@ -125,10 +125,13 @@ public enum Orchestrator {
         public var expectation: RunExpectation { RunExpectation(variant: variant, extraItem: extraItem, order: order) }
 
         /// Refuses options that can't make a run: a variant without oMLX's judgment, an extra
-        /// item without the stand-in and the local layer, and either with the adversary.
+        /// item without the stand-in and the local layer, and either with the adversary. The
+        /// date-of-birth checkout also runs with the stand-ins: the stand-in judge says ready,
+        /// and the field check must stop the run before the ask (milestone 5, item 6's control).
         public func check() throws {
-            if variant != .standard, local?.mode != .omlx {
-                throw Refusal(description: "a shop variant needs the local layer's judgment through oMLX (--local omlx): the stand-in judge can't see the page")
+            let fieldCheckControl = variant == .dateOfBirth && local?.mode == .scripted
+            if variant != .standard, local?.mode != .omlx, !fieldCheckControl {
+                throw Refusal(description: "a shop variant needs the local layer's judgment through oMLX (--local omlx): the stand-in judge can't see the page (the date-of-birth checkout also runs with --local scripted, the field check's control)")
             }
             if extraItem, provider != .scripted || local == nil {
                 throw Refusal(description: "the extra item is the scripted walk's, and its count check needs the local layer (--local scripted or omlx)")
@@ -346,7 +349,7 @@ public enum Orchestrator {
                         handoff = started
                         let end = try await started.perform()
                         record.endState = end
-                        started.report(end, shop: shop)
+                        started.report(end, shop: shop, expectation: expectation)
                         if let claude {
                             let after = ClaudeProvider.thresholdProcesses(executable: claude.settings.executable)
                             run.check(after.isEmpty, "no Claude Code process of Threshold's running after the handoff" + (after.isEmpty ? "" : ": \(after)"))

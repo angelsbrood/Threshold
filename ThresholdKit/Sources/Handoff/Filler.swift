@@ -142,6 +142,14 @@ public final class Filler {
         case didNotHold([AutofillField])
         /// The form's own validation fails once it's filled.
         case invalid
+        /// The field check (milestone 5, item 6), before anything is asked: the form asks for a
+        /// password, which a checkout never needs.
+        case password
+        /// Required controls ask for fields beyond what delivering and paying need: their
+        /// tokens.
+        case outsideFulfilment([AutofillField])
+        /// Controls the filler would fill that the page doesn't show: their tokens.
+        case notShown([AutofillField])
 
         public var description: String {
             switch self {
@@ -156,6 +164,9 @@ public final class Filler {
             case .cannotFill(let why): "the released values can't fill: \(why.joined(separator: ", "))"
             case .didNotHold(let fields): "values didn't hold once filled: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .invalid: "the form's own validation fails once it's filled"
+            case .password: "the form asks for a password"
+            case .outsideFulfilment(let fields): "required controls ask for more than delivery and payment: \(fields.map(\.rawValue).joined(separator: ", "))"
+            case .notShown(let fields): "controls to fill aren't shown on the page: \(fields.map(\.rawValue).joined(separator: ", "))"
             }
         }
     }
@@ -244,14 +255,48 @@ public final class Filler {
         }
     }
 
+    /// What a handoff would do up to the ask, asking for nothing, filling nothing and logging
+    /// nothing: why it would refuse, or nil where it would ask (`local frames --field-check`).
+    public func precheck(_ browser: any FillerBrowser) async throws -> Refusal? {
+        let here = try await browser.pages().filter { Origin.of($0.url) == endpoint }
+        guard here.count == 1, let target = here.first else { return here.isEmpty ? .noPage : .pages(here.count) }
+        let page = try await browser.open(target)
+        do {
+            let origin = try await page.origin()
+            let forms = try await page.forms()
+            await page.close()
+            guard origin == endpoint else { return .pageMoved(origin: origin) }
+            let asking = Self.asking(forms)
+            guard asking.count == 1, let form = asking.first else { return asking.isEmpty ? .noForm : .forms(asking.count) }
+            return Self.check(form, FieldPlan(controls: form.controls, answerable: authorizer.answerable))
+        } catch {
+            await page.close()
+            throw error
+        }
+    }
+
+    /// The forms that ask for a field.
+    private static func asking(_ forms: [PageForm]) -> [PageForm] {
+        forms.filter { form in
+            form.controls.contains { if case .detail = AutofillAttribute.parse($0.autocomplete) { true } else { false } }
+        }
+    }
+
+    /// The checks on the form's plan before anything is asked: the field check, then whether
+    /// it can be submitted, then whether there's anything to fill.
+    private static func check(_ form: PageForm, _ plan: FieldPlan) -> Refusal? {
+        if let refusal = FieldCheck.refusal(form.controls, plan: plan) { return refusal }
+        guard plan.canSubmit else { return .cannotSubmit(plan.blocking.map(Self.describe)) }
+        guard !plan.entries.isEmpty else { return .nothingToFill }
+        return nil
+    }
+
     /// 2–3. The form, its plan, and the release.
     private func fill(_ page: any FillerPage) async throws -> Outcome {
         let origin = try await page.origin()
         guard origin == endpoint else { return .refused(.pageMoved(origin: origin)) }
         let forms = try await page.forms()
-        let asking = forms.filter { form in
-            form.controls.contains { if case .detail = AutofillAttribute.parse($0.autocomplete) { true } else { false } }
-        }
+        let asking = Self.asking(forms)
         guard asking.count == 1, let form = asking.first else {
             var noted = entry(.form)
             noted.forms = forms.count
@@ -266,8 +311,8 @@ public final class Filler {
         planned.fields = plan.fields
         planned.unanswered = plan.unanswered
         log.append(planned)
-        guard plan.canSubmit else { return .refused(.cannotSubmit(plan.blocking.map(Self.describe))) }
-        guard !plan.entries.isEmpty else { return .refused(.nothingToFill) }
+        // The field check, before anything is asked or released.
+        if let refusal = Self.check(form, plan) { return .refused(refusal) }
 
         do {
             return try await authorizer.withRelease(plan.request(endpoint: endpoint)) { release in
@@ -369,6 +414,7 @@ public final class Filler {
         case .on: "autocomplete on"
         case .holdsNoValue(let type): "a \(type) holds no value to fill"
         case .noProfileValue(let field): "the profile has no \(field.rawValue)"
+        case .outsideFulfilment: "not for delivery or payment"
         }
     }
 }

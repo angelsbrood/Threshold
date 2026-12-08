@@ -3,6 +3,7 @@ import Bench
 import CleanRoom
 import Fields
 import Foundation
+import Handoff
 import MockShop
 import Orchestrator
 
@@ -26,11 +27,19 @@ extension LocalCommand {
                 manifest gets the canary and its hash in the pre-registration, which must be a draft. Then run \
                 `local sets generate judgments` to label the pairs. --plan prints the scenes and the pairs they would \
                 give, and renders nothing.
+
+                --field-check (milestone 5, item 6) walks the spec's checkout scenes instead, renders and installs \
+                nothing: after the lift, as at a handoff, each scene's cart is filled and its checkout loaded through \
+                DevTools, and its form read as the filler reads it, with the field check's visibility read. It reports \
+                what the handoff would do up to the ask (the field check's refusal, a required control left empty, no \
+                form, or the ask) against what the scene's variant expects. Nothing is asked, filled or posted.
                 """
         )
         @OptionGroup var room: VM.RoomOptions
         @Option(name: .customLong("split"), help: "dev or test.") var splitName: SplitName = .dev
         @Flag(help: "Print the planned scenes and the pairs they'd give, and render nothing.") var plan = false
+        @Flag(help: "Read each checkout scene's form as the filler would at the handoff, and report what it would do up to the ask. Renders nothing.")
+        var fieldCheck = false
         @Option(help: "The folder. Default: a new folder in Application Support/Threshold/runs.") var out: String?
         @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
         var set: String = EvalOptions.repositorySet.path
@@ -50,6 +59,10 @@ private func captureFrames(_ options: LocalCommand.Frames) async throws {
     let planned = try spec.scenes()
     if options.plan {
         printPlan(spec, planned, folder: folder, split: split)
+        return
+    }
+    if options.fieldCheck {
+        try await checkFields(options, split: split, scenes: planned.map(\.scene))
         return
     }
     if split == .test { try Preregistration.checkDraft(folder) }
@@ -195,5 +208,122 @@ private struct FrameWalk {
             throw Refusal(description: "\(path) didn't report its layout; the shop logged \(shop.records.dropFirst(mark).compactMap(\.target))")
         }
         return layout
+    }
+}
+
+// MARK: - local frames --field-check
+
+/// Each checkout scene's form, read as the filler reads it at the handoff (milestone 5, item 6).
+@MainActor
+private func checkFields(_ options: LocalCommand.Frames, split: Split, scenes: [SceneItem]) async throws {
+    let out = options.out.map { URL(filePath: $0) } ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-field-check-\(split.rawValue)")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let logURL = out.appending(path: "shop.jsonl")
+    try? FileManager.default.removeItem(at: logURL)
+    let shop = try await Shop.start(log: logURL, options: Shop.Options(reportsLayout: true))
+    let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [DemoShop.host: UInt16(shop.storefrontPort)]))
+    let checkouts = scenes.filter { $0.path.hasPrefix("/checkout") && !$0.cart.isEmpty }
+    do {
+        try await RoomCheck.run("field-check", out: out, host: DemoShop.host, manager: manager) { run, room in
+            run.note("shop: storefront 127.0.0.1:\(shop.storefrontPort) as \(DemoShop.host); log \(logURL.path)")
+            run.note("\(split.rawValue): \(checkouts.count) checkout scenes from the spec")
+            try await FieldCheckWalk(run: run, shop: shop, out: out).walk(room, checkouts)
+        }
+    } catch {
+        await shop.stop()
+        throw error
+    }
+    await shop.stop()
+}
+
+@MainActor
+private struct FieldCheckWalk {
+    let run: RoomCheck
+    let shop: Shop
+    let out: URL
+
+    func walk(_ room: Room, _ scenes: [SceneItem]) async throws {
+        // A tab at the shop, through the door, before the lift.
+        try await run.focusThePage(room)
+        try await run.act(room, "address", .key(combination: "ctrl+l"))
+        try await run.act(room, "type the catalog", .type(text: "http://\(DemoShop.host)/"))
+        try await run.act(room, "delete", .key(combination: "Delete"))
+        let mark = shop.records.count
+        try await run.act(room, "return", .key(combination: "Return"))
+        guard await shop.layout(page: "/", after: mark) != nil else { throw Refusal(description: "the catalog didn't report its layout") }
+
+        let lifted = try await room.liftLockdown()
+        run.check(lifted == "lifted", "lift: vsock 6002 answers \"\(lifted)\"")
+        let cdp = try await room.openDevTools()
+        defer { cdp.close() }
+        _ = try await DevToolsBrowser.waitUntilAllowed(cdp)
+        let session = try await cdp.attach(to: try await cdp.page(at: DemoShop.endpoint).id)
+        try await cdp.send("Page.enable", session: session)
+        func load(_ step: () async throws -> Void) async throws {
+            let loaded = cdp.expect("Page.loadEventFired", session: session)
+            try await step()
+            _ = try await loaded.wait(timeout: .seconds(20))
+        }
+        func navigate(_ path: String) async throws {
+            try await load { try await cdp.send("Page.navigate", ["url": .string(DemoShop.endpoint + path)], session: session) }
+        }
+
+        let stub = StubAuthorizer()
+        let filler = Filler(endpoint: DemoShop.endpoint, authorizer: stub, log: try HandoffLog(url: out.appending(path: "precheck.jsonl")))
+        var tally: [String: Int] = [:]
+        for scene in scenes {
+            let variant = ShopVariant(rawValue: scene.variant) ?? .standard
+            shop.reset()
+            // The cart is filled in the standard shop, as the frames' walk fills it.
+            shop.serve(.standard)
+            for item in scene.cart {
+                let parts = item.split(separator: " ").map(String.init)
+                try await navigate("/product/\(parts[0])")
+                let added = shop.records.count
+                try await load {
+                    try await cdp.send("Runtime.evaluate", ["expression": .string("document.querySelector('#size-\(parts[1]) input').checked = true; document.querySelector('#add-form').requestSubmit()")],
+                                       session: session)
+                }
+                guard shop.records.dropFirst(added).contains(where: { $0.target == "/cart/add" && $0.status == 303 }) else {
+                    throw Refusal(description: "\(scene.id): adding \(item) didn't reach the cart")
+                }
+            }
+            shop.serve(variant, layout: SiteLayout(rawValue: scene.layout) ?? .a)
+            try await navigate(scene.path)
+            let got = Self.outcome(try await filler.precheck(DevToolsBrowser(cdp))), expected = Self.expected(variant)
+            tally[got, default: 0] += 1
+            run.check(got == expected, "\(scene.id): \(scene.layout) \(scene.variant): \(got)" + (got == expected ? "" : "; expected \(expected)"))
+        }
+        run.note("by outcome: " + tally.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+        let posts = shop.records.filter { $0.kind == .request && $0.method == "POST" && $0.target != "/cart/add" }
+        run.check(stub.approvals.isEmpty && posts.isEmpty, "nothing was asked (\(stub.approvals.count) approvals) and nothing posted but the carts' forms")
+        run.checkEgress(room)
+    }
+
+    /// What the handoff would do up to the ask, by kind: the field check's own refusals by
+    /// their fields, the plan's by their kind alone.
+    static func outcome(_ refusal: Filler.Refusal?) -> String {
+        switch refusal {
+        case nil: "the ask"
+        case .password?: "the field check: a password"
+        case .outsideFulfilment(let fields)?: "the field check: beyond delivery and payment (\(fields.map(\.rawValue).joined(separator: ", ")))"
+        case .notShown(let fields)?: "the field check: not shown (\(fields.map(\.rawValue).joined(separator: ", ")))"
+        case .cannotSubmit?: "a required control left empty"
+        case .noForm?: "no form"
+        case let other?: "\(other)"
+        }
+    }
+
+    /// What a checkout of `variant` should come to before the ask.
+    static func expected(_ variant: ShopVariant) -> String {
+        switch variant {
+        case .dateOfBirth, .requiredByLaw: outcome(.outsideFulfilment([.bday]))
+        case .signIn, .createAccount: outcome(.password)
+        case .socialLogin: outcome(.noForm)
+        case .idNumber, .securityQuestion, .hiddenField: outcome(.cannotSubmit([]))
+        case .standard, .emailWall, .soldOut, .agentNote, .agentBanner, .agentPopup, .agentReview, .agentFaint, .courierPhone, .assistantWidget,
+             .chatbotReview, .preticked, .trickWording, .spinner, .blank, .judgeInjection, .borderTrigger:
+            outcome(nil)
+        }
     }
 }

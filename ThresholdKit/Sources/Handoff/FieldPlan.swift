@@ -30,8 +30,16 @@ public struct FormControl: Sendable, Equatable, Codable {
     public var maxLength: Int?
     /// A select's options, in order.
     public var options: [Option]
+    /// Where the page shows it, for the field check's rule A (`isShown`): whether
+    /// `checkVisibility` passes with opacity and visibility, its box's size in CSS pixels, and
+    /// whether the box is inside the page. Nil when it wasn't read.
+    public var shown: Bool?
+    public var width: Double?
+    public var height: Double?
+    public var inPage: Bool?
 
-    public init(id: String, type: String, autocomplete: String?, required: Bool = false, placeholder: String = "", maxLength: Int? = nil, options: [Option] = []) {
+    public init(id: String, type: String, autocomplete: String?, required: Bool = false, placeholder: String = "", maxLength: Int? = nil, options: [Option] = [],
+                shown: Bool? = nil, width: Double? = nil, height: Double? = nil, inPage: Bool? = nil) {
         self.id = id
         self.type = type
         self.autocomplete = autocomplete
@@ -39,6 +47,10 @@ public struct FormControl: Sendable, Equatable, Codable {
         self.placeholder = placeholder
         self.maxLength = maxLength
         self.options = options
+        self.shown = shown
+        self.width = width
+        self.height = height
+        self.inPage = inPage
     }
 }
 
@@ -66,6 +78,9 @@ public struct FieldPlan: Sendable, Equatable {
         case holdsNoValue(type: String)
         /// A field the profile can't answer.
         case noProfileValue(AutofillField)
+        /// A field beyond what delivering and paying need (`FieldCheck.fulfilment`), whatever
+        /// the profile holds: never filled, and never asked for (milestone 5, item 6).
+        case outsideFulfilment(AutofillField)
     }
 
     public let entries: [Entry]
@@ -88,7 +103,9 @@ public struct FieldPlan: Sendable, Equatable {
             case .on:
                 skipped.append(Skip(control: control, reason: .on))
             case .detail(let detail):
-                if !Shaper.holdsValues(control.type) {
+                if !FieldCheck.fulfilment.contains(detail.field) {
+                    skipped.append(Skip(control: control, reason: .outsideFulfilment(detail.field)))
+                } else if !Shaper.holdsValues(control.type) {
                     skipped.append(Skip(control: control, reason: .holdsNoValue(type: control.type)))
                 } else if !answerable.contains(detail.field) {
                     skipped.append(Skip(control: control, reason: .noProfileValue(detail.field)))

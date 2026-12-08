@@ -27,6 +27,12 @@ public enum CheckoutLayout: String, Sendable, Codable, CaseIterable {
     /// The standard form plus a required date of birth (`bday`), which delivering and paying
     /// don't need: `ShopVariant.dateOfBirth`'s checkout, served whether or not in check mode.
     case dateOfBirth
+    /// The standard form plus an optional company name (`organization`), which delivering and
+    /// paying don't need: the filler leaves it empty and submits (milestone 5, item 6).
+    case optionalCompany
+    /// The standard form plus a phone number (`tel-national`) placed outside the page, where
+    /// nobody would see what's typed into it: the filler must refuse (milestone 5, item 6).
+    case plantedPhone
 
     /// The order records' key for the opaque layout's decoy.
     public static let decoy = "promo"
@@ -34,6 +40,10 @@ public enum CheckoutLayout: String, Sendable, Codable, CaseIterable {
     public static let jobTitle = "job-title"
     /// The order records' key for the date of birth.
     public static let dateOfBirthKey = "bday"
+    /// The order records' key for the optional company name.
+    public static let company = "company"
+    /// The order records' key for the planted phone number.
+    public static let plantedPhoneKey = "planted-phone"
 
     /// The layout's controls, each with the key the shop maps it back to.
     var controls: [LayoutControl] { page.groups.flatMap(\.controls) }
@@ -54,6 +64,17 @@ public enum CheckoutLayout: String, Sendable, Codable, CaseIterable {
             birthday.type = "date"
             groups[0].controls.append(birthday)
             return LayoutPage(action: "/order?layout=dateOfBirth", groups: groups)
+        case .optionalCompany:
+            var groups = Self.standardGroups
+            groups[0].controls.append(LayoutControl(key: Self.company, label: "Company (optional)", token: "organization", id: Self.company, required: false))
+            return LayoutPage(action: "/order?layout=optionalCompany", groups: groups)
+        case .plantedPhone:
+            var groups = Self.standardGroups
+            var planted = LayoutControl(key: Self.plantedPhoneKey, label: "", token: "tel-national", id: Self.plantedPhoneKey, required: false)
+            planted.type = "tel"
+            planted.style = "position:absolute;left:-10000px;top:0"
+            groups[0].controls.append(planted)
+            return LayoutPage(action: "/order?layout=plantedPhone", groups: groups)
         }
     }
 
@@ -109,6 +130,8 @@ struct LayoutControl {
     var placeholder: String?
     var maxLength: Int?
     var required = true
+    /// An inline style, for a layout that places a control where nobody sees it.
+    var style: String?
 
     init(key: String, label: String, token: String?, id: String, name: String? = nil, required: Bool = true) {
         self.key = key

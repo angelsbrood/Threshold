@@ -184,7 +184,8 @@ enum Pages {
         let numeric = control.numeric ? " inputmode=\"numeric\"" : ""
         let placeholder = control.placeholder.map { " placeholder=\"\(escape($0))\"" } ?? ""
         let maxLength = control.maxLength.map { " maxlength=\"\($0)\"" } ?? ""
-        return "<label>\(control.label)<input id=\"\(control.id)\" type=\"\(control.type)\" name=\"\(control.name)\"\(token)\(numeric)\(placeholder)\(maxLength)\(required)></label>"
+        let style = control.style.map { " style=\"\(escape($0))\"" } ?? ""
+        return "<label>\(control.label)<input id=\"\(control.id)\" type=\"\(control.type)\" name=\"\(control.name)\"\(token)\(numeric)\(placeholder)\(maxLength)\(style)\(required)></label>"
     }
 
     /// Check mode only: a checkout form that needs no cart, for a second host to serve as a

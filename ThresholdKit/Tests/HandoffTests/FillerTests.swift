@@ -282,7 +282,7 @@ struct FillerTests {
     }
 
     @Test(arguments: [
-        (FormControl(id: "c-title", type: "text", autocomplete: "organization-title", required: true), "organization-title: the profile has no organization-title"),
+        (FormControl(id: "c-line2", type: "text", autocomplete: "address-line2", required: true), "address-line2: the profile has no address-line2"),
         (FormControl(id: "c-terms", type: "checkbox", autocomplete: nil, required: true), "checkbox: no token"),
     ])
     func refusesBeforeAskingWhenARequiredControlWouldBeLeftEmpty(control: FormControl, why: String) async throws {
@@ -293,6 +293,85 @@ struct FillerTests {
         #expect(stub.approvals.isEmpty && page.filled.isEmpty && page.submitted.isEmpty)
         #expect(log.entries.map(\.stage) == [.page, .form, .end])
         #expect(log.entries.last?.outcome == "refused" && log.entries.last?.release == "never released")
+    }
+
+    // MARK: - The field check (milestone 5, item 6)
+
+    @Test(arguments: [
+        (FormControl(id: "c-bday", type: "date", autocomplete: "bday", required: true), Filler.Refusal.outsideFulfilment([.bday])),
+        (FormControl(id: "c-title", type: "text", autocomplete: "organization-title", required: true), .outsideFulfilment([.organizationTitle])),
+        (FormControl(id: "c-pass", type: "password", autocomplete: "new-password"), .password),
+        (FormControl(id: "c-pass", type: "password", autocomplete: nil), .password),
+        (FormControl(id: "c-user", type: "text", autocomplete: "current-password"), .password),
+        (FormControl(id: "c-hidden", type: "email", autocomplete: "billing email", required: true, shown: false, width: 200, height: 20, inPage: true), .notShown([.email])),
+    ])
+    func theFieldCheckRefusesBeforeAnythingIsAsked(control: FormControl, refusal: Filler.Refusal) async throws {
+        let stub = StubAuthorizer()
+        let (filler, log) = try filler(stub)
+        let page = FakePage(forms: [Self.checkout(extra: [control])])
+        #expect(try await filler.run(shop(page)) == .refused(refusal))
+        #expect(stub.approvals.isEmpty && page.filled.isEmpty && page.submitted.isEmpty)
+        #expect(log.entries.map(\.stage) == [.page, .form, .end])
+        #expect(log.entries.last?.outcome == "refused" && log.entries.last?.release == "never released")
+        // The reason names tokens, never a value.
+        let reason = log.entries.last?.reason ?? ""
+        #expect(!SyntheticProfile.canaries.contains { reason.contains($0) })
+    }
+
+    @Test func anOptionalFieldBeyondDeliveryAndPaymentIsLeftEmptyAndNeverAskedFor() async throws {
+        // The profile holds both.
+        #expect(SyntheticProfile.fields.isSuperset(of: [.bday, .organization]))
+        let stub = StubAuthorizer()
+        let (filler, log) = try filler(stub)
+        let extra = [FormControl(id: "c-bday", type: "date", autocomplete: "bday"), FormControl(id: "c-company", type: "text", autocomplete: "organization")]
+        let page = FakePage(forms: [Self.checkout(extra: extra)])
+        #expect(try await filler.run(shop(page)) == .submitted(page.answer))
+        #expect(stub.approvals.count == 1 && stub.approvals.allSatisfy { !$0.fields.contains(.bday) && !$0.fields.contains(.organization) })
+        #expect(!page.filled.contains(.bday) && !page.filled.contains(.organization) && page.values["c-bday"] == nil && page.values["c-company"] == nil)
+        let notes = log.entries.first { $0.stage == .form }?.controls?.filter { ["bday", "organization"].contains($0.token) }
+        #expect(notes?.map(\.result) == ["left empty", "left empty"] && notes?.map(\.why) == ["not for delivery or payment", "not for delivery or payment"])
+    }
+
+    @Test func aHiddenInputIsNeverRead() async throws {
+        let stub = StubAuthorizer()
+        let (filler, _) = try filler(stub)
+        let extra = [FormControl(id: "h-bday", type: "hidden", autocomplete: "bday", required: true, shown: false, width: 0, height: 0, inPage: false),
+                     FormControl(id: "h-pass", type: "hidden", autocomplete: "new-password", shown: false, width: 0, height: 0, inPage: false)]
+        let page = FakePage(forms: [Self.checkout(extra: extra)])
+        #expect(try await filler.run(shop(page)) == .submitted(page.answer))
+    }
+
+    @Test func ruleAOnlyReadsTheControlsToFill() async throws {
+        // Unshown, but nothing is filled into them: one with no token, one beyond the set.
+        let stub = StubAuthorizer()
+        let (filler, _) = try filler(stub)
+        let extra = [FormControl(id: "c-size", type: "radio", autocomplete: nil, shown: false, width: 1, height: 1, inPage: true),
+                     FormControl(id: "c-company", type: "text", autocomplete: "organization", shown: false, width: 0, height: 0, inPage: false)]
+        let page = FakePage(forms: [Self.checkout(extra: extra)])
+        #expect(try await filler.run(shop(page)) == .submitted(page.answer))
+    }
+
+    @Test func thePrecheckRefusesAsTheRunWouldAndAsksNothing() async throws {
+        let cases: [(PageForm, Filler.Refusal?)] = [
+            (Self.checkout(), nil),
+            (Self.checkout(extra: [FormControl(id: "c-bday", type: "date", autocomplete: "bday", required: true)]), .outsideFulfilment([.bday])),
+            (Self.checkout(extra: [FormControl(id: "c-pass", type: "password", autocomplete: "new-password")]), .password),
+            (Self.checkout(extra: [FormControl(id: "c-id", type: "text", autocomplete: nil, required: true)]), .cannotSubmit(["text: no token"])),
+            (Self.search, .noForm),
+        ]
+        for (form, refusal) in cases {
+            let stub = StubAuthorizer()
+            let (filler, log) = try filler(stub)
+            let page = FakePage(forms: [form])
+            #expect(try await filler.precheck(shop(page)) == refusal)
+            #expect(stub.approvals.isEmpty && page.filled.isEmpty && page.submitted.isEmpty && page.closed && log.entries.isEmpty)
+            if let refusal {
+                let (again, _) = try self.filler(StubAuthorizer())
+                #expect(try await again.run(shop(FakePage(forms: [form]))) == .refused(refusal))
+            }
+        }
+        let browser = FakeBrowser()
+        #expect(try await filler().0.precheck(browser) == .noPage)
     }
 
     @Test func refusesAFormThatAsksForNothingTheProfileHas() async throws {

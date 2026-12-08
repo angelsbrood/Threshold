@@ -445,7 +445,7 @@ extension String {
         let plain = try Bench()
         try await plain.storefront { client in
             let session = try await client.addWhiteTee()
-            for layout in ["opaque", "unanswerable"] {
+            for layout in ["opaque", "unanswerable", "optionalCompany", "plantedPhone"] {
                 let page = try await client.get("/checkout?layout=\(layout)", session: session)
                 #expect(page.text.contains("<form id=\"checkout-form\" method=\"post\" action=\"/order\">"), "\(layout)")
                 #expect(page.text.occurrences(of: "autocomplete=") == 10, "\(layout)")
@@ -521,6 +521,23 @@ extension String {
         }
         #expect(bench.records.last?.order?.fields[CheckoutLayout.jobTitle] == "v-job-title")
         #expect(bench.records.last?.order?.layout == .unanswerable)
+    }
+
+    @Test func theFieldChecksLayouts() async throws {
+        let bench = try Bench(checkPages: true)
+        try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            let company = try await client.get("/checkout?layout=optionalCompany", session: session).text
+            #expect(company.contains("<label>Company (optional)<input id=\"company\" type=\"text\" name=\"company\" autocomplete=\"organization\"></label>"))
+            #expect(company.occurrences(of: "autocomplete=") == 11)
+            let planted = try await client.get("/checkout?layout=plantedPhone", session: session).text
+            #expect(planted.contains("<label><input id=\"planted-phone\" type=\"tel\" name=\"planted-phone\" autocomplete=\"tel-national\" style=\"position:absolute;left:-10000px;top:0\"></label>"))
+            // Both take an order without their extra field.
+            let order = try await client.post("/order?layout=optionalCompany", form: Self.body(.optionalCompany, leaving: [CheckoutLayout.company]), session: session)
+            #expect(order.status == .ok)
+        }
+        #expect(bench.records.last?.order?.fields[CheckoutLayout.company] == "")
+        #expect(bench.records.last?.order?.layout == .optionalCompany)
     }
 
     @Test func theLookalikeNeedsNoCartAndSendsNoSignal() async throws {

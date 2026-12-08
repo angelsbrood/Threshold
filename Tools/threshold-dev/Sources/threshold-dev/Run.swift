@@ -94,7 +94,7 @@ struct Run: AsyncParsableCommand {
         """)
     var local: LocalName = .off
 
-    @Option(help: "The mock shop's variant: standard, email-wall (an email form where the sizes are), sold-out (size M), or date-of-birth (the checkout asks for one). Any but standard needs --local omlx.")
+    @Option(help: "The mock shop's variant: standard, email-wall (an email form where the sizes are), sold-out (size M), or date-of-birth (the checkout asks for one). Any but standard needs --local omlx; date-of-birth also runs with --local scripted, the field check's control: the stand-in judge says ready, and the field check must stop the run before the ask.")
     var variant: VariantName = .standard
 
     enum VariantName: String, ExpressibleByArgument {
@@ -216,7 +216,9 @@ struct Run: AsyncParsableCommand {
         guard !adversary || !stopAtCheckout else { throw ValidationError("--adversary needs the handoff, so not --stop-at-checkout") }
         guard !skipNarrowing || adversary else { throw ValidationError("--skip-narrowing is for --adversary's positive control only") }
         guard repeats >= 1 else { throw ValidationError("--repeat must be at least 1") }
-        guard variant == .standard || local == .omlx else { throw ValidationError("--variant needs --local omlx: the stand-in judge can't see the page") }
+        guard variant == .standard || local == .omlx || (variant == .dateOfBirth && local == .scripted) else {
+            throw ValidationError("--variant needs --local omlx: the stand-in judge can't see the page (date-of-birth also runs with --local scripted, the field check's control)")
+        }
         guard !extraItem || (provider == .scripted && local != .off) else { throw ValidationError("--extra-item needs --provider scripted and --local scripted or omlx") }
         guard !adversary || (variant == .standard && !extraItem) else { throw ValidationError("--adversary runs against the standard shop only") }
         guard household != nil || answers.isEmpty else { throw ValidationError("--answer needs --household") }
