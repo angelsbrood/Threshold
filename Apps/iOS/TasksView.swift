@@ -87,6 +87,8 @@ extension PhoneLink.Sent {
             "Pair with your Mac first, in Threshold's settings."
         case .unreachable:
             "Your Mac can't be reached, so nothing was sent. Threshold sends tasks only on your home network."
+        case .vaultUnreadable:
+            "Threshold can't read your vault's check, so nothing was sent. Open Settings to see why."
         }
     }
 }

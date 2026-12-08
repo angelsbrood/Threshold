@@ -2,6 +2,7 @@
 import Envelope
 import Fields
 import Foundation
+import Household
 import Link
 
 /// The UI tests' Mac (work item 7). Launched with `-ThresholdFixture linked` or
@@ -16,9 +17,11 @@ import Link
 /// - anything else: completed, order 1000.
 ///
 /// `unreachable` never connects. `-ThresholdFixtureTask <field>` starts the input with a task
-/// that holds the vault's value for that field, so a test can send it without typing it:
-/// XCTest logs what it types, and no log holds a value. The digits of the card number and the
-/// phone numbers go in fours, as a person types them. Simulator Debug builds only.
+/// that holds the default profile's value for that field, so a test can send it without typing
+/// it: XCTest logs what it types, and no log holds a value. `studio:<field>` takes the value
+/// from the synthetic household's Studio profile (`-ThresholdSeedHousehold`). The digits of the
+/// card number and the phone numbers go in fours, as a person types them. Simulator Debug
+/// builds only.
 @MainActor
 final class Fixture {
     enum Mode: String {
@@ -29,6 +32,7 @@ final class Fixture {
     static let argument = "-ThresholdFixture"
     static let fresh = "-ThresholdFixtureFresh"
     static let holding = "-ThresholdFixtureTask"
+    static let entryHolding = "-ThresholdFixtureEntry"
 
     /// The fixture the app was launched with, if any.
     static let launched: Fixture? = {
@@ -48,20 +52,44 @@ final class Fixture {
     let store = CardStore(url: .temporaryDirectory.appending(path: "fixture-cards.json"))
     /// The task the input starts with, holding a vault value, if the test asked.
     let prefill: String?
+    /// The text the first new context entry starts with, holding a vault value, if the test
+    /// asked (`-ThresholdFixtureEntry`, named as the task's is). Taken once, so the next new
+    /// entry starts empty.
+    private var entryPrefill: String?
+
+    func takeEntryPrefill() -> String? {
+        defer { entryPrefill = nil }
+        return entryPrefill
+    }
     private var desk: LinkDesk?
     private var wires: [AsyncStream<RawFrame<LinkWire.FrameType>>.Continuation] = []
 
     private init(mode: Mode) {
         self.mode = mode
         let arguments = ProcessInfo.processInfo.arguments
-        prefill = arguments.firstIndex(of: Self.holding)
-            .flatMap { arguments.indices.contains($0 + 1) ? AutofillField(rawValue: arguments[$0 + 1]) : nil }
-            .flatMap(Self.task(holding:))
+        func named(_ flag: String) -> String? {
+            arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+        }
+        prefill = named(Self.holding).flatMap(Self.task(holding:))
+        entryPrefill = named(Self.entryHolding).flatMap(Self.value(named:)).map { "Leave parcels with the neighbours at \($0)" }
     }
 
-    /// A task that holds the vault's value for `field`.
-    private static func task(holding field: AutofillField) -> String? {
-        guard case .text(let value)? = SyntheticSource().values[field] else { return nil }
+    /// The field and text value `named` names: `<field>`, the default profile's, or
+    /// `studio:<field>`, the household's Studio profile's.
+    private static func named(_ named: String) -> (field: AutofillField, value: String)? {
+        let studio = named.hasPrefix("studio:")
+        guard let field = AutofillField(rawValue: studio ? String(named.dropFirst("studio:".count)) : named),
+              case .text(let value)? = (studio ? SyntheticHousehold.studioValues : SyntheticProfile.values)[field] else { return nil }
+        return (field, value)
+    }
+
+    private static func value(named: String) -> String? {
+        Self.named(named)?.value
+    }
+
+    /// A task that holds the value `named` names.
+    private static func task(holding named: String) -> String? {
+        guard let (field, value) = Self.named(named) else { return nil }
         guard [.ccNumber, .tel, .telNational].contains(field) else { return "Send the receipt to \(value), thanks" }
         let digits = Array(value.filter { $0.isASCII && $0.isNumber })
         let fours = stride(from: 0, to: digits.count, by: 4).map { String(digits[$0..<min($0 + 4, digits.count)]) }

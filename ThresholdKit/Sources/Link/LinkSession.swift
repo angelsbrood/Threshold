@@ -54,12 +54,16 @@ public final class LinkSession: Sendable {
     public let incoming: AsyncStream<RawFrame<LinkWire.FrameType>>
     private let deliver: AsyncStream<RawFrame<LinkWire.FrameType>>.Continuation
     private let stream: LinkStream
+    /// What the session's frames are checked against: the phone's, with its vault's digest.
+    private let tripwire: LinkTripwire
     private let pending = Mutex<[UInt64: Latch<Void>]>([:])
     private let ending = Latch<Ending>()
 
     /// `frames` is the stream's one reader, handed over after `HelloAck`.
-    private init(stream: LinkStream, endpoint: NWEndpoint, ack: LinkWire.HelloAck, frames: Box<AsyncThrowingStream<RawFrame<LinkWire.FrameType>, Error>.AsyncIterator>) {
+    private init(stream: LinkStream, endpoint: NWEndpoint, ack: LinkWire.HelloAck, tripwire: LinkTripwire,
+                 frames: Box<AsyncThrowingStream<RawFrame<LinkWire.FrameType>, Error>.AsyncIterator>) {
         self.stream = stream
+        self.tripwire = tripwire
         self.endpoint = endpoint
         self.ack = ack
         (incoming, deliver) = AsyncStream<RawFrame<LinkWire.FrameType>>.makeStream()
@@ -72,7 +76,7 @@ public final class LinkSession: Sendable {
                         return end(.refused(code: error.code))
                     } else if let code = LinkWire.refusal(of: raw.type, from: .mac, on: .session, dialect: ack.version) {
                         return await refuse(code: code, "the phone doesn't take \(raw.type) from the Mac in a session")
-                    } else if !LinkTripwire.profile.admits(raw.type, body: raw.body) {
+                    } else if !tripwire.admits(raw.type, body: raw.body) {
                         return await refuse(code: LinkWire.Code.tripwire, "a \(raw.type) frame held a value the vault could release; it was dropped")
                     } else if raw.type == .pong, let pong = try? raw.decode(LinkWire.Pong.self) {
                         pending.withLock { $0.removeValue(forKey: pong.nonce) }?.settle(.success(()))
@@ -91,13 +95,15 @@ public final class LinkSession: Sendable {
     }
 
     /// Opens a stream to `endpoint` and does `Hello`/`HelloAck`. `fields` are the ones the
-    /// phone's vault answers, and `push` its APNs device token, for `Hello`.
+    /// phone's vault answers, and `push` its APNs device token, for `Hello`. Every frame after
+    /// is checked against `tripwire`.
     public static func open(
         _ endpoint: NWEndpoint,
         parameters: NWParameters,
         client: String,
         fields: [AutofillField] = [],
         push: Data? = nil,
+        tripwire: LinkTripwire = .profile,
         timeout: Double = 10
     ) async throws -> LinkSession {
         let stream = try await LinkDialer(endpoint: endpoint, parameters: parameters).openStream(timeout: timeout)
@@ -120,7 +126,7 @@ public final class LinkSession: Sendable {
                         throw error
                     }
                 }
-                return LinkSession(stream: stream, endpoint: endpoint, ack: ack, frames: frames)
+                return LinkSession(stream: stream, endpoint: endpoint, ack: ack, tripwire: tripwire, frames: frames)
             } onCancel: {
                 stream.cancel()
             }
@@ -138,12 +144,15 @@ public final class LinkSession: Sendable {
         client: String,
         fields: [AutofillField] = [],
         push: Data? = nil,
+        tripwire: LinkTripwire = .profile,
         timeout: Double = 10
     ) async throws -> LinkSession {
         guard !candidates.isEmpty else { throw LinkSessionError.noCandidates }
         let attempts = candidates.map { candidate in
             let parameters = parameters()
-            return { @Sendable in try await open(candidate, parameters: parameters, client: client, fields: fields, push: push, timeout: timeout) }
+            return { @Sendable in
+                try await open(candidate, parameters: parameters, client: client, fields: fields, push: push, tripwire: tripwire, timeout: timeout)
+            }
         }
         return try await first(of: attempts, discard: { $0.close() })
     }
@@ -188,7 +197,7 @@ public final class LinkSession: Sendable {
         if let code = LinkWire.refusal(of: type, from: .phone, on: .session, dialect: ack.version) {
             throw LinkSessionError.wontSend(type: "\(type)", code: code)
         }
-        guard LinkTripwire.profile.admits(frame) else {
+        guard tripwire.admits(frame) else {
             throw LinkSessionError.wontSend(type: "\(type)", code: LinkWire.Code.tripwire)
         }
         guard endedNow == nil else { throw LinkSessionError.ended }

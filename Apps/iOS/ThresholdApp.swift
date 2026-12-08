@@ -1,4 +1,5 @@
 import AppIntents
+import Household
 import Link
 import os
 import SwiftUI
@@ -16,6 +17,12 @@ struct ThresholdApp: App {
     @Environment(\.scenePhase) private var phase
 
     private var link: PhoneLink { delegate.link }
+
+    init() {
+        #if DEBUG
+        VaultCheck.runIfAsked()
+        #endif
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -143,6 +150,7 @@ struct SettingsView: View {
                      ? "Pairing again replaces this Mac's pairing, and this iPhone's old certificate stops working."
                      : "Open Threshold on your Mac to show its pairing code, then scan it here.")
             }
+            VaultSection()
             Section {
                 ShortcutsLink()
             } header: {
@@ -168,10 +176,33 @@ struct SettingsView: View {
     }
 }
 
+#if DEBUG
+/// `scripts/build.sh vault-check`: launched with `-ThresholdVaultCheck`, the app runs the
+/// vault's checks (`VaultChecks`, milestone 5 item 1) on this device's Keychain under the
+/// checks' own services, prints one `VAULTCHECK` line each, and exits before the link or the
+/// person's vault opens. No line holds a value. Debug builds only.
+enum VaultCheck {
+    static let argument = "-ThresholdVaultCheck"
+
+    static func runIfAsked() {
+        guard ProcessInfo.processInfo.arguments.contains(argument) else { return }
+        func say(_ line: String) {
+            print("VAULTCHECK \(line)")
+            fflush(stdout)
+        }
+        let passed = VaultChecks.run(Vault(), faceState: Vault.faceState(), say: say)
+        say(passed ? "passed" : "failed")
+        exit(passed ? 0 : 1)
+    }
+}
+#endif
+
 #if DEBUG && targetEnvironment(simulator)
 /// `scripts/build.sh pair-sim`: launched with `-ThresholdPairSim` and a payload from
 /// `threshold-dev link serve --test --enroll`, the app pairs, prints the result and the checks
-/// on stdout, one `PAIRSIM` line each, and exits. Simulator Debug builds only.
+/// on stdout, one `PAIRSIM` line each, and exits. Before it pairs, it writes a context entry,
+/// and after, it checks pairing kept it and wrote the seed again (milestone 5, item 1); the
+/// script launches it with the household seeded. Simulator Debug builds only.
 @MainActor
 enum PairSim {
     static let argument = "-ThresholdPairSim"
@@ -186,11 +217,19 @@ enum PairSim {
         do {
             let payload = try PairingPayload.parse(arguments[index + 1])
             let before = link.mac
+            let written = ContextEntry(text: "Pair-sim wrote this before pairing.")
+            try link.vault.save(written)
             say("pairing\(before == nil ? "" : " again")")
             await link.pair(payload)
             switch link.pairing {
             case .paired:
                 say("PASS paired, and the record is kept")
+                let state = link.vault.state
+                let kept = state?.context.contains { $0.id == written.id && $0.origin == .written } == true
+                let seeded = SyntheticHousehold.entries(.household).allSatisfy { entry in state?.context.contains { $0.id == entry.id } == true }
+                let profiles = state?.directory.profiles.count ?? 0
+                let fields = state?.defaultFields.count ?? 0
+                say("\(kept && seeded && profiles >= 3 && fields == 23 ? "PASS" : "FAIL") pairing kept the written entry, wrote the household's seed again, and holds \(profiles) profiles, the default with \(fields) fields")
             case .failed(let why):
                 say("FAIL pairing: \(why)")
                 if let before {
@@ -201,8 +240,9 @@ enum PairSim {
                 say("FAIL pairing didn't finish")
             }
             link.checks.forEach(say)
+            try? link.vault.removeEntry(written.id)
         } catch {
-            say("FAIL the payload: \(error)")
+            say("FAIL the payload or the vault: \(error)")
         }
         if link.pairing == .paired, let mode = AuthSim.mode {
             await AuthSim.run(link, mode: mode)

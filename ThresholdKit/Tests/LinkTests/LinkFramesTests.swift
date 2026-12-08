@@ -128,6 +128,37 @@ struct LinkFramesTests {
         #expect(LinkTripwire([""]).admits(frame))
     }
 
+    // MARK: - The phone's tripwire (milestone 5, item 1)
+
+    /// Values the person wrote, which only the digest knows: none of them is a canary.
+    static let writtenStreet = "7/9 Pemberwick Lane"
+    static let written: [AutofillField: ProfileValue] = [.streetAddress: .text(writtenStreet), .tel: .text("+1 202 555 0147")]
+
+    static func writtenBox() -> CheckDigestBox {
+        var digest = CheckDigest(key: CheckDigest.newKey())
+        digest.set(written, for: two)
+        return CheckDigestBox(digest)
+    }
+
+    @Test func thePhonesTripwireCatchesAWrittenValueTheCanariesDont() throws {
+        let box = Self.writtenBox()
+        let phone = LinkTripwire.phone(box)
+        let held = LinkWire.Card(id: Self.one, revision: 1, state: .failed, detail: "left at \(Self.writtenStreet.uppercased())")
+        #expect(LinkTripwire.profile.admits(held), "the control: the canaries alone let it by")
+        #expect(!phone.admits(held))
+        // JSON escapes the slash: only the body's strings, read back, hold the value.
+        #expect(try Self.body(held).contains(#"7\/9"#))
+        #expect(!phone.admits(LinkWire.TaskSubmit(id: Self.one, text: "call 1 (202) 555-0147", source: .typed)), "a phone number by its digits")
+        #expect(!phone.admits(.card, body: Data(Self.writtenStreet.utf8)), "a body that isn't JSON is read as text")
+        #expect(!phone.admits(LinkWire.Card(id: Self.one, revision: 1, state: .failed, detail: Desks.canary)), "the canaries still trip it")
+        #expect(phone.admits(LinkWire.Release(request: Self.one, approvedAt: Date(), signature: Data(),
+                                               values: [LinkWire.ReleasedValue(field: .streetAddress, value: .text(Self.writtenStreet))])))
+        #expect(phone.admits(LinkWire.TaskSubmit(id: Self.one, text: "buy the thing", source: .typed)))
+        // An edit counts at once: the box is read as each frame is checked.
+        box.set(nil)
+        #expect(phone.admits(held))
+    }
+
     // MARK: - The cap
 
     @Test func theLinksFramesAreCappedAt64KiBAtTheHeader() throws {

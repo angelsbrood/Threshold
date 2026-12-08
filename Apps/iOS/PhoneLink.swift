@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Household
 import LocalAuthentication
 import Link
 import Network
@@ -56,7 +57,7 @@ final class PhoneLink {
     private(set) var withdrawn: [UUID: LinkWire.WithdrawnBecause] = [:]
     /// The last release the Mac cleared, with how long it held the values.
     private(set) var cleared: LinkWire.ReleaseCleared?
-    /// The fields the vault holds, which `Hello` names. No value is read to list them.
+    /// The default profile's fields, which `Hello` names. No value is read to list them.
     private(set) var vaultFields: [AutofillField] = []
     /// The APNs device token, which `Hello` carries so the Mac can push an ask. A new one
     /// starts the connection again, so the Mac has it.
@@ -68,7 +69,8 @@ final class PhoneLink {
     }
 
     @ObservationIgnored private let keychain = PhoneKeychain()
-    @ObservationIgnored private let vault = Vault()
+    /// The vault's compartments (milestone 5, item 1): the editor's, and the checks' digest.
+    @ObservationIgnored let vault: PhoneVault
     @ObservationIgnored private let store: CardStore
     @ObservationIgnored private let desk: PhoneDesk
     @ObservationIgnored private var connection: LinkConnection?
@@ -83,8 +85,9 @@ final class PhoneLink {
     @ObservationIgnored private let fixture = Fixture.launched
     #endif
 
-    /// Loads the paired Mac, if there is one, and the cards kept, and seeds the vault if it's
-    /// empty. The desk starts with the cards, so the first `CardsSubscribe` names them.
+    /// Loads the paired Mac, if there is one, and the cards kept, and opens the vault (seeding
+    /// it at first launch). The desk starts with the cards, so the first `CardsSubscribe` names
+    /// them, and checks what it sends with the vault's digest as well as the canaries.
     private init() {
         var store = CardStore.standard
         #if DEBUG && targetEnvironment(simulator)
@@ -92,7 +95,9 @@ final class PhoneLink {
         #endif
         self.store = store
         let kept = store.load()
-        desk = PhoneDesk(cards: kept.compactMap(\.card))
+        let vault = PhoneVault()
+        self.vault = vault
+        desk = PhoneDesk(cards: kept.compactMap(\.card), tripwire: .phone(vault.digest))
         tasks = kept
         do {
             mac = try keychain.pairedMac()
@@ -104,11 +109,8 @@ final class PhoneLink {
         if fixture != nil { mac = Fixture.mac }
         #endif
         status = mac == nil ? .unpaired : .connecting
-        do {
-            vaultFields = try vault.seedIfEmpty()
-        } catch {
-            log.error("vault: \(String(describing: error), privacy: .public)")
-        }
+        vaultFields = vault.defaultFields
+        vault.onDefaultFields = { [weak self] fields in self?.defaultFieldsChanged(fields) }
         let events = desk.events
         reading = Task { [weak self] in
             for await event in events {
@@ -157,10 +159,10 @@ final class PhoneLink {
             }
             #endif
             keychain.removePairings(except: (id, grant.leafDER))
-            // A new face makes the vault's items unreadable as it does the old release key,
-            // and pairing again is the remedy for both: the synthetic profile is seeded anew.
-            vault.empty()
-            vaultFields = (try? vault.seedIfEmpty()) ?? []
+            // A new face makes the seed's items unreadable as it does the old release key, and
+            // pairing again is the remedy for both: the seed is written anew, and what the
+            // person wrote is kept (milestone 5, item 1).
+            vault.pairAgain()
             mac = paired
             pairing = .paired
             log.notice("link: paired\(previous == nil ? "" : "; the Mac paired before is forgotten", privacy: .public)")
@@ -174,6 +176,12 @@ final class PhoneLink {
 
     func dismissPairing() {
         if pairing != .pairing { pairing = .idle }
+    }
+
+    /// The default profile's fields changed: `Hello` names them, so the connection starts again.
+    private func defaultFieldsChanged(_ fields: [AutofillField]) {
+        vaultFields = fields
+        if connection != nil { connect() }
     }
 
     /// Starts the standing connection to the paired Mac, replacing any before.
@@ -199,7 +207,8 @@ final class PhoneLink {
             parameters: { LinkTLS.parameters(LinkTLS.clientOptions(identity: identity, serverAnchors: [ca])) },
             client: "Threshold for iPhone",
             fields: vaultFields,
-            push: pushToken)
+            push: pushToken,
+            tripwire: .phone(vault.digest))
         self.connection = connection
         let desk = desk
         watching = Task { [weak self] in
@@ -266,18 +275,26 @@ final class PhoneLink {
         /// The Mac can't be reached, or didn't accept the task in time: nothing was sent, and
         /// nothing will be later.
         case unreachable
+        /// The vault's check can't be read, so nothing is sent (it fails closed).
+        case vaultUnreadable
     }
 
     /// Sends `text` to the Mac, typed or from the App Intent (work item 7). The phone's check
-    /// comes first: a task that holds a vault value is refused here, naming the field, never
-    /// the value (milestone 3, question 7). Then the link has 6 seconds to come up, if it isn't,
-    /// and the Mac 4 more to accept the task. A task it hasn't accepted by then is forgotten,
-    /// so it never leaves later (decided 2026-12-05).
+    /// comes first: a task that holds a value of any of the vault's profiles is refused here,
+    /// naming the field, never the value (milestone 3, question 7). It runs on the vault's
+    /// digest, so values behind Face ID are checked without it (milestone 5, item 1). Then the
+    /// link has 6 seconds to come up, if it isn't, and the Mac 4 more to accept the task. A
+    /// task it hasn't accepted by then is forgotten, so it never leaves later (decided
+    /// 2026-12-05).
     func send(_ text: String, source: LinkWire.TaskSource) async -> Sent {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let field = TaskCheck.heldField(in: text, values: vault.source.values) {
-            log.notice("task: refused on the phone; it holds the vault's \(field.rawValue, privacy: .public)")
-            return .holds(field)
+        guard let digest = vault.digest.current else {
+            log.error("task: not sent; the vault's check can't be read")
+            return .vaultUnreadable
+        }
+        if let held = digest.held(in: text) {
+            log.notice("task: refused on the phone; it holds the vault's \(held.field.rawValue, privacy: .public)")
+            return .holds(held.field)
         }
         guard isPaired else { return .unpaired }
         if status != .linked {
@@ -344,10 +361,11 @@ final class PhoneLink {
         return await condition()
     }
 
-    /// The values `ask` asks for, read from the vault with `context`, which Face ID has
-    /// evaluated.
+    /// The values `ask` asks for, read from the default profile with `context`, which Face ID
+    /// has evaluated. Releases name a profile from item 2 on.
     func values(for ask: LinkWire.AuthorizationAsk, context: LAContext) throws -> [LinkWire.ReleasedValue] {
-        try vault.values(for: ask.fields, context: context)
+        guard let profile = vault.state?.directory.defaultProfile else { throw VaultStore.Failure.unreadable("directory") }
+        return try vault.values(ask.fields, of: profile, context: context)
     }
 
     /// Signs the release of `values` for `ask` with the release key, through `context`

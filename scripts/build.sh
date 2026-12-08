@@ -3,7 +3,7 @@
 #
 #   scripts/build.sh host    threshold-dev, signed ad hoc with the virtualization entitlement
 #   scripts/build.sh guest   threshold-guest, a static aarch64 Linux binary
-#   scripts/build.sh ios-tests   ThresholdKit's iOS targets' tests (Envelope, Fields) in the
+#   scripts/build.sh ios-tests   ThresholdKit's iOS targets' tests (Envelope, Fields, Household) in the
 #                                iOS Simulator; set THRESHOLD_SIMULATOR to a device's name or UDID
 #   scripts/build.sh link-sim    the phone's side of the link in the iOS Simulator, against
 #                                threshold-dev link serve --test on this Mac (same variable)
@@ -14,6 +14,8 @@
 #                                with simulated Face ID: approve, decline and a non-match
 #   scripts/build.sh ui-tests    Threshold for iPhone's UI tests in the iOS Simulator, against
 #                                its fixture: a made-up Mac in memory, with no network
+#   scripts/build.sh vault-check [simulator|device]   the vault's checks on a Keychain: the
+#                                Simulator's, or an iPhone's (THRESHOLD_DEVICE, unlocked)
 #   scripts/build.sh mac-app     Threshold for macOS (Apps/Threshold.xcodeproj), team-signed
 #   scripts/build.sh ios-app     Threshold for iPhone, for the iOS Simulator
 #   scripts/build.sh ios-app device   … for an iPhone, team-signed
@@ -32,13 +34,16 @@ cache=$HOME/Library/Caches/threshold-spm
 guest_swift=6.4.3   # must match the installed Static Linux SDK
 apps_data=$HOME/Library/Caches/threshold-xcode/Apps
 
-# An iPhone simulator: THRESHOLD_SIMULATOR, or the first on the newest iOS runtime.
+# An iPhone simulator: THRESHOLD_SIMULATOR, or the first on the newest iOS runtime. With
+# "unfolded", the first that doesn't fold: XCTest's swipes didn't scroll a list on the iPhone
+# Duo Simulator, where they did on an iPhone 18 Pro (2026-12-07).
 simulator() {
   local device=${THRESHOLD_SIMULATOR:-$(xcrun simctl list devices available -j |
     /usr/bin/python3 -c 'import json, sys
+unfolded = sys.argv[1:] == ["unfolded"]
 for runtime, devices in sorted(json.load(sys.stdin)["devices"].items(), reverse=True):
-    phones = [d["udid"] for d in devices if "iOS" in runtime and d["name"].startswith("iPhone")]
-    if phones: print(phones[0]); break')}
+    phones = [d["udid"] for d in devices if "iOS" in runtime and d["name"].startswith("iPhone") and not (unfolded and "Duo" in d["name"])]
+    if phones: print(phones[0]); break' "$@")}
   [[ -n $device ]] || { print -u2 "No iPhone simulator is available."; exit 1; }
   print -r -- "$device"
 }
@@ -110,7 +115,9 @@ case ${1:-} in
     # Threshold for iPhone (Debug, Simulator) pairs with the test server, pairs again, then
     # presents the second code again, which must be refused as spent. Each round, the app prints
     # the result and its checks as PAIRSIM lines and exits; the re-pair's checks include the old
-    # certificate's refusal. Then the server's link log must hold two pairings and the refusal.
+    # certificate's refusal. Each pairing must keep a context entry the app wrote before it,
+    # and write the household's seed again (milestone 5, item 1). Then the server's link log
+    # must hold two pairings and the refusal.
     # The server prints each pairing code's payload as the only line on its stdout, read here
     # through a coprocess, so the token goes from the server to the app's launch arguments and
     # is never written to a file.
@@ -134,7 +141,7 @@ case ${1:-} in
       # A watchdog, in case the app never gets to exit.
       ( sleep 120; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
       watchdog=$!
-      lines=$(xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold -ThresholdPairSim "$payload" 2>&1 | grep '^PAIRSIM' || true)
+      lines=$(xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold -ThresholdPairSim "$payload" -ThresholdSeedHousehold 2>&1 | grep '^PAIRSIM' || true)
       kill $watchdog 2>/dev/null || true
       print -u2 -r -- "$lines"
       [[ $lines == *"PAIRSIM done"* ]] || { print -u2 "[pair-sim] FAIL $round: the app didn't finish"; failures=$((failures + 1)); }
@@ -143,7 +150,7 @@ case ${1:-} in
         [[ $lines == *"PAIRSIM PASS the pairing before is kept"* ]] || { print -u2 "[pair-sim] FAIL $round: the pairing before wasn't kept"; failures=$((failures + 1)); }
         continue
       fi
-      wanted=("PAIRSIM PASS paired" "PAIRSIM PASS a session opens" "PAIRSIM PASS the container scan")
+      wanted=("PAIRSIM PASS paired" "PAIRSIM PASS pairing kept the written entry" "PAIRSIM PASS a session opens" "PAIRSIM PASS the container scan")
       [[ $round == re-pair ]] && wanted+=("PAIRSIM PASS the old certificate is refused")
       for line in "${wanted[@]}"; do
         [[ $lines == *"$line"* ]] || { print -u2 "[pair-sim] FAIL $round: no \"${line#PAIRSIM }\" line"; failures=$((failures + 1)); }
@@ -243,13 +250,51 @@ print(paired, spent, peers)' "$material/link.jsonl")
     fi
     print -u2 "[auth-sim] all checks passed; the sheet's screenshots are in $material (sheet*.png)"
     ;;
+  vault-check)
+    # The vault's checks (milestone 5, item 1) on a real Keychain: the app, launched with
+    # -ThresholdVaultCheck, runs VaultChecks under the checks' own services, prints one
+    # VAULTCHECK line each, and exits before the person's vault opens. Nothing asks for Face
+    # ID, so an iPhone needs only to be unlocked. Any FAIL, or no closing line, fails the run.
+    case ${2:-simulator} in
+      simulator)
+        device=$(simulator)
+        app=$("$0" ios-app simulator)
+        xcrun simctl boot "$device" 2>/dev/null || true
+        xcrun simctl bootstatus "$device" -b >&2
+        xcrun simctl install "$device" "$app" >&2
+        ( sleep 120; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
+        watchdog=$!
+        lines=$(xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold -ThresholdVaultCheck 2>&1 | grep '^VAULTCHECK' || true)
+        kill $watchdog 2>/dev/null || true
+        ;;
+      device)
+        device=${THRESHOLD_DEVICE:?set THRESHOLD_DEVICE to the iPhone (its UDID or name)}
+        app=$("$0" ios-app device)
+        xcrun devicectl device install app --device "$device" "$app" >&2
+        # The app's arguments go after "--", or devicectl reads them as its own options.
+        output=$(xcrun devicectl device process launch --console --terminate-existing --device "$device" moon.Threshold -- -ThresholdVaultCheck 2>&1 || true)
+        lines=$(print -r -- "$output" | grep '^VAULTCHECK' || true)
+        # devicectl's own words, when the app said nothing (a locked phone, say). The app's
+        # lines hold no value, and devicectl's hold none of the app's.
+        [[ -n $lines ]] || print -u2 -r -- "$output"
+        ;;
+      *) print -u2 "usage: scripts/build.sh vault-check [simulator|device]"; exit 64 ;;
+    esac
+    print -u2 -r -- "$lines"
+    if [[ $lines != *"VAULTCHECK passed"* || $lines == *"VAULTCHECK FAIL"* ]]; then
+      print -u2 "[vault-check] FAIL"
+      exit 1
+    fi
+    print -u2 "[vault-check] all checks passed"
+    ;;
   mac-app)
     app_build Threshold-macOS "platform=macOS" Debug
     ;;
   ui-tests)
     # Tasks and cards (work item 7): input, the phone's check, the unreachable Mac, each
-    # card state, cancelling, and the cards surviving a relaunch.
-    device=$(simulator)
+    # card state, cancelling, and the cards surviving a relaunch. The vault's editor
+    # (milestone 5, item 1). On an iPhone that doesn't fold, so swipes scroll.
+    device=$(simulator unfolded)
     xcodebuild test -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
       -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$apps_data" >&2
     ;;
@@ -261,7 +306,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     esac
     ;;
   *)
-    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|ui-tests|mac-app|ios-app [simulator|device]"
+    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|ui-tests|vault-check|mac-app|ios-app [simulator|device]"
     exit 64
     ;;
 esac

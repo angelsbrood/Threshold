@@ -65,8 +65,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: moon.Threshold.mac
         ENABLE_HARDENED_RUNTIME: YES
   # The person's surface. It links only ThresholdKit's iOS targets: the link's framing
-  # (Envelope), the field vocabulary (Fields), the link (Link), and the byte scan (Scanning)
-  # for Debug builds' pairing checks.
+  # (Envelope), the field vocabulary (Fields), the vault's compartments (Household), the link
+  # (Link), and the byte scan (Scanning) for Debug builds' pairing checks.
   Threshold-iOS:
     type: application
     platform: iOS
@@ -76,6 +76,9 @@ targets:
         product: Envelope
       - package: ThresholdKit
         product: Fields
+      # The vault's compartments (milestone 5, item 1).
+      - package: ThresholdKit
+        product: Household
       - package: ThresholdKit
         product: Link
       # Debug builds' pairing checks scan the container for the token (work item 4).
@@ -92,8 +95,9 @@ targets:
         NSBonjourServices: [_threshold._udp, _threshold-enroll._udp]
         # Pairing (work item 4): the Mac's QR is scanned in the app, so its token stays in it.
         NSCameraUsageDescription: Threshold scans the pairing code that Threshold on your Mac shows.
-        # The release (work item 6): one Face ID shows the values an ask wants, and signs their release.
-        NSFaceIDUsageDescription: Threshold uses Face ID to show you what a checkout asks for, and to release it.
+        # The release (work item 6): one Face ID shows the values an ask wants, and signs their
+        # release. The vault's editor (milestone 5, item 1) shows a profile's values after Face ID.
+        NSFaceIDUsageDescription: Threshold uses Face ID to show you what a checkout asks for and to release it, and to show the values in your vault.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     # Push (work item 6): the Mac's ask arrives as an alert. Automatic signing adds the

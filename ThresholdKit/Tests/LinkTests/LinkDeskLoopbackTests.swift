@@ -36,8 +36,9 @@ final class FakeMac: Sendable {
         server.stop()
     }
 
-    func open(_ fixture: LinkFixture) async throws -> LinkSession {
-        try await LinkSession.open(.hostPort(host: "127.0.0.1", port: .init(rawValue: port)!), parameters: fixture.parameters(identity: fixture.client), client: "tests")
+    func open(_ fixture: LinkFixture, tripwire: LinkTripwire = .profile) async throws -> LinkSession {
+        try await LinkSession.open(.hostPort(host: "127.0.0.1", port: .init(rawValue: port)!), parameters: fixture.parameters(identity: fixture.client),
+                                   client: "tests", tripwire: tripwire)
     }
 }
 
@@ -256,6 +257,42 @@ final class FakeMac: Sendable {
         }
         try await session.ping()
         #expect(fixture.log.entries.filter { $0.direction == .in }.compactMap(\.type) == ["hello", "ping"])
+    }
+
+    /// The phone's tripwire with the vault's digest (milestone 5, item 1): a card holding a
+    /// value only the digest knows is dropped. The control: with the canaries alone, it's taken.
+    @Test(arguments: [true, false])
+    func thePhoneDropsACardHoldingAWrittenValue(withDigest: Bool) async throws {
+        let card = LinkWire.Card(id: UUID(), revision: 1, state: .failed, detail: "left at \(LinkFramesTests.writtenStreet)")
+        let fixture = try await LinkFixture()
+        let mac = try await FakeMac(fixture, sends: [try FrameCodec.encode(card)])
+        let session = try await mac.open(fixture, tripwire: withDigest ? .phone(LinkFramesTests.writtenBox()) : .profile)
+        let phone = PhoneDesk()
+        let serving = Task { await phone.serve(session) }
+        if withDigest {
+            #expect(await until { session.endedNow == .refusedHere(code: "tripwire") })
+            #expect(await until { mac.received.all.contains { (try? $0.decode(LinkWire.ErrorFrame.self))?.code == "tripwire" } })
+            #expect(await bounded(serving) != nil)
+            #expect(await phone.heldCards.isEmpty)
+        } else {
+            #expect(await until { await phone.heldCards.map(\.id) == [card.id] })
+            #expect(session.endedNow == nil)
+            session.close()
+            _ = await bounded(serving)
+        }
+    }
+
+    /// Nor does the phone send one: a task holding a written value never leaves it, and the
+    /// Mac never sees it. The control: the same session sends an ordinary task.
+    @Test func thePhoneWontSendAWrittenValue() async throws {
+        let fixture = try await LinkFixture(desk: LinkDesk { _ in })
+        let session = try await fixture.open(tripwire: .phone(LinkFramesTests.writtenBox()))
+        defer { session.close() }
+        await #expect(throws: LinkSessionError.wontSend(type: "taskSubmit", code: "tripwire")) {
+            try await session.send(LinkWire.TaskSubmit(id: UUID(), text: "ship to \(LinkFramesTests.writtenStreet)", source: .typed))
+        }
+        try await session.send(LinkWire.TaskSubmit(id: UUID(), text: "buy the thing", source: .typed))
+        #expect(await fixture.eventually { fixture.log.entries.filter { $0.direction == .in }.compactMap(\.type) == ["hello", "taskSubmit"] })
     }
 
     // MARK: - The cap

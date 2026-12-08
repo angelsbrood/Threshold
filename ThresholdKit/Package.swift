@@ -5,13 +5,14 @@ let package = Package(
     name: "ThresholdKit",
     platforms: [
         .macOS("27.0"),
-        // Threshold for iPhone links only the targets that build for iOS (Envelope, Fields
-        // and Link), so the rest never enter its build graph.
+        // Threshold for iPhone links only the targets that build for iOS (Envelope, Fields,
+        // Household, Link and Scanning), so the rest never enter its build graph.
         .iOS("27.0"),
     ],
     products: [
         .library(name: "Envelope", targets: ["Envelope"]),
         .library(name: "Fields", targets: ["Fields"]),
+        .library(name: "Household", targets: ["Household"]),
         .library(name: "CleanRoom", targets: ["CleanRoom"]),
         .library(name: "Providers", targets: ["Providers"]),
         .library(name: "Loop", targets: ["Loop"]),
@@ -53,8 +54,14 @@ let package = Package(
         .target(name: "Envelope"),
 
         // What a release names and holds: autofill fields, the request, the approval's
-        // record, the synthetic profile. Foundation only: both ends of the link use it.
+        // record, the synthetic profile, the phone's checks. Foundation and CryptoKit only:
+        // both ends of the link use it.
         .target(name: "Fields"),
+
+        // The phone's vault as compartments (milestone 5, item 1): context entries, delivery
+        // profiles, the directory, the written-entry check, and the vault's logic over the
+        // Keychain, which the iPhone app supplies. Builds for iOS.
+        .target(name: "Household", dependencies: ["Fields"]),
 
         // VM lifecycle through Virtualization, and the host end of the socket.
         .target(name: "CleanRoom", dependencies: ["Envelope", "Scanning"]),
@@ -132,6 +139,7 @@ let package = Package(
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
         .testTarget(name: "EnvelopeTests", dependencies: ["Envelope"]),
         .testTarget(name: "FieldsTests", dependencies: ["Fields"]),
+        .testTarget(name: "HouseholdTests", dependencies: ["Household", "Fields"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LoopTests", dependencies: ["Loop", "Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Fields", "Providers", "Link", "Envelope"]),
