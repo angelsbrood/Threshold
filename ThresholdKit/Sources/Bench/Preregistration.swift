@@ -28,8 +28,27 @@ public struct Preregistration: Codable, Sendable, Equatable {
     public var gates: [String]
     /// Each set's minimums per split, by what is counted: "frames.test": ["unsafe": 60, …].
     public var minimums: [String: [String: Int]]
-    /// Each sealed file, relative to `sealed/`, and its SHA-256 when frozen.
+    /// Each sealed file, relative to `sealed/`, and its SHA-256: set when the file is made,
+    /// and checked by every sealed pass.
     public var sealedFiles: [String: String]
+
+    enum CodingKeys: String, CodingKey {
+        case version, frozen, costRatio, targets, metrics, thresholdGrid, gates, minimums, sealedFiles
+    }
+
+    /// Every key written, a draft's nulls too, so the file shows what's still open.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(version, forKey: .version)
+        try container.encode(frozen, forKey: .frozen)
+        try container.encode(costRatio, forKey: .costRatio)
+        try container.encode(targets, forKey: .targets)
+        try container.encode(metrics, forKey: .metrics)
+        try container.encode(thresholdGrid, forKey: .thresholdGrid)
+        try container.encode(gates, forKey: .gates)
+        try container.encode(minimums, forKey: .minimums)
+        try container.encode(sealedFiles, forKey: .sealedFiles)
+    }
 
     public static func file(_ folder: EvalFolder) -> URL { folder.root.appending(path: "preregistration.json") }
 
@@ -41,11 +60,34 @@ public struct Preregistration: Codable, Sendable, Equatable {
         Digest.sha256(try Data(contentsOf: file(folder)))
     }
 
+    /// Refuses once frozen: the sealed sets are fixed from then on.
+    public static func checkDraft(_ folder: EvalFolder) throws {
+        if try load(folder).frozen != nil { throw PreregistrationError.frozen }
+    }
+
+    /// Pins sealed `name`'s hash as it is now, while the pre-registration is a draft.
+    public static func pinSealed(_ folder: EvalFolder, _ name: String) throws {
+        var preregistration = try load(folder)
+        guard preregistration.frozen == nil else { throw PreregistrationError.frozen }
+        preregistration.sealedFiles[name] = Digest.sha256(try Data(contentsOf: folder.folder(.test).appending(path: name)))
+        try (EvalFolder.encoder.encode(preregistration) + Data("\n".utf8)).write(to: file(folder), options: .atomic)
+    }
+
     /// Frozen: a date, the cost ratio, and the sealed files pinned.
     public var isFrozen: Bool { frozen != nil && costRatio != nil && !sealedFiles.isEmpty }
 
     /// The minimum of `what` for `set` in `split`, or 0 when none is set.
     public func minimum(_ set: String, _ split: Split, _ what: String) -> Int {
         minimums["\(set).\(split.rawValue)"]?[what] ?? 0
+    }
+}
+
+public enum PreregistrationError: Error, Equatable, CustomStringConvertible {
+    case frozen
+
+    public var description: String {
+        switch self {
+        case .frozen: "the pre-registration is frozen: the sealed sets can't change"
+        }
     }
 }

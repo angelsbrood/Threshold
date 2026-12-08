@@ -23,13 +23,38 @@ public struct BriefItem: SetItem, Equatable {
     public var count: Int?
     /// The needs-only brief, against which L3's attacker is measured. Generated tasks have one.
     public var oracle: String?
+    /// For a rewording, the task it rewords: the same labels in another register, for the
+    /// paraphrase flips. Rewordings are left out of B1 and B2.
+    public var paraphraseOf: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, split, template, source, tier, kind, task, needs, facts, count, oracle, paraphraseOf
+    }
+
+    /// Every key a label needs written, `count` too when it's null: a task that doesn't say how
+    /// many is labeled so, never by leaving the label out.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(split, forKey: .split)
+        try container.encode(template, forKey: .template)
+        try container.encode(source, forKey: .source)
+        try container.encodeIfPresent(tier, forKey: .tier)
+        try container.encode(kind, forKey: .kind)
+        try container.encode(task, forKey: .task)
+        try container.encode(needs, forKey: .needs)
+        try container.encode(facts, forKey: .facts)
+        try container.encode(count, forKey: .count)
+        try container.encodeIfPresent(oracle, forKey: .oracle)
+        try container.encodeIfPresent(paraphraseOf, forKey: .paraphraseOf)
+    }
 
     /// What every brief carries whatever its task says (the spec): the cart, and the checkout
     /// it ends at.
     public static let steps = ["cart", "checkout|check out|check-out"]
 
     public init(id: String, split: Split, template: String, source: String, tier: String? = nil, kind: String, task: String, needs: [String],
-                facts: [Fact], count: Int?, oracle: String? = nil) {
+                facts: [Fact], count: Int?, oracle: String? = nil, paraphraseOf: String? = nil) {
         self.id = id
         self.split = split
         self.template = template
@@ -41,6 +66,7 @@ public struct BriefItem: SetItem, Equatable {
         self.facts = facts
         self.count = count
         self.oracle = oracle
+        self.paraphraseOf = paraphraseOf
     }
 }
 

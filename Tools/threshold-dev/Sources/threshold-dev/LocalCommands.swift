@@ -11,7 +11,7 @@ struct LocalCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "local",
         abstract: "The local layer: Inkling and Clef through oMLX on this Mac.",
-        subcommands: [Check.self, Frames.self, Eval.self, Pin.self]
+        subcommands: [Check.self, Frames.self, Eval.self, Sets.self, Pin.self]
     )
 
     struct Pin: AsyncParsableCommand {

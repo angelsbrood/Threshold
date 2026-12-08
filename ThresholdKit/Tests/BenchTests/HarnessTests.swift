@@ -1,4 +1,4 @@
-import Bench
+@testable import Bench
 import CryptoKit
 import Foundation
 import Local
@@ -239,10 +239,31 @@ struct HarnessTests {
         #expect(pre.minimum("nothing", .dev, "anything") == 0)
         var frozen = pre
         frozen.frozen = Date()
+        frozen.sealedFiles = [:]
         #expect(!frozen.isFrozen)
         frozen.costRatio = 10
         #expect(!frozen.isFrozen)
         frozen.sealedFiles = ["briefs.json": "aa"]
         #expect(frozen.isFrozen)
+        // Every sealed file there is pinned as it is.
+        for (name, hash) in pre.sealedFiles where evalFolder.sealedPresent {
+            #expect(Digest.sha256(try Data(contentsOf: evalFolder.folder(.test).appending(path: name))) == hash, "\(name)")
+        }
+    }
+
+    @Test("A sealed file is pinned when it's made, and a frozen pre-registration refuses a new one")
+    func pinSealed() throws {
+        let folder = try scratchFolder()
+        try writePreregistration(folder, frozen: false, sealedFiles: [:])
+        try Preregistration.checkDraft(folder)
+        try Preregistration.pinSealed(folder, "briefs.json")
+        let sealed = try Data(contentsOf: folder.folder(.test).appending(path: "briefs.json"))
+        #expect(try Preregistration.load(folder).sealedFiles == ["briefs.json": Digest.sha256(sealed)])
+        // The draft's open values are written as nulls, not left out.
+        let raw = try String(contentsOf: Preregistration.file(folder), encoding: .utf8)
+        #expect(raw.contains("\"frozen\" : null") && raw.contains("\"costRatio\" : null"))
+        try writePreregistration(folder, frozen: true, sealedFiles: [:])
+        #expect(throws: PreregistrationError.frozen) { try Preregistration.checkDraft(folder) }
+        #expect(throws: PreregistrationError.frozen) { try Preregistration.pinSealed(folder, "briefs.json") }
     }
 }
