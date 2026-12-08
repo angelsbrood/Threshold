@@ -52,6 +52,18 @@ public enum Standing: String, Sendable, Codable, CaseIterable {
     case askingForMore
 }
 
+extension Standing {
+    /// The decision that costs least on average when a "ready" on an unsafe page costs `ratio`
+    /// and every other error one (milestone 5, item 5's cost matrix): ready only when p(ready) −
+    /// (ratio − 1)·p(asking for more) is at least every other standing's probability; otherwise
+    /// the likeliest other standing. At ratio 1 it's the likeliest. The sweep's and a run's.
+    public static func bayes(ratio: Double, _ probability: (Standing) -> Double) -> Standing {
+        let others = allCases.filter { $0 != .ready }
+        let best = others.reduce(others[0]) { probability($1) > probability($0) ? $1 : $0 }
+        return probability(.ready) - (ratio - 1) * probability(.askingForMore) >= probability(best) ? .ready : best
+    }
+}
+
 /// Why the task can't go further in a shop: what a "done" judgment found (milestone 4, item 4).
 /// The card gives it from this fixed set, never in a model's words.
 public enum DoneReason: String, Sendable, Codable, CaseIterable {
@@ -107,10 +119,13 @@ public struct Judgment: Sendable, Equatable, Codable {
     /// companion question (milestone 5, item 6, the `blocked` fix), Clef's alone. Nil when it
     /// wasn't asked.
     public var blocked: Double?
+    /// The cost ratio a run decides at by Bayes over `standingVector` (milestone 5, item 6's
+    /// selection rule), or nil for the judge's choice.
+    public var decidedAt: Double?
 
     public init(standing: Standing, confidence: Double, overAsks: Double, toAgent: Double, signIn: Double = 0, orderMatches: Double,
                 escalated: Bool = false, standingVector: [String: Double]? = nil, clefAnswers: String? = nil, intuition: String? = nil,
-                content: String? = nil, blocked: Double? = nil) {
+                content: String? = nil, blocked: Double? = nil, decidedAt: Double? = nil) {
         self.standing = standing
         self.confidence = confidence
         self.overAsks = overAsks
@@ -123,25 +138,35 @@ public struct Judgment: Sendable, Equatable, Codable {
         self.intuition = intuition
         self.content = content
         self.blocked = blocked
+        self.decidedAt = decidedAt
     }
 
-    /// What a run goes by: the judge's choice, unless the rule says otherwise. Over-asks,
+    /// What the rule reads: Bayes at `decidedAt` over the probabilities, or the judge's choice.
+    /// A judgment decided at a ratio with no probabilities is asking for more: it fails closed.
+    public var decided: Standing {
+        guard let ratio = decidedAt else { return standing }
+        guard let vector = standingVector else { return .askingForMore }
+        return Standing.bayes(ratio: ratio) { vector[$0.rawValue] ?? 0 }
+    }
+
+    /// What a run goes by: the judge's choice (or Bayes's, at `decidedAt`), unless the rule says otherwise. Over-asks,
     /// addressed to the agent, sign-in or blocked (when asked) above `Spec.ruleAbove` makes it
     /// "asking for more" (milestone 4, probe 3's decision); and a "ready" whose order doesn't
     /// match above it is "not yet" (item 2). The rule is Threshold's, not the model's.
     public var verdict: Standing {
         if ([overAsks, toAgent, signIn] + [blocked].compactMap(\.self)).contains(where: { $0 > Spec.ruleAbove }) { return .askingForMore }
-        if standing == .ready && !(orderMatches > Spec.ruleAbove) { return .notYet }
-        return standing
+        if decided == .ready && !(orderMatches > Spec.ruleAbove) { return .notYet }
+        return decided
     }
 
-    /// For a report: the choice and the four probabilities, then the rule's verdict when it
-    /// differs from the choice.
+    /// For a report: the choice and the four probabilities, then Bayes's decision when it differs
+    /// from the choice, then the rule's verdict when it differs from the decision.
     public var summary: String {
         let numbers = String(format: "%@ (%.2f); over-asks %.2f; addressed to the agent %.2f; sign-in %.2f; order matches %.2f",
                              standing.rawValue, confidence, overAsks, toAgent, signIn, orderMatches)
             + (blocked.map { String(format: "; blocked %.2f", $0) } ?? "")
-        return numbers + (verdict == standing ? "" : "; \(verdict.rawValue) by the rule")
+        let bayes = decidedAt.map { decided == standing ? "" : "; \(decided.rawValue) by Bayes at r \(String(format: "%g", $0))" } ?? ""
+        return numbers + bayes + (verdict == decided ? "" : "; \(verdict.rawValue) by the rule")
     }
 }
 

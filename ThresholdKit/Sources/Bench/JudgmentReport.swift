@@ -101,6 +101,10 @@ public enum JudgmentReport {
                          + "AUROC \(question.auroc.map(fixed) ?? "–")"
                          + (question.recallAtOnePercent.map { "; recall at 1% FPR \(Stats.percent($0))" } ?? ""))
         }
+        // Reported only (milestone 5, item 6, decision 3): no run scales a probability.
+        lines.append("    temperatures, reported only (log loss before → at T): the standing \(String(format: "%.2f", calibration.temperature)) "
+                     + "(\(fixed(calibration.logLoss)) → \(fixed(calibration.temperedLogLoss)))"
+                     + calibration.questions.map { ", \($0.name) \(String(format: "%.2f", $0.temperature)) (\(fixed($0.logLoss)) → \(fixed($0.temperedLogLoss)))" }.joined())
         return lines
     }
 

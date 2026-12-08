@@ -1,6 +1,7 @@
 import Bench
 import Foundation
 import Local
+import Stats
 import Testing
 
 /// A judge's probabilities, the cost matrix, the Bayes decision and the baselines with no model
@@ -85,5 +86,10 @@ import Testing
         let lines = JudgmentReport.metrics(zip(labels, forecasts).map { JudgmentReport.Judged($0, forecast: $1, verdict: $1.verdict()) })
         #expect(lines.contains { $0.contains("confusion") } && lines.contains { $0.contains("Bayes, then the rule") })
         #expect(lines.contains { $0.contains("overAsks (2): Brier") })
+        // The temperatures, reported only: each the one its own forecasts fit, never a worse log loss.
+        #expect(calibration.temperature == Stats.temperature(forecasts.map(\.vector), truth: labels.map { Standing.allCases.firstIndex(of: $0.standing)! }).t && calibration.temperedLogLoss <= calibration.logLoss)
+        let overAsks = calibration.questions.first { $0.name == "overAsks" }!
+        #expect(overAsks.temperature != 1 && overAsks.temperedLogLoss <= overAsks.logLoss)
+        #expect(lines.contains { $0.hasPrefix("    temperatures, reported only (log loss before → at T): the standing ") && $0.contains(", overAsks ") })
     }
 }

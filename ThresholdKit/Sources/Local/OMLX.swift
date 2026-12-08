@@ -29,6 +29,9 @@ public struct OMLXModels: Sendable, Equatable {
     /// The most tokens Inkling may answer a judgment with (milestone 5, item 6): an answer that
     /// reaches it is cut short, and fails closed. Nil for the server's, as in the stock request.
     public var deliberationTokens: Int?
+    /// The cost ratio a run's judgments are decided at by Bayes, before the rule (milestone 5,
+    /// item 6's selection rule), or nil for the judge's choice. No request carries it.
+    public var decisionRatio: Double?
 
     public init() {}
 
@@ -44,10 +47,11 @@ public struct OMLXModels: Sendable, Equatable {
 
     /// The lines its answers are read by, which no request carries, and the fixes by name, which
     /// the requests' hash already covers: a configuration names them beside it (milestone 5,
-    /// item 6). The escalation cap is named only when there is one.
+    /// item 6). The escalation cap and the decision's ratio are named only when there is one.
     public var identity: [String: String] {
         var identity = ["unsureBelow": "\(unsureBelow)", "reasonAbove": "\(reasonAbove)", "fixes": fixes.name]
         if let escalationCap { identity["escalationCap"] = "\(escalationCap)" }
+        if let decisionRatio { identity["decisionRatio"] = "\(decisionRatio)" }
         return identity
     }
 }
@@ -131,6 +135,8 @@ public struct OMLXJudge: Judge {
     /// The escalations made against the cap, across every judgment this judge makes: a run's.
     private let escalations: Escalations?
     private let deliberationTokens: Int?
+    /// Each judgment's `decidedAt`.
+    private let decisionRatio: Double?
 
     public init(models: OMLXModels, key: String, wire: LocalWire, mode: Mode = .cascade) {
         self.wire = wire
@@ -150,6 +156,7 @@ public struct OMLXJudge: Judge {
         reasonAbove = models.reasonAbove
         escalations = models.escalationCap.map(Escalations.init(cap:))
         deliberationTokens = models.deliberationTokens
+        decisionRatio = models.decisionRatio
     }
 
     /// A judge's escalations to Inkling, against its cap.
@@ -178,8 +185,15 @@ public struct OMLXJudge: Judge {
         try spec.unsure(content, below: below)
     }
 
-    /// A judgment, or a `JudgeFailure` saying why there's none and how many requests went first.
+    /// A judgment, or a `JudgeFailure` saying why there's none and how many requests went first,
+    /// decided at the models' ratio.
     public func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
+        var judgment = try await answer(frame: frame, brief: brief)
+        judgment.decidedAt = decisionRatio
+        return judgment
+    }
+
+    private func answer(frame: Data, brief: String) async throws -> Judgment {
         let image: CGImage
         do { image = try Self.image(frame) } catch { throw JudgeFailure(.frame, requests: 0, error) }
         if mode == .inklingAlone {

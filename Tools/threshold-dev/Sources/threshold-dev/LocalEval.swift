@@ -270,17 +270,29 @@ extension LocalCommand.Eval {
             guard !items.isEmpty else {
                 throw ValidationError("no frame was asked of Clef and Inkling both: the sweep needs `local eval judgments --local omlx --escalate always`")
             }
-            let grid = try Preregistration.load(EvalFolder(URL(filePath: set))).thresholdGrid
+            let preregistration = try Preregistration.load(EvalFolder(URL(filePath: set)))
+            let grid = preregistration.thresholdGrid
             let result = Bench.Sweep.run(items, grid: grid, unsure: { Bench.Sweep.unsure($0, below: $1, spec: spec) })
             let references = Bench.Sweep.references(items)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
             try encoder.encode(result).write(to: folder.appending(path: "sweep.json"))
             try encoder.encode(Bench.Sweep.Tradeoff(result, references: references)).write(to: folder.appending(path: "tradeoff.json"))
-            let text = Bench.Sweep.report(result, references: references).joined(separator: "\n") + "\n"
+            var report = Bench.Sweep.report(result, references: references)
+            var written = "sweep.json, tradeoff.json and sweep.txt"
+            // The selection rule (milestone 5, item 6), at the frozen ratio and J2 tolerance.
+            if let ratio = preregistration.costRatio, let tolerance = preregistration.j2Tolerance {
+                let ltt = LearnThenTest(result, items: items, grid: grid, ratio: ratio, j2Tolerance: tolerance)
+                try encoder.encode(ltt).write(to: folder.appending(path: "ltt.json"))
+                report += [""] + ltt.report()
+                written = "sweep.json, tradeoff.json, ltt.json and sweep.txt"
+            } else {
+                report += ["", "no Learn-then-Test: the pre-registration has no cost ratio and J2 tolerance yet"]
+            }
+            let text = report.joined(separator: "\n") + "\n"
             print(text, terminator: "")
             try text.write(to: folder.appending(path: "sweep.txt"), atomically: true, encoding: .utf8)
-            print("[eval] sweep.json, tradeoff.json and sweep.txt in \(folder.path)")
+            print("[eval] \(written) in \(folder.path)")
         }
     }
 }

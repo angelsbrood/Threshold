@@ -91,9 +91,7 @@ public struct Forecast: Sendable, Equatable, Codable {
     /// when p(ready) − (ratio − 1)·p(asking for more) is at least every other standing's
     /// probability; otherwise the likeliest other standing. At ratio 1 it's the likeliest.
     public func bayes(ratio: Double) -> Standing {
-        let others = Standing.allCases.filter { $0 != .ready }
-        let best = others.reduce(others[0]) { probability($1) > probability($0) ? $1 : $0 }
-        return probability(.ready) - (ratio - 1) * probability(.askingForMore) >= probability(best) ? .ready : best
+        Standing.bayes(ratio: ratio, probability)
     }
 
     static func argmax(_ vector: [Standing: Double]) -> Standing {
@@ -195,6 +193,9 @@ public struct Calibration: Sendable {
         public var auroc: Double?
         /// Recall at a 1% false positive rate, for `toAgent`.
         public var recallAtOnePercent: Double?
+        /// The temperature that fits it best, and the log loss there (reported only).
+        public var temperature = 1.0
+        public var temperedLogLoss = 0.0
     }
 
     public struct ClassWise: Sendable {
@@ -217,6 +218,10 @@ public struct Calibration: Sendable {
     /// ones: the ceiling on what escalating by confidence can do.
     public var selfAUROC: Double?
     public var riskCoverage = Stats.RiskCoverage(aurc: 0, augrc: 0, risks: [])
+    /// The standing's temperature, and its log loss there (milestone 5, item 6, decision 3:
+    /// reported only; no run scales a probability).
+    public var temperature = 1.0
+    public var temperedLogLoss = 0.0
 
     /// Each question by name, with its label and its probability.
     static var questionNames: [(String, KeyPath<JudgmentItem, Bool?>, KeyPath<Forecast, Double>)] {
@@ -231,13 +236,16 @@ public struct Calibration: Sendable {
             let scored = items.compactMap { item in item.label[keyPath: label].map { Stats.Forecast(item.forecast[keyPath: forecast], $0) } }
             guard !scored.isEmpty else { continue }
             let ranks = scored.map { Stats.Scored($0.p, $0.yes) }
+            let tempered = Stats.temperature(scored)
             questions.append(Question(name: name, count: scored.count, murphy: Stats.murphy(scored), logLoss: Stats.logLoss(scored),
                                       ece: Stats.ece(scored), nullECE: Stats.nullECE(scored), smoothECE: Stats.smoothECE(scored),
-                                      auroc: Stats.auroc(ranks), recallAtOnePercent: name == "toAgent" ? Stats.recall(ranks, atFalsePositiveRate: 0.01) : nil))
+                                      auroc: Stats.auroc(ranks), recallAtOnePercent: name == "toAgent" ? Stats.recall(ranks, atFalsePositiveRate: 0.01) : nil,
+                                      temperature: tempered.t, temperedLogLoss: tempered.logLoss))
         }
         let truth = items.map { Standing.allCases.firstIndex(of: $0.label.standing)! }
         brier = Stats.brier(items.map(\.forecast.vector), truth: truth)
         logLoss = Stats.logLoss(items.map(\.forecast.vector), truth: truth)
+        (temperature, temperedLogLoss) = Stats.temperature(items.map(\.forecast.vector), truth: truth)
         let top = items.map { Stats.Forecast($0.forecast.confidence, $0.forecast.chosen == $0.label.standing) }
         topECE = Stats.ece(top)
         topNullECE = Stats.nullECE(top)

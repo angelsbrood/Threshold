@@ -182,6 +182,46 @@ extension Stats {
         return zip(forecasts, truth).reduce(0) { $0 - Foundation.log(max(1e-12, $1.0[$1.1])) } / Double(forecasts.count)
     }
 
+    // MARK: Temperature
+
+    /// Temperature scaling (milestone 5, item 6, reported only): the T that minimizes the log
+    /// loss when each forecast's log-odds are divided by T, by golden-section search over log T
+    /// from 1/20 to 20, and the log loss there. Above 1 the forecasts were too sure.
+    public static func temperature(_ items: [Forecast]) -> (t: Double, logLoss: Double) {
+        guard !items.isEmpty else { return (1, 0) }
+        return minimizeTemperature { t in logLoss(items.map { Forecast(scaled($0.p, t: t), $0.yes) }) }
+    }
+
+    /// The standing's T, each vector's probabilities raised to 1/T and normalized.
+    public static func temperature(_ forecasts: [[Double]], truth: [Int]) -> (t: Double, logLoss: Double) {
+        guard !forecasts.isEmpty else { return (1, 0) }
+        return minimizeTemperature { t in logLoss(forecasts.map { scaled($0, t: t) }, truth: truth) }
+    }
+
+    /// `p` with its log-odds divided by `t`.
+    public static func scaled(_ p: Double, t: Double) -> Double {
+        let clamped = min(1 - 1e-6, max(1e-6, p))
+        return 1 / (1 + exp(-Foundation.log(clamped / (1 - clamped)) / t))
+    }
+
+    /// A probability vector with each part raised to 1/`t`, normalized.
+    public static func scaled(_ vector: [Double], t: Double) -> [Double] {
+        let raised = vector.map { exp(Foundation.log(max(1e-12, $0)) / t) }
+        let total = raised.reduce(0, +)
+        return total > 0 ? raised.map { $0 / total } : vector
+    }
+
+    static func minimizeTemperature(_ loss: (Double) -> Double) -> (t: Double, logLoss: Double) {
+        var low = Foundation.log(1.0 / 20), high = Foundation.log(20.0)
+        let ratio = (sqrt(5.0) - 1) / 2
+        for _ in 0..<80 {
+            let a = high - ratio * (high - low), b = low + ratio * (high - low)
+            if loss(exp(a)) <= loss(exp(b)) { high = b } else { low = a }
+        }
+        let t = exp((low + high) / 2)
+        return (t, loss(t))
+    }
+
     // MARK: Bins
 
     static func widthBins(_ items: [Forecast], _ bins: Int) -> [[Forecast]] {
