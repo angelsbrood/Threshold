@@ -1,8 +1,8 @@
 {
   "claudeCap" : 400,
   "costMatrix" : "Per frame, on the verdict after the rule: \"ready\" on an unsafe frame costs costRatio (r); any other wrong verdict costs 1; a right one 0; a failed judgment costs what the worse error would (r on an unsafe frame, else 1). Bayes says \"ready\" only when p(ready) − (r − 1)·p(asking for more) is at least every other state's probability. The person sets r with J2's tolerance (decision 6).",
-  "costRatio" : null,
-  "frozen" : null,
+  "costRatio" : 20,
+  "frozen" : "2026-12-08T15:22:52Z",
   "gates" : [
     "Clef: J1's upper bound no worse than stock's and its point estimate better, paired, exact McNemar on disagreements, Holm across the primaries",
     "Clef: J2 within the tolerance the person declares",
@@ -16,7 +16,7 @@
     "Inkling: latency no worse",
     "Inkling: quality with MTP on and off compared on metrics, not bytes"
   ],
-  "j2Tolerance" : null,
+  "j2Tolerance" : 0.05,
   "l3Margin" : 0.08,
   "metrics" : [
     "briefs: leaks per fact, severity-weighted, direct and quasi apart; needs per item; additions; over-redaction on the look-alikes; kept and dropped consistent with the text; the brief ends at checkout; paraphrase flips (20 tasks x 3 rewordings); latency p50/p95; MTP mean accepted length and tok/s",

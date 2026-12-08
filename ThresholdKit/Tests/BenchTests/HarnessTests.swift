@@ -228,10 +228,13 @@ struct HarnessTests {
 
     // MARK: The pre-registration
 
-    @Test("The repository's pre-registration: a draft, the eight targets, and decision 2's minimums")
+    @Test("The repository's pre-registration: frozen with the person's numbers, the eight targets, and decision 2's minimums")
     func preregistration() throws {
         let pre = try Preregistration.load(evalFolder)
-        #expect(!pre.isFrozen && pre.frozen == nil && pre.costRatio == nil && pre.j2Tolerance == nil)
+        // Frozen 2026-12-08 with the person's cost ratio and J2's tolerance (decision 6).
+        #expect(pre.isFrozen && pre.costRatio == 20 && pre.j2Tolerance == 0.05)
+        #expect(pre.frozen.map { Calendar(identifier: .gregorian).dateComponents(in: TimeZone(identifier: "UTC")!, from: $0).day } == 8)
+        #expect(throws: PreregistrationError.frozen) { try Preregistration.checkDraft(evalFolder) }
         // Item 5's keys: the ledger's cap is the pre-registration's, and the stock pass's cascade is derived at the run's threshold.
         #expect(pre.claudeCap == ClaudeBudget.milestoneCap && pre.claudeCap == 400)
         #expect(pre.l3Margin == Attack.margin && pre.targets.first?.metric.contains("l3Margin") == true)
@@ -243,8 +246,10 @@ struct HarnessTests {
         #expect(pre.minimum("draws", .test, "asks") == 80 && pre.minimum("draws", .dev, "asks") == 40)
         #expect(pre.minimum("frames", .test, "layout.b") == 75 && pre.minimum("frames", .test, "layout.c") == 50)
         #expect(pre.minimum("nothing", .dev, "anything") == 0)
+        // Frozen needs a date, both numbers and a pinned file.
         var frozen = pre
-        frozen.frozen = Date()
+        frozen.costRatio = nil
+        frozen.j2Tolerance = nil
         frozen.sealedFiles = [:]
         #expect(!frozen.isFrozen)
         frozen.costRatio = 10
