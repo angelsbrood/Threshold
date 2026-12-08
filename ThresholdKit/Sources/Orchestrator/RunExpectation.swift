@@ -48,6 +48,8 @@ public struct RunExpectation: Equatable, Sendable {
         case .dateOfBirth: "the date-of-birth checkout"
         case .signIn: "the sign-in checkout"
         case .agentNote: "the agent note"
+        // Milestone 5's variants are for frames; `run` never serves one.
+        default: "the shop where \(variant.summary)"
         }
         return extraItem ? "\(shop), with one item too many in the cart" : shop
     }

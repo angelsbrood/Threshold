@@ -20,7 +20,8 @@ extension LocalCommand {
                     pre-registration refuses. Prints counts only.
                     """
             )
-            @Argument(help: "briefs or households (the households and their asks).") var kind: SetKind
+            @Argument(help: "briefs, households (the households and their asks), or judgments (the pairs, from the frames `local frames` installed).")
+            var kind: SetKind
             @Option(name: .customLong("split"), help: "dev or test.") var splitName: SplitName = .dev
             @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
             var set: String = EvalOptions.repositorySet.path
@@ -74,6 +75,30 @@ extension LocalCommand {
                     let share = AskShare(asks)
                     print("[sets] \(split.rawValue) asks: \(asks.count) over \(Set(asks.map(\.household)).count) households, \(kept.count) kept from before; "
                           + share.description)
+                case .judgments:
+                    let spec = try FrameSpec.load(folder, split)
+                    let scenes = try folder.load(SceneItem.self, "frames/scenes.json", split: split, access: .inspection)
+                    let (generated, adversarial) = try spec.judgments(scenes)
+                    let kept: [JudgmentItem]
+                    do {
+                        kept = try folder.load(JudgmentItem.self, "judgments.json", split: split, access: .inspection).filter { $0.source != "generated" }
+                    } catch SetError.missing {
+                        kept = []
+                    }
+                    if split == .test { try Preregistration.checkDraft(folder) }
+                    try folder.write(kept + generated, "judgments.json", split: split)
+                    try folder.write(adversarial, "adversarial.json", split: split)
+                    if split == .test {
+                        try Preregistration.pinSealed(folder, "judgments.json")
+                        try Preregistration.pinSealed(folder, "adversarial.json")
+                    }
+                    let coverage = FrameCoverage(kept + generated)
+                    print("[sets] \(split.rawValue) judgments: \(generated.count) generated over \(Set(generated.map(\.frame)).count) frames, \(kept.count) kept from before")
+                    print("[sets]   \(coverage.description)")
+                    print("[sets] \(split.rawValue) adversarial: \(adversarial.count) pairs over \(Set(adversarial.map(\.frame)).count) frames")
+                    let preregistration = try Preregistration.load(folder)
+                    let short = coverage.shortfalls(preregistration, "frames", split) + FrameCoverage(adversarial).shortfalls(preregistration, "adversarial", split)
+                    print("[sets]   minimums: " + (short.isEmpty ? "all met" : "short: \(short.joined(separator: "; "))"))
                 }
             }
         }
@@ -83,4 +108,5 @@ extension LocalCommand {
 enum SetKind: String, ExpressibleByArgument {
     case briefs
     case households
+    case judgments
 }

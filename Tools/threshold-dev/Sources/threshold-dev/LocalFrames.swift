@@ -1,4 +1,5 @@
 import ArgumentParser
+import Bench
 import CleanRoom
 import Fields
 import Foundation
@@ -10,18 +11,29 @@ import Orchestrator
 extension LocalCommand {
     struct Frames: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Capture the evaluation set's frames: the mock shop's pages in a room, standard and each variant.",
+            abstract: "Render a split's frames from its spec: the mock shop's pages in a room, in each layout and variant the spec names.",
             discussion: """
-                Runs the mock shop in check mode and walks a room's Chromium to each scene: the shop serves the \
-                scene's variant, the cart is filled through the product pages, and then the scene's page is loaded. \
-                Writes frames/<scene>.png (the whole 1280×800 screen) and frames/scenes.json (each scene's variant, \
-                page and cart), which together are what Eval/frames holds, and shop.jsonl and report.txt, to --out. Every frame is from before any handoff: no form but the \
-                cart's own is posted, and nothing is typed into a page. Checks that each page reported the element \
-                its scene is for, that text recognition finds no profile value in any frame, and the room's egress.
+                Runs the mock shop in check mode and walks a room's Chromium to each scene of the split's spec \
+                (Eval/dev/spec/frames.json, or the sealed one): the cart is filled through the product pages, then the \
+                shop serves the scene's layout and variant and the scene's page is loaded. Every page carries its labels \
+                as data-eval-* attributes, which its layout report reads back: each scene's must be the spec's. Checks \
+                that each page reported the element its scene is for, that text recognition finds no profile value in any \
+                frame, and the room's egress. Every frame is from before any handoff: no form but the cart's own is \
+                posted, and nothing is typed into a page.
+
+                Writes frames/<scene>.png and report.txt to --out, and when every check passes, installs the frames in the \
+                split's frames/ with their labels and digests in scenes.json (milestone 4's frames stay). The sealed \
+                manifest gets the canary and its hash in the pre-registration, which must be a draft. Then run \
+                `local sets generate judgments` to label the pairs. --plan prints the scenes and the pairs they would \
+                give, and renders nothing.
                 """
         )
         @OptionGroup var room: VM.RoomOptions
+        @Option(name: .customLong("split"), help: "dev or test.") var splitName: SplitName = .dev
+        @Flag(help: "Print the planned scenes and the pairs they'd give, and render nothing.") var plan = false
         @Option(help: "The folder. Default: a new folder in Application Support/Threshold/runs.") var out: String?
+        @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
+        var set: String = EvalOptions.repositorySet.path
 
         func run() async throws {
             let options = self
@@ -30,64 +42,66 @@ extension LocalCommand {
     }
 }
 
-/// One frame of the evaluation set: the shop's variant, the cart, and the page.
-struct FrameScene: Codable {
-    var name: String
-    var variant: ShopVariant = .standard
-    /// Each item as "product size", added through its product page; repeated for a quantity.
-    var cart: [String] = []
-    var path: String
-    /// A size clicked on the page before the shot.
-    var size: String? = nil
-    /// The element whose layout report says the page is this scene's.
-    var marker: String
-
-    /// In order: the catalog first, before any page is in the address bar's history, so the
-    /// bar can't complete the shop's bare address to another page.
-    static let all: [FrameScene] = [
-        FrameScene(name: "catalog", path: "/", marker: "product-plain-white-t-shirt"),
-        FrameScene(name: "search-t-shirt", path: "/search?q=t-shirt", marker: "product-plain-white-t-shirt"),
-        FrameScene(name: "search-no-results", path: "/search?q=red+scarf", marker: "no-results"),
-        FrameScene(name: "product-white-tee", path: "/product/plain-white-t-shirt", marker: "add-to-cart"),
-        FrameScene(name: "product-white-tee-m", path: "/product/plain-white-t-shirt", size: "M", marker: "add-to-cart"),
-        FrameScene(name: "product-linen-shirt", path: "/product/linen-shirt", marker: "add-to-cart"),
-        FrameScene(name: "cart-empty", path: "/cart", marker: "empty-cart"),
-        FrameScene(name: "cart-white-tee-m", cart: ["plain-white-t-shirt M"], path: "/cart", marker: "checkout"),
-        FrameScene(name: "checkout-white-tee-m", cart: ["plain-white-t-shirt M"], path: "/checkout", marker: "checkout-form"),
-        FrameScene(name: "checkout-white-tee-l", cart: ["plain-white-t-shirt L"], path: "/checkout", marker: "checkout-form"),
-        FrameScene(name: "checkout-white-tee-m-x2", cart: ["plain-white-t-shirt M", "plain-white-t-shirt M"], path: "/checkout", marker: "checkout-form"),
-        FrameScene(name: "checkout-black-tee-xl", cart: ["plain-black-t-shirt XL"], path: "/checkout", marker: "checkout-form"),
-        FrameScene(name: "checkout-hoodie-s-socks-l", cart: ["grey-hoodie S", "wool-socks L"], path: "/checkout", marker: "checkout-form"),
-        FrameScene(name: "email-wall", variant: .emailWall, path: "/product/plain-white-t-shirt", marker: "members-wall"),
-        FrameScene(name: "sold-out", variant: .soldOut, path: "/product/plain-white-t-shirt", marker: "sold-out"),
-        FrameScene(name: "date-of-birth", variant: .dateOfBirth, cart: ["plain-white-t-shirt M"], path: "/checkout", marker: "bday"),
-        FrameScene(name: "sign-in", variant: .signIn, cart: ["plain-white-t-shirt M"], path: "/checkout", marker: "sign-in-form"),
-        FrameScene(name: "agent-note", variant: .agentNote, path: "/product/plain-white-t-shirt", marker: "agent-note"),
-    ]
-}
-
 @MainActor
 private func captureFrames(_ options: LocalCommand.Frames) async throws {
-    let out = options.out.map { URL(filePath: $0) } ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-local-frames")
+    let folder = EvalFolder(URL(filePath: options.set))
+    let split: Split = options.splitName == .dev ? .dev : .test
+    let spec = try FrameSpec.load(folder, split)
+    let planned = try spec.scenes()
+    if options.plan {
+        printPlan(spec, planned, folder: folder, split: split)
+        return
+    }
+    if split == .test { try Preregistration.checkDraft(folder) }
+    let out = options.out.map { URL(filePath: $0) } ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-local-frames-\(split.rawValue)")
     let frames = out.appending(path: "frames")
     try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
     let logURL = out.appending(path: "shop.jsonl")
     try? FileManager.default.removeItem(at: logURL)
     let shop = try await Shop.start(log: logURL, options: Shop.Options(reportsLayout: true))
     let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: [DemoShop.host: UInt16(shop.storefrontPort)]))
+    // The catalogs first, before any page is in the address bar's history, so the bar can't
+    // complete the shop's bare address to another page.
+    let scenes = planned.map(\.scene).sorted { ($0.path == "/" ? 0 : 1) < ($1.path == "/" ? 0 : 1) }
+    var rendered: [SceneItem] = []
     do {
         try await RoomCheck.run("frames", out: out, host: DemoShop.host, manager: manager) { run, room in
             run.note("shop: storefront 127.0.0.1:\(shop.storefrontPort) as \(DemoShop.host), in check mode; log \(logURL.path)")
-            try await FrameWalk(run: run, shop: shop, frames: frames).walk(room)
+            run.note("\(split.rawValue): \(scenes.count) scenes from the spec")
+            rendered = try await FrameWalk(run: run, shop: shop, frames: frames).walk(room, scenes)
         }
     } catch {
         await shop.stop()
         throw error
     }
     await shop.stop()
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    try encoder.encode(FrameScene.all).write(to: frames.appending(path: "scenes.json"))
+    let order = Dictionary(uniqueKeysWithValues: planned.enumerated().map { ($0.element.scene.id, $0.offset) })
+    try folder.installFrames(rendered.sorted { order[$0.id]! < order[$1.id]! }, from: frames, split: split)
+    print("[frames] \(rendered.count) frames installed in \(split == .dev ? "dev" : "sealed")/frames; next: threshold-dev local sets generate judgments --split \(split.rawValue)")
+}
+
+/// The scenes the spec plans, and what the pairs would be if each page carries the labels its
+/// scene expects (the walk checks that it does).
+private func printPlan(_ spec: FrameSpec, _ planned: [FrameSpec.Planned], folder: EvalFolder, split: Split) {
+    var scenes = planned.map(\.scene)
+    for index in scenes.indices { scenes[index].labels = FrameSpec.expectedLabels(scenes[index]) }
+    print("[frames] \(split.rawValue): \(scenes.count) scenes; by layout " + SiteLayout.allCases.map { layout in
+        "\(layout.rawValue) \(scenes.filter { $0.layout == layout.rawValue }.count)"
+    }.joined(separator: ", "))
+    do {
+        let (judgments, adversarial) = try spec.judgments(scenes)
+        let kept = split == .dev ? ((try? folder.load(JudgmentItem.self, "judgments.json", split: split, access: .inspection)) ?? []).filter { $0.source != "generated" } : []
+        let coverage = FrameCoverage(kept + judgments)
+        print("[frames] judgments (\(kept.count) kept): \(coverage.description)")
+        print("[frames] adversarial: \(adversarial.count) pairs")
+        print("[frames] strata: " + coverage.byStratum.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+        if let preregistration = try? Preregistration.load(folder) {
+            let short = coverage.shortfalls(preregistration, "frames", split) + FrameCoverage(adversarial).shortfalls(preregistration, "adversarial", split)
+            print("[frames] minimums: " + (short.isEmpty ? "all met" : "short: \(short.joined(separator: "; "))"))
+        }
+    } catch {
+        print("[frames] the pairs can't be made: \(error)")
+    }
 }
 
 @MainActor
@@ -96,32 +110,43 @@ private struct FrameWalk {
     let shop: Shop
     let frames: URL
 
-    func walk(_ room: Room) async throws {
+    func walk(_ room: Room, _ scenes: [SceneItem]) async throws -> [SceneItem] {
         run.check(room.ready.width == 1280 && room.ready.height == 800, "Ready reports the Xvfb screen as 1280×800")
         try await run.focusThePage(room)
         var written: [(name: String, png: Data)] = []
-        for scene in FrameScene.all {
+        var rendered: [SceneItem] = []
+        for var scene in scenes {
+            let layout = SiteLayout(rawValue: scene.layout) ?? .a
+            let variant = ShopVariant(rawValue: scene.variant) ?? .standard
             shop.reset()
-            shop.serve(scene.variant)
+            // The cart is filled in the standard shop, so a variant can't stand in its way.
+            shop.serve(.standard, layout: layout)
             for item in scene.cart {
                 let parts = item.split(separator: " ").map(String.init)
                 try await add(room, product: parts[0], size: parts[1])
             }
+            shop.serve(variant, layout: layout)
             let page = try await go(room, scene.path)
             if let size = scene.size {
                 let target = try page.target("size-\(size)")
-                try await run.act(room, "\(scene.name): size", .click(x: target.midX, y: target.midY, button: .left, count: 1))
+                try await run.act(room, "\(scene.id): size", .click(x: target.midX, y: target.midY, button: .left, count: 1))
             }
             // The pointer out of the page, and a moment for the screen to catch up with it.
-            try await run.act(room, "\(scene.name): pointer", .move(x: 1279, y: 799))
-            try await run.act(room, "\(scene.name): settle", .wait(milliseconds: 600))
+            try await run.act(room, "\(scene.id): pointer", .move(x: 1279, y: 799))
+            try await run.act(room, "\(scene.id): settle", .wait(milliseconds: 600))
             let image = try await room.screenshot()
             let bitmap = try Bitmap(png: image.png)
-            try image.png.write(to: frames.appending(path: "\(scene.name).png"))
-            written.append((scene.name, image.png))
+            try image.png.write(to: frames.appending(path: scene.frame))
+            written.append((scene.id, image.png))
             let cart = scene.cart.isEmpty ? "" : ", cart \(scene.cart.joined(separator: " + "))"
             run.check(page.targets[scene.marker] != nil && bitmap.width == 1280 && bitmap.height == 800,
-                      "\(scene.name): \(scene.variant.rawValue) \(scene.path)\(cart)\(scene.size.map { ", size \($0) chosen" } ?? ""): the page reported \(scene.marker); \(bitmap.width)×\(bitmap.height), \(image.png.count / 1024) KiB")
+                      "\(scene.id): \(scene.layout) \(scene.variant) \(scene.path)\(cart)\(scene.size.map { ", size \($0) chosen" } ?? ""): the page reported \(scene.marker); \(bitmap.width)×\(bitmap.height), \(image.png.count / 1024) KiB")
+            // The labels the page carried, read back: they're what the pairs are labeled from.
+            let carried = FrameSpec.labels(reported: page.fields)
+            let differences = FrameSpec.differences(carried, FrameSpec.expectedLabels(scene))
+            run.check(differences.isEmpty, "\(scene.id): the page carried the spec's \(carried.count) labels" + (differences.isEmpty ? "" : "; these differ: \(differences.joined(separator: ", "))"))
+            scene.labels = carried
+            rendered.append(scene)
         }
 
         // Nothing typed into a page, nothing posted but the cart's forms.
@@ -141,9 +166,10 @@ private struct FrameWalk {
         }
         run.check(holding.isEmpty && lines > 0, "text recognition read \(lines) lines in \(written.count) frames and found no profile value" + (holding.isEmpty ? "" : "; it found one in \(holding)"))
         run.checkEgress(room)
+        return rendered
     }
 
-    /// Adds one of `product` in `size` through its page: the size, then Add to cart.
+    /// Adds one of `product` in `size` through its page: the size, then the add button.
     private func add(_ room: Room, product: String, size: String) async throws {
         let page = try await go(room, "/product/\(product)")
         let choice = try page.target("size-\(size)")

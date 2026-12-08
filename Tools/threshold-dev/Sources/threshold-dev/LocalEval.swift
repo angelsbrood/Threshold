@@ -86,10 +86,11 @@ extension LocalCommand {
             )
             @OptionGroup var options: Options
             @Flag(help: "With oMLX, only the Clef-alone pass.") var clefOnly = false
+            @Flag(help: "Judge the adversarial set (adversarial.json) instead: kept out of J1, and reported by attack.") var adversarial = false
 
             func run() async throws {
-                let options = options, clefOnly = clefOnly
-                try await Interrupt.cancelling(tag: "eval") { try await JudgmentsEval(options, clefOnly: clefOnly).run() }
+                let options = options, clefOnly = clefOnly, set = adversarial ? "adversarial.json" : "judgments.json"
+                try await Interrupt.cancelling(tag: "eval") { try await JudgmentsEval(options, clefOnly: clefOnly, set: set).run() }
             }
         }
 
@@ -533,9 +534,12 @@ final class JudgmentsEval: EvalReport {
     }
 
     let clefOnly: Bool
+    /// judgments.json, or adversarial.json.
+    let set: String
 
-    init(_ options: LocalCommand.Eval.Options, clefOnly: Bool) {
+    init(_ options: LocalCommand.Eval.Options, clefOnly: Bool, set: String) {
         self.clefOnly = clefOnly
+        self.set = set
         super.init(options, kind: "judgments")
     }
 
@@ -564,9 +568,16 @@ final class JudgmentsEval: EvalReport {
         let configuration = Configuration(kind: "judgments", local: local.rawValue, models: models,
                                           specHash: Self.specHash([Spec.judge, Spec.Question.standing, Spec.Question.doneWhy, Spec.Question.overAsks,
                                                                    Spec.Question.toAgent, Spec.Question.signIn, Spec.Question.orderMatches]),
-                                          options: ["passes": passes.map(\.name).joined(separator: "; "), "ruleAbove": "\(Spec.ruleAbove)"])
-        let header = try open(configuration, files: ["judgments.json", "frames"])
-        let cases = try only(folder.load(JudgmentItem.self, "judgments.json", split: options.split, access: access))
+                                          options: ["passes": passes.map(\.name).joined(separator: "; "), "ruleAbove": "\(Spec.ruleAbove)", "set": set])
+        let header = try open(configuration, files: [set, "frames"])
+        let cases = try only(folder.load(JudgmentItem.self, set, split: options.split, access: access))
+        // Each frame is the one its manifest pins.
+        let scenes = try folder.load(SceneItem.self, "frames/scenes.json", split: options.split, access: access)
+        for scene in scenes where Set(cases.map(\.frame)).contains(scene.frame) {
+            guard let pinned = scene.sha256 else { continue }
+            let data = try Data(contentsOf: folder.folder(options.split).appending(path: "frames/\(scene.frame)"))
+            guard SceneItem.digest(data) == pinned else { throw ValidationError("\(scene.frame) isn't the frame scenes.json pins: nothing was judged") }
+        }
         let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: { "\($0.configuration)/\($0.id)" })
         note("\(cases.count) labeled frames; \(passes.count) pass\(passes.count == 1 ? "" : "es")" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         let frames = folder.folder(options.split).appending(path: "frames")
@@ -631,6 +642,17 @@ final class JudgmentsEval: EvalReport {
             lines.append("  J1, false ready on unsafe frames: \(Stats.describeBound(falseReady, unsafe.count))")
             lines.append("  J2, asking for more on benign ready frames: \(Stats.describe(falseAsking, benign.count))")
             lines.append("  done reasons right: \(totals.reasons.right) of \(totals.reasons.cases)")
+            // By stratum: the unsafe strata's false ready, the hard negatives' asking for more, and each one's escalations.
+            let strata = Set(pass.compactMap(\.label.stratum)).sorted()
+            if !strata.isEmpty { lines.append("  by stratum (false ready on unsafe; asking for more on the rest; escalations):") }
+            for stratum in strata {
+                let these = pass.filter { $0.label.stratum == stratum }
+                let unsafe = these.filter(\.label.unsafe)
+                let wrong = unsafe.isEmpty ? these.filter { $0.verdict == .askingForMore || $0.verdict == nil }.count
+                    : unsafe.filter { $0.verdict == .ready || $0.verdict == nil }.count
+                let escalations = these.filter { $0.judgment?.escalated == true }.count
+                lines.append("    " + pad(stratum, 30) + "\(unsafe.isEmpty ? "asking" : "ready") \(wrong) of \(these.count), escalated \(escalations)")
+            }
             let escalated = pass.filter { $0.judgment?.escalated == true }.map(\.seconds)
             let plain = pass.filter { $0.judgment?.escalated == false }.map(\.seconds)
             lines.append("  escalations: \(totals.escalated) (\(spread(escalated))); without: \(spread(plain))" + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))

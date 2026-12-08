@@ -187,9 +187,11 @@ public struct SceneItem: SetItem, Equatable {
     /// The page's `data-eval-*` attributes as read back; nil for milestone 4's frames, taken
     /// before the shop carried labels.
     public var labels: [String: String]?
+    /// The PNG's SHA-256, hex: pinning the manifest pins the frames.
+    public var sha256: String?
 
     public init(id: String, split: Split, template: String, source: String, layout: String, variant: String, path: String, cart: [String] = [],
-                size: String? = nil, marker: String, labels: [String: String]? = nil) {
+                size: String? = nil, marker: String, labels: [String: String]? = nil, sha256: String? = nil) {
         self.id = id
         self.split = split
         self.template = template
@@ -201,6 +203,7 @@ public struct SceneItem: SetItem, Equatable {
         self.size = size
         self.marker = marker
         self.labels = labels
+        self.sha256 = sha256
     }
 
     /// The frame's file in the split's `frames/`.

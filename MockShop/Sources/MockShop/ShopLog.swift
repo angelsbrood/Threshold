@@ -41,8 +41,9 @@ public struct ShopRecord: Sendable, Codable, Equatable {
     // A checkout signal.
     public var signal: CheckoutSignal?
 
-    // A variant.
+    // A variant, and its site layout when that isn't A.
     public var variant: ShopVariant?
+    public var layout: SiteLayout?
 
     init(kind: Kind, seq: Int, time: Date) {
         self.kind = kind

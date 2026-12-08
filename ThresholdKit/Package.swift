@@ -142,7 +142,7 @@ let package = Package(
         // The evaluation harness (milestone 5, item 4): the sets and their splits, the seal, the
         // pin, the pre-registration, results written as they come, and the scores. Only
         // threshold-dev links it.
-        .target(name: "Bench", dependencies: ["Local", "Providers", "Household", "Stats"]),
+        .target(name: "Bench", dependencies: ["Local", "Providers", "Household", "Stats", .product(name: "MockShop", package: "MockShop")]),
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),

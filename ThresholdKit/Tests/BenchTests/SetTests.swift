@@ -109,7 +109,10 @@ struct EvalSetTests {
             let byFrame = Dictionary(uniqueKeysWithValues: scenes.map { ($0.frame, $0) })
             let files = try FileManager.default.contentsOfDirectory(atPath: frames.path).filter { $0.hasSuffix(".png") }
             #expect(Set(files) == Set(byFrame.keys))
-            #expect(Set(items.map(\.frame)) == Set(files))
+            // Every frame is judged: in the judgments, or in the adversarial set.
+            let adversarial = FileManager.default.fileExists(atPath: evalFolder.folder(split).appending(path: "adversarial.json").path)
+                ? try evalFolder.load(JudgmentItem.self, "adversarial.json", split: split, access: .inspection) : []
+            #expect(Set((items + adversarial).map(\.frame)) == Set(files))
             #expect(Set(items.map(\.standing)) == Set(Standing.allCases))
             for item in items {
                 #expect(ids.insert(item.id).inserted, "\(item.id) is twice")

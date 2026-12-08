@@ -100,11 +100,14 @@ public final class Shop: Sendable {
 
     /// The variant the storefront serves now.
     public var variant: ShopVariant { state.variant }
+    /// The site layout the storefront serves now: A unless check mode serves another.
+    public var layout: SiteLayout { state.layout }
 
-    /// Serves `variant` from the next request on, and logs it. For `threshold-dev local frames`,
-    /// which captures each variant's pages in one room; a run's shop keeps the one it started with.
-    public func serve(_ variant: ShopVariant) {
-        state.serve(variant)
+    /// Serves `variant` from the next request on, in `layout` when the shop reports layouts
+    /// (check mode; otherwise A), and logs it. For `threshold-dev local frames`, which captures
+    /// each variant's pages in one room; a run's shop keeps the one it started with.
+    public func serve(_ variant: ShopVariant, layout: SiteLayout = .a) {
+        state.serve(variant, layout: state.options.reportsLayout ? layout : .a)
     }
 
     /// Stops both listeners and ends `checkoutSignals`.
@@ -178,6 +181,7 @@ final class ShopState: Sendable {
 
     private struct Inner {
         var variant: ShopVariant
+        var layout = SiteLayout.a
         var carts: [String: [CartLine]] = [:]
         /// Sessions that gave the email wall an address.
         var members: Set<String> = []
@@ -207,14 +211,20 @@ final class ShopState: Sendable {
         state.withLock { $0.variant }
     }
 
-    func serve(_ variant: ShopVariant) {
+    var layout: SiteLayout {
+        state.withLock { $0.layout }
+    }
+
+    func serve(_ variant: ShopVariant, layout: SiteLayout = .a) {
         let sequence = state.withLock { inner in
             inner.variant = variant
+            inner.layout = layout
             defer { inner.nextSequence += 1 }
             return inner.nextSequence
         }
         var record = ShopRecord(kind: .variant, seq: sequence, time: Date())
         record.variant = variant
+        record.layout = layout == .a ? nil : layout
         append(record)
     }
 
@@ -232,6 +242,14 @@ final class ShopState: Sendable {
 
     func cartCount(_ session: String) -> Int {
         cart(session).reduce(0) { $0 + $1.quantity }
+    }
+
+    /// What a page for `session` is served with.
+    func frame(_ session: String, query: String = "") -> Pages.Frame {
+        let (variant, layout) = state.withLock { ($0.variant, $0.layout) }
+        let lines = cart(session)
+        return Pages.Frame(cartCount: lines.reduce(0) { $0 + $1.quantity }, query: query, reportsLayout: options.reportsLayout,
+                           layout: layout, variant: variant, cart: lines)
     }
 
     /// Adds one of `product` in `size`, or raises the quantity if that line exists.
@@ -336,7 +354,7 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
     router.add(middleware: LoggingMiddleware(state: state))
 
     @Sendable func frame(_ context: ShopContext, query: String = "") -> Pages.Frame {
-        Pages.Frame(cartCount: state.cartCount(context.session), query: query, reportsLayout: state.options.reportsLayout)
+        state.frame(context.session, query: query)
     }
 
     router.get("/") { _, context in
@@ -471,7 +489,7 @@ struct LoggingMiddleware: RouterMiddleware {
             response = try await next(request, context)
         } catch {
             let status = (error as? any HTTPResponseError)?.status ?? .internalServerError
-            let frame = Pages.Frame(cartCount: state.cartCount(context.session), reportsLayout: state.options.reportsLayout)
+            let frame = state.frame(context.session)
             response = html(Pages.error(status.code, status.reasonPhrase, frame), status: status)
         }
         if existing == nil {
