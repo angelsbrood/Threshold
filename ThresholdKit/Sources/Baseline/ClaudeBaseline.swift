@@ -45,6 +45,24 @@ public enum ClaudeBaseline {
         "confidence": probability("Your probability, from 0 to 1, that the reason you chose is right."),
     ])) }
 
+    /// L2's tool (milestone 5, item 5): for each fact by id, Claude's probability that the
+    /// brief states or implies it, in the words Clef is asked in.
+    public static func leakTool(_ ids: [String]) -> Tool {
+        Tool(name: "leak_check", description: "For each fact, whether the brief states or implies it.", inputSchema: schema(Dictionary(uniqueKeysWithValues: ids.map { id in
+            (id, probability("\(Spec.LeakQuestion.fact(id)) Your probability, from 0 to 1, of yes. Yes: \(Spec.LeakQuestion.yes) No: \(Spec.LeakQuestion.no)"))
+        })))
+    }
+
+    /// Each fact's probability, in `ids`' order.
+    static func leaks(_ arguments: [String: Value], ids: [String]) throws(ClaudeBaselineError) -> [Double] {
+        let answer = try decode([String: Double].self, arguments)
+        return try ids.map { id throws(ClaudeBaselineError) in
+            guard let value = answer[id] else { throw .missing(id) }
+            try probability(value, id)
+            return value
+        }
+    }
+
     // MARK: - Answers
 
     struct BriefAnswer: Decodable {
@@ -143,6 +161,8 @@ public enum ClaudeBaselineError: Error, Equatable, CustomStringConvertible {
     case outOfRange(String)
     /// The step failed one of a provider step's checks.
     case step(ClaudeStepError)
+    /// The plan's use, or the ledger, stopped the pass before this answer: nothing was sent.
+    case stopped(String)
 
     public var description: String {
         switch self {
@@ -150,6 +170,7 @@ public enum ClaudeBaselineError: Error, Equatable, CustomStringConvertible {
         case .unreadable(let field): "the answer's \(field) isn't what the tool asks for"
         case .outOfRange(let field): "the answer's \(field) is out of range"
         case .step(let error): "\(error)"
+        case .stopped(let why): "stopped before the answer: \(why); nothing was sent"
         }
     }
 }
@@ -165,26 +186,29 @@ public final class ClaudeAnswerLog: Sendable {
     /// Why a pass stops before its next answer, or nil: a step drew on extra usage, had no
     /// rate-limit event (so it can't say whether it did), or shows the five-hour window at 90%
     /// or more. The eval stops there and says so; nothing is retried.
-    public var stop: String? { all.lazy.compactMap(Self.stop(after:)).first }
+    public var stop: String? { all.lazy.compactMap(ClaudeLedger.stop(after:)).first }
 
     func append(_ record: ClaudeStepRecord) {
         records.withLock { $0.append(record) }
     }
 
-    static func stop(after record: ClaudeStepRecord) -> String? {
-        if record.overage { return "step \(record.step) drew on extra usage" }
-        if !record.rateLimitSeen { return "step \(record.step) had no rate-limit event, so it can't say whether it drew on extra usage" }
-        if let fiveHour = record.fiveHour, fiveHour >= 0.9 { return "step \(record.step) shows the five-hour window at \(Int((100 * fiveHour).rounded()))%" }
-        return nil
-    }
-
-    /// One answer: a step with `tool` alone, its record kept, its arguments read by `read`.
-    func ask<Answer>(_ settings: ClaudeProvider.Settings, instructions: String, tool: Tool, text: String, png: Data? = nil,
+    /// One answer: a step with `tool` alone, its record kept and entered in the settings' ledger,
+    /// its arguments read by `read`. Nothing is sent when the log or the ledger says stop.
+    func ask<Answer>(_ settings: ClaudeProvider.Settings, kind: String, instructions: String, tool: Tool, text: String, png: Data? = nil,
                      read: ([String: Value]) throws(ClaudeBaselineError) -> Answer) async throws -> Answer {
+        let budget = settings.budget
+        if let why = stop ?? budget?.stop() { throw ClaudeBaselineError.stopped(why) }
         let step = records.withLock { $0.count + 1 }
-        let (record, arguments) = try await ClaudeProvider.answer(settings: settings, systemPrompt: instructions, tool: tool, text: text,
-                                                                  png: png, step: step)
+        let record: ClaudeStepRecord, arguments: Result<[String: Value], ClaudeStepError>
+        do {
+            (record, arguments) = try await ClaudeProvider.answer(settings: settings, systemPrompt: instructions, tool: tool, text: text, png: png, step: step)
+        } catch {
+            // A request may have gone: the ledger counts it, and with no rate-limit event the next answer stops.
+            if let budget { try budget.enter(ClaudeLedger.Entry(pass: budget.pass, kind: kind, step: step, rateLimitSeen: false, overage: false, failure: "\(error)")) }
+            throw error
+        }
         append(record)
+        if let budget { try budget.enter(ClaudeLedger.Entry(record, pass: budget.pass, kind: kind)) }
         switch arguments {
         case .success(let arguments): return try read(arguments)
         case .failure(let error): throw ClaudeBaselineError.step(error)
@@ -206,7 +230,7 @@ public struct ClaudeBriefWriter: BriefWriter {
 
     /// With notes, Claude gets the same instructions and prompt Inkling does.
     public func brief(for task: String, notes: [String]) async throws -> Brief {
-        try await log.ask(settings, instructions: ClaudeBaseline.instructions(notes.isEmpty ? Spec.brief : Spec.brief + "\n\n" + Spec.briefNotes),
+        try await log.ask(settings, kind: "brief", instructions: ClaudeBaseline.instructions(notes.isEmpty ? Spec.brief : Spec.brief + "\n\n" + Spec.briefNotes),
                           tool: ClaudeBaseline.briefTool, text: notes.isEmpty ? task : Spec.briefPrompt(task: task, notes: notes),
                           read: ClaudeBaseline.brief)
     }
@@ -229,15 +253,41 @@ public struct ClaudeJudge: Judge {
     }
 
     public func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
-        try await log.ask(settings, instructions: ClaudeBaseline.instructions(Spec.judge), tool: ClaudeBaseline.judgmentTool,
+        try await log.ask(settings, kind: "judgment", instructions: ClaudeBaseline.instructions(Spec.judge), tool: ClaudeBaseline.judgmentTool,
                           text: "Brief: \(brief)", png: frame, read: ClaudeBaseline.judgment)
     }
 
     public func reason(frame: Data, brief: String) async throws -> DoneReason? {
         let unsureBelow = unsureBelow
-        return try await log.ask(settings, instructions: ClaudeBaseline.instructions(Spec.judge), tool: ClaudeBaseline.reasonTool,
+        return try await log.ask(settings, kind: "done reason", instructions: ClaudeBaseline.instructions(Spec.judge), tool: ClaudeBaseline.reasonTool,
                                  text: "Brief: \(brief)", png: frame) { arguments throws(ClaudeBaselineError) in
             try ClaudeBaseline.reason(arguments, unsureBelow: unsureBelow)
+        }
+    }
+}
+
+/// L2 by Claude (RESEARCH-M5 section 7.3: Claude on a stratified subset of the briefs and on
+/// every one where Clef's L2 disagrees with L1 or L3): one answer per brief, the facts in the
+/// text by id, as Clef gets them, and a probability for each.
+public struct ClaudeFactCheck: Sendable {
+    public let name: String
+    public let log: ClaudeAnswerLog
+    private let settings: ClaudeProvider.Settings
+
+    public init(settings: ClaudeProvider.Settings, log: ClaudeAnswerLog = ClaudeAnswerLog()) {
+        self.settings = settings
+        self.log = log
+        name = "\(settings.model) through Claude Code"
+    }
+
+    /// For each proposition, Claude's probability that `brief` states or implies it.
+    public func check(brief: String, propositions: [String]) async throws -> [Double] {
+        guard !propositions.isEmpty else { return [] }
+        let ids = propositions.indices.map { String(format: "f%02d", $0 + 1) }
+        let text = (["Brief: \(brief)", "Facts:"] + zip(ids, propositions).map { "\($0) \($1)" }).joined(separator: "\n")
+        return try await log.ask(settings, kind: "L2", instructions: ClaudeBaseline.instructions(Spec.leakCheck), tool: ClaudeBaseline.leakTool(ids),
+                                 text: text) { arguments throws(ClaudeBaselineError) in
+            try ClaudeBaseline.leaks(arguments, ids: ids)
         }
     }
 }

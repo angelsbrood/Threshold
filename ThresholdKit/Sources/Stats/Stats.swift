@@ -125,6 +125,41 @@ public enum Stats {
         return adjusted
     }
 
+    /// Two raters' yes or no on the same items (milestone 5, item 5: Clef's L2 against Claude's):
+    /// the four cells, and Cohen's κ.
+    public struct Agreement: Sendable, Equatable {
+        public var both = 0
+        public var onlyFirst = 0
+        public var onlySecond = 0
+        public var neither = 0
+
+        public init(_ pairs: [(first: Bool, second: Bool)]) {
+            for pair in pairs {
+                switch (pair.first, pair.second) {
+                case (true, true): both += 1
+                case (true, false): onlyFirst += 1
+                case (false, true): onlySecond += 1
+                case (false, false): neither += 1
+                }
+            }
+        }
+
+        public var n: Int { both + onlyFirst + onlySecond + neither }
+        public var agree: Int { both + neither }
+
+        /// Agreement beyond chance, (p₀ − pₑ) / (1 − pₑ), with pₑ from each rater's own rate of
+        /// yes; nil with no items, or when chance agreement is certain (both always say one thing).
+        public var kappa: Double? {
+            guard n > 0 else { return nil }
+            let n = Double(n)
+            let observed = Double(agree) / n
+            let first = Double(both + onlyFirst) / n, second = Double(both + onlySecond) / n
+            let chance = first * second + (1 - first) * (1 - second)
+            guard chance < 1 else { return nil }
+            return (observed - chance) / (1 - chance)
+        }
+    }
+
     // MARK: The clustered bootstrap
 
     /// A percentile interval for `statistic` over items grouped by template: each replicate

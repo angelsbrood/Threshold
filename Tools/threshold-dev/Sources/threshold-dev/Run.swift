@@ -8,6 +8,7 @@ import Local
 import Loop
 import MockShop
 import Orchestrator
+import Providers
 
 // MARK: - run
 
@@ -196,6 +197,11 @@ struct Run: AsyncParsableCommand {
         options.extraItem = extraItem
         options.context = try context()
         options.draw = draw?.mode ?? .words
+        if provider == .claude {
+            // Every step goes in milestone 5's ledger, and a run starts only when it has room for the step limit.
+            let pass = out.path.hasPrefix(ThresholdPaths.runs.path + "/") ? String(out.path.dropFirst(ThresholdPaths.runs.path.count + 1)) : out.lastPathComponent
+            options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: ThresholdPaths.claudeUse), pass: pass, cap: options.stepLimit)
+        }
         return options
     }
 
@@ -308,7 +314,14 @@ private func runTasks(_ options: Run) async throws {
     var records: [RunRecord] = []
     for index in 1...options.repeats {
         print("[run] run \(index) of \(options.repeats)")
-        let record = try await Orchestrator.run(try options.options(out: out.appending(path: "run-\(index)"), local: local), authorizer: StubAuthorizer())
+        let runOptions: Orchestrator.Options
+        do {
+            runOptions = try options.options(out: out.appending(path: "run-\(index)"), local: local)
+        } catch let refusal as ClaudeBudgetError {
+            print("[run] run \(index) didn't start: \(refusal)")
+            break
+        }
+        let record = try await Orchestrator.run(runOptions, authorizer: StubAuthorizer())
         records.append(record)
         if !record.passed { break }
     }

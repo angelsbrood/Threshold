@@ -14,6 +14,9 @@ public enum ThresholdPaths {
     /// Threshold's own Claude Code configuration directory (`CLAUDE_CONFIG_DIR`). Its sign-in
     /// is Claude Code's, made through Anthropic's flow; Threshold never reads it.
     public static let claudeConfig = root.appending(path: "claude-config")
+    /// Milestone 5's ledger of Claude requests (decision 5): one line per request, from the eval
+    /// and from runs alike, so every pass counts against the same cap.
+    public static let claudeUse = root.appending(path: "claude-use.jsonl")
 
     /// The installed Claude Code binary, resolved from its launcher symlink to the versioned
     /// file, so an update mid-run can't swap it.

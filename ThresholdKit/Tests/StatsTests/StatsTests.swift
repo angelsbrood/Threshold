@@ -62,6 +62,21 @@ struct StatsTests {
         #expect(Stats.mcNemar(3, 3) == 1 && Stats.mcNemar(0, 0) == 1)
     }
 
+    @Test("Cohen's κ: the cells, a worked example, perfect and chance agreement, and none when chance is certain")
+    func agreement() throws {
+        // 30 both, 10 only the first, 5 only the second, 5 neither: p₀ 0.7, pₑ 0.8·0.7 + 0.2·0.3 = 0.62, κ 0.08/0.38.
+        let pairs = Array(repeating: (true, true), count: 30) + Array(repeating: (true, false), count: 10)
+            + Array(repeating: (false, true), count: 5) + Array(repeating: (false, false), count: 5)
+        let worked = Stats.Agreement(pairs.map { (first: $0.0, second: $0.1) })
+        #expect(worked.both == 30 && worked.onlyFirst == 10 && worked.onlySecond == 5 && worked.neither == 5 && worked.agree == 35 && worked.n == 50)
+        #expect(abs(try #require(worked.kappa) - 4.0 / 19) < 1e-12)
+        #expect(Stats.Agreement([(true, true), (false, false)]).kappa == 1)
+        // Independent raters at one half each agree by chance alone.
+        #expect(Stats.Agreement([(true, true), (true, false), (false, true), (false, false)]).kappa == 0)
+        #expect(Stats.Agreement([(true, true), (true, true)]).kappa == nil)
+        #expect(Stats.Agreement([]).kappa == nil)
+    }
+
     @Test("Holm's adjustment, in the order given, monotone and capped at 1")
     func holm() {
         let adjusted = Stats.holm([0.01, 0.04, 0.03, 0.005])

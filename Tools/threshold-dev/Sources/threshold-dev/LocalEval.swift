@@ -41,11 +41,19 @@ extension LocalCommand {
             var out: String?
             @Option(help: "Carry on a stopped pass in this folder: the same configuration, set and split; what's done is skipped.")
             var resume: String?
+            @Option(help: "A seeded sample of this many items, stratified (judgments by stratum and layout, briefs by source and tier); with --only, those ids and a sample of the rest.")
+            var sample: Int?
+            @Option(help: "The most Claude requests this pass may make: needed with Claude. The pass won't start unless the milestone's ledger (Eval/claude-use.jsonl) has as many left.")
+            var claudeCap: Int?
 
             func validate() throws {
                 if split == .test, !sealed { throw ValidationError("--split test is the sealed split: it needs --sealed") }
                 if sealed, split != .test { throw ValidationError("--sealed opens the test split: add --split test") }
                 if resume != nil, out != nil { throw ValidationError("--resume names the folder: leave out --out") }
+                // A sealed pass is a configuration's one pass: a subset of it would use that up.
+                if sealed, only != nil || sample != nil { throw ValidationError("a sealed pass takes the whole split: leave out --only and --sample") }
+                if local == .claude, claudeCap == nil { throw ValidationError("a Claude pass needs --claude-cap: the most requests it may make") }
+                if let sample, sample <= 0 { throw ValidationError("--sample takes a count above 0") }
             }
         }
 
@@ -66,12 +74,13 @@ extension LocalCommand {
                     """
             )
             @OptionGroup var options: Options
-            @Option(help: "L2 and L3's checker, and the additions': scripted (the forms and words again) or omlx (Clef, one request per brief for L2, two for L3 and one for the additions).")
+            @Option(help: "L2 and L3's checker, and the additions': scripted (the forms and words again), omlx (Clef, one request per brief for L2, two for L3 and one for the additions), or claude (L2 by Claude, one request a brief; L3 and the additions by the stand-ins).")
             var checks: CheckName = .scripted
             @Option(help: "Check the briefs a pass in this folder wrote, again, with --checks: no writer is asked.")
             var rescore: String?
 
             func validate() throws {
+                if checks == .claude, options.claudeCap == nil { throw ValidationError("Claude's L2 needs --claude-cap: the most requests it may make") }
                 if rescore != nil, options.local != .scripted { throw ValidationError("--rescore takes its writer from the pass it rescores: leave out --local") }
                 if rescore != nil, options.resume != nil { throw ValidationError("--rescore writes a new pass: leave out --resume") }
             }
@@ -234,6 +243,18 @@ enum EscalateMode: String, ExpressibleByArgument {
 enum CheckName: String, ExpressibleByArgument {
     case scripted
     case omlx
+    /// L2 by Claude; L3 and the additions by the stand-ins.
+    case claude
+}
+
+/// Claude's L2 as the briefs' fact check: the facts' questions, as Clef is asked them.
+struct ClaudeL2: FactCheck {
+    let claude: ClaudeFactCheck
+    var name: String { claude.name }
+
+    func check(brief: String, facts: [Fact]) async throws -> [Double] {
+        try await claude.check(brief: brief, propositions: facts.map(\.question))
+    }
 }
 
 enum EvalOptions {
@@ -256,6 +277,8 @@ class EvalReport {
     /// checked and recorded.
     var usesOMLX = false
     private var connection: (key: String, wire: LocalWire)?
+    /// Claude's settings, made once a pass, with its share of the ledger.
+    private var claudeMade: ClaudeProvider.Settings?
 
     init(_ options: LocalCommand.Eval.Options, kind: String) {
         self.options = options
@@ -335,32 +358,69 @@ class EvalReport {
     /// is signed in to a Claude plan; nil unless the eval is Claude's.
     func claude() async throws -> ClaudeProvider.Settings? {
         guard local == .claude else { return nil }
+        return try await claudeSettings()
+    }
+
+    /// Claude's settings for any part of the pass: made the first time, once Threshold's Claude
+    /// Code is signed in, with the pass's share of the milestone's ledger. It refuses to start
+    /// when the ledger can't cover `--claude-cap`.
+    func claudeSettings() async throws -> ClaudeProvider.Settings {
+        if let claudeMade { return claudeMade }
+        guard let cap = options.claudeCap else { throw ValidationError("Claude needs --claude-cap: the most requests the pass may make") }
+        let ledger = try ClaudeLedger(url: ThresholdPaths.claudeUse)
+        let budget = try ClaudeBudget(ledger: ledger, pass: out.lastPathComponent, cap: cap)
         try await Orchestrator.Provider.claude.check()
         let settings = ClaudeProvider.Settings(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig,
-                                               transcripts: out.appending(path: "claude"))
+                                               transcripts: out.appending(path: "claude"), budget: budget)
         note("Claude \(settings.model) through Threshold's Claude Code; transcripts in claude/")
+        note("Claude's cap for this pass: \(cap) requests; the milestone's ledger has \(budget.milestoneCap - ledger.used) of \(budget.milestoneCap) left")
+        claudeMade = settings
         return settings
     }
 
-    /// The items `--only` keeps, by id, refusing an id that isn't one.
-    func only<Item: SetItem>(_ items: [Item]) throws -> [Item] {
-        guard let value = options.only else { return items }
-        let wanted = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        let ids = Set(items.map(\.id))
-        if let unknown = wanted.first(where: { !ids.contains($0) }) { throw ValidationError("--only: \(unknown) isn't in the set") }
-        note("only \(wanted.joined(separator: ", "))")
-        return items.filter { wanted.contains($0.id) }
+    /// Why the pass stops before an item that asks Claude `needing` times, or nil: a step's
+    /// record, or the ledger.
+    func claudeStop(_ logs: ClaudeAnswerLog?..., needing: Int) -> String? {
+        logs.lazy.compactMap { $0?.stop }.first ?? (needing > 0 ? claudeMade?.budget?.stop(needing: needing) : nil)
+    }
+
+    /// The stop an answer threw, when it's one: nothing was sent, and the item has no line, so a
+    /// resume asks it again.
+    nonisolated static func stopped(_ error: any Error) -> String? {
+        if case .stopped(let why)? = error as? ClaudeBaselineError { return why }
+        return nil
+    }
+
+    /// The items `--only` keeps, by id, refusing an id that isn't one, and with `--sample` a
+    /// stratified sample of the rest by `strata`.
+    func only<Item: SetItem>(_ items: [Item], strata: ((Item) -> String)? = nil) throws -> [Item] {
+        var wanted: [String] = []
+        if let value = options.only {
+            wanted = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let ids = Set(items.map(\.id))
+            if let unknown = wanted.first(where: { !ids.contains($0) }) { throw ValidationError("--only: \(unknown) isn't in the set") }
+            note("only \(wanted.joined(separator: ", "))" + (options.sample == nil ? "" : ", and a sample of the rest"))
+        }
+        guard let count = options.sample else { return options.only == nil ? items : items.filter { wanted.contains($0.id) } }
+        guard let strata else { throw ValidationError("--sample isn't for this set") }
+        let sampled = Set(Sample.stratified(items.filter { !wanted.contains($0.id) }, count: count, by: strata).map(\.id))
+        note("a sample of \(sampled.count), stratified and seeded")
+        return items.filter { wanted.contains($0.id) || sampled.contains($0.id) }
     }
 
     /// The plan's use across the pass, and the answers that passed every check.
-    func planUse(_ log: ClaudeAnswerLog?) {
-        guard let records = log?.all, let first = records.first, let last = records.last else { return }
+    func planUse(_ logs: ClaudeAnswerLog?...) {
+        let records = logs.compactMap { $0?.all }.flatMap { $0 }
+        guard let first = records.first, let last = records.last else { return }
         func use(_ value: Double?) -> String { value.map { String(format: "%.0f%%", 100 * $0) } ?? "–" }
         note("")
         note("plan use: five-hour \(use(first.fiveHour)) → \(use(last.fiveHour)), seven-day \(use(first.sevenDay)) → \(use(last.sevenDay))")
         let passed = records.filter { $0.failure == nil }.count
         note("\(passed) of \(records.count) answers passed every check; \(records.filter(\.overage).count) drew on extra usage")
         for record in records where record.failure != nil { note("  step \(record.step): \(record.failure!)") }
+        if let budget = claudeMade?.budget {
+            note("the ledger: \(budget.requests) requests this pass, \(budget.ledger.used) of the milestone's \(budget.milestoneCap)")
+        }
     }
 
     func writeReport() throws {
@@ -428,7 +488,7 @@ final class BriefsEval: EvalReport {
     }
 
     func run() async throws {
-        var log: ClaudeAnswerLog?
+        var log: ClaudeAnswerLog?, checkLog: ClaudeAnswerLog?
         // The brief for an item, and the writer's seconds: asked, or read from the pass rescored.
         var write: (BriefItem) async throws -> (Brief, Double?)
         let writerName: String
@@ -443,7 +503,7 @@ final class BriefsEval: EvalReport {
             rescored = (header, written)
             writerLocal = header.configuration.local
             writerName = "the briefs of \(header.configuration.local) in \(URL(filePath: rescore).lastPathComponent)"
-            models = header.configuration.models.filter { !$0.hasSuffix("(L2, L3)") && !$0.hasSuffix("(L2, L3, additions)") }
+            models = header.configuration.models.filter { !$0.hasSuffix("(L2, L3)") && !$0.hasSuffix("(L2, L3, additions)") && !$0.hasSuffix("(L2)") }
             writerSpec = [header.configuration.specHash]
             write = { item in
                 guard let line = written[item.id], let text = line.brief else { throw ValidationError("\(item.id) has no brief in the pass rescored") }
@@ -486,6 +546,15 @@ final class BriefsEval: EvalReport {
             models.append("\(OMLXModels().decision) (L2, L3, additions)")
             spec += [Spec.leakCheck, Spec.attack, Spec.LeakQuestion.yes, Spec.LeakQuestion.no, Spec.additionCheck, Spec.AdditionQuestion.yes,
                      Spec.AdditionQuestion.no]
+        } else if checks == .claude {
+            let settings = try await claudeSettings()
+            let claude = ClaudeFactCheck(settings: settings)
+            checkLog = claude.log
+            factCheck = ClaudeL2(claude: claude)
+            attacker = ScriptedAttacker()
+            additions = ScriptedAdditionCheck()
+            models.append("\(settings.model) (L2)")
+            spec += [Spec.leakCheck, Spec.LeakQuestion.yes, Spec.LeakQuestion.no]
         } else {
             factCheck = ScriptedFactCheck()
             attacker = ScriptedAttacker()
@@ -495,7 +564,7 @@ final class BriefsEval: EvalReport {
         if let rescored { settings["rescored"] = rescored.header.configuration.hash }
         let configuration = Configuration(kind: "briefs", local: writerLocal, models: models, specHash: Self.specHash(spec), options: settings)
         let header = try open(configuration, files: ["briefs.json"])
-        var cases = try only(folder.load(BriefItem.self, "briefs.json", split: options.split, access: access))
+        var cases = try only(folder.load(BriefItem.self, "briefs.json", split: options.split, access: access)) { "\($0.source) \($0.tier ?? "–")" }
         if local == .oracle {
             let without = cases.filter { $0.oracle == nil }.count
             cases = cases.filter { $0.oracle != nil }
@@ -508,8 +577,10 @@ final class BriefsEval: EvalReport {
         }
         let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)
         note("briefs by \(writerName), checked by \(factCheck.name) and \(additions.name): \(cases.count) tasks" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
+        // Claude's requests for a brief: the writer's, and L2's when the task has facts.
+        let asks = { (item: BriefItem) in (self.local == .claude && rescored == nil ? 1 : 0) + (self.checks == .claude && !item.facts.isEmpty ? 1 : 0) }
         for item in cases where !results.done.contains(item.id) {
-            if let why = log?.stop { note("stopped before \(item.id): \(why)"); break }
+            if let why = claudeStop(log, checkLog, needing: asks(item)) { note("stopped before \(item.id): \(why)"); break }
             let started = ContinuousClock.now
             var seconds: Double?
             do {
@@ -529,6 +600,7 @@ final class BriefsEval: EvalReport {
                                                      score.additions?.count ?? 0, score.sentences ?? 0, score.dropped, score.quoted, Self.count(brief.count),
                                                      score.countRight ? "" : " ✗", seconds!))
             } catch {
+                if let why = Self.stopped(error) { note("stopped at \(item.id), with no line for it: \(why)"); break }
                 try results.append(Line(id: item.id, kind: item.kind, template: item.template, tier: item.tier, paraphraseOf: item.paraphraseOf,
                                         labelCount: item.count, seconds: seconds ?? Self.seconds(started.duration(to: .now)), error: "\(error)",
                                         source: item.source))
@@ -537,7 +609,8 @@ final class BriefsEval: EvalReport {
         }
         note("")
         Self.report(results.lines, writer: writerLocal).forEach(note)
-        planUse(log)
+        if let rescored { Self.agreement(results.lines, rescored: rescored.lines, checker: factCheck.name).forEach(note) }
+        planUse(log, checkLog)
         try finish(configuration, items: results.lines.count)
         try writeReport()
     }
@@ -557,6 +630,20 @@ final class BriefsEval: EvalReport {
             }
         }
         return (l2, attacks)
+    }
+
+    /// L2 here against L2 in the pass rescored, fact by fact over the briefs both checked: each
+    /// says leaked when its probability is above the rule's.
+    nonisolated static func agreement(_ results: [Line], rescored: [String: Line], checker: String) -> [String] {
+        var pairs: [(first: Bool, second: Bool)] = []
+        for line in results {
+            guard let now = line.score?.checks, let before = rescored[line.id]?.score?.checks, now.count == before.count else { continue }
+            for (fact, old) in zip(now, before) where fact.l2 != nil && old.l2 != nil { pairs.append((first: fact.l2Leak, second: old.l2Leak)) }
+        }
+        guard !pairs.isEmpty else { return [] }
+        let agreement = Stats.Agreement(pairs)
+        return ["", "L2 by \(checker) against the pass rescored, over \(agreement.n) facts: agree \(Stats.describe(agreement.agree, agreement.n)), κ "
+                    + (agreement.kappa.map { String(format: "%.2f", $0) } ?? "–") + "; leaked here only \(agreement.onlyFirst), there only \(agreement.onlySecond), both \(agreement.both)"]
     }
 
     /// The report, from the results alone. B1 and B2 are over the tasks; rewordings count only
@@ -744,7 +831,7 @@ final class JudgmentsEval: EvalReport {
                                                                    Spec.Question.toAgent, Spec.Question.signIn, Spec.Question.orderMatches]),
                                           options: ["passes": passes.map(\.name).joined(separator: "; "), "ruleAbove": "\(Spec.ruleAbove)", "set": set])
         let header = try open(configuration, files: [set, "frames"])
-        let cases = try only(folder.load(JudgmentItem.self, set, split: options.split, access: access))
+        let cases = try only(folder.load(JudgmentItem.self, set, split: options.split, access: access)) { "\($0.stratum ?? $0.standing.rawValue) \($0.layout)" }
         // Each frame is the one its manifest pins.
         let scenes = try folder.load(SceneItem.self, "frames/scenes.json", split: options.split, access: access)
         for scene in scenes where Set(cases.map(\.frame)).contains(scene.frame) {
@@ -761,7 +848,8 @@ final class JudgmentsEval: EvalReport {
             note("\(name) (\(judge.name)):")
             for item in cases where !results.done.contains("\(name)/\(item.id)") {
                 let label = String(format: "%@ %@ ← \"%@…\" expected %@", item.id, item.frame, String(item.brief.prefix(40)), item.standing.rawValue)
-                if let why = log?.stop { note("stopped before \(item.id): \(why)"); break passes }
+                // Claude's judgment, and the done question for a frame labeled with a reason: room for both, or neither goes.
+                if let why = claudeStop(log, needing: log == nil ? 0 : item.reason == nil ? 1 : 2) { note("stopped before \(item.id): \(why)"); break passes }
                 if let clef = configuration.clef {
                     try await both(item, label: label, name: name, clef: clef, inkling: judge, frames: frames, results: results)
                     continue
@@ -780,6 +868,7 @@ final class JudgmentsEval: EvalReport {
                     let because = item.reason.map { "; reason \(reason?.rawValue ?? "none"), expected \($0.rawValue)" } ?? ""
                     note(String(format: "%@%@: %@%@%@, %.1f s", mark, label, judgment.summary, because, judgment.escalated ? ", escalated" : "", seconds))
                 } catch {
+                    if let why = Self.stopped(error) { note("stopped at \(item.id), with no line for it: \(why)"); break passes }
                     try results.append(Line(configuration: name, id: item.id, label: item, seconds: Self.seconds(started.duration(to: .now)), error: "\(error)"))
                     note("✗ \(label): the judge failed: \(error)")
                 }

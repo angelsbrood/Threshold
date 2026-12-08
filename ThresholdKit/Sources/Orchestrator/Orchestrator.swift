@@ -101,6 +101,10 @@ public enum Orchestrator {
         /// How the scripted stand-ins draw (milestone 5, item 3): the entries sharing a word with
         /// the ask, everything, or nothing. oMLX's Clef ignores it.
         public var draw: ScriptedDrawer.Mode = .words
+        /// With Claude: the run's share of milestone 5's ledger (decision 5), checked before each
+        /// step and given each one. A step it stops ends the run, and nothing is retried. Nil: no
+        /// ledger, only the check that no step drew on extra usage.
+        public var claudeBudget: ClaudeBudget?
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
             self.task = task
@@ -223,7 +227,8 @@ public enum Orchestrator {
             let manager = RoomManager(settings: roomSettings)
             if !manager.swept.isEmpty { RoomCheck.echo("[run] swept rooms whose owners had gone: \(manager.swept.joined(separator: ", "))") }
             let claude = options.provider == .claude
-                ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude")))
+                ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude"),
+                                                 budget: options.claudeBudget))
                 : nil
             // Sealed the moment the shop signals checkout: from then on nothing reaches the provider.
             let gate = ProviderGate(claude ?? ScriptedProvider(shop: shop, adversary: options.adversary, extraItem: options.extraItem))

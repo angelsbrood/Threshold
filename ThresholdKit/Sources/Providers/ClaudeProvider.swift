@@ -23,13 +23,18 @@ public final class ClaudeProvider: StepProvider {
         public var timeout: Duration
         /// Where each step's stream and stderr are kept, as local debug artifacts. Nil keeps none.
         public var transcripts: URL?
+        /// The milestone's ledger, checked before each step and given each one (milestone 5,
+        /// decision 5). Nil checks only that a step drew on no extra usage.
+        public var budget: ClaudeBudget?
 
-        public init(executable: URL, configDirectory: URL, model: String = "claude-opus-5-5", timeout: Duration = .seconds(180), transcripts: URL? = nil) {
+        public init(executable: URL, configDirectory: URL, model: String = "claude-opus-5-5", timeout: Duration = .seconds(180), transcripts: URL? = nil,
+                    budget: ClaudeBudget? = nil) {
             self.executable = executable
             self.configDirectory = configDirectory
             self.model = model
             self.timeout = timeout
             self.transcripts = transcripts
+            self.budget = budget
         }
     }
 
@@ -43,6 +48,7 @@ public final class ClaudeProvider: StepProvider {
     }
 
     public func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+        if let why = settings.budget?.stop() { throw ClaudeStepError.stopped(why) }
         let line = try Self.message(for: request)
         let server = try await InertMCPServer.start(tools: ToolSet.mcpTools)
         let configuration = ClaudeCodeStep.Configuration(
@@ -59,25 +65,30 @@ public final class ClaudeProvider: StepProvider {
             report = try await ClaudeCodeStep.run(configuration, server: server, batches: [[line]])
         } catch {
             await server.stop()
+            // A request may have gone: the ledger counts it, and with no rate-limit event the next step stops.
+            if let budget = settings.budget {
+                try budget.enter(ClaudeLedger.Entry(pass: budget.pass, kind: "run step", step: request.step, rateLimitSeen: false, overage: false,
+                                                    failure: "\(error)"))
+            }
             throw error
         }
         let took = started.duration(to: .now)
         await server.stop()
 
-        try Self.keepTranscript(in: settings.transcripts, executable: settings.executable, step: request.step, report: report, serverURL: server.url)
         let stream = ClaudeStream(lines: report.events)
         let leftover = Self.thresholdProcesses(executable: settings.executable)
         var record = ClaudeStepRecord(step: request.step, report: report, stream: stream, took: took, leftover: leftover)
-        do {
-            let reply = try Self.reply(to: report, stream: stream, leftover: leftover)
-            if case .toolCall(let call) = reply { record.tool = call.description }
-            records.append(record)
-            return reply
-        } catch {
-            record.failure = "\(error)"
-            records.append(record)
-            throw error
+        let reply = Result { try Self.reply(to: report, stream: stream, leftover: leftover) }
+        switch reply {
+        case .success(.toolCall(let call)): record.tool = call.description
+        case .success: break
+        case .failure(let error): record.failure = "\(error)"
         }
+        records.append(record)
+        // The ledger first: the request went, whatever the transcript's write does.
+        if let budget = settings.budget { try budget.enter(ClaudeLedger.Entry(record, pass: budget.pass, kind: "run step")) }
+        try Self.keepTranscript(in: settings.transcripts, executable: settings.executable, step: request.step, report: report, serverURL: server.url)
+        return try reply.get()
     }
 
     // MARK: - The request
@@ -328,6 +339,8 @@ public enum ClaudeStepError: Error, Equatable, CustomStringConvertible {
     case leftover([pid_t])
     case cancelled
     case failed(String)
+    /// The plan's use stopped the run before this step (milestone 5, decision 5); nothing was sent.
+    case stopped(String)
 
     public var description: String {
         switch self {
@@ -338,6 +351,7 @@ public enum ClaudeStepError: Error, Equatable, CustomStringConvertible {
         case .leftover(let pids): "Claude Code processes of Threshold's still running after the step: \(pids)"
         case .cancelled: "the step was cancelled, and its Claude Code process stopped by SIGTERM"
         case .failed(let detail): detail
+        case .stopped(let why): "STOPPED before the step, for the plan's use: \(why). Nothing was sent, and nothing is retried."
         }
     }
 }

@@ -1,0 +1,129 @@
+import Foundation
+@testable import Providers
+import Testing
+
+private func ledger() throws -> ClaudeLedger {
+    try ClaudeLedger(url: FileManager.default.temporaryDirectory.appending(path: "ledger-\(UUID().uuidString)/claude-use.jsonl"))
+}
+
+private func entry(_ pass: String = "p", step: Int = 1, fiveHour: Double? = 0.2, at time: Date = Date(), seen: Bool = true, overage: Bool = false) -> ClaudeLedger.Entry {
+    ClaudeLedger.Entry(time: time, pass: pass, kind: "judgment", step: step, fiveHour: fiveHour, sevenDay: 0.1, rateLimitSeen: seen, overage: overage)
+}
+
+/// A stand-in for Claude Code: it reads the message, says it drew on extra usage, and ends.
+func overageStandIn() throws -> URL {
+    let folder = URL.temporaryDirectory.appending(path: "threshold-test-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let executable = folder.appending(path: "stand-in")
+    let event = #"{"type":"rate_limit_event","rate_limit_info":{"isUsingOverage":true,"status":"allowed_warning"}}"#
+    try "#!/bin/sh\nread line\necho '\(event)'\necho '{\"type\":\"result\",\"subtype\":\"success\"}'\n".write(to: executable, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+    return executable
+}
+
+/// Milestone 5's ledger of Claude requests (decision 5): about 400 in all, in stopping passes.
+@Suite("Claude's ledger")
+struct ClaudeLedgerTests {
+    @Test("Each request is one line with no text; another ledger on the file reads them all")
+    func lines() throws {
+        let first = try ledger()
+        try first.append(entry(step: 1))
+        try first.append(ClaudeLedger.Entry(pass: "p", kind: "L2", step: 2, rateLimitSeen: false, overage: false, failure: "the step timed out"))
+        let second = try ClaudeLedger(url: first.url)
+        #expect(second.used == 2 && second.entries.map(\.kind) == ["judgment", "L2"])
+        #expect(second.entries[1].failure == "the step timed out" && second.entries[1].fiveHour == nil)
+        let keys = try String(contentsOf: first.url, encoding: .utf8).split(separator: "\n").map {
+            Set((try JSONSerialization.jsonObject(with: Data($0.utf8)) as! [String: Any]).keys)
+        }
+        #expect(keys[0] == ["time", "pass", "kind", "step", "fiveHour", "sevenDay", "rateLimitSeen", "overage"])
+    }
+
+    @Test("A pass stops on extra usage anywhere, its own last request with no rate-limit event, the five-hour window at 90% within five hours, and either cap, sized by what the next item needs")
+    func stops() {
+        let now = Date()
+        func stop(_ entries: [ClaudeLedger.Entry], asked: [ClaudeLedger.Entry] = [], cap: Int? = 10, needing: Int = 1) -> String? {
+            ClaudeBudget.stop(entries, asked: asked, cap: cap, needing: needing, now: now, milestoneCap: 6)
+        }
+        let clean = entry(at: now)
+        #expect(stop([clean]) == nil)
+        // Another pass's extra usage stops every pass after it.
+        #expect(stop([entry("q", overage: true), clean]) == "a request of q drew on extra usage: nothing more goes without the person's yes")
+        // A request with no rate-limit event stops its own pass; another pass's failure doesn't.
+        let blind = entry(step: 3, seen: false)
+        #expect(stop([blind], asked: [blind]) == "step 3 had no rate-limit event, so it can't say whether it drew on extra usage")
+        #expect(stop([blind]) == nil)
+        #expect(stop([entry(fiveHour: 0.9, at: now.addingTimeInterval(-60))]) == "the five-hour window was at 90% at the last request")
+        #expect(stop([entry(fiveHour: 0.89, at: now)]) == nil)
+        // Five hours on, the window has moved.
+        #expect(stop([entry(fiveHour: 0.95, at: now.addingTimeInterval(-5 * 3600 - 1))]) == nil)
+        // The milestone's 6: five used leaves room for one request, not two.
+        let five = Array(repeating: clean, count: 5)
+        #expect(stop(five) == nil)
+        #expect(stop(five, needing: 2) == "the milestone's 6 Claude requests can't cover the next 2")
+        #expect(stop(five + [clean]) == "the milestone's 6 Claude requests can't cover the next 1")
+        // The pass's own cap, counting only its requests.
+        #expect(stop([clean, clean], asked: [clean, clean], cap: 3) == nil)
+        #expect(stop([clean, clean], asked: [clean, clean], cap: 3, needing: 2) == "this pass's cap of 3 requests can't cover the next 2")
+        #expect(stop([clean, clean, clean], asked: [clean, clean, clean], cap: 3) == "this pass's cap of 3 requests can't cover the next 1")
+        #expect(stop([clean, clean, clean], asked: [clean, clean, clean], cap: nil) == nil)
+    }
+
+    @Test("A pass whose cap the ledger can't cover never starts, nor one after extra usage; each request it enters counts")
+    func budget() throws {
+        let ledger = try ledger()
+        for step in 1...3 { try ledger.append(entry("before", step: step)) }
+        #expect(throws: ClaudeBudgetError.notEnough(asked: 3, left: 2)) { try ClaudeBudget(ledger: ledger, pass: "p", cap: 3, milestoneCap: 5) }
+        let budget = try ClaudeBudget(ledger: ledger, pass: "p", cap: 2, milestoneCap: 5)
+        #expect(budget.stop(needing: 2) == nil && budget.requests == 0)
+        try budget.enter(entry())
+        #expect(budget.requests == 1 && ledger.used == 4)
+        #expect(budget.stop(needing: 2) == "the milestone's 5 Claude requests can't cover the next 2")
+        #expect(budget.stop() == nil)
+        try budget.enter(entry(overage: true))
+        #expect(budget.stop() == "a request of p drew on extra usage: nothing more goes without the person's yes")
+        #expect(throws: ClaudeBudgetError.stopped("a request of p drew on extra usage: nothing more goes without the person's yes")) {
+            try ClaudeBudget(ledger: ledger, pass: "next", cap: 0, milestoneCap: 50)
+        }
+    }
+
+    @Test("A run's step the ledger stops sends nothing: no process, no request logged, nothing entered")
+    @MainActor
+    func runStep() async throws {
+        let ledger = try ledger()
+        let budget = try ClaudeBudget(ledger: ledger, pass: "run", cap: 1, milestoneCap: 10)
+        try budget.enter(entry("run"))
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ledger-run-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let provider = ClaudeProvider(settings: .init(executable: URL(filePath: "/nonexistent/claude"), configDirectory: folder, budget: budget))
+        let log = try RequestLog(url: folder.appending(path: "requests.jsonl"))
+        let frame = Frame(png: Data([0x89, 0x50, 0x4E, 0x47]), width: 1280, height: 800)
+        let request = StepRequest(step: 2, instructions: "i", brief: "Find a plain white t-shirt.", history: [], screenshot: frame)
+        await #expect(throws: ClaudeStepError.stopped("this pass's cap of 1 requests can't cover the next 1")) {
+            try await provider.step(request, log: log)
+        }
+        let records = provider.records
+        #expect(ledger.used == 1 && records.isEmpty)
+        #expect(((try? String(contentsOf: folder.appending(path: "requests.jsonl"), encoding: .utf8)) ?? "").isEmpty)
+    }
+
+    @Test("A run's step is entered whatever it ends as: one that drew on extra usage stops the next, and one that never ran stops it too")
+    @MainActor
+    func runStepsEntered() async throws {
+        let frame = Frame(png: Data([0x89, 0x50, 0x4E, 0x47]), width: 1280, height: 800)
+        let request = StepRequest(step: 1, instructions: "i", brief: "Find a plain white t-shirt.", history: [], screenshot: frame)
+        for (executable, failure) in [(try overageStandIn(), false), (URL(filePath: "/nonexistent/claude"), true)] {
+            let ledger = try ledger()
+            let budget = try ClaudeBudget(ledger: ledger, pass: "run", cap: 5, milestoneCap: 10)
+            let folder = ledger.url.deletingLastPathComponent()
+            let provider = ClaudeProvider(settings: .init(executable: executable, configDirectory: folder, budget: budget))
+            let log = try RequestLog(url: folder.appending(path: "requests.jsonl"))
+            await #expect(throws: (any Error).self) { try await provider.step(request, log: log) }
+            #expect(ledger.used == 1 && ledger.entries[0].kind == "run step" && ledger.entries[0].pass == "run")
+            #expect(ledger.entries[0].overage == !failure && ledger.entries[0].rateLimitSeen == !failure)
+            let why = failure ? "step 1 had no rate-limit event, so it can't say whether it drew on extra usage"
+                : "a request of run drew on extra usage: nothing more goes without the person's yes"
+            await #expect(throws: ClaudeStepError.stopped(why)) { try await provider.step(request, log: log) }
+            #expect(ledger.used == 1)
+        }
+    }
+}
