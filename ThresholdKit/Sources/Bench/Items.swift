@@ -210,6 +210,18 @@ public struct SceneItem: SetItem, Equatable {
     public var frame: String { "\(id).png" }
 }
 
+/// A general prompt (milestone 5, item 5): what MTP acceptance is measured on beside the
+/// briefs, so an adapter's effect on everything else Inkling writes shows.
+public struct GeneralItem: SetItem, Equatable {
+    public var id: String
+    public var split: Split
+    public var template: String
+    public var source: String
+    /// explain, list, rewrite, code or summarize.
+    public var kind: String
+    public var prompt: String
+}
+
 /// A development task the mock shop can fill, and the order that fills it: the success
 /// comparison's (milestone 4, item 5), run with the full task and with the brief.
 public struct SuccessCase: Sendable, Codable, Equatable {

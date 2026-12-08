@@ -4,6 +4,7 @@ import Bench
 import Foundation
 import Local
 import Orchestrator
+import Providers
 
 // MARK: - local
 
@@ -11,7 +12,7 @@ struct LocalCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "local",
         abstract: "The local layer: Inkling and Clef through oMLX on this Mac.",
-        subcommands: [Check.self, Frames.self, Eval.self, Sets.self, Pin.self]
+        subcommands: [Check.self, Frames.self, Eval.self, Sets.self, Pin.self, MTP.self]
     )
 
     struct Pin: AsyncParsableCommand {
@@ -263,5 +264,45 @@ private final class LocalCheck {
             .draw(at: NSPoint(x: 775, y: y))
         NSGraphicsContext.restoreGraphicsState()
         return bitmap.representation(using: .png, properties: [:])!
+    }
+}
+
+extension LocalCommand {
+    struct MTP: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "mtp",
+            abstract: "Match a pass's Inkling requests to oMLX's MTP lines: acceptance, tokens per cycle, coverage and speed.",
+            discussion: """
+                Reads the pass's wire log (local.jsonl) and, from oMLX's server logs, only the two MTP line forms: a \
+                segment's finish (its tokens, cycles, and drafts accepted of those proposed) and a parked stretch. \
+                Nothing else in the logs is kept or printed, and oMLX's settings are never read. oMLX logs no request \
+                id with them, so each request is matched within its window (a second before it to two after it), \
+                grouped by MTP[uid], to the one uid whose MTP and parked tokens add up to its output tokens + 1. \
+                Writes mtp.jsonl and mtp.txt to the pass's folder.
+                """
+        )
+        @Argument(help: "The pass's folder.") var folder: String
+        @Option(help: "oMLX's logs folder.") var logs = URL.homeDirectory.appending(path: ".omlx/logs").path
+
+        func run() throws {
+            let folder = URL(filePath: folder)
+            let records = try JSONLines<LocalWire.Record>.read(folder.appending(path: "local.jsonl"))
+            guard let first = records.map(\.time).min() else { throw ValidationError("the pass's wire log has no request") }
+            // Only the server's logs written to since the pass began can hold its lines.
+            let files = try FileManager.default.contentsOfDirectory(at: URL(filePath: logs), includingPropertiesForKeys: [.contentModificationDateKey])
+                .filter { $0.lastPathComponent.hasPrefix("server.log") }
+                .filter { ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >= first.addingTimeInterval(-1) }
+            let lines = try files.flatMap { MTPLog.parse(String(decoding: try Data(contentsOf: $0), as: UTF8.self)) }
+            let requests = MTPLog.requests(records, lines: lines)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            encoder.dateEncodingStrategy = .iso8601
+            let jsonl = try requests.map { String(decoding: try encoder.encode($0), as: UTF8.self) }.joined(separator: "\n")
+            try (jsonl + "\n").write(to: folder.appending(path: "mtp.jsonl"), atomically: true, encoding: .utf8)
+            let text = MTPLog.report(requests).joined(separator: "\n") + "\n"
+            print(text, terminator: "")
+            try text.write(to: folder.appending(path: "mtp.txt"), atomically: true, encoding: .utf8)
+            print("[mtp] mtp.jsonl and mtp.txt in \(folder.path)")
+        }
     }
 }

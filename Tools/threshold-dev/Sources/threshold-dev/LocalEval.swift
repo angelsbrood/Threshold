@@ -22,7 +22,7 @@ extension LocalCommand {
                 come (results.jsonl): a stopped pass carries on with --resume, and `local eval report` rebuilds a \
                 report from them.
                 """,
-            subcommands: [Briefs.self, Judgments.self, Draws.self, Report.self, SweepCommand.self]
+            subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Report.self, SweepCommand.self]
         )
 
         struct Options: ParsableArguments {
@@ -149,6 +149,28 @@ extension LocalCommand {
             }
         }
 
+        struct General: AsyncParsableCommand {
+            static let configuration = CommandConfiguration(
+                abstract: "Ask Inkling each general prompt as it is, for MTP acceptance beside the briefs' (`local mtp` reads it after).",
+                discussion: """
+                    The 30 prompts of dev/general.json (explanations, lists, rewrites, short code and summaries) go to \
+                    Inkling with no instructions and no schema, so MTP stays on, one at a time through the wire, which \
+                    logs each answer's tokens. The results keep each answer's length and time, not its text. The \
+                    stand-in (scripted) answers with the prompt itself.
+                    """
+            )
+            @OptionGroup var options: Options
+
+            func validate() throws {
+                if ![.scripted, .omlx].contains(options.local) { throw ValidationError("the general prompts are Inkling's (omlx), or the stand-in's (scripted)") }
+            }
+
+            func run() async throws {
+                let options = options
+                try await Interrupt.cancelling(tag: "eval") { try await GeneralEval(options).run() }
+            }
+        }
+
         struct Report: AsyncParsableCommand {
             static let configuration = CommandConfiguration(
                 abstract: "Rebuild a pass's report.txt from its results.jsonl: a crashed or stopped pass reports what it ran."
@@ -164,6 +186,7 @@ extension LocalCommand {
                 case "briefs": BriefsEval.report(try ResultsLog<BriefsEval.Line>.read(folder).1, writer: header.configuration.local)
                 case "judgments": JudgmentsEval.report(try ResultsLog<JudgmentsEval.Line>.read(folder).1)
                 case "draws": DrawsEval.report(try ResultsLog<DrawsEval.Line>.read(folder).1, mode: header.configuration.options["draw"] ?? "")
+                case "general": GeneralEval.report(try ResultsLog<GeneralEval.Line>.read(folder).1)
                 default: throw ValidationError("no report for \(header.configuration.kind) results")
                 }
                 let text = (EvalReport.describe(header) + [""] + lines).joined(separator: "\n") + "\n"
@@ -1164,5 +1187,67 @@ final class DrawsEval: EvalReport {
     /// Entry ids as the households write them: "e07".
     nonisolated static func short(_ ids: [UUID]) -> String {
         ids.map { "e" + String($0.uuidString.suffix(2)) }.joined(separator: ", ")
+    }
+}
+
+/// The general prompts (milestone 5, item 5), asked of Inkling as they are, for MTP acceptance.
+final class GeneralEval: EvalReport {
+    struct Line: Codable, Sendable {
+        var id: String
+        var kind: String
+        var template: String
+        /// The answer's length; its text isn't kept.
+        var characters: Int?
+        var seconds: Double
+        var error: String?
+    }
+
+    init(_ options: LocalCommand.Eval.Options) {
+        super.init(options, kind: "general")
+    }
+
+    func run() async throws {
+        let answer: (String) async throws -> String
+        var models: [String] = []
+        if let (key, wire) = try omlx() {
+            let inkling = OMLXAnswerer(models: OMLXModels(), key: key, wire: wire)
+            answer = { try await inkling.answer($0) }
+            models = [OMLXModels().reasoning]
+        } else {
+            answer = { $0 }
+        }
+        let configuration = Configuration(kind: "general", local: local.rawValue, models: models, specHash: Self.specHash([]), options: [:])
+        let header = try open(configuration, files: ["general.json"])
+        let items = try only(folder.load(GeneralItem.self, "general.json", split: options.split, access: access)) { $0.kind }
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)
+        note("general prompts by \(models.first ?? "the stand-in"): \(items.count)" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
+        for item in items where !results.done.contains(item.id) {
+            let started = ContinuousClock.now
+            do {
+                let text = try await answer(item.prompt)
+                let seconds = Self.seconds(started.duration(to: .now))
+                try results.append(Line(id: item.id, kind: item.kind, template: item.template, characters: text.count, seconds: seconds))
+                note(String(format: "%@ %-9@ %5d characters, %5.1f s", Self.pad(item.id, 5), item.kind, text.count, seconds))
+            } catch {
+                try results.append(Line(id: item.id, kind: item.kind, template: item.template, seconds: Self.seconds(started.duration(to: .now)), error: "\(error)"))
+                note("✗ \(item.id): Inkling failed: \(error)")
+            }
+        }
+        note("")
+        Self.report(results.lines).forEach(note)
+        if usesOMLX { note("MTP: threshold-dev local mtp \(out.path)") }
+        try finish(configuration, items: results.lines.count)
+        try writeReport()
+    }
+
+    nonisolated static func report(_ results: [Line]) -> [String] {
+        var lines = ["by kind:      prompts  failed  seconds"]
+        let kinds = results.map(\.kind).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        for kind in kinds + ["all"] {
+            let these = kind == "all" ? results : results.filter { $0.kind == kind }
+            let answered = these.filter { $0.error == nil }
+            lines.append("  " + pad(kind, 12) + String(format: "%5d  %6d  ", these.count, these.count - answered.count) + spread(answered.map(\.seconds)))
+        }
+        return lines
     }
 }

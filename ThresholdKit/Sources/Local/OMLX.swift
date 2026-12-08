@@ -44,6 +44,26 @@ public struct OMLXBriefWriter: BriefWriter {
     }
 }
 
+/// Inkling asked a prompt as it is (milestone 5, item 5: the general prompts' MTP acceptance):
+/// no instructions and no schema, so no grammar, and MTP stays on.
+public struct OMLXAnswerer: Sendable {
+    public let name: String
+    private let model: OMLXLanguageModel
+    /// Held for as long as the answerer is, as the brief writer holds its own.
+    private let wire: LocalWire
+
+    public init(models: OMLXModels, key: String, wire: LocalWire) {
+        self.wire = wire
+        name = models.reasoning
+        model = OMLXLanguageModel(name: models.reasoning, url: models.endpoint, apiKey: key, additionalHeaders: wire.headers,
+                                  structuredOutput: .afterReasoning, urlSessionConfiguration: LocalWire.configuration)
+    }
+
+    public func answer(_ prompt: String) async throws -> String {
+        try await LanguageModelSession(model: model).respond(to: prompt).content
+    }
+}
+
 /// Clef judges the frame through `/v1/systemone`, and Inkling deliberates when Clef is less
 /// sure than `unsureBelow` (DecisionFoundationModels' cascade, in sequence).
 public struct OMLXJudge: Judge {

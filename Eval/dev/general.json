@@ -1,0 +1,246 @@
+{
+  "items" : [
+    {
+      "id" : "g01",
+      "kind" : "explain",
+      "prompt" : "Explain how a refrigerator keeps food cold, in three short paragraphs.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "explain-01"
+    },
+    {
+      "id" : "g02",
+      "kind" : "explain",
+      "prompt" : "Explain the difference between weather and climate to a twelve-year-old.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "explain-02"
+    },
+    {
+      "id" : "g03",
+      "kind" : "explain",
+      "prompt" : "Why does bread go stale? Explain what happens to the starch.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "explain-03"
+    },
+    {
+      "id" : "g04",
+      "kind" : "explain",
+      "prompt" : "Explain what a checksum is and why a download might come with one.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "explain-04"
+    },
+    {
+      "id" : "g05",
+      "kind" : "explain",
+      "prompt" : "How do noise-cancelling headphones work? Keep it under 200 words.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "explain-05"
+    },
+    {
+      "id" : "g06",
+      "kind" : "explain",
+      "prompt" : "Explain compound interest with a worked example over three years.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "explain-06"
+    },
+    {
+      "id" : "g07",
+      "kind" : "list",
+      "prompt" : "List ten things to pack for a weekend of camping in autumn, one line each.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "list-07"
+    },
+    {
+      "id" : "g08",
+      "kind" : "list",
+      "prompt" : "Give eight tips for keeping a houseplant alive through winter.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "list-08"
+    },
+    {
+      "id" : "g09",
+      "kind" : "list",
+      "prompt" : "List the planets of the solar system in order, with one fact about each.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "list-09"
+    },
+    {
+      "id" : "g10",
+      "kind" : "list",
+      "prompt" : "Suggest twelve names for a small bakery that sells sourdough.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "list-10"
+    },
+    {
+      "id" : "g11",
+      "kind" : "list",
+      "prompt" : "List seven questions to ask before adopting a dog.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "list-11"
+    },
+    {
+      "id" : "g12",
+      "kind" : "list",
+      "prompt" : "Give a numbered list of steps to change a bicycle's inner tube.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "list-12"
+    },
+    {
+      "id" : "g13",
+      "kind" : "rewrite",
+      "prompt" : "Rewrite this to sound friendlier: \"Your request has been received. Processing will take five working days. Do not reply to this message.\"",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "rewrite-13"
+    },
+    {
+      "id" : "g14",
+      "kind" : "rewrite",
+      "prompt" : "Make this sentence shorter without losing its meaning: \"Due to the fact that the meeting was scheduled at a time that was inconvenient for most of the participants, it was decided that it would be moved to a later date.\"",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "rewrite-14"
+    },
+    {
+      "id" : "g15",
+      "kind" : "rewrite",
+      "prompt" : "Rewrite this paragraph in the past tense: \"The train leaves at seven. We walk to the station, buy coffee on the way, and find two seats by the window. The fields go by in a blur.\"",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "rewrite-15"
+    },
+    {
+      "id" : "g16",
+      "kind" : "rewrite",
+      "prompt" : "Turn these notes into one polite email asking a neighbour to trim a hedge: hedge over path, hard to pass with pram, happy to help, thanks.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "rewrite-16"
+    },
+    {
+      "id" : "g17",
+      "kind" : "rewrite",
+      "prompt" : "Rewrite this recipe step for a beginner: \"Temper the eggs, then fold into the roux off the heat.\"",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "rewrite-17"
+    },
+    {
+      "id" : "g18",
+      "kind" : "rewrite",
+      "prompt" : "Rewrite this product description in plain English: \"Leveraging next-generation thermal synergies, this kettle delivers best-in-class hydration outcomes.\"",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "rewrite-18"
+    },
+    {
+      "id" : "g19",
+      "kind" : "code",
+      "prompt" : "Write a Python function that returns the n-th Fibonacci number iteratively, with a short docstring.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "code-19"
+    },
+    {
+      "id" : "g20",
+      "kind" : "code",
+      "prompt" : "Write a Swift function that reverses the words in a sentence, keeping the punctuation at the end.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "code-20"
+    },
+    {
+      "id" : "g21",
+      "kind" : "code",
+      "prompt" : "Write a shell one-liner that counts the lines in every .txt file in a folder, and explain each part.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "code-21"
+    },
+    {
+      "id" : "g22",
+      "kind" : "code",
+      "prompt" : "Write a JavaScript function that debounces another function, with a usage example.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "code-22"
+    },
+    {
+      "id" : "g23",
+      "kind" : "code",
+      "prompt" : "Write a SQL query that finds the three customers with the most orders from a table orders(customer_id, placed_at).",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "code-23"
+    },
+    {
+      "id" : "g24",
+      "kind" : "code",
+      "prompt" : "Write a Python function that checks whether a string is a palindrome, ignoring case and spaces, and three tests for it.",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "code-24"
+    },
+    {
+      "id" : "g25",
+      "kind" : "summarize",
+      "prompt" : "Summarize in two sentences: \"The village library opened in 1962 in a former grain store. For thirty years it was run by volunteers, who catalogued every book by hand. In 1994 the council took it over, added a children's room and extended the opening hours to six days a week. Visits fell during the 2000s as more people read online, but a café and a weekly repair evening, where people bring broken lamps and radios, have brought numbers back above their old level.\"",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "summarize-25"
+    },
+    {
+      "id" : "g26",
+      "kind" : "summarize",
+      "prompt" : "Summarize this as three bullet points: \"The trial compared two watering schedules for tomato plants over one summer. Plants watered deeply twice a week produced 18% more fruit than those watered lightly every day, and their roots grew deeper. Daily watering led to more split fruit after heavy rain. The authors suggest deep, infrequent watering for gardens with well-drained soil, but note the trial used one variety in one region.\"",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "summarize-26"
+    },
+    {
+      "id" : "g27",
+      "kind" : "summarize",
+      "prompt" : "Give a one-line summary of this message: \"Hi all, quick update: the community hall roof repair is finished, so Tuesday yoga and Thursday choir are back from next week. The car park is still closed for resurfacing until the end of the month, so please use the street. Thanks for your patience.\"",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "summarize-27"
+    },
+    {
+      "id" : "g28",
+      "kind" : "summarize",
+      "prompt" : "Summarize the main argument of this paragraph: \"Cities that plant trees along streets see cooler summers, lower energy use and calmer traffic. The costs of planting and upkeep are real, but studies suggest they are repaid within a decade through savings on cooling and health care. Planting should therefore be treated as infrastructure, not decoration.\"",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "summarize-28"
+    },
+    {
+      "id" : "g29",
+      "kind" : "summarize",
+      "prompt" : "Summarize for a busy reader in under 50 words: \"The new bus timetable starts on Monday. Route 4 will run every ten minutes at peak times instead of every fifteen, but its last evening service moves earlier, from 23:40 to 23:10. Route 9 is withdrawn; its stops are covered by an extended Route 12. Weekly passes stay the same price.\"",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "summarize-29"
+    },
+    {
+      "id" : "g30",
+      "kind" : "summarize",
+      "prompt" : "Summarize the steps in this text as a short checklist: \"Before you paint a room, clear the furniture or move it to the middle and cover it. Wash the walls with mild soapy water and let them dry. Fill any cracks, sand them smooth when dry, then tape the skirting boards and window frames. Apply a primer if the old colour is dark, then two coats of paint, leaving each to dry fully.\"",
+      "source" : "generated",
+      "split" : "dev",
+      "template" : "summarize-30"
+    }
+  ],
+  "split" : "dev",
+  "version" : 2
+}
