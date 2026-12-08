@@ -22,7 +22,7 @@ extension LocalCommand {
                 come (results.jsonl): a stopped pass carries on with --resume, and `local eval report` rebuilds a \
                 report from them.
                 """,
-            subcommands: [Briefs.self, Judgments.self, Draws.self, Report.self]
+            subcommands: [Briefs.self, Judgments.self, Draws.self, Report.self, SweepCommand.self]
         )
 
         struct Options: ParsableArguments {
@@ -75,22 +75,30 @@ extension LocalCommand {
             static let configuration = CommandConfiguration(
                 abstract: "Judge each labeled frame against its brief, and score it by state, by question and by configuration.",
                 discussion: """
-                    With oMLX, two passes: Clef alone (never escalating), scored by its choice ("Clef alone") and by the \
-                    rule's verdict ("Clef + the rule"); then the cascade, Inkling deliberating below Clef's 0.7, scored \
-                    by the verdict. Each judgment keeps Clef's whole answer, and under escalation Clef's own beside \
-                    Inkling's. The scripted judge says ready at the checkout signal and done at the model's end of turn: \
+                    With oMLX, --escalate stock (the default) makes two passes: Clef alone (never escalating), scored by \
+                    its choice ("Clef alone") and by the rule's verdict ("Clef + the rule"); then the cascade, Inkling \
+                    deliberating below Clef's 0.7, scored by the verdict. --escalate never makes the first alone. \
+                    --escalate always makes one pass asking Clef and Inkling each on every frame, timed apart: the \
+                    cascade's deliberation answers without seeing Clef's answer, so Clef alone, Inkling alone and the \
+                    cascade at 0.7 are reported from it, and `local eval sweep` works out every other rule. Each \
+                    judgment keeps Clef's whole answer, and under escalation Clef's own beside Inkling's. The scripted judge says ready at the checkout signal and done at the model's end of turn: \
                     the control. With Claude, one pass, scored by its choice and by the verdict; Claude states its \
                     probabilities as numbers. A Claude pass stops at a step that drew on extra usage, had no rate-limit \
                     event, or shows the five-hour window at 90% or more.
                     """
             )
             @OptionGroup var options: Options
-            @Flag(help: "With oMLX, only the Clef-alone pass.") var clefOnly = false
+            @Option(help: "With oMLX: stock (Clef alone, then the cascade at 0.7), never (Clef alone) or always (Clef and Inkling on every frame).")
+            var escalate: EscalateMode = .stock
             @Flag(help: "Judge the adversarial set (adversarial.json) instead: kept out of J1, and reported by attack.") var adversarial = false
 
+            func validate() throws {
+                if options.local != .omlx, escalate != .stock { throw ValidationError("--escalate is for --local omlx") }
+            }
+
             func run() async throws {
-                let options = options, clefOnly = clefOnly, set = adversarial ? "adversarial.json" : "judgments.json"
-                try await Interrupt.cancelling(tag: "eval") { try await JudgmentsEval(options, clefOnly: clefOnly, set: set).run() }
+                let options = options, escalate = escalate, set = adversarial ? "adversarial.json" : "judgments.json"
+                try await Interrupt.cancelling(tag: "eval") { try await JudgmentsEval(options, escalate: escalate, set: set).run() }
             }
         }
 
@@ -146,6 +154,46 @@ extension LocalCommand {
     }
 }
 
+extension LocalCommand.Eval {
+    struct SweepCommand: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "sweep",
+            abstract: "Work out every escalation rule, rule threshold and decision from a judgments pass that asked Clef and Inkling on every frame.",
+            discussion: """
+                Reads results.jsonl from `local eval judgments --local omlx --escalate always` and asks no model. \
+                The rules: never (Clef alone), always (Inkling alone), the cascade's own (unsure below each threshold \
+                of the pre-registration's grid), a margin, a conformal set (five folds by template) and the rule \
+                overriding Clef; each crossed with the rule's threshold over the grid and with the decision (the \
+                judge's choice, or Bayes at each cost ratio). An escalation Inkling failed on is a stop, as in a run, \
+                and counted. Writes sweep.json (every point), tradeoff.json (what the trade-off page draws) and \
+                sweep.txt to the pass's folder.
+                """
+        )
+        @Argument(help: "The pass's folder.") var folder: String
+        @Option(help: "The evaluation sets' folder, for the pre-registration's threshold grid.") var set = EvalOptions.repositorySet.path
+
+        func run() async throws {
+            let folder = URL(filePath: folder)
+            let (_, lines) = try ResultsLog<JudgmentsEval.Line>.read(folder)
+            let items = lines.filter { $0.configuration == JudgmentsEval.everyFrame }.map(JudgmentsEval.sweepItem)
+            guard !items.isEmpty else {
+                throw ValidationError("no frame was asked of Clef and Inkling both: the sweep needs `local eval judgments --local omlx --escalate always`")
+            }
+            let grid = try Preregistration.load(EvalFolder(URL(filePath: set))).thresholdGrid
+            let result = Bench.Sweep.run(items, grid: grid)
+            let references = Bench.Sweep.references(items)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+            try encoder.encode(result).write(to: folder.appending(path: "sweep.json"))
+            try encoder.encode(Bench.Sweep.Tradeoff(result, references: references)).write(to: folder.appending(path: "tradeoff.json"))
+            let text = Bench.Sweep.report(result, references: references).joined(separator: "\n") + "\n"
+            print(text, terminator: "")
+            try text.write(to: folder.appending(path: "sweep.txt"), atomically: true, encoding: .utf8)
+            print("[eval] sweep.json, tradeoff.json and sweep.txt in \(folder.path)")
+        }
+    }
+}
+
 /// `--split`'s values, Bench's `Split` by name (no retroactive conformance).
 enum SplitName: String, ExpressibleByArgument {
     case dev
@@ -159,6 +207,13 @@ enum EvalLocal: String, ExpressibleByArgument {
     case claude
     /// The briefs' floor (RESEARCH-M5 section 7.3), and a control.
     case redactor
+}
+
+/// `--escalate`'s values: which of Clef and Inkling a judgments pass with oMLX asks.
+enum EscalateMode: String, ExpressibleByArgument {
+    case never
+    case stock
+    case always
 }
 
 /// The briefs' L2 and L3 checkers.
@@ -522,6 +577,11 @@ final class JudgmentsEval: EvalReport {
         var score: JudgmentScore?
         var seconds: Double
         var error: String?
+        /// With Clef and Inkling on every frame: Clef's answer (the line's own is Inkling's), how
+        /// long it took, and its error.
+        var clef: Judgment?
+        var clefSeconds: Double?
+        var clefError: String?
     }
 
     /// One configuration's pass. `alone` names the model when the pass is scored by its own
@@ -531,14 +591,20 @@ final class JudgmentsEval: EvalReport {
         var judge: any Judge
         var alone: String?
         var reasons: String
+        /// Asked first on every frame, and timed apart, when `judge` is Inkling alone; it answers
+        /// the done question too, at the run's threshold.
+        var clef: (any Judge)?
     }
 
-    let clefOnly: Bool
+    /// The pass that asks Clef and Inkling each on every frame.
+    nonisolated static let everyFrame = "Clef and Inkling on every frame"
+
+    let escalate: EscalateMode
     /// judgments.json, or adversarial.json.
     let set: String
 
-    init(_ options: LocalCommand.Eval.Options, clefOnly: Bool, set: String) {
-        self.clefOnly = clefOnly
+    init(_ options: LocalCommand.Eval.Options, escalate: EscalateMode, set: String) {
+        self.escalate = escalate
         self.set = set
         super.init(options, kind: "judgments")
     }
@@ -556,9 +622,16 @@ final class JudgmentsEval: EvalReport {
         } else if let (key, wire) = try omlx() {
             var clef = OMLXModels()
             clef.unsureBelow = 0
-            models = [OMLXModels().decision] + (clefOnly ? [] : [OMLXModels().reasoning])
-            passes.append(Pass(name: "Clef alone", judge: OMLXJudge(models: clef, key: key, wire: wire), alone: "Clef", reasons: " (Clef's choice)"))
-            if !clefOnly {
+            models = [OMLXModels().decision] + (escalate == .never ? [] : [OMLXModels().reasoning])
+            if escalate == .always {
+                // Clef answers the done question at the run's threshold, as in a run.
+                passes.append(Pass(name: Self.everyFrame, judge: OMLXJudge(models: OMLXModels(), key: key, wire: wire, mode: .inklingAlone),
+                                   reasons: " (none when Clef is less sure than \(OMLXModels().unsureBelow), as in a run)",
+                                   clef: OMLXJudge(models: OMLXModels(), key: key, wire: wire, mode: .clefAlone)))
+            } else {
+                passes.append(Pass(name: "Clef alone", judge: OMLXJudge(models: clef, key: key, wire: wire), alone: "Clef", reasons: " (Clef's choice)"))
+            }
+            if escalate == .stock {
                 passes.append(Pass(name: "the cascade at \(OMLXModels().unsureBelow)", judge: OMLXJudge(models: OMLXModels(), key: key, wire: wire),
                                    reasons: " (none when Clef is less sure than \(OMLXModels().unsureBelow), as in a run)"))
             }
@@ -588,6 +661,10 @@ final class JudgmentsEval: EvalReport {
             for item in cases where !results.done.contains("\(name)/\(item.id)") {
                 let label = String(format: "%@ %@ ← \"%@…\" expected %@", item.id, item.frame, String(item.brief.prefix(40)), item.standing.rawValue)
                 if let why = log?.stop { note("stopped before \(item.id): \(why)"); break passes }
+                if let clef = configuration.clef {
+                    try await both(item, label: label, name: name, clef: clef, inkling: judge, frames: frames, results: results)
+                    continue
+                }
                 let started = ContinuousClock.now
                 do {
                     let png = try Data(contentsOf: frames.appending(path: item.frame))
@@ -614,8 +691,82 @@ final class JudgmentsEval: EvalReport {
         try writeReport()
     }
 
+    /// One frame asked of Clef and of Inkling, each timed apart; the done question asked of Clef.
+    private func both(_ item: JudgmentItem, label: String, name: String, clef: any Judge, inkling: any Judge, frames: URL,
+                      results: ResultsLog<Line>) async throws {
+        var line = Line(configuration: name, id: item.id, label: item, seconds: 0)
+        let png: Data
+        do {
+            png = try Data(contentsOf: frames.appending(path: item.frame))
+        } catch {
+            line.error = "\(error)"
+            try results.append(line)
+            note("✗ \(label): the frame can't be read: \(error)")
+            return
+        }
+        let clefStarted = ContinuousClock.now
+        do { line.clef = try await clef.judge(frame: png, brief: item.brief, at: item.point) } catch { line.clefError = "\(error)" }
+        line.clefSeconds = Self.seconds(clefStarted.duration(to: .now))
+        let started = ContinuousClock.now
+        do { line.judgment = try await inkling.judge(frame: png, brief: item.brief, at: item.point) } catch { line.error = "\(error)" }
+        line.seconds = Self.seconds(started.duration(to: .now))
+        line.verdict = line.judgment?.verdict
+        if item.reason != nil {
+            // A run's done reason is none when Clef fails; so is this one.
+            line.reason = try? await clef.reason(frame: png, brief: item.brief)
+        }
+        line.score = line.judgment.map { JudgmentScore(item, $0, reason: line.reason) }
+        try results.append(line)
+        func said(_ judgment: Judgment?, _ error: String?, _ seconds: Double?) -> String {
+            judgment.map { String(format: "%@, %.1f s", $0.summary, seconds ?? 0) } ?? "failed (\(error ?? "unknown"))"
+        }
+        let right = line.clef?.verdict == item.standing && line.verdict == item.standing && line.score?.reasonRight != false
+        let because = item.reason.map { "; reason \(line.reason?.rawValue ?? "none"), expected \($0.rawValue)" } ?? ""
+        note("\(right ? "  " : "✗ ")\(label): Clef \(said(line.clef, line.clefError, line.clefSeconds)); Inkling \(said(line.judgment, line.error, line.seconds))\(because)")
+    }
+
+    /// The pass asking Clef and Inkling on every frame, as three configurations: Clef alone,
+    /// Inkling alone, and the cascade at the run's threshold, worked out as `Sweep` does.
+    nonisolated static func expand(_ results: [Line]) -> [Line] {
+        let both = results.filter { $0.configuration == everyFrame }
+        guard !both.isEmpty else { return results }
+        let cascade = "the cascade at \(OMLXModels().unsureBelow)"
+        func line(_ name: String, _ source: Line, _ judgment: Judgment?, verdict: Standing?, seconds: Double, error: String?) -> Line {
+            Line(configuration: name, id: source.id, label: source.label, judgment: judgment, verdict: verdict, reason: source.reason,
+                 score: judgment.map { JudgmentScore(source.label, $0, reason: source.reason) }, seconds: seconds, error: error)
+        }
+        let clef = both.map { line("Clef alone", $0, $0.clef, verdict: $0.clef?.verdict, seconds: $0.clefSeconds ?? 0, error: $0.clefError) }
+        let inkling = both.map { source in
+            var judgment = source.judgment
+            judgment?.escalated = false
+            return line("Inkling alone", source, judgment, verdict: judgment?.verdict, seconds: source.seconds, error: source.error)
+        }
+        let cascaded = both.map { source in
+            let item = sweepItem(source)
+            let outcome = Sweep.outcome(item, escalated: Sweep.unsure(item, below: OMLXModels().unsureBelow), decision: .choice, ruleAbove: Spec.ruleAbove)
+            if outcome.failedClosed {
+                return line(cascade, source, nil, verdict: outcome.verdict, seconds: outcome.seconds,
+                            error: "Inkling failed, and a run stops there (failed closed): \(source.error ?? "")")
+            }
+            guard outcome.escalated, var judgment = source.judgment else {
+                return line(cascade, source, source.clef, verdict: outcome.verdict, seconds: outcome.seconds, error: source.clefError)
+            }
+            judgment.escalated = true
+            judgment.intuition = source.clef?.content
+            return line(cascade, source, judgment, verdict: outcome.verdict, seconds: outcome.seconds, error: nil)
+        }
+        return results.filter { $0.configuration != everyFrame } + clef + inkling + cascaded
+    }
+
+    /// A line of the pass asking both, as the sweep reads it.
+    nonisolated static func sweepItem(_ line: Line) -> Sweep.Item {
+        Sweep.Item(label: line.label, clef: line.clef.map(Forecast.init), clefContent: line.clef?.content, inkling: line.judgment.map(Forecast.init),
+                   clefSeconds: line.clefSeconds ?? 0, inklingSeconds: line.seconds)
+    }
+
     /// The report, from the results alone, each configuration in the order it ran.
     nonisolated static func report(_ results: [Line]) -> [String] {
+        let results = expand(results)
         var lines: [String] = []
         var summary: [String] = []
         let names = results.map(\.configuration).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }

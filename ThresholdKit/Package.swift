@@ -159,7 +159,8 @@ let package = Package(
         .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Household", "Providers"]),
         .testTarget(name: "StatsTests", dependencies: ["Stats"]),
         .testTarget(name: "BenchTests", dependencies: ["Bench", "Local", "Providers", "Household", "Fields", "Stats", "Orchestrator",
-                                                       .product(name: "MockShop", package: "MockShop")]),
+                                                       .product(name: "MockShop", package: "MockShop"),
+                                                       .product(name: "DecisionFoundationModels", package: "DecisionFoundationModels")]),
         .testTarget(name: "BaselineTests", dependencies: ["Baseline", "Local", "Providers", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", "Household", .product(name: "X509", package: "swift-certificates")]),
         // Run in the iOS Simulator by `scripts/build.sh link-sim`, against `threshold-dev link

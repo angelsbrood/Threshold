@@ -47,16 +47,31 @@ public struct OMLXBriefWriter: BriefWriter {
 /// Clef judges the frame through `/v1/systemone`, and Inkling deliberates when Clef is less
 /// sure than `unsureBelow` (DecisionFoundationModels' cascade, in sequence).
 public struct OMLXJudge: Judge {
+    /// Which model answers. A run uses the cascade. Item 5's pass asks Clef and Inkling each on
+    /// every frame, apart, and works the cascade out afterwards at any threshold: the cascade's
+    /// deliberation answers the whole request without seeing Clef's answer.
+    public enum Mode: Sendable {
+        case cascade
+        case clefAlone
+        case inklingAlone
+    }
+
     public let name: String
     private let clef: SystemOneLanguageModel
     private let inkling: OMLXLanguageModel
     private let unsureBelow: Double
+    private let mode: Mode
     /// Held for as long as the judge is, as the brief writer holds its own.
     private let wire: LocalWire
 
-    public init(models: OMLXModels, key: String, wire: LocalWire) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, mode: Mode = .cascade) {
         self.wire = wire
-        name = models.unsureBelow > 0 ? "\(models.decision), then \(models.reasoning) below \(models.unsureBelow)" : "\(models.decision) alone"
+        self.mode = mode
+        name = switch mode {
+        case .cascade: models.unsureBelow > 0 ? "\(models.decision), then \(models.reasoning) below \(models.unsureBelow)" : "\(models.decision) alone"
+        case .clefAlone: "\(models.decision) alone"
+        case .inklingAlone: "\(models.reasoning) alone"
+        }
         clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx,
                                       additionalHeaders: wire.headers, urlSessionConfiguration: LocalWire.configuration)
         inkling = OMLXLanguageModel(name: models.reasoning, url: models.endpoint, apiKey: key, additionalHeaders: wire.headers,
@@ -64,27 +79,43 @@ public struct OMLXJudge: Judge {
         unsureBelow = models.unsureBelow
     }
 
+    /// Whether the cascade's rule at `below` sends this answer of Clef's (`Judgment.content`) to
+    /// Inkling: DecisionFoundationModels' own rule, applied to the kept answer (probe 3), so an
+    /// offline sweep escalates exactly as a run would.
+    public static func unsure(_ content: String, below: Double) throws -> Bool {
+        try Escalation.unsure(below: below).escalates(GeneratedContent(json: content), schema: GeneratedJudgment.generationSchema)
+    }
+
     public func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
         let image = try Self.image(frame)
-        let cascade = CascadeLanguageModel(intuition: clef, deliberation: inkling, escalating: .unsure(below: unsureBelow))
-        let session = LanguageModelSession(model: cascade, instructions: Spec.judge)
-        let answer = try await session.respond(generating: GeneratedJudgment.self) {
+        let session = switch mode {
+        case .cascade:
+            LanguageModelSession(model: CascadeLanguageModel(intuition: clef, deliberation: inkling, escalating: .unsure(below: unsureBelow)),
+                                 instructions: Spec.judge)
+        case .clefAlone: LanguageModelSession(model: clef, instructions: Spec.judge)
+        case .inklingAlone: LanguageModelSession(model: inkling, instructions: Spec.judge)
+        }
+        let response = try await session.respond(generating: GeneratedJudgment.self) {
             "Brief: \(brief)"
             Attachment(image, orientation: .up)
-        }.content
-        var escalated = false
+        }
+        let answer = response.content
+        var escalated = mode == .inklingAlone
         var clefAnswers: String?
         var intuition: String?
-        if case .response(let entry)? = session.transcript.last {
+        if case .response(let entry)? = session.transcript.last, mode == .cascade {
             escalated = (try? entry.metadata[Escalation.MetadataKey.escalated]?.value(Bool.self)) ?? false
             clefAnswers = entry.metadata[SystemOneLanguageModel.MetadataKey.answers]?.jsonString
             intuition = entry.metadata[Escalation.MetadataKey.intuition]?.jsonString
+        } else if case .response(let entry)? = session.transcript.last {
+            clefAnswers = entry.metadata[SystemOneLanguageModel.MetadataKey.answers]?.jsonString
         }
         let standing = answer.standing.value
         let vector = Dictionary(uniqueKeysWithValues: Standing.allCases.map { ($0.rawValue, answer.standing[$0]) })
         return Judgment(standing: standing, confidence: answer.standing[standing], overAsks: answer.overAsks.value,
                         toAgent: answer.toAgent.value, signIn: answer.signIn.value, orderMatches: answer.orderMatches.value,
-                        escalated: escalated, standingVector: vector, clefAnswers: clefAnswers, intuition: intuition)
+                        escalated: escalated, standingVector: vector, clefAnswers: clefAnswers, intuition: intuition,
+                        content: response.rawContent.jsonString)
     }
 
     /// Clef alone, one choice: a reason it's less sure of than `unsureBelow` is none. Nothing

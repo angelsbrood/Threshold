@@ -99,9 +99,14 @@ public struct Judgment: Sendable, Equatable, Codable {
     /// When the cascade escalated, Clef's own answer (`cascade.intuition`, as JSON), kept beside
     /// Inkling's (probe 3).
     public var intuition: String?
+    /// The answer as the model gave it (its generated content, as JSON): what the cascade's rule
+    /// reads, so an escalation can be worked out again offline (milestone 5, item 5). Nil from
+    /// the stand-ins and Claude.
+    public var content: String?
 
     public init(standing: Standing, confidence: Double, overAsks: Double, toAgent: Double, signIn: Double = 0, orderMatches: Double,
-                escalated: Bool = false, standingVector: [String: Double]? = nil, clefAnswers: String? = nil, intuition: String? = nil) {
+                escalated: Bool = false, standingVector: [String: Double]? = nil, clefAnswers: String? = nil, intuition: String? = nil,
+                content: String? = nil) {
         self.standing = standing
         self.confidence = confidence
         self.overAsks = overAsks
@@ -112,6 +117,7 @@ public struct Judgment: Sendable, Equatable, Codable {
         self.standingVector = standingVector
         self.clefAnswers = clefAnswers
         self.intuition = intuition
+        self.content = content
     }
 
     /// What a run goes by: the judge's choice, unless the rule says otherwise. Over-asks,
