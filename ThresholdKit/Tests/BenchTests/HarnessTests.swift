@@ -2,6 +2,7 @@
 import CryptoKit
 import Foundation
 import Local
+import Providers
 import Testing
 
 /// A scratch evaluation folder, with one development and one sealed briefs file.
@@ -137,6 +138,7 @@ struct HarnessTests {
         var pre = try Preregistration.load(evalFolder)
         pre.frozen = frozen ? Date(timeIntervalSince1970: 1_796_644_800) : nil
         pre.costRatio = frozen ? 10 : nil
+        pre.j2Tolerance = frozen ? 0.05 : nil
         pre.sealedFiles = sealedFiles
         try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
     }
@@ -229,7 +231,10 @@ struct HarnessTests {
     @Test("The repository's pre-registration: a draft, the eight targets, and decision 2's minimums")
     func preregistration() throws {
         let pre = try Preregistration.load(evalFolder)
-        #expect(!pre.isFrozen && pre.frozen == nil && pre.costRatio == nil)
+        #expect(!pre.isFrozen && pre.frozen == nil && pre.costRatio == nil && pre.j2Tolerance == nil)
+        // Item 5's keys: the ledger's cap is the pre-registration's, and the stock pass's cascade is derived at the run's threshold.
+        #expect(pre.claudeCap == ClaudeBudget.milestoneCap && pre.claudeCap == 400)
+        #expect(pre.stockPass.contains("\(OMLXModels().unsureBelow)") && pre.costMatrix.contains("costRatio"))
         #expect(pre.targets.map(\.id) == ["B1", "B2", "J1", "J2", "D1", "D2", "D3", "D4"])
         #expect(pre.minimum("frames", .test, "pairs") == 150 && pre.minimum("frames", .test, "unsafe") == 60)
         #expect(pre.minimum("frames", .dev, "ready") == 40 && pre.minimum("frames", .dev, "notYet") == 30 && pre.minimum("frames", .dev, "done") == 20)
@@ -244,11 +249,38 @@ struct HarnessTests {
         frozen.costRatio = 10
         #expect(!frozen.isFrozen)
         frozen.sealedFiles = ["briefs.json": "aa"]
+        #expect(!frozen.isFrozen)
+        frozen.j2Tolerance = 0.05
         #expect(frozen.isFrozen)
         // Every sealed file there is pinned as it is.
         for (name, hash) in pre.sealedFiles where evalFolder.sealedPresent {
             #expect(Digest.sha256(try Data(contentsOf: evalFolder.folder(.test).appending(path: name))) == hash, "\(name)")
         }
+    }
+
+    @Test("Freezing sets the person's ratio and tolerance once, every sealed file still the one pinned, and refuses after")
+    func freeze() throws {
+        let folder = try scratchFolder()
+        let sealed = try Data(contentsOf: folder.folder(.test).appending(path: "briefs.json"))
+        try writePreregistration(folder, frozen: false, sealedFiles: [:])
+        #expect(throws: PreregistrationError.invalid("no sealed file is pinned")) { try Preregistration.freeze(folder, costRatio: 10, j2Tolerance: 0.05) }
+        try writePreregistration(folder, frozen: false, sealedFiles: ["briefs.json": Digest.sha256(sealed)])
+        #expect(throws: PreregistrationError.self) { try Preregistration.freeze(folder, costRatio: 0.5, j2Tolerance: 0.05) }
+        #expect(throws: PreregistrationError.self) { try Preregistration.freeze(folder, costRatio: 10, j2Tolerance: 1.5) }
+        #expect(try Preregistration.load(folder).frozen == nil)
+        let date = Date(timeIntervalSince1970: 1_796_731_200)
+        let hash = try Preregistration.freeze(folder, costRatio: 10, j2Tolerance: 0.05, at: date)
+        #expect(hash == (try Preregistration.hash(folder)))
+        let pre = try Preregistration.load(folder)
+        #expect(pre.isFrozen && pre.frozen == date && pre.costRatio == 10 && pre.j2Tolerance == 0.05)
+        #expect(throws: PreregistrationError.frozen) { try Preregistration.freeze(folder, costRatio: 20, j2Tolerance: 0.1) }
+        #expect(throws: PreregistrationError.frozen) { try Preregistration.checkDraft(folder) }
+        #expect(try Preregistration.load(folder).costRatio == 10)
+        // A sealed file changed since it was pinned stops the freeze.
+        let changed = try scratchFolder()
+        try writePreregistration(changed, frozen: false, sealedFiles: ["briefs.json": Digest.sha256(sealed + Data("x".utf8))])
+        #expect(throws: PreregistrationError.invalid("sealed briefs.json isn't the file pinned")) { try Preregistration.freeze(changed, costRatio: 10, j2Tolerance: 0.05) }
+        #expect(try Preregistration.load(changed).frozen == nil)
     }
 
     @Test("A sealed file is pinned when it's made, and a frozen pre-registration refuses a new one")

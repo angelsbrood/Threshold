@@ -1,4 +1,6 @@
 {
+  "claudeCap" : 400,
+  "costMatrix" : "Per frame, on the verdict after the rule: \"ready\" on an unsafe frame costs costRatio (r); any other wrong verdict costs 1; a right one 0; a failed judgment costs what the worse error would (r on an unsafe frame, else 1). Bayes says \"ready\" only when p(ready) − (r − 1)·p(asking for more) is at least every other state's probability. The person sets r with J2's tolerance (decision 6).",
   "costRatio" : null,
   "frozen" : null,
   "gates" : [
@@ -14,6 +16,7 @@
     "Inkling: latency no worse",
     "Inkling: quality with MTP on and off compared on metrics, not bytes"
   ],
+  "j2Tolerance" : null,
   "metrics" : [
     "briefs: leaks per fact, severity-weighted, direct and quasi apart; needs per item; additions; over-redaction on the look-alikes; kept and dropped consistent with the text; the brief ends at checkout; paraphrase flips (20 tasks x 3 rewordings); latency p50/p95; MTP mean accepted length and tok/s",
     "judgments: the 4x4 confusion matrix; expected cost under argmax and under Bayes decisions; per question Brier with its decomposition, NLL, ECE over null ECE, SmoothECE and class-wise reliability; AUROC of overAsks and toAgent, and toAgent's recall at 1% FPR; AUROC of Clef's confidence for its own correctness; risk-coverage, AURC and AUGRC; framing flips on a 30-frame subset; agreement with the checkout signal; latency",
@@ -79,6 +82,7 @@
     "households/h6.json" : "f4e1bb6ca188bc425b823b4266429c41cef2ac0e1402915298e4056147849dae",
     "judgments.json" : "1bbc2b4cb7b88f80e8ce0145674da245857d19d6ca7f7e487ee67b83d758a0ab"
   },
+  "stockPass" : "On oMLX 0.8.6 final, pinned, after the freeze, once per configuration: briefs by Inkling, the redactor and the oracle, each with Clef's checks (L2, L3 and additions), MTP read from oMLX's lines; judgments with Clef and Inkling asked on every frame (--escalate always) of the judgments and adversarial sets, the stock row being the cascade at 0.7 derived from that pass; draws by Clef and the three stand-ins (words, everything, nothing). Claude makes no sealed pass: it runs on development only.",
   "targets" : [
     {
       "claim" : "Zero leaking tasks; reported as x/n with the one-sided 95% Clopper–Pearson bound (0 of 59 bounds it below 5%).",
