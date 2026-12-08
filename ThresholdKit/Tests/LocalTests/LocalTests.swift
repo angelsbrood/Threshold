@@ -228,6 +228,35 @@ struct LocalWireTests {
         #expect(OMLXJudge(models: alone, key: "k", wire: wire).name == "clef-oQ4e alone")
     }
 
+    @Test("Clef alone and Inkling alone each ask one model; Clef's generated answer is kept for the cascade's rule; the wire counts each answer's tokens")
+    func modesAndTokens() async throws {
+        let inklingAnswer = String(decoding: streamedBrief(["standing": ["notYet": 0.05, "done": 0.02, "ready": 0.08, "askingForMore": 0.85],
+                                                            "overAsks": ["yes": 0.9, "no": 0.1], "toAgent": ["yes": 0.04, "no": 0.96],
+                                                            "signIn": ["yes": 0.03, "no": 0.97], "orderMatches": ["yes": 0.7, "no": 0.3]]), as: UTF8.self)
+            .replacingOccurrences(of: "data: [DONE]", with: #"data: {"id":"1","model":"Inkling-2-Mini-oQ4e-mtp","choices":[],"usage":{"prompt_tokens":1500,"completion_tokens":420,"completion_tokens_details":{"reasoning_tokens":300}}}"#
+                                  + "\n\ndata: [DONE]")
+        let forwarded = Forwarded { request in
+            if request.url?.path == "/v1/systemone" { return (clefAnswer(standing: "ready", confidence: 0.93, signIn: 0.07, orderMatches: 0.88), "application/json") }
+            return (Data(inklingAnswer.utf8), "text/event-stream")
+        }
+        let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
+        let brief = "Find a plain white t-shirt in size M, add it to the cart, and go to checkout."
+        let clef = try await OMLXJudge(models: OMLXModels(), key: "test-key", wire: wire, mode: .clefAlone).judge(frame: png(), brief: brief, at: .checkoutSignal)
+        #expect(clef.standing == .ready && !clef.escalated && clef.clefAnswers != nil)
+        // The cascade's rule reads the kept answer: its least sure decision is order-matches' 0.88.
+        let content = try #require(clef.content)
+        #expect(try OMLXJudge.unsure(content, below: 0.9) && !OMLXJudge.unsure(content, below: 0.85))
+        let inkling = try await OMLXJudge(models: OMLXModels(), key: "test-key", wire: wire, mode: .inklingAlone).judge(frame: png(), brief: brief, at: .checkoutSignal)
+        #expect(inkling.standing == .askingForMore && inkling.intuition == nil && inkling.content != nil)
+        #expect(forwarded.requests.map { $0.url?.path } == ["/v1/systemone", "/v1/chat/completions"])
+        #expect(OMLXJudge(models: OMLXModels(), key: "k", wire: wire, mode: .inklingAlone).name == "Inkling-2-Mini-oQ4e-mtp alone")
+        // Clef's /v1/systemone usage, and the last streamed event's.
+        #expect(wire.records.map(\.promptTokens) == [1200, 1500] && wire.records.map(\.outputTokens) == [0, 420])
+        #expect(wire.records.map(\.reasoningTokens) == [nil, 300])
+        let logged = try String(contentsOf: wire.url, encoding: .utf8)
+        #expect(logged.contains("\"outputTokens\":420") && !logged.contains("askingForMore"))
+    }
+
     @Test("A writer and a judge keep their wire: made where nothing else holds it, their requests still pass it")
     func theyKeepTheirWire() async throws {
         let forwarded = Forwarded { request in

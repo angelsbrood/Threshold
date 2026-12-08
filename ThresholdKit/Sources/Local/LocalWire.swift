@@ -12,8 +12,9 @@ import Synchronization
 /// - that holds a value the vault could release (the link's tripwire, as text and as JSON
 ///   escapes it);
 /// - that holds the sealed sets' canary, so no test file reaches a model whole.
-/// Each request is logged by its shape (model, path, size, hash, images, status, time), never
-/// its body, and a refused one is logged without its hash.
+/// Each request is logged by its shape (model, path, size, hash, images, status, time, and the
+/// answer's token counts), never its body or the answer's, and a refused one is logged without
+/// its hash.
 public final class LocalWire: Sendable {
     public struct Record: Codable, Sendable, Equatable {
         public var time: Date
@@ -32,6 +33,11 @@ public final class LocalWire: Sendable {
         public var status: Int?
         /// From the request's arrival here to its answer.
         public var seconds: Double
+        /// The answer's token counts, from its `usage` when it has one (milestone 5, item 5: what
+        /// matches a request to oMLX's MTP lines). Reasoning is counted within the output.
+        public var promptTokens: Int?
+        public var outputTokens: Int?
+        public var reasoningTokens: Int?
     }
 
     public enum Outcome: String, Codable, Sendable {
@@ -162,6 +168,7 @@ public final class LocalWire: Sendable {
             let (data, response) = try await transport(forwarded)
             record.status = response.statusCode
             record.seconds = started.duration(to: .now).inSeconds
+            (record.promptTokens, record.outputTokens, record.reasoningTokens) = Self.usage(in: data)
             lines.append(record)
             return (data, response)
         } catch {
@@ -170,6 +177,23 @@ public final class LocalWire: Sendable {
             lines.append(record)
             throw error
         }
+    }
+
+    /// The token counts in an answer's `usage`: a JSON answer's own, or a streamed answer's last
+    /// event that has one. Chat completions name them prompt and completion tokens, with the
+    /// reasoning among the completion's details; `/v1/systemone` input and output tokens.
+    static func usage(in data: Data) -> (prompt: Int?, output: Int?, reasoning: Int?) {
+        var usage = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["usage"] as? [String: Any]
+        if usage == nil, data.starts(with: Data("data:".utf8)) {
+            for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) where line.hasPrefix("data:") {
+                let event = (try? JSONSerialization.jsonObject(with: Data(line.dropFirst(5).utf8))) as? [String: Any]
+                if let found = event?["usage"] as? [String: Any] { usage = found }
+            }
+        }
+        guard let usage else { return (nil, nil, nil) }
+        let details = (usage["completion_tokens_details"] ?? usage["output_tokens_details"]) as? [String: Any]
+        return ((usage["prompt_tokens"] ?? usage["input_tokens"]) as? Int, (usage["completion_tokens"] ?? usage["output_tokens"]) as? Int,
+                (details?["reasoning_tokens"] ?? usage["reasoning_tokens"]) as? Int)
     }
 
     static func model(in body: Data) -> String? {
