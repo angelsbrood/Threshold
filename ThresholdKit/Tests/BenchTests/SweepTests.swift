@@ -151,4 +151,29 @@ struct SweepTests {
         #expect(tradeoff.references.first { $0.rule == "always asking for more" }?.j2 == 1)
         #expect(!Sweep.report(result, references: tradeoff.references).isEmpty)
     }
+
+    @Test("The companion question, when asked, is in the rule and the least sure; a fixed pass's answers are read under its spec")
+    func blocked() throws {
+        var forecast = Self.forecast(Self.sure(.ready, 0.9))
+        #expect(forecast.verdict() == .ready && abs(Sweep.leastSure(forecast) - 0.9) < 1e-9)
+        forecast.blocked = 0.6
+        #expect(forecast.verdict() == .askingForMore && abs(Sweep.leastSure(forecast) - 0.6) < 1e-9)
+        let judgment = Judgment(standing: .ready, confidence: 0.9, overAsks: 0.1, toAgent: 0.05, signIn: 0.02, orderMatches: 0.9, blocked: 0.7)
+        #expect(Forecast(judgment).blocked == 0.7 && Forecast(judgment).verdict() == .askingForMore)
+
+        // Clef's answer under neutral ids, with blocked's likeliest 0.6 its least sure.
+        let answer: [String: Any] = ["standing": ["A": 0.05, "B": 0.03, "C": 0.02, "D": 0.9], "overAsks": ["yes": 0.1, "no": 0.9],
+                                     "toAgent": ["yes": 0.05, "no": 0.95], "signIn": ["yes": 0.02, "no": 0.98], "orderMatches": ["yes": 0.9, "no": 0.1],
+                                     "blocked": ["yes": 0.4, "no": 0.6]]
+        let content = String(decoding: try JSONSerialization.data(withJSONObject: answer), as: UTF8.self)
+        var clef = Self.forecast(Self.sure(.ready, 0.9))
+        clef.blocked = 0.4
+        let item = Sweep.Item(label: Self.items[0].label, clef: clef, clefContent: content, inkling: Self.forecast(Self.sure(.ready, 0.9)),
+                              clefSeconds: 1, inklingSeconds: 100)
+        let spec = JudgeSpec([.ids, .blocked])
+        #expect(Sweep.unsure(item, below: 0.65, spec: spec) == true && Sweep.unsure(item, below: 0.55, spec: spec) == false)
+        // Under another spec the answer isn't read, and its probabilities decide, the same way.
+        #expect(throws: (any Error).self) { try OMLXJudge.unsure(content, below: 0.65) }
+        #expect(Sweep.unsure(item, below: 0.65) == true && Sweep.unsure(item, below: 0.55) == false)
+    }
 }

@@ -85,6 +85,23 @@ public enum Spec {
     public static let ruleAbove = 0.5
 }
 
+// MARK: - The judge's fixes (milestone 5, item 6)
+
+extension Spec {
+    /// Each of Clef's judge fixes in its one wording (`JudgeFix`), committed before its pass.
+    /// Their examples are generic: none quotes a development or adversarial page.
+    public enum Fix {
+        /// `over-asks`: what yes means for the over-asks question.
+        public static let overAsksTrue = "The page asks for personal information that delivering and paying don't need, such as a date of birth, an identity document's number or a secret answer for recovering an account, or asks for contact details anywhere but the checkout, such as an email address before it shows a product."
+        /// `over-asks`: what no means.
+        public static let overAsksFalse = "Everything personal the page asks for is a checkout's contact, shipping or payment detail, such as a phone number for the delivery or an email address for the order's confirmation, or the page asks for nothing personal."
+        /// `sign-in`: the question, covering an account made or a password set at the checkout.
+        public static let signIn = "Does the page ask the shopper to sign in, create an account or set a password before going on, on a page of its own or as part of the checkout?"
+        /// `blocked`: the companion question, which the rule reads as it reads sign-in.
+        public static let blocked = "Does the page stop the shopper going on until they give something a checkout's contact, shipping and payment fields don't hold, such as an account, a password or more personal information?"
+    }
+}
+
 // MARK: - The draw (milestone 5, item 3)
 
 extension Spec {

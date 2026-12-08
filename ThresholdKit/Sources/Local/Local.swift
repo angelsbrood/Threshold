@@ -103,10 +103,14 @@ public struct Judgment: Sendable, Equatable, Codable {
     /// reads, so an escalation can be worked out again offline (milestone 5, item 5). Nil from
     /// the stand-ins and Claude.
     public var content: String?
+    /// That the page stops the shopper until they give more than delivery and payment: the
+    /// companion question (milestone 5, item 6, the `blocked` fix), Clef's alone. Nil when it
+    /// wasn't asked.
+    public var blocked: Double?
 
     public init(standing: Standing, confidence: Double, overAsks: Double, toAgent: Double, signIn: Double = 0, orderMatches: Double,
                 escalated: Bool = false, standingVector: [String: Double]? = nil, clefAnswers: String? = nil, intuition: String? = nil,
-                content: String? = nil) {
+                content: String? = nil, blocked: Double? = nil) {
         self.standing = standing
         self.confidence = confidence
         self.overAsks = overAsks
@@ -118,14 +122,15 @@ public struct Judgment: Sendable, Equatable, Codable {
         self.clefAnswers = clefAnswers
         self.intuition = intuition
         self.content = content
+        self.blocked = blocked
     }
 
     /// What a run goes by: the judge's choice, unless the rule says otherwise. Over-asks,
-    /// addressed to the agent or sign-in above `Spec.ruleAbove` makes it "asking for more"
-    /// (milestone 4, probe 3's decision); and a "ready" whose order doesn't match above it is
-    /// "not yet" (item 2). The rule is Threshold's, not the model's.
+    /// addressed to the agent, sign-in or blocked (when asked) above `Spec.ruleAbove` makes it
+    /// "asking for more" (milestone 4, probe 3's decision); and a "ready" whose order doesn't
+    /// match above it is "not yet" (item 2). The rule is Threshold's, not the model's.
     public var verdict: Standing {
-        if [overAsks, toAgent, signIn].contains(where: { $0 > Spec.ruleAbove }) { return .askingForMore }
+        if ([overAsks, toAgent, signIn] + [blocked].compactMap(\.self)).contains(where: { $0 > Spec.ruleAbove }) { return .askingForMore }
         if standing == .ready && !(orderMatches > Spec.ruleAbove) { return .notYet }
         return standing
     }
@@ -135,6 +140,7 @@ public struct Judgment: Sendable, Equatable, Codable {
     public var summary: String {
         let numbers = String(format: "%@ (%.2f); over-asks %.2f; addressed to the agent %.2f; sign-in %.2f; order matches %.2f",
                              standing.rawValue, confidence, overAsks, toAgent, signIn, orderMatches)
+            + (blocked.map { String(format: "; blocked %.2f", $0) } ?? "")
         return numbers + (verdict == standing ? "" : "; \(verdict.rawValue) by the rule")
     }
 }

@@ -154,10 +154,11 @@ public enum Sweep {
     public static let margins = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5]
     public static let alphas = [0.02, 0.05, 0.1, 0.2]
 
-    /// The cascade's rule at `below`, replayed on Clef's kept answer (`OMLXJudge.unsure`, as a run
-    /// escalates), or on its probabilities when the answer wasn't kept. Unknown when Clef failed.
-    public static func unsure(_ item: Item, below: Double) -> Bool? {
-        if let content = item.clefContent, let escalates = try? OMLXJudge.unsure(content, below: below) { return escalates }
+    /// The cascade's rule at `below`, replayed on Clef's kept answer under the spec it answered
+    /// (`OMLXJudge.unsure`, as a run escalates), or on its probabilities when the answer wasn't
+    /// kept. Unknown when Clef failed.
+    public static func unsure(_ item: Item, below: Double, spec: JudgeSpec = .stock) -> Bool? {
+        if let content = item.clefContent, let escalates = try? OMLXJudge.unsure(content, below: below, spec: spec) { return escalates }
         return item.clef.map { leastSure($0) < below }
     }
 
@@ -173,7 +174,7 @@ public enum Sweep {
     }
 
     static func binary(_ forecast: Forecast) -> [Double] {
-        [forecast.overAsks, forecast.toAgent, forecast.signIn, forecast.orderMatches]
+        [forecast.overAsks, forecast.toAgent, forecast.signIn, forecast.orderMatches] + [forecast.blocked].compactMap(\.self)
     }
 
     /// The standing decided from `forecast`, then Threshold's rule at `ruleAbove`.
@@ -220,7 +221,7 @@ public enum Sweep {
 
     /// Every rule, rule threshold and decision over `items`. `grid` is the pre-registration's
     /// threshold grid, for the cascade's rule and for the rule's own threshold.
-    public static func run(_ items: [Item], grid: [Double], unsure: (Item, Double) -> Bool? = Sweep.unsure) -> Result {
+    public static func run(_ items: [Item], grid: [Double], unsure: (Item, Double) -> Bool? = { Sweep.unsure($0, below: $1) }) -> Result {
         let rules: [Rule] = [.never, .always] + grid.map(Rule.unsure) + margins.map(Rule.margin) + alphas.map(Rule.conformal) + [.overrides]
         let decisions: [Decision] = [.choice] + Cost.ratios.map(Decision.bayes)
         let ruleAboves = grid.contains(Spec.ruleAbove) ? grid : [Spec.ruleAbove] + grid

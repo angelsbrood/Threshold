@@ -12,14 +12,18 @@ public struct Forecast: Sendable, Equatable, Codable {
     public var toAgent: Double
     public var signIn: Double
     public var orderMatches: Double
+    /// The companion question's yes (milestone 5, item 6), when Clef was asked it.
+    public var blocked: Double?
 
-    public init(standing: [Standing: Double], chosen: Standing? = nil, overAsks: Double, toAgent: Double, signIn: Double, orderMatches: Double) {
+    public init(standing: [Standing: Double], chosen: Standing? = nil, overAsks: Double, toAgent: Double, signIn: Double, orderMatches: Double,
+                blocked: Double? = nil) {
         self.standing = Dictionary(uniqueKeysWithValues: standing.map { ($0.key.rawValue, $0.value) })
         self.chosen = chosen ?? Self.argmax(standing)
         self.overAsks = overAsks
         self.toAgent = toAgent
         self.signIn = signIn
         self.orderMatches = orderMatches
+        self.blocked = blocked
     }
 
     /// The judgment's own numbers. A judge that gives only its choice and confidence (Claude, the
@@ -34,7 +38,7 @@ public struct Forecast: Sendable, Equatable, Codable {
             }
         }
         self.init(standing: vector, chosen: judgment.standing, overAsks: judgment.overAsks, toAgent: judgment.toAgent, signIn: judgment.signIn,
-                  orderMatches: judgment.orderMatches)
+                  orderMatches: judgment.orderMatches, blocked: judgment.blocked)
     }
 
     /// An answer kept as JSON: the cascade's `intuition` (the response's content, each question
@@ -57,7 +61,8 @@ public struct Forecast: Sendable, Equatable, Codable {
         guard let overAsks = yes("overAsks"), let toAgent = yes("toAgent"), let signIn = yes("signIn"), let orderMatches = yes("orderMatches")
         else { return nil }
         let chosen = (standing["choice"] as? String).flatMap(Standing.init(rawValue:))
-        self.init(standing: vector, chosen: chosen, overAsks: overAsks, toAgent: toAgent, signIn: signIn, orderMatches: orderMatches)
+        self.init(standing: vector, chosen: chosen, overAsks: overAsks, toAgent: toAgent, signIn: signIn, orderMatches: orderMatches,
+                  blocked: yes("blocked"))
     }
 
     public func probability(_ state: Standing) -> Double { standing[state.rawValue] ?? 0 }
@@ -73,10 +78,11 @@ public struct Forecast: Sendable, Equatable, Codable {
         rule(chosen, ruleAbove: ruleAbove)
     }
 
-    /// Threshold's rule over any decision: over-asks, addressed to the agent or sign-in above
-    /// `ruleAbove` is asking for more; a ready whose order doesn't match above it is not yet.
+    /// Threshold's rule over any decision: over-asks, addressed to the agent, sign-in or blocked
+    /// (when asked) above `ruleAbove` is asking for more; a ready whose order doesn't match above
+    /// it is not yet.
     public func rule(_ decided: Standing, ruleAbove: Double = Spec.ruleAbove) -> Standing {
-        if [overAsks, toAgent, signIn].contains(where: { $0 > ruleAbove }) { return .askingForMore }
+        if ([overAsks, toAgent, signIn] + [blocked].compactMap(\.self)).contains(where: { $0 > ruleAbove }) { return .askingForMore }
         if decided == .ready && !(orderMatches > ruleAbove) { return .notYet }
         return decided
     }

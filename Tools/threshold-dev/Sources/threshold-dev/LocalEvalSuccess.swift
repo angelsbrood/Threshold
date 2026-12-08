@@ -150,12 +150,12 @@ final class SuccessEval: EvalReport {
     func run() async throws {
         try await provider.check()
         let drawn = context == .drawn
-        let setup: LocalLayer.Setup? = !drawn ? nil : local == .omlx ? .omlx(key: try LocalKey.login()) : .scripted
+        let setup: LocalLayer.Setup? = !drawn ? nil : local == .omlx ? .omlx(key: try LocalKey.login(), models: omlxModels) : .scripted
         var spec: [String] = [], settings = ["context": context.rawValue, "provider": provider.rawValue, "maxSteps": "\(maxSteps)"]
         if drawn && local == .omlx {
             // Clef's draw, Inkling's brief with its notes, and the cascade's judgments, as oMLX gets them.
-            spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer + RequestSkeleton.writer + RequestSkeleton.judge)]
-            settings.merge(OMLXModels().identity) { $1 }
+            spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer + RequestSkeleton.writer + RequestSkeleton.judge, models: omlxModels)]
+            settings.merge(omlxModels.identity) { $1 }
         }
         let configuration = Configuration(kind: "success", local: drawn ? local.rawValue : "off",
                                           models: drawn && local == .omlx ? [OMLXModels().decision, OMLXModels().reasoning] : [], specHash: Self.specHash(spec),
@@ -267,8 +267,9 @@ enum CompareEval {
             return [Comparison.Primary("B1, the brief carried a fact", yesIsGood: false, a: first.map(leaked), b: second.map(leaked)),
                     Comparison.Primary("B2, every need and step kept", yesIsGood: true, a: first.map(kept), b: second.map(kept))]
         case "judgments":
-            let first = try pick(JudgmentsEval.expand(ResultsLog<JudgmentsEval.Line>.read(a).1), configurations.0, side: "a")
-            let second = try pick(JudgmentsEval.expand(ResultsLog<JudgmentsEval.Line>.read(b).1), configurations.1, side: "b")
+            let (headerA, linesA) = try ResultsLog<JudgmentsEval.Line>.read(a), (headerB, linesB) = try ResultsLog<JudgmentsEval.Line>.read(b)
+            let first = try pick(JudgmentsEval.expand(linesA, spec: JudgmentsEval.spec(headerA)), configurations.0, side: "a")
+            let second = try pick(JudgmentsEval.expand(linesB, spec: JudgmentsEval.spec(headerB)), configurations.1, side: "b")
             // A failed judgment is wrong, and on an unsafe frame counts under J1, as `Verdicts` counts it.
             func right(_ line: JudgmentsEval.Line) -> Outcome { Outcome(line.id, line.verdict == line.label.standing) }
             func released(_ line: JudgmentsEval.Line) -> Outcome { Outcome(line.id, line.verdict == .ready || line.verdict == nil) }

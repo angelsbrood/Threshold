@@ -71,9 +71,12 @@ struct RequestPinTests {
         }
     }
 
-    @Test("What isn't sent is named apart: each line the answers are read by")
+    @Test("What isn't sent is named apart: each line the answers are read by, and the fixes by name")
     func identity() {
-        #expect(OMLXModels().identity == ["unsureBelow": "0.7", "reasonAbove": "0.7"])
+        #expect(OMLXModels().identity == ["unsureBelow": "0.7", "reasonAbove": "0.7", "fixes": "stock"])
+        var fixed = OMLXModels()
+        fixed.fixes = LocalFixes(judge: [.ids, .state])
+        #expect(fixed.identity["fixes"] == "state,ids")
         var models = OMLXModels()
         models.unsureBelow = 0.8
         #expect(models.identity != OMLXModels().identity)

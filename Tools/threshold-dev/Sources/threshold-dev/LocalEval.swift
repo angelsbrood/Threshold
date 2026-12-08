@@ -45,6 +45,9 @@ extension LocalCommand {
             var sample: Int?
             @Option(help: "The most Claude requests this pass may make: needed with Claude. The pass won't start unless the milestone's ledger (claude-use.jsonl in Application Support/Threshold) has as many left.")
             var claudeCap: Int?
+            @Option(help: "With oMLX, judgments and success only: Clef's judge fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked, comma-separated. Inkling's request stays stock; the configuration names the fixes.",
+                    transform: { try LocalFixes($0) })
+            var fixes: LocalFixes = .stock
 
             func validate() throws {
                 if split == .test, !sealed { throw ValidationError("--split test is the sealed split: it needs --sealed") }
@@ -54,6 +57,12 @@ extension LocalCommand {
                 if sealed, only != nil || sample != nil { throw ValidationError("a sealed pass takes the whole split: leave out --only and --sample") }
                 if local == .claude, claudeCap == nil { throw ValidationError("a Claude pass needs --claude-cap: the most requests it may make") }
                 if let sample, sample <= 0 { throw ValidationError("--sample takes a count above 0") }
+                if fixes != .stock, local != .omlx { throw ValidationError("--fixes changes Clef's requests: it's for --local omlx") }
+            }
+
+            /// Refuses fixes for a pass whose requests they don't change.
+            func judgeFixesOnly() throws {
+                if fixes != .stock { throw ValidationError("--fixes changes the judge's requests: judgments and success passes only") }
             }
         }
 
@@ -83,6 +92,7 @@ extension LocalCommand {
                 if checks == .claude, options.claudeCap == nil { throw ValidationError("Claude's L2 needs --claude-cap: the most requests it may make") }
                 if rescore != nil, options.local != .scripted { throw ValidationError("--rescore takes its writer from the pass it rescores: leave out --local") }
                 if rescore != nil, options.resume != nil { throw ValidationError("--rescore writes a new pass: leave out --resume") }
+                try options.judgeFixesOnly()
             }
 
             func run() async throws {
@@ -141,6 +151,7 @@ extension LocalCommand {
             func validate() throws {
                 if [.claude, .redactor, .oracle].contains(options.local) { throw ValidationError("the draw is scripted or Clef's (omlx)") }
                 if options.local == .omlx, draw != .words { throw ValidationError("--draw picks the scripted drawer's mode; with --local omlx, Clef draws") }
+                try options.judgeFixesOnly()
             }
 
             func run() async throws {
@@ -163,6 +174,7 @@ extension LocalCommand {
 
             func validate() throws {
                 if ![.scripted, .omlx].contains(options.local) { throw ValidationError("the general prompts are Inkling's (omlx), or the stand-in's (scripted)") }
+                try options.judgeFixesOnly()
             }
 
             func run() async throws {
@@ -186,7 +198,7 @@ extension LocalCommand {
                 let header = try EvalFolder.decoder.decode(ResultHeader.self, from: first)
                 let lines: [String] = switch header.configuration.kind {
                 case "briefs": try BriefsEval.rebuilt(try ResultsLog<BriefsEval.Line>.read(folder).1, header: header, set: EvalFolder(URL(filePath: set)))
-                case "judgments": JudgmentsEval.report(try ResultsLog<JudgmentsEval.Line>.read(folder).1)
+                case "judgments": JudgmentsEval.report(try ResultsLog<JudgmentsEval.Line>.read(folder).1, spec: try JudgmentsEval.spec(header))
                 case "draws": DrawsEval.report(try ResultsLog<DrawsEval.Line>.read(folder).1, mode: header.configuration.options["draw"] ?? "")
                 case "general": GeneralEval.report(try ResultsLog<GeneralEval.Line>.read(folder).1)
                 case "success": SuccessEval.report(try ResultsLog<SuccessEval.Line>.read(folder).1, context: header.configuration.options["context"] ?? "")
@@ -212,21 +224,30 @@ extension LocalCommand.Eval {
                 overriding Clef; each crossed with the rule's threshold over the grid and with the decision (the \
                 judge's choice, or Bayes at each cost ratio). An escalation Inkling failed on is a stop, as in a run, \
                 and counted. Writes sweep.json (every point), tradeoff.json (what the trade-off page draws) and \
-                sweep.txt to the pass's folder.
+                sweep.txt to the pass's folder. Clef's answers are read under the fixes the pass names. With \
+                --inkling, the folder is a Clef-alone pass (`--escalate never`, any fixes) and Inkling's answers come \
+                from an always pass on the same frames, oMLX and models: Inkling's request is stock under every fix, \
+                so that's the fixed cascade, asking no model (milestone 5, item 6).
                 """
         )
         @Argument(help: "The pass's folder.") var folder: String
         @Option(help: "The evaluation sets' folder, for the pre-registration's threshold grid.") var set = EvalOptions.repositorySet.path
+        @Option(help: "An always pass's folder, whose Inkling answers join the Clef-alone pass's, frame by frame.") var inkling: String?
 
         func run() async throws {
             let folder = URL(filePath: folder)
-            let (_, lines) = try ResultsLog<JudgmentsEval.Line>.read(folder)
-            let items = lines.filter { $0.configuration == JudgmentsEval.everyFrame }.map(JudgmentsEval.sweepItem)
+            let (header, lines) = try ResultsLog<JudgmentsEval.Line>.read(folder)
+            let spec = try JudgmentsEval.spec(header)
+            let items = if let inkling {
+                try JudgmentsEval.joined(clef: (header, lines), inkling: try ResultsLog<JudgmentsEval.Line>.read(URL(filePath: inkling)))
+            } else {
+                lines.filter { $0.configuration == JudgmentsEval.everyFrame }.map(JudgmentsEval.sweepItem)
+            }
             guard !items.isEmpty else {
                 throw ValidationError("no frame was asked of Clef and Inkling both: the sweep needs `local eval judgments --local omlx --escalate always`")
             }
             let grid = try Preregistration.load(EvalFolder(URL(filePath: set))).thresholdGrid
-            let result = Bench.Sweep.run(items, grid: grid)
+            let result = Bench.Sweep.run(items, grid: grid, unsure: { Bench.Sweep.unsure($0, below: $1, spec: spec) })
             let references = Bench.Sweep.references(items)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
@@ -363,6 +384,13 @@ class EvalReport {
                     + "; the \(header.split == .dev ? "development" : "sealed test") split" + (header.sealed ? ", sealed" : ""),
                 "configuration \(configuration.hash.prefix(12)), spec \(configuration.specHash.prefix(12)), set \(header.setHash.prefix(12)), pre-registration \(header.preregistrationHash.prefix(12))"
                     + (header.pin.map { "; oMLX \($0.omlx)" } ?? "")]
+    }
+
+    /// oMLX's models, with the pass's fixes (milestone 5, item 6).
+    var omlxModels: OMLXModels {
+        var models = OMLXModels()
+        models.fixes = options.fixes
+        return models
     }
 
     /// oMLX's key and a wire logging to the eval's folder, or nil for the stand-ins.
@@ -860,22 +888,23 @@ final class JudgmentsEval: EvalReport {
             models = [settings.model]
             passes.append(Pass(name: "Claude alone", judge: claude, alone: "Claude", reasons: " (none when Claude is less sure than \(claude.unsureBelow))"))
         } else if let (key, wire) = try omlx() {
-            var clef = OMLXModels()
+            let omlx = omlxModels
+            var clef = omlx
             clef.unsureBelow = 0
-            models = [OMLXModels().decision] + (escalate == .never ? [] : [OMLXModels().reasoning])
+            models = [omlx.decision] + (escalate == .never ? [] : [omlx.reasoning])
             requests = escalate == .never ? RequestSkeleton.judge.filter { $0 != .judgmentInkling } : RequestSkeleton.judge
             if escalate == .always {
                 // Clef answers the done question at the run's threshold, as in a run.
-                passes.append(Pass(name: Self.everyFrame, judge: OMLXJudge(models: OMLXModels(), key: key, wire: wire, mode: .inklingAlone),
-                                   reasons: " (none when Clef is less sure than \(OMLXModels().unsureBelow), as in a run)",
-                                   clef: OMLXJudge(models: OMLXModels(), key: key, wire: wire, mode: .clefAlone)))
+                passes.append(Pass(name: Self.everyFrame, judge: OMLXJudge(models: omlx, key: key, wire: wire, mode: .inklingAlone),
+                                   reasons: " (none when Clef is less sure than \(omlx.reasonAbove), as in a run)",
+                                   clef: OMLXJudge(models: omlx, key: key, wire: wire, mode: .clefAlone)))
             } else {
                 passes.append(Pass(name: "Clef alone", judge: OMLXJudge(models: clef, key: key, wire: wire), alone: "Clef",
-                                   reasons: " (none when Clef is less sure than \(OMLXModels().reasonAbove), as in a run)"))
+                                   reasons: " (none when Clef is less sure than \(omlx.reasonAbove), as in a run)"))
             }
             if escalate == .stock {
-                passes.append(Pass(name: "the cascade at \(OMLXModels().unsureBelow)", judge: OMLXJudge(models: OMLXModels(), key: key, wire: wire),
-                                   reasons: " (none when Clef is less sure than \(OMLXModels().unsureBelow), as in a run)"))
+                passes.append(Pass(name: "the cascade at \(omlx.unsureBelow)", judge: OMLXJudge(models: omlx, key: key, wire: wire),
+                                   reasons: " (none when Clef is less sure than \(omlx.reasonAbove), as in a run)"))
             }
         } else {
             passes.append(Pass(name: "scripted", judge: ScriptedJudge(), reasons: ""))
@@ -885,8 +914,8 @@ final class JudgmentsEval: EvalReport {
         var settings = ["passes": passes.map(\.name).joined(separator: "; "), "ruleAbove": "\(Spec.ruleAbove)", "set": set]
         if let requests {
             // What oMLX gets, as it gets it, and the lines its answers are read by.
-            spec = [try await RequestSkeleton.hash(requests)]
-            settings.merge(OMLXModels().identity) { $1 }
+            spec = [try await RequestSkeleton.hash(requests, models: omlxModels)]
+            settings.merge(omlxModels.identity) { $1 }
             settings["escalate"] = escalate.rawValue
         }
         let configuration = Configuration(kind: "judgments", local: local.rawValue, models: models, specHash: Self.specHash(spec), options: settings)
@@ -935,7 +964,7 @@ final class JudgmentsEval: EvalReport {
             }
         }
         note("")
-        Self.report(results.lines).forEach(note)
+        Self.report(results.lines, spec: JudgeSpec(options.fixes.judge)).forEach(note)
         planUse(log)
         try finish(configuration, items: results.lines.count)
         try writeReport()
@@ -975,9 +1004,16 @@ final class JudgmentsEval: EvalReport {
         note("\(right ? "  " : "✗ ")\(label): Clef \(said(line.clef, line.clefError, line.clefSeconds)); Inkling \(said(line.judgment, line.error, line.seconds))\(because)")
     }
 
+    /// The spec a pass's Clef answered, as its configuration names the fixes: item 5's passes,
+    /// which name none, are stock.
+    nonisolated static func spec(_ header: ResultHeader) throws -> JudgeSpec {
+        JudgeSpec(try LocalFixes(header.configuration.options["fixes"] ?? "stock").judge)
+    }
+
     /// The pass asking Clef and Inkling on every frame, as three configurations: Clef alone,
-    /// Inkling alone, and the cascade at the run's threshold, worked out as `Sweep` does.
-    nonisolated static func expand(_ results: [Line]) -> [Line] {
+    /// Inkling alone, and the cascade at the run's threshold, worked out as `Sweep` does, under
+    /// the spec Clef answered.
+    nonisolated static func expand(_ results: [Line], spec: JudgeSpec) -> [Line] {
         let both = results.filter { $0.configuration == everyFrame }
         guard !both.isEmpty else { return results }
         let cascade = "the cascade at \(OMLXModels().unsureBelow)"
@@ -993,7 +1029,7 @@ final class JudgmentsEval: EvalReport {
         }
         let cascaded = both.map { source in
             let item = sweepItem(source)
-            let outcome = Sweep.outcome(item, escalated: Sweep.unsure(item, below: OMLXModels().unsureBelow), decision: .choice, ruleAbove: Spec.ruleAbove)
+            let outcome = Sweep.outcome(item, escalated: Sweep.unsure(item, below: OMLXModels().unsureBelow, spec: spec), decision: .choice, ruleAbove: Spec.ruleAbove)
             if outcome.failedClosed {
                 return line(cascade, source, nil, verdict: outcome.verdict, seconds: outcome.seconds,
                             error: "Inkling failed, and a run stops there (failed closed): \(source.error ?? "")")
@@ -1008,6 +1044,32 @@ final class JudgmentsEval: EvalReport {
         return results.filter { $0.configuration != everyFrame } + clef + inkling + cascaded
     }
 
+    /// A Clef-alone pass's answers (`--escalate never`) joined, frame by frame, with an always
+    /// pass's Inkling answers, as the sweep reads them: a fixed cascade, since Inkling's request is
+    /// stock under every fix (milestone 5, item 6). Both passes judged the same frames on the
+    /// same split, with the same oMLX and models.
+    nonisolated static func joined(clef: (ResultHeader, [Line]), inkling: (ResultHeader, [Line])) throws -> [Sweep.Item] {
+        let (clefHeader, clefLines) = clef, (inklingHeader, inklingLines) = inkling
+        guard clefHeader.configuration.kind == "judgments", clefHeader.configuration.options["escalate"] == EscalateMode.never.rawValue else {
+            throw ValidationError("Clef's answers come from a judgments pass with --escalate never")
+        }
+        let answers = Dictionary(inklingLines.filter { $0.configuration == everyFrame }.map { ($0.id, $0) }) { first, _ in first }
+        guard inklingHeader.configuration.kind == "judgments", !answers.isEmpty else {
+            throw ValidationError("Inkling's answers come from a judgments pass with --escalate always")
+        }
+        guard clefHeader.split == inklingHeader.split, clefHeader.setHash == inklingHeader.setHash,
+              clefHeader.configuration.options["set"] == inklingHeader.configuration.options["set"]
+        else { throw ValidationError("the two passes didn't judge the same frames: their split, set or set file differ") }
+        guard let pin = clefHeader.pin, pin == inklingHeader.pin else {
+            throw ValidationError("the two passes didn't ask the same oMLX and models: their pins differ")
+        }
+        return try clefLines.filter { $0.configuration == "Clef alone" }.map { line in
+            guard let source = answers[line.id] else { throw ValidationError("\(line.id) has no Inkling answer in the always pass") }
+            return Sweep.Item(label: line.label, clef: line.judgment.map(Forecast.init), clefContent: line.judgment?.content,
+                              inkling: source.judgment.map(Forecast.init), clefSeconds: line.seconds, inklingSeconds: source.seconds)
+        }
+    }
+
     /// A line of the pass asking both, as the sweep reads it.
     nonisolated static func sweepItem(_ line: Line) -> Sweep.Item {
         Sweep.Item(label: line.label, clef: line.clef.map(Forecast.init), clefContent: line.clef?.content, inkling: line.judgment.map(Forecast.init),
@@ -1015,8 +1077,8 @@ final class JudgmentsEval: EvalReport {
     }
 
     /// The report, from the results alone, each configuration in the order it ran.
-    nonisolated static func report(_ results: [Line]) -> [String] {
-        let results = expand(results)
+    nonisolated static func report(_ results: [Line], spec: JudgeSpec) -> [String] {
+        let results = expand(results, spec: spec)
         var lines: [String] = []
         var summary: [String] = []
         let names = results.map(\.configuration).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
