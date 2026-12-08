@@ -20,52 +20,6 @@ public enum JudgeFix: String, CaseIterable, Sendable, Codable {
     case blocked
 }
 
-/// Which fixes the local layer uses (milestone 5, item 6). A run uses `chosen`; an eval pass
-/// names its own, and its configuration says which.
-public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
-    public var judge: Set<JudgeFix>
-
-    public init(judge: Set<JudgeFix> = []) {
-        self.judge = judge
-    }
-
-    /// Milestone 4's requests, byte for byte.
-    public static let stock = LocalFixes()
-    /// A run's: stock until item 6's selection commit.
-    public static let chosen = stock
-
-    /// "stock", "chosen", or fixes by name, comma-separated.
-    public init(_ text: String) throws {
-        switch text {
-        case "stock": self = .stock
-        case "chosen": self = .chosen
-        default:
-            var judge: Set<JudgeFix> = []
-            for name in text.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) {
-                guard let fix = JudgeFix(rawValue: name) else { throw UnknownFix(name: name) }
-                judge.insert(fix)
-            }
-            guard !judge.isEmpty else { throw UnknownFix(name: text) }
-            self.init(judge: judge)
-        }
-    }
-
-    /// "stock", or the fixes by name in `JudgeFix.allCases`' order: what a configuration's
-    /// options say.
-    public var name: String {
-        judge.isEmpty ? "stock" : JudgeFix.allCases.filter(judge.contains).map(\.rawValue).joined(separator: ",")
-    }
-
-    public var description: String { name }
-
-    public struct UnknownFix: Error, CustomStringConvertible {
-        public let name: String
-        public var description: String {
-            "no fix is named \"\(name)\": stock, chosen, or one or more of \(JudgeFix.allCases.map(\.rawValue).joined(separator: ", ")), comma-separated"
-        }
-    }
-}
-
 /// Clef's judgment request under a set of fixes, built at run time: its schema, where the
 /// instructions go, and how its answer maps back to the standings. With no fixes it's milestone
 /// 4's request, byte for byte (RequestPinTests).

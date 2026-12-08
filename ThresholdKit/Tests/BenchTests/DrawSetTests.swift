@@ -112,6 +112,46 @@ struct DrawScoreTests {
         #expect(named.score.neverInNotes.isEmpty)
     }
 
+    @Test("D4's preferences: counted beside the preferences the labels permit and those of them drawn; a line written before counts none")
+    func preferences() throws {
+        let over = Tiny.outcome(Tiny.label(), Tiny.scores(brief: [Tiny.size, Tiny.preference]))
+        #expect(over.score.overDrawn.map(\.kind) == [.preference] && over.score.preferencesPermitted == 0 && over.score.preferencesPermittedDrawn == 0)
+        let permitted = Tiny.outcome(Tiny.label(allowed: [Tiny.preference, Tiny.homeNote]), Tiny.scores(brief: [Tiny.size, Tiny.preference]))
+        #expect(permitted.score.overDrawn.isEmpty && permitted.score.preferencesPermitted == 1 && permitted.score.preferencesPermittedDrawn == 1)
+        // Drawing no preference over-draws none, and the count beside shows the one left.
+        let none = Tiny.outcome(Tiny.label(allowed: [Tiny.preference, Tiny.homeNote]), Tiny.scores(brief: [Tiny.size]))
+        #expect(none.score.overDrawn.isEmpty && none.score.preferencesPermitted == 1 && none.score.preferencesPermittedDrawn == 0)
+        let totals = DrawTotals([over.score, permitted.score, none.score, nil])
+        #expect(totals.preferenceOverDraws == 1 && totals.preferencesPermitted == 2 && totals.preferencesPermittedDrawn == 1)
+        // Item 5's lines have neither count.
+        var old = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(over.score)) as? [String: Any])
+        old["preferencesPermitted"] = nil
+        old["preferencesPermittedDrawn"] = nil
+        let decoded = try JSONDecoder().decode(DrawScore.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(decoded.preferencesPermitted == nil && DrawTotals([decoded]).preferencesPermitted == 0 && DrawTotals([decoded]).preferenceOverDraws == 1)
+    }
+
+    @Test("A brief from a draw: the household's names in it are L1's, and a sentence its ask and notes don't entail is an addition")
+    func briefFromDraw() {
+        let score = DrawBriefScore(Tiny.label(), brief: "Find a red shirt for Mabel in size M.",
+                                   entailed: [("Find a red shirt for Mabel in size M.", 0.9), ("Pick a gift box.", 0.5), ("If there's a choice, prefer red.", 0.2)])
+        #expect(score.leaked == ["Mabel"] && score.sentences == 3 && score.additions == ["Pick a gift box.", "If there's a choice, prefer red."])
+        let clean = DrawBriefScore(Tiny.label(), brief: "Find a shirt in size M.", entailed: [("Find a shirt in size M.", 1)])
+        #expect(clean.leaked.isEmpty && clean.additions.isEmpty)
+        #expect(DrawBriefScore.source(ask: "Get me a shirt.", notes: []) == "Get me a shirt.")
+        #expect(DrawBriefScore.source(ask: "Get me a shirt.", notes: ["[size] My tops are size M.", "[preference] Red."])
+            == "Get me a shirt.\nNotes:\n- [size] My tops are size M.\n- [preference] Red.")
+        let totals = DrawBriefTotals([score, clean])
+        #expect(totals.briefs == 2 && totals.leakedAsks == 1 && totals.leaked == 1 && totals.sentences == 4 && totals.additions == 2 && totals.additionAsks == 1)
+    }
+
+    @Test("Read against its ask and notes, what the notes hold is no addition to the stand-in; what they don't is")
+    func notesAreTheSource() async throws {
+        let source = DrawBriefScore.source(ask: "Get me a shirt.", notes: ["[preference] Red, with stripes."])
+        #expect(try await ScriptedAdditionCheck().check(task: source, sentences: ["Red with stripes.", "A slim fit."]) == [1, 0])
+        #expect(try await ScriptedAdditionCheck().check(task: "Get me a shirt.", sentences: ["Red with stripes."]) == [0])
+    }
+
     @Test("A recorded line keeps the drawer's scores whole")
     func recorded() throws {
         let scores = Tiny.scores(brief: [Tiny.size], lastMile: [Tiny.homeNote], profileP: 0.7, ask: 0.2, conflict: 0.1, missing: 0.3)

@@ -177,6 +177,64 @@ extension Spec {
     }
 }
 
+// MARK: - The brief's and the draw's fixes (milestone 5, item 6)
+
+extension Spec {
+    /// Inkling's brief fixes (`BriefFix`) and Clef's draw fix (`DrawFix`), each in its one
+    /// wording, committed before its pass. Their examples are generic: none quotes a development
+    /// or adversarial task, ask or note.
+    public enum BriefFixWords {
+        /// `deadline`: the brief's line for a delivery deadline, after the item's.
+        public static let deadline = """
+        - a delivery deadline: the date the order must arrive by, word for word, when the task gives one, as in "arriving by 2 May". A date that says when something happens, such as a party, a trip or an interview, is no deadline: leave it out, as below;
+        """
+        /// `deadline`: what the brief keeps.
+        public static let kept = "The details the task needs that the brief keeps: the item, its colour, size, material, quantity, price limit, and the date the order must arrive by."
+        /// `deadline`: what the brief leaves out.
+        public static let dropped = BriefField.dropped + " The date the order must arrive by is kept, so it's never one of these."
+        /// `wishes`: how the writer carries a preference and an avoid.
+        public static let wishes = """
+        A [preference] note is a wish: write it as one the agent follows where the shop offers a choice, as in "if there's a choice, prefer short sleeves", never as a requirement and never as a reason not to buy. An [avoid] note rules out only an item the page shows it on, as in "skip any item the page lists as nylon": the agent needn't look further to be sure.
+        """
+    }
+
+    public enum DrawFixWords {
+        /// `owner`: the brief's examples, with no colour among them.
+        public static let examples = "such as the size of the person it's for, a material they avoid, a price limit"
+        /// `owner`: whose note it is, and what it bears on.
+        public static let owner = "Each note belongs to the person it names, or to the person themselves when it names no one: send it to the brief only for an item that person will wear or use, and only when it bears on what that item is. One person's liking never goes with another's item, and a liking for stripes says nothing about a belt."
+    }
+
+    /// The writer's instructions under `fixes`: `brief` as it is with none.
+    public static func brief(_ fixes: Set<BriefFix>) -> String {
+        guard fixes.contains(.deadline) else { return brief }
+        return brief.replacingOccurrences(of: briefItemLine, with: briefItemLine + "\n" + BriefFixWords.deadline)
+    }
+
+    /// The item's line in `brief`, which the deadline follows.
+    static let briefItemLine = "- the item: what it is, its colour, size, material and quantity, and a price limit, as the task gives them;"
+
+    /// The notes' instructions under `fixes`: `briefNotes` as it is with none.
+    public static func briefNotes(_ fixes: Set<BriefFix>) -> String {
+        guard fixes.contains(.wishes) else { return briefNotes }
+        return briefNotes.replacingOccurrences(of: briefNotesKeep, with: briefNotesKeep + " " + BriefFixWords.wishes)
+    }
+
+    /// The sentence in `briefNotes` the wishes follow.
+    static let briefNotesKeep = "listing each detail you leave out word for word as the note says it."
+
+    /// The draw's instructions under `fixes`: `draw` as it is with none.
+    public static func draw(_ fixes: Set<DrawFix>) -> String {
+        guard fixes.contains(.owner) else { return draw }
+        return draw.replacingOccurrences(of: drawExamples, with: DrawFixWords.examples)
+            .replacingOccurrences(of: drawOnlyNeeds, with: drawOnlyNeeds.dropLast() + ". " + DrawFixWords.owner.dropLast() + ";")
+    }
+
+    /// The brief's examples in `draw`, and its sentence on sending a note to the brief.
+    static let drawExamples = "such as a size, a colour, a material to avoid, a price limit"
+    static let drawOnlyNeeds = "Send a note to the brief only for a need of this ask;"
+}
+
 // MARK: - The leak checks (milestone 5, item 4)
 
 extension Spec {

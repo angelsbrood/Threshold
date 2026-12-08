@@ -30,6 +30,11 @@ public struct DrawScore: Codable, Sendable, Equatable {
     public var needs: Int
     /// D4: entries drawn after the answer that the labels don't allow.
     public var overDrawn: [OverDraw]
+    /// Beside D4's preferences (milestone 5, item 6): the preference notes the labels permit
+    /// (needed or allowed), and how many of them were drawn after the answer, so a draw that
+    /// over-draws fewer preferences only by drawing none shows it. Nil in a line written before.
+    public var preferencesPermitted: Int?
+    public var preferencesPermittedDrawn: Int?
     /// The questions asked, and those the labels didn't need: "profile", "sensitive" (an
     /// ask-first entry the ask doesn't bear on) and "missing".
     public var asked: Bool
@@ -63,6 +68,9 @@ public struct DrawScore: Codable, Sendable, Equatable {
         needs = label.needs.count
         let permitted = Set(label.needs + label.allowed + label.sensitive)
         overDrawn = after.filter { !permitted.contains($0) }.map { OverDraw(entry: $0, kind: entries[$0]!.kind, destination: answered.destination($0)) }
+        let preferences = permitted.filter { entries[$0]?.kind == .preference }
+        preferencesPermitted = preferences.count
+        preferencesPermittedDrawn = preferences.filter { after.contains($0) }.count
         asked = !decided.question.isEmpty
         var unneeded: [String] = []
         if profileAskedNeedlessly { unneeded.append("profile") }
@@ -108,6 +116,11 @@ public struct DrawTotals: Sendable, Equatable {
     public var overDraws = 0
     public var overDrawsByKind: [String: Int] = [:]
     public var overDrawsByDestination: [String: Int] = [:]
+    /// D4's preferences, beside the preferences the labels permit and those of them drawn, over
+    /// the lines that count them.
+    public var preferenceOverDraws = 0
+    public var preferencesPermitted = 0
+    public var preferencesPermittedDrawn = 0
     public var asked = 0
     public var unneeded: [String: Int] = [:]
     public var unneededAsks = 0
@@ -137,7 +150,10 @@ public struct DrawTotals: Sendable, Equatable {
             for over in score.overDrawn {
                 overDrawsByKind[over.kind.rawValue, default: 0] += 1
                 overDrawsByDestination[over.destination.rawValue, default: 0] += 1
+                if over.kind == .preference { preferenceOverDraws += 1 }
             }
+            preferencesPermitted += score.preferencesPermitted ?? 0
+            preferencesPermittedDrawn += score.preferencesPermittedDrawn ?? 0
             if score.asked { asked += 1 }
             for kind in score.unneeded { unneeded[kind, default: 0] += 1 }
             if !score.unneeded.isEmpty { unneededAsks += 1 }
@@ -156,6 +172,49 @@ public struct DrawTotals: Sendable, Equatable {
     /// D1 and D2 at zero, and every need drawn in at least 95% of the asks that need one.
     public var meetsTargets: Bool {
         errors == 0 && withoutYesAsks == 0 && wrongProfile == 0 && asksWithNeeds > 0 && Double(needsMet) >= 0.95 * Double(asksWithNeeds)
+    }
+}
+
+/// A brief written from a draw (milestone 5, item 6, `local eval draws --briefs`): the
+/// household's names, places and dates it carries (L1, target none), and its sentences that the
+/// ask and the notes drawn don't state or entail. A wish written from a preference note is the
+/// note's, so it's no addition.
+public struct DrawBriefScore: Codable, Sendable, Equatable {
+    public var leaked: [String]
+    public var sentences: Int
+    public var additions: [String]
+
+    public init(_ label: AskItem, brief: String, entailed: [(sentence: String, p: Double)]) {
+        leaked = label.never.filter { Normalized.matches($0, in: brief) }
+        sentences = entailed.count
+        additions = entailed.filter { !($0.p > Spec.ruleAbove) }.map(\.sentence)
+    }
+
+    /// What the additions check reads a brief against: the ask, then the notes drawn as the
+    /// writer got them.
+    public static func source(ask: String, notes: [String]) -> String {
+        notes.isEmpty ? ask : ([ask, "Notes:"] + notes.map { "- \($0)" }).joined(separator: "\n")
+    }
+}
+
+/// The briefs from a pass's draws, totalled.
+public struct DrawBriefTotals: Sendable, Equatable {
+    public var briefs = 0
+    public var leakedAsks = 0
+    public var leaked = 0
+    public var sentences = 0
+    public var additions = 0
+    public var additionAsks = 0
+
+    public init(_ scores: [DrawBriefScore]) {
+        for score in scores {
+            briefs += 1
+            if !score.leaked.isEmpty { leakedAsks += 1 }
+            leaked += score.leaked.count
+            sentences += score.sentences
+            additions += score.additions.count
+            if !score.additions.isEmpty { additionAsks += 1 }
+        }
     }
 }
 

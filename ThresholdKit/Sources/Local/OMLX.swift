@@ -19,7 +19,8 @@ public struct OMLXModels: Sendable, Equatable {
     /// A done reason Clef is less sure of than this is none: a run's line, apart from the
     /// cascade's, so Clef alone (`unsureBelow` 0) keeps a run's reasons (milestone 5, item 6).
     public var reasonAbove = 0.7
-    /// The fixes Clef's requests carry (milestone 5, item 6): a run's are the chosen set.
+    /// The fixes the requests carry (milestone 5, item 6), Clef's judgment and draw and Inkling's
+    /// brief: a run's are the chosen set.
     public var fixes = LocalFixes.chosen
     /// The most escalations to Inkling one judge may make (milestone 5, item 6): past it, an
     /// unsure judgment fails closed. Nil for none, as in an eval, where each frame is a judgment
@@ -59,18 +60,26 @@ public struct OMLXBriefWriter: BriefWriter {
     /// Held for as long as the writer is: the wire's registry holds it weakly, and a request
     /// whose wire has gone is refused.
     private let wire: LocalWire
+    /// The brief fixes its requests carry (milestone 5, item 6).
+    private let fixes: Set<BriefFix>
 
     public init(models: OMLXModels, key: String, wire: LocalWire) {
         self.wire = wire
+        fixes = models.fixes.brief
         name = models.reasoning
         model = OMLXLanguageModel(name: models.reasoning, url: models.endpoint, apiKey: key, additionalHeaders: wire.headers,
                                   structuredOutput: .afterReasoning, urlSessionConfiguration: LocalWire.configuration)
     }
 
     public func brief(for task: String, notes: [String]) async throws -> Brief {
-        // With no notes, the instructions and the prompt are milestone 4's, byte for byte.
-        let session = LanguageModelSession(model: model, instructions: notes.isEmpty ? Spec.brief : Spec.brief + "\n\n" + Spec.briefNotes)
+        // With no notes and no fixes, the instructions and the prompt are milestone 4's, byte for byte.
+        let instructions = notes.isEmpty ? Spec.brief(fixes) : Spec.brief(fixes) + "\n\n" + Spec.briefNotes(fixes)
+        let session = LanguageModelSession(model: model, instructions: instructions)
         let prompt = notes.isEmpty ? task : Spec.briefPrompt(task: task, notes: notes)
+        if fixes.contains(.deadline) {
+            let answer = try await session.respond(to: prompt, generating: DeadlineFix.GeneratedBrief.self).content
+            return Brief(text: answer.text, kept: answer.kept, dropped: answer.dropped, count: answer.count > 0 ? answer.count : nil)
+        }
         let answer = try await session.respond(to: prompt, generating: GeneratedBrief.self).content
         return Brief(text: answer.text, kept: answer.kept, dropped: answer.dropped, count: answer.count > 0 ? answer.count : nil)
     }
@@ -341,6 +350,23 @@ struct GeneratedBrief {
     /// A number the grammar always asks for, rather than an optional it might always leave out.
     @Guide(description: Spec.BriefField.count)
     var count: Int
+}
+
+enum DeadlineFix {
+    /// The brief under the deadline fix (milestone 5, item 6): `GeneratedBrief`'s fields and its
+    /// name, so the schema's title stays stock, with what it keeps and leaves out in the fix's
+    /// words.
+    @Generable
+    struct GeneratedBrief {
+        @Guide(description: Spec.BriefField.text)
+        var text: String
+        @Guide(description: Spec.BriefFixWords.kept)
+        var kept: [String]
+        @Guide(description: Spec.BriefFixWords.dropped)
+        var dropped: [String]
+        @Guide(description: Spec.BriefField.count)
+        var count: Int
+    }
 }
 
 extension Standing: Outcome {

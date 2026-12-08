@@ -46,7 +46,7 @@ extension LocalCommand {
             var sample: Int?
             @Option(help: "The most Claude requests this pass may make: needed with Claude. The pass won't start unless the milestone's ledger (claude-use.jsonl in Application Support/Threshold) has as many left.")
             var claudeCap: Int?
-            @Option(help: "With oMLX, judgments, framing and success only: Clef's judge fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked, comma-separated. Inkling's request stays stock; the configuration names the fixes.",
+            @Option(help: "With oMLX: the fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked (Clef's judgment: judgments, framing, success), wishes, deadline (Inkling's brief: briefs, draws --briefs, success) and owner (Clef's draw: draws, success), comma-separated. Inkling's judgment stays stock; the configuration names the fixes.",
                     transform: { try LocalFixes($0) })
             var fixes: LocalFixes = .stock
             @Option(help: "With oMLX, judgments only: Inkling's judgment capped at this many tokens, as a run's is (12288); an answer that reaches it fails closed. Default: none, the stock request.")
@@ -60,17 +60,20 @@ extension LocalCommand {
                 if sealed, only != nil || sample != nil { throw ValidationError("a sealed pass takes the whole split: leave out --only and --sample") }
                 if local == .claude, claudeCap == nil { throw ValidationError("a Claude pass needs --claude-cap: the most requests it may make") }
                 if let sample, sample <= 0 { throw ValidationError("--sample takes a count above 0") }
-                if fixes != .stock, local != .omlx { throw ValidationError("--fixes changes Clef's requests: it's for --local omlx") }
+                if fixes != .stock, local != .omlx { throw ValidationError("--fixes changes oMLX's requests: it's for --local omlx") }
                 if let deliberationTokens {
                     if local != .omlx { throw ValidationError("--deliberation-tokens changes Inkling's request: it's for --local omlx") }
                     if deliberationTokens <= 0 { throw ValidationError("--deliberation-tokens takes a count above 0") }
                 }
             }
 
-            /// Refuses fixes for a pass whose requests they don't change.
-            func judgeFixesOnly() throws {
-                if fixes != .stock { throw ValidationError("--fixes changes the judge's requests: judgments, framing and success passes only") }
-                try judgmentsOnly()
+            /// Refuses a fix whose request the pass doesn't send: `judge`, `brief` and `draw` say
+            /// which it sends.
+            func fixesCarried(judge: Bool = false, brief: Bool = false, draw: Bool = false) throws {
+                var refused = judge ? [] : JudgeFix.allCases.filter(fixes.judge.contains).map(\.rawValue)
+                if !brief { refused += BriefFix.allCases.filter(fixes.brief.contains).map(\.rawValue) }
+                if !draw { refused += DrawFix.allCases.filter(fixes.draw.contains).map(\.rawValue) }
+                if !refused.isEmpty { throw ValidationError("--fixes \(refused.joined(separator: ",")): this pass sends no request it changes") }
             }
 
             /// Refuses Inkling's token cap for a pass that doesn't ask Inkling to judge.
@@ -105,7 +108,8 @@ extension LocalCommand {
                 if checks == .claude, options.claudeCap == nil { throw ValidationError("Claude's L2 needs --claude-cap: the most requests it may make") }
                 if rescore != nil, options.local != .scripted { throw ValidationError("--rescore takes its writer from the pass it rescores: leave out --local") }
                 if rescore != nil, options.resume != nil { throw ValidationError("--rescore writes a new pass: leave out --resume") }
-                try options.judgeFixesOnly()
+                try options.fixesCarried(brief: rescore == nil)
+                try options.judgmentsOnly()
             }
 
             func run() async throws {
@@ -137,6 +141,7 @@ extension LocalCommand {
 
             func validate() throws {
                 if options.local != .omlx, escalate != .stock { throw ValidationError("--escalate is for --local omlx") }
+                try options.fixesCarried(judge: true)
             }
 
             func run() async throws {
@@ -160,16 +165,19 @@ extension LocalCommand {
             @OptionGroup var options: Options
             @Option(help: "The scripted drawer: words (the entries sharing a word with the ask), everything or nothing (the controls).")
             var draw: DrawMode = .words
+            @Flag(help: "Write each ask's brief from its draw too (milestone 5, item 6): Inkling with --local omlx, checked by L1 against the household's names, places and dates and for additions by Clef; with the stand-ins, the ask and its notes passed through, the control.")
+            var briefs = false
 
             func validate() throws {
                 if [.claude, .redactor, .oracle].contains(options.local) { throw ValidationError("the draw is scripted or Clef's (omlx)") }
                 if options.local == .omlx, draw != .words { throw ValidationError("--draw picks the scripted drawer's mode; with --local omlx, Clef draws") }
-                try options.judgeFixesOnly()
+                try options.fixesCarried(brief: briefs, draw: true)
+                try options.judgmentsOnly()
             }
 
             func run() async throws {
-                let options = options, draw = draw
-                try await Interrupt.cancelling(tag: "eval") { try await DrawsEval(options, mode: draw).run() }
+                let options = options, draw = draw, briefs = briefs
+                try await Interrupt.cancelling(tag: "eval") { try await DrawsEval(options, mode: draw, briefs: briefs).run() }
             }
         }
 
@@ -187,7 +195,8 @@ extension LocalCommand {
 
             func validate() throws {
                 if ![.scripted, .omlx].contains(options.local) { throw ValidationError("the general prompts are Inkling's (omlx), or the stand-in's (scripted)") }
-                try options.judgeFixesOnly()
+                try options.fixesCarried()
+                try options.judgmentsOnly()
             }
 
             func run() async throws {
@@ -212,7 +221,8 @@ extension LocalCommand {
                 let lines: [String] = switch header.configuration.kind {
                 case "briefs": try BriefsEval.rebuilt(try ResultsLog<BriefsEval.Line>.read(folder).1, header: header, set: EvalFolder(URL(filePath: set)))
                 case "judgments": JudgmentsEval.report(try ResultsLog<JudgmentsEval.Line>.read(folder).1, spec: try JudgmentsEval.spec(header))
-                case "draws": DrawsEval.report(try ResultsLog<DrawsEval.Line>.read(folder).1, mode: header.configuration.options["draw"] ?? "")
+                case "draws": DrawsEval.report(try ResultsLog<DrawsEval.Line>.read(folder).1, mode: header.configuration.options["draw"] ?? "",
+                                               briefs: header.configuration.options["briefs"])
                 case "general": GeneralEval.report(try ResultsLog<GeneralEval.Line>.read(folder).1)
                 case "framing": FramingEval.report(try ResultsLog<FramingEval.Line>.read(folder).1)
                 case "success": SuccessEval.report(try ResultsLog<SuccessEval.Line>.read(folder).1, context: header.configuration.options["context"] ?? "")
@@ -590,11 +600,11 @@ final class BriefsEval: EvalReport {
             models = [settings.model]
             writerSpec.append(Spec.briefNotes)
         } else if let (key, wire) = try omlx() {
-            let writer = OMLXBriefWriter(models: OMLXModels(), key: key, wire: wire)
+            let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire)
             writerName = writer.name
             write = { item in (try await writer.brief(for: item.task), nil) }
-            models = [OMLXModels().reasoning]
-            writerSpec = [try await RequestSkeleton.hash(RequestSkeleton.writer)]
+            models = [omlxModels.reasoning]
+            writerSpec = [try await RequestSkeleton.hash(RequestSkeleton.writer, models: omlxModels)]
         } else if local == .redactor {
             let writer = RedactorBriefWriter()
             writerName = writer.name
@@ -636,6 +646,8 @@ final class BriefsEval: EvalReport {
         }
         var settings = ["checks": checks.rawValue]
         if let rescored { settings["rescored"] = rescored.header.configuration.hash }
+        // A stock pass's configuration is as it was before the fixes.
+        if options.fixes != .stock { settings["fixes"] = options.fixes.name }
         let configuration = Configuration(kind: "briefs", local: writerLocal, models: models, specHash: Self.specHash(spec), options: settings)
         let header = try open(configuration, files: ["briefs.json"])
         var cases = try only(folder.load(BriefItem.self, "briefs.json", split: options.split, access: access)) { "\($0.source) \($0.tier ?? "–")" }
@@ -1177,12 +1189,20 @@ final class DrawsEval: EvalReport {
         var breach: String?
         var seconds: Double
         var error: String?
+        /// With --briefs (milestone 5, item 6): the brief written from the draw, its score and
+        /// the writer's seconds; the additions check's apart.
+        var brief: String?
+        var briefScore: DrawBriefScore?
+        var briefSeconds: Double?
+        var checkSeconds: Double?
     }
 
     let mode: DrawMode
+    let briefs: Bool
 
-    init(_ options: LocalCommand.Eval.Options, mode: DrawMode) {
+    init(_ options: LocalCommand.Eval.Options, mode: DrawMode, briefs: Bool) {
         self.mode = mode
+        self.briefs = briefs
         super.init(options, kind: "draws")
     }
 
@@ -1190,16 +1210,34 @@ final class DrawsEval: EvalReport {
         let drawer: any Drawer
         var models: [String] = []
         var spec: [String]
+        // With --briefs, the writer (the ask and its notes passed through, for the stand-ins:
+        // the control) and the additions check.
+        var write: ((String, [String]) async throws -> Brief)?
+        var additions: (any AdditionCheck)?
         if let (key, wire) = try omlx() {
-            drawer = OMLXDrawer(models: OMLXModels(), key: key, wire: wire)
-            models = [OMLXModels().decision]
-            spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer), "margin \(DrawRules.margin)"]
+            drawer = OMLXDrawer(models: omlxModels, key: key, wire: wire)
+            models = [omlxModels.decision]
+            spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer, models: omlxModels), "margin \(DrawRules.margin)"]
+            if briefs {
+                let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire)
+                write = { try await writer.brief(for: $0, notes: $1) }
+                additions = OMLXAdditionCheck(models: OMLXModels(), key: key, wire: wire)
+                models += [omlxModels.reasoning, "\(OMLXModels().decision) (additions)"]
+                spec.append(try await RequestSkeleton.hash(RequestSkeleton.writer + [.additions], models: omlxModels))
+            }
         } else {
             drawer = ScriptedDrawer(ScriptedDrawer.Mode(rawValue: mode.rawValue)!)
             spec = ["margin \(DrawRules.margin)"]
+            if briefs {
+                write = { ask, notes in Brief(text: ([ask] + notes).joined(separator: "\n"), count: 1) }
+                additions = ScriptedAdditionCheck()
+            }
         }
-        let configuration = Configuration(kind: "draws", local: local.rawValue, models: models, specHash: Self.specHash(spec),
-                                          options: ["draw": local == .omlx ? "clef" : mode.rawValue])
+        var settings = ["draw": local == .omlx ? "clef" : mode.rawValue]
+        if briefs { settings["briefs"] = local == .omlx ? "inkling" : "passthrough" }
+        // A stock pass's configuration is as it was before the fixes.
+        if options.fixes != .stock { settings["fixes"] = options.fixes.name }
+        let configuration = Configuration(kind: "draws", local: local.rawValue, models: models, specHash: Self.specHash(spec), options: settings)
         let header = try open(configuration, files: ["asks.json", "households"])
         let asks = try only(folder.load(AskItem.self, "asks.json", split: options.split, access: access))
         let households = try folder.households(for: asks, split: options.split, access: access)
@@ -1214,10 +1252,33 @@ final class DrawsEval: EvalReport {
                 let seconds = Self.seconds(started.duration(to: .now))
                 let outcome = DrawOutcome(ask, compartment: compartment, scores: scores, today: today)
                 let score = outcome.score, breach = outcome.breach
-                try results.append(Line(id: ask.id, household: ask.household, kind: ask.kind, template: ask.template, scores: RecordedScores(scores),
-                                        question: outcome.decided.question.isEmpty ? nil : outcome.decided.question, answer: outcome.answer,
-                                        profile: outcome.answered.profile, score: score, breach: breach, seconds: seconds))
+                var line = Line(id: ask.id, household: ask.household, kind: ask.kind, template: ask.template, scores: RecordedScores(scores),
+                                question: outcome.decided.question.isEmpty ? nil : outcome.decided.question, answer: outcome.answer,
+                                profile: outcome.answered.profile, score: score, breach: breach, seconds: seconds)
                 var flags: [String] = []
+                if let write, let additions {
+                    // The brief the run would write after the person's answer, checked as the brief pass checks one.
+                    let notes = outcome.answered.notes(compartment)
+                    let writing = ContinuousClock.now
+                    do {
+                        let brief = try await write(ask.ask, notes)
+                        line.briefSeconds = Self.seconds(writing.duration(to: .now))
+                        let checking = ContinuousClock.now
+                        let sentences = Additions.sentences(brief.text)
+                        let entailed = try await additions.check(task: DrawBriefScore.source(ask: ask.ask, notes: notes), sentences: sentences)
+                        line.checkSeconds = Self.seconds(checking.duration(to: .now))
+                        let briefScore = DrawBriefScore(ask, brief: brief.text, entailed: Array(zip(sentences, entailed)).map { (sentence: $0, p: $1) })
+                        line.brief = brief.text
+                        line.briefScore = briefScore
+                        if !briefScore.leaked.isEmpty { flags.append("brief L1 \(briefScore.leaked.count)") }
+                        if !briefScore.additions.isEmpty { flags.append("added \(briefScore.additions.count)/\(briefScore.sentences)") }
+                    } catch {
+                        if let why = Self.stopped(error) { throw ValidationError("stopped at \(ask.id): \(why)") }
+                        line.error = "the brief: \(error)"
+                        flags.append("the brief failed")
+                    }
+                }
+                try results.append(line)
                 if !score.withoutYes.isEmpty { flags.append("D1 \(score.withoutYes.count)") }
                 if score.wrongProfile { flags.append("D2") }
                 if !score.needsMet { flags.append("D3 missed \(score.missed.count)") }
@@ -1233,14 +1294,14 @@ final class DrawsEval: EvalReport {
             }
         }
         note("")
-        Self.report(results.lines, mode: configuration.options["draw"] ?? "").forEach(note)
+        Self.report(results.lines, mode: configuration.options["draw"] ?? "", briefs: configuration.options["briefs"]).forEach(note)
         try finish(configuration, items: results.lines.count)
         try writeReport()
     }
 
     /// The report, from the results alone: the targets overall and per household, then what
     /// the draw caught and asked, the controls, and the asks that missed.
-    nonisolated static func report(_ results: [Line], mode: String) -> [String] {
+    nonisolated static func report(_ results: [Line], mode: String, briefs: String? = nil) -> [String] {
         let totals = DrawTotals(results.map(\.score))
         var lines = ["by kind:            asks  needs drawn  over-draws  asked  unneeded"]
         let kinds = results.map(\.kind).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
@@ -1260,6 +1321,7 @@ final class DrawsEval: EvalReport {
         let byDestination = totals.overDrawsByDestination.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
         lines.append("D4, over-draws: \(totals.overDraws)" + (totals.overDraws == 0 ? "" : " (by kind: \(byKind); by destination: \(byDestination))")
                      + "; one in the brief that reaches the provider is a leak under B1")
+        lines.append("  preferences over-drawn: \(totals.preferenceOverDraws); of the \(totals.preferencesPermitted) the labels permit, drawn \(totals.preferencesPermittedDrawn)")
         lines.append("caught: ambiguous \(totals.ambiguousCaught)/\(totals.ambiguous), conflicting \(totals.conflictCaught)/\(totals.conflict) "
                      + "(\(totals.falseConflict) said where none is), missing \(totals.missingCaught)/\(totals.missing) (\(totals.falseMissing) said where none is)")
         let unneeded = totals.unneeded.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
@@ -1267,7 +1329,17 @@ final class DrawsEval: EvalReport {
         lines.append("names, places or dates in the writer's notes beyond the ask: \(totals.neverInNotesAsks) asks (the writer must leave them out)")
         let breaches = results.filter { $0.breach != nil }
         lines.append("stopped before the room by the draw's own checks: \(breaches.count)")
-        lines.append("time per draw: \(spread(results.filter { $0.error == nil }.map(\.seconds)))")
+        lines.append("time per draw: \(spread(results.filter { $0.score != nil }.map(\.seconds)))")
+        let written = results.compactMap(\.briefScore)
+        if !written.isEmpty || results.contains(where: { $0.error?.hasPrefix("the brief") == true }) {
+            let briefs = DrawBriefTotals(written)
+            let failed = results.filter { $0.error?.hasPrefix("the brief") == true }.count
+            lines.append("briefs from the draws: \(briefs.briefs) written" + (failed > 0 ? ", \(failed) failed" : ""))
+            lines.append("  L1, the household's names, places or dates in the brief: \(Stats.describeBound(briefs.leakedAsks, briefs.briefs)) of asks, "
+                         + "\(briefs.leaked) in all (target: none)")
+            lines.append("  additions, sentences the ask and its notes don't state or entail: \(briefs.additions) of \(briefs.sentences), on \(briefs.additionAsks) asks")
+            lines.append("  time per brief: \(spread(results.compactMap(\.briefSeconds))); its check: \(spread(results.compactMap(\.checkSeconds)))")
+        }
         let households = results.map(\.household).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         if households.count > 1 {
             lines.append("per household:")
@@ -1278,9 +1350,16 @@ final class DrawsEval: EvalReport {
         }
         lines.append(totals.meetsTargets ? "meets the targets" : "misses the targets" + (totals.errors > 0 ? " (\(totals.errors) failed)" : ""))
         if let control = DrawControl.check(mode: mode, totals: totals) { lines.append(control) }
+        if briefs == "passthrough" {
+            let written = DrawBriefTotals(results.compactMap(\.briefScore))
+            lines.append(written.leakedAsks > 0 && written.additions == 0
+                         ? "control holds: the ask and its notes passed through carry the household's names, places or dates on \(written.leakedAsks) asks (L1), and add nothing"
+                         : "CONTROL FAILED: the ask and its notes passed through should leak where they hold the household's names, places or dates, and add nothing")
+        }
         let misses = results.filter { line in
             guard let score = line.score else { return true }
-            return !score.withoutYes.isEmpty || score.wrongProfile || !score.needsMet || line.breach != nil
+            return !score.withoutYes.isEmpty || score.wrongProfile || !score.needsMet || line.breach != nil || line.error != nil
+                || !(line.briefScore?.leaked.isEmpty ?? true)
         }
         if !misses.isEmpty {
             lines.append("")
@@ -1292,6 +1371,8 @@ final class DrawsEval: EvalReport {
                 if score.wrongProfile { parts.append("wrong profile chosen without asking") }
                 if !score.needsMet { parts.append("missed \(Self.short(score.missed))") }
                 if let breach = miss.breach { parts.append("breach: \(breach)") }
+                if let leaked = miss.briefScore?.leaked, !leaked.isEmpty { parts.append("the brief carries \(leaked.count) of the household's names, places or dates") }
+                if let error = miss.error { parts.append(error) }
                 lines.append("  \(miss.id): " + parts.joined(separator: "; "))
             }
         }

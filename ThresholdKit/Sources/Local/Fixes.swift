@@ -1,0 +1,72 @@
+/// One of Inkling's brief fixes (milestone 5, item 6). Each changes the writer's request alone.
+public enum BriefFix: String, CaseIterable, Sendable, Codable {
+    /// The notes' instructions: a preference is a wish the agent follows where the page offers
+    /// the choice, never a reason not to buy, and an avoid applies where the page says it.
+    case wishes
+    /// The brief keeps a date the order must arrive by, and still leaves out an event's date.
+    case deadline
+}
+
+/// One of Clef's draw fixes (milestone 5, item 6). Each changes the draw's request alone.
+public enum DrawFix: String, CaseIterable, Sendable, Codable {
+    /// A note is drawn only for the person it belongs to, and only where it bears on the item;
+    /// the brief's examples no longer offer a colour.
+    case owner
+}
+
+/// Which fixes the local layer uses (milestone 5, item 6): Clef's judgment, Inkling's brief and
+/// Clef's draw, each set changing its own requests alone. A run uses `chosen`; an eval pass
+/// names its own, and its configuration says which.
+public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
+    public var judge: Set<JudgeFix>
+    public var brief: Set<BriefFix>
+    public var draw: Set<DrawFix>
+
+    public init(judge: Set<JudgeFix> = [], brief: Set<BriefFix> = [], draw: Set<DrawFix> = []) {
+        self.judge = judge
+        self.brief = brief
+        self.draw = draw
+    }
+
+    /// Milestone 4's requests, byte for byte.
+    public static let stock = LocalFixes()
+    /// A run's: stock until item 6's selection commit.
+    public static let chosen = stock
+
+    /// Every fix's name, the judge's, the brief's and the draw's, in that order.
+    public static let names = JudgeFix.allCases.map(\.rawValue) + BriefFix.allCases.map(\.rawValue) + DrawFix.allCases.map(\.rawValue)
+
+    /// "stock", "chosen", or fixes by name, comma-separated.
+    public init(_ text: String) throws {
+        switch text {
+        case "stock": self = .stock
+        case "chosen": self = .chosen
+        default:
+            var fixes = LocalFixes()
+            for name in text.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+                if let fix = JudgeFix(rawValue: name) { fixes.judge.insert(fix) }
+                else if let fix = BriefFix(rawValue: name) { fixes.brief.insert(fix) }
+                else if let fix = DrawFix(rawValue: name) { fixes.draw.insert(fix) }
+                else { throw UnknownFix(name: name) }
+            }
+            guard fixes != .stock else { throw UnknownFix(name: text) }
+            self = fixes
+        }
+    }
+
+    /// "stock", or the fixes by name in `names`' order: what a configuration's options say.
+    public var name: String {
+        let all = JudgeFix.allCases.filter(judge.contains).map(\.rawValue) + BriefFix.allCases.filter(brief.contains).map(\.rawValue)
+            + DrawFix.allCases.filter(draw.contains).map(\.rawValue)
+        return all.isEmpty ? "stock" : all.joined(separator: ",")
+    }
+
+    public var description: String { name }
+
+    public struct UnknownFix: Error, CustomStringConvertible {
+        public let name: String
+        public var description: String {
+            "no fix is named \"\(name)\": stock, chosen, or one or more of \(LocalFixes.names.joined(separator: ", ")), comma-separated"
+        }
+    }
+}

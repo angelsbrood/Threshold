@@ -1,0 +1,135 @@
+import Foundation
+@testable import Local
+import Testing
+
+/// The brief's and the draw's fixes (milestone 5, item 6): each changes its own requests alone,
+/// says what its wording says, and leaves the rest of the request stock's.
+@Suite("The brief's and the draw's fixes")
+struct FixesTests {
+    static func models(_ fixes: LocalFixes) -> OMLXModels {
+        var models = OMLXModels()
+        models.fixes = fixes
+        return models
+    }
+
+    /// The requests each fix changes: the wishes only where the writer has notes.
+    static let changes: [(fixes: LocalFixes, kinds: Set<RequestSkeleton.Kind>)] = [
+        (LocalFixes(brief: [.wishes]), [.briefNotes]),
+        (LocalFixes(brief: [.deadline]), [.brief, .briefNotes]),
+        (LocalFixes(draw: [.owner]), [.draw]),
+    ]
+
+    /// Each fix's bodies as its pass measured them: Clef's raw, Inkling's with their keys sorted.
+    static let pins: [String: String] = [
+        "wishes brief.notes": "0001c6559dcc7a8c52111240fcd079fd50caa515f019d97a35e003512516d77b",
+        "deadline brief": "43960f35d9fd477b9982b104bf2b2a3aa2ad6b5aef92a6b61111d4fa31a3b747",
+        "deadline brief.notes": "98a55fcd6b658312188b5a05878039c191a4d949101632e40db4c4455bf06fa0",
+        "owner draw": "6b0227dc841c5782c45067d03d47998ada3e5521dce99728195e553d0d3837c4",
+    ]
+
+    @Test("Fixes by name across the judge's, the brief's and the draw's; a name in none is refused, naming every one")
+    func names() throws {
+        let fixes = try LocalFixes("owner, wishes, state")
+        #expect(fixes.judge == [.state] && fixes.brief == [.wishes] && fixes.draw == [.owner] && fixes.name == "state,wishes,owner")
+        #expect(try LocalFixes("deadline") == LocalFixes(brief: [.deadline]))
+        #expect(Set(LocalFixes.names).count == LocalFixes.names.count)
+        #expect(LocalFixes.names == JudgeFix.allCases.map(\.rawValue) + BriefFix.allCases.map(\.rawValue) + DrawFix.allCases.map(\.rawValue))
+        let refusal = try #require(throws: LocalFixes.UnknownFix.self) { try LocalFixes("wishes, sharper") }
+        #expect(LocalFixes.names.allSatisfy { "\(refusal)".contains($0) } && refusal.name == "sharper")
+    }
+
+    @Test("Each fix changes its own requests alone; every other stays stock", arguments: 0..<3)
+    func onlyTheirOwn(_ index: Int) async throws {
+        let (fixes, kinds) = Self.changes[index]
+        for kind in RequestSkeleton.Kind.allCases {
+            let pin = try await RequestSkeleton.pin(kind, models: Self.models(fixes))
+            #expect((pin != RequestPinTests.pins[kind]) == kinds.contains(kind), "\(fixes): \(kind.rawValue)")
+        }
+    }
+
+    @Test("Every fix at once leaves Inkling's judgment and the checks stock")
+    func allAtOnce() async throws {
+        let all = Self.models(LocalFixes(judge: Set(JudgeFix.allCases), brief: Set(BriefFix.allCases), draw: Set(DrawFix.allCases)))
+        for kind in [RequestSkeleton.Kind.judgmentInkling, .l2, .l3, .additions] {
+            #expect(try await RequestSkeleton.pin(kind, models: all) == RequestPinTests.pins[kind], "\(kind.rawValue)")
+        }
+    }
+
+    @Test("Each fixed body is pinned")
+    func pinned() async throws {
+        for (fixes, kinds) in Self.changes {
+            for kind in kinds {
+                let pin = try await RequestSkeleton.pin(kind, models: Self.models(fixes))
+                #expect(pin == Self.pins["\(fixes) \(kind.rawValue)"], "\(fixes) \(kind.rawValue): \(pin)")
+            }
+        }
+    }
+
+    /// Every string in a JSON value, with each pair's first replaced by its second.
+    static func replacing(_ value: Any, _ pairs: [(String, String)]) -> Any {
+        switch value {
+        case let text as String: pairs.reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+        case let array as [Any]: array.map { replacing($0, pairs) }
+        case let object as [String: Any]: object.mapValues { replacing($0, pairs) }
+        default: value
+        }
+    }
+
+    /// `kind`'s body under `fixes`, with `pairs` put back, against its stock body.
+    static func restIsStock(_ kind: RequestSkeleton.Kind, _ fixes: LocalFixes, _ pairs: [(String, String)]) async throws -> Bool {
+        let fixed = try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(kind, models: models(fixes)))
+        let stock = try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(kind))
+        let back = try #require(replacing(fixed, pairs) as? [String: Any])
+        return NSDictionary(dictionary: back).isEqual(to: try #require(stock as? [String: Any]))
+    }
+
+    @Test("The deadline: the brief's line after the item's, and the schema's kept and left out in its words; the schema's title and the rest are stock's")
+    func deadline() async throws {
+        let fixes = LocalFixes(brief: [.deadline])
+        #expect(Spec.brief.contains(Spec.briefItemLine) && Spec.brief(fixes.brief) != Spec.brief)
+        #expect(Spec.brief(fixes.brief).contains(Spec.briefItemLine + "\n" + Spec.BriefFixWords.deadline + "\n- the steps:"))
+        let pairs = [("\n" + Spec.BriefFixWords.deadline, ""), (Spec.BriefFixWords.kept, Spec.BriefField.kept),
+                     (Spec.BriefFixWords.dropped, Spec.BriefField.dropped)]
+        for kind in [RequestSkeleton.Kind.brief, .briefNotes] {
+            // The instructions and the schema, as sent: the fix's words in each, the title stock's.
+            let body = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(kind, models: Self.models(fixes))) as? [String: Any])
+            let messages = try #require(body["messages"] as? [[String: Any]])
+            let instructions = try #require(messages.first?["content"] as? String)
+            let schema = try #require((messages.last?["content"] as? [[String: Any]])?.last?["text"] as? String)
+            #expect(instructions.contains(Spec.BriefFixWords.deadline) && schema.contains(Spec.BriefFixWords.kept) && schema.contains(Spec.BriefFixWords.dropped))
+            #expect(schema.contains("\"title\":\"GeneratedBrief\"") && !schema.contains("Deadline"), "\(kind.rawValue)")
+            #expect(try await Self.restIsStock(kind, fixes, pairs), "\(kind.rawValue)")
+        }
+    }
+
+    @Test("The wishes: the notes' instructions gain them after their own sentence; the rest is stock's, and a brief with no notes is milestone 4's")
+    func wishes() async throws {
+        let fixes = LocalFixes(brief: [.wishes])
+        #expect(Spec.briefNotes.contains(Spec.briefNotesKeep) && Spec.briefNotes(fixes.brief).contains(Spec.briefNotesKeep + " " + Spec.BriefFixWords.wishes))
+        #expect(try await Self.restIsStock(.briefNotes, fixes, [(" " + Spec.BriefFixWords.wishes, "")]))
+        #expect(try await RequestSkeleton.pin(.brief, models: Self.models(fixes)) == RequestPinTests.pins[.brief])
+    }
+
+    @Test("The owner: the draw's examples without a colour, and whose note it is after its own sentence; Clef's body is otherwise stock's, byte for byte")
+    func owner() async throws {
+        let fixes = LocalFixes(draw: [.owner])
+        #expect(Spec.draw.contains(Spec.drawExamples) && Spec.draw.contains(Spec.drawOnlyNeeds) && !Spec.DrawFixWords.examples.contains("colour"))
+        let fixed = Spec.draw(fixes.draw)
+        #expect(fixed.contains(Spec.DrawFixWords.examples) && !fixed.contains(Spec.drawExamples))
+        #expect(fixed.contains("Send a note to the brief only for a need of this ask. " + Spec.DrawFixWords.owner.dropLast() + ";\n- which delivery profile"))
+        // Clef's bodies are the same bytes in every process: put back, the fixed body is the stock one.
+        let body = String(decoding: try await RequestSkeleton.body(.draw, models: Self.models(fixes)), as: UTF8.self)
+        let stock = String(decoding: try await RequestSkeleton.body(.draw), as: UTF8.self)
+        let ownerSent = "Send a note to the brief only for a need of this ask. " + Spec.DrawFixWords.owner.dropLast() + ";"
+        #expect(body.replacingOccurrences(of: Spec.DrawFixWords.examples, with: Spec.drawExamples)
+            .replacingOccurrences(of: ownerSent, with: Spec.drawOnlyNeeds) == stock)
+    }
+
+    @Test("A run's writer and drawer carry the chosen fixes: stock until the selection")
+    func runs() async throws {
+        #expect(OMLXModels().fixes == .chosen && OMLXModels.run.fixes == .chosen)
+        for kind in [RequestSkeleton.Kind.brief, .briefNotes, .draw] {
+            #expect(try await RequestSkeleton.pin(kind, models: .run) == RequestPinTests.pins[kind], "\(kind.rawValue)")
+        }
+    }
+}

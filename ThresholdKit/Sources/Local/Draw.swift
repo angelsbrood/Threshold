@@ -105,9 +105,12 @@ public struct OMLXDrawer: Drawer {
     private let clef: SystemOneLanguageModel
     /// Held for as long as the drawer is, as the writer and the judge hold theirs.
     private let wire: LocalWire
+    /// The draw fixes its request carries (milestone 5, item 6).
+    private let fixes: Set<DrawFix>
 
     public init(models: OMLXModels, key: String, wire: LocalWire) {
         self.wire = wire
+        fixes = models.fixes.draw
         name = models.decision
         clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx,
                                       instructionsPlacement: .state(key: "instructions"), additionalHeaders: wire.headers,
@@ -116,7 +119,7 @@ public struct OMLXDrawer: Drawer {
 
     public func draw(ask: String, compartment: Compartment, today: Date) async throws -> DrawScores {
         let prompt = DrawPrompt(ask: ask, compartment: compartment, today: today)
-        let session = LanguageModelSession(model: clef, instructions: Spec.draw)
+        let session = LanguageModelSession(model: clef, instructions: Spec.draw(fixes))
         let content = try await session.respond(to: prompt.text, schema: try prompt.schema()).content
         return try prompt.scores(content)
     }
