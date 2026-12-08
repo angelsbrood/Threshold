@@ -24,6 +24,7 @@ let package = Package(
         .library(name: "LinkCA", targets: ["LinkCA"]),
         .library(name: "Local", targets: ["Local"]),
         .library(name: "Baseline", targets: ["Baseline"]),
+        .library(name: "Stats", targets: ["Stats"]),
     ],
     dependencies: [
         // The demo endpoint, which Orchestrator starts for each run. Threshold for macOS links it
@@ -134,6 +135,9 @@ let package = Package(
         // (milestone 4, item 5). threshold-dev's eval links it, and nothing else: no run can
         // take Claude for its local layer.
         .target(name: "Baseline", dependencies: ["Local", "Providers", .product(name: "MCP", package: "swift-sdk")]),
+        // Milestone 5's exact statistics: Wilson, Clopper–Pearson, exact McNemar, Holm and a
+        // bootstrap clustered by template. Foundation only.
+        .target(name: "Stats"),
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
@@ -148,6 +152,7 @@ let package = Package(
         .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Household", "Loop", "Local", "Providers", "Link", "Envelope",
                                                              .product(name: "MockShop", package: "MockShop")]),
         .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Household", "Providers"]),
+        .testTarget(name: "StatsTests", dependencies: ["Stats"]),
         .testTarget(name: "BaselineTests", dependencies: ["Baseline", "Local", "Providers", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", "Household", .product(name: "X509", package: "swift-certificates")]),
         // Run in the iOS Simulator by `scripts/build.sh link-sim`, against `threshold-dev link
