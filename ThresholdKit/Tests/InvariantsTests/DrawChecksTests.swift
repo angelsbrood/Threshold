@@ -35,6 +35,22 @@ struct DrawChecksTests {
         return record
     }
 
+    @Test("The whole-context arm passes as itself, saying so, and the same record fails without the label; the rest is checked as ever")
+    func wholeContext() {
+        let whole = DrawRecord(entries: Self.entries.map { .init(kind: $0.kind, askFirst: $0.askFirst, destination: "provider") }, profile: Self.home,
+                               endedAt: Self.ended, names: 0, namesHeld: 0, wholeContext: true)
+        let verdict = check(whole)
+        #expect(verdict.passed, "\(verdict.violations)")
+        #expect(verdict.checked.contains("whole context (the comparison's arm): all 6 entries went to the provider in its task, ask-first ones with no yes, so the run doesn't count"))
+        #expect(verdict.checked.hasSuffix("the control: a draw of everything with no yes fails it"))
+        var unlabeled = whole
+        unlabeled.wholeContext = false
+        let failed = check(unlabeled)
+        #expect(failed.violations.contains("1 ask-first entry drawn without the person's yes"))
+        #expect(failed.violations.contains("2 person, place or delivery entries drawn into the brief") == false)
+        #expect(!check(whole, trips: 1).passed && !check(whole, approvals: [Self.studio]).passed)
+    }
+
     @Test("A draw as the rules make one passes, with its control")
     func passes() {
         let verdict = check()

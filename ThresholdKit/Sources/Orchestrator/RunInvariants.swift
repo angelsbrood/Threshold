@@ -386,7 +386,7 @@ public final class RunInvariants {
             verdict(Checks.drawFromTheAskAndContext(draw.record(inputs.requests), firstFrame: inputs.frames.records.first?.time,
                                                     firstRequest: inputs.requests.records.first?.time, approvals: inputs.approvals.map(\.profile),
                                                     asked: inputs.asked.map(\.profile), screenTrips: screened))
-            if draw.drawer == nil { run.note("     No local layer, so nothing was drawn: every entry stayed, and the release named the default profile.") }
+            if draw.drawer == nil, draw.wholeTask == nil { run.note("     No local layer, so nothing was drawn: every entry stayed, and the release named the default profile.") }
         } else {
             run.note("     No context, so nothing was drawn: the release named the synthetic profile alone.")
         }

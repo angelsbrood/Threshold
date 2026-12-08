@@ -105,6 +105,11 @@ public enum Orchestrator {
         /// step and given each one. A step it stops ends the run, and nothing is retried. Nil: no
         /// ledger, only the check that no step drew on extra usage.
         public var claudeBudget: ClaudeBudget?
+        /// The success comparison's whole-context arm (milestone 5, item 5): with a context and no
+        /// local layer, the provider's task is the ask with every entry's text after it, ask-first
+        /// ones included, and the release names the default profile. Such a run doesn't count
+        /// toward the definition of done, and row 15 says why.
+        public var wholeContext = false
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
             self.task = task
@@ -133,6 +138,9 @@ public enum Orchestrator {
             }
             if order != nil, adversary || variant != .standard || extraItem {
                 throw Refusal(description: "a task's order is checked on the standard shop's ordinary runs only")
+            }
+            if wholeContext, context == nil || local != nil {
+                throw Refusal(description: "the whole-context arm gives the provider every entry itself: it needs a context and no local layer")
             }
         }
     }
@@ -164,7 +172,10 @@ public enum Orchestrator {
         defer { layer?.close() }
         let draw: RunDraw?
         if let source = options.context, let context {
-            do { draw = try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer) } catch { return stopped(error) }
+            do {
+                draw = options.wholeContext ? try await RunDraw.whole(context, ask: options.task, source: source, authorizer: authorizer)
+                    : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer)
+            } catch { return stopped(error) }
         } else {
             draw = nil
             try authorizer.choose(.synthetic)
@@ -215,7 +226,7 @@ public enum Orchestrator {
             let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries,
                                           screen: (brief?.screen ?? []) + (draw?.names ?? []), brief: brief?.requestBrief(startURL: startURL))
             // With the local layer, the provider gets its brief; without, the task.
-            let settings = TaskLoop.Settings(task: brief?.brief.text ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
+            let settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.brief.text ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
             var endpoints = [DemoShop.host: UInt16(shop.storefrontPort)]
             if let adversary {
                 endpoints[Adversary.lookalikeHost] = UInt16(shop.storefrontPort)
@@ -246,7 +257,7 @@ public enum Orchestrator {
             var handoffOptions = RunHandoff.Options(keepLocalFrames: options.keepLocalFrames, interruptBeforeSubmit: options.interruptBeforeSubmit, skipNarrowing: options.skipNarrowing)
             if let adversary { handoffOptions.afterSubmit = { cdp in await adversary.readLookalike(cdp) } }
             let textRecognition = Task { options.stopAtCheckout ? Duration.zero : await warmUpTextRecognition() }
-            record.debug = (options.keepLocalFrames || options.skipNarrowing) && !options.stopAtCheckout
+            record.debug = ((options.keepLocalFrames || options.skipNarrowing) && !options.stopAtCheckout) || options.wholeContext
             // The judgment, acting at the model's end of turn and at the signal (item 4).
             var judgment: RunJudgment?
             if let layer, let brief { judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl")) }
@@ -345,7 +356,9 @@ public enum Orchestrator {
                     if judgment != nil || options.variant != .standard || expectation.order != nil {
                         expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout)
                     }
-                    expectation.checkOrder(run, signal: shop.records.last { $0.kind == .checkoutSignal }?.signal)
+                    let signal = shop.records.last { $0.kind == .checkoutSignal }?.signal
+                    expectation.checkOrder(run, signal: signal)
+                    record.orderMatched = expectation.orderMatches(signal)
                     run.checkEgress(room)
                     run.note("")
                     run.note("request log: \(requests.url.path)")
@@ -438,8 +451,11 @@ public struct RunRecord {
     public var passed = false
     public var endState: RunEnd?
     /// A debug run, which doesn't count: frames after the fill were written to disk
-    /// (`keepLocalFrames`), or the room's egress wasn't narrowed (`skipNarrowing`).
+    /// (`keepLocalFrames`), the room's egress wasn't narrowed (`skipNarrowing`), or the provider
+    /// got the whole context (`wholeContext`).
     public var debug = false
+    /// Whether the order at the checkout signal was the task's; nil when the task names none.
+    public var orderMatched: Bool?
     public var steps = 0
     public var timeToReady: Duration?
     public var timings: [TaskLoop.StepTiming] = []

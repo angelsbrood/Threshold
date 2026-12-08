@@ -1,6 +1,8 @@
 import Bench
 import Foundation
+import Household
 import Local
+import MockShop
 import Providers
 import Testing
 
@@ -100,5 +102,30 @@ struct GeneralSetTests {
         #expect(Dictionary(grouping: items, by: \.kind).mapValues(\.count) == ["explain": 6, "list": 6, "rewrite": 6, "code": 6, "summarize": 6])
         #expect(items.allSatisfy { !$0.prompt.isEmpty && $0.source == "generated" })
         #expect(!FileManager.default.fileExists(atPath: evalFolder.folder(.test).appending(path: "general.json").path))
+    }
+}
+
+@Suite("The success comparison's cases")
+struct ContextCaseTests {
+    @Test("Each order is the shop's, its size in one of the household's size entries; each case runs on Home, the default, with an answer of each kind")
+    func shape() throws {
+        let cases = try evalFolder.load(ContextCase.self, "success-context.json", split: .dev, access: .development)
+        #expect(cases.count == 6 && Set(cases.map(\.id)).count == 6)
+        #expect(!FileManager.default.fileExists(atPath: evalFolder.folder(.test).appending(path: "success-context.json").path))
+        for item in cases {
+            let household = try evalFolder.household(item.household, split: .dev, access: .development)
+            let home = try #require(household.profiles.first { $0.label == "Home" })
+            #expect(household.defaultProfile == home.id && home.id == SyntheticHousehold.home, "\(item.id)")
+            let sizes = household.entries.filter { $0.kind == .size }.map(\.text)
+            for line in item.order {
+                let product = try #require(Catalog.product(line.product), "\(item.id)")
+                #expect(product.sizes.contains(line.size) && line.quantity >= 1, "\(item.id)")
+                #expect(sizes.contains { $0.lowercased().split { !$0.isLetter && !$0.isNumber }.contains(Substring(line.size.lowercased())) },
+                        "\(item.id): \(line.size) is in no size entry")
+            }
+            #expect(item.answers.map { $0.split(separator: ":")[0] }.sorted() == ["missing", "profile", "sensitive"], "\(item.id)")
+            let answers = item.answers.compactMap(ScriptedContext.Answer.init)
+            #expect(answers.count == 3 && (try? ScriptedContext(household: household, answers: answers)) != nil, "\(item.id)")
+        }
     }
 }

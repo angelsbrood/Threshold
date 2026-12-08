@@ -4,6 +4,7 @@ import Envelope
 import Fields
 import Foundation
 import Handoff
+import Household
 import ImageIO
 import Invariants
 import Link
@@ -458,6 +459,12 @@ struct RunJudgmentTests {
         #expect(throws: Refusal.self) { try options { $0.order = order; $0.extraItem = true; $0.local = .scripted }.check() }
         #expect(throws: Refusal.self) { try options { $0.order = order; $0.adversary = true }.check() }
         #expect(options { $0.order = order }.expectation == RunExpectation(order: order))
+        // The success comparison's whole-context arm gives the provider every entry itself:
+        // it needs a context, and no local layer.
+        let context = try ScriptedContext(household: .synthetic, answers: [])
+        #expect(throws: Refusal.self) { try options { $0.wholeContext = true }.check() }
+        #expect(throws: Refusal.self) { try options { $0.wholeContext = true; $0.context = context; $0.local = .scripted }.check() }
+        try options { $0.wholeContext = true; $0.context = context; $0.order = order }.check()
     }
 
     // MARK: - The success set (item 5)
@@ -496,6 +503,11 @@ struct RunJudgmentTests {
         let untasked = report(try folder())
         RunExpectation().checkOrder(untasked, signal: nil)
         #expect(untasked.failures == 0 && untasked.report.isEmpty)
+        // What the run's record keeps, for the success comparison.
+        let (once, two) = (try Self.signal([1]), try Self.signal([2]))
+        #expect(RunExpectation(order: order).orderMatches(once) == true)
+        #expect(RunExpectation(order: order).orderMatches(two) == false)
+        #expect(RunExpectation(order: order).orderMatches(nil) == false && RunExpectation().orderMatches(once) == nil)
     }
 }
 

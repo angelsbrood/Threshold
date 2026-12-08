@@ -27,11 +27,14 @@ struct RunDraw {
     /// What the brief's writer gets with the task.
     let notes: [String]
     /// The names the request log's screen adds for the draw.
-    let names: [String]
+    var names: [String]
     /// The draw's requests through the local layer's wire, by shape.
     let requests: [LocalBoundary.Request]
     /// The question as it was asked, before the answer applied.
     let asked: DrawQuestion
+    /// The success comparison's whole-context arm (milestone 5, item 5): the provider's task,
+    /// the ask with every entry's text after it; nil for a draw.
+    var wholeTask: String?
 
     /// Why the draw failed its checks before the room. It names a kind, never a text.
     struct Breach: Error, Equatable, CustomStringConvertible {
@@ -74,6 +77,20 @@ struct RunDraw {
                        names: draw.screen(ask: ask, compartment: compartment), requests: requests, asked: asked)
     }
 
+    /// The success comparison's whole-context arm: nothing drawn by a model, the release naming
+    /// the default profile as with no local layer, and the provider's task the ask with every
+    /// entry's text after it, ask-first ones included. Nothing stays, so the screen holds no names.
+    static func whole(_ context: RunContext, ask: String, source: any ContextSource, authorizer: any Authorizer) async throws -> RunDraw {
+        var draw = try await run(context, ask: ask, layer: nil, source: source, authorizer: authorizer)
+        draw.names = []
+        draw.wholeTask = wholeTask(ask: ask, compartment: context.compartment)
+        return draw
+    }
+
+    static func wholeTask(ask: String, compartment: Compartment) -> String {
+        ([ask, "", "What you know of me and my household:"] + compartment.entries.map { "- \($0.text)" }).joined(separator: "\n")
+    }
+
     var compartment: Compartment { context.compartment }
     var choice: ReleaseChoice? { draw.profile.flatMap(compartment.choice) }
 
@@ -84,6 +101,10 @@ struct RunDraw {
             let counted = entries.filter { draw.destination($0.id) == destination }.reduce(into: [String: Int]()) { $0[$1.kind.rawValue, default: 0] += 1 }
             let total = counted.values.reduce(0, +)
             return "\(total)" + (counted.isEmpty ? "" : " (\(counted.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")))")
+        }
+        if wholeTask != nil {
+            run.note("     draw: none, the whole-context arm: every entry went to the provider in its task, and the release names the default profile, \(choice?.answerable.count ?? 0) fields answerable")
+            return
         }
         guard let drawer else {
             run.note("     draw: none, with no local layer: every entry stays, and the release names the default profile, \(choice?.answerable.count ?? 0) fields answerable")
@@ -116,10 +137,10 @@ struct RunDraw {
     /// screen's names by count, `requests` saying how many it holds.
     func record(_ log: RequestLog) -> DrawRecord {
         let entries = compartment.entries.map { entry in
-            DrawRecord.Entry(kind: entry.kind.rawValue, askFirst: entry.sensitive, destination: draw.destination(entry.id).rawValue,
+            DrawRecord.Entry(kind: entry.kind.rawValue, askFirst: entry.sensitive, destination: wholeTask != nil ? "provider" : draw.destination(entry.id).rawValue,
                              allowed: draw.allowed.contains(entry.id), inNotes: notes.contains { $0.hasSuffix("] " + entry.text) })
         }
         return DrawRecord(entries: entries, profile: draw.profile, endedAt: endedAt, requests: requests, names: names.count,
-                          namesHeld: names.filter(log.wouldStop).count)
+                          namesHeld: names.filter(log.wouldStop).count, wholeContext: wholeTask != nil)
     }
 }

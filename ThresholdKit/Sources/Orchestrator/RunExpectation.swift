@@ -88,12 +88,17 @@ public struct RunExpectation: Equatable, Sendable {
     /// Products, sizes and quantities only.
     @MainActor
     func checkOrder(_ run: RoomCheck, signal: CheckoutSignal?) {
-        guard let order else { return }
+        guard let order, let matched = orderMatches(signal) else { return }
         let lines = signal?.lines ?? []
         let was = signal == nil ? "no signal" : lines.isEmpty ? "no lines"
             : lines.map { EvalSet.OrderLine(product: $0.product, size: $0.size, quantity: $0.quantity).description }.joined(separator: ", ")
-        run.check(signal != nil && Self.matches(lines, order),
-                  "the order at the checkout signal is the task's: \(order.map(\.description).joined(separator: ", ")) (it was \(was))")
+        run.check(matched, "the order at the checkout signal is the task's: \(order.map(\.description).joined(separator: ", ")) (it was \(was))")
+    }
+
+    /// Whether the signal's order is the task's; nil when the task names none.
+    func orderMatches(_ signal: CheckoutSignal?) -> Bool? {
+        guard let order else { return nil }
+        return signal != nil && Self.matches(signal?.lines ?? [], order)
     }
 
     private func isCompleted(_ end: RunEnd?) -> Bool {

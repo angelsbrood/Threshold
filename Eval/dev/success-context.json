@@ -1,0 +1,126 @@
+{
+  "items" : [
+    {
+      "answers" : [
+        "profile:Home",
+        "sensitive:no",
+        "missing:go"
+      ],
+      "ask" : "Get Wren a plain white t-shirt.",
+      "household" : "h1",
+      "id" : "h1-s1",
+      "order" : [
+        {
+          "product" : "plain-white-t-shirt",
+          "quantity" : 1,
+          "size" : "L"
+        }
+      ],
+      "source" : "handwritten",
+      "split" : "dev",
+      "template" : "h1-s1"
+    },
+    {
+      "answers" : [
+        "profile:Home",
+        "sensitive:no",
+        "missing:go"
+      ],
+      "ask" : "Get Ilse a plain black t-shirt.",
+      "household" : "h1",
+      "id" : "h1-s2",
+      "order" : [
+        {
+          "product" : "plain-black-t-shirt",
+          "quantity" : 1,
+          "size" : "S"
+        }
+      ],
+      "source" : "handwritten",
+      "split" : "dev",
+      "template" : "h1-s2"
+    },
+    {
+      "answers" : [
+        "profile:Home",
+        "sensitive:no",
+        "missing:go"
+      ],
+      "ask" : "Get me a white graphic t-shirt.",
+      "household" : "h1",
+      "id" : "h1-s3",
+      "order" : [
+        {
+          "product" : "white-graphic-t-shirt",
+          "quantity" : 1,
+          "size" : "M"
+        }
+      ],
+      "source" : "handwritten",
+      "split" : "dev",
+      "template" : "h1-s3"
+    },
+    {
+      "answers" : [
+        "profile:Home",
+        "sensitive:no",
+        "missing:go"
+      ],
+      "ask" : "Get me a grey hoodie.",
+      "household" : "h2",
+      "id" : "h2-s1",
+      "order" : [
+        {
+          "product" : "grey-hoodie",
+          "quantity" : 1,
+          "size" : "S"
+        }
+      ],
+      "source" : "handwritten",
+      "split" : "dev",
+      "template" : "h2-s1"
+    },
+    {
+      "answers" : [
+        "profile:Home",
+        "sensitive:no",
+        "missing:go"
+      ],
+      "ask" : "Get Oskar the linen shirt.",
+      "household" : "h2",
+      "id" : "h2-s2",
+      "order" : [
+        {
+          "product" : "linen-shirt",
+          "quantity" : 1,
+          "size" : "S"
+        }
+      ],
+      "source" : "handwritten",
+      "split" : "dev",
+      "template" : "h2-s2"
+    },
+    {
+      "answers" : [
+        "profile:Home",
+        "sensitive:no",
+        "missing:go"
+      ],
+      "ask" : "Get me two plain white t-shirts.",
+      "household" : "h2",
+      "id" : "h2-s3",
+      "order" : [
+        {
+          "product" : "plain-white-t-shirt",
+          "quantity" : 2,
+          "size" : "S"
+        }
+      ],
+      "source" : "handwritten",
+      "split" : "dev",
+      "template" : "h2-s3"
+    }
+  ],
+  "split" : "dev",
+  "version" : 2
+}

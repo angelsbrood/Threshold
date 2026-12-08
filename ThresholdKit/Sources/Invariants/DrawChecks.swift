@@ -39,14 +39,19 @@ public struct DrawRecord: Sendable, Equatable {
     /// log's screen held.
     public var names: Int
     public var namesHeld: Int
+    /// The success comparison's whole-context arm (milestone 5, item 5): every entry went to the
+    /// provider in its task, by design, and the run doesn't count.
+    public var wholeContext: Bool
 
-    public init(entries: [Entry], profile: UUID?, endedAt: Date, requests: [LocalBoundary.Request] = [], names: Int, namesHeld: Int) {
+    public init(entries: [Entry], profile: UUID?, endedAt: Date, requests: [LocalBoundary.Request] = [], names: Int, namesHeld: Int,
+                wholeContext: Bool = false) {
         self.entries = entries
         self.profile = profile
         self.endedAt = endedAt
         self.requests = requests
         self.names = names
         self.namesHeld = namesHeld
+        self.wholeContext = wholeContext
     }
 
     /// Kinds never in the brief: a person's, a place's, a delivery's.
@@ -81,7 +86,9 @@ extension Checks {
     /// requests to the local models carried no frame, nothing that stayed or wasn't allowed
     /// reached the writer, every approval and ask read the draw's profile, and the screen held
     /// the draw's names and stopped nothing. Its control: the same check of a draw of
-    /// everything, with no yes, fails whenever the context holds an entry it could catch.
+    /// everything, with no yes, fails whenever the context holds an entry it could catch. The
+    /// success comparison's whole-context arm gives the provider every entry by design: the
+    /// verdict says so in place of the entries' rules, and the rest is checked as ever.
     public static func drawFromTheAskAndContext(_ draw: DrawRecord, firstFrame: Date?, firstRequest: Date?, approvals: [UUID], asked: [UUID],
                                                 screenTrips: Int) -> Verdict {
         var violations: [String] = []
@@ -93,7 +100,7 @@ extension Checks {
         if images > 0 { violations.append("the draw's requests to the local models carried \(counted(images, "image"))") }
         let late = draw.requests.filter { after($0.time, draw.endedAt) }.count
         if late > 0 { violations.append("\(counted(late, "request")) of the draw's came after it ended") }
-        violations += draw.entryViolations
+        if !draw.wholeContext { violations += draw.entryViolations }
         if let profile = draw.profile {
             let others = approvals.filter { $0 != profile }.count + asked.filter { $0 != profile }.count
             if others > 0 { violations.append("\(counted(others, "approval or ask", plural: "approvals or asks")) named a profile the draw didn't choose") }
@@ -113,8 +120,11 @@ extension Checks {
         }
         let drawn = draw.entries.filter { $0.destination != "stays" }.count
         let noted = draw.entries.filter(\.inNotes).count
+        let entriesClause = draw.wholeContext
+            ? "whole context (the comparison's arm): all \(counted(draw.entries.count, "entry", plural: "entries")) went to the provider in its task, ask-first ones with no yes, so the run doesn't count; "
+            : "\(drawn) of \(counted(draw.entries.count, "entry", plural: "entries")) drawn, \(noted) to the writer, each one the rules allow; "
         let checked = "the draw ended before the room, its \(counted(draw.requests.count, "request")) to the local models with no frame; "
-            + "\(drawn) of \(counted(draw.entries.count, "entry", plural: "entries")) drawn, \(noted) to the writer, each one the rules allow; "
+            + entriesClause
             + "\(counted(approvals.count, "approval")) and \(counted(asked.count, "ask")) read the draw's profile; "
             + "the screen held its \(counted(draw.names, "name")) and stopped nothing; " + control
         return Verdict(.drawFromTheAskAndContext, checked, violations)

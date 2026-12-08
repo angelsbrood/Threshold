@@ -222,6 +222,22 @@ public struct GeneralItem: SetItem, Equatable {
     public var prompt: String
 }
 
+/// A case of the success comparison (milestone 5, item 5): an ask on a household that the
+/// shop can fill with Home's profile, its size from one of the household's entries, run with
+/// the drawn context and with the whole context.
+public struct ContextCase: SetItem, Equatable {
+    public var id: String
+    public var split: Split
+    public var template: String
+    public var source: String
+    /// The household file's name in the split's households folder.
+    public var household: String
+    public var ask: String
+    public var order: [EvalSet.OrderLine]
+    /// The person's scripted answers to the draw's question, one of each kind.
+    public var answers: [String]
+}
+
 /// A development task the mock shop can fill, and the order that fills it: the success
 /// comparison's (milestone 4, item 5), run with the full task and with the brief.
 public struct SuccessCase: Sendable, Codable, Equatable {

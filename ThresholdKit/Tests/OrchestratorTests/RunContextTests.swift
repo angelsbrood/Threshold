@@ -4,6 +4,7 @@ import Foundation
 import Handoff
 import Household
 import Local
+import Providers
 @testable import Orchestrator
 import Synchronization
 import Testing
@@ -61,6 +62,25 @@ struct RunContextTests {
         #expect(source.shown.withLock { $0 } == [DrawLine(drawn: [], profile: SyntheticHousehold.home, stayed: 13)])
         // Nothing drawn, so the screen holds every name in what stayed, the ask's aside.
         #expect(draw.names == ["Gran", "Tobin", "Wren"])
+    }
+
+    @Test("The whole-context arm: the provider's task holds the ask and every entry, ask-first ones too, the screen no name, and the default profile")
+    func wholeContext() async throws {
+        let source = StandIn()
+        let compartment = HouseholdFile.synthetic.compartment
+        let draw = try await RunDraw.whole(try await RunContext.read(source), ask: RunBriefTests.task, source: source, authorizer: StubAuthorizer())
+        let task = try #require(draw.wholeTask)
+        #expect(task.hasPrefix(RunBriefTests.task + "\n\n"))
+        #expect(compartment.entries.contains { $0.sensitive })
+        for entry in compartment.entries { #expect(task.contains("- " + entry.text), "\(entry.kind)") }
+        #expect(task.split(separator: "\n", omittingEmptySubsequences: false).count == compartment.entries.count + 3)
+        #expect(draw.names.isEmpty && draw.notes.isEmpty && draw.drawer == nil)
+        #expect(draw.choice?.profile == SyntheticHousehold.home)
+        let log = try RequestLog(url: try folder().appending(path: "requests.jsonl"))
+        let record = draw.record(log)
+        #expect(record.wholeContext && record.entries.allSatisfy { $0.destination == "provider" } && record.names == 0)
+        // A draw that isn't the arm carries no task of its own.
+        #expect(try await RunDraw.run(try await RunContext.read(source), ask: RunBriefTests.task, layer: nil, source: source, authorizer: StubAuthorizer()).wholeTask == nil)
     }
 
     @Test("The report counts the compartment, and names no entry's text and no label")
