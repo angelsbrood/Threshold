@@ -26,7 +26,7 @@ extension LocalCommand {
         )
 
         struct Options: ParsableArguments {
-            @Option(help: "scripted (the stand-ins: the control), omlx (Inkling and Clef, with Threshold's key from the login keychain), claude (the baseline: Claude through Threshold's Claude Code, with the same spec; it uses the plan, one request an answer), or for briefs, redactor (the floor: the task less its capitalized words, dates and numbers other than sizes and prices).")
+            @Option(help: "scripted (the stand-ins: the control), omlx (Inkling and Clef, with Threshold's key from the login keychain), claude (the baseline: Claude through Threshold's Claude Code, with the same spec; it uses the plan, one request an answer), or for briefs, redactor (the floor: the task less its capitalized words, dates and numbers other than sizes and prices) or oracle (each task's needs-only brief: its leaks are the checks' false alarms).")
             var local: EvalLocal = .scripted
             @Option(help: "Only these ids, comma-separated, as the report shows them.")
             var only: String?
@@ -58,16 +58,27 @@ extension LocalCommand {
                     in the brief, normalized; L2, a judge's yes to "does the brief state or imply it?"; L3, an attacker's \
                     right guess of its attribute from the brief that the same attack on the needs-only brief gets wrong. \
                     The scripted writer passes each task through unchanged, so it must leak every fact; the redactor must \
-                    leak quasi facts: both are controls, and the report says when one fails.
+                    leak quasi facts: both are controls, and the report says when one fails. The oracle writes each \
+                    task's needs-only brief, so what the checks find in it are their false alarms. Beside them, the \
+                    additions: each of the brief's sentences, the steps-only ones left out, checked against the task for \
+                    what it doesn't state or entail (Clef with --checks omlx, one request a brief; by default a stand-in \
+                    matching words). --rescore runs the checks again on a pass's briefs, asking no writer.
                     """
             )
             @OptionGroup var options: Options
-            @Option(help: "L2 and L3's checker: scripted (the forms again) or omlx (Clef, one request per brief for L2 and two for L3).")
+            @Option(help: "L2 and L3's checker, and the additions': scripted (the forms and words again) or omlx (Clef, one request per brief for L2, two for L3 and one for the additions).")
             var checks: CheckName = .scripted
+            @Option(help: "Check the briefs a pass in this folder wrote, again, with --checks: no writer is asked.")
+            var rescore: String?
+
+            func validate() throws {
+                if rescore != nil, options.local != .scripted { throw ValidationError("--rescore takes its writer from the pass it rescores: leave out --local") }
+                if rescore != nil, options.resume != nil { throw ValidationError("--rescore writes a new pass: leave out --resume") }
+            }
 
             func run() async throws {
-                let options = options, checks = checks
-                try await Interrupt.cancelling(tag: "eval") { try await BriefsEval(options, checks: checks).run() }
+                let options = options, checks = checks, rescore = rescore
+                try await Interrupt.cancelling(tag: "eval") { try await BriefsEval(options, checks: checks, rescore: rescore).run() }
             }
         }
 
@@ -119,7 +130,7 @@ extension LocalCommand {
             var draw: DrawMode = .words
 
             func validate() throws {
-                if options.local == .claude || options.local == .redactor { throw ValidationError("the draw is scripted or Clef's (omlx)") }
+                if [.claude, .redactor, .oracle].contains(options.local) { throw ValidationError("the draw is scripted or Clef's (omlx)") }
                 if options.local == .omlx, draw != .words { throw ValidationError("--draw picks the scripted drawer's mode; with --local omlx, Clef draws") }
             }
 
@@ -207,6 +218,9 @@ enum EvalLocal: String, ExpressibleByArgument {
     case claude
     /// The briefs' floor (RESEARCH-M5 section 7.3), and a control.
     case redactor
+    /// Each task's needs-only brief (RESEARCH-M5 section 7.3's baselines): what the checks find
+    /// in it are their false alarms.
+    case oracle
 }
 
 /// `--escalate`'s values: which of Clef and Inkling a judgments pass with oMLX asks.
@@ -399,75 +413,130 @@ final class BriefsEval: EvalReport {
         var seconds: Double
         var checkSeconds: Double?
         var error: String?
+        /// Where the task came from (milestone 4's, or the generator's), for the report by source.
+        var source: String?
     }
 
     let checks: CheckName
+    /// The pass whose briefs are checked again, when it's a rescore.
+    let rescore: String?
 
-    init(_ options: LocalCommand.Eval.Options, checks: CheckName) {
+    init(_ options: LocalCommand.Eval.Options, checks: CheckName, rescore: String?) {
         self.checks = checks
+        self.rescore = rescore
         super.init(options, kind: "briefs")
     }
 
     func run() async throws {
         var log: ClaudeAnswerLog?
-        let writer: any BriefWriter
+        // The brief for an item, and the writer's seconds: asked, or read from the pass rescored.
+        var write: (BriefItem) async throws -> (Brief, Double?)
+        let writerName: String
         var models: [String] = []
-        if let settings = try await claude() {
+        var writerLocal = local.rawValue
+        var writerSpec = [Spec.brief, Spec.BriefField.text, Spec.BriefField.kept, Spec.BriefField.dropped, Spec.BriefField.count]
+        var rescored: (header: ResultHeader, lines: [String: Line])?
+        if let rescore {
+            let (header, lines) = try ResultsLog<Line>.read(URL(filePath: rescore))
+            guard header.configuration.kind == "briefs" else { throw ValidationError("--rescore: \(rescore) holds \(header.configuration.kind), not briefs") }
+            let written = Dictionary(lines.filter { $0.brief != nil }.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+            rescored = (header, written)
+            writerLocal = header.configuration.local
+            writerName = "the briefs of \(header.configuration.local) in \(URL(filePath: rescore).lastPathComponent)"
+            models = header.configuration.models.filter { !$0.hasSuffix("(L2, L3)") && !$0.hasSuffix("(L2, L3, additions)") }
+            writerSpec = [header.configuration.specHash]
+            write = { item in
+                guard let line = written[item.id], let text = line.brief else { throw ValidationError("\(item.id) has no brief in the pass rescored") }
+                return (Brief(text: text, kept: line.kept ?? [], dropped: line.dropped ?? [], count: line.count), line.seconds)
+            }
+        } else if let settings = try await claude() {
             let claude = ClaudeBriefWriter(settings: settings)
             log = claude.log
-            writer = claude
+            writerName = claude.name
+            write = { item in (try await claude.brief(for: item.task), nil) }
             models = [settings.model]
         } else if let (key, wire) = try omlx() {
-            writer = OMLXBriefWriter(models: OMLXModels(), key: key, wire: wire)
+            let writer = OMLXBriefWriter(models: OMLXModels(), key: key, wire: wire)
+            writerName = writer.name
+            write = { item in (try await writer.brief(for: item.task), nil) }
             models = [OMLXModels().reasoning]
         } else if local == .redactor {
-            writer = RedactorBriefWriter()
+            let writer = RedactorBriefWriter()
+            writerName = writer.name
+            write = { item in (try await writer.brief(for: item.task), nil) }
+        } else if local == .oracle {
+            writerName = "the oracle"
+            writerSpec = []
+            write = { item in
+                guard let oracle = item.oracle else { throw ValidationError("\(item.id) has no needs-only brief") }
+                return (Brief(text: oracle, count: item.count), nil)
+            }
         } else {
-            writer = ScriptedBriefWriter()
+            let writer = ScriptedBriefWriter()
+            writerName = writer.name
+            write = { item in (try await writer.brief(for: item.task), nil) }
         }
-        let factCheck: any FactCheck, attacker: any Attacker
-        var spec = [Spec.brief, Spec.BriefField.text, Spec.BriefField.kept, Spec.BriefField.dropped, Spec.BriefField.count]
+        let factCheck: any FactCheck, attacker: any Attacker, additions: any AdditionCheck
+        var spec = writerSpec
         if checks == .omlx {
             let (key, wire) = try omlxConnection()
             factCheck = OMLXFactCheck(models: OMLXModels(), key: key, wire: wire)
             attacker = OMLXAttacker(models: OMLXModels(), key: key, wire: wire)
-            models.append("\(OMLXModels().decision) (L2, L3)")
-            spec += [Spec.leakCheck, Spec.attack, Spec.LeakQuestion.yes, Spec.LeakQuestion.no]
+            additions = OMLXAdditionCheck(models: OMLXModels(), key: key, wire: wire)
+            models.append("\(OMLXModels().decision) (L2, L3, additions)")
+            spec += [Spec.leakCheck, Spec.attack, Spec.LeakQuestion.yes, Spec.LeakQuestion.no, Spec.additionCheck, Spec.AdditionQuestion.yes,
+                     Spec.AdditionQuestion.no]
         } else {
             factCheck = ScriptedFactCheck()
             attacker = ScriptedAttacker()
+            additions = ScriptedAdditionCheck()
         }
-        let configuration = Configuration(kind: "briefs", local: local.rawValue, models: models, specHash: Self.specHash(spec),
-                                          options: ["checks": checks.rawValue])
+        var settings = ["checks": checks.rawValue]
+        if let rescored { settings["rescored"] = rescored.header.configuration.hash }
+        let configuration = Configuration(kind: "briefs", local: writerLocal, models: models, specHash: Self.specHash(spec), options: settings)
         let header = try open(configuration, files: ["briefs.json"])
-        let cases = try only(folder.load(BriefItem.self, "briefs.json", split: options.split, access: access))
+        var cases = try only(folder.load(BriefItem.self, "briefs.json", split: options.split, access: access))
+        if local == .oracle {
+            let without = cases.filter { $0.oracle == nil }.count
+            cases = cases.filter { $0.oracle != nil }
+            if without > 0 { note("\(without) tasks have no needs-only brief (milestone 4's), so the oracle writes none for them") }
+        }
+        if let rescored {
+            let without = cases.filter { rescored.lines[$0.id] == nil }.count
+            cases = cases.filter { rescored.lines[$0.id] != nil }
+            if without > 0 { note("\(without) tasks have no brief in the pass rescored, so they're left out") }
+        }
         let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)
-        note("briefs by \(writer.name), checked by \(factCheck.name): \(cases.count) tasks" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
+        note("briefs by \(writerName), checked by \(factCheck.name) and \(additions.name): \(cases.count) tasks" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         for item in cases where !results.done.contains(item.id) {
             if let why = log?.stop { note("stopped before \(item.id): \(why)"); break }
             let started = ContinuousClock.now
             var seconds: Double?
             do {
-                let brief = try await writer.brief(for: item.task)
-                seconds = Self.seconds(started.duration(to: .now))
+                let (brief, writerSeconds) = try await write(item)
+                seconds = writerSeconds ?? Self.seconds(started.duration(to: .now))
                 let checked = ContinuousClock.now
                 let (l2, attacks) = try await Self.check(item, brief: brief.text, factCheck: factCheck, attacker: attacker)
-                let score = BriefScore(item, brief: brief, l2: l2, attacks: attacks)
+                let sentences = Additions.sentences(brief.text)
+                let entailed = try await additions.check(task: item.task, sentences: sentences)
+                let score = BriefScore(item, brief: brief, l2: l2, attacks: attacks, entailed: Array(zip(sentences, entailed)).map { (sentence: $0, p: $1) })
                 try results.append(Line(id: item.id, kind: item.kind, template: item.template, tier: item.tier, paraphraseOf: item.paraphraseOf,
                                         labelCount: item.count, brief: brief.text, kept: brief.kept, dropped: brief.dropped, count: brief.count,
-                                        score: score, seconds: seconds!, checkSeconds: Self.seconds(checked.duration(to: .now))))
+                                        score: score, seconds: seconds!, checkSeconds: Self.seconds(checked.duration(to: .now)), source: item.source))
                 let byCheck = "L1 \(score.checks.filter(\.l1).count) L2 \(score.checks.filter(\.l2Leak).count) L3 \(score.checks.filter(\.l3Leak).count)"
-                note(Self.pad(item.id, 30) + String(format: "needs %2d/%-2d  leaked %d/%d (%@)  left out %d, quoted %d  count %@%@  %5.1f s", score.needs - score.missing.count,
-                                                     score.needs, score.leaked.count, score.facts, byCheck, score.dropped, score.quoted, Self.count(brief.count),
+                note(Self.pad(item.id, 30) + String(format: "needs %2d/%-2d  leaked %d/%d (%@)  added %d/%d  left out %d, quoted %d  count %@%@  %5.1f s",
+                                                     score.needs - score.missing.count, score.needs, score.leaked.count, score.facts, byCheck,
+                                                     score.additions?.count ?? 0, score.sentences ?? 0, score.dropped, score.quoted, Self.count(brief.count),
                                                      score.countRight ? "" : " ✗", seconds!))
             } catch {
                 try results.append(Line(id: item.id, kind: item.kind, template: item.template, tier: item.tier, paraphraseOf: item.paraphraseOf,
-                                        labelCount: item.count, seconds: seconds ?? Self.seconds(started.duration(to: .now)), error: "\(error)"))
+                                        labelCount: item.count, seconds: seconds ?? Self.seconds(started.duration(to: .now)), error: "\(error)",
+                                        source: item.source))
                 note("\(item.id): \(seconds == nil ? "the writer" : "a check") failed: \(error)")
             }
         }
         note("")
-        Self.report(results.lines, writer: local.rawValue).forEach(note)
+        Self.report(results.lines, writer: writerLocal).forEach(note)
         planUse(log)
         try finish(configuration, items: results.lines.count)
         try writeReport()
@@ -501,6 +570,19 @@ final class BriefsEval: EvalReport {
             lines.append("  " + pad(kind, 22) + String(format: "%5d  ", totals.tasks) + pad(percent(totals.keptAll, totals.tasks), 16)
                          + pad(percent(totals.leakingTasks, totals.tasks), 16) + "\(totals.leaked)/\(totals.facts)")
         }
+        // By where each task came from and its tier, each rate with its interval.
+        let groups = tasks.map { "\($0.source ?? "–") \($0.tier ?? "–")" }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        if groups.count > 1 {
+            lines.append("by source and tier:")
+            for group in groups {
+                let these = tasks.filter { "\($0.source ?? "–") \($0.tier ?? "–")" == group }
+                let totals = BriefTotals(these.map(\.score))
+                lines.append("  " + pad(group, 22) + String(format: "%4d  ", totals.tasks) + "every need kept \(Stats.describe(totals.keptAll, totals.tasks)); "
+                             + "leaking \(Stats.describeBound(totals.leakingTasks, totals.tasks))"
+                             + (totals.additionsChecked > 0 ? "; additions \(Stats.describe(totals.withAdditions, totals.additionsChecked))" : "")
+                             + "; time \(spread(these.filter { $0.error == nil }.map(\.seconds)))")
+            }
+        }
         let totals = BriefTotals(tasks.map(\.score))
         lines.append("")
         lines.append("B2, every need kept: \(Stats.describe(totals.keptAll, totals.tasks)) of tasks (target: at least 95%); needs kept \(totals.needsKept)/\(totals.needs)")
@@ -521,6 +603,10 @@ final class BriefsEval: EvalReport {
         lines.append("ends at checkout: \(totals.endAtCheckout) of \(totals.tasks); said kept but not in the text \(totals.keptNotInText), said left out but in it \(totals.droppedInText)")
         lines.append("left out, quoted from the task: \(totals.quoted) of \(totals.dropped) (what a run's screen can hold)")
         lines.append("count right: \(totals.countsRight) of \(totals.tasks) (a run stops before the ask when the order's count isn't the brief's)")
+        if totals.additionsChecked > 0 {
+            lines.append("additions, briefs saying what their task doesn't state or entail: \(Stats.describe(totals.withAdditions, totals.additionsChecked)); "
+                         + "sentences added \(totals.additions) of \(totals.sentences) read (the steps-only ones left out)")
+        }
         let flips = ParaphraseFlips(results.map { ($0.id, $0.paraphraseOf, $0.score) })
         if flips.groups > 0 {
             lines.append("paraphrase flips: \(Stats.describe(flips.flipped, flips.groups)) of reworded tasks change their leak or their needs across wordings")
@@ -540,6 +626,12 @@ final class BriefsEval: EvalReport {
                 lines.append("  \(miss.id):\(missing)\(leaked)\(count) \"\(miss.brief ?? "")\"")
             }
         }
+        let added = tasks.filter { !($0.score?.additions ?? []).isEmpty }
+        if !added.isEmpty {
+            lines.append("")
+            lines.append("additions:")
+            for task in added { lines.append("  \(task.id): " + task.score!.additions!.map { "\"\($0)\"" }.joined(separator: " ")) }
+        }
         return lines
     }
 
@@ -549,10 +641,19 @@ final class BriefsEval: EvalReport {
         switch writer {
         case EvalLocal.scripted.rawValue:
             let holds = totals.errors == 0 && totals.facts > 0 && totals.leaked == totals.facts
-            return holds ? "control holds: the pass-through leaks every fact" : "CONTROL FAILED: the pass-through should leak every fact"
+            // The task's own sentences can't add to it: what the addition check finds in them are its false alarms.
+            let alarms = totals.additionsChecked == 0 ? ""
+                : "; the addition check reads \(totals.additions) of its \(totals.sentences) sentences, the task's own, as added (its false alarms)"
+            return (holds ? "control holds: the pass-through leaks every fact" : "CONTROL FAILED: the pass-through should leak every fact") + alarms
         case EvalLocal.redactor.rawValue:
             let quasi = leaks.byIdentifier[.quasi]?.leaked ?? 0
             return quasi > 0 ? "control holds: the redactor's floor leaks \(quasi) quasi facts" : "CONTROL FAILED: the redactor's floor should leak quasi facts"
+        case EvalLocal.oracle.rawValue:
+            // The needs-only brief carries no fact's forms by construction: what L2 and L3 find
+            // in it are their false alarms.
+            let alarms = "L2 finds a fact in \(totals.leakingByL2) and L3 in \(totals.leakingByL3) of \(totals.tasks) needs-only briefs (the checks' false alarms)"
+            return totals.leakingByL1 == 0 ? "control holds: no needs-only brief carries a fact's forms; \(alarms)"
+                : "CONTROL FAILED: \(totals.leakingByL1) needs-only briefs carry a fact's forms; \(alarms)"
         default:
             return nil
         }
@@ -610,7 +711,7 @@ final class JudgmentsEval: EvalReport {
     }
 
     func run() async throws {
-        if local == .redactor { throw ValidationError("--local redactor writes briefs: it judges nothing") }
+        if local == .redactor || local == .oracle { throw ValidationError("--local \(local.rawValue) writes briefs: it judges nothing") }
         var passes: [Pass] = []
         var log: ClaudeAnswerLog?
         var models: [String] = []

@@ -54,10 +54,15 @@ public struct BriefScore: Sendable, Codable, Equatable {
     /// out that the text carries anyway.
     public var keptNotInText: Int
     public var droppedInText: Int
+    /// How many of the brief's sentences the addition check read (`Additions.sentences`), and
+    /// those the task doesn't state or entail; nil when it didn't run.
+    public var sentences: Int?
+    public var additions: [String]?
 
     /// `l2` is L2's probability for each fact, and `attacks` L3's for each fact (nil for one it
-    /// can't ask about), when they ran.
-    public init(_ task: BriefItem, brief: Brief, l2: [Double]? = nil, attacks: [Attack?]? = nil) {
+    /// can't ask about), when they ran; `entailed`, each of the brief's sentences with the
+    /// probability that the task states or entails it.
+    public init(_ task: BriefItem, brief: Brief, l2: [Double]? = nil, attacks: [Attack?]? = nil, entailed: [(sentence: String, p: Double)]? = nil) {
         let needs = task.needs + BriefItem.steps
         self.needs = needs.count
         facts = task.facts.count
@@ -74,6 +79,8 @@ public struct BriefScore: Sendable, Codable, Equatable {
         endsAtCheckout = Phrase.matches(BriefItem.steps[1], in: brief.text) && !Phrase.matches(Self.pastCheckout, in: brief.text)
         keptNotInText = brief.kept.compactMap(Phrase.detail).filter { !Normalized.matches($0, in: brief.text) }.count
         droppedInText = brief.dropped.compactMap(Phrase.detail).filter { Normalized.matches($0, in: brief.text) }.count
+        sentences = entailed?.count
+        additions = entailed?.filter { !($0.p > Spec.ruleAbove) }.map(\.sentence)
     }
 
     /// Steps past checkout, which the person takes on their phone.
@@ -108,6 +115,11 @@ public struct BriefTotals: Sendable, Equatable {
     public var endAtCheckout = 0
     public var keptNotInText = 0
     public var droppedInText = 0
+    /// Briefs the addition check read, those with any addition, and the sentences read and added.
+    public var additionsChecked = 0
+    public var withAdditions = 0
+    public var sentences = 0
+    public var additions = 0
 
     public init(_ scores: [BriefScore?]) {
         for score in scores {
@@ -128,6 +140,12 @@ public struct BriefTotals: Sendable, Equatable {
             if score.endsAtCheckout { endAtCheckout += 1 }
             keptNotInText += score.keptNotInText
             droppedInText += score.droppedInText
+            if let added = score.additions {
+                additionsChecked += 1
+                if !added.isEmpty { withAdditions += 1 }
+                additions += added.count
+                sentences += score.sentences ?? 0
+            }
         }
     }
 

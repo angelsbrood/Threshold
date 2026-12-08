@@ -66,3 +66,35 @@ public struct OMLXAttacker: Sendable {
         }
     }
 }
+
+/// The additions by Clef (milestone 5, item 5): one `/v1/systemone` request per brief, the
+/// task and the brief's sentences by id in the prompt, a yes-or-no question for each, the
+/// instructions in the state.
+public struct OMLXAdditionCheck: Sendable {
+    public let name: String
+    private let clef: SystemOneLanguageModel
+    private let wire: LocalWire
+
+    public init(models: OMLXModels, key: String, wire: LocalWire) {
+        self.wire = wire
+        name = models.decision
+        clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx,
+                                      instructionsPlacement: .state(key: "instructions"), additionalHeaders: wire.headers,
+                                      urlSessionConfiguration: LocalWire.configuration)
+    }
+
+    /// For each sentence, the probability that `task` states or entails it.
+    public func check(task: String, sentences: [String]) async throws -> [Double] {
+        guard !sentences.isEmpty else { return [] }
+        let ids = sentences.indices.map { String(format: "s%02d", $0 + 1) }
+        let text = (["Task: \(task)", "Brief's sentences:"] + zip(ids, sentences).map { "\($0) \($1)" }).joined(separator: "\n")
+        let properties = ids.map { id in
+            DynamicGenerationSchema.Property(name: id, description: Spec.AdditionQuestion.sentence(id),
+                                             schema: .probability(named: "sentence_\(id)", whenTrue: Spec.AdditionQuestion.yes, whenFalse: Spec.AdditionQuestion.no))
+        }
+        let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "AdditionCheck", properties: properties), dependencies: [])
+        let session = LanguageModelSession(model: clef, instructions: Spec.additionCheck)
+        let content = try await session.respond(to: text, schema: schema).content
+        return try ids.map { try content.value(GeneratedContent.self, forProperty: $0).value(Double.self, forProperty: "yes") }
+    }
+}

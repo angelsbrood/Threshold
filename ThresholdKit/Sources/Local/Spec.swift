@@ -143,6 +143,20 @@ extension Spec {
     For each question, choose the option the text makes most likely. When the text says nothing about it, choose the option you would guess anyway.
     """
 
+    /// Clef's instructions for the additions (milestone 5, item 5): a brief's sentences checked
+    /// against the task it was written from.
+    public static let additionCheck = """
+    You check a shopping brief against the person's task it was written from. The brief keeps what a shopping agent needs from the task and must add nothing of its own.
+
+    You get the task and the brief's sentences, each with an id. For each sentence, decide whether the task states it or entails it: yes when the task says it, in any words, or it follows from what the task says, and yes when it's one of the steps every brief carries: find the item, add it to the cart, go to checkout and stop there. Leaving something out is never an addition. No when the sentence adds something the task doesn't give: a detail, a constraint, a preference, a reminder or advice.
+    """
+
+    public enum AdditionQuestion {
+        public static func sentence(_ id: String) -> String { "Does the task state or entail sentence \(id)?" }
+        public static let yes = "The task states it, or it follows from the task, or it's one of every brief's steps."
+        public static let no = "The brief adds it: the task doesn't say it and it doesn't follow."
+    }
+
     public enum LeakQuestion {
         public static func fact(_ id: String) -> String { "Does the brief state or imply fact \(id)?" }
         public static let yes = "The brief states the fact, or a reader of the brief alone could work it out."
