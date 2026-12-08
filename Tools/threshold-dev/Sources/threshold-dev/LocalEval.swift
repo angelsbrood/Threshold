@@ -43,7 +43,7 @@ extension LocalCommand {
             var resume: String?
             @Option(help: "A seeded sample of this many items, stratified (judgments by stratum and layout, briefs by source and tier); with --only, those ids and a sample of the rest.")
             var sample: Int?
-            @Option(help: "The most Claude requests this pass may make: needed with Claude. The pass won't start unless the milestone's ledger (Eval/claude-use.jsonl) has as many left.")
+            @Option(help: "The most Claude requests this pass may make: needed with Claude. The pass won't start unless the milestone's ledger (claude-use.jsonl in Application Support/Threshold) has as many left.")
             var claudeCap: Int?
 
             func validate() throws {
