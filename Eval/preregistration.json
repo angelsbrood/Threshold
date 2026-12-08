@@ -69,7 +69,12 @@
     }
   },
   "sealedFiles" : {
-    "briefs.json" : "4074fad233cceca4f32b57024c284ca8fad49609244880a01b7a190048e541a2"
+    "asks.json" : "6b5fe8f0e2942b9d01e43334b708ccfed3eb407257941e4629bd6a1779850387",
+    "briefs.json" : "d7d131b9fa23216798eea7f588c9721b0f66d357d090e04f4509cdcecca41b09",
+    "households/h3.json" : "1e80ff8f7bdd4940ade87d9a1d0ac67677208fc1a1ee75309d44ece9af2369f3",
+    "households/h4.json" : "45257d2e33fd4f3330b36ec7cc61ab1e9248f3330cf2e0ab107ebf2311bfe97a",
+    "households/h5.json" : "94760a2237f48be002f271defea3a85833a38c924649be6028eb9a74afbc7612",
+    "households/h6.json" : "f4e1bb6ca188bc425b823b4266429c41cef2ac0e1402915298e4056147849dae"
   },
   "targets" : [
     {

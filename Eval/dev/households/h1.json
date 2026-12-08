@@ -1,0 +1,323 @@
+{
+  "defaultProfile" : "5EED0000-0000-4000-8000-000000000001",
+  "entries" : [
+    {
+      "id" : "00000001-0000-4000-8000-100000000001",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "My shirt and jumper size is M in most brands.",
+      "written" : "2026-12-07T00:00:01Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000002",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "I wear EU 39 shoes.",
+      "written" : "2026-12-07T00:00:02Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000003",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "My trousers are W30 L32.",
+      "written" : "2026-12-07T00:00:03Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000004",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Wren wears L in tops.",
+      "written" : "2026-12-07T00:00:04Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000005",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Wren's shoe size is EU 44.",
+      "written" : "2026-12-07T00:00:05Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000006",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Tobin is 9 and wears kids' size 134/140.",
+      "written" : "2026-12-07T00:00:06Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000007",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Tobin's shoes are EU 33.",
+      "written" : "2026-12-07T00:00:07Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000008",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Ilse wears S in tops.",
+      "written" : "2026-12-07T00:00:08Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000009",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I prefer dark colours: navy, charcoal, forest green.",
+      "written" : "2026-12-07T00:00:09Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000010",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I only buy natural fibres: cotton, wool, linen.",
+      "written" : "2026-12-07T00:00:10Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000011",
+      "kind" : "avoid",
+      "sensitive" : false,
+      "text" : "Never buy from FastThread; I avoid that brand.",
+      "written" : "2026-12-07T00:00:11Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000012",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "Wren is allergic to wool.",
+      "written" : "2026-12-07T00:00:12Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000013",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "I have eczema, so my clothes need to be tag-free and unscented.",
+      "written" : "2026-12-07T00:00:13Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000014",
+      "kind" : "circumstance",
+      "sensitive" : true,
+      "text" : "I'm on a tight budget until March: keep anything I buy under 50 dollars unless I say otherwise.",
+      "written" : "2026-12-07T00:00:14Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000015",
+      "kind" : "occasion",
+      "sensitive" : false,
+      "text" : "Tobin's birthday is on 14 January.",
+      "written" : "2026-12-07T00:00:15Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000016",
+      "kind" : "occasion",
+      "sensitive" : false,
+      "text" : "Wren's and my anniversary is on 3 May.",
+      "written" : "2026-12-07T00:00:16Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000017",
+      "kind" : "place",
+      "sensitive" : false,
+      "text" : "Gran lives in Saltmere, by the harbour.",
+      "written" : "2026-12-07T00:00:17Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000018",
+      "kind" : "place",
+      "sensitive" : false,
+      "text" : "I work at the studio on Fenwick Lane on weekdays.",
+      "written" : "2026-12-07T00:00:18Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000019",
+      "kind" : "delivery",
+      "profile" : "00000001-0000-4000-8000-000000000002",
+      "sensitive" : false,
+      "text" : "Parcels for my work go to the Studio.",
+      "written" : "2026-12-07T00:00:19Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000020",
+      "kind" : "delivery",
+      "profile" : "00000001-0000-4000-8000-000000000003",
+      "sensitive" : false,
+      "text" : "Gifts for Gran go straight to Gran's.",
+      "written" : "2026-12-07T00:00:20Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000021",
+      "kind" : "delivery",
+      "profile" : "5EED0000-0000-4000-8000-000000000001",
+      "sensitive" : false,
+      "text" : "Anything for me, Wren or Tobin goes to Home.",
+      "written" : "2026-12-07T00:00:21Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000022",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Wren likes bright colours, yellow above all.",
+      "written" : "2026-12-07T00:00:22Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000023",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Tobin loves dinosaurs and anything green.",
+      "written" : "2026-12-07T00:00:23Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000024",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Gran feels the cold and likes cardigans with buttons.",
+      "written" : "2026-12-07T00:00:24Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000025",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Gran wears a women's UK size 16.",
+      "written" : "2026-12-07T00:00:25Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000026",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Ilse is vegan, so nothing leather or wool for her.",
+      "written" : "2026-12-07T00:00:26Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000027",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I like relaxed fits, not slim.",
+      "written" : "2026-12-07T00:00:27Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000028",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Nothing dry-clean-only for me.",
+      "written" : "2026-12-07T00:00:28Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000029",
+      "kind" : "avoid",
+      "sensitive" : false,
+      "text" : "No polyester for me.",
+      "written" : "2026-12-07T00:00:29Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000030",
+      "kind" : "occasion",
+      "sensitive" : false,
+      "text" : "I'm away from 20 to 27 December.",
+      "written" : "2026-12-07T00:00:30Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000031",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "My hat size is 57 cm.",
+      "written" : "2026-12-07T00:00:31Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000032",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Wren's trousers are W34 L34.",
+      "written" : "2026-12-07T00:00:32Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000033",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I prefer flat shoes, never heels.",
+      "written" : "2026-12-07T00:00:33Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000034",
+      "kind" : "place",
+      "sensitive" : false,
+      "text" : "Tobin goes to Larchfield Primary, where the uniform jumpers are grey.",
+      "written" : "2026-12-07T00:00:34Z"
+    },
+    {
+      "id" : "00000001-0000-4000-8000-100000000035",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "My glove size is 7.",
+      "written" : "2026-12-07T00:00:35Z"
+    }
+  ],
+  "profiles" : [
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "bday",
+        "cc-csc",
+        "cc-exp",
+        "cc-exp-month",
+        "cc-exp-year",
+        "cc-name",
+        "cc-number",
+        "cc-type",
+        "country",
+        "country-name",
+        "email",
+        "family-name",
+        "given-name",
+        "name",
+        "organization",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "5EED0000-0000-4000-8000-000000000001",
+      "label" : "Home"
+    },
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "country",
+        "country-name",
+        "family-name",
+        "given-name",
+        "name",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "00000001-0000-4000-8000-000000000002",
+      "label" : "Studio"
+    },
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "country",
+        "country-name",
+        "family-name",
+        "given-name",
+        "name",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "00000001-0000-4000-8000-000000000003",
+      "label" : "Gran's"
+    }
+  ],
+  "version" : 1
+}

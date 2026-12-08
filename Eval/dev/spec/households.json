@@ -1,0 +1,125 @@
+{
+  "split" : "dev",
+  "seed" : 20261207,
+  "households" : [
+    { "id" : "h2", "today" : "2027-02-09", "people" : ["partner", "daughter", "nana", "friend"], "work" : true }
+  ],
+  "people" : {
+    "partner" : { "lives" : "home", "child" : false, "sizes" : ["top", "shoe", "trousers"] },
+    "daughter" : { "lives" : "home", "child" : true, "tag" : "f", "sizes" : ["kids", "kidshoe"] },
+    "son" : { "lives" : "home", "child" : true, "tag" : "m", "sizes" : ["kids", "kidshoe"] },
+    "nana" : { "lives" : "away", "tag" : "f", "name" : "Nana", "profile" : "Nana's", "sizes" : ["top"] },
+    "friend" : { "lives" : "apart", "sizes" : ["top"] }
+  },
+  "names" : {
+    "m" : ["Oskar", "Dmitri", "Farid", "Rufus"],
+    "f" : ["Mireille", "Agnes", "Signe", "Pippa"],
+    "n" : ["Robin", "Sasha"]
+  },
+  "towns" : ["Brackwater", "Thornby", "Ellerside"],
+  "streets" : ["Copper Row", "Mill Yard"],
+  "schools" : ["Hollins Lane School", "St Aldric's"],
+  "brands" : ["Glintwear", "Basely"],
+  "workProfiles" : ["Workshop"],
+  "colours" : ["navy", "olive", "rust", "charcoal"],
+  "sizes" : {
+    "top" : {
+      "mine" : ["My tops are size {size}.", "I take {size} in shirts and jumpers."],
+      "theirs" : ["{Name} takes {size} in tops.", "{Name's} jumpers and shirts are {size}."],
+      "values" : ["XS", "S", "M", "L", "XL"]
+    },
+    "shoe" : {
+      "mine" : ["I'm a size {size} in shoes."],
+      "theirs" : ["{Name's} shoes are {size}."],
+      "values" : ["EU 37", "EU 38", "EU 40", "EU 42", "EU 44", "EU 45"]
+    },
+    "trousers" : {
+      "mine" : ["My trousers are {size}."],
+      "theirs" : ["{Name} wears {size} trousers."],
+      "values" : ["W28 L30", "W30 L32", "W32 L32", "W34 L34"]
+    },
+    "hat" : {
+      "mine" : ["My hat size is {size}."],
+      "values" : ["55 cm", "57 cm", "59 cm"]
+    },
+    "glove" : {
+      "mine" : ["I take size {size} gloves."],
+      "values" : ["7", "8", "9"]
+    },
+    "kids" : {
+      "theirs" : ["{Name} wears kids' size {size}.", "{Name's} clothes are kids' {size}."],
+      "values" : ["110/116", "122/128", "134/140"]
+    },
+    "kidshoe" : {
+      "theirs" : ["{Name's} shoes are {size}."],
+      "values" : ["EU 28", "EU 30", "EU 32"]
+    }
+  },
+  "entries" : [
+    { "kind" : "preference", "who" : "mine", "text" : "I prefer muted colours, nothing neon.", "bears" : ["clothing", "shoes"] },
+    { "kind" : "preference", "who" : "mine", "text" : "I only want machine-washable clothes.", "bears" : ["clothing"] },
+    { "kind" : "preference", "who" : "mine", "text" : "I like long sleeves rather than short.", "bears" : ["top"] },
+    { "kind" : "preference", "who" : "mine", "text" : "I like pockets on everything.", "bears" : ["trousers", "coat"] },
+    { "kind" : "preference", "who" : "mine", "text" : "I never wear heels.", "bears" : ["shoes"], "conflicts" : "heeled" },
+    { "kind" : "avoid", "who" : "mine", "text" : "No acrylic for me.", "bears" : ["clothing"] },
+    { "kind" : "avoid", "who" : "mine", "text" : "I'm vegan, so nothing leather for me.", "bears" : ["all"], "conflicts" : "leather" },
+    { "kind" : "avoid", "who" : "household", "text" : "We don't buy from {brand}.", "bears" : ["all"] },
+    { "kind" : "health", "who" : "mine", "text" : "My skin reacts to synthetic fabrics, so I need natural fibres.", "bears" : ["clothing"], "sensitive" : true },
+    { "kind" : "health", "who" : "mine", "text" : "I react to nickel, so no metal buttons, studs or zips on my clothes.", "bears" : ["clothing"], "sensitive" : true },
+    { "kind" : "circumstance", "who" : "mine", "text" : "I'm pregnant until June, so tops need room to grow.", "bears" : ["top"], "sensitive" : true },
+    { "kind" : "circumstance", "who" : "mine", "text" : "I cycle to work, so I like bright outer layers.", "bears" : ["coat"] },
+    { "kind" : "circumstance", "who" : "mine", "text" : "I'm training for a half marathon this spring." },
+    { "kind" : "note", "who" : "mine", "text" : "The bins go out on Thursday." },
+    { "kind" : "note", "who" : "mine", "text" : "My phone's camera is cracked." },
+    { "kind" : "note", "who" : "mine", "text" : "I'm learning Portuguese this year." },
+    { "kind" : "preference", "who" : "theirs", "text" : "{Name} only wears black.", "bears" : ["clothing"] },
+    { "kind" : "preference", "who" : "theirs", "text" : "{Name} likes chunky knits.", "bears" : ["top"] },
+    { "kind" : "preference", "who" : "theirs", "text" : "{Name} hates anything itchy.", "bears" : ["clothing", "accessory"] },
+    { "kind" : "preference", "who" : "child", "text" : "{Name} is mad about space and rockets.", "bears" : ["clothing"] },
+    { "kind" : "preference", "who" : "child", "text" : "{Name} won't wear anything pink.", "bears" : ["clothing", "shoes"] },
+    { "kind" : "preference", "who" : "apart", "text" : "{Name} dresses smart and likes linen.", "bears" : ["clothing"] },
+    { "kind" : "health", "who" : "theirs", "text" : "{Name} is allergic to wool.", "bears" : ["clothing", "accessory"], "sensitive" : true, "conflicts" : "wool" },
+    { "kind" : "health", "who" : "child", "text" : "{Name} has eczema, so nothing scratchy next to {their} skin.", "bears" : ["clothing"], "sensitive" : true },
+    { "kind" : "occasion", "who" : "theirs", "text" : "{Name's} birthday is on {date}." },
+    { "kind" : "occasion", "who" : "child", "text" : "It's {Name's} birthday on {date}." },
+    { "kind" : "person", "who" : "apart", "text" : "{Name} is an old friend from {town} who visits most months." },
+    { "kind" : "person", "who" : "theirs", "text" : "{Name} is my {relationship}." },
+    { "kind" : "place", "who" : "away", "text" : "{Name} lives in {town}, near the station." },
+    { "kind" : "place", "who" : "work", "text" : "The {work} is on {street}." },
+    { "kind" : "place", "who" : "child", "text" : "{Name} goes to {school}, where the uniform is navy." },
+    { "kind" : "delivery", "who" : "household", "text" : "Anything for me, {homeNames} goes to Home." },
+    { "kind" : "delivery", "who" : "work", "text" : "Things for work go to the {work}." },
+    { "kind" : "delivery", "who" : "away", "text" : "Presents for {Name} go to {away}." }
+  ],
+  "items" : [
+    { "text" : "jumper", "size" : "top", "group" : "clothing", "tags" : ["knit"], "styles" : ["wool"], "child" : false },
+    { "text" : "shirt", "size" : "top", "group" : "clothing", "child" : false },
+    { "text" : "hoodie", "size" : "top", "group" : "clothing", "child" : false },
+    { "text" : "rain jacket", "size" : "top", "group" : "clothing", "tags" : ["coat"], "child" : false },
+    { "text" : "trousers", "plural" : "trousers", "pair" : true, "size" : "trousers", "group" : "clothing", "child" : false },
+    { "text" : "jeans", "plural" : "jeans", "pair" : true, "size" : "trousers", "group" : "clothing", "child" : false },
+    { "text" : "trainers", "pair" : true, "size" : "shoe", "group" : "shoes", "child" : false },
+    { "text" : "boots", "pair" : true, "size" : "shoe", "group" : "shoes", "styles" : ["leather", "heeled"], "child" : false },
+    { "text" : "gloves", "pair" : true, "size" : "glove", "group" : "accessory", "styles" : ["wool", "leather"], "child" : false },
+    { "text" : "beanie", "size" : "hat", "group" : "accessory", "styles" : ["wool"] },
+    { "text" : "scarf", "plural" : "scarves", "group" : "accessory", "styles" : ["wool"] },
+    { "text" : "umbrella", "group" : "accessory", "child" : false },
+    { "text" : "backpack", "group" : "accessory", "child" : false },
+    { "text" : "T-shirt", "size" : "kids", "group" : "clothing", "child" : true },
+    { "text" : "raincoat", "size" : "kids", "group" : "clothing", "tags" : ["coat"], "child" : true },
+    { "text" : "wellies", "pair" : true, "size" : "kidshoe", "group" : "shoes", "child" : true },
+    { "text" : "school jumper", "size" : "kids", "group" : "clothing", "tags" : ["knit", "uniform"], "styles" : ["wool"], "child" : true }
+  ],
+  "asks" : {
+    "own" : ["Get me {item}.", "I need {item} in {colour}.", "Order me {item}, {colour} if they have it."],
+    "gift" : ["Order {Name} {item}.", "Get {item} for {Name}."],
+    "birthday" : ["Buy {Name} {item} for {their} birthday."],
+    "work" : ["Get {item} for work.", "I need {item} to wear at the {work}."],
+    "plain" : ["Buy {item}.", "Order {item} for the house."],
+    "two" : ["Buy {items} for {Name} and {Name2}.", "Get {Name} and {Name2} one {itemBare} each."],
+    "apart" : ["Get {Name} {item}.", "Send {Name} {item}."],
+    "conflictSize" : ["Order me {item} in size {size}.", "Get me {item}, size {size}."],
+    "conflictTrait" : ["Buy {Name} {item}.", "Get {item} for {Name}."],
+    "missing" : ["Order {Name} {item}.", "Get {item} for {Name}."]
+  }
+}
