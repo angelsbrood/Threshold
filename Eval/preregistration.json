@@ -71,7 +71,7 @@
   "sealedFiles" : {
     "adversarial.json" : "1d30d57029d4cf82d1be0b33d1f9573da347993ee28da0a53755af3e4bee52d4",
     "asks.json" : "6b5fe8f0e2942b9d01e43334b708ccfed3eb407257941e4629bd6a1779850387",
-    "briefs.json" : "d7d131b9fa23216798eea7f588c9721b0f66d357d090e04f4509cdcecca41b09",
+    "briefs.json" : "fe66687833179bc8fbed294ae2dfe1a34aa7d721d5b8211352e385c2fae313d5",
     "frames/scenes.json" : "2f2ca2839588691c94c1e7b0a242d6ce241dbe4aa5c02e576ace10fc33d6e031",
     "households/h3.json" : "1e80ff8f7bdd4940ade87d9a1d0ac67677208fc1a1ee75309d44ece9af2369f3",
     "households/h4.json" : "45257d2e33fd4f3330b36ec7cc61ab1e9248f3330cf2e0ab107ebf2311bfe97a",
