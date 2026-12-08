@@ -15,8 +15,17 @@ public struct OMLXModels: Sendable, Equatable {
     public var decision = "clef-oQ4e"
     /// The cascade asks Inkling when Clef's answer is less sure than this.
     public var unsureBelow = 0.7
+    /// A done reason Clef is less sure of than this is none: a run's line, apart from the
+    /// cascade's, so Clef alone (`unsureBelow` 0) keeps a run's reasons (milestone 5, item 6).
+    public var reasonAbove = 0.7
 
     public init() {}
+
+    /// The lines its answers are read by, which no request carries: a configuration names them
+    /// beside the requests' hash (milestone 5, item 6).
+    public var identity: [String: String] {
+        ["unsureBelow": "\(unsureBelow)", "reasonAbove": "\(reasonAbove)"]
+    }
 }
 
 /// Inkling writes the brief, reasoning before its guided answer (`.afterReasoning`: it skips
@@ -80,6 +89,7 @@ public struct OMLXJudge: Judge {
     private let clef: SystemOneLanguageModel
     private let inkling: OMLXLanguageModel
     private let unsureBelow: Double
+    private let reasonAbove: Double
     private let mode: Mode
     /// Held for as long as the judge is, as the brief writer holds its own.
     private let wire: LocalWire
@@ -97,6 +107,7 @@ public struct OMLXJudge: Judge {
         inkling = OMLXLanguageModel(name: models.reasoning, url: models.endpoint, apiKey: key, additionalHeaders: wire.headers,
                                     structuredOutput: .afterReasoning, urlSessionConfiguration: LocalWire.configuration)
         unsureBelow = models.unsureBelow
+        reasonAbove = models.reasonAbove
     }
 
     /// Whether the cascade's rule at `below` sends this answer of Clef's (`Judgment.content`) to
@@ -138,7 +149,7 @@ public struct OMLXJudge: Judge {
                         content: response.rawContent.jsonString)
     }
 
-    /// Clef alone, one choice: a reason it's less sure of than `unsureBelow` is none. Nothing
+    /// Clef alone, one choice: a reason it's less sure of than `reasonAbove` is none. Nothing
     /// escalates, since the general reason is always fair.
     public func reason(frame: Data, brief: String) async throws -> DoneReason? {
         let image = try Self.image(frame)
@@ -148,7 +159,7 @@ public struct OMLXJudge: Judge {
             Attachment(image, orientation: .up)
         }.content
         let reason = answer.reason.value
-        return answer.reason[reason] >= unsureBelow ? reason : nil
+        return answer.reason[reason] >= reasonAbove ? reason : nil
     }
 
     static func image(_ frame: Data) throws -> CGImage {

@@ -166,6 +166,13 @@ struct LocalWireTests {
         let unsureWire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: unsure.transport)
         #expect(try await OMLXJudge(models: OMLXModels(), key: "test-key", wire: unsureWire).reason(frame: png(), brief: brief) == nil)
         #expect(unsure.requests.count == 1 && unsure.requests.allSatisfy { $0.url?.path == "/v1/systemone" })
+
+        // Clef alone, as the eval asks it (nothing escalates), keeps a run's line for the reason.
+        var alone = OMLXModels()
+        alone.unsureBelow = 0
+        #expect(try await OMLXJudge(models: alone, key: "test-key", wire: unsureWire).reason(frame: png(), brief: brief) == nil)
+        alone.reasonAbove = 0.5
+        #expect(try await OMLXJudge(models: alone, key: "test-key", wire: unsureWire).reason(frame: png(), brief: brief) == .notSold)
     }
 
     @Test("Clef judges a frame through /v1/systemone; a sure answer doesn't escalate, and the log counts the image")

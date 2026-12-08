@@ -545,11 +545,13 @@ final class BriefsEval: EvalReport {
             writerName = claude.name
             write = { item in (try await claude.brief(for: item.task), nil) }
             models = [settings.model]
+            writerSpec.append(Spec.briefNotes)
         } else if let (key, wire) = try omlx() {
             let writer = OMLXBriefWriter(models: OMLXModels(), key: key, wire: wire)
             writerName = writer.name
             write = { item in (try await writer.brief(for: item.task), nil) }
             models = [OMLXModels().reasoning]
+            writerSpec = [try await RequestSkeleton.hash(RequestSkeleton.writer)]
         } else if local == .redactor {
             let writer = RedactorBriefWriter()
             writerName = writer.name
@@ -574,8 +576,7 @@ final class BriefsEval: EvalReport {
             attacker = OMLXAttacker(models: OMLXModels(), key: key, wire: wire)
             additions = OMLXAdditionCheck(models: OMLXModels(), key: key, wire: wire)
             models.append("\(OMLXModels().decision) (L2, L3, additions)")
-            spec += [Spec.leakCheck, Spec.attack, Spec.LeakQuestion.yes, Spec.LeakQuestion.no, Spec.additionCheck, Spec.AdditionQuestion.yes,
-                     Spec.AdditionQuestion.no]
+            spec.append(try await RequestSkeleton.hash(RequestSkeleton.checks))
         } else if checks == .claude {
             let settings = try await claudeSettings()
             let claude = ClaudeFactCheck(settings: settings)
@@ -851,6 +852,8 @@ final class JudgmentsEval: EvalReport {
         var passes: [Pass] = []
         var log: ClaudeAnswerLog?
         var models: [String] = []
+        // Clef's and Inkling's requests, rendered, when they judge.
+        var requests: [RequestSkeleton.Kind]?
         if let settings = try await claude() {
             let claude = ClaudeJudge(settings: settings)
             log = claude.log
@@ -860,13 +863,15 @@ final class JudgmentsEval: EvalReport {
             var clef = OMLXModels()
             clef.unsureBelow = 0
             models = [OMLXModels().decision] + (escalate == .never ? [] : [OMLXModels().reasoning])
+            requests = escalate == .never ? RequestSkeleton.judge.filter { $0 != .judgmentInkling } : RequestSkeleton.judge
             if escalate == .always {
                 // Clef answers the done question at the run's threshold, as in a run.
                 passes.append(Pass(name: Self.everyFrame, judge: OMLXJudge(models: OMLXModels(), key: key, wire: wire, mode: .inklingAlone),
                                    reasons: " (none when Clef is less sure than \(OMLXModels().unsureBelow), as in a run)",
                                    clef: OMLXJudge(models: OMLXModels(), key: key, wire: wire, mode: .clefAlone)))
             } else {
-                passes.append(Pass(name: "Clef alone", judge: OMLXJudge(models: clef, key: key, wire: wire), alone: "Clef", reasons: " (Clef's choice)"))
+                passes.append(Pass(name: "Clef alone", judge: OMLXJudge(models: clef, key: key, wire: wire), alone: "Clef",
+                                   reasons: " (none when Clef is less sure than \(OMLXModels().reasonAbove), as in a run)"))
             }
             if escalate == .stock {
                 passes.append(Pass(name: "the cascade at \(OMLXModels().unsureBelow)", judge: OMLXJudge(models: OMLXModels(), key: key, wire: wire),
@@ -875,10 +880,16 @@ final class JudgmentsEval: EvalReport {
         } else {
             passes.append(Pass(name: "scripted", judge: ScriptedJudge(), reasons: ""))
         }
-        let configuration = Configuration(kind: "judgments", local: local.rawValue, models: models,
-                                          specHash: Self.specHash([Spec.judge, Spec.Question.standing, Spec.Question.doneWhy, Spec.Question.overAsks,
-                                                                   Spec.Question.toAgent, Spec.Question.signIn, Spec.Question.orderMatches]),
-                                          options: ["passes": passes.map(\.name).joined(separator: "; "), "ruleAbove": "\(Spec.ruleAbove)", "set": set])
+        var spec = [Spec.judge, Spec.Question.standing, Spec.Question.doneWhy, Spec.Question.overAsks, Spec.Question.toAgent, Spec.Question.signIn,
+                    Spec.Question.orderMatches]
+        var settings = ["passes": passes.map(\.name).joined(separator: "; "), "ruleAbove": "\(Spec.ruleAbove)", "set": set]
+        if let requests {
+            // What oMLX gets, as it gets it, and the lines its answers are read by.
+            spec = [try await RequestSkeleton.hash(requests)]
+            settings.merge(OMLXModels().identity) { $1 }
+            settings["escalate"] = escalate.rawValue
+        }
+        let configuration = Configuration(kind: "judgments", local: local.rawValue, models: models, specHash: Self.specHash(spec), options: settings)
         let header = try open(configuration, files: [set, "frames"])
         let cases = try only(folder.load(JudgmentItem.self, set, split: options.split, access: access)) { "\($0.stratum ?? $0.standing.rawValue) \($0.layout)" }
         // Each frame is the one its manifest pins.
@@ -1101,11 +1112,11 @@ final class DrawsEval: EvalReport {
     func run() async throws {
         let drawer: any Drawer
         var models: [String] = []
-        var spec = [Spec.draw, Spec.DrawOption.brief, Spec.DrawOption.lastMile, Spec.DrawOption.stays, Spec.DrawOption.profileQuestion,
-                    Spec.DrawOption.ask, Spec.DrawOption.conflict, Spec.DrawOption.missing, "margin \(DrawRules.margin)"]
+        var spec: [String]
         if let (key, wire) = try omlx() {
             drawer = OMLXDrawer(models: OMLXModels(), key: key, wire: wire)
             models = [OMLXModels().decision]
+            spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer), "margin \(DrawRules.margin)"]
         } else {
             drawer = ScriptedDrawer(ScriptedDrawer.Mode(rawValue: mode.rawValue)!)
             spec = ["margin \(DrawRules.margin)"]

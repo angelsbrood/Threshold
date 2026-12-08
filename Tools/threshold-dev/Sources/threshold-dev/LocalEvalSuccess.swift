@@ -151,9 +151,15 @@ final class SuccessEval: EvalReport {
         try await provider.check()
         let drawn = context == .drawn
         let setup: LocalLayer.Setup? = !drawn ? nil : local == .omlx ? .omlx(key: try LocalKey.login()) : .scripted
+        var spec: [String] = [], settings = ["context": context.rawValue, "provider": provider.rawValue, "maxSteps": "\(maxSteps)"]
+        if drawn && local == .omlx {
+            // Clef's draw, Inkling's brief with its notes, and the cascade's judgments, as oMLX gets them.
+            spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer + RequestSkeleton.writer + RequestSkeleton.judge)]
+            settings.merge(OMLXModels().identity) { $1 }
+        }
         let configuration = Configuration(kind: "success", local: drawn ? local.rawValue : "off",
-                                          models: drawn && local == .omlx ? [OMLXModels().decision, OMLXModels().reasoning] : [], specHash: Self.specHash([]),
-                                          options: ["context": context.rawValue, "provider": provider.rawValue, "maxSteps": "\(maxSteps)"])
+                                          models: drawn && local == .omlx ? [OMLXModels().decision, OMLXModels().reasoning] : [], specHash: Self.specHash(spec),
+                                          options: settings)
         let header = try open(configuration, files: ["success-context.json", "households"])
         let cases = try only(folder.load(ContextCase.self, "success-context.json", split: options.split, access: access)) { $0.household }
         let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)

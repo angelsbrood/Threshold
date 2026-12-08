@@ -44,7 +44,8 @@ public struct Configuration: Codable, Sendable, Equatable {
     /// scripted, redactor, omlx or claude, and how its passes are set ("Clef alone", …).
     public var local: String
     public var models: [String]
-    /// SHA-256 of the spec's words the models are given.
+    /// SHA-256 of the spec's words the models are given: for oMLX's models, of each request as
+    /// oMLX would get it (`RequestSkeleton`), so its schema's order and placement count too.
     public var specHash: String
     /// Anything else that changes an answer: thresholds, a stand-in's mode.
     public var options: [String: String]
