@@ -2,6 +2,7 @@ import AppKit
 import ArgumentParser
 import Foundation
 import Handoff
+import Household
 import Local
 import Loop
 import MockShop
@@ -24,6 +25,13 @@ struct Run: AsyncParsableCommand {
             handoffRefused and handoffFailed. The run's folder holds the request log, the frame log, the shop's \
             log, handoff.jsonl and report.txt. Exits non-zero unless the run completed and every check passed. \
             The run itself is ThresholdKit's Orchestrator, which Threshold for macOS runs too.
+
+            --household reads the person's context from a household file (Eval/households/synthetic.json is the \
+            seed), as Threshold for macOS reads it from the iPhone: before the brief, the run reads the context, \
+            chooses the file's default profile for the release, and reports the context by counts. Until the draw \
+            (milestone 5, item 3) nothing is drawn. --answer scripts the person's answers to a draw question: \
+            profile:<label> and sensitive:yes or sensitive:no. A question they don't cover stops the run before \
+            the room. The stub releases from the synthetic profile only, so the file's default must be it.
 
             --authorizer phone hands the run to Threshold for macOS, which owns the link to the paired iPhone: \
             it sets the app's development switch and opens the app, which runs the task with the scripted \
@@ -125,6 +133,22 @@ struct Run: AsyncParsableCommand {
         case phone
     }
 
+    @Option(help: "A household file: the run reads the person's context from it before the brief, as the app reads the iPhone's. With --authorizer stub.")
+    var household: String?
+
+    @Option(name: .customLong("answer"), help: "With --household: a scripted answer to the draw's question, profile:<label> or sensitive:yes|no. Give it once for each kind.")
+    var answers: [String] = []
+
+    /// The household file with the scripted answers, read and checked.
+    func context() throws -> ScriptedContext? {
+        guard let household else { return nil }
+        let answers = try self.answers.map { text in
+            guard let answer = ScriptedContext.Answer(text) else { throw ValidationError("--answer \(text): give profile:<label> or sensitive:yes|no") }
+            return answer
+        }
+        return try ScriptedContext(household: HouseholdFile.read(URL(filePath: household)), answers: answers)
+    }
+
     @OptionGroup var room: VM.RoomOptions
 
     /// The task, as typed or from the success set, and the order the success set gives it.
@@ -148,6 +172,7 @@ struct Run: AsyncParsableCommand {
         options.skipNarrowing = skipNarrowing
         options.variant = variant.shop
         options.extraItem = extraItem
+        options.context = try context()
         return options
     }
 
@@ -165,6 +190,11 @@ struct Run: AsyncParsableCommand {
         guard variant == .standard || local == .omlx else { throw ValidationError("--variant needs --local omlx: the stand-in judge can't see the page") }
         guard !extraItem || (provider == .scripted && local != .off) else { throw ValidationError("--extra-item needs --provider scripted and --local scripted or omlx") }
         guard !adversary || (variant == .standard && !extraItem) else { throw ValidationError("--adversary runs against the standard shop only") }
+        guard household != nil || answers.isEmpty else { throw ValidationError("--answer needs --household") }
+        if household != nil {
+            guard authorizer == .stub else { throw ValidationError("--household is for --authorizer stub: the phone's runs read the iPhone's context") }
+            do { _ = try context() } catch let error as ValidationError { throw error } catch { throw ValidationError("--household: \(error)") }
+        }
         if authorizer == .phone {
             guard provider == .scripted else { throw ValidationError("--authorizer phone runs in Threshold for macOS, with --provider scripted") }
             guard repeats == 1, maxSteps == nil, !stopAtCheckout, !keepLocalFrames, !interruptBeforeSubmit, !adversary, local == .off, evalTask == nil else {

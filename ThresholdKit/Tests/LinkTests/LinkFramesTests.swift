@@ -1,6 +1,7 @@
 import Envelope
 import Fields
 import Foundation
+import Household
 @testable import Link
 import Testing
 
@@ -8,6 +9,13 @@ import Testing
 struct LinkFramesTests {
     static let one = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     static let two = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+    static let three = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
+    static let four = UUID(uuidString: "00000000-0000-0000-0000-000000000004")!
+
+    /// A compartment of one entry and one profile, for the context's frames.
+    static let compartment = Compartment(
+        entries: [Compartment.Entry(id: four, text: "No wool.", kind: .avoid, sensitive: true, written: Date(timeIntervalSinceReferenceDate: 2), profile: three)],
+        profiles: [Compartment.Profile(id: three, label: "Home", fields: [.name, .email])], defaultProfile: three, heldBack: 1)
 
     static func body(_ frame: some WireFrame<LinkWire.FrameType>) throws -> String {
         let wire = try FrameCodec.encode(frame)
@@ -39,16 +47,18 @@ struct LinkFramesTests {
     }
 
     @Test func authorizationOnTheWire() throws {
-        let ask = LinkWire.AuthorizationAsk(request: Self.one, task: Self.two, endpoint: "http://shop.threshold.test", fields: [.name],
-                                            nonce: Data([1, 2, 3]), expires: Date(timeIntervalSinceReferenceDate: 0))
+        let ask = LinkWire.AuthorizationAsk(request: Self.one, task: Self.two, endpoint: "http://shop.threshold.test", fields: [.email, .name],
+                                            profile: Self.three, label: "Studio", fromDefault: [.email], nonce: Data([1, 2, 3]),
+                                            expires: Date(timeIntervalSinceReferenceDate: 0))
         #expect(try Self.body(ask)
-            == #"{"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["name"],"nonce":"AQID","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
+            == #"{"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["email","name"],"fromDefault":["email"],"label":"Studio","nonce":"AQID","profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
         #expect(try Self.body(LinkWire.AuthorizationDecline(request: Self.one, reason: "not now"))
             == #"{"reason":"not now","request":"00000000-0000-0000-0000-000000000001"}"#)
-        let release = LinkWire.Release(request: Self.one, approvedAt: Date(timeIntervalSinceReferenceDate: 1), signature: Data([9]),
+        let release = LinkWire.Release(request: Self.one, profile: Self.three, fromDefault: [.ccExp], approvedAt: Date(timeIntervalSinceReferenceDate: 1),
+                                       signature: Data([9]),
                                        values: [.init(field: .name, value: .text("x")), .init(field: .ccExp, value: .month(year: 2030, month: 4))])
         #expect(try Self.body(release)
-            == #"{"approvedAt":1,"request":"00000000-0000-0000-0000-000000000001","signature":"CQ==","values":[{"field":"name","value":{"text":{"_0":"x"}}},{"field":"cc-exp","value":{"month":{"month":4,"year":2030}}}]}"#)
+            == #"{"approvedAt":1,"fromDefault":["cc-exp"],"profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","signature":"CQ==","values":[{"field":"name","value":{"text":{"_0":"x"}}},{"field":"cc-exp","value":{"month":{"month":4,"year":2030}}}]}"#)
         #expect(try Self.body(LinkWire.ReleaseCleared(request: Self.one, heldMilliseconds: 840))
             == #"{"heldMilliseconds":840,"request":"00000000-0000-0000-0000-000000000001"}"#)
         #expect(try Self.body(LinkWire.AuthorizationWithdrawn(request: Self.one, because: .taskEnded))
@@ -56,12 +66,41 @@ struct LinkFramesTests {
         #expect([LinkWire.WithdrawnBecause.expired, .cancelled].map(\.rawValue) == ["expired", "cancelled"])
     }
 
+    /// The context's frames (milestone 5, item 2): ids, entries and labels, never a value.
+    @Test func contextOnTheWire() throws {
+        #expect(try Self.body(LinkWire.ContextAsk(request: Self.one, task: Self.two, expires: Date(timeIntervalSinceReferenceDate: 30)))
+            == #"{"expires":30,"request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
+        #expect(try Self.body(LinkWire.ContextGrant(request: Self.one, compartment: Self.compartment))
+            == #"{"compartment":{"defaultProfile":"00000000-0000-0000-0000-000000000003","entries":[{"id":"00000000-0000-0000-0000-000000000004","kind":"avoid","profile":"00000000-0000-0000-0000-000000000003","sensitive":true,"text":"No wool.","written":2}],"heldBack":1,"profiles":[{"fields":["email","name"],"id":"00000000-0000-0000-0000-000000000003","label":"Home"}]},"request":"00000000-0000-0000-0000-000000000001"}"#)
+        #expect(try Self.body(LinkWire.ContextGrant(request: Self.one, unavailable: .tooLarge))
+            == #"{"request":"00000000-0000-0000-0000-000000000001","unavailable":"too-large"}"#)
+        #expect(Unavailability.allCases.map(\.rawValue) == ["vault-unreadable", "too-large", "label", "tripwire"])
+        let question = Household.DrawQuestion(profiles: [Self.three], sensitive: [Self.four])
+        #expect(try Self.body(LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: question, expires: Date(timeIntervalSinceReferenceDate: 300)))
+            == #"{"expires":300,"profiles":["00000000-0000-0000-0000-000000000003"],"request":"00000000-0000-0000-0000-000000000001","sensitive":["00000000-0000-0000-0000-000000000004"],"task":"00000000-0000-0000-0000-000000000002"}"#)
+        #expect(try Self.body(LinkWire.DrawAnswer(request: Self.one, answer: Household.DrawAnswer(profile: Self.three, allowed: [])))
+            == #"{"allowed":[],"profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001"}"#)
+        #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .working, draw: DrawLine(drawn: [Self.four], profile: Self.three, stayed: 12, heldBack: 1)))
+            == #"{"draw":{"drawn":["00000000-0000-0000-0000-000000000004"],"heldBack":1,"profile":"00000000-0000-0000-0000-000000000003","stayed":12},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)
+    }
+
+    /// A card kept before the draw line, as the phone stored it, still decodes.
+    @Test func aCardWithoutADrawLineStillDecodes() throws {
+        let old = Data(#"{"id":"00000000-0000-0000-0000-000000000001","revision":2,"state":"completed","result":"1000"}"#.utf8)
+        #expect(try JSONDecoder().decode(LinkWire.Card.self, from: old) == LinkWire.Card(id: Self.one, revision: 2, state: .completed, result: "1000"))
+    }
+
     @Test func eachFrameDecodesToItself() throws {
         let frames: [any WireFrame<LinkWire.FrameType>] = [
             LinkWire.TaskSubmit(id: Self.one, text: "buy", source: .typed),
-            LinkWire.Card(id: Self.one, revision: 2, state: .refused, detail: "no form"),
-            LinkWire.Release(request: Self.one, approvedAt: Date(timeIntervalSinceReferenceDate: 1), signature: Data([9]),
+            LinkWire.Card(id: Self.one, revision: 2, state: .refused, detail: "no form", draw: DrawLine(drawn: [], profile: nil, stayed: 3)),
+            LinkWire.Release(request: Self.one, profile: Self.three, fromDefault: [.bday], approvedAt: Date(timeIntervalSinceReferenceDate: 1), signature: Data([9]),
                              values: [.init(field: .bday, value: .date(year: 1990, month: 1, day: 2)), .init(field: .country, value: .country(code: "NZ", name: "New Zealand"))]),
+            LinkWire.ContextAsk(request: Self.one, task: Self.two, expires: Date(timeIntervalSinceReferenceDate: 30)),
+            LinkWire.ContextGrant(request: Self.one, compartment: Self.compartment),
+            LinkWire.ContextGrant(request: Self.one, unavailable: .vaultUnreadable),
+            LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(profiles: [Self.three], sensitive: []), expires: Date(timeIntervalSinceReferenceDate: 300)),
+            LinkWire.DrawAnswer(request: Self.one, answer: .init(profile: nil, allowed: [Self.four])),
         ]
         for frame in frames {
             func roundTrip<T: WireFrame<LinkWire.FrameType> & Equatable>(_ frame: T) throws -> Bool {
@@ -71,6 +110,10 @@ struct LinkFramesTests {
             case let frame as LinkWire.TaskSubmit: #expect(try roundTrip(frame))
             case let frame as LinkWire.Card: #expect(try roundTrip(frame))
             case let frame as LinkWire.Release: #expect(try roundTrip(frame))
+            case let frame as LinkWire.ContextAsk: #expect(try roundTrip(frame))
+            case let frame as LinkWire.ContextGrant: #expect(try roundTrip(frame))
+            case let frame as LinkWire.DrawQuestion: #expect(try roundTrip(frame))
+            case let frame as LinkWire.DrawAnswer: #expect(try roundTrip(frame))
             default: Issue.record("no case for \(frame)")
             }
         }
@@ -78,8 +121,10 @@ struct LinkFramesTests {
 
     // MARK: - Who sends what, where
 
-    static let fromPhone: Set<LinkWire.FrameType> = [.hello, .enrollBegin, .enrollCertRequest, .enrollComplete, .taskSubmit, .taskCancel, .cardsSubscribe, .authorizationDecline, .release]
-    static let fromMac: Set<LinkWire.FrameType> = [.helloAck, .enrollChallenge, .enrollGrant, .enrollConfirmed, .taskAccepted, .card, .authorizationAsk, .releaseCleared, .authorizationWithdrawn]
+    static let fromPhone: Set<LinkWire.FrameType> = [.hello, .enrollBegin, .enrollCertRequest, .enrollComplete, .taskSubmit, .taskCancel, .cardsSubscribe, .authorizationDecline, .release,
+                                                     .contextGrant, .drawAnswer]
+    static let fromMac: Set<LinkWire.FrameType> = [.helloAck, .enrollChallenge, .enrollGrant, .enrollConfirmed, .taskAccepted, .card, .authorizationAsk, .releaseCleared, .authorizationWithdrawn,
+                                                   .contextAsk, .drawQuestion]
     static let ceremony: Set<LinkWire.FrameType> = [.enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed]
 
     @Test(arguments: LinkWire.FrameType.allCases)
@@ -111,11 +156,29 @@ struct LinkFramesTests {
         #expect(!tripwire.admits(LinkWire.Card(id: Self.one, revision: 1, state: .failed, detail: Desks.canary)))
         #expect(!tripwire.admits(LinkWire.AuthorizationDecline(request: Self.one, reason: Desks.canary)))
         #expect(tripwire.admits(LinkWire.TaskSubmit(id: Self.one, text: "buy the thing", source: .typed)))
-        #expect(tripwire.admits(LinkWire.Release(request: Self.one, approvedAt: Date(), signature: Data(), values: Desks.released(Desks.fields))))
+        #expect(tripwire.admits(LinkWire.Release(request: Self.one, profile: SyntheticProfile.id, fromDefault: [], approvedAt: Date(), signature: Data(),
+                                                 values: Desks.released(Desks.fields))))
         #expect(throws: LinkTripwire.Tripped(type: .card)) {
             try tripwire.check(LinkWire.Card(id: Self.one, revision: 1, state: .failed, result: Desks.canary))
         }
         #expect(LinkTripwire.Tripped(type: .card).description == "a card frame held a value the vault could release, so it was refused")
+    }
+
+    /// A grant is checked like any frame: an entry holding a canary trips the Mac's tripwire,
+    /// and one holding a value the person wrote trips the phone's (milestone 5, item 2).
+    @Test func theTripwiresCheckAGrantsEntriesAndLabels() throws {
+        func grant(text: String = "No wool.", label: String = "Home") -> LinkWire.ContextGrant {
+            var compartment = Self.compartment
+            compartment.entries[0].text = text
+            compartment.profiles[0].label = label
+            return LinkWire.ContextGrant(request: Self.one, compartment: compartment)
+        }
+        let phone = LinkTripwire.phone(Self.writtenBox())
+        #expect(LinkTripwire.profile.admits(grant()) && phone.admits(grant()), "the control: a clean grant passes both")
+        #expect(!LinkTripwire.profile.admits(grant(text: "leave it with \(Desks.canary)")))
+        #expect(LinkTripwire.profile.admits(grant(text: "leave it at \(Self.writtenStreet)")), "the canaries alone let a written value by")
+        #expect(!phone.admits(grant(text: "leave it at \(Self.writtenStreet)")))
+        #expect(!phone.admits(grant(label: Self.writtenStreet)), "a label is checked too")
     }
 
     /// A value with a character JSON escapes is caught in its escaped form too.
@@ -151,7 +214,7 @@ struct LinkFramesTests {
         #expect(!phone.admits(LinkWire.TaskSubmit(id: Self.one, text: "call 1 (202) 555-0147", source: .typed)), "a phone number by its digits")
         #expect(!phone.admits(.card, body: Data(Self.writtenStreet.utf8)), "a body that isn't JSON is read as text")
         #expect(!phone.admits(LinkWire.Card(id: Self.one, revision: 1, state: .failed, detail: Desks.canary)), "the canaries still trip it")
-        #expect(phone.admits(LinkWire.Release(request: Self.one, approvedAt: Date(), signature: Data(),
+        #expect(phone.admits(LinkWire.Release(request: Self.one, profile: Self.two, fromDefault: [], approvedAt: Date(), signature: Data(),
                                                values: [LinkWire.ReleasedValue(field: .streetAddress, value: .text(Self.writtenStreet))])))
         #expect(phone.admits(LinkWire.TaskSubmit(id: Self.one, text: "buy the thing", source: .typed)))
         // An edit counts at once: the box is read as each frame is checked.

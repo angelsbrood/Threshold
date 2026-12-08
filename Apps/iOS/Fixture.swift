@@ -9,8 +9,13 @@ import Link
 /// `-ThresholdFixture unreachable`, the app has a paired Mac that's made up: no network, no
 /// pairing in the Keychain, and cards in a file of their own, which `-ThresholdFixtureFresh`
 /// empties first. `linked` serves the phone's desk with a Mac's desk in memory, the same
-/// `LinkDesk` the Mac app runs, whose runner makes each run up from the task's words:
+/// `LinkDesk` the Mac app runs, whose runner makes each run up from the task's words. Every
+/// run first reads the context, as the Mac's do, and puts the draw's line on the card
+/// (milestone 5, item 2):
 ///
+/// - "question": asks which profile, and with "entry" also about the first entry marked to ask
+///   first, before the rest of the words decide (with the household seeded:
+///   `-ThresholdSeedHousehold`).
 /// - "hold": works until it's cancelled.
 /// - "refuse": refused, as when the person declines.
 /// - "fail": failed, as when a check fails.
@@ -128,6 +133,27 @@ final class Fixture {
     /// A made-up run, from the task's words.
     nonisolated private static func run(_ run: LinkDesk.Run) async {
         let text = run.task.text.lowercased()
+        let context = PhoneContext(run: run)
+        let compartment: Compartment
+        do {
+            compartment = try await context.compartment()
+        } catch {
+            if !(error is CancellationError) { await run.update(.failed, detail: "\(error)") }
+            return
+        }
+        var answer = DrawAnswer()
+        let question = DrawQuestion(profiles: compartment.profiles.count > 1 ? compartment.profiles.map(\.id) : [],
+                                    sensitive: text.contains("entry") ? compartment.entries.filter(\.sensitive).prefix(1).map(\.id) : [])
+        if text.contains("question"), !question.profiles.isEmpty || !question.sensitive.isEmpty {
+            do {
+                answer = try await context.ask(question)
+            } catch {
+                if !(error is CancellationError) { await run.update(.failed, detail: "\(error)") }
+                return
+            }
+        }
+        await context.show(DrawLine(drawn: answer.allowed, profile: answer.profile ?? compartment.defaultProfile,
+                                    stayed: compartment.entries.count - answer.allowed.count, heldBack: compartment.heldBack))
         try? await Task.sleep(for: .milliseconds(400))
         await run.update(.working, provider: "scripted")
         try? await Task.sleep(for: .milliseconds(400))

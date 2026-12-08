@@ -2,6 +2,7 @@ import CryptoKit
 import Envelope
 import Fields
 import Foundation
+import Household
 import Synchronization
 
 /// Queues one frame for a session's writer, which sends the frames in order. It never
@@ -23,14 +24,15 @@ public enum LinkDeskOutcome: Sendable, Equatable {
 ///   again, and runs nothing.
 /// - A card is a whole snapshot with a revision. Each change goes to the current session;
 ///   `CardsSubscribe` gets every card newer than the phone holds. Nothing is replayed.
-/// - An open ask is sent again on every new session until it's answered, withdrawn or
-///   expired.
+/// - An open request (an ask for authorization, for the context, or a draw question) is
+///   sent again on every new session until it's answered, withdrawn or expired.
 /// - The phone races its routes, so two sessions can open at once, and the one it drops
 ///   ends a moment later (2026-12-05: the desk was left with none, and a task's
 ///   `TaskAccepted` went nowhere). The current session is the one the phone last spoke on,
 ///   or else the newest still open. A session that becomes current any other way than by
 ///   opening gets every card and open ask again; the phone keeps only what's newer.
 /// - A `Release` for a request that isn't open is refused, and its values are never decoded.
+///   A grant or an answer for one is dropped, and a grant's entries are never decoded.
 public actor LinkDesk {
     /// One task's run, as the runner sees it.
     public struct Run: Sendable {
@@ -54,10 +56,27 @@ public actor LinkDesk {
             }
         }
 
-        /// Asks the phone to authorize `fields` for `endpoint`, and waits for its answer, or
-        /// the ask's expiry.
-        public func ask(endpoint: String, fields: [AutofillField]) async throws -> Answer {
-            try await desk.ask(task: task.id, endpoint: endpoint, fields: fields)
+        /// Puts the draw's line on the card.
+        public func update(draw: DrawLine) async {
+            await desk.update(task.id) { $0.draw = draw }
+        }
+
+        /// Asks the phone to authorize `fields` for `endpoint`, from `choice`'s profile with
+        /// `fromDefault` from the default's, and waits for its answer, or the ask's expiry.
+        public func ask(endpoint: String, fields: [AutofillField], choice: ReleaseChoice, fromDefault: [AutofillField]) async throws -> Answer {
+            try await desk.ask(task: task.id, endpoint: endpoint, fields: fields, choice: choice, fromDefault: fromDefault)
+        }
+
+        /// Asks the phone for the context compartment, and waits for it, or the ask's expiry
+        /// (30 seconds: the phone answers without the person).
+        public func context() async throws -> Compartment {
+            try await desk.context(task: task.id)
+        }
+
+        /// Asks the person `question` on the phone, and waits for an answer it admits, or the
+        /// question's expiry. `labels` are the profiles' it offers, for the notification.
+        public func question(_ question: Household.DrawQuestion, labels: [String]) async throws -> Household.DrawAnswer {
+            try await desk.question(task: task.id, question, labels: labels)
         }
 
         /// The release's values are gone from the Mac, after `held`.
@@ -72,12 +91,18 @@ public actor LinkDesk {
     /// A release, for an open ask.
     public struct Answer: Sendable, Equatable {
         public let ask: LinkWire.AuthorizationAsk
+        /// The profile and split the release says it came from, and its signature covers.
+        public let profile: UUID
+        public let fromDefault: [AutofillField]
         public let approvedAt: Date
         public let signature: Data
         public let values: [LinkWire.ReleasedValue]
 
-        public init(ask: LinkWire.AuthorizationAsk, approvedAt: Date, signature: Data, values: [LinkWire.ReleasedValue]) {
+        public init(ask: LinkWire.AuthorizationAsk, profile: UUID, fromDefault: [AutofillField], approvedAt: Date, signature: Data,
+                    values: [LinkWire.ReleasedValue]) {
             self.ask = ask
+            self.profile = profile
+            self.fromDefault = fromDefault
             self.approvedAt = approvedAt
             self.signature = signature
             self.values = values
@@ -104,6 +129,9 @@ public actor LinkDesk {
         case greeted(fields: [AutofillField], push: Data?)
         /// An ask is open, for the task whose text is given (for the push's summary).
         case asked(LinkWire.AuthorizationAsk, text: String)
+        /// A draw question is open, offering the profiles labeled (for the push, which
+        /// names labels only).
+        case questioned(LinkWire.DrawQuestion, labels: [String])
     }
 
     private struct Entry {
@@ -112,20 +140,49 @@ public actor LinkDesk {
         var cancelled = false
     }
 
-    private struct OpenAsk {
-        let frame: LinkWire.AuthorizationAsk
-        let waiter: CheckedContinuation<Answer, Error>
+    /// Who waits on an open request, and what for.
+    private enum Waiter {
+        case authorization(CheckedContinuation<Answer, Error>, LinkWire.AuthorizationAsk)
+        case context(CheckedContinuation<Compartment, Error>)
+        case question(CheckedContinuation<Household.DrawAnswer, Error>, Household.DrawQuestion)
+
+        /// Ends the wait unanswered, with the error its kind throws for `because`.
+        func fail(_ because: LinkWire.WithdrawnBecause) {
+            switch (self, because) {
+            case (_, .cancelled): fail(CancellationError())
+            case (.authorization, .expired): fail(AskError.expired)
+            case (.authorization, .taskEnded): fail(AskError.withdrawn(.taskEnded))
+            case (_, .expired): fail(ContextError.expired)
+            case (_, .taskEnded): fail(ContextError.withdrawn)
+            }
+        }
+
+        func fail(_ error: Error) {
+            switch self {
+            case .authorization(let waiter, _): waiter.resume(throwing: error)
+            case .context(let waiter): waiter.resume(throwing: error)
+            case .question(let waiter, _): waiter.resume(throwing: error)
+            }
+        }
+    }
+
+    private struct OpenRequest {
+        let frame: any WireFrame<LinkWire.FrameType>
+        let task: UUID
+        let expires: Date
+        let waiter: Waiter
         let expiry: Task<Void, Never>
     }
 
     private let runner: Runner
     private let window: Duration
+    private let contextWindow: Duration
     private let tripwire: LinkTripwire
     private let notify: @Sendable (Notice) -> Void
     private let known: Mutex<[AutofillField]>
     private var tasks: [UUID: Entry] = [:]
     private var order: [UUID] = []
-    private var asks: [UUID: OpenAsk] = [:]
+    private var requests: [UUID: OpenRequest] = [:]
     /// The sessions attached, oldest first. The last is current.
     private var attached: [(id: Int, send: LinkSend)] = []
     private var sessions = 0
@@ -134,12 +191,14 @@ public actor LinkDesk {
         attached.last
     }
 
-    /// `window` is how long an ask stays open: 5 minutes (the plan's rule). A card whose
-    /// text trips `tripwire` goes out with its text withheld. `fields` are the vault's, as
-    /// last known (the Mac keeps them with its record of the phone), until a `Hello` says.
-    public init(window: Duration = .seconds(300), tripwire: LinkTripwire = .profile, fields: [AutofillField] = [],
-                notify: @escaping @Sendable (Notice) -> Void = { _ in }, runner: @escaping Runner) {
+    /// `window` is how long an ask or a question stays open: 5 minutes (the plan's rule);
+    /// `contextWindow`, an ask for the context, which the phone answers on its own. A card
+    /// whose text trips `tripwire` goes out with its text withheld. `fields` are the vault's,
+    /// as last known (the Mac keeps them with its record of the phone), until a `Hello` says.
+    public init(window: Duration = .seconds(300), contextWindow: Duration = .seconds(30), tripwire: LinkTripwire = .profile,
+                fields: [AutofillField] = [], notify: @escaping @Sendable (Notice) -> Void = { _ in }, runner: @escaping Runner) {
         self.window = window
+        self.contextWindow = contextWindow
         self.tripwire = tripwire
         self.notify = notify
         self.known = Mutex(fields)
@@ -154,15 +213,15 @@ public actor LinkDesk {
     // MARK: - Sessions
 
     /// Makes `send` the desk's way to the phone, ahead of any session before, and sends
-    /// every open ask on it. `fields` and `push` are the session's `Hello`'s. Returns the
+    /// every open request on it. `fields` and `push` are the session's `Hello`'s. Returns the
     /// session's id, for `receive` and `detach`.
     public func attach(_ send: @escaping LinkSend, fields: [AutofillField], push: Data? = nil) -> Int {
         sessions += 1
         attached.append((sessions, send))
         known.withLock { $0 = fields }
         notify(.greeted(fields: fields, push: push))
-        for ask in asks.values.sorted(by: { $0.frame.expires < $1.frame.expires }) {
-            send(ask.frame)
+        for request in requests.values.sorted(by: { $0.expires < $1.expires }) {
+            send(request.frame)
         }
         return sessions
     }
@@ -182,7 +241,7 @@ public actor LinkDesk {
     }
 
     /// The current session changed, and it may have missed what went to another: it gets
-    /// every open ask again, and every card unless a `CardsSubscribe` is about to send them.
+    /// every open request again, and every card unless a `CardsSubscribe` is about to send them.
     private func catchUp(cards: Bool) {
         guard current != nil else { return }
         if cards {
@@ -190,8 +249,8 @@ public actor LinkDesk {
                 if let card = tasks[id]?.card { send(card) }
             }
         }
-        for ask in asks.values.sorted(by: { $0.frame.expires < $1.frame.expires }) {
-            send(ask.frame)
+        for request in requests.values.sorted(by: { $0.expires < $1.expires }) {
+            send(request.frame)
         }
     }
 
@@ -217,6 +276,10 @@ public actor LinkDesk {
                 decline(try raw.decode(LinkWire.AuthorizationDecline.self))
             case .release:
                 return release(raw.body)
+            case .contextGrant:
+                return grant(raw.body)
+            case .drawAnswer:
+                return answer(raw.body)
             default:
                 return .refuse(code: LinkWire.Code.unexpectedFrame, message: "the Mac's desk doesn't take \(raw.type)")
             }
@@ -278,11 +341,11 @@ public actor LinkDesk {
         entry.run?.cancel()
     }
 
-    /// The runner returned. Its open asks are withdrawn, and a card it left open ends
+    /// The runner returned. Its open requests are withdrawn, and a card it left open ends
     /// cancelled (if the phone cancelled it) or failed.
     private func ended(_ id: UUID) {
-        for (request, ask) in asks where ask.frame.task == id {
-            close(request, because: .taskEnded, error: AskError.withdrawn(.taskEnded))
+        for (request, open) in requests where open.task == id {
+            close(request, because: .taskEnded)
         }
         guard let entry = tasks[id], !entry.card.state.isFinal else { return }
         update(id) { card in
@@ -314,6 +377,7 @@ public actor LinkDesk {
             card.provider = nil
             card.plan = nil
             card.result = nil
+            card.draw = nil
             card.detail = Self.withheld
         }
         tasks[id]?.card = card
@@ -325,46 +389,79 @@ public actor LinkDesk {
         tasks[id]?.card
     }
 
-    // MARK: - Asks
+    // MARK: - Requests
 
-    fileprivate func ask(task: UUID, endpoint: String, fields: [AutofillField]) async throws -> Answer {
-        try Task.checkCancellation()
+    fileprivate func ask(task: UUID, endpoint: String, fields: [AutofillField], choice: ReleaseChoice, fromDefault: [AutofillField]) async throws -> Answer {
         let nonce = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
         let frame = LinkWire.AuthorizationAsk(request: UUID(), task: task, endpoint: endpoint, fields: fields.sorted(),
+                                              profile: choice.profile, label: choice.label, fromDefault: fromDefault.sorted(),
                                               nonce: nonce, expires: Date().addingTimeInterval(window / .seconds(1)))
-        let request = frame.request
-        let window = window
+        let text = tasks[task]?.card.text ?? ""
+        return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: window, waits: true,
+                              notice: .asked(frame, text: text)) { .authorization($0, frame) }
+    }
+
+    fileprivate func context(task: UUID) async throws -> Compartment {
+        let frame = LinkWire.ContextAsk(request: UUID(), task: task, expires: Date().addingTimeInterval(contextWindow / .seconds(1)))
+        return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: contextWindow, waits: false,
+                              notice: nil) { .context($0) }
+    }
+
+    fileprivate func question(task: UUID, _ question: Household.DrawQuestion, labels: [String]) async throws -> Household.DrawAnswer {
+        let frame = LinkWire.DrawQuestion(request: UUID(), task: task, question: question, expires: Date().addingTimeInterval(window / .seconds(1)))
+        return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: window, waits: true,
+                              notice: .questioned(frame, labels: labels)) { .question($0, question) }
+    }
+
+    /// Opens a request, sends `frame`, and waits for its answer, its expiry after `window`, or
+    /// the caller's cancellation. A request the person must answer (`waits`) puts the card at
+    /// "waiting for you" until it's answered.
+    private func open<T>(_ frame: some WireFrame<LinkWire.FrameType>, request: UUID, task: UUID, expires: Date, window: Duration,
+                         waits: Bool, notice: Notice?, waiter: @escaping (CheckedContinuation<T, Error>) -> Waiter) async throws -> T {
+        try Task.checkCancellation()
         let answer = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<Answer, Error>) in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
                 let expiry = Task {
                     try? await Task.sleep(for: window)
                     guard !Task.isCancelled else { return }
-                    self.close(request, because: .expired, error: AskError.expired)
+                    self.close(request, because: .expired)
                 }
-                asks[request] = OpenAsk(frame: frame, waiter: waiter, expiry: expiry)
-                update(task) { $0.state = .waitingForYou }
+                requests[request] = OpenRequest(frame: frame, task: task, expires: expires, waiter: waiter(continuation), expiry: expiry)
+                if waits { update(task) { $0.state = .waitingForYou } }
                 send(frame)
-                notify(.asked(frame, text: tasks[task]?.card.text ?? ""))
+                if let notice { notify(notice) }
             }
         } onCancel: {
-            Task { await self.close(request, because: .cancelled, error: CancellationError()) }
+            Task { await self.close(request, because: .cancelled) }
         }
-        update(task) { $0.state = .working }
+        if waits { update(task) { $0.state = .working } }
         return answer
     }
 
-    /// Closes an open ask unanswered: tells the phone, and throws `error` to its waiter.
-    private func close(_ request: UUID, because: LinkWire.WithdrawnBecause, error: Error) {
-        guard let ask = asks.removeValue(forKey: request) else { return }
-        ask.expiry.cancel()
-        ask.waiter.resume(throwing: error)
+    /// Closes an open request unanswered: tells the phone, and throws to its waiter.
+    private func close(_ request: UUID, because: LinkWire.WithdrawnBecause) {
+        guard let open = requests.removeValue(forKey: request) else { return }
+        open.expiry.cancel()
+        open.waiter.fail(because)
         send(LinkWire.AuthorizationWithdrawn(request: request, because: because))
     }
 
+    /// Takes the open request `id`, if `kind` matches it.
+    private func take(_ id: UUID, if kind: (Waiter) -> Bool) -> OpenRequest? {
+        guard let open = requests[id], kind(open.waiter) else { return nil }
+        requests[id] = nil
+        open.expiry.cancel()
+        return open
+    }
+
+    /// The phone said no to an open request: the person declined an ask or a question, or
+    /// the app couldn't take an ask for the context (it grants a reason instead, as a rule).
     private func decline(_ decline: LinkWire.AuthorizationDecline) {
-        guard let ask = asks.removeValue(forKey: decline.request) else { return }
-        ask.expiry.cancel()
-        ask.waiter.resume(throwing: AskError.declined(decline.reason))
+        guard let open = take(decline.request, if: { _ in true }) else { return }
+        switch open.waiter {
+        case .authorization: open.waiter.fail(AskError.declined(decline.reason))
+        default: open.waiter.fail(ContextError.declined(decline.reason))
+        }
     }
 
     /// Reads the request id alone, and the values only if that request is open.
@@ -372,15 +469,58 @@ public actor LinkDesk {
         guard let header = try? JSONDecoder().decode(LinkWire.ReleaseHeader.self, from: body) else {
             return .refuse(code: LinkWire.Code.unexpectedFrame, message: "a release frame didn't decode")
         }
-        guard let ask = asks[header.request] else {
+        guard let open = requests[header.request], case .authorization(let waiter, let ask) = open.waiter else {
             return .refuse(code: LinkWire.Code.releaseNotOpen, message: "no open ask has the release's request id, so its values weren't read")
         }
         guard let release = try? JSONDecoder().decode(LinkWire.Release.self, from: body) else {
             return .refuse(code: LinkWire.Code.unexpectedFrame, message: "a release frame didn't decode")
         }
-        asks[header.request] = nil
-        ask.expiry.cancel()
-        ask.waiter.resume(returning: Answer(ask: ask.frame, approvedAt: release.approvedAt, signature: release.signature, values: release.values))
+        _ = take(header.request) { _ in true }
+        waiter.resume(returning: Answer(ask: ask, profile: release.profile, fromDefault: release.fromDefault, approvedAt: release.approvedAt,
+                                        signature: release.signature, values: release.values))
+        return .handled
+    }
+
+    /// Reads the request id alone, and the entries only if that ask for the context is open.
+    /// A grant for one that isn't (answered already, withdrawn, expired) is dropped: the phone
+    /// may have granted a re-sent ask.
+    private func grant(_ body: Data) -> LinkDeskOutcome {
+        guard let header = try? JSONDecoder().decode(LinkWire.RequestHeader.self, from: body) else {
+            return .refuse(code: LinkWire.Code.unexpectedFrame, message: "a contextGrant frame didn't decode")
+        }
+        guard let open = take(header.request, if: { if case .context = $0 { true } else { false } }),
+              case .context(let waiter) = open.waiter else { return .handled }
+        guard let grant = try? JSONDecoder().decode(LinkWire.ContextGrant.self, from: body) else {
+            waiter.resume(throwing: ContextError.malformed("the grant didn't decode"))
+            return .refuse(code: LinkWire.Code.unexpectedFrame, message: "a contextGrant frame didn't decode")
+        }
+        switch (grant.compartment, grant.unavailable) {
+        case (let compartment?, nil):
+            if let why = compartment.malformation {
+                waiter.resume(throwing: ContextError.malformed(why))
+            } else {
+                waiter.resume(returning: compartment)
+            }
+        case (nil, let unavailable?):
+            waiter.resume(throwing: ContextError.unavailable(unavailable))
+        default:
+            waiter.resume(throwing: ContextError.malformed("the grant holds both a compartment and a reason, or neither"))
+        }
+        return .handled
+    }
+
+    /// The person's answer to an open question; one for a question that isn't open is dropped.
+    private func answer(_ body: Data) -> LinkDeskOutcome {
+        guard let frame = try? JSONDecoder().decode(LinkWire.DrawAnswer.self, from: body) else {
+            return .refuse(code: LinkWire.Code.unexpectedFrame, message: "a drawAnswer frame didn't decode")
+        }
+        guard let open = take(frame.request, if: { if case .question = $0 { true } else { false } }),
+              case .question(let waiter, let question) = open.waiter else { return .handled }
+        if question.admits(frame.answer) {
+            waiter.resume(returning: frame.answer)
+        } else {
+            waiter.resume(throwing: ContextError.answerOutOfRange)
+        }
         return .handled
     }
 
@@ -388,9 +528,14 @@ public actor LinkDesk {
         send(LinkWire.ReleaseCleared(request: request, heldMilliseconds: Int((held / .milliseconds(1)).rounded())))
     }
 
-    /// The open asks.
+    /// The open asks for authorization.
     public var openAsks: [LinkWire.AuthorizationAsk] {
-        asks.values.map(\.frame).sorted { $0.expires < $1.expires }
+        requests.values.compactMap { if case .authorization(_, let ask) = $0.waiter { ask } else { nil } }.sorted { $0.expires < $1.expires }
+    }
+
+    /// How many requests of every kind are open.
+    public var openRequests: Int {
+        requests.count
     }
 
     // MARK: - Sending

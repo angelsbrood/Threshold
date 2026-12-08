@@ -97,7 +97,8 @@ extension AppDelegate: @MainActor UNUserNotificationCenterDelegate {
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        // The tap opened the app: the link connects, and the Mac sends its open asks again.
+        // The tap opened the app: the link connects, and the Mac sends its open asks and
+        // questions again, which the sheet shows.
         link.resume()
     }
 }
@@ -122,8 +123,11 @@ struct HomeView: View {
                 }
             }
         }
-        .sheet(item: Binding(get: { link.review }, set: { _ in })) { review in
-            ReleaseSheet(review: review)
+        .sheet(item: Binding(get: { link.prompt }, set: { _ in })) { prompt in
+            switch prompt {
+            case .release(let review): ReleaseSheet(review: review)
+            case .question(let question): QuestionSheet(question: question)
+            }
         }
     }
 }
@@ -281,12 +285,36 @@ enum AuthSim {
         func check(_ passed: Bool, _ line: String) {
             say("\(passed ? "PASS" : "FAIL") \(line)")
         }
+        // The draw's question first (milestone 5, item 2): Studio, and Don't for the entry.
+        guard let question = await wait(seconds: 60, for: { link.questions.first }) else {
+            say("FAIL no question came within a minute")
+            return
+        }
+        let labels = link.vault.labels
+        let studio = question.profiles.first { labels[$0] == "Studio" }
+        check(studio != nil && question.sensitive.count == 1 && link.prompt?.id == question.request,
+              "the question came, offering \(question.profiles.count) profiles and asking about \(question.sensitive.count) entry, and the sheet shows it")
+        do {
+            try await link.answer(question, DrawAnswer(profile: studio))
+            check(link.questions.isEmpty, "answered: Studio, and Don't for the entry")
+        } catch {
+            say("FAIL the answer wasn't sent: \(error)")
+            return
+        }
         guard let review = await wait(seconds: 60, for: { link.review }) else {
             say("FAIL no ask came within a minute")
             return
         }
         check(true, "the ask came, for \(review.ask.fields.count) field(s), and the sheet shows it")
         check(link.task(of: review.ask) != nil, "the sheet names the task, from its card")
+        check(review.ask.profile == studio && review.ask.label == "Studio" && review.ask.fromDefault.count == 5 && link.refusal(of: review.ask) == nil,
+              "the ask names Studio, with \(review.ask.fromDefault.count) field(s) from the default, and this iPhone's check of the split passes")
+        let entry = link.tasks.first { $0.id == review.ask.task }
+        let line = entry?.card?.draw.map(link.words(for:))
+        // How many stayed depends on what this Simulator's vault holds: pair-sim's own entry
+        // may still be there when the context is read.
+        check(line?.hasPrefix("Studio · ") == true && line?.hasSuffix(" stayed") == true && entry?.contextRead != nil,
+              "the card shows the draw (\(line ?? "none")) and when the context was read")
         switch mode {
         case .approve:
             say("AWAIT match")
@@ -333,7 +361,7 @@ enum AuthSim {
         let shown = values.map { squashed($0.value.shown(as: $0.field)) }
         func read(_ phase: ScenePhase) async -> Int {
             let renderer = ImageRenderer(content: VStack(alignment: .leading, spacing: 12) {
-                AskedFields(ask: ask, stage: .reviewing(values))
+                AskedFields(ask: ask, stage: .reviewing(values), sources: AskedFields.Sources(named: "Studio", fallback: "Home"))
             }
             .padding()
             .frame(width: 600)

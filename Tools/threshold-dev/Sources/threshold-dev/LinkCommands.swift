@@ -3,6 +3,7 @@ import ArgumentParser
 import Fields
 import Foundation
 import Handoff
+import Household
 import Link
 import LinkCA
 import Network
@@ -235,7 +236,7 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool) async throws
             tell("the phone's vault answers \(fields.count) field(s); asking it once")
             Task {
                 await desk.perform(AskOnce.task) { run in
-                    tell(await AskOnce.ask(run, releaseKey: device.releasePub))
+                    await AskOnce.ask(run, releaseKey: device.releasePub, tell: tell)
                 }
             }
         }
@@ -254,9 +255,12 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool) async throws
     tell("stopped")
 }
 
-/// `link serve --test --enroll --ask`'s one task: its checkout asks the phone for the mock
-/// shop's ten fields, and the release must pass `PhoneAuthorizer`'s check against the paired
-/// release key. The line it returns names fields and counts, never a value.
+/// `link serve --test --enroll --ask`'s one task, as a run with the iPhone goes (milestone 5,
+/// item 2): it reads the context, asks a question (which profile, and the first entry marked
+/// to ask first), puts the draw on the card, and its checkout asks for the mock shop's ten
+/// fields from the profile answered, the default filling the rest. The release must pass
+/// `PhoneAuthorizer`'s check against the paired release key. Each line it tells names counts
+/// and fields, never a value, an entry or a label.
 @MainActor
 enum AskOnce {
     /// The phone paired last, until it's asked.
@@ -268,22 +272,48 @@ enum AskOnce {
     static let endpoint = "http://shop.threshold.test"
     static let fields: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
 
-    static func ask(_ run: LinkDesk.Run, releaseKey: Data) async -> String {
+    static func ask(_ run: LinkDesk.Run, releaseKey: Data, tell: @Sendable (String) -> Void) async {
         await run.update(.working, provider: "test host")
+        let context = PhoneContext(run: run)
+        let choice: ReleaseChoice
+        do {
+            let compartment = try await context.compartment()
+            let sensitive = compartment.entries.filter(\.sensitive)
+            tell("CONTEXT granted: \(compartment.entries.count) entries (\(sensitive.count) ask first), \(compartment.profiles.count) profile(s), \(compartment.heldBack) held back")
+            let question = DrawQuestion(profiles: compartment.profiles.count > 1 ? compartment.profiles.map(\.id) : [],
+                                        sensitive: sensitive.prefix(1).map(\.id))
+            var answer = DrawAnswer()
+            if !question.profiles.isEmpty || !question.sensitive.isEmpty {
+                answer = try await context.ask(question)
+                let profile = answer.profile.map { $0 == compartment.defaultProfile ? "the default profile" : "another profile" } ?? "no profile asked"
+                tell("QUESTION answered: \(profile), \(answer.allowed.count) of \(question.sensitive.count) ask-first entr\(question.sensitive.count == 1 ? "y" : "ies") allowed")
+            }
+            guard let chosen = compartment.choice(answer.profile ?? compartment.defaultProfile) else { throw ContextError.malformed("it has no such profile") }
+            choice = chosen
+            await context.show(DrawLine(drawn: answer.allowed, profile: choice.profile, stayed: compartment.entries.count - answer.allowed.count,
+                                        heldBack: compartment.heldBack))
+        } catch {
+            await run.update(.failed, detail: "\(error)")
+            tell("CONTEXT failed: \(error)")
+            tell("ASK not asked: the context came first")
+            return
+        }
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
         let request = AuthorizationRequest(endpoint: endpoint, fields: fields)
         do {
+            try authorizer.choose(choice)
             let line = try await authorizer.withRelease(request) { release in
                 let authorization = release.authorization
                 let proof = authorization.proof.map { _ in "with its proof" } ?? "WITHOUT a proof"
-                // PhoneAuthorizer took it only if its values are exactly these fields.
-                return "ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(proof), verified against the paired release key"
+                // PhoneAuthorizer took it only if its values are exactly these fields, from the
+                // profile and split the ask named.
+                return "ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key"
             }
             await run.update(.completed, result: "released and checked")
-            return line
+            tell(line)
         } catch {
             await run.update(.refused, detail: "\(error)")
-            return "ASK no release: \(error)"
+            tell("ASK no release: \(error)")
         }
     }
 }

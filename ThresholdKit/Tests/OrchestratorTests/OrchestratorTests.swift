@@ -185,6 +185,7 @@ private final class FaceIDStandIn: Authorizer {
     var answerable: Set<AutofillField> { [.name] }
 
     func authorize(_ request: AuthorizationRequest) async throws -> Release {
-        Release(authorization: Authorization(endpoint: request.endpoint, fields: request.fields, approvedAt: Date(), method: .faceID), values: [:])
+        Release(authorization: Authorization(endpoint: request.endpoint, fields: request.fields, profile: SyntheticProfile.id, approvedAt: Date(), method: .faceID),
+                values: [:])
     }
 }

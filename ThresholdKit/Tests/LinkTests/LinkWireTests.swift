@@ -6,7 +6,7 @@ import Testing
 /// The link's vocabulary, its frames' bytes, negotiation, and the roads.
 struct LinkWireTests {
     @Test func theVocabularyIsReachsNumbers() {
-        #expect(LinkWire.FrameType.allCases.map(\.rawValue) == [1, 2, 10, 11, 12, 30, 31, 32, 33, 34, 35, 50, 51, 52, 55, 56, 60, 61, 62, 63, 64])
+        #expect(LinkWire.FrameType.allCases.map(\.rawValue) == [1, 2, 10, 11, 12, 30, 31, 32, 33, 34, 35, 50, 51, 52, 55, 56, 60, 61, 62, 63, 64, 65, 66, 67, 68])
         #expect(LinkWire.FrameType.channel == "the link")
         #expect(LinkWire.alpn == "threshold/0")
         #expect(LinkWire.port == 47390)

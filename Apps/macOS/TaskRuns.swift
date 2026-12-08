@@ -1,6 +1,7 @@
 import CleanRoom
 import Foundation
 import Handoff
+import Household
 import Link
 import Local
 import Orchestrator
@@ -57,9 +58,12 @@ enum TaskRuns {
     /// Runs `run`'s task with the paired iPhone's Face ID, when its turn comes. `plan` (the
     /// provider and the run's folder) and `releaseKey` are read then, so a task queued behind
     /// others runs with the provider switch as it is at its turn, and a phone paired again in
-    /// the meantime is the one asked.
+    /// the meantime is the one asked. The person's context is asked for at once, before the
+    /// task waits its turn (milestone 5, item 2): a phone that sent it from Siri leaves the
+    /// link soon after, and the run reads the grant when it starts.
     static func onPhone(_ run: LinkDesk.Run, plan: @MainActor () -> (provider: Orchestrator.Provider, out: URL), notes: [String],
                         releaseKey: @MainActor () -> Data?, log: Logger) async -> Ending {
+        let context = PhoneContext(run: run)
         do {
             try await queue.acquire()
         } catch {
@@ -80,8 +84,9 @@ enum TaskRuns {
             return Ending(passed: false, end: "not started: \(error)")
         }
         await run.update(.working, provider: provider.rawValue)
-        let result = await Self.run(options(task: run.task.text, provider: provider, out: out, notes: notes, local: local),
-                                    authorizer: PhoneAuthorizer(run: run, releaseKey: releaseKey), log: log)
+        var options = options(task: run.task.text, provider: provider, out: out, notes: notes, local: local)
+        options.context = context
+        let result = await Self.run(options, authorizer: PhoneAuthorizer(run: run, releaseKey: releaseKey), log: log)
         await run.update(result.state, result: result.order, detail: result.detail)
         return result.ending
     }
@@ -140,7 +145,9 @@ enum TaskRuns {
                 // A judged stop is Refused with a fixed reason; the model's words stay in the report.
                 let card = end.card
                 return (ending, card.state, nil, card.detail)
-            case nil: return (ending, Task.isCancelled ? .cancelled : .failed, nil, Task.isCancelled ? nil : "the run ended without an end state")
+            case nil:
+                // Stopped before the room (the context, the brief) or short of an end: the card says why.
+                return (ending, Task.isCancelled ? .cancelled : .failed, nil, Task.isCancelled ? nil : record.firstFailure ?? "the run ended without an end state")
             }
         } catch {
             log.error("run couldn't start: \(String(describing: error), privacy: .public)")

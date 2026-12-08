@@ -85,11 +85,13 @@ struct RunBrief {
     }
 
     /// The report of a run stopped before its room, because the brief couldn't be written or
-    /// used. `opening` is the report's first lines.
-    static func stoppedBeforeTheRoom(_ error: any Error, out: URL, opening: [String]) -> [String] {
+    /// used, or, with `check` saying so, the person's context couldn't (`RunContext`).
+    /// `opening` is the report's first lines.
+    static func stoppedBeforeTheRoom(_ error: any Error, out: URL, opening: [String],
+                                     check: String = "the local layer wrote a brief the run can use") -> [String] {
         let run = RoomCheck(out: out, tag: "run", host: DemoShop.host)
         for line in opening { run.note(line) }
-        run.fail("the local layer wrote a brief the run can use: \(error is CancellationError ? "interrupted" : "\(error)")")
+        run.fail("\(check): \(error is CancellationError ? "interrupted" : "\(error)")")
         run.note("the run stopped before any room started, and nothing was sent to the provider")
         do {
             try run.finish()

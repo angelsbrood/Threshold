@@ -152,8 +152,9 @@ final class ReleaseReview: Identifiable {
     }
 }
 
-/// The Mac's ask: the endpoint, the task and the fields, then the values once Face ID matches.
-/// Away from the Mac it says so, and reads and signs nothing.
+/// The Mac's ask: the endpoint, the task, the profile it ships to and the fields by the profile
+/// each comes from, then the values once Face ID matches. Away from the Mac it says so, and
+/// reads and signs nothing.
 struct ReleaseSheet: View {
     @Environment(PhoneLink.self) private var link
     let review: ReleaseReview
@@ -161,8 +162,8 @@ struct ReleaseSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                AskSummary(ask: review.ask, task: link.task(of: review.ask))
-                AskedFields(ask: review.ask, stage: review.stage)
+                AskSummary(ask: review.ask, task: link.task(of: review.ask), shipTo: sources.named)
+                AskedFields(ask: review.ask, stage: review.stage, sources: sources)
                 actions
             }
             .navigationTitle("Face ID needed")
@@ -177,11 +178,21 @@ struct ReleaseSheet: View {
             review.finish()
             link.drop(review.ask)
         }
-        .onDisappear { review.finish() }
+        // No `.onDisappear` finish: the link ends a review when its ask goes or another comes
+        // first (`PhoneLink.asks`), and a sheet replacing the question's can disappear while
+        // it's presented, which would stop a Face ID prompt just started (milestone 5, item 2).
     }
 
     private var reachable: Bool {
         link.status == .linked
+    }
+
+    /// The profiles' labels as this iPhone names them: the one the ask names, and the default.
+    private var sources: AskedFields.Sources {
+        let labels = link.vault.labels
+        let fallback = link.vault.state.flatMap { labels[$0.directory.defaultProfile] }
+        return AskedFields.Sources(named: labels[review.ask.profile] ?? String(localized: "A profile not on this iPhone"),
+                                   fallback: fallback ?? String(localized: "the default profile"))
     }
 
     @ViewBuilder private var actions: some View {
@@ -220,10 +231,11 @@ struct ReleaseSheet: View {
     }
 }
 
-/// Who asks, for which task, and until when.
+/// Who asks, for which task, where it ships, and until when.
 private struct AskSummary: View {
     let ask: LinkWire.AuthorizationAsk
     let task: String?
+    let shipTo: String
 
     var body: some View {
         Section {
@@ -231,23 +243,45 @@ private struct AskSummary: View {
             if let task {
                 LabeledContent("Task") { Text(task) }
             }
+            LabeledContent("Ship to") { Text(shipTo) }
+                .accessibilityIdentifier("release.shipTo")
             LabeledContent("Expires") { Text(ask.expires, style: .relative) }
         }
     }
 }
 
-/// The fields asked for: names before Face ID, and each value after, the card's last four only.
-/// While Threshold isn't in front, the values are hidden: the system keeps the app switcher's
-/// snapshot in the app's container, and it must never hold a value (work item 8).
+/// The fields asked for, by the profile each comes from: the one the ask names, and the default
+/// for what that one lacks (milestone 5, item 2). Names before Face ID, and each value after,
+/// the card's last four only. While Threshold isn't in front, the values are hidden: the system
+/// keeps the app switcher's snapshot in the app's container, and it must never hold a value
+/// (work item 8).
 struct AskedFields: View {
+    /// The labels the sections name.
+    struct Sources {
+        var named: String
+        var fallback: String
+    }
+
     @Environment(\.scenePhase) private var phase
     let ask: LinkWire.AuthorizationAsk
     let stage: ReleaseReview.Stage
+    let sources: Sources
 
     var body: some View {
-        Section("Asked for") {
+        let fromDefault = Set(ask.fromDefault)
+        let named = ask.fields.filter { !fromDefault.contains($0) }
+        if !named.isEmpty {
+            group(fromDefault.isEmpty ? String(localized: "Asked for, from \(sources.named)") : String(localized: "From \(sources.named)"), named)
+        }
+        if !fromDefault.isEmpty {
+            group(String(localized: "From \(sources.fallback), the default"), ask.fromDefault)
+        }
+    }
+
+    private func group(_ title: String, _ fields: [AutofillField]) -> some View {
+        Section(title) {
             if case .reviewing(let values) = stage {
-                ForEach(values, id: \.field) { released in
+                ForEach(values.filter { fields.contains($0.field) }, id: \.field) { released in
                     LabeledContent(released.field.label) {
                         if phase == .active {
                             Text(verbatim: released.value.shown(as: released.field))
@@ -257,7 +291,7 @@ struct AskedFields: View {
                     }
                 }
             } else {
-                ForEach(ask.fields, id: \.self) { field in
+                ForEach(fields, id: \.self) { field in
                     Text(field.label)
                 }
             }

@@ -104,7 +104,7 @@ struct Cards: View {
                 ContentUnavailableView("No tasks yet", systemImage: "tray", description: Text("Each task you send appears here as a card."))
             } else {
                 ForEach(link.tasks) { entry in
-                    CardRow(entry: entry)
+                    CardRow(entry: entry, draw: entry.card?.draw.map(link.words(for:)))
                         .swipeActions {
                             if entry.card != nil, !entry.isFinal, link.status == .linked {
                                 Button("Cancel Task", systemImage: "xmark") {
@@ -119,9 +119,11 @@ struct Cards: View {
     }
 }
 
-/// A task's card: the task, its state, and what it came to.
+/// A task's card: the task, its state, what it drew of the person's context, and what it came to.
 struct CardRow: View {
     let entry: TaskEntry
+    /// The draw's line, as this iPhone words it (`PhoneLink.words(for:)`).
+    let draw: String?
 
     var body: some View {
         let shown = Shown(entry.card?.state)
@@ -141,6 +143,12 @@ struct CardRow: View {
             .font(.subheadline)
             .foregroundStyle(shown.tint)
             .accessibilityIdentifier("card.state")
+            if let draw {
+                Label(draw, systemImage: "text.badge.checkmark")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("card.draw")
+            }
             Text(facts)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -164,6 +172,9 @@ struct CardRow: View {
             facts.append(entry.card?.plan.map { "\(provider) (\($0))" } ?? provider)
         }
         facts.append(entry.seen.formatted(date: .abbreviated, time: .shortened))
+        if let read = entry.contextRead {
+            facts.append(String(localized: "Context read \(read.formatted(date: .omitted, time: .shortened))"))
+        }
         return facts.joined(separator: " · ")
     }
 }

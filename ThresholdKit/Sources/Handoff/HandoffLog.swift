@@ -52,6 +52,10 @@ public final class HandoffLog: Sendable {
         public var fields: [AutofillField]?
         public var unanswered: [AutofillField]?
         public var method: Authorization.Method?
+        /// The delivery profile released from, by id, and the fields the default filled
+        /// (milestone 5, item 2): an id and field names, never a label.
+        public var profile: UUID?
+        public var fromDefault: [AutofillField]?
         public var approvedAt: Date?
         /// A Face ID approval's request id, nonce and signature (item 6): no value.
         public var proof: Authorization.Proof?

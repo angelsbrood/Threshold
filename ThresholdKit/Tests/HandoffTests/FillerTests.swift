@@ -315,7 +315,7 @@ struct FillerTests {
     /// released, which `RunHandoff` reports as `handoffRefused`.
     @Test func refusesWhenThePhoneDeclines() async throws {
         let phone = await FakePhone(answer: .decline("not now"))
-        let (filler, log) = try filler(PhoneAuthorizer(run: try await phone.run(), releaseKey: phone.releasePub))
+        let (filler, log) = try filler(try await phone.authorizer())
         let page = FakePage()
         #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("declined on the iPhone (not now)")))
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
@@ -328,7 +328,7 @@ struct FillerTests {
     /// the values, and the phone hears how long they were held.
     @Test func fillsFromTheReleaseThePhoneSent() async throws {
         let phone = await FakePhone(answer: .release)
-        let (filler, log) = try filler(PhoneAuthorizer(run: try await phone.run(), releaseKey: phone.releasePub))
+        let (filler, log) = try filler(try await phone.authorizer())
         let page = FakePage()
         #expect(try await filler.run(shop(page)) == .submitted(EndpointAnswer(status: 200, url: Self.endpoint + "/order")))
         #expect(log.entries.last?.release == "cleared")
@@ -345,7 +345,7 @@ struct FillerTests {
     /// handoff ends refused.
     @Test func refusesAReleaseSignedByAnotherKey() async throws {
         let phone = await FakePhone(answer: .forged)
-        let (filler, log) = try filler(PhoneAuthorizer(run: try await phone.run(), releaseKey: phone.releasePub))
+        let (filler, log) = try filler(try await phone.authorizer())
         let page = FakePage()
         #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (its signature isn't the paired release key's over this ask)")))
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
@@ -356,14 +356,28 @@ struct FillerTests {
     /// A Face ID approval's line in the handoff log carries its proof, and no value.
     @Test func theAuthorizationLineCarriesTheProof() async throws {
         let phone = await FakePhone(answer: .release)
-        let (filler, log) = try filler(PhoneAuthorizer(run: try await phone.run(), releaseKey: phone.releasePub))
+        let (filler, log) = try filler(try await phone.authorizer())
         _ = try await filler.run(shop(FakePage()))
         let ask = try #require(phone.sent(LinkWire.AuthorizationAsk.self).first)
         let line = try #require(log.entries.first { $0.stage == .authorization })
         #expect(line.method == .faceID)
         #expect(line.proof?.request == ask.request && line.proof?.nonce == ask.nonce && line.proof?.signature.isEmpty == false)
-        #expect(ReleaseProof.verify(signature: line.proof?.signature ?? Data(), releaseKey: phone.releasePub, request: ask.request, nonce: ask.nonce,
-                                    endpoint: ask.endpoint, fields: ask.fields, approvedAt: try #require(line.approvedAt)))
+        #expect(line.profile == SyntheticProfile.id && line.fromDefault == [])
+        #expect(ReleaseProof.verify(signature: line.proof?.signature ?? Data(), releaseKey: phone.releasePub, request: ask.request,
+                                    profile: try #require(line.profile), nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+                                    fromDefault: try #require(line.fromDefault), approvedAt: try #require(line.approvedAt)))
+    }
+
+    /// The wrong-profile control, through the filler: a phone that released from another
+    /// profile than the one asked is refused, though its signature is good over what it
+    /// says. Nothing is filled. (`fillsFromTheReleaseThePhoneSent` is the positive control.)
+    @Test func refusesAReleaseFromAnotherProfile() async throws {
+        let phone = await FakePhone(answer: .from(UUID()))
+        let (filler, log) = try filler(try await phone.authorizer())
+        let page = FakePage()
+        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (it was released from another profile than the one asked)")))
+        #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
+        #expect(!log.entries.contains { $0.stage == .authorization })
     }
 
     @Test func refusesToFillAnythingWhenOneValueCantBeShaped() async throws {

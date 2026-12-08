@@ -170,6 +170,27 @@ struct VaultStoreTests {
         #expect(cabin.state.flagged.values.first == .holds(.addressLevel2, profile: cabin.id))
     }
 
+    /// The grant (milestone 5, item 2): the seeded household whole; then an entry that comes to
+    /// hold a profile's value is left out and counted; and a label that does grants nothing.
+    @Test func theGrantLeavesOutWhatHoldsAParticularNow() throws {
+        var state = try store.seed(.household, faceState: nil, in: try store.open(faceState: nil))
+        let whole = try state.grant().get()
+        #expect(whole == HouseholdFile.synthetic.compartment, "the seed's grant is the seed's household file")
+        state = try store.save(ContextEntry(text: "The cabin is on Heronsgate Lane."), in: state)
+        #expect(try state.grant().get().entries.count == 14)
+        let cabin = try store.saveProfile(nil, label: "Cabin", changes: [.addressLevel2: .text("Heronsgate Lane")], faceState: nil, in: state)
+        let granted = try cabin.state.grant().get()
+        #expect(granted.entries.count == 13 && granted.heldBack == 1)
+        #expect(!granted.entries.contains { $0.text.contains("Heronsgate") })
+        #expect(granted.profiles.map(\.label) == ["Home", "Studio", "Gran's", "Cabin"])
+        // A label can't be written holding a value, but one can come to: a profile's value
+        // changes to the label's words.
+        let named = try store.saveProfile(nil, label: "Brassmoor Annex", changes: [.name: .text("Ottoline Quaxby")], faceState: nil, in: cabin.state)
+        #expect(throws: Never.self) { try named.state.grant().get() }
+        let holding = try store.saveProfile(cabin.id, label: "Cabin", changes: [.addressLine2: .text("Brassmoor Annex")], faceState: nil, in: named.state)
+        #expect(holding.state.grant() == .failure(.label))
+    }
+
     /// A step cut short at any change never leaves a value the digest doesn't know.
     @Test func aStepCutShortNeverHidesAValue() throws {
         for cut in 0..<12 {

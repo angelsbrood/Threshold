@@ -2,6 +2,7 @@ import CryptoKit
 import Envelope
 import Fields
 import Foundation
+import Handoff
 import Link
 import Synchronization
 
@@ -13,6 +14,9 @@ final class FakePhone: Sendable {
         case release
         /// A release signed by a key that isn't the paired one.
         case forged
+        /// A release from `profile`, whatever the ask named, signed over what it says: the
+        /// wrong-profile control.
+        case from(UUID)
         case decline(String)
     }
 
@@ -44,6 +48,15 @@ final class FakePhone: Sendable {
         return run
     }
 
+    /// A `PhoneAuthorizer` for a new task's run, with `choice` chosen as the Orchestrator
+    /// chooses before the room.
+    @MainActor
+    func authorizer(_ choice: ReleaseChoice = .synthetic) async throws -> PhoneAuthorizer {
+        let authorizer = PhoneAuthorizer(run: try await run(), releaseKey: releasePub)
+        try authorizer.choose(choice)
+        return authorizer
+    }
+
     /// The frames the Mac sent of `type`.
     func sent<T: WireFrame<LinkWire.FrameType>>(_ type: T.Type) -> [T] {
         frames.withLock { $0.compactMap { $0 as? T } }
@@ -53,8 +66,12 @@ final class FakePhone: Sendable {
         frames.withLock { $0.append(frame) }
         guard let ask = frame as? LinkWire.AuthorizationAsk else { return }
         let reply: any WireFrame<LinkWire.FrameType> = switch answer {
-        case .release, .forged:
-            Self.release(for: ask, signedBy: { if case .forged = answer { P256.Signing.PrivateKey() } else { releaseKey } }())
+        case .release:
+            Self.release(for: ask, signedBy: releaseKey)
+        case .forged:
+            Self.release(for: ask, signedBy: P256.Signing.PrivateKey())
+        case .from(let profile):
+            Self.release(for: ask, signedBy: releaseKey, profile: profile)
         case .decline(let reason):
             LinkWire.AuthorizationDecline(request: ask.request, reason: reason)
         }
@@ -62,11 +79,17 @@ final class FakePhone: Sendable {
         Task { [desk] in _ = await desk.receive(raw) }
     }
 
-    /// A release answering `ask` with the profile's values, signed by `key` as the phone signs.
+    /// A release answering `ask` with the profile's values, signed by `key` as the phone signs,
+    /// naming the ask's profile and split unless `profile` or `fromDefault` says otherwise (a
+    /// phone that released from another profile, the wrong-profile control).
     static func release(for ask: LinkWire.AuthorizationAsk, signedBy key: P256.Signing.PrivateKey,
+                        profile: UUID? = nil, fromDefault: [AutofillField]? = nil,
                         approvedAt: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> LinkWire.Release {
-        let message = ReleaseProof.message(request: ask.request, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields, approvedAt: approvedAt)
-        return LinkWire.Release(request: ask.request, approvedAt: approvedAt, signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
+        let profile = profile ?? ask.profile, fromDefault = fromDefault ?? ask.fromDefault
+        let message = ReleaseProof.message(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+                                           fromDefault: fromDefault, approvedAt: approvedAt)
+        return LinkWire.Release(request: ask.request, profile: profile, fromDefault: fromDefault, approvedAt: approvedAt,
+                                signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
                                 values: ask.fields.compactMap { field in SyntheticProfile.values[field].map { .init(field: field, value: $0) } })
     }
 

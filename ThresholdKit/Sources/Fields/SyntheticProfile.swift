@@ -1,3 +1,5 @@
+import Foundation
+
 // The synthetic test profile: the stand-in for the vault until milestone 3. Every value is
 // invented. The card number is a well-known published test number, and the phone number
 // is in 555-0100 to 555-0199, the range set aside for fiction. Every value of 8 characters
@@ -17,6 +19,12 @@ public enum ProfileValue: Sendable, Equatable, Codable {
 }
 
 public enum SyntheticProfile {
+    /// Its id in every vault: the default profile, which every phone seeds and nothing removes
+    /// (milestone 5). A release with no context names it.
+    public static let id = UUID(uuidString: "5EED0000-0000-4000-8000-000000000001")!
+    /// Its label as seeded.
+    public static let label = "Home"
+
     /// Every field the synthetic profile answers. Some fields no checkout form asks for
     /// (organization, birthday) are here so the checks can show they're never released.
     public static let values: [AutofillField: ProfileValue] = [

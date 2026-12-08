@@ -82,6 +82,29 @@ enum Desks {
     }
 
     static func release(_ request: UUID, fields: [AutofillField] = [.name]) -> LinkWire.Release {
-        LinkWire.Release(request: request, approvedAt: Date(timeIntervalSinceReferenceDate: 800_000_000), signature: Data([1, 2, 3]), values: released(fields))
+        LinkWire.Release(request: request, profile: SyntheticProfile.id, fromDefault: [], approvedAt: Date(timeIntervalSinceReferenceDate: 800_000_000),
+                         signature: Data([1, 2, 3]), values: released(fields))
+    }
+}
+
+// Milestone 3's tests, written before profiles: their asks and releases name the synthetic
+// profile alone, as every one did then.
+
+extension LinkDesk.Run {
+    func ask(endpoint: String, fields: [AutofillField]) async throws -> LinkDesk.Answer {
+        try await ask(endpoint: endpoint, fields: fields, choice: .synthetic, fromDefault: [])
+    }
+}
+
+extension LinkWire.AuthorizationAsk {
+    init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], nonce: Data, expires: Date) {
+        self.init(request: request, task: task, endpoint: endpoint, fields: fields, profile: SyntheticProfile.id, label: SyntheticProfile.label,
+                  fromDefault: [], nonce: nonce, expires: expires)
+    }
+}
+
+extension PhoneDesk {
+    func release(_ request: UUID, approvedAt: Date, signature: Data, values: [LinkWire.ReleasedValue]) throws {
+        try release(request, profile: SyntheticProfile.id, fromDefault: [], approvedAt: approvedAt, signature: signature, values: values)
     }
 }

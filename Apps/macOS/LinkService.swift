@@ -130,31 +130,34 @@ final class LinkService {
                 log.error("link: the iPhone's record couldn't be updated: \(String(describing: error), privacy: .public)")
             }
         case .asked(let ask, let text):
-            send(ask, text)
+            send(PushSummary.payload(for: ask, text: text), for: "an ask", request: ask.request, expires: ask.expires)
+        case .questioned(let question, let labels):
+            send(PushSummary.payload(for: question, labels: labels), for: "a question", request: question.request, expires: question.expires)
         }
     }
 
-    /// The ask's alert, through APNs, so the phone hears of it with the app closed. It
-    /// summarizes the request and holds no value (`PushSummary`).
-    private func send(_ ask: LinkWire.AuthorizationAsk, _ text: String) {
+    /// An ask's or a draw question's alert, through APNs, so the phone hears of it with the app
+    /// closed. It summarizes the request and holds no value (`PushSummary`); nil is a summary
+    /// that would. `what` names the kind, for the log.
+    private func send(_ payload: Data?, for what: String, request: UUID, expires: Date) {
         guard let push else {
-            log.notice("push: none sent for an ask: no APNs key")
+            log.notice("push: none sent for \(what, privacy: .public): no APNs key")
             return
         }
         guard let token = paired?.push else {
-            log.notice("push: none sent for an ask: the iPhone hasn't sent a push token")
+            log.notice("push: none sent for \(what, privacy: .public): the iPhone hasn't sent a push token")
             return
         }
-        guard let payload = PushSummary.payload(for: ask, text: text) else {
-            log.error("push: none sent for an ask: its summary would hold a value")
+        guard let payload else {
+            log.error("push: none sent for \(what, privacy: .public): its summary would hold a value")
             return
         }
         let log = log
         let started = ContinuousClock.now
         Task {
             do {
-                try await push.send(payload, to: token, collapse: ask.request.uuidString, expires: ask.expires)
-                log.notice("push: sent for an ask; APNs took it in \(ContinuousClock.now - started, privacy: .public)")
+                try await push.send(payload, to: token, collapse: request.uuidString, expires: expires)
+                log.notice("push: sent for \(what, privacy: .public); APNs took it in \(ContinuousClock.now - started, privacy: .public)")
             } catch {
                 log.error("push: not sent: \(String(describing: error), privacy: .public)")
             }

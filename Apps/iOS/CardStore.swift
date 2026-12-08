@@ -12,6 +12,8 @@ struct TaskEntry: Identifiable, Equatable, Sendable {
     /// The text as it was sent from here, until a card says.
     var sent: String?
     var card: LinkWire.Card?
+    /// When the phone granted the Mac its context for the task (milestone 5, item 2).
+    var contextRead: Date?
 
     var text: String? {
         card?.text ?? sent
@@ -34,6 +36,8 @@ struct CardStore: Sendable {
     struct Kept: Codable, Sendable, Equatable {
         var card: LinkWire.Card
         var seen: Date
+        /// Absent in a file from before milestone 5's item 2.
+        var contextRead: Date?
     }
 
     let url: URL
@@ -48,7 +52,7 @@ struct CardStore: Sendable {
         guard let data = try? Data(contentsOf: url) else { return [] }
         do {
             return try JSONDecoder().decode([Kept].self, from: data)
-                .map { TaskEntry(id: $0.card.id, seen: $0.seen, card: $0.card) }
+                .map { TaskEntry(id: $0.card.id, seen: $0.seen, card: $0.card, contextRead: $0.contextRead) }
                 .sorted { $0.seen > $1.seen }
         } catch {
             Logger(subsystem: "moon.Threshold", category: "cards").error("cards: cards.json can't be read: \(String(describing: error), privacy: .public)")
@@ -58,7 +62,7 @@ struct CardStore: Sendable {
 
     /// Keeps every task that has a card.
     func save(_ tasks: [TaskEntry]) throws {
-        let kept = tasks.compactMap { entry in entry.card.map { Kept(card: $0, seen: entry.seen) } }
+        let kept = tasks.compactMap { entry in entry.card.map { Kept(card: $0, seen: entry.seen, contextRead: entry.contextRead) } }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

@@ -46,12 +46,16 @@ struct FieldsTests {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         for (method, name) in [(Authorization.Method.stub, "stub"), (.faceID, "faceID")] {
-            let approval = Authorization(endpoint: "http://shop.threshold.test", fields: [.email, .name], approvedAt: when, method: method)
+            let approval = Authorization(endpoint: "http://shop.threshold.test", fields: [.email, .name], profile: SyntheticProfile.id,
+                                         fromDefault: [.email], approvedAt: when, method: method)
             let json = String(decoding: try encoder.encode(approval), as: UTF8.self)
             #expect(json.contains(#""method":"\#(name)""#), "\(json)")
             #expect(try JSONDecoder().decode(Authorization.self, from: Data(json.utf8)) == approval)
         }
-        let unknown = #"{"approvedAt":0,"endpoint":"e","fields":[],"method":"passcode"}"#
+        // Whole but for the method: only the unknown method can refuse it.
+        let known = #"{"approvedAt":0,"endpoint":"e","fields":[],"fromDefault":[],"method":"stub","profile":"5EED0000-0000-4000-8000-000000000001"}"#
+        #expect(try JSONDecoder().decode(Authorization.self, from: Data(known.utf8)).profile == SyntheticProfile.id)
+        let unknown = known.replacingOccurrences(of: #""stub""#, with: #""passcode""#)
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(Authorization.self, from: Data(unknown.utf8)) }
     }
 

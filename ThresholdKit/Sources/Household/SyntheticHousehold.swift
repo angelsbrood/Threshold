@@ -6,7 +6,7 @@ import Foundation
 /// context entries of every kind and two more delivery profiles. Every name and value is
 /// invented, and each value of 8 characters or more is distinctive, as the profile's are.
 public enum SyntheticHousehold {
-    public static let home = UUID(uuidString: "5EED0000-0000-4000-8000-000000000001")!
+    public static let home = SyntheticProfile.id
     public static let studio = UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!
     public static let grans = UUID(uuidString: "5EED0000-0000-4000-8000-000000000003")!
 
@@ -14,7 +14,7 @@ public enum SyntheticHousehold {
     public static func profiles(_ set: SeedSet) -> [(profile: DeliveryProfile, values: [AutofillField: ProfileValue])] {
         switch set {
         case .profile:
-            [(DeliveryProfile(id: home, label: "Home", fields: Array(SyntheticProfile.values.keys), origin: .seed), SyntheticProfile.values)]
+            [(DeliveryProfile(id: home, label: SyntheticProfile.label, fields: Array(SyntheticProfile.values.keys), origin: .seed), SyntheticProfile.values)]
         case .household:
             [(DeliveryProfile(id: studio, label: "Studio", fields: Array(studioValues.keys), origin: .seed), studioValues),
              (DeliveryProfile(id: grans, label: "Gran's", fields: Array(gransValues.keys), origin: .seed), gransValues)]

@@ -313,10 +313,10 @@ public enum Checks {
     // MARK: 8. Authorization
 
     /// Every value released was approved first: each authorization line matches one of the
-    /// authorizer's approvals, and nothing was filled before one. A Face ID approval (item 6)
-    /// must also prove it: its signature is `releaseKey`'s over its ask and its time, its ask is
-    /// one the Mac sent (the same request, nonce, endpoint and fields), and no nonce is used
-    /// twice. A stub's approvals pass, and the verdict says they don't count as Face ID's.
+    /// authorizer's approvals (its fields, profile and split among them), and nothing was
+    /// filled before one. A Face ID approval (item 6) must also prove it: its signature is
+    /// `releaseKey`'s over its ask and its time, its ask is one the Mac sent (the same request,
+    /// nonce, endpoint, fields, profile and split), and no nonce is used twice. A stub's approvals pass, and the verdict says they don't count as Face ID's.
     public static func releasesAuthorized(_ entries: [HandoffLog.Entry], approvals: [Authorization], asked: [Authorization.Asked] = [],
                                           releaseKey: Data? = nil) -> Verdict {
         var violations: [String] = []
@@ -326,7 +326,7 @@ public enum Checks {
             let matched = approvals.contains { approval in
                 guard let logged = line.approvedAt else { return false }
                 return abs(approval.approvedAt.timeIntervalSince(logged)) < 0.001 && approval.fields == line.fields && approval.method == line.method
-                    && approval.proof == line.proof
+                    && approval.proof == line.proof && approval.profile == line.profile && approval.fromDefault == (line.fromDefault ?? [])
             }
             if !matched { violations.append("an authorization line at \(line.time.formatted(.iso8601)) matches no approval") }
         }
@@ -346,15 +346,17 @@ public enum Checks {
             let ask = asked.first { $0.request == proof.request }
             if ask == nil {
                 violations.append("\(which) answers no ask the Mac sent")
-            } else if let ask, ask.nonce != proof.nonce || ask.endpoint != approval.endpoint || ask.fields != approval.fields {
-                violations.append("\(which) doesn't match its ask (nonce, endpoint or fields)")
+            } else if let ask, ask.nonce != proof.nonce || ask.endpoint != approval.endpoint || ask.fields != approval.fields
+                        || ask.profile != approval.profile || ask.fromDefault != approval.fromDefault {
+                violations.append("\(which) doesn't match its ask (nonce, endpoint, fields, profile or split)")
             }
             guard let releaseKey else {
                 violations.append("\(which) has no paired release key to be checked against")
                 continue
             }
-            if !ReleaseProof.verify(signature: proof.signature, releaseKey: releaseKey, request: proof.request, nonce: proof.nonce,
-                                    endpoint: approval.endpoint, fields: approval.fields, approvedAt: approval.approvedAt) {
+            if !ReleaseProof.verify(signature: proof.signature, releaseKey: releaseKey, request: proof.request, profile: approval.profile,
+                                    nonce: proof.nonce, endpoint: approval.endpoint, fields: approval.fields, fromDefault: approval.fromDefault,
+                                    approvedAt: approval.approvedAt) {
                 violations.append("\(which)'s signature isn't the paired release key's over its ask")
             }
         }

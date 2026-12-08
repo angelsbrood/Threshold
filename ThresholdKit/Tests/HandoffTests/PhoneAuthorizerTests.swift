@@ -15,17 +15,30 @@ struct PhoneAuthorizerTests {
     nonisolated static let key = P256.Signing.PrivateKey()
     nonisolated static let approvedAt = Date(timeIntervalSince1970: 1_800_000_000.123)
 
-    nonisolated static func ask(_ fields: [AutofillField], request: UUID = UUID(), endpoint: String = endpoint) -> LinkWire.AuthorizationAsk {
-        LinkWire.AuthorizationAsk(request: request, task: UUID(), endpoint: endpoint, fields: fields.sorted(),
-                                  nonce: Data((0..<32).map { _ in UInt8.random(in: 0...255) }), expires: .distantFuture)
+    /// The Studio profile: its own address and name, with Home (the default) filling the rest.
+    nonisolated static let studio = ReleaseChoice(profile: UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!, label: "Studio",
+                                                  held: [.name, .streetAddress, .postalCode],
+                                                  defaultHeld: [.name, .email, .ccNumber, .streetAddress, .addressLine2])
+
+    nonisolated static func ask(_ fields: [AutofillField], request: UUID = UUID(), endpoint: String = endpoint,
+                                profile: UUID = SyntheticProfile.id, label: String = SyntheticProfile.label,
+                                fromDefault: [AutofillField] = []) -> LinkWire.AuthorizationAsk {
+        LinkWire.AuthorizationAsk(request: request, task: UUID(), endpoint: endpoint, fields: fields.sorted(), profile: profile, label: label,
+                                  fromDefault: fromDefault.sorted(), nonce: Data((0..<32).map { _ in UInt8.random(in: 0...255) }), expires: .distantFuture)
     }
 
-    /// The phone's answer to `ask`: `released`'s values (the ask's fields by default), signed
-    /// by `key` over the ask and `signedAt` (the approval time by default).
+    /// The phone's answer to `ask`: `released`'s values (the ask's fields by default), from
+    /// `profile` with `fromDefault` (the ask's by default), signed by `key` over the ask, the
+    /// profile (`signedProfile`, the answer's by default), the split and `signedAt` (the
+    /// approval time by default).
     nonisolated static func answer(_ ask: LinkWire.AuthorizationAsk, released: [AutofillField]? = nil, key: P256.Signing.PrivateKey = key,
-                                   signedAt: Date = approvedAt) -> LinkDesk.Answer {
-        let message = ReleaseProof.message(request: ask.request, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields, approvedAt: signedAt)
-        return LinkDesk.Answer(ask: ask, approvedAt: approvedAt, signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
+                                   signedAt: Date = approvedAt, profile: UUID? = nil, fromDefault: [AutofillField]? = nil,
+                                   signedProfile: UUID? = nil) -> LinkDesk.Answer {
+        let profile = profile ?? ask.profile, fromDefault = fromDefault ?? ask.fromDefault
+        let message = ReleaseProof.message(request: ask.request, profile: signedProfile ?? profile, nonce: ask.nonce, endpoint: ask.endpoint,
+                                           fields: ask.fields, fromDefault: fromDefault, approvedAt: signedAt)
+        return LinkDesk.Answer(ask: ask, profile: profile, fromDefault: fromDefault, approvedAt: approvedAt,
+                               signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
                                values: (released ?? ask.fields).compactMap { field in SyntheticProfile.values[field].map { .init(field: field, value: $0) } })
     }
 
@@ -35,16 +48,22 @@ struct PhoneAuthorizerTests {
 
     final class Asks: Sendable {
         let count = Mutex(0)
+        /// The choice and split each ask was made with.
+        let made = Mutex<[(ReleaseChoice, [AutofillField])]>([])
         let cleared = Mutex<[(UUID, Duration)]>([])
     }
 
-    func authorizer(answerable: [AutofillField] = [.name, .email], releaseKey: Data = key.publicKey.x963Representation,
+    /// An authorizer whose ask returns `result`, with Home holding `answerable` chosen, or
+    /// `choice` if given.
+    func authorizer(answerable: [AutofillField] = [.name, .email], choice: ReleaseChoice? = nil, releaseKey: Data = key.publicKey.x963Representation,
                     _ result: @escaping @Sendable () throws -> LinkDesk.Answer) -> (PhoneAuthorizer, Asks) {
         let asks = Asks()
-        let authorizer = PhoneAuthorizer(releaseKey: releaseKey, fields: { answerable }, ask: { _, _ in
+        let authorizer = PhoneAuthorizer(releaseKey: releaseKey, ask: { _, _, choice, fromDefault in
             asks.count.withLock { $0 += 1 }
+            asks.made.withLock { $0.append((choice, fromDefault)) }
             return try result()
         }, cleared: { request, held in asks.cleared.withLock { $0.append((request, held)) } })
+        try? authorizer.choose(choice ?? ReleaseChoice(profile: SyntheticProfile.id, label: SyntheticProfile.label, held: answerable))
         return (authorizer, asks)
     }
 
@@ -82,9 +101,10 @@ struct PhoneAuthorizerTests {
         let release = try await authorizer.authorize(Self.request)
         #expect(release.value(for: .name) == SyntheticProfile.values[.name])
         #expect(release.authorization == Authorization(
-            endpoint: Self.endpoint, fields: [.name], approvedAt: Self.approvedAt, method: .faceID,
+            endpoint: Self.endpoint, fields: [.name], profile: SyntheticProfile.id, approvedAt: Self.approvedAt, method: .faceID,
             proof: Authorization.Proof(request: ask.request, nonce: ask.nonce, signature: answer.signature)))
-        #expect(authorizer.asked == [Authorization.Asked(request: ask.request, nonce: ask.nonce, endpoint: Self.endpoint, fields: [.name])])
+        #expect(authorizer.asked == [Authorization.Asked(request: ask.request, nonce: ask.nonce, endpoint: Self.endpoint, fields: [.name],
+                                                         profile: SyntheticProfile.id, fromDefault: [])])
         #expect(authorizer.releaseKey == Self.key.publicKey.x963Representation)
     }
 
@@ -98,7 +118,8 @@ struct PhoneAuthorizerTests {
     @Test func aReleaseWithNoSignatureIsRefused() async throws {
         let (authorizer, _) = authorizer {
             let answer = Self.answer(Self.ask([.name]))
-            return LinkDesk.Answer(ask: answer.ask, approvedAt: answer.approvedAt, signature: Data(), values: answer.values)
+            return LinkDesk.Answer(ask: answer.ask, profile: answer.profile, fromDefault: answer.fromDefault, approvedAt: answer.approvedAt,
+                                   signature: Data(), values: answer.values)
         }
         await #expect(throws: AuthorizationError.unverified("its signature isn't the paired release key's over this ask")) {
             try await authorizer.authorize(Self.request)
@@ -139,13 +160,85 @@ struct PhoneAuthorizerTests {
         await #expect(throws: AuthorizationError.unverified("the ask it answers isn't this request")) { try await authorizer.authorize(Self.request) }
     }
 
-    @Test func itAnswersTheFieldsOfThePhonesLatestHello() async throws {
-        let fields = Mutex<[AutofillField]>([.name])
-        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, fields: { fields.withLock { $0 } },
-                                         ask: { _, _ in Self.answer([.name]) }, cleared: { _, _ in })
-        #expect(authorizer.answerable == [.name])
-        fields.withLock { $0 = [.name, .email] }
-        #expect(authorizer.answerable == [.name, .email])
+    @Test func itNeverAsksWithNoProfileChosen() async throws {
+        let asks = Asks()
+        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, ask: { _, _, _, _ in
+            asks.count.withLock { $0 += 1 }
+            return Self.answer([.name])
+        }, cleared: { _, _ in })
+        #expect(authorizer.answerable.isEmpty)
+        await #expect(throws: AuthorizationError.unchosen) { try await authorizer.authorize(Self.request) }
+        #expect(asks.count.withLock { $0 } == 0)
+    }
+
+    @Test func itAnswersTheChosenProfilesFieldsWithTheDefaultFillingTheRest() throws {
+        let (authorizer, _) = authorizer(choice: Self.studio) { Self.answer([.name]) }
+        // The address comes whole from Studio: Home's second address line doesn't fill it.
+        #expect(authorizer.answerable == [.name, .streetAddress, .postalCode, .email, .ccNumber])
+    }
+
+    /// Studio at a checkout: the name and address from Studio, the email and card from Home.
+    @Test func itAsksTheNamedProfileWithTheSplitAndChecksTheReleaseAgainstBoth() async throws {
+        let fields: [AutofillField] = [.ccNumber, .email, .name, .postalCode, .streetAddress]
+        let ask = Self.ask(fields, profile: Self.studio.profile, label: "Studio", fromDefault: [.email, .ccNumber])
+        let answer = Self.answer(ask)
+        let (authorizer, asks) = authorizer(choice: Self.studio) { answer }
+        let release = try await authorizer.authorize(AuthorizationRequest(endpoint: Self.endpoint, fields: fields))
+        #expect(asks.made.withLock { $0.map(\.1) } == [[.ccNumber, .email]])
+        #expect(asks.made.withLock { $0.map(\.0) } == [Self.studio])
+        #expect(release.authorization.profile == Self.studio.profile)
+        #expect(release.authorization.fromDefault == [.ccNumber, .email])
+        #expect(authorizer.asked.map(\.profile) == [Self.studio.profile])
+        #expect(authorizer.asked.map(\.fromDefault) == [[.ccNumber, .email]])
+    }
+
+    /// The address is never put together from two profiles: Studio holds an address, so
+    /// Home's second line can't fill it, and nothing is asked.
+    @Test func itRefusesBeforeAskingForAnAddressFromTwoProfiles() async throws {
+        let (authorizer, asks) = authorizer(choice: Self.studio) { Self.answer([.name]) }
+        await #expect(throws: AuthorizationError.unanswerable([.addressLine2])) {
+            try await authorizer.authorize(AuthorizationRequest(endpoint: Self.endpoint, fields: [.streetAddress, .addressLine2]))
+        }
+        #expect(asks.count.withLock { $0 } == 0)
+    }
+
+    /// The wrong-profile control: a phone that released from Home when Studio was asked, or
+    /// with another split, is refused, though its signature is good over what it says.
+    @Test(arguments: [
+        (SyntheticProfile.id, [AutofillField.ccNumber, .email]),
+        (UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!, [AutofillField.email]),
+        (UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!, []),
+    ])
+    func aReleaseFromAnotherProfileOrSplitIsRefused(profile: UUID, fromDefault: [AutofillField]) async throws {
+        let fields: [AutofillField] = [.ccNumber, .email, .name]
+        let ask = Self.ask(fields, profile: Self.studio.profile, label: "Studio", fromDefault: [.ccNumber, .email])
+        let (authorizer, _) = authorizer(choice: Self.studio) { Self.answer(ask, profile: profile, fromDefault: fromDefault) }
+        await #expect(throws: AuthorizationError.unverified("it was released from another profile than the one asked")) {
+            try await authorizer.authorize(AuthorizationRequest(endpoint: Self.endpoint, fields: fields))
+        }
+    }
+
+    /// The positive control for the case above: the same release from the profile asked passes.
+    @Test func theSameReleaseFromTheProfileAskedPasses() async throws {
+        let fields: [AutofillField] = [.ccNumber, .email, .name]
+        let ask = Self.ask(fields, profile: Self.studio.profile, label: "Studio", fromDefault: [.ccNumber, .email])
+        let (authorizer, _) = authorizer(choice: Self.studio) { Self.answer(ask, profile: Self.studio.profile, fromDefault: [.ccNumber, .email]) }
+        _ = try await authorizer.authorize(AuthorizationRequest(endpoint: Self.endpoint, fields: fields))
+    }
+
+    /// The signature covers the profile: a release that names the profile asked, signed over
+    /// another, fails.
+    @Test func aReleaseSignedOverAnotherProfileIsRefused() async throws {
+        let ask = Self.ask([.name])
+        let (authorizer, _) = authorizer { Self.answer(ask, signedProfile: Self.studio.profile) }
+        await #expect(throws: AuthorizationError.unverified("its signature isn't the paired release key's over this ask")) {
+            try await authorizer.authorize(Self.request)
+        }
+    }
+
+    @Test func anAskForAnotherProfileIsRefused() async throws {
+        let (authorizer, _) = authorizer { Self.answer(Self.ask([.name], profile: Self.studio.profile, label: "Studio")) }
+        await #expect(throws: AuthorizationError.unverified("the ask it answers isn't this request")) { try await authorizer.authorize(Self.request) }
     }
 
     @Test func clearingTellsTheDeskOnceHowLongTheValuesWereHeld() async throws {
@@ -173,5 +266,7 @@ struct PhoneAuthorizerTests {
         #expect(AuthorizationError.withdrawn.description == "the ask was withdrawn")
         #expect(AuthorizationError.unverified("why").description == "the release failed its check (why)")
         #expect(AuthorizationError.unanswerable([.name, .ccExp]).description == "unanswerable([\"name\", \"cc-exp\"])")
+        #expect(AuthorizationError.profileRefused.description == "this authorizer can't release from the profile chosen")
+        #expect(AuthorizationError.unchosen.description == "no delivery profile was chosen before the ask")
     }
 }

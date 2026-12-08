@@ -103,7 +103,7 @@ let package = Package(
         .target(
             name: "Orchestrator",
             dependencies: [
-                "Fields", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants", "Link", "Local",
+                "Fields", "Household", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants", "Link", "Local",
                 .product(name: "MockShop", package: "MockShop"),
                 .product(name: "MCP", package: "swift-sdk"),
             ]
@@ -113,7 +113,7 @@ let package = Package(
         // b36e9e2): its frames, QUIC with mutual TLS pinned to Threshold's own CA, Bonjour,
         // the roads, the session host and client, and the link log. Apple's frameworks only,
         // so the iPhone app gains no package dependency.
-        .target(name: "Link", dependencies: ["Envelope", "Fields"]),
+        .target(name: "Link", dependencies: ["Envelope", "Fields", "Household"]),
 
         // The Mac's certificate authority for the link: its key in the Secure Enclave, the
         // listener's leaf and the phone's. macOS only (the iPhone never issues).
@@ -142,14 +142,14 @@ let package = Package(
         .testTarget(name: "HouseholdTests", dependencies: ["Household", "Fields"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LoopTests", dependencies: ["Loop", "Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
-        .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Fields", "Providers", "Link", "Envelope"]),
+        .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Fields", "Household", "Providers", "Link", "Envelope"]),
         .testTarget(name: "ScanningTests", dependencies: ["Scanning"]),
-        .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Fields", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning", "Link"]),
-        .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Loop", "Local", "Providers", "Link", "Envelope",
+        .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Fields", "Household", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning", "Link"]),
+        .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Household", "Loop", "Local", "Providers", "Link", "Envelope",
                                                              .product(name: "MockShop", package: "MockShop")]),
         .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Providers"]),
         .testTarget(name: "BaselineTests", dependencies: ["Baseline", "Local", "Providers", .product(name: "MCP", package: "swift-sdk")]),
-        .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", .product(name: "X509", package: "swift-certificates")]),
+        .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", "Household", .product(name: "X509", package: "swift-certificates")]),
         // Run in the iOS Simulator by `scripts/build.sh link-sim`, against `threshold-dev link
         // serve --test` on the Mac. Without its material (TEST_RUNNER_LINK_*), every test skips.
         .testTarget(name: "LinkSimulatorTests", dependencies: ["Link"]),

@@ -2,6 +2,7 @@ import CleanRoom
 import Fields
 import Foundation
 import Handoff
+import Household
 import Invariants
 import Link
 import Local
@@ -92,6 +93,11 @@ public enum Orchestrator {
         /// The order the task asks for, from the success set (item 5): the report checks the order
         /// at the checkout signal against it. The standard shop only.
         public var order: [EvalSet.OrderLine]?
+        /// Where the person's context comes from (milestone 5, item 2): the iPhone over the link,
+        /// or a household file with scripted answers. It's read before the brief, held in memory
+        /// for the run, and chooses the profile the release names. Nil: none, and the release
+        /// names the synthetic profile alone.
+        public var context: (any ContextSource)?
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
             self.task = task
@@ -134,6 +140,22 @@ public enum Orchestrator {
         let out = options.out
         var record = RunRecord(folder: out)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        // The person's context first (milestone 5, item 2): one that can't be read or used stops
+        // the run before the brief, and before any room or shop starts. The authorizer is told
+        // the profile here, before `RunHandoff` wraps it.
+        let context: RunContext?
+        if let source = options.context {
+            do {
+                context = try await RunContext.read(source, authorizer: authorizer)
+            } catch {
+                record.report = RunContext.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
+                record.total = started.duration(to: .now)
+                return record
+            }
+        } else {
+            context = nil
+            try authorizer.choose(.synthetic)
+        }
         // The brief before anything else, so a brief the run can't use stops it before any room
         // or shop starts, and nothing reaches the provider (item 3).
         let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"))
@@ -248,6 +270,7 @@ public enum Orchestrator {
                         // and its open tunnels anywhere else are cut (work item 6).
                         checkout.whenFired { room.narrowEgress(to: DemoShop.host) }
                     }
+                    context?.report(run)
                     brief?.report(run)
                     if options.variant != .standard || options.extraItem { run.note("shop: \(expectation.shop)") }
                     var outcome: TaskLoop.Outcome

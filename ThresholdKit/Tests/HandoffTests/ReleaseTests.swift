@@ -30,9 +30,22 @@ struct ReleaseTests {
         _ = try await stub.authorize(AuthorizationRequest(endpoint: endpoint, fields: standardFields))
         _ = try await stub.authorize(AuthorizationRequest(endpoint: endpoint, fields: [.email]))
         #expect(stub.approvals == [
-            Authorization(endpoint: endpoint, fields: standardFields, approvedAt: when, method: .stub),
-            Authorization(endpoint: endpoint, fields: [.email], approvedAt: when, method: .stub),
+            Authorization(endpoint: endpoint, fields: standardFields, profile: SyntheticProfile.id, approvedAt: when, method: .stub),
+            Authorization(endpoint: endpoint, fields: [.email], profile: SyntheticProfile.id, approvedAt: when, method: .stub),
         ])
+    }
+
+    /// Item 2's runs release Home: the stub (and every authorizer that keeps `choose`'s
+    /// default) refuses another profile, and Home with a default to fill from.
+    @Test func theStubReleasesOnlyTheSyntheticProfile() throws {
+        let stub = StubAuthorizer()
+        try stub.choose(.synthetic)
+        #expect(throws: AuthorizationError.profileRefused) {
+            try stub.choose(ReleaseChoice(profile: UUID(), label: "Studio", held: SyntheticProfile.fields))
+        }
+        #expect(throws: AuthorizationError.profileRefused) {
+            try stub.choose(ReleaseChoice(profile: SyntheticProfile.id, label: "Home", held: SyntheticProfile.fields, defaultHeld: [.email]))
+        }
     }
 
     @Test func theStubRefusesWhatTheProfileCantAnswer() async {

@@ -22,7 +22,11 @@ struct SendTaskIntent: AppIntent {
         let link = PhoneLink.shared
         let sent = await link.send(task, source: .intent)
         if UIApplication.shared.applicationState != .active {
-            // In the background, the link doesn't stay up: the Mac's ask comes by push.
+            // The Mac asks for the context as it accepts the task, and the phone grants it with
+            // no prompt: up to 10 seconds for that, while the link is still up (milestone 5,
+            // item 2). In the background the link doesn't stay up: a question or an ask comes
+            // by push.
+            if case .sent(let id) = sent { _ = await link.contextRead(of: id, within: .seconds(10)) }
             link.pause()
         }
         return .result(dialog: IntentDialog(sent.words))

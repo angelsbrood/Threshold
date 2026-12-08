@@ -1,6 +1,8 @@
+import CryptoKit
 import Envelope
 import Fields
 import Foundation
+import Household
 @testable import Link
 import Network
 import Testing
@@ -104,6 +106,73 @@ final class FakeMac: Sendable {
         #expect(await bounded(serving) != nil)
         let inbound = fixture.log.entries.filter { $0.direction == .in }.compactMap(\.type)
         #expect(inbound == ["hello", "cardsSubscribe", "taskSubmit", "release"])
+    }
+
+    /// Milestone 5, item 2: a task's whole exchange over the link. The phone grants the
+    /// context; the person answers a question (Studio, no ask-first entry); the card shows the
+    /// draw; and the ask names Studio with the email and card from the default, which the
+    /// phone releases from both, signed over the profile and the split.
+    @Test func theContextAQuestionAndAProfilesReleaseRunEndToEndOverTheLink() async throws {
+        let key = P256.Signing.PrivateKey()
+        let household = HouseholdFile.synthetic.compartment
+        let studio = SyntheticHousehold.studio
+        let sensitive = household.entries.filter(\.sensitive).map(\.id)
+        let outcomes = Collected<String>()
+        let desk = LinkDesk { run in
+            do {
+                let compartment = try await run.context()
+                let answer = try await run.question(DrawQuestion(profiles: compartment.profiles.map(\.id), sensitive: sensitive),
+                                                    labels: compartment.profiles.map(\.label))
+                await run.update(draw: DrawLine(drawn: answer.allowed, profile: answer.profile, stayed: compartment.entries.count - answer.allowed.count,
+                                                heldBack: compartment.heldBack))
+                guard let choice = answer.profile.flatMap(compartment.choice), let fromDefault = choice.split(PushTests.DemoFields.asked) else {
+                    outcomes.add("no choice")
+                    return
+                }
+                let released = try await run.ask(endpoint: Desks.endpoint, fields: PushTests.DemoFields.asked, choice: choice, fromDefault: fromDefault)
+                let verified = ReleaseProof.verify(signature: released.signature, releaseKey: key.publicKey.x963Representation, request: released.ask.request,
+                                                   profile: released.profile, nonce: released.ask.nonce, endpoint: released.ask.endpoint,
+                                                   fields: released.ask.fields, fromDefault: released.fromDefault, approvedAt: released.approvedAt)
+                outcomes.add("released \(released.values.count) from \(released.profile == studio ? "Studio" : "another"), \(released.fromDefault.count) from the default, verified: \(verified)")
+                await run.update(.completed, result: "1000")
+            } catch {
+                outcomes.add("\(error)")
+            }
+        }
+        let fixture = try await LinkFixture(desk: desk)
+        let session = try await fixture.open(fields: Desks.fields)
+        let phone = PhoneDesk()
+        let events = Next(phone.events)
+        let serving = Task { await phone.serve(session) }
+
+        let id = try await phone.submit("buy a white t-shirt", source: .typed)
+        let contextAsk = try #require(await events.first(5) { if case .contextAsk(let ask) = $0 { ask } else { nil } })
+        #expect(contextAsk.task == id)
+        #expect(try await phone.grant(contextAsk.request, compartment: household) == nil)
+        let question = try #require(await events.first(5) { if case .question(let question) = $0 { question } else { nil } })
+        #expect(question.task == id && question.profiles == household.profiles.map(\.id) && question.sensitive == sensitive)
+        try await phone.answer(question.request, DrawAnswer(profile: studio))
+
+        let ask = try #require(await events.first(5, Self.asks))
+        #expect(ask.profile == studio && ask.label == "Studio")
+        #expect(ask.fromDefault == [.ccCSC, .ccExp, .ccName, .ccNumber, .email])
+        #expect(try #require(household.choice(studio)).admits(ask.fields, fromDefault: ask.fromDefault), "the phone's check of the split")
+        let approvedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+                                           fromDefault: ask.fromDefault, approvedAt: approvedAt)
+        let values = ask.fields.compactMap { field in
+            (ask.fromDefault.contains(field) ? SyntheticProfile.values : SyntheticHousehold.studioValues)[field].map { LinkWire.ReleasedValue(field: field, value: $0) }
+        }
+        try await phone.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt,
+                                signature: try key.signature(for: message).derRepresentation, values: values)
+
+        #expect(await until { outcomes.all == ["released 10 from Studio, 5 from the default, verified: true"] })
+        #expect(await until { await phone.heldCards.first?.state == .completed })
+        #expect(await phone.heldCards.first?.draw == DrawLine(drawn: [], profile: studio, stayed: 13))
+        session.close()
+        #expect(await bounded(serving) != nil)
+        let inbound = fixture.log.entries.filter { $0.direction == .in }.compactMap(\.type)
+        #expect(inbound == ["hello", "cardsSubscribe", "taskSubmit", "contextGrant", "drawAnswer", "release"])
     }
 
     @Test func aSessionThatDropsGetsTheLatestCardsAndTheOpenAskOnTheNext() async throws {

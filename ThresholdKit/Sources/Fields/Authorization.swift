@@ -44,25 +44,37 @@ public struct Authorization: Sendable, Equatable, Codable {
         public let nonce: Data
         public let endpoint: String
         public let fields: [AutofillField]
+        /// The delivery profile the ask names, and the fields the default profile fills.
+        public let profile: UUID
+        public let fromDefault: [AutofillField]
 
-        public init(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField]) {
+        public init(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField]) {
             self.request = request
             self.nonce = nonce
             self.endpoint = endpoint
             self.fields = fields
+            self.profile = profile
+            self.fromDefault = fromDefault
         }
     }
 
     public let endpoint: String
     public let fields: [AutofillField]
+    /// The delivery profile released from, by id (milestone 5, item 2), and the fields the
+    /// default profile filled (`ReleaseChoice`). An id and field names: never a label.
+    public let profile: UUID
+    public let fromDefault: [AutofillField]
     public let approvedAt: Date
     public let method: Method
     /// Set for `.faceID`; nil for the stub.
     public let proof: Proof?
 
-    public init(endpoint: String, fields: [AutofillField], approvedAt: Date, method: Method, proof: Proof? = nil) {
+    public init(endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField] = [], approvedAt: Date,
+                method: Method, proof: Proof? = nil) {
         self.endpoint = endpoint
         self.fields = fields
+        self.profile = profile
+        self.fromDefault = fromDefault
         self.approvedAt = approvedAt
         self.method = method
         self.proof = proof

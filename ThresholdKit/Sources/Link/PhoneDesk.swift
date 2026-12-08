@@ -1,6 +1,7 @@
 import Envelope
 import Fields
 import Foundation
+import Household
 
 /// The phone's side of the session protocol (work item 5). It builds for macOS too, so
 /// it's tested on the Mac, against a fake Mac and over loopback.
@@ -9,27 +10,48 @@ import Foundation
 ///   on each new session. The id is the phone's, so that never runs it twice.
 /// - Cards are held by revision: a higher one replaces a lower, and anything else is
 ///   ignored. Each new session starts with `CardsSubscribe`, naming what's held.
-/// - An ask is kept by request id (one sent again is the same ask) until it's answered,
-///   withdrawn or past its expiry.
+/// - A request (an ask for authorization or for the context, or a draw question) is kept by
+///   its id (one sent again is the same request) until it's answered, withdrawn or past its
+///   expiry. One sent again after it was answered is a new request to the phone: the answer
+///   may not have arrived, and the Mac drops a second one.
 public actor PhoneDesk {
     public enum Event: Sendable, Equatable {
         case accepted(UUID)
         case card(LinkWire.Card)
         case ask(LinkWire.AuthorizationAsk)
+        /// The Mac asks for the context: the app grants it with no prompt.
+        case contextAsk(LinkWire.ContextAsk)
+        /// A draw question for the person.
+        case question(LinkWire.DrawQuestion)
         case withdrawn(UUID, LinkWire.WithdrawnBecause)
         case cleared(LinkWire.ReleaseCleared)
+    }
+
+    /// An open request from the Mac.
+    private enum Open {
+        case ask(LinkWire.AuthorizationAsk)
+        case context(LinkWire.ContextAsk)
+        case question(LinkWire.DrawQuestion)
+
+        var expires: Date {
+            switch self {
+            case .ask(let ask): ask.expires
+            case .context(let ask): ask.expires
+            case .question(let question): question.expires
+            }
+        }
     }
 
     public enum DeskError: Error, Sendable, Equatable, CustomStringConvertible {
         /// No session: the Mac can't be reached now.
         case notConnected
-        /// The ask isn't open: it was answered, withdrawn or expired, or never came.
+        /// The request isn't open: it was answered, withdrawn or expired, or never came.
         case notOpen
 
         public var description: String {
             switch self {
             case .notConnected: "the Mac can't be reached"
-            case .notOpen: "the ask isn't open any more"
+            case .notOpen: "the request isn't open any more"
             }
         }
     }
@@ -41,7 +63,7 @@ public actor PhoneDesk {
     private let now: @Sendable () -> Date
     private var pending: [LinkWire.TaskSubmit] = []
     private var cards: [UUID: LinkWire.Card] = [:]
-    private var asks: [UUID: LinkWire.AuthorizationAsk] = [:]
+    private var requests: [UUID: Open] = [:]
     private var current: (id: Int, send: LinkSend)?
     private var sessions = 0
 
@@ -120,12 +142,16 @@ public actor PhoneDesk {
                 continuation.yield(.card(card))
             case .authorizationAsk:
                 let ask = try raw.decode(LinkWire.AuthorizationAsk.self)
-                guard asks[ask.request] == nil, ask.expires > now() else { break }
-                asks[ask.request] = ask
-                continuation.yield(.ask(ask))
+                if hold(ask.request, .ask(ask)) { continuation.yield(.ask(ask)) }
+            case .contextAsk:
+                let ask = try raw.decode(LinkWire.ContextAsk.self)
+                if hold(ask.request, .context(ask)) { continuation.yield(.contextAsk(ask)) }
+            case .drawQuestion:
+                let question = try raw.decode(LinkWire.DrawQuestion.self)
+                if hold(question.request, .question(question)) { continuation.yield(.question(question)) }
             case .authorizationWithdrawn:
                 let withdrawn = try raw.decode(LinkWire.AuthorizationWithdrawn.self)
-                guard asks.removeValue(forKey: withdrawn.request) != nil else { break }
+                guard requests.removeValue(forKey: withdrawn.request) != nil else { break }
                 continuation.yield(.withdrawn(withdrawn.request, withdrawn.because))
             case .releaseCleared:
                 continuation.yield(.cleared(try raw.decode(LinkWire.ReleaseCleared.self)))
@@ -136,6 +162,13 @@ public actor PhoneDesk {
             return .refuse(code: LinkWire.Code.unexpectedFrame, message: "a \(raw.type) frame didn't decode")
         }
         return .handled
+    }
+
+    /// Holds a request until it's answered. False if it's held already or past its expiry.
+    private func hold(_ request: UUID, _ open: Open) -> Bool {
+        guard requests[request] == nil, open.expires > now() else { return false }
+        requests[request] = open
+        return true
     }
 
     /// Drops task `id` from the ones waiting for `TaskAccepted`. True if it was waiting.
@@ -174,13 +207,17 @@ public actor PhoneDesk {
         current.send(LinkWire.TaskCancel(id: id))
     }
 
-    /// Answers an open ask with the approved values. Item 6 makes the signature.
-    public func release(_ request: UUID, approvedAt: Date, signature: Data, values: [LinkWire.ReleasedValue]) throws {
+    /// Answers an open ask with the approved values, from `profile` with `fromDefault` from
+    /// the default's. Item 6 makes the signature, over both.
+    public func release(_ request: UUID, profile: UUID, fromDefault: [AutofillField], approvedAt: Date, signature: Data,
+                        values: [LinkWire.ReleasedValue]) throws {
         let current = try answering(request)
-        current.send(LinkWire.Release(request: request, approvedAt: approvedAt, signature: signature, values: values))
+        current.send(LinkWire.Release(request: request, profile: profile, fromDefault: fromDefault, approvedAt: approvedAt,
+                                      signature: signature, values: values))
     }
 
-    /// Answers an open ask with no: nothing is released.
+    /// Answers an open ask or question with no: nothing is released, or the question goes
+    /// unanswered and the run stops.
     public func decline(_ request: UUID, reason: String) throws {
         let frame = LinkWire.AuthorizationDecline(request: request, reason: reason)
         try tripwire.check(frame)
@@ -188,16 +225,50 @@ public actor PhoneDesk {
         current.send(frame)
     }
 
-    /// Closes ask `request` for an answer, if it's open and there's a session to send the
-    /// answer on. An ask past its expiry is dropped.
+    /// Grants the context for an open ask. A grant the tripwire refuses, or one too large for
+    /// a frame, isn't sent: the Mac gets the reason instead, so a grant never goes missing.
+    /// Returns that reason, or nil if the compartment went.
+    @discardableResult
+    public func grant(_ request: UUID, compartment: Compartment) throws -> Unavailability? {
+        let frame = LinkWire.ContextGrant(request: request, compartment: compartment)
+        let refused: Unavailability?
+        if !tripwire.admits(frame) {
+            refused = .tripwire
+        } else if (try? FrameCodec.encode(frame).count).map({ $0 - 4 > Int(LinkWire.maxFrameLength) }) ?? true {
+            // The encoding's first 4 bytes are its length; the cap counts the type byte and the body.
+            refused = .tooLarge
+        } else {
+            refused = nil
+        }
+        let current = try answering(request)
+        current.send(refused.map { LinkWire.ContextGrant(request: request, unavailable: $0) } ?? frame)
+        return refused
+    }
+
+    /// Answers an open ask for the context with why there's none.
+    public func grant(_ request: UUID, unavailable: Unavailability) throws {
+        let current = try answering(request)
+        current.send(LinkWire.ContextGrant(request: request, unavailable: unavailable))
+    }
+
+    /// Answers an open draw question.
+    public func answer(_ request: UUID, _ answer: Household.DrawAnswer) throws {
+        let frame = LinkWire.DrawAnswer(request: request, answer: answer)
+        try tripwire.check(frame)
+        let current = try answering(request)
+        current.send(frame)
+    }
+
+    /// Closes request `request` for an answer, if it's open and there's a session to send
+    /// the answer on. A request past its expiry is dropped.
     private func answering(_ request: UUID) throws -> (id: Int, send: LinkSend) {
-        guard let ask = asks[request] else { throw DeskError.notOpen }
-        guard ask.expires > now() else {
-            asks[request] = nil
+        guard let open = requests[request] else { throw DeskError.notOpen }
+        guard open.expires > now() else {
+            requests[request] = nil
             throw DeskError.notOpen
         }
         guard let current else { throw DeskError.notConnected }
-        asks[request] = nil
+        requests[request] = nil
         return current
     }
 
@@ -206,7 +277,14 @@ public actor PhoneDesk {
     /// The open asks, soonest to expire first.
     public var openAsks: [LinkWire.AuthorizationAsk] {
         let now = now()
-        return asks.values.filter { $0.expires > now }.sorted { $0.expires < $1.expires }
+        return requests.values.compactMap { if case .ask(let ask) = $0, ask.expires > now { ask } else { nil } }.sorted { $0.expires < $1.expires }
+    }
+
+    /// The open draw questions, soonest to expire first.
+    public var openQuestions: [LinkWire.DrawQuestion] {
+        let now = now()
+        return requests.values.compactMap { if case .question(let question) = $0, question.expires > now { question } else { nil } }
+            .sorted { $0.expires < $1.expires }
     }
 
     /// The cards held.

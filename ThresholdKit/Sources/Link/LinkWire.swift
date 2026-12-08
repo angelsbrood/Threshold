@@ -12,8 +12,9 @@ import Foundation
 public enum LinkWire {
     /// The link's vocabulary, at Reach's numbers where Reach has them: the session's frames,
     /// the pairing ceremony's band (30–35, `LinkPairing.swift`), which runs on its own ALPN
-    /// and listener, and Threshold's own bands for tasks (50–52), cards (55–56) and
-    /// authorization (60–64, `LinkFrames.swift`). Bands leave gaps so each can grow. Each
+    /// and listener, and Threshold's own bands for tasks (50–52), cards (55–56),
+    /// authorization (60–64, `LinkFrames.swift`) and the person's context (65–68,
+    /// `ContextFrames.swift`). Bands leave gaps so each can grow. Each
     /// type names the dialect that may send it, the side that sends it, and its channel
     /// (`introducedIn`, `sender`, `channels`), and both ends check all three. Any other type
     /// byte ends the connection at its header.
@@ -39,6 +40,10 @@ public enum LinkWire {
         case release = 62
         case releaseCleared = 63
         case authorizationWithdrawn = 64
+        case contextAsk = 65
+        case contextGrant = 66
+        case drawQuestion = 67
+        case drawAnswer = 68
 
         public static let channel = "the link"
 
@@ -49,7 +54,8 @@ public enum LinkWire {
             case .hello, .helloAck, .ping, .pong, .errorFrame,
                  .enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed,
                  .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
-                 .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn:
+                 .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
+                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer:
                 1
             }
         }
@@ -58,10 +64,10 @@ public enum LinkWire {
         public var sender: Sender {
             switch self {
             case .hello, .enrollBegin, .enrollCertRequest, .enrollComplete, .taskSubmit, .taskCancel, .cardsSubscribe,
-                 .authorizationDecline, .release:
+                 .authorizationDecline, .release, .contextGrant, .drawAnswer:
                 .phone
             case .helloAck, .enrollChallenge, .enrollGrant, .enrollConfirmed, .taskAccepted, .card,
-                 .authorizationAsk, .releaseCleared, .authorizationWithdrawn:
+                 .authorizationAsk, .releaseCleared, .authorizationWithdrawn, .contextAsk, .drawQuestion:
                 .mac
             case .ping, .pong, .errorFrame:
                 .either
@@ -76,7 +82,8 @@ public enum LinkWire {
             case .enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed:
                 [.ceremony]
             case .hello, .helloAck, .ping, .pong, .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
-                 .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn:
+                 .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
+                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer:
                 [.session]
             }
         }
@@ -113,7 +120,8 @@ public enum LinkWire {
     }
 
     /// The largest frame the link carries, type byte included. Nothing on the link is an
-    /// image, and the largest frame (a grant, with two certificates) is under 2 KiB.
+    /// image. The largest is a context grant: 40 entries of 280 four-byte characters come to
+    /// about 81% of it (milestone 5's probe 6), and the phone refuses to send a larger one.
     public static let maxFrameLength: UInt32 = 64 * 1024
 
     // MARK: - Constants

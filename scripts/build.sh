@@ -173,8 +173,9 @@ print(paired, spent, peers)' "$material/link.jsonl")
     print -u2 "[pair-sim] all checks passed"
     ;;
   auth-sim)
-    # Three rounds against threshold-dev link serve --test --enroll --ask, each pairing anew:
-    # the app answers the server's ask through the release sheet's review with approve,
+    # Three rounds against threshold-dev link serve --test --enroll --ask, each pairing anew,
+    # the household seeded: the app grants the context, answers the draw's question (Studio,
+    # Don't for the entry), and answers the server's ask through the release sheet's review with approve,
     # decline and a Face ID non-match, printing AUTHSIM lines, never a value. Face ID is
     # enrolled and its matches posted with notifyutil (probe 3): the app prints "AWAIT match"
     # or "AWAIT nomatch", and "SHOT" when the sheet shows the values, for a screenshot. The
@@ -204,7 +205,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
       watchdog=$!
       : > "$material/$mode.txt"
       xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
-          -ThresholdPairSim "$payload" -ThresholdAuthSim "$mode" 2>&1 |
+          -ThresholdPairSim "$payload" -ThresholdAuthSim "$mode" -ThresholdSeedHousehold 2>&1 |
         while IFS= read -r line; do
           line=${line%$'\r'}
           [[ $line == PAIRSIM* || $line == AUTHSIM* ]] || continue
@@ -239,10 +240,13 @@ print(paired, spent, peers)' "$material/link.jsonl")
       ask=$(grep '^\[link\] ASK ' "$material/server.txt" | tail -n +$((asks_before + 1)) | head -1)
       print -u2 -r -- "[auth-sim] the server: ${ask:-no ASK line}"
       case $mode in
-        approve) wanted="ASK released: faceID, 10 field(s), with its proof, verified against the paired release key" ;;
+        approve) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key" ;;
         *)       wanted="ASK no release: declined on the iPhone (the person tapped Decline)" ;;
       esac
       [[ $ask == *"$wanted"* ]] || { print -u2 "[auth-sim] FAIL $mode: the server's ASK line isn't \"$wanted\""; failures=$((failures + 1)); }
+      # Before it, the context and the question (milestone 5, item 2): Studio, Don't for the entry.
+      [[ $(grep '^\[link\] QUESTION ' "$material/server.txt" | tail -n +$((asks_before + 1)) | head -1) == *"QUESTION answered: another profile, 0 of 1 ask-first entry allowed"* ]] ||
+        { print -u2 "[auth-sim] FAIL $mode: the server's QUESTION line isn't the answer given"; failures=$((failures + 1)); }
     done
     if (( failures > 0 )); then
       print -u2 "[auth-sim] $failures check(s) failed"

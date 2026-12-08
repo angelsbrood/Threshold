@@ -275,6 +275,8 @@ public final class Filler {
                 var approved = entry(.authorization)
                 approved.fields = release.authorization.fields
                 approved.method = release.authorization.method
+                approved.profile = release.authorization.profile
+                approved.fromDefault = release.authorization.fromDefault
                 approved.approvedAt = release.authorization.approvedAt
                 approved.proof = release.authorization.proof
                 log.append(approved)

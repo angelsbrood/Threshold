@@ -1,6 +1,7 @@
 import Envelope
 import Fields
 import Foundation
+import Household
 
 // Threshold's own frames (work item 5): tasks, cards and authorization. `Release` is the
 // only frame whose body may hold a value; `LinkTripwire` refuses any other that does. No
@@ -115,8 +116,11 @@ extension LinkWire {
         public var result: String?
         /// Why it was refused or failed, in words that name no value.
         public var detail: String?
+        /// What the task's draw used of the person's context, by id (milestone 5, item 2).
+        public var draw: DrawLine?
 
-        public init(id: UUID, revision: Int, state: CardState, text: String? = nil, provider: String? = nil, plan: String? = nil, result: String? = nil, detail: String? = nil) {
+        public init(id: UUID, revision: Int, state: CardState, text: String? = nil, provider: String? = nil, plan: String? = nil,
+                    result: String? = nil, detail: String? = nil, draw: DrawLine? = nil) {
             self.id = id
             self.revision = revision
             self.state = state
@@ -125,28 +129,38 @@ extension LinkWire {
             self.plan = plan
             self.result = result
             self.detail = detail
+            self.draw = draw
         }
     }
 
     // MARK: - Authorization (60–64)
 
     /// Mac → phone: the fields a task's endpoint asks for, until `expires`. Sent again on
-    /// each new session while it's open.
+    /// each new session while it's open. It names the delivery profile they come from, and
+    /// the fields the default profile fills (`ReleaseChoice`, milestone 5, item 2). The phone
+    /// shows its own label for `profile`; `label` is for the notification.
     public struct AuthorizationAsk: WireFrame, Equatable {
         public static let frameType = FrameType.authorizationAsk
         public var request: UUID
         public var task: UUID
         public var endpoint: String
         public var fields: [AutofillField]
+        public var profile: UUID
+        public var label: String
+        public var fromDefault: [AutofillField]
         /// 32 random bytes, which the release's signature covers (item 6).
         public var nonce: Data
         public var expires: Date
 
-        public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], nonce: Data, expires: Date) {
+        public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], profile: UUID, label: String,
+                    fromDefault: [AutofillField], nonce: Data, expires: Date) {
             self.request = request
             self.task = task
             self.endpoint = endpoint
             self.fields = fields
+            self.profile = profile
+            self.label = label
+            self.fromDefault = fromDefault
             self.nonce = nonce
             self.expires = expires
         }
@@ -181,14 +195,21 @@ extension LinkWire {
     public struct Release: WireFrame, Equatable {
         public static let frameType = FrameType.release
         public var request: UUID
+        /// The profile the values came from, and the fields the default filled: the Mac
+        /// refuses a release whose profile or split isn't the ask's.
+        public var profile: UUID
+        public var fromDefault: [AutofillField]
         public var approvedAt: Date
-        /// The release key's signature over the request id, the nonce, the endpoint, the
-        /// fields and the approval time, never the values (item 6 checks it).
+        /// The release key's signature over the request id, the profile, the nonce, the
+        /// endpoint, the fields, the default's fields and the approval time, never the values
+        /// (`ReleaseProof`).
         public var signature: Data
         public var values: [ReleasedValue]
 
-        public init(request: UUID, approvedAt: Date, signature: Data, values: [ReleasedValue]) {
+        public init(request: UUID, profile: UUID, fromDefault: [AutofillField], approvedAt: Date, signature: Data, values: [ReleasedValue]) {
             self.request = request
+            self.profile = profile
+            self.fromDefault = fromDefault
             self.approvedAt = approvedAt
             self.signature = signature
             self.values = values
@@ -219,7 +240,8 @@ extension LinkWire {
         case taskEnded = "task-ended"
     }
 
-    /// Mac → phone: the ask is closed, unanswered.
+    /// Mac → phone: the ask is closed, unanswered. A draw question is withdrawn with it too,
+    /// by its request id.
     public struct AuthorizationWithdrawn: WireFrame, Equatable {
         public static let frameType = FrameType.authorizationWithdrawn
         public var request: UUID

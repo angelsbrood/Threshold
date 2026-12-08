@@ -14,6 +14,10 @@ public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConverti
     case withdrawn
     /// A release came, and failed the Mac's check (`why`): nothing of it is used.
     case unverified(String)
+    /// This authorizer can't release from the profile chosen.
+    case profileRefused
+    /// No profile was chosen before the ask.
+    case unchosen
 
     public var description: String {
         switch self {
@@ -23,6 +27,8 @@ public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConverti
         case .expired: "no answer from the iPhone before the ask expired"
         case .withdrawn: "the ask was withdrawn"
         case .unverified(let why): "the release failed its check (\(why))"
+        case .profileRefused: "this authorizer can't release from the profile chosen"
+        case .unchosen: "no delivery profile was chosen before the ask"
         }
     }
 }
@@ -30,6 +36,9 @@ public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConverti
 /// The seam where a release is approved: a stub at milestone 2, the person's iPhone at 3.
 @MainActor
 public protocol Authorizer: AnyObject {
+    /// Chooses the delivery profile releases read (milestone 5, item 2), before any plan is
+    /// made. Throws `.profileRefused` if this authorizer can't release from it.
+    func choose(_ choice: ReleaseChoice) throws
     /// The fields a release could hold, so a plan can be made before asking.
     var answerable: Set<AutofillField> { get }
     /// Approves a request, or throws, and returns the released values.
@@ -44,6 +53,13 @@ public protocol Authorizer: AnyObject {
 extension Authorizer {
     public var asked: [Authorization.Asked] { [] }
     public var releaseKey: Data? { nil }
+
+    /// An authorizer that releases from the synthetic profile only, as every one did before
+    /// profiles, takes that profile alone and refuses any other. A wrapper (`RunHandoff`'s
+    /// witness) that doesn't pass `choose` on gets this too: choose on the authorizer itself.
+    public func choose(_ choice: ReleaseChoice) throws {
+        guard choice.profile == SyntheticProfile.id, choice.defaultHeld.isEmpty else { throw AuthorizationError.profileRefused }
+    }
 }
 
 extension Authorizer {
@@ -88,6 +104,8 @@ public final class Release {
 
 /// Milestone 2's stand-in for Face ID. It approves any request the synthetic profile can
 /// answer, from that profile only, and keeps a record of each approval, marked as a stub.
+/// Choosing any other profile is refused (`Authorizer.choose`): the run's checks know the
+/// synthetic profile's values alone.
 @MainActor
 public final class StubAuthorizer: Authorizer {
     public private(set) var approvals: [Authorization] = []
@@ -103,7 +121,8 @@ public final class StubAuthorizer: Authorizer {
         guard !request.fields.isEmpty else { throw AuthorizationError.emptyRequest }
         let missing = request.fields.filter { SyntheticProfile.values[$0] == nil }
         guard missing.isEmpty else { throw AuthorizationError.unanswerable(missing) }
-        let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, approvedAt: now(), method: .stub)
+        let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, profile: SyntheticProfile.id, approvedAt: now(),
+                                          method: .stub)
         approvals.append(authorization)
         return Release(authorization: authorization, values: SyntheticProfile.values.filter { request.fields.contains($0.key) })
     }

@@ -1,0 +1,168 @@
+{
+  "defaultProfile" : "5EED0000-0000-4000-8000-000000000001",
+  "entries" : [
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000001",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "My shirt and jumper size is M in most brands.",
+      "written" : "2026-12-07T00:00:01Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000002",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "My trousers are W30 L32.",
+      "written" : "2026-12-07T00:00:02Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000003",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Tobin wears age 9-10 in most shops.",
+      "written" : "2026-12-07T00:00:03Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000004",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I prefer dark colours: navy, charcoal, forest green.",
+      "written" : "2026-12-07T00:00:04Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000005",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I only buy natural fibres: cotton, wool, linen.",
+      "written" : "2026-12-07T00:00:05Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000006",
+      "kind" : "avoid",
+      "sensitive" : false,
+      "text" : "Never buy from FastThread; I avoid that brand.",
+      "written" : "2026-12-07T00:00:06Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000007",
+      "kind" : "occasion",
+      "sensitive" : false,
+      "text" : "Tobin's birthday is on 14 January.",
+      "written" : "2026-12-07T00:00:07Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000008",
+      "kind" : "person",
+      "sensitive" : false,
+      "text" : "Wren is my partner, and Tobin is our son.",
+      "written" : "2026-12-07T00:00:08Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000009",
+      "kind" : "place",
+      "profile" : "5EED0000-0000-4000-8000-000000000002",
+      "sensitive" : false,
+      "text" : "My studio is across town from home.",
+      "written" : "2026-12-07T00:00:09Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000010",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "Wren is allergic to wool.",
+      "written" : "2026-12-07T00:00:10Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000011",
+      "kind" : "circumstance",
+      "sensitive" : true,
+      "text" : "I'm on a tight budget until March.",
+      "written" : "2026-12-07T00:00:11Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000012",
+      "kind" : "delivery",
+      "profile" : "5EED0000-0000-4000-8000-000000000003",
+      "sensitive" : false,
+      "text" : "Gifts for Gran go straight to Gran's.",
+      "written" : "2026-12-07T00:00:12Z"
+    },
+    {
+      "id" : "5EED0000-0000-4000-8000-100000000013",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "I like gifts wrapped in plain brown paper.",
+      "written" : "2026-12-07T00:00:13Z"
+    }
+  ],
+  "profiles" : [
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "bday",
+        "cc-csc",
+        "cc-exp",
+        "cc-exp-month",
+        "cc-exp-year",
+        "cc-name",
+        "cc-number",
+        "cc-type",
+        "country",
+        "country-name",
+        "email",
+        "family-name",
+        "given-name",
+        "name",
+        "organization",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "5EED0000-0000-4000-8000-000000000001",
+      "label" : "Home"
+    },
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "country",
+        "country-name",
+        "family-name",
+        "given-name",
+        "name",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "5EED0000-0000-4000-8000-000000000002",
+      "label" : "Studio"
+    },
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "country",
+        "country-name",
+        "family-name",
+        "given-name",
+        "name",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "5EED0000-0000-4000-8000-000000000003",
+      "label" : "Gran's"
+    }
+  ],
+  "version" : 1
+}

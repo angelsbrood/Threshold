@@ -13,7 +13,9 @@ import UIKit
 /// standing connection (item 3's `LinkConnection`), with the identity the Mac granted. Each
 /// session is served by the phone's desk (item 5), and the Mac's asks are answered here with
 /// the vault's values and the release key's signature (item 6). Tasks go out here, typed or
-/// from the App Intent, and their cards come back (item 7).
+/// from the App Intent, and their cards come back (item 7). The Mac's asks for the context
+/// are granted here with no prompt, and its draw questions go to the person (milestone 5,
+/// item 2).
 @MainActor
 @Observable
 final class PhoneLink {
@@ -50,6 +52,26 @@ final class PhoneLink {
     }
     /// The first ask's review, which the release sheet shows.
     private(set) var review: ReleaseReview?
+    /// The Mac's open draw questions, soonest to expire first. The question sheet shows the
+    /// first while no ask is open.
+    private(set) var questions: [LinkWire.DrawQuestion] = []
+
+    /// What the sheet shows: an ask's review first, else a question.
+    var prompt: Prompt? {
+        review.map(Prompt.release) ?? questions.first.map(Prompt.question)
+    }
+
+    enum Prompt: Identifiable {
+        case release(ReleaseReview)
+        case question(LinkWire.DrawQuestion)
+
+        var id: UUID {
+            switch self {
+            case .release(let review): review.id
+            case .question(let question): question.request
+            }
+        }
+    }
     /// The tasks, newest first: each one sent from here, and each card the Mac sent. An ask's
     /// sheet takes its task's text from them.
     private(set) var tasks: [TaskEntry] = []
@@ -234,12 +256,26 @@ final class PhoneLink {
     private func take(_ event: PhoneDesk.Event) {
         switch event {
         case .ask(let ask):
+            if let why = refusal(of: ask) {
+                log.notice("ask: declined on arrival: \(why, privacy: .public)")
+                let desk = desk
+                Task { try? await desk.decline(ask.request, reason: why) }
+                return
+            }
             asks.removeAll { $0.request == ask.request }
             asks.append(ask)
             asks.sort { $0.expires < $1.expires }
             log.notice("ask: the Mac asks for \(ask.fields.count) field(s)")
+        case .contextAsk(let ask):
+            grant(ask)
+        case .question(let question):
+            questions.removeAll { $0.request == question.request }
+            questions.append(question)
+            questions.sort { $0.expires < $1.expires }
+            log.notice("question: \(question.profiles.count) profile(s), \(question.sensitive.count) entry(ies) marked to ask first")
         case .withdrawn(let request, let because):
             asks.removeAll { $0.request == request }
+            questions.removeAll { $0.request == request }
             withdrawn[request] = because
             log.notice("ask: withdrawn (\(because.rawValue, privacy: .public))")
         case .cleared(let release):
@@ -260,7 +296,101 @@ final class PhoneLink {
 
     /// The task an ask is for, as its card says, if the card holds its text.
     func task(of ask: LinkWire.AuthorizationAsk) -> String? {
-        tasks.first { $0.id == ask.task }?.text
+        task(ask.task)
+    }
+
+    /// Task `id`'s text, as its card says, if the card holds it.
+    func task(_ id: UUID) -> String? {
+        tasks.first { $0.id == id }?.text
+    }
+
+    /// Why this iPhone declines `ask` before it's shown, or nil: a profile it doesn't hold, or
+    /// fields split between that profile and the default otherwise than it would split them
+    /// (an address is never put together from two profiles).
+    func refusal(of ask: LinkWire.AuthorizationAsk) -> String? {
+        guard let directory = vault.state?.directory else { return "this iPhone's vault can't be read" }
+        guard let choice = directory.choice(ask.profile) else { return "this iPhone holds no such profile" }
+        guard choice.admits(ask.fields, fromDefault: ask.fromDefault) else {
+            return "the ask splits its fields between the profiles otherwise than this iPhone would"
+        }
+        return nil
+    }
+
+    // MARK: - The context (milestone 5, item 2)
+
+    /// Grants the context for a task, with no prompt: the vault read again, every entry but
+    /// those that hold a particular now (left out and counted), and the profiles by label and
+    /// fields. It reads no value. A grant that can't go (a label that holds a value, the
+    /// tripwire, too large) goes as its reason, so the Mac's run stops with it.
+    private func grant(_ ask: LinkWire.ContextAsk) {
+        let granted = vault.grant()
+        let desk = desk
+        Task { [weak self] in
+            do {
+                switch granted {
+                case .success(let compartment):
+                    if let refused = try await desk.grant(ask.request, compartment: compartment) {
+                        self?.log.notice("context: not granted (\(refused.rawValue, privacy: .public))")
+                    } else {
+                        self?.log.notice("context: granted \(compartment.entries.count) entries, \(compartment.heldBack) held back")
+                    }
+                case .failure(let reason):
+                    try await desk.grant(ask.request, unavailable: reason)
+                    self?.log.notice("context: not granted (\(reason.rawValue, privacy: .public))")
+                }
+                self?.contextRead(ask.task)
+            } catch {
+                self?.log.error("context: no answer sent: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Notes on task `id`'s entry when its context was read.
+    private func contextRead(_ id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        tasks[index].contextRead = Date()
+        keep()
+    }
+
+    /// Waits up to `limit` for task `id`'s context to be read: the App Intent waits so, before
+    /// the link goes with the app to the background.
+    func contextRead(of id: UUID, within limit: Duration) async -> Bool {
+        await within(limit) { self.tasks.first { $0.id == id }?.contextRead != nil }
+    }
+
+    /// Answers a draw question.
+    func answer(_ question: LinkWire.DrawQuestion, _ answer: DrawAnswer) async throws {
+        try await desk.answer(question.request, answer)
+        questions.removeAll { $0.request == question.request }
+        log.notice("question: answered")
+    }
+
+    /// Closes `question`'s sheet: it's past its expiry, and the Mac closes it too.
+    func drop(_ question: LinkWire.DrawQuestion) {
+        questions.removeAll { $0.request == question.request }
+        withdrawn[question.request] = .expired
+    }
+
+    /// The card's draw line, as this iPhone words it: the entries drawn by their kinds, the
+    /// profile by its own label, and the counts. "Home · 13 stayed".
+    func words(for line: DrawLine) -> String {
+        let context = vault.state?.context ?? []
+        var kinds: [String] = []
+        for id in line.drawn {
+            guard let kind = context.first(where: { $0.id == id })?.kind else { continue }
+            let title = String(localized: kind.title)
+            if !kinds.contains(title) { kinds.append(title) }
+        }
+        var parts: [String] = []
+        if !line.drawn.isEmpty {
+            parts.append(kinds.isEmpty ? String(localized: "Drew \(line.drawn.count)") : String(localized: "Drew \(kinds.joined(separator: ", "))"))
+        }
+        if let profile = line.profile {
+            parts.append(vault.labels[profile] ?? String(localized: "A profile not on this iPhone"))
+        }
+        parts.append(String(localized: "\(line.stayed) stayed"))
+        if line.heldBack > 0 { parts.append(String(localized: "\(line.heldBack) held back")) }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: - Tasks
@@ -361,22 +491,30 @@ final class PhoneLink {
         return await condition()
     }
 
-    /// The values `ask` asks for, read from the default profile with `context`, which Face ID
-    /// has evaluated. Releases name a profile from item 2 on.
+    /// The values `ask` asks for, with `context`, which Face ID has evaluated: from the profile
+    /// it names, and the fields it lists from the default from the default, in the ask's order.
+    /// One Face ID reads both.
     func values(for ask: LinkWire.AuthorizationAsk, context: LAContext) throws -> [LinkWire.ReleasedValue] {
-        guard let profile = vault.state?.directory.defaultProfile else { throw VaultStore.Failure.unreadable("directory") }
-        return try vault.values(ask.fields, of: profile, context: context)
+        guard let directory = vault.state?.directory else { throw VaultStore.Failure.unreadable("directory") }
+        guard refusal(of: ask) == nil else { throw VaultStore.Failure.noSuchProfile }
+        let fromDefault = Set(ask.fromDefault)
+        var values = try vault.values(ask.fields.filter { !fromDefault.contains($0) }, of: ask.profile, context: context)
+        if !fromDefault.isEmpty {
+            values += try vault.values(ask.fromDefault, of: directory.defaultProfile, context: context)
+        }
+        return ask.fields.compactMap { field in values.first { $0.field == field } }
     }
 
     /// Signs the release of `values` for `ask` with the release key, through `context`
-    /// (evaluated by Face ID), and sends it. The signature covers the ask and the approval's
-    /// time, never a value (`ReleaseProof`).
+    /// (evaluated by Face ID), and sends it. The signature covers the ask, the profile it
+    /// names and the split, and the approval's time, never a value (`ReleaseProof`).
     func release(_ ask: LinkWire.AuthorizationAsk, values: [LinkWire.ReleasedValue], context: LAContext) async throws {
         guard let mac, status == .linked else { throw PhoneDesk.DeskError.notConnected }
         let approvedAt = ReleaseProof.truncated(Date())
-        let message = ReleaseProof.message(request: ask.request, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields, approvedAt: approvedAt)
+        let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+                                           fromDefault: ask.fromDefault, approvedAt: approvedAt)
         let signature = try keychain.signRelease(message, pairing: mac.pairing, context: context)
-        try await desk.release(ask.request, approvedAt: approvedAt, signature: signature, values: values)
+        try await desk.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt, signature: signature, values: values)
         asks.removeAll { $0.request == ask.request }
         log.notice("ask: released \(values.count) value(s)")
     }
@@ -386,6 +524,13 @@ final class PhoneLink {
         try await desk.decline(ask.request, reason: reason)
         asks.removeAll { $0.request == ask.request }
         log.notice("ask: declined")
+    }
+
+    /// Answers `question` with no: the run stops before its room.
+    func decline(_ question: LinkWire.DrawQuestion, reason: String) async throws {
+        try await desk.decline(question.request, reason: reason)
+        questions.removeAll { $0.request == question.request }
+        log.notice("question: declined")
     }
 
     /// Closes `ask`'s sheet: it's past its expiry, and the Mac closes it too.

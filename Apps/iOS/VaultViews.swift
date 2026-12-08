@@ -146,7 +146,7 @@ private struct ProfilesSection: View {
         } header: {
             Text("Delivery profiles")
         } footer: {
-            Text("A profile's values are kept behind Face ID. Checkouts use the default profile for now.")
+            Text("A profile's values are kept behind Face ID. A checkout uses the default profile unless you choose another for the task, and the default fills in what that one lacks.")
         }
     }
 }

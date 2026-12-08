@@ -3,7 +3,7 @@ import XCTest
 /// Tasks and cards on the phone (work item 7), against the app's fixture: a paired Mac that's
 /// made up, served in memory by the Mac's own desk, with no network. Its runs come from the
 /// task's words: "hold" works until cancelled, "refuse" and "fail" end so, and the rest
-/// complete with order 1000.
+/// complete with order 1000. Every run reads the context first, and "question" asks one.
 ///
 /// No test types a vault value: XCTest logs what it types. The fixture puts it in the input.
 @MainActor
@@ -79,7 +79,71 @@ final class TasksUITests: XCTestCase {
         XCTAssert(wait(for: card, toSay: "Completed", "Order 1000"), "and still says how it ended: \(card.label)")
     }
 
+    // MARK: - The context and the draw's question (milestone 5, item 2)
+
+    /// With the household seeded and nothing else in the vault: 13 entries, 3 profiles.
+    private let household = ["-ThresholdVaultFresh", "-ThresholdSeedHousehold"]
+
+    func testEveryTaskReadsTheContextAndItsCardShowsTheDraw() {
+        let app = launch(.linked, fresh: true, extra: household)
+        send("Buy a 26 cm cast iron pan", in: app)
+        let card = card("cast iron pan", in: app)
+        XCTAssert(wait(for: card, toSay: "Home · 13 stayed", "Context read", "Completed", "Order 1000"),
+                  "nothing drawn, the default profile, and when the context was read: \(card.label)")
+    }
+
+    /// A question about the profile alone is answered with one tap, and the sheet goes.
+    func testAQuestionAboutTheProfileIsOneTap() {
+        let app = launch(.linked, fresh: true, extra: household)
+        send("Buy a lamp, with a question", in: app)
+        let studio = profileButton("Studio", in: app)
+        XCTAssert(studio.waitForExistence(timeout: 8), "the question's sheet offers Studio")
+        XCTAssert(studio.isHittable, "the control: the sheet is in front")
+        XCTAssertFalse(app.buttons["question.send"].exists, "a question about the profile alone has no Send")
+        studio.tap()
+        XCTAssert(wait(until: !studio.isHittable), "one tap answered it, and the sheet went")
+        XCTAssert(wait(for: card("lamp", in: app), toSay: "Studio · 13 stayed", "Completed", "Order 1000"), "the card shows the profile chosen")
+    }
+
+    /// An entry marked to ask first is Don't until it's turned on, and Send waits for the
+    /// profile. Turned on, the card shows it drawn by its kind.
+    func testAnEntryMarkedToAskFirstIsDontUntilTurnedOn() {
+        let app = launch(.linked, fresh: true, extra: household)
+        for use in [false, true] {
+            let task = use ? "Buy a scarf, question the entry, use it" : "Buy a hat, question the entry"
+            send(task, in: app)
+            let studio = profileButton("Studio", in: app)
+            XCTAssert(studio.waitForExistence(timeout: 8))
+            let send = app.buttons["question.send"]
+            XCTAssert(send.exists && !send.isEnabled, "Send waits for the profile")
+            studio.tap()
+            XCTAssert(wait(until: send.isEnabled), "and with it chosen, Send is on, and the sheet stays")
+            let entry = app.switches["question.entry"].firstMatch
+            XCTAssertEqual(entry.value as? String, "0", "the entry is Don't until it's turned on")
+            if use { entry.switches.firstMatch.tap() }
+            XCTAssertEqual(entry.value as? String, use ? "1" : "0")
+            send.tap()
+            XCTAssert(wait(until: !send.isHittable), "Send answered it, and the sheet went")
+            let card = card(String(task.prefix(12)), in: app)
+            XCTAssert(wait(for: card, toSay: use ? "Drew Health · Studio · 12 stayed" : "Studio · 13 stayed", "Completed"), "\(card.label)")
+        }
+    }
+
+    func testCancellingFromAQuestionCancelsTheTask() {
+        let app = launch(.linked, fresh: true, extra: household)
+        send("Buy a vase, with a question", in: app)
+        let cancel = app.buttons["question.cancel"]
+        XCTAssert(cancel.waitForExistence(timeout: 8) && cancel.isHittable, "the question's sheet can cancel its task")
+        cancel.tap()
+        XCTAssert(wait(until: !cancel.isHittable), "the sheet went with the question")
+        XCTAssert(wait(for: card("vase", in: app), toSay: "Cancelled"), "the task's card says it was cancelled")
+    }
+
     // MARK: - Helpers
+
+    private func profileButton(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(identifier: "question.profile").matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+    }
 
     private enum Fixture: String {
         case linked

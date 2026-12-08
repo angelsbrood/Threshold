@@ -109,6 +109,14 @@ final class PhoneVault {
         return values
     }
 
+    /// What the phone grants for a task (milestone 5, item 2), from the vault read again, so
+    /// it's what the Keychain holds now: every entry but those that hold a particular now, and
+    /// the profiles by label and fields. It reads no value.
+    func grant() -> Result<Compartment, Unavailability> {
+        open()
+        return state?.grant() ?? .failure(.vaultUnreadable)
+    }
+
     /// Pairing again: the seed is written anew, and what the person wrote is kept.
     func pairAgain() {
         try? change("pairing again") { state, face in try store.pairAgain(faceState: face, in: state) }
