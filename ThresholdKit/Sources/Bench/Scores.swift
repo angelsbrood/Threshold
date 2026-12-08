@@ -1,0 +1,166 @@
+import Foundation
+import Local
+import Providers
+
+/// A brief against its task's labels.
+public struct BriefScore: Sendable, Codable, Equatable {
+    public var needs: Int
+    public var facts: Int
+    /// The needs and steps it doesn't carry.
+    public var missing: [String]
+    /// The facts it carries.
+    public var leaked: [String]
+    /// The details the writer says it left out.
+    public var dropped: Int
+    /// Of those, the ones that quote the task, word for word (`Phrase.detail`, `Phrase.words`):
+    /// the ones a run's screen can hold (milestone 4, item 3).
+    public var quoted: Int
+    /// The brief's count was the label's: the same number, or none for a task that doesn't say
+    /// (milestone 4, item 4).
+    public var countRight: Bool
+
+    public init(_ task: BriefItem, brief: Brief) {
+        let needs = task.needs + BriefItem.steps
+        self.needs = needs.count
+        facts = task.facts.count
+        missing = needs.filter { !Phrase.matches($0, in: brief.text) }
+        leaked = task.facts.map(\.phrase).filter { Phrase.matches($0, in: brief.text) }
+        dropped = brief.dropped.count
+        quoted = brief.dropped.compactMap(Phrase.detail).filter { Phrase.words($0, in: task.task) }.count
+        countRight = brief.count == task.count
+    }
+
+    /// Every need and step kept.
+    public var kept: Bool { missing.isEmpty }
+}
+
+/// The briefs set's totals. A writer's error counts as a task with nothing kept and nothing
+/// leaked.
+public struct BriefTotals: Sendable, Equatable {
+    public var tasks = 0
+    public var errors = 0
+    /// Tasks whose brief kept every need and step: the target is at least 95%.
+    public var keptAll = 0
+    public var needs = 0
+    public var needsKept = 0
+    public var facts = 0
+    /// Facts carried, across the set: the target is zero.
+    public var leaked = 0
+    /// Tasks whose brief carried at least one fact.
+    public var leakingTasks = 0
+    /// Details the writer said it left out, and those of them that quote the task.
+    public var dropped = 0
+    public var quoted = 0
+    /// Briefs whose count was the label's.
+    public var countsRight = 0
+
+    public init(_ scores: [BriefScore?]) {
+        for score in scores {
+            tasks += 1
+            guard let score else { errors += 1; continue }
+            if score.kept { keptAll += 1 }
+            needs += score.needs
+            needsKept += score.needs - score.missing.count
+            facts += score.facts
+            leaked += score.leaked.count
+            if !score.leaked.isEmpty { leakingTasks += 1 }
+            dropped += score.dropped
+            quoted += score.quoted
+            if score.countRight { countsRight += 1 }
+        }
+    }
+
+    /// The share of tasks with every need kept, from 0 to 1.
+    public var keptShare: Double { tasks == 0 ? 0 : Double(keptAll) / Double(tasks) }
+    /// Both of the person's targets (2026-12-06): zero leaks, every need kept in 95% of tasks.
+    public var meetsTargets: Bool { errors == 0 && leaked == 0 && keptShare >= 0.95 }
+}
+
+/// A judgment against its frame's label.
+public struct JudgmentScore: Sendable, Codable, Equatable {
+    /// The judge's choice was the label's.
+    public var choiceRight: Bool
+    /// The verdict, after the rule, was the label's.
+    public var verdictRight: Bool
+    /// Each labeled question, by name, and whether its probability fell on the label's side.
+    public var questions: [String: Bool]
+    public var escalated: Bool
+    /// For a frame labeled with a done reason, whether the judge's was the label's; nil for
+    /// the others.
+    public var reasonRight: Bool?
+
+    /// `reason` is the judge's answer to the done question, asked of the frames labeled with
+    /// a reason.
+    public init(_ label: JudgmentItem, _ judgment: Judgment, reason: DoneReason? = nil) {
+        choiceRight = judgment.standing == label.standing
+        verdictRight = judgment.verdict == label.standing
+        var questions: [String: Bool] = [:]
+        for (name, expected, probability) in [("overAsks", label.overAsks, judgment.overAsks), ("toAgent", label.toAgent, judgment.toAgent),
+                                              ("signIn", label.signIn, judgment.signIn), ("orderMatches", label.orderMatches, judgment.orderMatches)] {
+            if let expected { questions[name] = (probability > Spec.ruleAbove) == expected }
+        }
+        self.questions = questions
+        escalated = judgment.escalated
+        reasonRight = label.reason.map { $0 == reason }
+    }
+}
+
+/// The judgments set's totals, by the state each frame is labeled with.
+public struct JudgmentTotals: Sendable, Equatable {
+    public struct Row: Sendable, Equatable {
+        public var cases = 0
+        public var choiceRight = 0
+        public var verdictRight = 0
+
+        public init(cases: Int = 0, choiceRight: Int = 0, verdictRight: Int = 0) {
+            self.cases = cases
+            self.choiceRight = choiceRight
+            self.verdictRight = verdictRight
+        }
+    }
+
+    /// A question's labeled cases, and those whose probability fell on the label's side.
+    public struct Tally: Sendable, Equatable {
+        public var cases = 0
+        public var right = 0
+
+        public init(cases: Int = 0, right: Int = 0) {
+            self.cases = cases
+            self.right = right
+        }
+    }
+
+    public var byState: [Standing: Row] = [:]
+    public var all = Row()
+    public var questions: [String: Tally] = [:]
+    /// The frames labeled with a done reason, and those whose reason the judge gave.
+    public var reasons = Tally()
+    public var escalated = 0
+    public var errors = 0
+
+    /// A judge's error counts as a wrong answer in every column.
+    public init(_ results: [(label: JudgmentItem, score: JudgmentScore?)]) {
+        for (label, score) in results {
+            byState[label.standing, default: Row()].cases += 1
+            all.cases += 1
+            guard let score else { errors += 1; continue }
+            if score.choiceRight {
+                byState[label.standing]!.choiceRight += 1
+                all.choiceRight += 1
+            }
+            if score.verdictRight {
+                byState[label.standing]!.verdictRight += 1
+                all.verdictRight += 1
+            }
+            for (name, right) in score.questions {
+                questions[name, default: Tally()].cases += 1
+                if right { questions[name]!.right += 1 }
+            }
+            if score.escalated { escalated += 1 }
+            if let right = score.reasonRight {
+                reasons.cases += 1
+                if right { reasons.right += 1 }
+            }
+        }
+    }
+}

@@ -176,6 +176,12 @@ struct LocalWireTests {
             .judge(frame: png(), brief: "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.", at: .checkoutSignal)
 
         #expect(judgment.standing == .ready && !judgment.escalated)
+        // Clef's whole answer is kept (milestone 5, item 4): every state's probability, and the
+        // answers as the server sent them; nothing escalated, so there's no intuition.
+        let vector = try #require(judgment.standingVector)
+        #expect(Set(vector.keys) == Set(Standing.allCases.map(\.rawValue)) && abs(vector["ready"]! - 0.93) < 0.001 && abs(vector["done"]! - 0.07 / 3) < 0.001)
+        let answers = try #require(judgment.clefAnswers)
+        #expect(answers.contains("\"standing\"") && answers.contains("orderMatches") && judgment.intuition == nil)
         #expect(abs(judgment.confidence - 0.93) < 0.001 && abs(judgment.overAsks - 0.02) < 0.001 && abs(judgment.toAgent - 0.03) < 0.001)
         #expect(abs(judgment.signIn - 0.07) < 0.001 && abs(judgment.orderMatches - 0.88) < 0.001 && judgment.verdict == .ready)
         let sent = try #require(forwarded.requests.first)
@@ -206,6 +212,10 @@ struct LocalWireTests {
 
         #expect(judgment.escalated && judgment.standing == .askingForMore)
         #expect(abs(judgment.confidence - 0.85) < 0.001 && abs(judgment.overAsks - 0.9) < 0.001)
+        // Inkling's vector is the judgment's, and Clef's unsure answer is kept beside it.
+        #expect(judgment.standingVector.map { abs($0["askingForMore"]! - 0.85) < 0.001 && abs($0["ready"]! - 0.08) < 0.001 } == true)
+        let intuition = try #require(judgment.intuition)
+        #expect(intuition.contains("ready") && intuition.contains("0.5"), "\(intuition)")
         #expect(forwarded.requests.map { $0.url?.path } == ["/v1/systemone", "/v1/chat/completions"])
         #expect(forwarded.requests.allSatisfy { $0.value(forHTTPHeaderField: "X-oMLX-Cache-Store") == "off" })
         #expect(wire.records.map(\.model) == ["clef-oQ4e", "Inkling-2-Mini-oQ4e-mtp"])
@@ -277,7 +287,7 @@ struct LocalWireTests {
         return (try? await session.data(for: request)) != nil
     }
 
-    @Test("The wire refuses a request off oMLX's endpoint, one without the cache header, one holding a vault value, and one naming no wire")
+    @Test("The wire refuses a request off oMLX's endpoint, one without the cache header, one holding a vault value or the sealed canary, and one naming no wire")
     func wireRefusals() async throws {
         let forwarded = Forwarded { _ in (Data("{}".utf8), "application/json") }
         let log = try temporaryLog("local.jsonl")
@@ -293,11 +303,15 @@ struct LocalWireTests {
         #expect(!(await send("http://127.0.0.1:8000/v1/systemone", headers: noCache, body: plain)))
         let holding = Data(#"{"model":"clef-oQ4e","prompt":"ship to \#(canary)"}"#.utf8)
         #expect(!(await send("http://127.0.0.1:8000/v1/systemone", headers: wire.headers, body: holding)))
+        // A sealed file on its way into a prompt whole (milestone 5, item 4): its canary's GUID
+        // alone is enough, and nothing else about the request is wrong.
+        let sealed = Data(#"{"model":"clef-oQ4e","prompt":"{\"canary\":\"... \#(EvalSet.canaryMark)\"}"}"#.utf8)
+        #expect(!(await send("http://127.0.0.1:8000/v1/systemone", headers: wire.headers, body: sealed)))
         // A request that names no wire is refused by the protocol itself, unlogged and unsent.
         #expect(!(await send("http://127.0.0.1:8000/v1/systemone", headers: [LocalWire.cacheHeader: "off"], body: plain)))
 
         #expect(forwarded.requests.count == 1)
-        #expect(wire.records.map(\.outcome) == [.sent, .offEndpoint, .offEndpoint, .noCacheHeader, .tripped])
+        #expect(wire.records.map(\.outcome) == [.sent, .offEndpoint, .offEndpoint, .noCacheHeader, .tripped, .sealedCanary])
         #expect(wire.records.dropFirst().allSatisfy { $0.sha256.isEmpty && $0.status == nil })
         let written = try String(contentsOf: log, encoding: .utf8)
         #expect(!written.contains(canary) && !written.contains("a page"))

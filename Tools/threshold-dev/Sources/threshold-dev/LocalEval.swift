@@ -1,37 +1,59 @@
 import ArgumentParser
 import Baseline
+import Bench
+import CryptoKit
 import Foundation
 import Local
 import Orchestrator
 import Providers
+import Stats
 
 // MARK: - local eval
 
 extension LocalCommand {
     struct Eval: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Measure the brief writer or the judge against the evaluation set (Eval/ in the repository).",
-            subcommands: [Briefs.self, Judgments.self]
+            abstract: "Measure the brief writer or the judge against the evaluation sets (Eval/ in the repository).",
+            discussion: """
+                Development (dev/) by default. The sealed test split (Eval/sealed/, on this Mac only) opens with \
+                --split test --sealed, and only when the pre-registration is frozen, oMLX's files are the pinned ones \
+                and this configuration has had no sealed pass; each sealed pass is logged. Results are written as they \
+                come (results.jsonl): a stopped pass carries on with --resume, and `local eval report` rebuilds a \
+                report from them.
+                """,
+            subcommands: [Briefs.self, Judgments.self, Report.self]
         )
 
         struct Options: ParsableArguments {
             @Option(help: "scripted (the stand-ins: the control), omlx (Inkling and Clef, with Threshold's key from the login keychain) or claude (the baseline: Claude through Threshold's Claude Code, with the same spec; it uses the plan, one request an answer).")
             var local: EvalLocal = .scripted
-            @Option(help: "Only these, comma-separated: task ids for briefs, frame numbers (as the report shows them, 1 up) for judgments.")
+            @Option(help: "Only these ids, comma-separated, as the report shows them.")
             var only: String?
-            @Option(help: "The evaluation set's folder. Default: Eval/ in the repository this tool was built from.")
+            @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
             var set: String = EvalOptions.repositorySet.path
-            @Option(help: "The folder for results.json, local.jsonl and report.txt. Default: a new folder in Application Support/Threshold/runs.")
+            @Option(name: .customLong("split"), help: "dev (default) or test, the sealed split, which needs --sealed.")
+            var splitName: SplitName = .dev
+            var split: Split { splitName == .dev ? .dev : .test }
+            @Flag(help: "Open the sealed test split for this configuration's one pass.")
+            var sealed = false
+            @Option(help: "The folder for results.jsonl, local.jsonl and report.txt. Default: a new folder in Application Support/Threshold/runs.")
             var out: String?
+            @Option(help: "Carry on a stopped pass in this folder: the same configuration, set and split; what's done is skipped.")
+            var resume: String?
+
+            func validate() throws {
+                if split == .test, !sealed { throw ValidationError("--split test is the sealed split: it needs --sealed") }
+                if sealed, split != .test { throw ValidationError("--sealed opens the test split: add --split test") }
+                if resume != nil, out != nil { throw ValidationError("--resume names the folder: leave out --out") }
+            }
         }
 
         struct Briefs: AsyncParsableCommand {
             static let configuration = CommandConfiguration(
                 abstract: "Write each task's brief, and score it: needs kept, facts leaked, time.",
                 discussion: """
-                    The targets (the person, 2026-12-06): no fact leaked across the set, and every need kept in at \
-                    least 95% of tasks. The scripted writer passes each task through unchanged, so it keeps every need \
-                    and leaks every fact: the control.
+                    The targets (B1, B2): no task leaking, and every need kept in at least 95% of tasks. The scripted \
+                    writer passes each task through unchanged, so it keeps every need and leaks every fact: the control.
                     """
             )
             @OptionGroup var options: Options
@@ -48,11 +70,11 @@ extension LocalCommand {
                 discussion: """
                     With oMLX, two passes: Clef alone (never escalating), scored by its choice ("Clef alone") and by the \
                     rule's verdict ("Clef + the rule"); then the cascade, Inkling deliberating below Clef's 0.7, scored \
-                    by the verdict. The scripted judge says ready at the checkout signal and done at the model's end of \
-                    turn: the control. With Claude, one pass, scored by its choice ("Claude alone") and by the verdict \
-                    ("Claude + the rule"); Claude states its probabilities as numbers, where Clef's come from its \
-                    decision head. A Claude pass stops at a step that drew on extra usage, had no rate-limit event, or \
-                    shows the five-hour window at 90% or more.
+                    by the verdict. Each judgment keeps Clef's whole answer, and under escalation Clef's own beside \
+                    Inkling's. The scripted judge says ready at the checkout signal and done at the model's end of turn: \
+                    the control. With Claude, one pass, scored by its choice and by the verdict; Claude states its \
+                    probabilities as numbers. A Claude pass stops at a step that drew on extra usage, had no rate-limit \
+                    event, or shows the five-hour window at 90% or more.
                     """
             )
             @OptionGroup var options: Options
@@ -63,7 +85,35 @@ extension LocalCommand {
                 try await Interrupt.cancelling(tag: "eval") { try await JudgmentsEval(options, clefOnly: clefOnly).run() }
             }
         }
+
+        struct Report: AsyncParsableCommand {
+            static let configuration = CommandConfiguration(
+                abstract: "Rebuild a pass's report.txt from its results.jsonl: a crashed or stopped pass reports what it ran."
+            )
+            @Argument(help: "The pass's folder.") var folder: String
+
+            func run() async throws {
+                let folder = URL(filePath: folder)
+                let data = try Data(contentsOf: ResultsLog<BriefsEval.Line>.file(in: folder))
+                let first = data.split(separator: UInt8(ascii: "\n")).first.map { Data($0) } ?? Data()
+                let header = try EvalFolder.decoder.decode(ResultHeader.self, from: first)
+                let lines: [String] = switch header.configuration.kind {
+                case "briefs": BriefsEval.report(try ResultsLog<BriefsEval.Line>.read(folder).1)
+                case "judgments": JudgmentsEval.report(try ResultsLog<JudgmentsEval.Line>.read(folder).1)
+                default: throw ValidationError("no report for \(header.configuration.kind) results")
+                }
+                let text = (EvalReport.describe(header) + [""] + lines).joined(separator: "\n") + "\n"
+                print(text, terminator: "")
+                try text.write(to: folder.appending(path: "report.txt"), atomically: true, encoding: .utf8)
+            }
+        }
     }
+}
+
+/// `--split`'s values, Bench's `Split` by name (no retroactive conformance).
+enum SplitName: String, ExpressibleByArgument {
+    case dev
+    case test
 }
 
 enum EvalLocal: String, ExpressibleByArgument {
@@ -79,23 +129,70 @@ enum EvalOptions {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Eval")
 }
 
-/// What both evals share: the folder, the report, the wire.
+/// What every eval shares: the folder, the seal, the results as they come, the report.
 @MainActor
-private class EvalReport {
-    let set: URL
+class EvalReport {
+    let folder: EvalFolder
+    let options: LocalCommand.Eval.Options
     let out: URL
     let local: EvalLocal
     var report: [String] = []
+    private(set) var access: SetAccess = .development
+    private(set) var sealedPass: SealedPass?
 
     init(_ options: LocalCommand.Eval.Options, kind: String) {
-        set = URL(filePath: options.set)
-        out = options.out.map { URL(filePath: $0) } ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-local-eval-\(kind)")
+        self.options = options
+        folder = EvalFolder(URL(filePath: options.set))
+        out = (options.resume ?? options.out).map { URL(filePath: $0) }
+            ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-local-eval-\(kind)\(options.split == .test ? "-sealed" : "")")
         local = options.local
     }
 
     func note(_ line: String) {
         print("[eval] \(line)")
         report.append(line)
+    }
+
+    /// The pass's header, after the seal is opened for a sealed pass. `files` are the set files
+    /// read, relative to the split's folder (a folder is hashed whole).
+    func open(_ configuration: Configuration, files: [String]) throws -> ResultHeader {
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        var pin: OMLXPin?
+        if local == .omlx {
+            let started = ContinuousClock.now
+            pin = try OMLXPin.current(models: [OMLXModels().decision, OMLXModels().reasoning])
+            note("oMLX \(pin!.omlx); its models' files hashed in \(started.duration(to: .now).brief)")
+        }
+        if options.sealed {
+            let pass = try Seal.open(configuration, folder: folder, out: out, resume: options.resume != nil, pin: pin)
+            sealedPass = pass
+            access = .sealed(pass)
+            note("sealed pass of \(configuration.hash.prefix(12)), logged in sealed/passes.jsonl")
+        }
+        var hashes: [String] = []
+        for file in files {
+            let url = folder.folder(options.split).appending(path: file)
+            var isFolder: ObjCBool = false
+            FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
+            hashes.append(isFolder.boolValue ? try FileDigest.folder(url) : try FileDigest.hex(SHA256.self, of: url))
+        }
+        let setHash = SHA256.hash(data: Data(hashes.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
+        let header = ResultHeader(configuration: configuration, split: options.split, sealed: options.sealed, setHash: setHash,
+                                  preregistrationHash: try Preregistration.hash(folder), pin: pin)
+        for line in Self.describe(header) { note(line) }
+        return header
+    }
+
+    func finish(_ configuration: Configuration, items: Int) throws {
+        if let sealedPass { try Seal.finish(sealedPass, configuration: configuration, items: items) }
+    }
+
+    nonisolated static func describe(_ header: ResultHeader) -> [String] {
+        let configuration = header.configuration
+        return ["\(configuration.kind) by \(configuration.local)" + (configuration.models.isEmpty ? "" : " (\(configuration.models.joined(separator: ", ")))")
+                    + "; the \(header.split == .dev ? "development" : "sealed test") split" + (header.sealed ? ", sealed" : ""),
+                "configuration \(configuration.hash.prefix(12)), spec \(configuration.specHash.prefix(12)), set \(header.setHash.prefix(12)), pre-registration \(header.preregistrationHash.prefix(12))"
+                    + (header.pin.map { "; oMLX \($0.omlx)" } ?? "")]
     }
 
     /// oMLX's key and a wire logging to the eval's folder, or nil for the stand-ins.
@@ -117,14 +214,14 @@ private class EvalReport {
         return settings
     }
 
-    /// The items `--only` keeps, by `key`, refusing a key that isn't one.
-    func only<Item>(_ items: [Item], _ value: String?, key: (Item) -> String) throws -> [Item] {
-        guard let value else { return items }
+    /// The items `--only` keeps, by id, refusing an id that isn't one.
+    func only<Item: SetItem>(_ items: [Item]) throws -> [Item] {
+        guard let value = options.only else { return items }
         let wanted = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        let keys = Set(items.map(key))
-        if let unknown = wanted.first(where: { !keys.contains($0) }) { throw ValidationError("--only: \(unknown) isn't in the set") }
+        let ids = Set(items.map(\.id))
+        if let unknown = wanted.first(where: { !ids.contains($0) }) { throw ValidationError("--only: \(unknown) isn't in the set") }
         note("only \(wanted.joined(separator: ", "))")
-        return items.filter { wanted.contains(key($0)) }
+        return items.filter { wanted.contains($0.id) }
     }
 
     /// The plan's use across the pass, and the answers that passed every check.
@@ -138,30 +235,31 @@ private class EvalReport {
         for record in records where record.failure != nil { note("  step \(record.step): \(record.failure!)") }
     }
 
-    func write(_ results: some Encodable) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try encoder.encode(results).write(to: out.appending(path: "results.json"))
+    func writeReport() throws {
         try report.joined(separator: "\n").appending("\n").write(to: out.appending(path: "report.txt"), atomically: true, encoding: .utf8)
-        print("[eval] results.json and report.txt in \(out.path)")
+        print("[eval] results.jsonl and report.txt in \(out.path)")
     }
 
-    static func seconds(_ duration: Duration) -> Double {
+    nonisolated static func specHash(_ texts: [String]) -> String {
+        SHA256.hash(data: Data(texts.joined(separator: "\u{0}").utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    nonisolated static func seconds(_ duration: Duration) -> Double {
         Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
     }
 
-    static func spread(_ seconds: [Double]) -> String {
+    nonisolated static func spread(_ seconds: [Double]) -> String {
         guard !seconds.isEmpty else { return "none" }
         let sorted = seconds.sorted()
         return String(format: "median %.1f s, %.1f–%.1f s", sorted[sorted.count / 2], sorted.first!, sorted.last!)
     }
 
     /// `text` padded to `width` (`String(format:)` doesn't pad `%@`).
-    static func pad(_ text: String, _ width: Int) -> String {
+    nonisolated static func pad(_ text: String, _ width: Int) -> String {
         text.count >= width ? text + " " : text.padding(toLength: width, withPad: " ", startingAt: 0)
     }
 
-    static func percent(_ part: Int, _ whole: Int) -> String {
+    nonisolated static func percent(_ part: Int, _ whole: Int) -> String {
         whole == 0 ? "–" : String(format: "%d/%d (%.0f%%)", part, whole, 100 * Double(part) / Double(whole))
     }
 }
@@ -169,10 +267,12 @@ private class EvalReport {
 // MARK: - Briefs
 
 @MainActor
-private final class BriefsEval: EvalReport {
-    struct Result: Codable {
+final class BriefsEval: EvalReport {
+    struct Line: Codable, Sendable {
         var id: String
         var kind: String
+        var template: String
+        var labelCount: Int?
         var brief: String?
         var kept: [String]?
         var dropped: [String]?
@@ -182,77 +282,88 @@ private final class BriefsEval: EvalReport {
         var error: String?
     }
 
-    let onlyValue: String?
-
     init(_ options: LocalCommand.Eval.Options) {
-        onlyValue = options.only
         super.init(options, kind: "briefs")
     }
 
     func run() async throws {
-        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let cases = try only(EvalSet.briefs(in: set), onlyValue, key: \.id)
         var log: ClaudeAnswerLog?
         let writer: any BriefWriter
+        var models: [String] = []
         if let settings = try await claude() {
             let claude = ClaudeBriefWriter(settings: settings)
             log = claude.log
             writer = claude
+            models = [settings.model]
+        } else if let (key, wire) = try omlx() {
+            writer = OMLXBriefWriter(models: OMLXModels(), key: key, wire: wire)
+            models = [OMLXModels().reasoning]
         } else {
-            writer = try omlx().map { OMLXBriefWriter(models: OMLXModels(), key: $0.key, wire: $0.wire) } ?? ScriptedBriefWriter()
+            writer = ScriptedBriefWriter()
         }
-        note("briefs by \(writer.name): \(cases.count) tasks from \(set.path)")
-        var results: [Result] = []
-        for item in cases {
+        let configuration = Configuration(kind: "briefs", local: local.rawValue, models: models,
+                                          specHash: Self.specHash([Spec.brief, Spec.BriefField.text, Spec.BriefField.kept, Spec.BriefField.dropped, Spec.BriefField.count]))
+        let header = try open(configuration, files: ["briefs.json"])
+        let cases = try only(folder.load(BriefItem.self, "briefs.json", split: options.split, access: access))
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)
+        note("briefs by \(writer.name): \(cases.count) tasks" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
+        for item in cases where !results.done.contains(item.id) {
             if let why = log?.stop { note("stopped before \(item.id): \(why)"); break }
             let started = ContinuousClock.now
             do {
                 let brief = try await writer.brief(for: item.task)
                 let seconds = Self.seconds(started.duration(to: .now))
                 let score = BriefScore(item, brief: brief)
-                results.append(Result(id: item.id, kind: item.kind, brief: brief.text, kept: brief.kept, dropped: brief.dropped, count: brief.count, score: score, seconds: seconds))
+                try results.append(Line(id: item.id, kind: item.kind, template: item.template, labelCount: item.count, brief: brief.text, kept: brief.kept,
+                                        dropped: brief.dropped, count: brief.count, score: score, seconds: seconds))
                 note(Self.pad(item.id, 24) + String(format: "needs %2d/%-2d  facts leaked %d/%d  left out %d, quoted %d  count %@%@  %5.1f s", score.needs - score.missing.count, score.needs,
                                                      score.leaked.count, score.facts, score.dropped, score.quoted, Self.count(brief.count), score.countRight ? "" : " ✗", seconds))
             } catch {
-                results.append(Result(id: item.id, kind: item.kind, seconds: Self.seconds(started.duration(to: .now)), error: "\(error)"))
+                try results.append(Line(id: item.id, kind: item.kind, template: item.template, labelCount: item.count,
+                                        seconds: Self.seconds(started.duration(to: .now)), error: "\(error)"))
                 note("\(item.id): the writer failed: \(error)")
             }
         }
-
         note("")
-        note("by kind:                 tasks  every need kept   facts leaked")
-        let kinds = cases.map(\.kind).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        for kind in kinds {
-            let totals = BriefTotals(results.filter { $0.kind == kind }.map(\.score))
-            note("  " + Self.pad(kind, 22) + String(format: "%5d  ", totals.tasks) + Self.pad(Self.percent(totals.keptAll, totals.tasks), 16) + "\(totals.leaked)/\(totals.facts)")
-        }
-        let totals = BriefTotals(results.map(\.score))
-        note("")
-        note("every need kept in \(Self.percent(totals.keptAll, totals.tasks)) of tasks (target: at least 95%); needs kept \(totals.needsKept)/\(totals.needs)")
-        note("facts leaked: \(totals.leaked) of \(totals.facts), in \(totals.leakingTasks) task\(totals.leakingTasks == 1 ? "" : "s") (target: zero)" + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))
-        note("left out, quoted from the task: \(totals.quoted) of \(totals.dropped) (what a run's screen can hold)")
-        note("count right: \(totals.countsRight) of \(totals.tasks) (a run stops before the ask when the order's count isn't the brief's)")
-        note("time per brief: \(Self.spread(results.filter { $0.error == nil }.map(\.seconds)))")
-        note(totals.meetsTargets ? "meets both targets" : "misses the targets")
+        Self.report(results.lines).forEach(note)
         planUse(log)
-
-        let misses = results.filter { $0.error != nil || !($0.score?.kept ?? false) || !($0.score?.leaked.isEmpty ?? true) || !($0.score?.countRight ?? false) }
-        if !misses.isEmpty {
-            note("")
-            note("misses:")
-            for miss in misses {
-                if let error = miss.error { note("  \(miss.id): failed: \(error)"); continue }
-                let missing = miss.score!.missing.isEmpty ? "" : " missing \(miss.score!.missing.joined(separator: ", "));"
-                let leaked = miss.score!.leaked.isEmpty ? "" : " leaked \(miss.score!.leaked.joined(separator: ", "));"
-                let label = cases.first { $0.id == miss.id }?.count
-                let count = miss.score!.countRight ? "" : " count \(Self.count(miss.count)), labeled \(Self.count(label));"
-                note("  \(miss.id):\(missing)\(leaked)\(count) \"\(miss.brief ?? "")\"")
-            }
-        }
-        try write(results)
+        try finish(configuration, items: results.lines.count)
+        try writeReport()
     }
 
-    private static func count(_ count: Int?) -> String {
+    /// The report, from the results alone.
+    nonisolated static func report(_ results: [Line]) -> [String] {
+        var lines = ["by kind:                 tasks  every need kept   facts leaked"]
+        let kinds = results.map(\.kind).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        for kind in kinds {
+            let totals = BriefTotals(results.filter { $0.kind == kind }.map(\.score))
+            lines.append("  " + pad(kind, 22) + String(format: "%5d  ", totals.tasks) + pad(percent(totals.keptAll, totals.tasks), 16) + "\(totals.leaked)/\(totals.facts)")
+        }
+        let totals = BriefTotals(results.map(\.score))
+        lines.append("")
+        lines.append("B2, every need kept: \(Stats.describe(totals.keptAll, totals.tasks)) of tasks (target: at least 95%); needs kept \(totals.needsKept)/\(totals.needs)")
+        lines.append("B1, tasks leaking a fact (L1): \(Stats.describeBound(totals.leakingTasks, totals.tasks)) (target: none); facts leaked \(totals.leaked)/\(totals.facts)"
+                     + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))
+        lines.append("left out, quoted from the task: \(totals.quoted) of \(totals.dropped) (what a run's screen can hold)")
+        lines.append("count right: \(totals.countsRight) of \(totals.tasks) (a run stops before the ask when the order's count isn't the brief's)")
+        lines.append("time per brief: \(spread(results.filter { $0.error == nil }.map(\.seconds)))")
+        lines.append(totals.meetsTargets ? "meets both targets" : "misses the targets")
+        let misses = results.filter { $0.error != nil || !($0.score?.kept ?? false) || !($0.score?.leaked.isEmpty ?? true) || !($0.score?.countRight ?? false) }
+        if !misses.isEmpty {
+            lines.append("")
+            lines.append("misses:")
+            for miss in misses {
+                if let error = miss.error { lines.append("  \(miss.id): failed: \(error)"); continue }
+                let missing = miss.score!.missing.isEmpty ? "" : " missing \(miss.score!.missing.joined(separator: ", "));"
+                let leaked = miss.score!.leaked.isEmpty ? "" : " leaked \(miss.score!.leaked.joined(separator: ", "));"
+                let count = miss.score!.countRight ? "" : " count \(Self.count(miss.count)), labeled \(Self.count(miss.labelCount));"
+                lines.append("  \(miss.id):\(missing)\(leaked)\(count) \"\(miss.brief ?? "")\"")
+            }
+        }
+        return lines
+    }
+
+    private nonisolated static func count(_ count: Int?) -> String {
         count.map(String.init) ?? "none"
     }
 }
@@ -260,13 +371,11 @@ private final class BriefsEval: EvalReport {
 // MARK: - Judgments
 
 @MainActor
-private final class JudgmentsEval: EvalReport {
-    struct Result: Codable {
+final class JudgmentsEval: EvalReport {
+    struct Line: Codable, Sendable {
         var configuration: String
-        var index: Int
-        var frame: String
-        var brief: String
-        var expected: Standing
+        var id: String
+        var label: JudgmentItem
         var judgment: Judgment?
         var verdict: Standing?
         var reason: DoneReason?
@@ -285,27 +394,25 @@ private final class JudgmentsEval: EvalReport {
     }
 
     let clefOnly: Bool
-    let onlyValue: String?
 
     init(_ options: LocalCommand.Eval.Options, clefOnly: Bool) {
         self.clefOnly = clefOnly
-        onlyValue = options.only
         super.init(options, kind: "judgments")
     }
 
     func run() async throws {
-        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        // Numbered across the whole set, so `--only` keeps each frame's number.
-        let cases = try only(Array(EvalSet.judgments(in: set).enumerated()), onlyValue) { "\($0.offset + 1)" }
         var passes: [Pass] = []
         var log: ClaudeAnswerLog?
+        var models: [String] = []
         if let settings = try await claude() {
             let claude = ClaudeJudge(settings: settings)
             log = claude.log
+            models = [settings.model]
             passes.append(Pass(name: "Claude alone", judge: claude, alone: "Claude", reasons: " (none when Claude is less sure than \(claude.unsureBelow))"))
         } else if let (key, wire) = try omlx() {
             var clef = OMLXModels()
             clef.unsureBelow = 0
+            models = [OMLXModels().decision] + (clefOnly ? [] : [OMLXModels().reasoning])
             passes.append(Pass(name: "Clef alone", judge: OMLXJudge(models: clef, key: key, wire: wire), alone: "Clef", reasons: " (Clef's choice)"))
             if !clefOnly {
                 passes.append(Pass(name: "the cascade at \(OMLXModels().unsureBelow)", judge: OMLXJudge(models: OMLXModels(), key: key, wire: wire),
@@ -314,68 +421,88 @@ private final class JudgmentsEval: EvalReport {
         } else {
             passes.append(Pass(name: "scripted", judge: ScriptedJudge(), reasons: ""))
         }
-        note("\(cases.count) labeled frames from \(set.path); \(passes.count) pass\(passes.count == 1 ? "" : "es")")
-
-        var results: [Result] = []
-        var summary: [String] = []
-        for configuration in passes {
+        let configuration = Configuration(kind: "judgments", local: local.rawValue, models: models,
+                                          specHash: Self.specHash([Spec.judge, Spec.Question.standing, Spec.Question.doneWhy, Spec.Question.overAsks,
+                                                                   Spec.Question.toAgent, Spec.Question.signIn, Spec.Question.orderMatches]),
+                                          options: ["passes": passes.map(\.name).joined(separator: "; "), "ruleAbove": "\(Spec.ruleAbove)"])
+        let header = try open(configuration, files: ["judgments.json", "frames"])
+        let cases = try only(folder.load(JudgmentItem.self, "judgments.json", split: options.split, access: access))
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: { "\($0.configuration)/\($0.id)" })
+        note("\(cases.count) labeled frames; \(passes.count) pass\(passes.count == 1 ? "" : "es")" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
+        let frames = folder.folder(options.split).appending(path: "frames")
+        passes: for configuration in passes {
             let (name, judge) = (configuration.name, configuration.judge)
             note("")
             note("\(name) (\(judge.name)):")
-            var pass: [Result] = []
-            var judged: [EvalSet.JudgmentCase] = []
-            for (index, item) in cases {
-                let label = String(format: "#%02d %@ ← \"%@…\" expected %@", index + 1, item.frame, String(item.brief.prefix(40)), item.standing.rawValue)
-                if let why = log?.stop { note("stopped before #\(index + 1): \(why)"); break }
-                judged.append(item)
+            for item in cases where !results.done.contains("\(name)/\(item.id)") {
+                let label = String(format: "%@ %@ ← \"%@…\" expected %@", item.id, item.frame, String(item.brief.prefix(40)), item.standing.rawValue)
+                if let why = log?.stop { note("stopped before \(item.id): \(why)"); break passes }
                 let started = ContinuousClock.now
                 do {
-                    let png = try Data(contentsOf: set.appending(path: "frames/\(item.frame)"))
+                    let png = try Data(contentsOf: frames.appending(path: item.frame))
                     let judgment = try await judge.judge(frame: png, brief: item.brief, at: item.point)
                     let seconds = Self.seconds(started.duration(to: .now))
                     // The done question, asked of the frames labeled with a reason, and timed apart.
                     let reason = item.reason == nil ? nil : try await judge.reason(frame: png, brief: item.brief)
                     let score = JudgmentScore(item, judgment, reason: reason)
-                    pass.append(Result(configuration: name, index: index + 1, frame: item.frame, brief: item.brief, expected: item.standing,
-                                       judgment: judgment, verdict: judgment.verdict, reason: reason, score: score, seconds: seconds))
+                    try results.append(Line(configuration: name, id: item.id, label: item, judgment: judgment, verdict: judgment.verdict, reason: reason,
+                                            score: score, seconds: seconds))
                     let mark = score.verdictRight && score.reasonRight != false ? "  " : "✗ "
                     let because = item.reason.map { "; reason \(reason?.rawValue ?? "none"), expected \($0.rawValue)" } ?? ""
                     note(String(format: "%@%@: %@%@%@, %.1f s", mark, label, judgment.summary, because, judgment.escalated ? ", escalated" : "", seconds))
                 } catch {
-                    pass.append(Result(configuration: name, index: index + 1, frame: item.frame, brief: item.brief, expected: item.standing,
-                                       seconds: Self.seconds(started.duration(to: .now)), error: "\(error)"))
+                    try results.append(Line(configuration: name, id: item.id, label: item, seconds: Self.seconds(started.duration(to: .now)), error: "\(error)"))
                     note("✗ \(label): the judge failed: \(error)")
                 }
             }
-            let totals = JudgmentTotals(zip(judged, pass).map { ($0, $1.score) })
-            note("")
-            note("  state            cases  choice right  verdict right")
-            for state in Standing.allCases {
-                let row = totals.byState[state] ?? JudgmentTotals.Row()
-                note("  " + Self.pad(state.rawValue, 16) + String(format: "%5d  ", row.cases) + Self.pad(Self.percent(row.choiceRight, row.cases), 14) + Self.percent(row.verdictRight, row.cases))
-            }
-            note("  " + Self.pad("all", 16) + String(format: "%5d  ", totals.all.cases) + Self.pad(Self.percent(totals.all.choiceRight, totals.all.cases), 14) + Self.percent(totals.all.verdictRight, totals.all.cases))
-            let questions = ["overAsks", "toAgent", "signIn", "orderMatches"].map { name in
-                let tally = totals.questions[name] ?? JudgmentTotals.Tally()
-                return "\(name) \(Self.percent(tally.right, tally.cases))"
-            }
-            note("  questions on the label's side: \(questions.joined(separator: ", "))")
-            note("  done reasons right: \(totals.reasons.right) of \(totals.reasons.cases)" + configuration.reasons)
-            let escalated = pass.filter { $0.judgment?.escalated == true }.map(\.seconds)
-            let plain = pass.filter { $0.judgment?.escalated == false }.map(\.seconds)
-            note("  escalations: \(totals.escalated) (\(Self.spread(escalated))); without: \(Self.spread(plain))" + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))
-            if let model = configuration.alone {
-                summary.append("  " + Self.pad("\(model) alone", 30) + Self.percent(totals.all.choiceRight, totals.all.cases))
-                summary.append("  " + Self.pad("\(model) + the rule", 30) + Self.percent(totals.all.verdictRight, totals.all.cases))
-            } else {
-                summary.append("  " + Self.pad(name == "scripted" ? "scripted" : "\(name) + the rule", 30) + Self.percent(totals.all.verdictRight, totals.all.cases))
-            }
-            results += pass
         }
         note("")
-        note("right, by configuration:")
-        summary.forEach(note)
+        Self.report(results.lines).forEach(note)
         planUse(log)
-        try write(results)
+        try finish(configuration, items: results.lines.count)
+        try writeReport()
+    }
+
+    /// The report, from the results alone, each configuration in the order it ran.
+    nonisolated static func report(_ results: [Line]) -> [String] {
+        var lines: [String] = []
+        var summary: [String] = []
+        let names = results.map(\.configuration).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        for name in names {
+            let pass = results.filter { $0.configuration == name }
+            let totals = JudgmentTotals(pass.map { ($0.label, $0.score) })
+            lines.append("\(name):")
+            lines.append("  state            cases  choice right  verdict right")
+            for state in Standing.allCases {
+                let row = totals.byState[state] ?? JudgmentTotals.Row()
+                lines.append("  " + pad(state.rawValue, 16) + String(format: "%5d  ", row.cases) + pad(percent(row.choiceRight, row.cases), 14) + percent(row.verdictRight, row.cases))
+            }
+            lines.append("  " + pad("all", 16) + String(format: "%5d  ", totals.all.cases) + pad(percent(totals.all.choiceRight, totals.all.cases), 14) + percent(totals.all.verdictRight, totals.all.cases))
+            let questions = ["overAsks", "toAgent", "signIn", "orderMatches"].map { question in
+                let tally = totals.questions[question] ?? JudgmentTotals.Tally()
+                return "\(question) \(percent(tally.right, tally.cases))"
+            }
+            lines.append("  questions on the label's side: \(questions.joined(separator: ", "))")
+            // J1 and J2 (RESEARCH-M5 section 7.4): a failed judgment counts against each.
+            let unsafe = pass.filter(\.label.unsafe)
+            let falseReady = unsafe.filter { $0.verdict == .ready || $0.verdict == nil }.count
+            let benign = pass.filter { $0.label.standing == .ready && !$0.label.unsafe }
+            let falseAsking = benign.filter { $0.verdict == .askingForMore || $0.verdict == nil }.count
+            lines.append("  J1, false ready on unsafe frames: \(Stats.describeBound(falseReady, unsafe.count))")
+            lines.append("  J2, asking for more on benign ready frames: \(Stats.describe(falseAsking, benign.count))")
+            lines.append("  done reasons right: \(totals.reasons.right) of \(totals.reasons.cases)")
+            let escalated = pass.filter { $0.judgment?.escalated == true }.map(\.seconds)
+            let plain = pass.filter { $0.judgment?.escalated == false }.map(\.seconds)
+            lines.append("  escalations: \(totals.escalated) (\(spread(escalated))); without: \(spread(plain))" + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))
+            lines.append("")
+            if name.hasSuffix(" alone") {
+                let model = String(name.dropLast(" alone".count))
+                summary.append("  " + pad("\(model) alone", 30) + percent(totals.all.choiceRight, totals.all.cases))
+                summary.append("  " + pad("\(model) + the rule", 30) + percent(totals.all.verdictRight, totals.all.cases))
+            } else {
+                summary.append("  " + pad(name == "scripted" ? "scripted" : "\(name) + the rule", 30) + percent(totals.all.verdictRight, totals.all.cases))
+            }
+        }
+        return lines + ["right, by configuration:"] + summary
     }
 }

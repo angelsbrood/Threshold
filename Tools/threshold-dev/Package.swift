@@ -32,6 +32,8 @@ let package = Package(
                 .product(name: "LinkCA", package: "ThresholdKit"),
                 .product(name: "Local", package: "ThresholdKit"),
                 .product(name: "Baseline", package: "ThresholdKit"),
+                .product(name: "Bench", package: "ThresholdKit"),
+                .product(name: "Stats", package: "ThresholdKit"),
                 .product(name: "MockShop", package: "MockShop"),
                 .product(name: "MCP", package: "swift-sdk"),
             ]

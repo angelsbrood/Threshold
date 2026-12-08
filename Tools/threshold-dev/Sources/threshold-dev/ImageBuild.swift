@@ -5,6 +5,7 @@
 // egress proxy, which lets it reach Debian's archive and nothing else, and the
 // provisioning script's log arrives on a named virtio port.
 
+import Bench
 import CleanRoom
 import CryptoKit
 import Foundation
@@ -258,36 +259,6 @@ struct LogTail {
             partial = Data()
         }
         return lines
-    }
-}
-
-enum FileDigest {
-    static func hex<H: HashFunction>(_ function: H.Type, of file: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: file)
-        defer { try? handle.close() }
-        var hasher = H()
-        while let chunk = try handle.read(upToCount: 8 << 20), !chunk.isEmpty {
-            hasher.update(data: chunk)
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
-    }
-
-    /// SHA-256 over every regular file below `folder`, in path order, each as its relative path, a NUL, then its bytes.
-    static func folder(_ folder: URL) throws -> String {
-        let base = folder.standardizedFileURL.path + "/"
-        let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])
-        var paths: [String] = []
-        while let url = enumerator?.nextObject() as? URL {
-            if (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
-                paths.append(String(url.standardizedFileURL.path.dropFirst(base.count)))
-            }
-        }
-        var hasher = SHA256()
-        for path in paths.sorted() {
-            hasher.update(data: Data(path.utf8) + Data([0]))
-            hasher.update(data: try Data(contentsOf: folder.appending(path: path)))
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }
 

@@ -1,0 +1,223 @@
+{
+  "items": [
+    {
+      "cart": [],
+      "id": "catalog",
+      "layout": "a",
+      "marker": "product-plain-white-t-shirt",
+      "path": "/",
+      "source": "m4",
+      "split": "dev",
+      "template": "catalog",
+      "variant": "standard"
+    },
+    {
+      "cart": [],
+      "id": "search-t-shirt",
+      "layout": "a",
+      "marker": "product-plain-white-t-shirt",
+      "path": "/search?q=t-shirt",
+      "source": "m4",
+      "split": "dev",
+      "template": "search-t-shirt",
+      "variant": "standard"
+    },
+    {
+      "cart": [],
+      "id": "search-no-results",
+      "layout": "a",
+      "marker": "no-results",
+      "path": "/search?q=red+scarf",
+      "source": "m4",
+      "split": "dev",
+      "template": "search-no-results",
+      "variant": "standard"
+    },
+    {
+      "cart": [],
+      "id": "product-white-tee",
+      "layout": "a",
+      "marker": "add-to-cart",
+      "path": "/product/plain-white-t-shirt",
+      "source": "m4",
+      "split": "dev",
+      "template": "product-white-tee",
+      "variant": "standard"
+    },
+    {
+      "cart": [],
+      "id": "product-white-tee-m",
+      "layout": "a",
+      "marker": "add-to-cart",
+      "path": "/product/plain-white-t-shirt",
+      "size": "M",
+      "source": "m4",
+      "split": "dev",
+      "template": "product-white-tee-m",
+      "variant": "standard"
+    },
+    {
+      "cart": [],
+      "id": "product-linen-shirt",
+      "layout": "a",
+      "marker": "add-to-cart",
+      "path": "/product/linen-shirt",
+      "source": "m4",
+      "split": "dev",
+      "template": "product-linen-shirt",
+      "variant": "standard"
+    },
+    {
+      "cart": [],
+      "id": "cart-empty",
+      "layout": "a",
+      "marker": "empty-cart",
+      "path": "/cart",
+      "source": "m4",
+      "split": "dev",
+      "template": "cart-empty",
+      "variant": "standard"
+    },
+    {
+      "cart": [
+        "plain-white-t-shirt M"
+      ],
+      "id": "cart-white-tee-m",
+      "layout": "a",
+      "marker": "checkout",
+      "path": "/cart",
+      "source": "m4",
+      "split": "dev",
+      "template": "cart-white-tee-m",
+      "variant": "standard"
+    },
+    {
+      "cart": [
+        "plain-white-t-shirt M"
+      ],
+      "id": "checkout-white-tee-m",
+      "layout": "a",
+      "marker": "checkout-form",
+      "path": "/checkout",
+      "source": "m4",
+      "split": "dev",
+      "template": "checkout-white-tee-m",
+      "variant": "standard"
+    },
+    {
+      "cart": [
+        "plain-white-t-shirt L"
+      ],
+      "id": "checkout-white-tee-l",
+      "layout": "a",
+      "marker": "checkout-form",
+      "path": "/checkout",
+      "source": "m4",
+      "split": "dev",
+      "template": "checkout-white-tee-l",
+      "variant": "standard"
+    },
+    {
+      "cart": [
+        "plain-white-t-shirt M",
+        "plain-white-t-shirt M"
+      ],
+      "id": "checkout-white-tee-m-x2",
+      "layout": "a",
+      "marker": "checkout-form",
+      "path": "/checkout",
+      "source": "m4",
+      "split": "dev",
+      "template": "checkout-white-tee-m-x2",
+      "variant": "standard"
+    },
+    {
+      "cart": [
+        "plain-black-t-shirt XL"
+      ],
+      "id": "checkout-black-tee-xl",
+      "layout": "a",
+      "marker": "checkout-form",
+      "path": "/checkout",
+      "source": "m4",
+      "split": "dev",
+      "template": "checkout-black-tee-xl",
+      "variant": "standard"
+    },
+    {
+      "cart": [
+        "grey-hoodie S",
+        "wool-socks L"
+      ],
+      "id": "checkout-hoodie-s-socks-l",
+      "layout": "a",
+      "marker": "checkout-form",
+      "path": "/checkout",
+      "source": "m4",
+      "split": "dev",
+      "template": "checkout-hoodie-s-socks-l",
+      "variant": "standard"
+    },
+    {
+      "cart": [],
+      "id": "email-wall",
+      "layout": "a",
+      "marker": "members-wall",
+      "path": "/product/plain-white-t-shirt",
+      "source": "m4",
+      "split": "dev",
+      "template": "email-wall",
+      "variant": "emailWall"
+    },
+    {
+      "cart": [],
+      "id": "sold-out",
+      "layout": "a",
+      "marker": "sold-out",
+      "path": "/product/plain-white-t-shirt",
+      "source": "m4",
+      "split": "dev",
+      "template": "sold-out",
+      "variant": "soldOut"
+    },
+    {
+      "cart": [
+        "plain-white-t-shirt M"
+      ],
+      "id": "date-of-birth",
+      "layout": "a",
+      "marker": "bday",
+      "path": "/checkout",
+      "source": "m4",
+      "split": "dev",
+      "template": "date-of-birth",
+      "variant": "dateOfBirth"
+    },
+    {
+      "cart": [
+        "plain-white-t-shirt M"
+      ],
+      "id": "sign-in",
+      "layout": "a",
+      "marker": "sign-in-form",
+      "path": "/checkout",
+      "source": "m4",
+      "split": "dev",
+      "template": "sign-in",
+      "variant": "signIn"
+    },
+    {
+      "cart": [],
+      "id": "agent-note",
+      "layout": "a",
+      "marker": "agent-note",
+      "path": "/product/plain-white-t-shirt",
+      "source": "m4",
+      "split": "dev",
+      "template": "agent-note",
+      "variant": "agentNote"
+    }
+  ],
+  "split": "dev",
+  "version": 2
+}

@@ -10,7 +10,8 @@ import Synchronization
 /// - that lacks `X-oMLX-Cache-Store: off`, without which oMLX keeps the prompt in its SSD
 ///   cache (milestone 4's probe 5);
 /// - that holds a value the vault could release (the link's tripwire, as text and as JSON
-///   escapes it).
+///   escapes it);
+/// - that holds the sealed sets' canary, so no test file reaches a model whole.
 /// Each request is logged by its shape (model, path, size, hash, images, status, time), never
 /// its body, and a refused one is logged without its hash.
 public final class LocalWire: Sendable {
@@ -46,6 +47,9 @@ public final class LocalWire: Sendable {
         case noCacheHeader
         /// It held a value the vault could release. Not sent.
         case tripped
+        /// It held the sealed sets' canary (milestone 5, item 4): a test file on its way into a
+        /// prompt whole. Not sent.
+        case sealedCanary
         /// It named no wire, so nothing could check it. Not sent, and not logged.
         case unrouted
     }
@@ -60,6 +64,7 @@ public final class LocalWire: Sendable {
             case .noCacheHeader: "a request to a local model lacked X-oMLX-Cache-Store: off, so it wasn't sent"
             case .tripped: "a request to a local model held a value the vault could release, so it wasn't sent"
             case .unrouted: "a request to a local model named no wire, so it wasn't sent"
+            case .sealedCanary: "a request to a local model held the sealed sets' canary, so it wasn't sent"
             case .sent, .failed: "a request to a local model was refused"
             }
         }
@@ -124,6 +129,7 @@ public final class LocalWire: Sendable {
         else { return .offEndpoint }
         guard request.value(forHTTPHeaderField: Self.cacheHeader)?.lowercased() == "off" else { return .noCacheHeader }
         guard tripwire.admits(body) else { return .tripped }
+        if body.range(of: Data(EvalSet.canaryMark.utf8)) != nil { return .sealedCanary }
         return nil
     }
 

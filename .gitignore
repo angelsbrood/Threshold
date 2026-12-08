@@ -42,3 +42,7 @@ logs/
 
 # OS noise
 .DS_Store
+
+# The sealed test sets (milestone 5, item 4): kept on this Mac, never in history, since the
+# repository is public (the person, 2026-12-07). Eval/preregistration.json pins their hashes.
+Eval/sealed/

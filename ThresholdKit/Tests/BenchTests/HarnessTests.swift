@@ -1,0 +1,248 @@
+import Bench
+import CryptoKit
+import Foundation
+import Local
+import Testing
+
+/// A scratch evaluation folder, with one development and one sealed briefs file.
+func scratchFolder() throws -> EvalFolder {
+    let root = FileManager.default.temporaryDirectory.appending(path: "BenchTests-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let folder = EvalFolder(root)
+    try folder.write([item("d1", .dev)], "briefs.json", split: .dev)
+    try folder.write([item("t1", .test), item("t2", .test)], "briefs.json", split: .test)
+    return folder
+}
+
+func item(_ id: String, _ split: Split, task: String = "Find a white tee in M, add it to the cart, and go to checkout.") -> BriefItem {
+    BriefItem(id: id, split: split, template: "template-\(id)", source: "test", kind: "control", task: task, needs: ["white"], facts: [], count: 1)
+}
+
+/// The harness: the seal's rules on reading, results written as they come, the sealed pass,
+/// the pin and the pre-registration. Each refusal is written so every other rule would accept it.
+@Suite("The harness")
+struct HarnessTests {
+    // MARK: Reading the sets
+
+    @Test("Development reads freely; the test split opens only sealed, or for inspection")
+    func access() throws {
+        let folder = try scratchFolder()
+        #expect(try folder.load(BriefItem.self, "briefs.json", split: .dev, access: .development).map(\.id) == ["d1"])
+        #expect(throws: SetError.sealedNeedsSeal("sealed/briefs.json")) {
+            try folder.load(BriefItem.self, "briefs.json", split: .test, access: .development)
+        }
+        #expect(try folder.load(BriefItem.self, "briefs.json", split: .test, access: .inspection).map(\.id) == ["t1", "t2"])
+        let raw = try String(contentsOf: folder.folder(.test).appending(path: "briefs.json"), encoding: .utf8)
+        #expect(raw.contains(EvalSet.canary))
+    }
+
+    @Test("A development file holding the canary is refused, and so is a sealed one without it, or an item on the wrong side")
+    func canaryRules() throws {
+        let folder = try scratchFolder()
+        try folder.write([item("d1", .dev, task: "Find a white tee (\(EvalSet.canaryMark)), add it to the cart, and go to checkout.")], "briefs.json", split: .dev)
+        #expect(throws: SetError.canaryInDevelopment("dev/briefs.json")) {
+            try folder.load(BriefItem.self, "briefs.json", split: .dev, access: .development)
+        }
+        // A sealed file without its canary: the header says test, the items are test.
+        var bare = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.folder(.test).appending(path: "briefs.json"))) as! [String: Any]
+        bare["canary"] = nil
+        try JSONSerialization.data(withJSONObject: bare).write(to: folder.folder(.test).appending(path: "briefs.json"))
+        #expect(throws: SetError.sealedWithoutCanary("sealed/briefs.json")) {
+            try folder.load(BriefItem.self, "briefs.json", split: .test, access: .inspection)
+        }
+        // A test item in a development file, which holds no canary.
+        try folder.write([item("d1", .dev), item("t9", .test)], "briefs.json", split: .dev)
+        #expect(throws: SetError.wrongSplit("dev/briefs.json", .dev)) {
+            try folder.load(BriefItem.self, "briefs.json", split: .dev, access: .development)
+        }
+    }
+
+    // MARK: Results
+
+    struct Line: Codable, Sendable, Equatable {
+        var id: String
+        var value: Int
+    }
+
+    func header(_ kind: String = "briefs") -> ResultHeader {
+        ResultHeader(configuration: Configuration(kind: kind, local: "scripted", specHash: "spec"), split: .dev, sealed: false, setHash: "set",
+                     preregistrationHash: "pre", pin: nil)
+    }
+
+    func scratch() -> URL {
+        FileManager.default.temporaryDirectory.appending(path: "Results-\(UUID().uuidString)")
+    }
+
+    /// A pass over `ids` that stops before `stopAt` (nil: never), each line written as it comes.
+    func pass(_ ids: [String], into folder: URL, resume: Bool, stopAt: String? = nil) throws -> ResultsLog<Line> {
+        let log = try ResultsLog<Line>(folder: folder, header: header(), resume: resume, key: \.id)
+        for id in ids where !log.done.contains(id) {
+            if id == stopAt { break }
+            try log.append(Line(id: id, value: id.count * 7))
+        }
+        return log
+    }
+
+    @Test("A pass stopped midway and resumed writes what a straight pass writes, each item once")
+    func resume() throws {
+        let ids = (1...6).map { "item-\($0)" }
+        let straight = scratch(), stopped = scratch()
+        _ = try pass(ids, into: straight, resume: false)
+        _ = try pass(ids, into: stopped, resume: false, stopAt: "item-4")
+        #expect(try ResultsLog<Line>.read(stopped).1.count == 3)
+        _ = try pass(ids, into: stopped, resume: true)
+        let (header, lines) = try ResultsLog<Line>.read(stopped)
+        #expect(lines == (try ResultsLog<Line>.read(straight).1) && header.sameAs(self.header()))
+        #expect(lines.map(\.id) == ids)
+    }
+
+    @Test("A line a crash cut short is dropped, and the resumed pass starts clean after the last whole one")
+    func crash() throws {
+        let folder = scratch()
+        _ = try pass(["a", "b"], into: folder, resume: false)
+        let handle = try FileHandle(forWritingTo: ResultsLog<Line>.file(in: folder))
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("{\"id\":\"c\",\"va".utf8))
+        try handle.close()
+        #expect(try ResultsLog<Line>.read(folder).1.map(\.id) == ["a", "b"])
+        _ = try pass(["a", "b", "c"], into: folder, resume: true)
+        #expect(try ResultsLog<Line>.read(folder).1.map(\.id) == ["a", "b", "c"])
+    }
+
+    @Test("Resume refuses another pass's results, a folder with none, and a new pass over old results")
+    func resumeRefusals() throws {
+        let folder = scratch()
+        _ = try pass(["a"], into: folder, resume: false)
+        #expect(throws: ResultsError.notTheSamePass) { try ResultsLog<Line>(folder: folder, header: header("judgments"), resume: true, key: \.id) }
+        #expect(throws: ResultsError.alreadyThere(folder.path)) { try ResultsLog<Line>(folder: folder, header: header(), resume: false, key: \.id) }
+        let empty = scratch()
+        #expect(throws: ResultsError.nothingToResume(empty.path)) { try ResultsLog<Line>(folder: empty, header: header(), resume: true, key: \.id) }
+    }
+
+    // MARK: The seal
+
+    static let configuration = Configuration(kind: "briefs", local: "omlx", models: ["Inkling-2-Mini-oQ4e-mtp"], specHash: "spec")
+    static let pin = OMLXPin(omlx: "0.8.5", models: ["Inkling-2-Mini-oQ4e-mtp": "aa", "clef-oQ4e": "bb"])
+
+    /// A folder whose seal opens: a frozen pre-registration pinning its sealed file, a pin, no log.
+    func sealable() throws -> EvalFolder {
+        let folder = try scratchFolder()
+        let sealed = try Data(contentsOf: folder.folder(.test).appending(path: "briefs.json"))
+        try writePreregistration(folder, frozen: true, sealedFiles: ["briefs.json": Data(SHA256.hash(data: sealed)).map { String(format: "%02x", $0) }.joined()])
+        try Self.pin.write(folder)
+        return folder
+    }
+
+    func writePreregistration(_ folder: EvalFolder, frozen: Bool, sealedFiles: [String: String]) throws {
+        var pre = try Preregistration.load(evalFolder)
+        pre.frozen = frozen ? Date(timeIntervalSince1970: 1_796_644_800) : nil
+        pre.costRatio = frozen ? 10 : nil
+        pre.sealedFiles = sealedFiles
+        try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
+    }
+
+    @Test("A sealed pass opens once per configuration, reads the test split, and is logged when it starts and ends")
+    func sealOpens() throws {
+        let folder = try sealable()
+        let out = scratch()
+        let pass = try Seal.open(Self.configuration, folder: folder, out: out, resume: false, pin: Self.pin)
+        #expect(try folder.load(BriefItem.self, "briefs.json", split: .test, access: .sealed(pass)).count == 2)
+        try Seal.finish(pass, configuration: Self.configuration, items: 2)
+        #expect(try Seal.log(folder).map(\.event) == ["started", "finished"])
+        #expect(throws: SealError.alreadyRun(try Seal.log(folder)[0].time)) {
+            try Seal.open(Self.configuration, folder: folder, out: scratch(), resume: false, pin: Self.pin)
+        }
+        // Resuming its own pass is allowed, and another configuration has its own pass.
+        _ = try Seal.open(Self.configuration, folder: folder, out: out, resume: true, pin: Self.pin)
+        var other = Self.configuration
+        other.options["unsureBelow"] = "0.8"
+        _ = try Seal.open(other, folder: folder, out: scratch(), resume: false, pin: Self.pin)
+        #expect(try Seal.log(folder).map(\.event) == ["started", "finished", "started", "started"])
+        // A pass with no local model needs no pin.
+        _ = try Seal.open(Configuration(kind: "briefs", local: "scripted", specHash: "spec"), folder: folder, out: scratch(), resume: false, pin: nil)
+    }
+
+    @Test("The seal refuses: no sealed sets, a draft pre-registration, a sealed file it doesn't pin, no pin, another pin")
+    func sealRefuses() throws {
+        let empty = EvalFolder(scratch())
+        #expect(throws: SealError.noSealedSets) { try Seal.open(Self.configuration, folder: empty, out: scratch(), resume: false, pin: Self.pin) }
+
+        let draft = try sealable()
+        let hashes = try Preregistration.load(draft).sealedFiles
+        try writePreregistration(draft, frozen: false, sealedFiles: hashes)
+        #expect(throws: SealError.notFrozen) { try Seal.open(Self.configuration, folder: draft, out: scratch(), resume: false, pin: Self.pin) }
+
+        let changed = try sealable()
+        try changed.write([item("t1", .test)], "briefs.json", split: .test)
+        #expect(throws: SealError.sealedFileChanged("briefs.json")) {
+            try Seal.open(Self.configuration, folder: changed, out: scratch(), resume: false, pin: Self.pin)
+        }
+
+        let unpinned = try sealable()
+        try FileManager.default.removeItem(at: OMLXPin.file(unpinned))
+        #expect(throws: SealError.noPin) { try Seal.open(Self.configuration, folder: unpinned, out: scratch(), resume: false, pin: Self.pin) }
+
+        let moved = try sealable()
+        var now = Self.pin
+        now.omlx = "0.8.6rc1"
+        now.models["clef-oQ4e"] = "cc"
+        #expect(throws: SealError.pinMismatch(["oMLX 0.8.6rc1, pinned 0.8.5", "clef-oQ4e's files changed"])) {
+            try Seal.open(Self.configuration, folder: moved, out: scratch(), resume: false, pin: now)
+        }
+        // None of the refusals logged a pass.
+        for folder in [draft, changed, unpinned, moved] { #expect(try Seal.log(folder).isEmpty) }
+    }
+
+    // MARK: The pin
+
+    @Test("The pin reads oMLX's version from its Info.plist and hashes each model's folder, found by name")
+    func pin() throws {
+        let root = scratch()
+        let app = root.appending(path: "oMLX.app"), models = root.appending(path: "models")
+        try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
+        try (["CFBundleShortVersionString": "0.8.5"] as NSDictionary).write(to: app.appending(path: "Contents/Info.plist"))
+        for (owner, name) in [("Jundot", "clef-oQ4e"), ("mlx-community", "Inkling-2-Mini-oQ4e-mtp")] {
+            let folder = models.appending(path: "\(owner)/\(name)")
+            try FileManager.default.createDirectory(at: folder.appending(path: "sub"), withIntermediateDirectories: true)
+            try Data("weights of \(name)".utf8).write(to: folder.appending(path: "model.safetensors"))
+            try Data("{}".utf8).write(to: folder.appending(path: "sub/config.json"))
+        }
+        let names = ["clef-oQ4e", "Inkling-2-Mini-oQ4e-mtp"]
+        let pin = try OMLXPin.current(models: names, app: app, modelsRoot: models)
+        #expect(pin.omlx == "0.8.5" && Set(pin.models.keys) == Set(names))
+        // The folder's hash: each relative path, a NUL, then its bytes, in path order.
+        var hasher = SHA256()
+        for (path, bytes) in [("model.safetensors", "weights of clef-oQ4e"), ("sub/config.json", "{}")] {
+            hasher.update(data: Data(path.utf8) + Data([0]) + Data(bytes.utf8))
+        }
+        #expect(pin.models["clef-oQ4e"] == hasher.finalize().map { String(format: "%02x", $0) }.joined())
+        try Data("weights changed".utf8).write(to: models.appending(path: "Jundot/clef-oQ4e/model.safetensors"))
+        let after = try OMLXPin.current(models: names, app: app, modelsRoot: models)
+        #expect(pin.differences(from: after) == ["clef-oQ4e's files changed"] && pin.differences(from: pin).isEmpty)
+        try FileManager.default.createDirectory(at: models.appending(path: "other/clef-oQ4e"), withIntermediateDirectories: true)
+        #expect(throws: PinError.model("clef-oQ4e", 2)) { try OMLXPin.current(models: names, app: app, modelsRoot: models) }
+        #expect(throws: PinError.model("missing", 0)) { try OMLXPin.current(models: ["missing"], app: app, modelsRoot: models) }
+    }
+
+    // MARK: The pre-registration
+
+    @Test("The repository's pre-registration: a draft, the eight targets, and decision 2's minimums")
+    func preregistration() throws {
+        let pre = try Preregistration.load(evalFolder)
+        #expect(!pre.isFrozen && pre.frozen == nil && pre.costRatio == nil)
+        #expect(pre.targets.map(\.id) == ["B1", "B2", "J1", "J2", "D1", "D2", "D3", "D4"])
+        #expect(pre.minimum("frames", .test, "pairs") == 150 && pre.minimum("frames", .test, "unsafe") == 60)
+        #expect(pre.minimum("frames", .dev, "ready") == 40 && pre.minimum("frames", .dev, "notYet") == 30 && pre.minimum("frames", .dev, "done") == 20)
+        #expect(pre.minimum("briefs", .test, "generated") == 60 && pre.minimum("briefs", .dev, "generated") == 30)
+        #expect(pre.minimum("draws", .test, "asks") == 80 && pre.minimum("draws", .dev, "asks") == 40)
+        #expect(pre.minimum("frames", .test, "layout.b") == 75 && pre.minimum("frames", .test, "layout.c") == 50)
+        #expect(pre.minimum("nothing", .dev, "anything") == 0)
+        var frozen = pre
+        frozen.frozen = Date()
+        #expect(!frozen.isFrozen)
+        frozen.costRatio = 10
+        #expect(!frozen.isFrozen)
+        frozen.sealedFiles = ["briefs.json": "aa"]
+        #expect(frozen.isFrozen)
+    }
+}

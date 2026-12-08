@@ -1,5 +1,6 @@
 import AppKit
 import ArgumentParser
+import Bench
 import Foundation
 import Local
 import Orchestrator
@@ -10,8 +11,46 @@ struct LocalCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "local",
         abstract: "The local layer: Inkling and Clef through oMLX on this Mac.",
-        subcommands: [Check.self, Frames.self, Eval.self]
+        subcommands: [Check.self, Frames.self, Eval.self, Pin.self]
     )
+
+    struct Pin: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Check oMLX against its pin (Eval/omlx-pin.json): its version, and a hash over each model's files.",
+            discussion: """
+                Reads oMLX's version from its Info.plist, never running anything in the app, and hashes Clef's and \
+                Inkling's folders under ~/.omlx/models. Without --write it only compares, and changes nothing. \
+                --write records the pin, at the person's moment (PLAN-M5 decision 8); a sealed pass with local models \
+                refuses to start unless oMLX matches it.
+                """
+        )
+        @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
+        var set: String = EvalOptions.repositorySet.path
+        @Flag(help: "Record oMLX as it is now as the pin.") var write = false
+        @Flag(help: "With --write, replace a pin already there.") var replace = false
+
+        func run() async throws {
+            let folder = EvalFolder(URL(filePath: set))
+            let models = OMLXModels()
+            let started = ContinuousClock.now
+            let now = try OMLXPin.current(models: [models.decision, models.reasoning])
+            print("[pin] oMLX \(now.omlx); \(now.models.count) models hashed in \(started.duration(to: .now).brief)")
+            for (name, hash) in now.models.sorted(by: { $0.key < $1.key }) { print("[pin]   \(name) \(hash.prefix(16))…") }
+            let pinned = try OMLXPin.load(folder)
+            if write {
+                if pinned != nil, !replace { throw ValidationError("a pin is already there: add --replace to record oMLX as it is now") }
+                try now.write(folder)
+                print("[pin] written to \(OMLXPin.file(folder).path)")
+                return
+            }
+            guard let pinned else { print("[pin] no pin yet: nothing to compare (record one with --write at the person's moment)"); return }
+            let differences = pinned.differences(from: now)
+            if differences.isEmpty { print("[pin] oMLX matches its pin") } else {
+                for difference in differences { print("[pin] differs: \(difference)") }
+                throw ExitCode.failure
+            }
+        }
+    }
 
     struct Check: AsyncParsableCommand {
         static let configuration = CommandConfiguration(

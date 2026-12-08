@@ -25,6 +25,7 @@ let package = Package(
         .library(name: "Local", targets: ["Local"]),
         .library(name: "Baseline", targets: ["Baseline"]),
         .library(name: "Stats", targets: ["Stats"]),
+        .library(name: "Bench", targets: ["Bench"]),
     ],
     dependencies: [
         // The demo endpoint, which Orchestrator starts for each run. Threshold for macOS links it
@@ -138,6 +139,10 @@ let package = Package(
         // Milestone 5's exact statistics: Wilson, Clopper–Pearson, exact McNemar, Holm and a
         // bootstrap clustered by template. Foundation only.
         .target(name: "Stats"),
+        // The evaluation harness (milestone 5, item 4): the sets and their splits, the seal, the
+        // pin, the pre-registration, results written as they come, and the scores. Only
+        // threshold-dev links it.
+        .target(name: "Bench", dependencies: ["Local", "Providers", "Household", "Stats"]),
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
@@ -153,6 +158,8 @@ let package = Package(
                                                              .product(name: "MockShop", package: "MockShop")]),
         .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Household", "Providers"]),
         .testTarget(name: "StatsTests", dependencies: ["Stats"]),
+        .testTarget(name: "BenchTests", dependencies: ["Bench", "Local", "Providers", "Household", "Fields", "Stats", "Orchestrator",
+                                                       .product(name: "MockShop", package: "MockShop")]),
         .testTarget(name: "BaselineTests", dependencies: ["Baseline", "Local", "Providers", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", "Household", .product(name: "X509", package: "swift-certificates")]),
         // Run in the iOS Simulator by `scripts/build.sh link-sim`, against `threshold-dev link

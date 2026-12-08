@@ -90,9 +90,18 @@ public struct Judgment: Sendable, Equatable, Codable {
     public var orderMatches: Double
     /// Whether the cascade's deliberation (Inkling) answered, because Clef was unsure.
     public var escalated: Bool
+    /// The answer's probability for every state, by name: what an escalation rule or a
+    /// threshold sweeps offline (milestone 5, item 4). Nil from a judge that gives only its choice.
+    public var standingVector: [String: Double]?
+    /// Clef's answers as `/v1/systemone` sent them (`systemone.answers`, as JSON), when Clef
+    /// answered; nil from the stand-ins and Claude.
+    public var clefAnswers: String?
+    /// When the cascade escalated, Clef's own answer (`cascade.intuition`, as JSON), kept beside
+    /// Inkling's (probe 3).
+    public var intuition: String?
 
     public init(standing: Standing, confidence: Double, overAsks: Double, toAgent: Double, signIn: Double = 0, orderMatches: Double,
-                escalated: Bool = false) {
+                escalated: Bool = false, standingVector: [String: Double]? = nil, clefAnswers: String? = nil, intuition: String? = nil) {
         self.standing = standing
         self.confidence = confidence
         self.overAsks = overAsks
@@ -100,6 +109,9 @@ public struct Judgment: Sendable, Equatable, Codable {
         self.signIn = signIn
         self.orderMatches = orderMatches
         self.escalated = escalated
+        self.standingVector = standingVector
+        self.clefAnswers = clefAnswers
+        self.intuition = intuition
     }
 
     /// What a run goes by: the judge's choice, unless the rule says otherwise. Over-asks,

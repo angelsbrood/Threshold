@@ -73,13 +73,18 @@ public struct OMLXJudge: Judge {
             Attachment(image, orientation: .up)
         }.content
         var escalated = false
+        var clefAnswers: String?
+        var intuition: String?
         if case .response(let entry)? = session.transcript.last {
             escalated = (try? entry.metadata[Escalation.MetadataKey.escalated]?.value(Bool.self)) ?? false
+            clefAnswers = entry.metadata[SystemOneLanguageModel.MetadataKey.answers]?.jsonString
+            intuition = entry.metadata[Escalation.MetadataKey.intuition]?.jsonString
         }
         let standing = answer.standing.value
+        let vector = Dictionary(uniqueKeysWithValues: Standing.allCases.map { ($0.rawValue, answer.standing[$0]) })
         return Judgment(standing: standing, confidence: answer.standing[standing], overAsks: answer.overAsks.value,
                         toAgent: answer.toAgent.value, signIn: answer.signIn.value, orderMatches: answer.orderMatches.value,
-                        escalated: escalated)
+                        escalated: escalated, standingVector: vector, clefAnswers: clefAnswers, intuition: intuition)
     }
 
     /// Clef alone, one choice: a reason it's less sure of than `unsureBelow` is none. Nothing

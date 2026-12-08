@@ -1,5 +1,6 @@
 import AppKit
 import ArgumentParser
+import Bench
 import Foundation
 import Handoff
 import Household
@@ -174,7 +175,7 @@ struct Run: AsyncParsableCommand {
 
     /// The task, as typed or from the success set, and the order the success set gives it.
     func resolvedTask() throws -> (task: String, order: [EvalSet.OrderLine]?) {
-        if let evalTask { return try EvalSet.successTask(evalTask, in: EvalOptions.repositorySet) }
+        if let evalTask { return try EvalFolder(EvalOptions.repositorySet).successTask(evalTask) }
         guard let task else { throw ValidationError("give --task or --eval-task") }
         return (task, nil)
     }

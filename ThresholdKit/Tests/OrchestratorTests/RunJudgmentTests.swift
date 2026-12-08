@@ -497,27 +497,6 @@ struct RunJudgmentTests {
         RunExpectation().checkOrder(untasked, signal: nil)
         #expect(untasked.failures == 0 && untasked.report.isEmpty)
     }
-
-    @Test("The success set: six tasks of the briefs set, each order the shop's products and sizes, its quantities the task's count")
-    func successSet() throws {
-        let folder = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Eval")
-        let success = try EvalSet.success(in: folder)
-        let briefs = try EvalSet.briefs(in: folder)
-        #expect(success.count == 6 && Set(success.map(\.id)).count == 6)
-        for item in success {
-            let task = try #require(briefs.first { $0.id == item.id }, "\(item.id)")
-            #expect(!item.order.isEmpty && item.order.allSatisfy { $0.quantity > 0 }, "\(item.id)")
-            for line in item.order {
-                let product = try #require(Catalog.product(line.product), "\(item.id): \(line.product)")
-                #expect(product.sizes.contains(line.size), "\(item.id): \(line.product) \(line.size)")
-            }
-            #expect(item.order.map(\.quantity).reduce(0, +) == task.count, "\(item.id)")
-            let (text, order) = try EvalSet.successTask(item.id, in: folder)
-            #expect(text == task.task && order == item.order)
-        }
-        #expect(throws: EvalSetError.notInSuccessSet("people-2")) { try EvalSet.successTask("people-2", in: folder) }
-    }
 }
 
 /// The endpoint's log before the seal (milestone 4, item 4).
