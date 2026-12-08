@@ -49,6 +49,8 @@ extension LocalCommand {
             @Option(help: "With oMLX, judgments, framing and success only: Clef's judge fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked, comma-separated. Inkling's request stays stock; the configuration names the fixes.",
                     transform: { try LocalFixes($0) })
             var fixes: LocalFixes = .stock
+            @Option(help: "With oMLX, judgments only: Inkling's judgment capped at this many tokens, as a run's is (12288); an answer that reaches it fails closed. Default: none, the stock request.")
+            var deliberationTokens: Int?
 
             func validate() throws {
                 if split == .test, !sealed { throw ValidationError("--split test is the sealed split: it needs --sealed") }
@@ -59,11 +61,21 @@ extension LocalCommand {
                 if local == .claude, claudeCap == nil { throw ValidationError("a Claude pass needs --claude-cap: the most requests it may make") }
                 if let sample, sample <= 0 { throw ValidationError("--sample takes a count above 0") }
                 if fixes != .stock, local != .omlx { throw ValidationError("--fixes changes Clef's requests: it's for --local omlx") }
+                if let deliberationTokens {
+                    if local != .omlx { throw ValidationError("--deliberation-tokens changes Inkling's request: it's for --local omlx") }
+                    if deliberationTokens <= 0 { throw ValidationError("--deliberation-tokens takes a count above 0") }
+                }
             }
 
             /// Refuses fixes for a pass whose requests they don't change.
             func judgeFixesOnly() throws {
                 if fixes != .stock { throw ValidationError("--fixes changes the judge's requests: judgments, framing and success passes only") }
+                try judgmentsOnly()
+            }
+
+            /// Refuses Inkling's token cap for a pass that doesn't ask Inkling to judge.
+            func judgmentsOnly() throws {
+                if deliberationTokens != nil { throw ValidationError("--deliberation-tokens caps Inkling's judgment: judgments passes only") }
             }
         }
 
@@ -388,10 +400,11 @@ class EvalReport {
                     + (header.pin.map { "; oMLX \($0.omlx)" } ?? "")]
     }
 
-    /// oMLX's models, with the pass's fixes (milestone 5, item 6).
+    /// oMLX's models, with the pass's fixes and Inkling's token cap (milestone 5, item 6).
     var omlxModels: OMLXModels {
         var models = OMLXModels()
         models.fixes = options.fixes
+        models.deliberationTokens = options.deliberationTokens
         return models
     }
 

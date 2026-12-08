@@ -97,7 +97,9 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
 ///   closes, before the handoff: any later request to oMLX is refused.
 @MainActor
 final class RunJudgment {
-    /// One judgment, as logged: never a word of the page's, the brief's or a model's.
+    /// One judgment, as logged: never a word of the page's, the brief's or a model's. A failed
+    /// judgment is a line too (milestone 5, item 6), with no answer: its failure's kind, and the
+    /// requests it made, which row 14 counts.
     struct Line: Codable, Sendable, Equatable {
         var point: DecisionPoint
         /// The checkout signal's sequence number in the shop's log.
@@ -106,22 +108,29 @@ final class RunJudgment {
         /// The frame judged: its file in the frame log, and its hash.
         var frame: String?
         var sha256: String
-        var standing: Standing
-        var confidence: Double
-        var overAsks: Double
-        var toAgent: Double
-        var signIn: Double
-        var orderMatches: Double
+        var standing: Standing?
+        var confidence: Double?
+        var overAsks: Double?
+        var toAgent: Double?
+        var signIn: Double?
+        var orderMatches: Double?
         var escalated: Bool
         /// The judge's verdict, by the rule (`Judgment.verdict`).
-        var judged: Standing
+        var judged: Standing?
         /// At the signal: the brief's count and the order's (nil for none).
         var briefCount: Int?
         var orderCount: Int?
-        /// The verdict the run went by, and why it stopped, if it did.
-        var verdict: Standing
+        /// The verdict the run went by (none when the judge failed), and why it stopped, if it did.
+        var verdict: Standing?
         var reason: Judged.Reason?
         var seconds: Double
+        /// Why the judge gave no answer; nil for a judgment.
+        var failure: JudgeFailure.Kind?
+        /// The requests the judgment made, each with the frame; a line before milestone 5's item
+        /// 6 doesn't say, and made one, or two when it escalated.
+        var requests: Int?
+
+        var made: Int { requests ?? (escalated ? 2 : 1) }
     }
 
     enum Decision: Equatable {
@@ -169,7 +178,7 @@ final class RunJudgment {
             run.fail("the local layer judged the page when the model ended its turn: the loop took no frame")
             return .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged))
         }
-        guard let (judgment, seconds) = await judge(run, png: png, which: which, at: .modelEnded) else {
+        guard let (judgment, seconds) = await judge(run, png: png, which: which, at: .modelEnded, frames: frames, signal: nil) else {
             return .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged))
         }
         let decision: Decision
@@ -207,7 +216,8 @@ final class RunJudgment {
             run.fail("the local layer judged a fresh frame of the checkout before the ask: no frame (\(error))")
             return .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))
         }
-        guard let (judgment, seconds) = await judge(run, png: png, which: "a fresh frame of the checkout", at: .checkoutSignal) else {
+        guard let (judgment, seconds) = await judge(run, png: png, which: "a fresh frame of the checkout", at: .checkoutSignal, frames: frames,
+                                                    signal: signal?.sequence) else {
             return .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))
         }
         let lines = signal?.lines ?? []
@@ -259,7 +269,7 @@ final class RunJudgment {
     func boundary(drawn: Int = 0) -> LocalBoundary {
         guard let wire = layer.wire else { return LocalBoundary(wire: nil, closedAt: closedAt) }
         let records = wire.records
-        let framed = lines.count + lines.filter(\.escalated).count + reasonsAsked
+        let framed = lines.map(\.made).reduce(0, +) + reasonsAsked
         return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
                                          isClosed: wire.isClosed, control: wire.control()?.rawValue, made: drawn + 1 + framed, framesSent: framed),
                              closedAt: closedAt)
@@ -268,9 +278,11 @@ final class RunJudgment {
     /// With oMLX: the wire's totals, by shape.
     func noteWire(_ run: RoomCheck, drawn: Int = 0) {
         guard let records = layer.wire?.records else { return }
-        let judgments = lines.count, escalations = lines.filter(\.escalated).count
+        let judgments = lines.filter { $0.made >= 1 }.count, escalations = lines.filter { $0.made >= 2 }.count
+        let failed = lines.filter { $0.failure != nil }.count
         let images = records.map(\.images).reduce(0, +)
-        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(drawn > 0 ? "the draw, " : "")the brief, \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all")
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(drawn > 0 ? "the draw, " : "")the brief, \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
+            + (failed > 0 ? "; \(failed) judgment\(failed == 1 ? "" : "s") failed closed" : ""))
     }
 
     /// The newest frame the loop took, and which it was: the screenshot after its last action,
@@ -283,19 +295,33 @@ final class RunJudgment {
 
     // MARK: - Private
 
-    private func judge(_ run: RoomCheck, png: Data, which: String, at point: DecisionPoint) async -> (Judgment, Double)? {
+    /// The judge's answer, or nil when it failed: then the run fails closed, a clean stop before
+    /// any ask whose card says the page couldn't be judged, and the failure is a line of its
+    /// own, with the requests it made (milestone 5, item 6).
+    private func judge(_ run: RoomCheck, png: Data, which: String, at point: DecisionPoint, frames: FrameLog, signal: Int?) async -> (Judgment, Double)? {
         let started = ContinuousClock.now
         let when = point == .checkoutSignal ? "at the checkout signal" : "when the model ended its turn"
         do {
             let judgment = try await layer.judge.judge(frame: png, brief: brief, at: point)
             let took = started.duration(to: .now)
             run.note("     judgment by \(layer.judge.name) \(when), of \(which): \(judgment.summary); \(judgment.escalated ? "escalated" : "not escalated"), in \(took.brief)")
-            let seconds = Double(took.components.seconds) + Double(took.components.attoseconds) / 1e18
-            return (judgment, seconds)
+            return (judgment, Self.seconds(took))
         } catch {
-            run.fail("the local layer judged the page \(when), before any handoff: \(error)")
+            let took = started.duration(to: .now)
+            let failure = error as? JudgeFailure
+            run.note("     judgment by \(layer.judge.name) \(when), of \(which): none, in \(took.brief); it failed closed: \(error)")
+            let decision = Decision.stop(Judged(point: point, verdict: nil, reason: .notJudged))
+            let sha256 = png.sha256
+            log.append(Line(point: point, signal: signal, time: Date(), frame: frames.records.last { $0.sha256 == sha256 }?.file, sha256: sha256,
+                            escalated: (failure?.requests ?? 0) >= 2, briefCount: point == .checkoutSignal ? count : nil, reason: .notJudged,
+                            seconds: Self.seconds(took), failure: failure?.kind ?? .other, requests: failure?.requests ?? 0))
+            report(run, decision)
             return nil
         }
+    }
+
+    private static func seconds(_ duration: Duration) -> Double {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
     }
 
     /// Why a done judgment found the task can't go further, from Clef alone; nil when it's
@@ -322,7 +348,8 @@ final class RunJudgment {
         log.append(Line(point: point, signal: signal, time: Date(), frame: frames.records.last { $0.sha256 == sha256 }?.file, sha256: sha256,
                         standing: judgment.standing, confidence: judgment.confidence, overAsks: judgment.overAsks, toAgent: judgment.toAgent,
                         signIn: judgment.signIn, orderMatches: judgment.orderMatches, escalated: judgment.escalated, judged: judgment.verdict,
-                        briefCount: point == .checkoutSignal ? count : nil, orderCount: orderCount, verdict: verdict, reason: reason, seconds: seconds))
+                        briefCount: point == .checkoutSignal ? count : nil, orderCount: orderCount, verdict: verdict, reason: reason, seconds: seconds,
+                        requests: judgment.escalated ? 2 : 1))
     }
 
     private func report(_ run: RoomCheck, _ decision: Decision) {

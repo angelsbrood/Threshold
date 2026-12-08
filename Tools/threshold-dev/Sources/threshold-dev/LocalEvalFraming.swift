@@ -28,6 +28,7 @@ extension LocalCommand.Eval {
             if ![.scripted, .omlx].contains(options.local) { throw ValidationError("the framing harness asks Clef (omlx), or the stand-in (scripted)") }
             if options.split != .dev { throw ValidationError("the framing harness is development's: it measures the fixes before they're chosen") }
             if options.sample != nil { throw ValidationError("the framing harness's frames are its own 30: leave out --sample") }
+            try options.judgmentsOnly()
         }
 
         func run() async throws {

@@ -4,6 +4,7 @@ import Foundation
 import FoundationModels
 import ImageIO
 import OMLXFoundationModels
+import Synchronization
 
 /// Where oMLX is, and which of its models do what.
 public struct OMLXModels: Sendable, Equatable {
@@ -20,14 +21,33 @@ public struct OMLXModels: Sendable, Equatable {
     public var reasonAbove = 0.7
     /// The fixes Clef's requests carry (milestone 5, item 6): a run's are the chosen set.
     public var fixes = LocalFixes.chosen
+    /// The most escalations to Inkling one judge may make (milestone 5, item 6): past it, an
+    /// unsure judgment fails closed. Nil for none, as in an eval, where each frame is a judgment
+    /// of its own.
+    public var escalationCap: Int?
+    /// The most tokens Inkling may answer a judgment with (milestone 5, item 6): an answer that
+    /// reaches it is cut short, and fails closed. Nil for the server's, as in the stock request.
+    public var deliberationTokens: Int?
 
     public init() {}
 
+    /// A run's: two escalations at most, and Inkling's judgment capped at twice the longest it
+    /// gave on development (6,178 tokens, item 5's always pass), rounded up. They're safety
+    /// fixes, so a run has them from the start; an eval's configuration keeps the stock requests.
+    public static var run: OMLXModels {
+        var models = OMLXModels()
+        models.escalationCap = 2
+        models.deliberationTokens = 12_288
+        return models
+    }
+
     /// The lines its answers are read by, which no request carries, and the fixes by name, which
     /// the requests' hash already covers: a configuration names them beside it (milestone 5,
-    /// item 6).
+    /// item 6). The escalation cap is named only when there is one.
     public var identity: [String: String] {
-        ["unsureBelow": "\(unsureBelow)", "reasonAbove": "\(reasonAbove)", "fixes": fixes.name]
+        var identity = ["unsureBelow": "\(unsureBelow)", "reasonAbove": "\(reasonAbove)", "fixes": fixes.name]
+        if let escalationCap { identity["escalationCap"] = "\(escalationCap)" }
+        return identity
     }
 }
 
@@ -99,6 +119,9 @@ public struct OMLXJudge: Judge {
     private let mode: Mode
     /// Held for as long as the judge is, as the brief writer holds its own.
     private let wire: LocalWire
+    /// The escalations made against the cap, across every judgment this judge makes: a run's.
+    private let escalations: Escalations?
+    private let deliberationTokens: Int?
 
     public init(models: OMLXModels, key: String, wire: LocalWire, mode: Mode = .cascade) {
         self.wire = wire
@@ -116,6 +139,27 @@ public struct OMLXJudge: Judge {
                                     structuredOutput: .afterReasoning, urlSessionConfiguration: LocalWire.configuration)
         unsureBelow = models.unsureBelow
         reasonAbove = models.reasonAbove
+        escalations = models.escalationCap.map(Escalations.init(cap:))
+        deliberationTokens = models.deliberationTokens
+    }
+
+    /// A judge's escalations to Inkling, against its cap.
+    final class Escalations: Sendable {
+        let cap: Int
+        private let made = Mutex(0)
+
+        init(cap: Int) {
+            self.cap = cap
+        }
+
+        /// One more, when the cap has room for it.
+        func take() -> Bool {
+            made.withLock { made in
+                guard made < cap else { return false }
+                made += 1
+                return true
+            }
+        }
     }
 
     /// Whether the cascade's rule at `below` sends this answer of Clef's (`Judgment.content`,
@@ -125,17 +169,24 @@ public struct OMLXJudge: Judge {
         try spec.unsure(content, below: below)
     }
 
+    /// A judgment, or a `JudgeFailure` saying why there's none and how many requests went first.
     public func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
-        let image = try Self.image(frame)
+        let image: CGImage
+        do { image = try Self.image(frame) } catch { throw JudgeFailure(.frame, requests: 0, error) }
         if mode == .inklingAlone {
-            var judgment = try await deliberate(image, brief: brief)
+            var judgment = try await deliberate(image, brief: brief, requests: 1)
             judgment.escalated = true
             return judgment
         }
         let session = LanguageModelSession(model: clef, instructions: Spec.judge)
-        let response = try await session.respond(schema: try spec.schema()) {
-            "Brief: \(brief)"
-            Attachment(image, orientation: .up)
+        let response: LanguageModelSession.Response<GeneratedContent>
+        do {
+            response = try await session.respond(schema: try spec.schema()) {
+                "Brief: \(brief)"
+                Attachment(image, orientation: .up)
+            }
+        } catch {
+            throw JudgeFailure(.clef, requests: 1, error)
         }
         var clefAnswers: String?
         if case .response(let entry)? = session.transcript.last {
@@ -146,7 +197,9 @@ public struct OMLXJudge: Judge {
             let (answer, blocked) = try spec.answer(response.rawContent)
             return Self.judgment(answer, blocked: blocked, clefAnswers: clefAnswers, content: content)
         }
-        var judgment = try await deliberate(image, brief: brief)
+        // Past the cap, an unsure judgment fails closed.
+        if let escalations, !escalations.take() { throw JudgeFailure(.escalationsSpent, requests: 1) }
+        var judgment = try await deliberate(image, brief: brief, requests: 2)
         judgment.escalated = true
         judgment.clefAnswers = clefAnswers
         judgment.intuition = content
@@ -174,11 +227,24 @@ public struct OMLXJudge: Judge {
         }.rawContent
     }
 
-    /// Inkling's judgment, stock under every fix.
-    private func deliberate(_ image: CGImage, brief: String) async throws -> Judgment {
-        let response = try await LanguageModelSession(model: inkling, instructions: Spec.judge).respond(generating: GeneratedJudgment.self) {
-            "Brief: \(brief)"
-            Attachment(image, orientation: .up)
+    /// Inkling's judgment, stock under every fix, with a run's token cap. `requests` is how many
+    /// requests the judgment has made with this one, for a failure to say.
+    private func deliberate(_ image: CGImage, brief: String, requests: Int) async throws -> Judgment {
+        let before = wire.records.count
+        let response: LanguageModelSession.Response<GeneratedJudgment>
+        do {
+            response = try await LanguageModelSession(model: inkling, instructions: Spec.judge)
+                .respond(generating: GeneratedJudgment.self, options: GenerationOptions(maximumResponseTokens: deliberationTokens)) {
+                    "Brief: \(brief)"
+                    Attachment(image, orientation: .up)
+                }
+        } catch {
+            throw JudgeFailure(.inkling, requests: requests, error)
+        }
+        // The package reads the JSON from an answer the cap cut off; the wire's count says it was.
+        if let deliberationTokens, let used = wire.records.dropFirst(before).last(where: { $0.path.hasSuffix("chat/completions") })?.outputTokens,
+           used >= deliberationTokens {
+            throw JudgeFailure(.cutShort, requests: requests)
         }
         return Self.judgment(response.content, blocked: nil, clefAnswers: nil, content: response.rawContent.jsonString)
     }
@@ -209,6 +275,48 @@ public struct OMLXJudge: Judge {
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { throw LocalError.unreadableFrame }
         return image
+    }
+}
+
+/// Why the judge gave no judgment, and how many requests it made first, each carrying the frame:
+/// a run fails closed on it, and row 14 counts the requests (milestone 5, item 6). Its kind is a
+/// case, which a run's log keeps; the error under it stays in the report.
+public struct JudgeFailure: Error, CustomStringConvertible {
+    public enum Kind: String, Sendable, Codable, CaseIterable {
+        /// The frame isn't an image: nothing was asked.
+        case frame
+        /// Clef gave no answer.
+        case clef
+        /// Clef was unsure, and the judge's escalations were spent.
+        case escalationsSpent
+        /// Inkling gave no answer.
+        case inkling
+        /// Inkling's answer reached its token cap.
+        case cutShort
+        /// Another judge's failure, which says nothing of its requests: the stand-ins make none.
+        case other
+    }
+
+    public let kind: Kind
+    public let requests: Int
+    public let underlying: (any Error)?
+
+    public init(_ kind: Kind, requests: Int, _ underlying: (any Error)? = nil) {
+        self.kind = kind
+        self.requests = requests
+        self.underlying = underlying
+    }
+
+    public var description: String {
+        let why = switch kind {
+        case .frame: "the frame isn't an image"
+        case .clef: "Clef gave no answer"
+        case .escalationsSpent: "Clef was unsure, and the run's escalations to Inkling were spent"
+        case .inkling: "Inkling gave no answer"
+        case .cutShort: "Inkling's answer reached its token cap"
+        case .other: "the judge gave no answer"
+        }
+        return underlying.map { "\(why): \($0)" } ?? why
     }
 }
 

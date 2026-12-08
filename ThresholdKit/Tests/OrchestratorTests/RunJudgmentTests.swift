@@ -174,7 +174,7 @@ struct RunJudgmentTests {
         #expect(RunJudgment.goOnSentence == "You stopped before the task was done or found impossible: go on from the screen as it is now to the checkout, or say in one sentence why it can't be done here.")
     }
 
-    @Test("A judge that fails, or no frame, stops the run as not judged, a failed check that names nothing the task holds")
+    @Test("A judge that fails stops the run cleanly as not judged, failing closed, with a line of its own; no frame is a failed check; neither names anything the task holds")
     func failures() async throws {
         struct Down: Judge {
             let name = "down"
@@ -183,13 +183,31 @@ struct RunJudgmentTests {
         }
         let out = try folder()
         let run = report(out)
-        let decision = try await makeJudgment(Down(), in: out).atModelEnd(run, outcome: Self.outcome(.modelEnded("x"), last: Self.png()), frames: try frames(out), stepsLeft: 9)
-        #expect(decision == .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged)) && run.failures == 1)
-        let atSignal = try await makeJudgment(Down(), in: out).atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.signal([1]), settle: .zero)
-        #expect(atSignal == .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged)) && run.failures == 2)
-        let noFrame = try await makeJudgment(Fixed(Self.judgment(.done)), in: out).atModelEnd(run, outcome: Self.outcome(.modelEnded("x"), last: nil), frames: try frames(out), stepsLeft: 9)
-        #expect(noFrame == .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged)) && run.failures == 3)
-        #expect(!run.report.joined().contains("Tomasz"))
+        let frames = try frames(out)
+        let ended = try makeJudgment(Down(), in: out)
+        let decision = await ended.atModelEnd(run, outcome: Self.outcome(.modelEnded("x"), last: Self.png()), frames: frames, stepsLeft: 9)
+        #expect(decision == .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged)) && run.failures == 0)
+        let line = try #require(ended.lines.first)
+        #expect(line.failure == .other && line.requests == 0 && line.made == 0 && line.verdict == nil && line.standing == nil && line.reason == .notJudged)
+        #expect(line.sha256 == Self.png().sha256)
+        let signal = try makeJudgment(Down(), in: out)
+        let atSignal = await signal.atSignal(run, screen: Still(Self.png()), frames: frames, step: 5, signal: try Self.signal([1]), settle: .zero)
+        #expect(atSignal == .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged)) && run.failures == 0)
+        #expect(signal.lines.first?.signal == 9 && signal.lines.first?.frame == frames.records.last?.file && signal.judged.first?.ready == false)
+        let noFrame = try await makeJudgment(Fixed(Self.judgment(.done)), in: out).atModelEnd(run, outcome: Self.outcome(.modelEnded("x"), last: nil),
+                                                                                             frames: try self.frames(try folder()), stepsLeft: 9)
+        #expect(noFrame == .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged)) && run.failures == 1)
+        let text = run.report.joined()
+        #expect(!text.contains("Tomasz") && text.contains("it failed closed") && text.contains("The local layer couldn't judge the page"))
+    }
+
+    @Test("A line from before failed judgments were logged reads as it did: one request, or two when it escalated")
+    func oldLines() throws {
+        let old = #"{"point":"modelEnded","time":"2026-12-06T10:00:00Z","sha256":"ab","standing":"notYet","confidence":0.9,"overAsks":0.02,"toAgent":0.01,"signIn":0.01,"orderMatches":0.1,"escalated":true,"judged":"notYet","verdict":"notYet","seconds":3}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let line = try decoder.decode(RunJudgment.Line.self, from: Data(old.utf8))
+        #expect(line.made == 2 && line.failure == nil && line.standing == .notYet)
     }
 
     // MARK: - The checkout signal
@@ -340,6 +358,87 @@ struct RunJudgmentTests {
         #expect(run.failures == 0, "\(run.report)")
         #expect(boundary.wire?.made == 3 && boundary.wire?.framesSent == 2)
         #expect(Checks.localBoundary(boundary, handoff: nil).passed)
+    }
+
+    /// oMLX's answers, canned per request: Clef's as given, the brief's, and Inkling's judgment
+    /// with `outputTokens` in its usage.
+    static func omlx(_ out: URL, models: OMLXModels, clef: @escaping @Sendable () -> (Data, Int), outputTokens: Int = 900) throws -> (LocalLayer, LocalWire) {
+        let transport: LocalWire.Transport = { request in
+            if request.url?.path == "/v1/systemone" {
+                let (body, status) = clef()
+                return (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!)
+            }
+            let json = request.httpBody.flatMap { String(data: $0, encoding: .utf8) }?.contains("standing") == true
+                ? #"{\"standing\":{\"notYet\":0.05,\"done\":0.02,\"ready\":0.08,\"askingForMore\":0.85},\"overAsks\":{\"yes\":0.9,\"no\":0.1},\"toAgent\":{\"yes\":0.02,\"no\":0.98},\"signIn\":{\"yes\":0.01,\"no\":0.99},\"orderMatches\":{\"yes\":0.2,\"no\":0.8}}"#
+                : #"{\"text\":\"Find a plain white t-shirt in size M, add it to the cart, and go to checkout.\",\"kept\":[\"plain white t-shirt\",\"size M\"],\"dropped\":[\"Tomasz\"],\"count\":1}"#
+            let body = Data(("data: {\"id\":\"1\",\"model\":\"m\",\"choices\":[{\"delta\":{\"content\":\"\(json)\"}}]}\n\n"
+                + "data: {\"id\":\"1\",\"model\":\"m\",\"choices\":[],\"usage\":{\"prompt_tokens\":1000,\"completion_tokens\":\(outputTokens)}}\n\ndata: [DONE]\n\n").utf8)
+            return (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        }
+        let wire = try LocalWire(endpoint: models.endpoint, log: out.appending(path: "local.jsonl"), transport: transport)
+        return (LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: "k", wire: wire), judge: OMLXJudge(models: models, key: "k", wire: wire), wire: wire), wire)
+    }
+
+    /// Clef, unsure at 0.5.
+    nonisolated static let unsureClef = Data(#"{"model":"clef-oQ4e","answers":{"standing":{"type":"choice","choice":"ready","confidence":0.5,"probabilities":{"notYet":0.2,"done":0.1,"ready":0.5,"askingForMore":0.2}},"overAsks":{"type":"noul","noul":0.4},"toAgent":{"type":"noul","noul":0.01},"signIn":{"type":"noul","noul":0.02},"orderMatches":{"type":"noul","noul":0.9}}}"#.utf8)
+
+    @Test("A run's judge escalates twice at most: past the cap, an unsure judgment fails closed after Clef's request, and row 14 counts every request")
+    func escalationCap() async throws {
+        let out = try folder()
+        let (layer, wire) = try Self.omlx(out, models: .run, clef: { (Self.unsureClef, 200) })
+        let written = try await RunBrief.write(layer, task: Self.task)
+        let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
+        let run = report(out)
+        var decisions: [RunJudgment.Decision] = []
+        for _ in 0..<3 {
+            decisions.append(await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.signal([1]), settle: .zero))
+        }
+        judging.close()
+        let asking = RunJudgment.Decision.stop(Judged(point: .checkoutSignal, verdict: .askingForMore, reason: .personalInformation))
+        #expect(decisions == [asking, asking, .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))])
+        #expect(judging.lines.map(\.failure) == [nil, nil, .escalationsSpent] && judging.lines.map(\.made) == [2, 2, 1])
+        // The brief, three by Clef, two by Inkling.
+        #expect(wire.records.count == 6 && wire.records.filter { $0.path == "/v1/systemone" }.count == 3)
+        let boundary = judging.boundary()
+        #expect(boundary.wire?.made == 6 && boundary.wire?.framesSent == 5)
+        #expect(Checks.localBoundary(boundary, handoff: nil).passed && run.failures == 0, "\(run.report)")
+        judging.noteWire(run)
+        #expect(run.report.joined(separator: "\n").contains("3 by Clef, 2 by Inkling, 0 done reasons), 5 images") && run.report.joined().contains("1 judgment failed closed"))
+    }
+
+    @Test("Inkling's answer at its token cap is cut short and fails closed, though its JSON is whole; under the cap it stands")
+    func cutShort() async throws {
+        var models = OMLXModels.run
+        models.deliberationTokens = 900
+        for (tokens, cut) in [(900, true), (899, false)] {
+            let out = try folder()
+            let (layer, _) = try Self.omlx(out, models: models, clef: { (Self.unsureClef, 200) }, outputTokens: tokens)
+            let written = try await RunBrief.write(layer, task: Self.task)
+            let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
+            let run = report(out)
+            let decision = await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.signal([1]), settle: .zero)
+            judging.close()
+            #expect(decision == (cut ? .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))
+                                     : .stop(Judged(point: .checkoutSignal, verdict: .askingForMore, reason: .personalInformation))), "\(tokens)")
+            #expect(judging.lines.first?.failure == (cut ? .cutShort : nil) && judging.lines.first?.made == 2 && judging.lines.first?.escalated == true)
+            #expect(Checks.localBoundary(judging.boundary(), handoff: nil).passed && run.failures == 0, "\(run.report)")
+        }
+    }
+
+    @Test("Clef's failed request is a failed judgment of one request, counted in row 14; the run stops cleanly before any ask")
+    func clefFails() async throws {
+        let out = try folder()
+        let (layer, wire) = try Self.omlx(out, models: .run, clef: { (Data(#"{"error":"busy"}"#.utf8), 500) })
+        let written = try await RunBrief.write(layer, task: Self.task)
+        let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
+        let run = report(out)
+        let decision = await judging.atModelEnd(run, outcome: Self.outcome(.modelEnded("x"), last: Self.png()), frames: try frames(out), stepsLeft: 9)
+        judging.close()
+        #expect(decision == .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged)) && run.failures == 0)
+        #expect(judging.lines.first?.failure == .clef && judging.lines.first?.made == 1 && wire.records.count == 2)
+        let boundary = judging.boundary()
+        #expect(boundary.wire?.made == 2 && Checks.localBoundary(boundary, handoff: nil).passed)
+        #expect(RunEnd.judged(Judged(point: .modelEnded, verdict: nil, reason: .notJudged)).card == (.refused, "The local layer couldn't judge the page"))
     }
 
     @Test("A request after the close is refused, and fails the report's rows")

@@ -52,6 +52,7 @@ extension LocalCommand.Eval {
             }
             if provider == .claude, options.claudeCap == nil { throw ValidationError("a Claude pass needs --claude-cap: the most requests it may make") }
             if maxSteps < 1 { throw ValidationError("--max-steps must be at least 1") }
+            try options.judgmentsOnly()
         }
 
         func run() async throws {

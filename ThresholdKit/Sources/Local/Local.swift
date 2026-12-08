@@ -204,8 +204,9 @@ public struct LocalLayer: Sendable {
     /// debug-printed or dumped, it shows its mode, never the key.
     public enum Setup: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
         case scripted
-        /// Inkling and Clef through oMLX, with Threshold's key.
-        case omlx(key: String, models: OMLXModels = OMLXModels())
+        /// Inkling and Clef through oMLX, with Threshold's key; a run's settings unless told
+        /// otherwise (`OMLXModels.run`).
+        case omlx(key: String, models: OMLXModels = .run)
 
         public var mode: Mode {
             switch self {

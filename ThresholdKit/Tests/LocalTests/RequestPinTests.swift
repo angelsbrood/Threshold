@@ -71,6 +71,22 @@ struct RequestPinTests {
         }
     }
 
+    @Test("A run's settings change Inkling's judgment alone, by its token cap; the identity names the escalation cap; a run's setup has them")
+    func runSettings() async throws {
+        let run = OMLXModels.run
+        #expect(run.escalationCap == 2 && run.deliberationTokens == 12_288 && OMLXModels().escalationCap == nil && OMLXModels().deliberationTokens == nil)
+        #expect(run.identity == OMLXModels().identity.merging(["escalationCap": "2"]) { $1 })
+        for kind in RequestSkeleton.Kind.allCases where kind != .judgmentInkling {
+            #expect(try await RequestSkeleton.pin(kind, models: run) == Self.pins[kind], "\(kind.rawValue)")
+        }
+        var body = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.judgmentInkling, models: run)) as? [String: Any])
+        #expect(body.removeValue(forKey: "max_completion_tokens") as? Int == 12_288)
+        let stock = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.judgmentInkling)) as? [String: Any])
+        #expect(NSDictionary(dictionary: body).isEqual(to: stock))
+        guard case .omlx(_, let models) = LocalLayer.Setup.omlx(key: "k") else { Issue.record("not oMLX"); return }
+        #expect(models == .run)
+    }
+
     @Test("What isn't sent is named apart: each line the answers are read by, and the fixes by name")
     func identity() {
         #expect(OMLXModels().identity == ["unsureBelow": "0.7", "reasonAbove": "0.7", "fixes": "stock"])
