@@ -54,6 +54,33 @@ public enum RequestSkeleton {
 
     /// The request `kind` sends with `models`, as oMLX would get it.
     public static func body(_ kind: Kind, models: OMLXModels = OMLXModels()) async throws -> Data {
+        try await capture(kind, models: models) { try await send(kind, models: models, wire: $0) }
+    }
+
+    /// The framing harness's configuration hash (milestone 5, item 6): every request its
+    /// variants send under `models`' fixes, rendered as `body` renders Clef's judgment, each line
+    /// the variant and its body's SHA-256.
+    public static func framing(models: OMLXModels = OMLXModels()) async throws -> String {
+        let lines = try await framingBodies(models: models).map { "\($0.variant.rawValue) \($0.body.sha256)" }
+        return Data(lines.joined(separator: "\n").utf8).sha256
+    }
+
+    /// Each request the framing harness's variants send, in order.
+    static func framingBodies(models: OMLXModels = OMLXModels()) async throws -> [(variant: JudgeSpec.Variant, body: Data)] {
+        let image = try OMLXJudge.image(frame)
+        var bodies: [(variant: JudgeSpec.Variant, body: Data)] = []
+        for variant in JudgeSpec.Variant.allCases {
+            for spec in variant.specs(models.fixes.judge) {
+                bodies.append((variant, try await capture(.judgmentClef, models: models) { wire in
+                    _ = try await OMLXJudge(models: models, key: "skeleton", wire: wire, mode: .clefAlone).ask(image, brief: brief, spec)
+                }))
+            }
+        }
+        return bodies
+    }
+
+    /// The one request `send` makes through a wire that keeps it and sends nothing.
+    private static func capture(_ kind: Kind, models: OMLXModels, _ send: (LocalWire) async throws -> Void) async throws -> Data {
         let folder = URL.temporaryDirectory.appending(path: "skeleton-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -63,7 +90,7 @@ public enum RequestSkeleton {
             throw Unsent()
         }
         // The answer never comes: the request has gone by then.
-        try? await send(kind, models: models, wire: wire)
+        try? await send(wire)
         let bodies = kept.bodies.withLock { $0 }
         guard bodies.count == 1, let body = bodies.first else { throw SkeletonError(kind: kind, requests: bodies.count) }
         return body

@@ -153,6 +153,27 @@ public struct OMLXJudge: Judge {
         return judgment
     }
 
+    /// Clef alone under one of the framing harness's variants of this judge's spec (milestone 5,
+    /// item 6): the eval's only. The isolated variant asks each question in a request of its own
+    /// and merges the answers.
+    public func framed(frame: Data, brief: String, _ variant: JudgeSpec.Variant) async throws -> Judgment {
+        let image = try Self.image(frame)
+        var parts: [GeneratedContent] = []
+        for spec in variant.specs(spec.fixes) { parts.append(try await ask(image, brief: brief, spec)) }
+        let (answer, blocked) = try JudgeSpec(spec.fixes, framing: variant.framing).answer(merging: parts)
+        let content = parts.count == 1 ? parts[0].jsonString : "[" + parts.map(\.jsonString).joined(separator: ",") + "]"
+        return Self.judgment(answer, blocked: blocked, clefAnswers: nil, content: content)
+    }
+
+    /// One of the framing harness's requests: Clef asked `spec`'s schema, as `judge` asks it.
+    func ask(_ image: CGImage, brief: String, _ spec: JudgeSpec) async throws -> GeneratedContent {
+        let session = LanguageModelSession(model: clef, instructions: Spec.judge)
+        return try await session.respond(schema: try spec.schema()) {
+            "Brief: \(brief)"
+            Attachment(image, orientation: .up)
+        }.rawContent
+    }
+
     /// Inkling's judgment, stock under every fix.
     private func deliberate(_ image: CGImage, brief: String) async throws -> Judgment {
         let response = try await LanguageModelSession(model: inkling, instructions: Spec.judge).respond(generating: GeneratedJudgment.self) {

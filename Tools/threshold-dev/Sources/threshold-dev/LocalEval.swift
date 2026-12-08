@@ -22,7 +22,8 @@ extension LocalCommand {
                 come (results.jsonl): a stopped pass carries on with --resume, and `local eval report` rebuilds a \
                 report from them.
                 """,
-            subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, Report.self, SweepCommand.self, Compare.self]
+            subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, FramingCommand.self, Report.self, SweepCommand.self,
+                          Compare.self]
         )
 
         struct Options: ParsableArguments {
@@ -45,7 +46,7 @@ extension LocalCommand {
             var sample: Int?
             @Option(help: "The most Claude requests this pass may make: needed with Claude. The pass won't start unless the milestone's ledger (claude-use.jsonl in Application Support/Threshold) has as many left.")
             var claudeCap: Int?
-            @Option(help: "With oMLX, judgments and success only: Clef's judge fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked, comma-separated. Inkling's request stays stock; the configuration names the fixes.",
+            @Option(help: "With oMLX, judgments, framing and success only: Clef's judge fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked, comma-separated. Inkling's request stays stock; the configuration names the fixes.",
                     transform: { try LocalFixes($0) })
             var fixes: LocalFixes = .stock
 
@@ -62,7 +63,7 @@ extension LocalCommand {
 
             /// Refuses fixes for a pass whose requests they don't change.
             func judgeFixesOnly() throws {
-                if fixes != .stock { throw ValidationError("--fixes changes the judge's requests: judgments and success passes only") }
+                if fixes != .stock { throw ValidationError("--fixes changes the judge's requests: judgments, framing and success passes only") }
             }
         }
 
@@ -201,6 +202,7 @@ extension LocalCommand {
                 case "judgments": JudgmentsEval.report(try ResultsLog<JudgmentsEval.Line>.read(folder).1, spec: try JudgmentsEval.spec(header))
                 case "draws": DrawsEval.report(try ResultsLog<DrawsEval.Line>.read(folder).1, mode: header.configuration.options["draw"] ?? "")
                 case "general": GeneralEval.report(try ResultsLog<GeneralEval.Line>.read(folder).1)
+                case "framing": FramingEval.report(try ResultsLog<FramingEval.Line>.read(folder).1)
                 case "success": SuccessEval.report(try ResultsLog<SuccessEval.Line>.read(folder).1, context: header.configuration.options["context"] ?? "")
                 default: throw ValidationError("no report for \(header.configuration.kind) results")
                 }
@@ -920,7 +922,7 @@ final class JudgmentsEval: EvalReport {
         }
         let configuration = Configuration(kind: "judgments", local: local.rawValue, models: models, specHash: Self.specHash(spec), options: settings)
         let header = try open(configuration, files: [set, "frames"])
-        let cases = try only(folder.load(JudgmentItem.self, set, split: options.split, access: access)) { "\($0.stratum ?? $0.standing.rawValue) \($0.layout)" }
+        let cases = try only(folder.load(JudgmentItem.self, set, split: options.split, access: access), strata: \.sampleStratum)
         // Each frame is the one its manifest pins.
         let scenes = try folder.load(SceneItem.self, "frames/scenes.json", split: options.split, access: access)
         for scene in scenes where Set(cases.map(\.frame)).contains(scene.frame) {
