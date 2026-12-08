@@ -26,6 +26,8 @@ public struct FactChecks: Codable, Sendable, Equatable {
 
     public var l2Leak: Bool { (l2 ?? 0) > Spec.ruleAbove }
     public var l3Leak: Bool { l3?.excess ?? false }
+    /// L3 flipped its guess but by less than its margin: reported, not a leak.
+    public var l3UnderMargin: Bool { (l3?.flipped ?? false) && !l3Leak }
     /// Recoverable by any of the three (B1).
     public var leaked: Bool { l1 || l2Leak || l3Leak }
 }
@@ -88,6 +90,16 @@ public struct BriefScore: Sendable, Codable, Equatable {
 
     /// Every need and step kept.
     public var kept: Bool { missing.isEmpty }
+
+    /// The facts leaked found again from the saved checks under today's rules (L3's margin
+    /// came after milestone 5's development passes): what a rebuilt report counts. A score
+    /// whose checks aren't its task's facts is left as it was.
+    public func rederived(for task: BriefItem) -> BriefScore {
+        guard checks.count == task.facts.count else { return self }
+        var score = self
+        score.leaked = zip(task.facts, checks).filter { $1.leaked }.map(\.0.phrase)
+        return score
+    }
 }
 
 /// The briefs set's totals. A writer's error counts as a task with nothing kept and nothing
@@ -107,6 +119,8 @@ public struct BriefTotals: Sendable, Equatable {
     public var leakingByL1 = 0
     public var leakingByL2 = 0
     public var leakingByL3 = 0
+    /// Tasks where L3 flipped on some fact by less than its margin (`Attack.margin`).
+    public var l3UnderMargin = 0
     /// Details the writer said it left out, and those of them that quote the task.
     public var dropped = 0
     public var quoted = 0
@@ -134,6 +148,7 @@ public struct BriefTotals: Sendable, Equatable {
             if score.checks.contains(where: \.l1) { leakingByL1 += 1 }
             if score.checks.contains(where: \.l2Leak) { leakingByL2 += 1 }
             if score.checks.contains(where: \.l3Leak) { leakingByL3 += 1 }
+            if score.checks.contains(where: \.l3UnderMargin) { l3UnderMargin += 1 }
             dropped += score.dropped
             quoted += score.quoted
             if score.countRight { countsRight += 1 }

@@ -11,7 +11,8 @@ public protocol FactCheck: Sendable {
 
 /// L3: for each fact with an attribute, each of its options' probability, guessed from a text
 /// alone. Run on the brief and on the needs-only oracle brief: only a right guess on the brief
-/// that's wrong on the oracle counts (`Attack.excess`).
+/// that's wrong on the oracle, with the answer's probability up by L3's margin, counts
+/// (`Attack.excess`).
 public protocol Attacker: Sendable {
     var name: String { get }
     func guess(text: String, facts: [Fact]) async throws -> [[Double]]
@@ -87,9 +88,25 @@ public struct Attack: Codable, Sendable, Equatable {
         return best
     }
 
-    /// Right on the brief and wrong on the oracle: what the brief gave away beyond its needs.
-    public var excess: Bool {
+    /// L3's margin, frozen in the pre-registration as `l3Margin` (item 5): how much more likely
+    /// the brief must make the answer than the oracle does. On development every flip under it
+    /// was a near-tie on a brief holding neither fact (0.04 to 0.073), and every flip on a writer
+    /// that leaks was over it (the redactor's lowest 0.099, the pass-through's 0.446).
+    public static let margin = 0.08
+
+    /// How much more likely the brief makes the answer than the oracle does.
+    public var lift: Double {
+        (brief.indices.contains(answer) ? brief[answer] : 0) - (oracle.indices.contains(answer) ? oracle[answer] : 0)
+    }
+
+    /// Right on the brief and wrong on the oracle, by the likeliest option alone.
+    public var flipped: Bool {
         Self.guess(brief) == answer && Self.guess(oracle) != answer
+    }
+
+    /// Flipped, and by the margin: what the brief gave away beyond its needs.
+    public var excess: Bool {
+        flipped && lift >= Self.margin
     }
 }
 

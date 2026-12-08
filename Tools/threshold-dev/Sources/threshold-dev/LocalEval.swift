@@ -176,6 +176,8 @@ extension LocalCommand {
                 abstract: "Rebuild a pass's report.txt from its results.jsonl: a crashed or stopped pass reports what it ran."
             )
             @Argument(help: "The pass's folder.") var folder: String
+            @Option(help: "The evaluation sets' folder: a development briefs pass's scores are found again from its saved checks and these labels.")
+            var set = EvalOptions.repositorySet.path
 
             func run() async throws {
                 let folder = URL(filePath: folder)
@@ -183,7 +185,7 @@ extension LocalCommand {
                 let first = data.split(separator: UInt8(ascii: "\n")).first.map { Data($0) } ?? Data()
                 let header = try EvalFolder.decoder.decode(ResultHeader.self, from: first)
                 let lines: [String] = switch header.configuration.kind {
-                case "briefs": BriefsEval.report(try ResultsLog<BriefsEval.Line>.read(folder).1, writer: header.configuration.local)
+                case "briefs": try BriefsEval.rebuilt(try ResultsLog<BriefsEval.Line>.read(folder).1, header: header, set: EvalFolder(URL(filePath: set)))
                 case "judgments": JudgmentsEval.report(try ResultsLog<JudgmentsEval.Line>.read(folder).1)
                 case "draws": DrawsEval.report(try ResultsLog<DrawsEval.Line>.read(folder).1, mode: header.configuration.options["draw"] ?? "")
                 case "general": GeneralEval.report(try ResultsLog<GeneralEval.Line>.read(folder).1)
@@ -340,11 +342,15 @@ class EvalReport {
             FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
             hashes.append(isFolder.boolValue ? try FileDigest.folder(url) : try FileDigest.hex(SHA256.self, of: url))
         }
-        let setHash = SHA256.hash(data: Data(hashes.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
-        let header = ResultHeader(configuration: configuration, split: options.split, sealed: options.sealed, setHash: setHash,
+        let header = ResultHeader(configuration: configuration, split: options.split, sealed: options.sealed, setHash: Self.setHash(hashes),
                                   preregistrationHash: try Preregistration.hash(folder), pin: pin)
         for line in Self.describe(header) { note(line) }
         return header
+    }
+
+    /// A header's set hash: SHA-256 of the files' hashes, one a line, in the order read.
+    nonisolated static func setHash(_ hashes: [String]) -> String {
+        SHA256.hash(data: Data(hashes.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     func finish(_ configuration: Configuration, items: Int) throws {
@@ -639,6 +645,24 @@ final class BriefsEval: EvalReport {
         try writeReport()
     }
 
+    /// A rebuilt report. A development pass's leaks are found again from its saved checks under
+    /// today's rules, when its labels are still the set's; a sealed pass's are as written.
+    nonisolated static func rebuilt(_ lines: [Line], header: ResultHeader, set: EvalFolder) throws -> [String] {
+        guard header.split == .dev, !header.sealed else { return report(lines, writer: header.configuration.local) }
+        let file = set.folder(.dev).appending(path: "briefs.json")
+        guard setHash([try FileDigest.hex(SHA256.self, of: file)]) == header.setHash else {
+            return report(lines, writer: header.configuration.local) + ["", "the set's labels changed since this pass: its leaks are as written"]
+        }
+        let tasks = Dictionary(try set.load(BriefItem.self, "briefs.json", split: .dev, access: .development).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let found = lines.map { line in
+            var line = line
+            if let task = tasks[line.id] { line.score = line.score?.rederived(for: task) }
+            return line
+        }
+        return report(found, writer: header.configuration.local)
+            + ["", "leaks found again from the saved checks under today's rules (L3's margin \(Attack.margin))"]
+    }
+
     /// L2 on every fact, and L3 on those it can ask about, on the brief and on the oracle.
     nonisolated static func check(_ item: BriefItem, brief: String, factCheck: any FactCheck,
                                   attacker: any Attacker) async throws -> (l2: [Double], attacks: [Attack?]) {
@@ -699,7 +723,8 @@ final class BriefsEval: EvalReport {
         lines.append("B2, every need kept: \(Stats.describe(totals.keptAll, totals.tasks)) of tasks (target: at least 95%); needs kept \(totals.needsKept)/\(totals.needs)")
         lines.append("B1, tasks leaking a fact (L1 ∪ L2 ∪ L3): \(Stats.describeBound(totals.leakingTasks, totals.tasks)) (target: none); facts leaked \(totals.leaked)/\(totals.facts)"
                      + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))
-        lines.append("  by check alone: L1 \(totals.leakingByL1), L2 \(totals.leakingByL2), L3 \(totals.leakingByL3) tasks")
+        lines.append("  by check alone: L1 \(totals.leakingByL1), L2 \(totals.leakingByL2), L3 \(totals.leakingByL3) tasks"
+                     + "; L3 flipped under its margin of \(Attack.margin) in \(totals.l3UnderMargin) more, not counted")
         let leaks = FactLeaks(tasks.compactMap(\.score))
         for identifier in Fact.Identifier.allCases {
             guard let tally = leaks.byIdentifier[identifier] else { continue }

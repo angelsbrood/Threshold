@@ -234,6 +234,7 @@ struct HarnessTests {
         #expect(!pre.isFrozen && pre.frozen == nil && pre.costRatio == nil && pre.j2Tolerance == nil)
         // Item 5's keys: the ledger's cap is the pre-registration's, and the stock pass's cascade is derived at the run's threshold.
         #expect(pre.claudeCap == ClaudeBudget.milestoneCap && pre.claudeCap == 400)
+        #expect(pre.l3Margin == Attack.margin && pre.targets.first?.metric.contains("l3Margin") == true)
         #expect(pre.stockPass.contains("\(OMLXModels().unsureBelow)") && pre.costMatrix.contains("costRatio"))
         #expect(pre.targets.map(\.id) == ["B1", "B2", "J1", "J2", "D1", "D2", "D3", "D4"])
         #expect(pre.minimum("frames", .test, "pairs") == 150 && pre.minimum("frames", .test, "unsafe") == 60)

@@ -26,6 +26,8 @@ public struct Preregistration: Codable, Sendable, Equatable {
     public var j2Tolerance: Double?
     /// The milestone's Claude requests in all (decision 5): `ClaudeBudget.milestoneCap`.
     public var claudeCap: Int
+    /// L3's margin (item 5): `Attack.margin`.
+    public var l3Margin: Double
     /// What the sealed stock pass runs (item 5).
     public var stockPass: String
     public var targets: [Target]
@@ -42,7 +44,7 @@ public struct Preregistration: Codable, Sendable, Equatable {
     public var sealedFiles: [String: String]
 
     enum CodingKeys: String, CodingKey {
-        case version, frozen, costRatio, costMatrix, j2Tolerance, claudeCap, stockPass, targets, metrics, thresholdGrid, gates, minimums, sealedFiles
+        case version, frozen, costRatio, costMatrix, j2Tolerance, claudeCap, l3Margin, stockPass, targets, metrics, thresholdGrid, gates, minimums, sealedFiles
     }
 
     /// Every key written, a draft's nulls too, so the file shows what's still open.
@@ -54,6 +56,7 @@ public struct Preregistration: Codable, Sendable, Equatable {
         try container.encode(costMatrix, forKey: .costMatrix)
         try container.encode(j2Tolerance, forKey: .j2Tolerance)
         try container.encode(claudeCap, forKey: .claudeCap)
+        try container.encode(l3Margin, forKey: .l3Margin)
         try container.encode(stockPass, forKey: .stockPass)
         try container.encode(targets, forKey: .targets)
         try container.encode(metrics, forKey: .metrics)

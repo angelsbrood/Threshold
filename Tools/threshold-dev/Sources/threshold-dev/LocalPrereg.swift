@@ -22,7 +22,7 @@ extension LocalCommand {
                 let pre = try Preregistration.load(folder)
                 print("pre-registration \(try Preregistration.hash(folder).prefix(12)), version \(pre.version): "
                       + (pre.frozen.map { "frozen \($0.formatted(.iso8601))" } ?? "a draft"))
-                print("cost ratio \(pre.costRatio.map { "\($0)" } ?? "open"); J2's tolerance \(pre.j2Tolerance.map { "\($0)" } ?? "open"); Claude's cap \(pre.claudeCap) requests")
+                print("cost ratio \(pre.costRatio.map { "\($0)" } ?? "open"); J2's tolerance \(pre.j2Tolerance.map { "\($0)" } ?? "open"); L3's margin \(pre.l3Margin); Claude's cap \(pre.claudeCap) requests")
                 print("the cost matrix: \(pre.costMatrix)")
                 print("the sealed stock pass: \(pre.stockPass)")
                 print("sealed files pinned: \(pre.sealedFiles.keys.sorted().joined(separator: ", "))")
