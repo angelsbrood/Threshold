@@ -63,6 +63,9 @@ public enum PushSummary {
             let count = question.sensitive.count
             parts.append("May Threshold use \(count) \(count == 1 ? "entry" : "entries") you marked to ask first?")
         }
+        if question.missing {
+            parts.append("It may need something your vault doesn't hold.")
+        }
         return parts.joined(separator: " ")
     }
 

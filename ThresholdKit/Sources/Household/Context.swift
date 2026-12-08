@@ -152,14 +152,40 @@ extension Directory {
 
 /// A question the draw asks the person on the phone before the room starts (DESIGN-Context
 /// decisions 3 and 5): which delivery profile, of `profiles`, and which of the `sensitive`
-/// entries may be used. Ids only: the phone shows its own labels and words.
+/// entries may be used. Ids only: the phone shows its own labels and words. `missing` (item 3)
+/// says the task may need something the vault doesn't hold: answering goes on without it, and
+/// the person's no is cancelling the task.
 public struct DrawQuestion: Sendable, Equatable, Codable {
     public var profiles: [UUID]
     public var sensitive: [UUID]
+    public var missing: Bool
 
-    public init(profiles: [UUID] = [], sensitive: [UUID] = []) {
+    public init(profiles: [UUID] = [], sensitive: [UUID] = [], missing: Bool = false) {
         self.profiles = profiles
         self.sensitive = sensitive
+        self.missing = missing
+    }
+
+    /// True if there's nothing to ask.
+    public var isEmpty: Bool {
+        profiles.isEmpty && sensitive.isEmpty && !missing
+    }
+
+    // `missing` is written only when true, so item 2's questions read and write as they did.
+    private enum CodingKeys: String, CodingKey { case profiles, sensitive, missing }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        profiles = try container.decode([UUID].self, forKey: .profiles)
+        sensitive = try container.decode([UUID].self, forKey: .sensitive)
+        missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(profiles, forKey: .profiles)
+        try container.encode(sensitive, forKey: .sensitive)
+        if missing { try container.encode(true, forKey: .missing) }
     }
 
     /// True if `answer` answers it: a profile it offered (none if it offered none), and only
@@ -184,18 +210,42 @@ public struct DrawAnswer: Sendable, Equatable, Codable {
 
 /// What the card shows of a task's draw: the entries drawn and the profile, by id (the phone
 /// shows its own kinds and labels), and how many entries stayed and were held back. Never a
-/// text: the Mac keeps only the draw.
+/// text: the Mac keeps only the draw. `followedTheAsk` (item 3) says the ask and the vault
+/// disagreed, and the ask was followed (DESIGN-Context decision 3).
 public struct DrawLine: Sendable, Equatable, Codable {
     public var drawn: [UUID]
     public var profile: UUID?
     public var stayed: Int
     public var heldBack: Int
+    public var followedTheAsk: Bool
 
-    public init(drawn: [UUID] = [], profile: UUID?, stayed: Int, heldBack: Int = 0) {
+    public init(drawn: [UUID] = [], profile: UUID?, stayed: Int, heldBack: Int = 0, followedTheAsk: Bool = false) {
         self.drawn = drawn
         self.profile = profile
         self.stayed = stayed
         self.heldBack = heldBack
+        self.followedTheAsk = followedTheAsk
+    }
+
+    // `followedTheAsk` is written only when true, so item 2's cards read and write as they did.
+    private enum CodingKeys: String, CodingKey { case drawn, profile, stayed, heldBack, followedTheAsk }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        drawn = try container.decode([UUID].self, forKey: .drawn)
+        profile = try container.decodeIfPresent(UUID.self, forKey: .profile)
+        stayed = try container.decode(Int.self, forKey: .stayed)
+        heldBack = try container.decode(Int.self, forKey: .heldBack)
+        followedTheAsk = try container.decodeIfPresent(Bool.self, forKey: .followedTheAsk) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(drawn, forKey: .drawn)
+        try container.encodeIfPresent(profile, forKey: .profile)
+        try container.encode(stayed, forKey: .stayed)
+        try container.encode(heldBack, forKey: .heldBack)
+        if followedTheAsk { try container.encode(true, forKey: .followedTheAsk) }
     }
 }
 
@@ -214,6 +264,8 @@ public enum ContextError: Error, Sendable, Equatable, CustomStringConvertible {
     case unscripted
     /// The phone declined the question or the ask, for the reason given (words that name no value).
     case declined(String)
+    /// The person cancelled the task at the question (a scripted `missing:cancel`).
+    case cancelled
 
     public var description: String {
         switch self {
@@ -227,6 +279,7 @@ public enum ContextError: Error, Sendable, Equatable, CustomStringConvertible {
         case .answerOutOfRange: "the answer wasn't one the question offered"
         case .unscripted: "no scripted answer for the question"
         case .declined(let reason): "the iPhone declined (\(reason))"
+        case .cancelled: "the person cancelled the task at the question"
         }
     }
 }

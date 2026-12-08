@@ -13,9 +13,10 @@ struct PushTests {
                                   label: label, fromDefault: [], nonce: Data(repeating: 1, count: 32), expires: Date(timeIntervalSince1970: 1_800_000_300))
     }
 
-    static func question(profiles: Int = 2, sensitive: Int = 1) -> LinkWire.DrawQuestion {
+    static func question(profiles: Int = 2, sensitive: Int = 1, missing: Bool = false) -> LinkWire.DrawQuestion {
         LinkWire.DrawQuestion(request: UUID(), task: UUID(),
-                              question: DrawQuestion(profiles: (0..<profiles).map { _ in UUID() }, sensitive: (0..<sensitive).map { _ in UUID() }),
+                              question: DrawQuestion(profiles: (0..<profiles).map { _ in UUID() }, sensitive: (0..<sensitive).map { _ in UUID() },
+                                                     missing: missing),
                               expires: Date(timeIntervalSince1970: 1_800_000_300))
     }
 
@@ -93,6 +94,10 @@ struct PushTests {
         #expect(profiles == "Ship to Home or Studio?")
         let (_, entries, _) = try Self.decode(PushSummary.payload(for: Self.question(profiles: 0, sensitive: 3), labels: []), key: "question")
         #expect(entries == "May Threshold use 3 entries you marked to ask first?")
+        let (_, missing, _) = try Self.decode(PushSummary.payload(for: Self.question(profiles: 0, sensitive: 0, missing: true), labels: []), key: "question")
+        #expect(missing == "It may need something your vault doesn't hold.")
+        let (_, all, _) = try Self.decode(PushSummary.payload(for: Self.question(profiles: 2, sensitive: 1, missing: true), labels: ["Home", "Studio"]), key: "question")
+        #expect(all == "Ship to Home or Studio? May Threshold use 1 entry you marked to ask first? It may need something your vault doesn't hold.")
     }
 
     /// Labels that would trip the tripwire, or that don't match the question's profiles, are

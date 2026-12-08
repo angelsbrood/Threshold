@@ -35,9 +35,11 @@ public struct OMLXBriefWriter: BriefWriter {
                                   structuredOutput: .afterReasoning, urlSessionConfiguration: LocalWire.configuration)
     }
 
-    public func brief(for task: String) async throws -> Brief {
-        let session = LanguageModelSession(model: model, instructions: Spec.brief)
-        let answer = try await session.respond(to: task, generating: GeneratedBrief.self).content
+    public func brief(for task: String, notes: [String]) async throws -> Brief {
+        // With no notes, the instructions and the prompt are milestone 4's, byte for byte.
+        let session = LanguageModelSession(model: model, instructions: notes.isEmpty ? Spec.brief : Spec.brief + "\n\n" + Spec.briefNotes)
+        let prompt = notes.isEmpty ? task : Spec.briefPrompt(task: task, notes: notes)
+        let answer = try await session.respond(to: prompt, generating: GeneratedBrief.self).content
         return Brief(text: answer.text, kept: answer.kept, dropped: answer.dropped, count: answer.count > 0 ? answer.count : nil)
     }
 }

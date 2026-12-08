@@ -73,6 +73,9 @@ public struct ScriptedContext: ContextSource {
         case profile(String)
         /// `sensitive:yes` or `sensitive:no`: every entry asked about may be used, or none.
         case sensitive(Bool)
+        /// `missing:go` or `missing:cancel`: go on without what the vault doesn't hold, or
+        /// cancel the task (item 3).
+        case missing(go: Bool)
 
         public init?(_ text: String) {
             let parts = text.split(separator: ":", maxSplits: 1).map(String.init)
@@ -81,7 +84,17 @@ public struct ScriptedContext: ContextSource {
             case ("profile", let label): self = .profile(label)
             case ("sensitive", "yes"): self = .sensitive(true)
             case ("sensitive", "no"): self = .sensitive(false)
+            case ("missing", "go"): self = .missing(go: true)
+            case ("missing", "cancel"): self = .missing(go: false)
             default: return nil
+            }
+        }
+
+        var kind: String {
+            switch self {
+            case .profile: "profile"
+            case .sensitive: "sensitive"
+            case .missing: "missing"
             }
         }
     }
@@ -95,8 +108,7 @@ public struct ScriptedContext: ContextSource {
         for case .profile(let label) in answers where Self.profile(labeled: label, in: household) == nil {
             throw HouseholdFile.Failure.malformed("no profile is labeled as an answer names")
         }
-        let profiles = answers.filter { if case .profile = $0 { true } else { false } }
-        guard profiles.count <= 1, answers.count - profiles.count <= 1 else {
+        guard Set(answers.map(\.kind)).count == answers.count else {
             throw HouseholdFile.Failure.malformed("an answer of one kind is given twice")
         }
         self.household = household
@@ -124,6 +136,14 @@ public struct ScriptedContext: ContextSource {
             }.first
             guard let yes else { throw ContextError.unscripted }
             answer.allowed = yes ? question.sensitive : []
+        }
+        if question.missing {
+            let go = answers.lazy.compactMap { answer -> Bool? in
+                guard case .missing(let go) = answer else { return nil }
+                return go
+            }.first
+            guard let go else { throw ContextError.unscripted }
+            guard go else { throw ContextError.cancelled }
         }
         return answer
     }

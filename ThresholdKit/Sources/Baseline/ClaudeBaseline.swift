@@ -204,8 +204,10 @@ public struct ClaudeBriefWriter: BriefWriter {
         name = "\(settings.model) through Claude Code"
     }
 
-    public func brief(for task: String) async throws -> Brief {
-        try await log.ask(settings, instructions: ClaudeBaseline.instructions(Spec.brief), tool: ClaudeBaseline.briefTool, text: task,
+    /// With notes, Claude gets the same instructions and prompt Inkling does.
+    public func brief(for task: String, notes: [String]) async throws -> Brief {
+        try await log.ask(settings, instructions: ClaudeBaseline.instructions(notes.isEmpty ? Spec.brief : Spec.brief + "\n\n" + Spec.briefNotes),
+                          tool: ClaudeBaseline.briefTool, text: notes.isEmpty ? task : Spec.briefPrompt(task: task, notes: notes),
                           read: ClaudeBaseline.brief)
     }
 }

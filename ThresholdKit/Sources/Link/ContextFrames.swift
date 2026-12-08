@@ -54,6 +54,8 @@ extension LinkWire {
         public var task: UUID
         public var profiles: [UUID]
         public var sensitive: [UUID]
+        /// The task may need something the vault doesn't hold (item 3). Written only when true.
+        public var missing: Bool
         public var expires: Date
 
         public init(request: UUID, task: UUID, question: Household.DrawQuestion, expires: Date) {
@@ -61,11 +63,34 @@ extension LinkWire {
             self.task = task
             profiles = question.profiles
             sensitive = question.sensitive
+            missing = question.missing
             self.expires = expires
         }
 
         public var question: Household.DrawQuestion {
-            Household.DrawQuestion(profiles: profiles, sensitive: sensitive)
+            Household.DrawQuestion(profiles: profiles, sensitive: sensitive, missing: missing)
+        }
+
+        private enum CodingKeys: String, CodingKey { case request, task, profiles, sensitive, missing, expires }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            request = try container.decode(UUID.self, forKey: .request)
+            task = try container.decode(UUID.self, forKey: .task)
+            profiles = try container.decode([UUID].self, forKey: .profiles)
+            sensitive = try container.decode([UUID].self, forKey: .sensitive)
+            missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? false
+            expires = try container.decode(Date.self, forKey: .expires)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(request, forKey: .request)
+            try container.encode(task, forKey: .task)
+            try container.encode(profiles, forKey: .profiles)
+            try container.encode(sensitive, forKey: .sensitive)
+            if missing { try container.encode(true, forKey: .missing) }
+            try container.encode(expires, forKey: .expires)
         }
     }
 

@@ -253,23 +253,24 @@ final class RunJudgment {
 
     /// Section 6's row 14 reads the layer as this: when it closed and, with oMLX, what its wire
     /// logged, and the control, one more request put to the closed wire after its log is read.
-    /// The layer made the brief's request (through the wire before the room started), and one
-    /// for each judgment (Clef), escalation (Inkling) and done reason, each with one frame.
-    func boundary() -> LocalBoundary {
+    /// The layer made the draw's requests (`drawn`, milestone 5's item 3) and the brief's
+    /// (through the wire before the room started), and one for each judgment (Clef),
+    /// escalation (Inkling) and done reason, each with one frame.
+    func boundary(drawn: Int = 0) -> LocalBoundary {
         guard let wire = layer.wire else { return LocalBoundary(wire: nil, closedAt: closedAt) }
         let records = wire.records
-        let made = 1 + lines.count + lines.filter(\.escalated).count + reasonsAsked
+        let framed = lines.count + lines.filter(\.escalated).count + reasonsAsked
         return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
-                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: made, framesSent: made - 1),
+                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: drawn + 1 + framed, framesSent: framed),
                              closedAt: closedAt)
     }
 
     /// With oMLX: the wire's totals, by shape.
-    func noteWire(_ run: RoomCheck) {
+    func noteWire(_ run: RoomCheck, drawn: Int = 0) {
         guard let records = layer.wire?.records else { return }
         let judgments = lines.count, escalations = lines.filter(\.escalated).count
         let images = records.map(\.images).reduce(0, +)
-        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (the brief, \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all")
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(drawn > 0 ? "the draw, " : "")the brief, \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all")
     }
 
     /// The newest frame the loop took, and which it was: the screenshot after its last action,

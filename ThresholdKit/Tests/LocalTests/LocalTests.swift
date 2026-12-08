@@ -115,6 +115,24 @@ struct LocalWireTests {
         #expect(!written.contains("Tomasz") && !written.contains("t-shirt") && !written.contains("test-key"))
     }
 
+    /// Milestone 4's measured numbers hold only if a brief with no notes sends what it sent
+    /// then: the body's hash was taken before item 3 changed the writer.
+    @Test("A brief with no notes sends milestone 4's request, byte for byte")
+    func noNotesIsMilestoneFour() async throws {
+        let forwarded = Forwarded { _ in
+            (streamedBrief(["text": "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.",
+                            "kept": ["plain white t-shirt", "size M"], "dropped": ["Tomasz", "brother", "birthday"], "count": 1]),
+             "text/event-stream")
+        }
+        let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
+        _ = try await OMLXBriefWriter(models: OMLXModels(), key: "test-key", wire: wire).brief(for: task)
+        let body = try #require(forwarded.requests.first?.httpBody)
+        // The encoder's key order varies from run to run, so the pin is of the JSON with its
+        // keys sorted.
+        let canonical = try JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with: body), options: [.sortedKeys])
+        #expect(canonical.sha256 == "d4a6acd4c353dbdd818cd785d51cb51322975f3c00323bbee6e3975b5bb9fa16", "\(canonical.sha256)")
+    }
+
     @Test("A brief's count of 0 is none: the task doesn't say how many")
     func noCount() async throws {
         let forwarded = Forwarded { _ in
@@ -318,6 +336,10 @@ struct ScriptedLocalTests {
         let layer = try omlx.layer(log: log)
         #expect(layer.mode == .omlx && layer.wire?.url == log && FileManager.default.fileExists(atPath: log.path))
         #expect(try LocalLayer.Setup.scripted.layer(log: log).wire == nil)
+        // The draw (milestone 5, item 3): Clef for oMLX, and the stand-in the run names.
+        #expect(layer.drawer is OMLXDrawer && layer.drawer.name == OMLXModels().decision)
+        #expect(try LocalLayer.Setup.scripted.layer(log: log).drawer.name == "scripted (words)")
+        #expect(try LocalLayer.Setup.scripted.layer(log: log, draw: .everything).drawer.name == "scripted (everything)")
         var dumped = ""
         dump(omlx, to: &dumped)
         for shown in ["\(omlx)", String(reflecting: omlx), dumped, "\(Optional(omlx) as Any)"] {

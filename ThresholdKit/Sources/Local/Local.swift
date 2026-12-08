@@ -26,7 +26,17 @@ public struct Brief: Sendable, Equatable, Codable {
 public protocol BriefWriter: Sendable {
     /// Names the writer in a report: "scripted", or the model's name.
     var name: String { get }
-    func brief(for task: String) async throws -> Brief
+    /// The brief for `task`, with the draw's `notes` (milestone 5, item 3): the text of the
+    /// entries drawn into the brief, and occasions as a window. With none, the writer is asked
+    /// exactly as milestone 4 asked.
+    func brief(for task: String, notes: [String]) async throws -> Brief
+}
+
+extension BriefWriter {
+    /// The brief for a task alone, as milestone 4 wrote it.
+    public func brief(for task: String) async throws -> Brief {
+        try await brief(for: task, notes: [])
+    }
 }
 
 /// Where the task stands on a screen, against its brief. `Spec.criterion` says each in full.
@@ -134,26 +144,30 @@ public struct LocalLayer: Sendable {
     public let mode: Mode
     public let briefs: any BriefWriter
     public let judge: any Judge
+    /// Draws on the person's context before the brief (milestone 5, item 3).
+    public let drawer: any Drawer
     /// oMLX's wire, whose log the report reads. Nil for the stand-ins.
     public let wire: LocalWire?
 
-    public init(mode: Mode, briefs: any BriefWriter, judge: any Judge, wire: LocalWire?) {
+    public init(mode: Mode, briefs: any BriefWriter, judge: any Judge, drawer: any Drawer = ScriptedDrawer(), wire: LocalWire?) {
         self.mode = mode
         self.briefs = briefs
         self.judge = judge
+        self.drawer = drawer
         self.wire = wire
     }
 
     /// The stand-ins.
-    public static func scripted(briefs: ScriptedBriefWriter = ScriptedBriefWriter(), judge: ScriptedJudge = ScriptedJudge()) -> LocalLayer {
-        LocalLayer(mode: .scripted, briefs: briefs, judge: judge, wire: nil)
+    public static func scripted(briefs: ScriptedBriefWriter = ScriptedBriefWriter(), judge: ScriptedJudge = ScriptedJudge(),
+                                drawer: ScriptedDrawer = ScriptedDrawer()) -> LocalLayer {
+        LocalLayer(mode: .scripted, briefs: briefs, judge: judge, drawer: drawer, wire: nil)
     }
 
     /// Inkling and Clef through oMLX, every request passing a new wire that logs to `log`.
     public static func omlx(key: String, log: URL, models: OMLXModels = OMLXModels()) throws -> LocalLayer {
         let wire = try LocalWire(endpoint: models.endpoint, log: log)
         return LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: key, wire: wire),
-                          judge: OMLXJudge(models: models, key: key, wire: wire), wire: wire)
+                          judge: OMLXJudge(models: models, key: key, wire: wire), drawer: OMLXDrawer(models: models, key: key, wire: wire), wire: wire)
     }
 
     /// From the handoff on, nothing reaches the local models: the wire refuses, and logs, any
@@ -176,10 +190,10 @@ public struct LocalLayer: Sendable {
             }
         }
 
-        /// The layer, with oMLX's requests logged to `log`.
-        public func layer(log: URL) throws -> LocalLayer {
+        /// The layer, with oMLX's requests logged to `log`. The stand-ins draw as `draw` says.
+        public func layer(log: URL, draw: ScriptedDrawer.Mode = .words) throws -> LocalLayer {
             switch self {
-            case .scripted: .scripted()
+            case .scripted: .scripted(drawer: ScriptedDrawer(draw))
             case .omlx(let key, let models): try .omlx(key: key, log: log, models: models)
             }
         }

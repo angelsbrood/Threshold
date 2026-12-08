@@ -120,6 +120,8 @@ public final class RunInvariants {
         /// The local layer's brief and judgment (milestone 4); nil with the layer off.
         var brief: RunBrief?
         var judgment: RunJudgment?
+        /// The draw on the person's context (milestone 5, item 3); nil with no context.
+        var draw: RunDraw?
     }
 
     /// A file written into a scanned place for its control (item 8): one profile value and a
@@ -364,16 +366,29 @@ public final class RunInvariants {
         // 14. The local layer's boundary
         row(.localModelsInsideTheBoundary)
         if let judgment = inputs.judgment {
-            let boundary = judgment.boundary()
+            let drawn = inputs.draw?.requests.count ?? 0
+            let boundary = judgment.boundary(drawn: drawn)
             verdict(Checks.localBoundary(boundary, handoff: inputs.handoff))
             if boundary.wire == nil {
                 run.note("     The scripted stand-ins ask no model, so there's no wire to check.")
             } else {
-                judgment.noteWire(run)
+                judgment.noteWire(run, drawn: drawn)
                 run.note("     The room's reach to oMLX is row 11's (its port); Threshold's key is the wire's tests', and never logged.")
             }
         } else {
             run.note("     No local layer, so no local model saw anything.")
+        }
+
+        // 15. The draw
+        row(.drawFromTheAskAndContext)
+        if let draw = inputs.draw {
+            let screened = inputs.requests.trips.filter { $0.kind == .screen }.count
+            verdict(Checks.drawFromTheAskAndContext(draw.record(inputs.requests), firstFrame: inputs.frames.records.first?.time,
+                                                    firstRequest: inputs.requests.records.first?.time, approvals: inputs.approvals.map(\.profile),
+                                                    asked: inputs.asked.map(\.profile), screenTrips: screened))
+            if draw.drawer == nil { run.note("     No local layer, so nothing was drawn: every entry stayed, and the release named the default profile.") }
+        } else {
+            run.note("     No context, so nothing was drawn: the release named the synthetic profile alone.")
         }
 
         if let cloneScan {

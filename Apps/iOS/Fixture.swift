@@ -142,9 +142,13 @@ final class Fixture {
             return
         }
         var answer = DrawAnswer()
-        let question = DrawQuestion(profiles: compartment.profiles.count > 1 ? compartment.profiles.map(\.id) : [],
-                                    sensitive: text.contains("entry") ? compartment.entries.filter(\.sensitive).prefix(1).map(\.id) : [])
-        if text.contains("question"), !question.profiles.isEmpty || !question.sensitive.isEmpty {
+        // "question" asks the profile, and "entry" an entry marked to ask first; "missing" asks
+        // whether to go on without what the vault doesn't hold (item 3).
+        let asks = text.contains("question")
+        let question = DrawQuestion(profiles: asks && compartment.profiles.count > 1 ? compartment.profiles.map(\.id) : [],
+                                    sensitive: asks && text.contains("entry") ? compartment.entries.filter(\.sensitive).prefix(1).map(\.id) : [],
+                                    missing: text.contains("missing"))
+        if !question.isEmpty {
             do {
                 answer = try await context.ask(question)
             } catch {
@@ -152,8 +156,10 @@ final class Fixture {
                 return
             }
         }
+        // "conflict": the ask disagreed with the vault, and was followed.
         await context.show(DrawLine(drawn: answer.allowed, profile: answer.profile ?? compartment.defaultProfile,
-                                    stayed: compartment.entries.count - answer.allowed.count, heldBack: compartment.heldBack))
+                                    stayed: compartment.entries.count - answer.allowed.count, heldBack: compartment.heldBack,
+                                    followedTheAsk: text.contains("conflict")))
         try? await Task.sleep(for: .milliseconds(400))
         await run.update(.working, provider: "scripted")
         try? await Task.sleep(for: .milliseconds(400))

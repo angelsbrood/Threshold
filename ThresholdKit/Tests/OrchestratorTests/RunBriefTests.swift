@@ -95,7 +95,7 @@ struct RunBriefTests {
         // A writer that fails throws its own error: the run stops before the room for it too.
         struct Down: BriefWriter {
             let name = "down"
-            func brief(for task: String) async throws -> Brief { throw URLError(.cannotConnectToHost) }
+            func brief(for task: String, notes: [String]) async throws -> Brief { throw URLError(.cannotConnectToHost) }
         }
         await #expect(throws: URLError.self) {
             try await RunBrief.write(LocalLayer(mode: .omlx, briefs: Down(), judge: ScriptedJudge(), wire: nil), task: Self.task)

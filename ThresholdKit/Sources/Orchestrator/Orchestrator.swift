@@ -98,6 +98,9 @@ public enum Orchestrator {
         /// for the run, and chooses the profile the release names. Nil: none, and the release
         /// names the synthetic profile alone.
         public var context: (any ContextSource)?
+        /// How the scripted stand-ins draw (milestone 5, item 3): the entries sharing a word with
+        /// the ask, everything, or nothing. oMLX's Clef ignores it.
+        public var draw: ScriptedDrawer.Mode = .words
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
             self.task = task
@@ -140,30 +143,34 @@ public enum Orchestrator {
         let out = options.out
         var record = RunRecord(folder: out)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        // The person's context first (milestone 5, item 2): one that can't be read or used stops
-        // the run before the brief, and before any room or shop starts. The authorizer is told
-        // the profile here, before `RunHandoff` wraps it.
-        let context: RunContext?
+        // The person's context first (milestone 5, item 2), then the local layer, then the draw
+        // on the context (item 3): one that can't be read, drawn on or used stops the run before
+        // the brief, and before any room or shop starts. The authorizer is told the profile in
+        // the draw, before `RunHandoff` wraps it.
+        func stopped(_ error: any Error) -> RunRecord {
+            record.report = RunContext.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
+            record.total = started.duration(to: .now)
+            return record
+        }
+        var context: RunContext?
         if let source = options.context {
-            do {
-                context = try await RunContext.read(source, authorizer: authorizer)
-            } catch {
-                record.report = RunContext.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
-                record.total = started.duration(to: .now)
-                return record
-            }
+            do { context = try await RunContext.read(source) } catch { return stopped(error) }
+        }
+        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw)
+        defer { layer?.close() }
+        let draw: RunDraw?
+        if let source = options.context, let context {
+            do { draw = try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer) } catch { return stopped(error) }
         } else {
-            context = nil
+            draw = nil
             try authorizer.choose(.synthetic)
         }
         // The brief before anything else, so a brief the run can't use stops it before any room
-        // or shop starts, and nothing reaches the provider (item 3).
-        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"))
-        defer { layer?.close() }
+        // or shop starts, and nothing reaches the provider (milestone 4, item 3).
         let brief: RunBrief?
         if let layer {
             do {
-                brief = try await RunBrief.write(layer, task: options.task)
+                brief = try await RunBrief.write(layer, task: options.task, notes: draw?.notes ?? [], names: draw?.names ?? [])
             } catch {
                 record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
                 record.total = started.duration(to: .now)
@@ -197,11 +204,12 @@ public enum Orchestrator {
         let checkout = CheckoutWatch(shop.checkoutSignals)
         do {
             let frames = try FrameLog(folder: out.appending(path: "frames"), index: out.appending(path: "frames.jsonl"))
-            // Armed with the synthetic profile's values, and with the details the brief left out:
-            // a request holding one is never sent. Each record says whether it carried the brief.
+            // Armed with the synthetic profile's values, with the details the brief left out, and
+            // with the names in the entries the draw kept back: a request holding one is never
+            // sent. Each record says whether it carried the brief.
             let startURL = "http://\(DemoShop.host)/"
             let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries,
-                                          screen: brief?.screen ?? [], brief: brief?.requestBrief(startURL: startURL))
+                                          screen: (brief?.screen ?? []) + (draw?.names ?? []), brief: brief?.requestBrief(startURL: startURL))
             // With the local layer, the provider gets its brief; without, the task.
             let settings = TaskLoop.Settings(task: brief?.brief.text ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
             var endpoints = [DemoShop.host: UInt16(shop.storefrontPort)]
@@ -253,7 +261,7 @@ public enum Orchestrator {
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claude?.records,
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink,
-                        brief: brief, judgment: judgment
+                        brief: brief, judgment: judgment, draw: draw
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
@@ -270,7 +278,8 @@ public enum Orchestrator {
                         // and its open tunnels anywhere else are cut (work item 6).
                         checkout.whenFired { room.narrowEgress(to: DemoShop.host) }
                     }
-                    context?.report(run)
+                    draw?.context.report(run)
+                    draw?.report(run)
                     brief?.report(run)
                     if options.variant != .standard || options.extraItem { run.note("shop: \(expectation.shop)") }
                     var outcome: TaskLoop.Outcome

@@ -125,7 +125,7 @@ let package = Package(
         .target(
             name: "Local",
             dependencies: [
-                "Providers", "Link", "Fields",
+                "Providers", "Link", "Fields", "Household",
                 .product(name: "DecisionFoundationModels", package: "DecisionFoundationModels"),
                 .product(name: "OMLXFoundationModels", package: "OMLXFoundationModels"),
             ]
@@ -147,7 +147,7 @@ let package = Package(
         .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Fields", "Household", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning", "Link"]),
         .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Household", "Loop", "Local", "Providers", "Link", "Envelope",
                                                              .product(name: "MockShop", package: "MockShop")]),
-        .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Providers"]),
+        .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Household", "Providers"]),
         .testTarget(name: "BaselineTests", dependencies: ["Baseline", "Local", "Providers", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", "Household", .product(name: "X509", package: "swift-certificates")]),
         // Run in the iOS Simulator by `scripts/build.sh link-sim`, against `threshold-dev link

@@ -27,11 +27,15 @@ struct Run: AsyncParsableCommand {
             The run itself is ThresholdKit's Orchestrator, which Threshold for macOS runs too.
 
             --household reads the person's context from a household file (Eval/households/synthetic.json is the \
-            seed), as Threshold for macOS reads it from the iPhone: before the brief, the run reads the context, \
-            chooses the file's default profile for the release, and reports the context by counts. Until the draw \
-            (milestone 5, item 3) nothing is drawn. --answer scripts the person's answers to a draw question: \
-            profile:<label> and sensitive:yes or sensitive:no. A question they don't cover stops the run before \
-            the room. The stub releases from the synthetic profile only, so the file's default must be it.
+            seed), as Threshold for macOS reads it from the iPhone: before the brief, the run reads the context and \
+            draws on it (milestone 5, item 3). With the local layer, its drawer (Clef with --local omlx, a stand-in \
+            with --local scripted, as --draw says) decides where each entry goes for the task, and which profile, \
+            and Threshold's rules decide after it: entries for the brief go to the writer as notes, and the rest \
+            stay. With no local layer nothing is drawn, and the release names the default profile. The report gives \
+            the draw by counts, and section 6's row 15 checks it. --answer scripts the person's answers to the \
+            draw's question: profile:<label>, sensitive:yes or sensitive:no, and missing:go or missing:cancel. A \
+            question they don't cover stops the run before the room. The stub releases from the synthetic profile \
+            only, so a run that draws another profile stops before the room.
 
             --authorizer phone hands the run to Threshold for macOS, which owns the link to the paired iPhone: \
             it sets the app's development switch and opens the app, which runs the task with the scripted \
@@ -136,14 +140,31 @@ struct Run: AsyncParsableCommand {
     @Option(help: "A household file: the run reads the person's context from it before the brief, as the app reads the iPhone's. With --authorizer stub.")
     var household: String?
 
-    @Option(name: .customLong("answer"), help: "With --household: a scripted answer to the draw's question, profile:<label> or sensitive:yes|no. Give it once for each kind.")
+    @Option(name: .customLong("answer"), help: "With --household: a scripted answer to the draw's question, profile:<label>, sensitive:yes|no or missing:go|cancel. Give it once for each kind.")
     var answers: [String] = []
+
+    @Option(help: "With --household and --local scripted: how the stand-in draws. words, the entries sharing a word with the task and the profile its label names (the default); everything, every entry to the brief; or nothing.")
+    var draw: DrawName?
+
+    enum DrawName: String, ExpressibleByArgument {
+        case words
+        case everything
+        case nothing
+
+        var mode: ScriptedDrawer.Mode {
+            switch self {
+            case .words: .words
+            case .everything: .everything
+            case .nothing: .nothing
+            }
+        }
+    }
 
     /// The household file with the scripted answers, read and checked.
     func context() throws -> ScriptedContext? {
         guard let household else { return nil }
         let answers = try self.answers.map { text in
-            guard let answer = ScriptedContext.Answer(text) else { throw ValidationError("--answer \(text): give profile:<label> or sensitive:yes|no") }
+            guard let answer = ScriptedContext.Answer(text) else { throw ValidationError("--answer \(text): give profile:<label>, sensitive:yes|no or missing:go|cancel") }
             return answer
         }
         return try ScriptedContext(household: HouseholdFile.read(URL(filePath: household)), answers: answers)
@@ -173,6 +194,7 @@ struct Run: AsyncParsableCommand {
         options.variant = variant.shop
         options.extraItem = extraItem
         options.context = try context()
+        options.draw = draw?.mode ?? .words
         return options
     }
 
@@ -191,6 +213,7 @@ struct Run: AsyncParsableCommand {
         guard !extraItem || (provider == .scripted && local != .off) else { throw ValidationError("--extra-item needs --provider scripted and --local scripted or omlx") }
         guard !adversary || (variant == .standard && !extraItem) else { throw ValidationError("--adversary runs against the standard shop only") }
         guard household != nil || answers.isEmpty else { throw ValidationError("--answer needs --household") }
+        guard draw == nil || (household != nil && local == .scripted) else { throw ValidationError("--draw needs --household and --local scripted: Clef draws for --local omlx") }
         if household != nil {
             guard authorizer == .stub else { throw ValidationError("--household is for --authorizer stub: the phone's runs read the iPhone's context") }
             do { _ = try context() } catch let error as ValidationError { throw error } catch { throw ValidationError("--household: \(error)") }

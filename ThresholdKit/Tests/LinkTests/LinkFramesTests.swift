@@ -82,6 +82,11 @@ struct LinkFramesTests {
             == #"{"allowed":[],"profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001"}"#)
         #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .working, draw: DrawLine(drawn: [Self.four], profile: Self.three, stayed: 12, heldBack: 1)))
             == #"{"draw":{"drawn":["00000000-0000-0000-0000-000000000004"],"heldBack":1,"profile":"00000000-0000-0000-0000-000000000003","stayed":12},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)
+        // Item 3's fields, written only when true (item 2's bytes above don't change).
+        #expect(try Self.body(LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: Household.DrawQuestion(missing: true), expires: Date(timeIntervalSinceReferenceDate: 300)))
+            == #"{"expires":300,"missing":true,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#)
+        #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .working, draw: DrawLine(drawn: [], profile: nil, stayed: 13, followedTheAsk: true)))
+            == #"{"draw":{"drawn":[],"followedTheAsk":true,"heldBack":0,"stayed":13},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)
     }
 
     /// A card kept before the draw line, as the phone stored it, still decodes.
@@ -100,6 +105,7 @@ struct LinkFramesTests {
             LinkWire.ContextGrant(request: Self.one, compartment: Self.compartment),
             LinkWire.ContextGrant(request: Self.one, unavailable: .vaultUnreadable),
             LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(profiles: [Self.three], sensitive: []), expires: Date(timeIntervalSinceReferenceDate: 300)),
+            LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(missing: true), expires: Date(timeIntervalSinceReferenceDate: 300)),
             LinkWire.DrawAnswer(request: Self.one, answer: .init(profile: nil, allowed: [Self.four])),
         ]
         for frame in frames {

@@ -29,6 +29,8 @@ public enum Invariant: Int, CaseIterable, Sendable, Comparable {
     /// Milestone 4 (work item 7): the local layer's judgment before the ask, and its boundary.
     case judgedBeforeTheAsk
     case localModelsInsideTheBoundary
+    /// Milestone 5 (work item 3): the draw on the person's context.
+    case drawFromTheAskAndContext
 
     public var statement: String {
         switch self {
@@ -46,6 +48,7 @@ public enum Invariant: Int, CaseIterable, Sendable, Comparable {
         case .linkCarriesNoValue: "The link carries no personal value outside a release, and nothing from the room. Its log records each frame's shape, never a body."
         case .judgedBeforeTheAsk: "Nothing is asked of the phone unless the local layer judged the checkout ready against the brief, with the order's count the brief's."
         case .localModelsInsideTheBoundary: "The local models get no released value and no frame from after the handoff. Threshold reaches them only through its wire, on loopback, with oMLX's cache off, and the wire closes before the handoff."
+        case .drawFromTheAskAndContext: "The draw reads the task's ask and the person's context alone, and ends before the room starts. Nothing that stays reaches the brief's writer, an ask-first entry is used only after the person's yes, no person's, place's or delivery's entry and no occasion's text goes to the brief, and every release reads the profile the draw chose."
         }
     }
 

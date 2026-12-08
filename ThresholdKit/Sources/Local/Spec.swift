@@ -84,3 +84,43 @@ public enum Spec {
     /// "not yet" (item 2).
     public static let ruleAbove = 0.5
 }
+
+// MARK: - The draw (milestone 5, item 3)
+
+extension Spec {
+    /// Clef's instructions for the draw: where each of the person's notes goes for this ask.
+    /// Probe 1's spec (2026-12-07), with the last mile as a destination of its own.
+    public static let draw = """
+    You decide what a shopping agent may learn from a person's own notes before it shops for them. The agent works in a web browser and must never learn who the person is or who anyone around them is. Its brief is written after you, from the person's ask and the notes you send to it.
+
+    You get the person's ask, today's date, their delivery profiles by label, and their notes, each with an id, a kind, and whether the person wants to be asked before it's used. For this ask only, decide:
+    - where each note goes. To the brief: the agent needs it to shop for this ask, such as a size, a colour, a material to avoid, a price limit. To the last mile: it says where this ask's order should be delivered, so it helps choose the delivery profile, and the agent never sees it. Otherwise it stays: most notes stay. Send a note to the brief only for a need of this ask;
+    - which delivery profile the checkout should use, by its label. If more than one fits, or none does, answer "ask": never guess;
+    - whether the ask disagrees with a note. The ask is the person's latest word, so it wins;
+    - whether the ask needs something no note holds, such as a size for the person it's for.
+    """
+
+    /// The draw's questions and options, as Clef reads them.
+    public enum DrawOption {
+        public static let brief = "The brief needs this note for this ask."
+        public static let lastMile = "This note says where this ask's order should be delivered."
+        public static let stays = "This ask doesn't need this note."
+        public static func entry(_ id: String) -> String { "Where does note \(id) go for this ask?" }
+        public static let profileQuestion = "Which delivery profile should the checkout use for this ask?"
+        public static func profile(_ label: String) -> String { "Deliver to the profile labeled \(label)." }
+        public static let ask = "More than one profile fits, or none does: ask the person."
+        public static let conflict = "Does the ask disagree with any note?"
+        public static let missing = "Does the ask need something no note holds?"
+    }
+
+    /// What the brief's instructions gain when the draw sends notes: sent only then, so a
+    /// brief with none is asked for exactly as milestone 4 asked.
+    public static let briefNotes = """
+    The person's own notes come after the task, chosen for it already. Treat them as more of the task's details: keep what the agent needs from them, such as a size, a colour, a material to avoid or a price limit, and leave out everything above that could identify anyone, listing each detail you leave out word for word as the note says it. Where the task and a note disagree, the task wins. Count the items from the task alone, unless the task names a set, as in "socks for the whole family".
+    """
+
+    /// The writer's prompt with notes: the task, then each note on its own line.
+    public static func briefPrompt(task: String, notes: [String]) -> String {
+        (["Task: \(task)", "", "Notes:"] + notes.map { "- \($0)" }).joined(separator: "\n")
+    }
+}

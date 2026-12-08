@@ -11,7 +11,8 @@ public struct ScriptedBriefWriter: BriefWriter {
         self.fixtures = fixtures
     }
 
-    public func brief(for task: String) async throws -> Brief {
+    /// The notes don't change a stand-in's brief.
+    public func brief(for task: String, notes: [String]) async throws -> Brief {
         fixtures[task] ?? Brief(text: task, count: 1)
     }
 }

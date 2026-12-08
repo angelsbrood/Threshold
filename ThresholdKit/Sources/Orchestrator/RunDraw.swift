@@ -1,0 +1,125 @@
+import Fields
+import Foundation
+import Handoff
+import Household
+import Invariants
+import Local
+import Providers
+
+/// A task's draw on the person's context (milestone 5, item 3), after the compartment is read
+/// and before the brief: the local layer's drawer scores it from the ask and the context alone,
+/// Threshold's rules decide, the person is asked if the rules say so, the checks run, and the
+/// authorizer is told the profile. With no local layer, nothing is drawn: every entry stays,
+/// and the release names the default profile, as item 2 ran.
+///
+/// It holds the writer's notes and the screen's names in memory for the run only. The report
+/// gives the draw by counts and kinds, never an entry's text, a label or a name.
+@MainActor
+struct RunDraw {
+    let context: RunContext
+    let draw: Draw
+    /// The drawer, by name; nil with no local layer.
+    let drawer: String?
+    /// The drawer's time, and the person's, answering the question.
+    let took: Duration
+    let answering: Duration?
+    let endedAt: Date
+    /// What the brief's writer gets with the task.
+    let notes: [String]
+    /// The names the request log's screen adds for the draw.
+    let names: [String]
+    /// The draw's requests through the local layer's wire, by shape.
+    let requests: [LocalBoundary.Request]
+    /// The question as it was asked, before the answer applied.
+    let asked: DrawQuestion
+
+    /// Why the draw failed its checks before the room. It names a kind, never a text.
+    struct Breach: Error, Equatable, CustomStringConvertible {
+        let reason: String
+        var description: String { "the draw failed its check: \(reason)" }
+    }
+
+    /// Draws on `context` for `ask`. Throws what stops the run before the room: the drawer's
+    /// error, the person's cancel, an answer the question didn't offer, a breach, or a profile
+    /// the authorizer refuses.
+    static func run(_ context: RunContext, ask: String, layer: LocalLayer?, source: any ContextSource, authorizer: any Authorizer,
+                    today: Date = Date()) async throws -> RunDraw {
+        let compartment = context.compartment
+        let started = ContinuousClock.now
+        let before = layer?.wire?.records.count ?? 0
+        var draw: Draw
+        if let layer {
+            let scores = try await layer.drawer.draw(ask: ask, compartment: compartment, today: today)
+            draw = DrawRules.decide(scores, compartment: compartment, today: today)
+        } else {
+            draw = DrawRules.nothing(compartment)
+        }
+        let took = started.duration(to: .now)
+        let requests = (layer?.wire?.records.dropFirst(before) ?? []).map { LocalBoundary.Request(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) }
+        let asked = draw.question
+        var answering: Duration?
+        if !asked.isEmpty {
+            let waited = ContinuousClock.now
+            let answer = try await source.ask(asked)
+            guard asked.admits(answer) else { throw ContextError.answerOutOfRange }
+            draw = draw.applying(answer)
+            answering = waited.duration(to: .now)
+        }
+        let notes = draw.notes(compartment)
+        if let reason = draw.breach(compartment, notes: notes) { throw Breach(reason: reason) }
+        guard let profile = draw.profile, let choice = compartment.choice(profile) else { throw Breach(reason: "the draw names no profile the person's context holds") }
+        try authorizer.choose(choice)
+        await source.show(draw.line(compartment))
+        return RunDraw(context: context, draw: draw, drawer: layer?.drawer.name, took: took, answering: answering, endedAt: Date(), notes: notes,
+                       names: draw.screen(ask: ask, compartment: compartment), requests: requests, asked: asked)
+    }
+
+    var compartment: Compartment { context.compartment }
+    var choice: ReleaseChoice? { draw.profile.flatMap(compartment.choice) }
+
+    /// Before the room: the draw by counts and kinds.
+    func report(_ run: RoomCheck) {
+        let entries = compartment.entries
+        func kinds(_ destination: Destination) -> String {
+            let counted = entries.filter { draw.destination($0.id) == destination }.reduce(into: [String: Int]()) { $0[$1.kind.rawValue, default: 0] += 1 }
+            let total = counted.values.reduce(0, +)
+            return "\(total)" + (counted.isEmpty ? "" : " (\(counted.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")))")
+        }
+        guard let drawer else {
+            run.note("     draw: none, with no local layer: every entry stays, and the release names the default profile, \(choice?.answerable.count ?? 0) fields answerable")
+            return
+        }
+        run.note("     draw by \(drawer) in \(took.brief), from the ask and the context alone, before the brief and the room"
+                 + (requests.isEmpty ? "" : ": \(requests.count) request\(requests.count == 1 ? "" : "s") to oMLX, \(requests.map(\.images).reduce(0, +)) images"))
+        let windows = draw.windows.count
+        run.note("     to the brief \(kinds(.brief))\(windows > 0 ? ", \(windows) occasion\(windows == 1 ? "" : "s") as a window" : ""); to the last mile \(kinds(.lastMile)); stayed \(kinds(.stays)); \(compartment.heldBack) held back by the vault")
+        let source = switch draw.source {
+        case .drawn: "drawn"
+        case .answered: "the person's answer"
+        case .defaulted: "the default"
+        }
+        run.note("     the profile: \(source); the release reads it, \(choice?.answerable.count ?? 0) fields answerable")
+        if asked.isEmpty {
+            run.note("     nothing to ask the person")
+        } else {
+            var parts: [String] = []
+            if !asked.profiles.isEmpty { parts.append("which profile, of \(asked.profiles.count)") }
+            if !asked.sensitive.isEmpty { parts.append("\(asked.sensitive.count) ask-first entr\(asked.sensitive.count == 1 ? "y" : "ies") (\(draw.allowed.count) allowed)") }
+            if asked.missing { parts.append("whether to go on without what the vault doesn't hold (went on)") }
+            run.note("     asked the person: \(parts.joined(separator: "; ")), answered in \(answering?.brief ?? "-")")
+        }
+        if draw.followedTheAsk { run.note("     the ask disagreed with a note, and the ask was followed: the card says so") }
+        run.note("     the writer gets \(notes.count) note\(notes.count == 1 ? "" : "s"); the screen holds \(names.count) name\(names.count == 1 ? "" : "s") from what it never sees")
+    }
+
+    /// What section 6's row 15 reads of the draw: each entry by kind and where it went, and the
+    /// screen's names by count, `requests` saying how many it holds.
+    func record(_ log: RequestLog) -> DrawRecord {
+        let entries = compartment.entries.map { entry in
+            DrawRecord.Entry(kind: entry.kind.rawValue, askFirst: entry.sensitive, destination: draw.destination(entry.id).rawValue,
+                             allowed: draw.allowed.contains(entry.id), inNotes: notes.contains { $0.hasSuffix("] " + entry.text) })
+        }
+        return DrawRecord(entries: entries, profile: draw.profile, endedAt: endedAt, requests: requests, names: names.count,
+                          namesHeld: names.filter(log.wouldStop).count)
+    }
+}

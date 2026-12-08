@@ -372,7 +372,8 @@ final class PhoneLink {
     }
 
     /// The card's draw line, as this iPhone words it: the entries drawn by their kinds, the
-    /// profile by its own label, and the counts. "Home · 13 stayed".
+    /// profile by its own label, the counts, and when the ask and the vault disagreed, that the
+    /// ask was followed. "Home · 13 stayed".
     func words(for line: DrawLine) -> String {
         let context = vault.state?.context ?? []
         var kinds: [String] = []
@@ -390,6 +391,7 @@ final class PhoneLink {
         }
         parts.append(String(localized: "\(line.stayed) stayed"))
         if line.heldBack > 0 { parts.append(String(localized: "\(line.heldBack) held back")) }
+        if line.followedTheAsk { parts.append(String(localized: "Followed your ask")) }
         return parts.joined(separator: " · ")
     }
 

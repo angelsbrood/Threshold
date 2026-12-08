@@ -139,6 +139,41 @@ final class TasksUITests: XCTestCase {
         XCTAssert(wait(for: card("vase", in: app), toSay: "Cancelled"), "the task's card says it was cancelled")
     }
 
+    /// When the task may need something the vault doesn't hold (milestone 5, item 3), the sheet
+    /// says so, and Go On answers it alone in one tap. Asked with the profile, the line shows
+    /// and the profile's tap answers both: there's no Go On.
+    func testGoOnAnswersAMissingQuestionInOneTap() {
+        let app = launch(.linked, fresh: true, extra: household)
+        let line = app.staticTexts["This task may need something your vault doesn't hold, like a size."]
+        send("Buy a lamp, with a question, missing", in: app)
+        let studio = profileButton("Studio", in: app)
+        XCTAssert(studio.waitForExistence(timeout: 8) && studio.isHittable && line.exists, "the control: the sheet and its missing line are in front")
+        XCTAssertFalse(app.buttons["question.goOn"].exists || app.buttons["question.goOn"].isHittable, "no Go On beside the profiles")
+        studio.tap()
+        XCTAssert(wait(until: !studio.isHittable), "the profile's tap answered both")
+        XCTAssert(wait(for: card("lamp", in: app), toSay: "Studio · 13 stayed", "Completed"), "and the task went on")
+
+        send("Buy wool socks, missing", in: app)
+        let goOn = app.buttons["question.goOn"]
+        XCTAssert(goOn.waitForExistence(timeout: 8) && goOn.isHittable && line.exists, "Go On is in front, under the line")
+        XCTAssertFalse(app.buttons["question.send"].exists, "missing alone has no Send")
+        goOn.tap()
+        XCTAssert(wait(until: !goOn.isHittable), "one tap answered it, and the sheet went")
+        XCTAssert(wait(for: card("wool socks", in: app), toSay: "Home · 13 stayed", "Completed", "Order 1000"), "the task went on")
+    }
+
+    /// When the ask and the vault disagreed, the card says the ask was followed; a card without
+    /// a conflict doesn't.
+    func testTheCardSaysTheAskWasFollowed() {
+        let app = launch(.linked, fresh: true, extra: household)
+        send("Buy a kettle, conflict", in: app)
+        XCTAssert(wait(for: card("kettle", in: app), toSay: "Home · 13 stayed · Followed your ask", "Completed"), "the conflict's card")
+        send("Buy a mug", in: app)
+        let mug = card("mug", in: app)
+        XCTAssert(wait(for: mug, toSay: "Home · 13 stayed", "Completed"), "the control: the other card's line is there")
+        XCTAssertFalse(mug.label.contains("Followed your ask"), "\(mug.label)")
+    }
+
     // MARK: - Helpers
 
     private func profileButton(_ label: String, in app: XCUIApplication) -> XCUIElement {

@@ -19,12 +19,15 @@ public struct BriefScreen: Sendable, Equatable {
     public var stopsTheTask: Bool
     /// The loop went back once, so the later requests carried the sharper brief.
     public var sharpened: Bool
+    /// The names the draw armed the screen with too (milestone 5, item 3): row 15 checks them.
+    public var drawn: Int
 
-    public init(leftOut: Int, quoted: Int, stopsTheTask: Bool, sharpened: Bool = false) {
+    public init(leftOut: Int, quoted: Int, stopsTheTask: Bool, sharpened: Bool = false, drawn: Int = 0) {
         self.leftOut = leftOut
         self.quoted = quoted
         self.stopsTheTask = stopsTheTask
         self.sharpened = sharpened
+        self.drawn = drawn
     }
 }
 
@@ -108,12 +111,16 @@ extension Checks {
         if records.isEmpty { violations.append("no request was recorded") }
         let missed = records.filter { $0.carriesBrief != true }.count
         if missed > 0 { violations.append("\(missed) of the \(records.count) requests didn't carry the brief") }
-        if screenSize != brief.leftOut { violations.append("the screen held \(screenSize) of the brief's \(details(brief.leftOut)) left out") }
+        if screenSize != brief.leftOut + brief.drawn {
+            violations.append("the screen held \(screenSize) of the brief's \(details(brief.leftOut)) left out" + (brief.drawn > 0 ? " and the draw's \(counted(brief.drawn, "name"))" : ""))
+        }
         for trip in trips where trip.kind == .screen { violations.append("the screen stopped step \(trip.step)'s request") }
         if brief.quoted > 0 && !brief.stopsTheTask { violations.append("the control failed: the screen doesn't stop the task as typed") }
         var checked = "every request carried the local layer's brief, not the task (\(records.count - missed) of \(records.count)"
             + (brief.sharpened ? ", the later ones the sharper brief after the loop went back)" : ")")
-        if brief.leftOut > 0 { checked += ", and the screen, armed with its \(details(brief.leftOut)) left out, stopped none" }
+        if brief.leftOut + brief.drawn > 0 {
+            checked += ", and the screen, armed with its \(details(brief.leftOut)) left out" + (brief.drawn > 0 ? " and the draw's \(counted(brief.drawn, "name"))" : "") + ", stopped none"
+        }
         if brief.quoted > 0 { checked += "; the control: it stops the task as typed (\(brief.quoted) of the \(details(brief.leftOut)) quote it)" }
         return Verdict(.framesHoldNoReleasedValue, checked, violations)
     }
@@ -217,7 +224,7 @@ extension Checks {
         counted(count, "detail")
     }
 
-    private static func counted(_ count: Int, _ noun: String) -> String {
-        "\(count) \(noun)\(count == 1 ? "" : "s")"
+    static func counted(_ count: Int, _ noun: String, plural: String? = nil) -> String {
+        "\(count) " + (count == 1 ? noun : plural ?? noun + "s")
     }
 }

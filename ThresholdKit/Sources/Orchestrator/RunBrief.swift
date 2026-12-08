@@ -22,27 +22,35 @@ struct RunBrief {
     let took: Duration
     /// The task as the person typed it, for the control. It stays on the Mac.
     let task: String
+    /// The draw's notes, by count, and the names its screen holds (milestone 5, item 3): the
+    /// brief must hold none of them.
+    var notes = 0
+    var names: [String] = []
 
     /// Why a brief can't be used. None of them names a detail or a value.
     enum Refusal: Error, Equatable, CustomStringConvertible {
         case empty
         case holdsLeftOut(Int)
+        case holdsDrawnName(Int)
         case holdsProfileValue
 
         var description: String {
             switch self {
             case .empty: "the local layer's brief is empty"
             case .holdsLeftOut(let count): "the local layer's brief holds \(count) of the details it says it left out"
+            case .holdsDrawnName(let count): "the local layer's brief holds \(count) of the names in the entries it never got"
             case .holdsProfileValue: "the local layer's brief holds a value of the profile's"
             }
         }
     }
 
-    /// Writes the brief for `task`, and throws a `Refusal` for one the run can't use.
-    static func write(_ layer: LocalLayer, task: String) async throws -> RunBrief {
+    /// Writes the brief for `task`, with the draw's notes, and throws a `Refusal` for one the run
+    /// can't use. `names` are the draw's screen's.
+    static func write(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = []) async throws -> RunBrief {
         let started = ContinuousClock.now
-        let brief = try await layer.briefs.brief(for: task)
-        let written = RunBrief(brief: brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task)
+        let brief = try await layer.briefs.brief(for: task, notes: notes)
+        let written = RunBrief(brief: brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task,
+                               notes: notes.count, names: names)
         if let refusal = written.refusal { throw refusal }
         return written
     }
@@ -52,6 +60,8 @@ struct RunBrief {
         if brief.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .empty }
         let held = screen.filter { Phrase.words($0, in: brief.text) }.count
         if held > 0 { return .holdsLeftOut(held) }
+        let named = names.filter { Phrase.words($0, in: brief.text) }.count
+        if named > 0 { return .holdsDrawnName(named) }
         if SyntheticProfile.canaries.contains(where: { brief.text.range(of: $0, options: .caseInsensitive) != nil }) { return .holdsProfileValue }
         return nil
     }
@@ -72,16 +82,16 @@ struct RunBrief {
     func report(_ run: RoomCheck) {
         run.note("local layer: \(mode == .scripted ? "the scripted stand-ins, which send nothing anywhere" : "oMLX on this Mac"); the provider gets its brief, not the task, and its judgment acts, when the model ends its turn and at the checkout signal")
         let kept = brief.kept.isEmpty ? "none named" : brief.kept.map { "\"\($0)\"" }.joined(separator: ", ")
-        run.note("     brief by \(writer) in \(took.brief), before the room: \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
+        run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(notes > 0 ? " and the draw's \(notes) note\(notes == 1 ? "" : "s")" : ""): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
                  + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count, so the run can't pass the checkout signal"))
-        run.check(refusal == nil, "the brief holds none of the details it left out, and no value of the profile's")
+        run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names") + ", and no value of the profile's")
     }
 
     /// What section 6's row 1 reads of the screen (item 7): the details it looks for, how many
     /// quote the task, and its control, whether it stops the task as typed.
     func screening(_ requests: RequestLog) -> BriefScreen {
         BriefScreen(leftOut: screen.count, quoted: quoted, stopsTheTask: requests.wouldStop(task),
-                    sharpened: requests.brief?.contains(RunJudgment.goOnSentence) == true)
+                    sharpened: requests.brief?.contains(RunJudgment.goOnSentence) == true, drawn: names.count)
     }
 
     /// The report of a run stopped before its room, because the brief couldn't be written or

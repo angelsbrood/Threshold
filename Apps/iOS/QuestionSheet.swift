@@ -5,9 +5,11 @@ import SwiftUI
 /// The Mac's draw question (milestone 5, item 2): which delivery profile a task ships to, and
 /// which entries marked to ask first it may use. The question names ids only; the sheet shows
 /// this iPhone's own labels and words. A question about the profile alone is one tap. Each
-/// entry is Don't until it's turned on. Cancel Task stops the task, and the Mac withdraws the
-/// question. While Threshold isn't in front, the task's and the entries' words are hidden, as
-/// the release sheet hides its values.
+/// entry is Don't until it's turned on. When the task may need something the vault doesn't
+/// hold (item 3), the sheet says so: answering goes on without it, and Go On answers that alone
+/// in one tap. Cancel Task stops the task, and the Mac withdraws the question. While Threshold
+/// isn't in front, the task's and the entries' words are hidden, as the release sheet hides its
+/// values.
 struct QuestionSheet: View {
     @Environment(PhoneLink.self) private var link
     @Environment(\.scenePhase) private var phase
@@ -25,6 +27,9 @@ struct QuestionSheet: View {
                         LabeledContent("Task") { Text(phase == .active ? task : String(localized: "Hidden")) }
                     }
                     LabeledContent("Expires") { Text(question.expires, style: .relative) }
+                }
+                if question.missing {
+                    missing
                 }
                 if !question.profiles.isEmpty {
                     profiles
@@ -65,6 +70,21 @@ struct QuestionSheet: View {
 
     private var reachable: Bool {
         link.status == .linked
+    }
+
+    /// The task may need something the vault doesn't hold. Alone, Go On answers it.
+    @ViewBuilder private var missing: some View {
+        let alone = question.profiles.isEmpty && question.sensitive.isEmpty
+        Section {
+            Text("This task may need something your vault doesn't hold, like a size.")
+            if alone {
+                Button("Go On", systemImage: "arrow.forward") { send() }
+                    .disabled(!reachable || sending)
+                    .accessibilityIdentifier("question.goOn")
+            }
+        } footer: {
+            Text(alone ? "Go On runs the task without it. Cancel Task stops it." : "Answering runs the task without it. Cancel Task stops it.")
+        }
     }
 
     @ViewBuilder private var profiles: some View {

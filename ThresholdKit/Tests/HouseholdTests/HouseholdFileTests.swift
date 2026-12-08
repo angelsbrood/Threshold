@@ -75,7 +75,9 @@ struct HouseholdFileTests {
         #expect(ScriptedContext.Answer("profile:Gran's") == .profile("Gran's"))
         #expect(ScriptedContext.Answer("sensitive:yes") == .sensitive(true))
         #expect(ScriptedContext.Answer("sensitive:no") == .sensitive(false))
-        for wrong in ["profile:", "sensitive:maybe", "studio", "colour:navy", ""] {
+        #expect(ScriptedContext.Answer("missing:go") == .missing(go: true))
+        #expect(ScriptedContext.Answer("missing:cancel") == .missing(go: false))
+        for wrong in ["profile:", "sensitive:maybe", "missing:yes", "studio", "colour:navy", ""] {
             #expect(ScriptedContext.Answer(wrong) == nil, "\(wrong)")
         }
     }
@@ -90,7 +92,42 @@ struct HouseholdFileTests {
         #expect(throws: HouseholdFile.Failure.malformed("an answer of one kind is given twice")) {
             try ScriptedContext(household: .synthetic, answers: [.sensitive(true), .sensitive(false)])
         }
-        _ = try ScriptedContext(household: .synthetic, answers: [.profile("studio"), .sensitive(false)])
+        #expect(throws: HouseholdFile.Failure.malformed("an answer of one kind is given twice")) {
+            try ScriptedContext(household: .synthetic, answers: [.missing(go: true), .missing(go: false)])
+        }
+        _ = try ScriptedContext(household: .synthetic, answers: [.profile("studio"), .sensitive(false), .missing(go: true)])
+    }
+
+    /// A question that says something may be missing goes on with `missing:go`, stops as the
+    /// person's cancel with `missing:cancel`, and stops unscripted without either (item 3).
+    @Test func aMissingQuestionGoesOnOrCancelsAsScripted() async throws {
+        let question = DrawQuestion(missing: true)
+        let go = try ScriptedContext(household: .synthetic, answers: [.missing(go: true)])
+        #expect(try await go.ask(question) == DrawAnswer())
+        let cancel = try ScriptedContext(household: .synthetic, answers: [.missing(go: false)])
+        await #expect(throws: ContextError.cancelled) { try await cancel.ask(question) }
+        let none = try ScriptedContext(household: .synthetic, answers: [.profile("Home"), .sensitive(true)])
+        await #expect(throws: ContextError.unscripted) { try await none.ask(question) }
+        #expect(ContextError.cancelled.description == "the person cancelled the task at the question")
+    }
+
+    /// The fields item 3 adds are written only when true, so item 2's questions and lines read
+    /// and write byte for byte as they did, and each new field reads back.
+    @Test func theNewFieldsAreWrittenOnlyWhenTrue() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let id = SyntheticHousehold.studio
+        let question = DrawQuestion(profiles: [id], sensitive: [])
+        #expect(String(decoding: try encoder.encode(question), as: UTF8.self) == "{\"profiles\":[\"\(id.uuidString)\"],\"sensitive\":[]}")
+        let line = DrawLine(drawn: [], profile: id, stayed: 13)
+        #expect(String(decoding: try encoder.encode(line), as: UTF8.self) == "{\"drawn\":[],\"heldBack\":0,\"profile\":\"\(id.uuidString)\",\"stayed\":13}")
+        for question in [question, DrawQuestion(missing: true)] {
+            #expect(try JSONDecoder().decode(DrawQuestion.self, from: encoder.encode(question)) == question)
+        }
+        for line in [line, DrawLine(drawn: [id], profile: nil, stayed: 2, heldBack: 1, followedTheAsk: true)] {
+            #expect(try JSONDecoder().decode(DrawLine.self, from: encoder.encode(line)) == line)
+        }
+        #expect(DrawQuestion().isEmpty && !DrawQuestion(missing: true).isEmpty && !DrawQuestion(sensitive: [id]).isEmpty)
     }
 
     @Test func scriptedAnswersAnswerWhatTheyCover() async throws {
