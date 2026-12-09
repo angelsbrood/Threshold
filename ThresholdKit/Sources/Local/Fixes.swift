@@ -47,9 +47,10 @@ public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
     /// A run's: the fixes item 6's selection rule kept on development (PLAN-M5, decision 6):
     /// over-asks' boundary and the neutral ids for Clef's judgment, the notes as wishes and the
     /// delivery deadline for Inkling's brief, unshown for the provider's brief (kept after the
-    /// checkpoint, by the same rule), and the owner for Clef's draw. State, sign-in and blocked
-    /// were measured and dropped.
-    public static let chosen = LocalFixes(judge: [.overAsks, .ids], brief: [.wishes, .deadline, .unshown], draw: [.owner])
+    /// checkpoint, by the same rule), low thinking effort for Inkling's brief (kept before the
+    /// sealed pass, by a rule set before measuring), and the owner for Clef's draw. State,
+    /// sign-in, blocked and medium effort were measured and dropped, or not needed.
+    public static let chosen = LocalFixes(judge: [.overAsks, .ids], brief: [.wishes, .deadline, .unshown, .effortLow], draw: [.owner])
 
     /// Every fix's name, the judge's, the brief's and the draw's, in that order.
     public static let names = JudgeFix.allCases.map(\.rawValue) + BriefFix.allCases.map(\.rawValue) + DrawFix.allCases.map(\.rawValue)

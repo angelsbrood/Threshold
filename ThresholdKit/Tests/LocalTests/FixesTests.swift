@@ -66,14 +66,16 @@ struct FixesTests {
                 let stock = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(kind)) as? [String: Any])
                 #expect(stock["reasoning_effort"] == nil && NSDictionary(dictionary: fixed).isEqual(to: stock), "\(fix) \(kind.rawValue)")
             }
-            // With the chosen fixes too, the effort adds to their bodies and changes nothing else of them.
-            var chosen = LocalFixes.chosen
+            // With the chosen fixes too (less their own effort), the effort adds to their bodies and changes nothing else of them.
+            var base = LocalFixes.chosen
+            base.brief.subtract([.effortMedium, .effortLow])
+            var chosen = base
             chosen.brief.insert(fix)
             var fixed = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.briefNotes, models: Self.models(chosen))) as? [String: Any])
             #expect(fixed["reasoning_effort"] as? String == effort)
             fixed["reasoning_effort"] = nil
             fixed["enable_thinking"] = nil
-            let without = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.briefNotes, models: Self.models(.chosen))) as? [String: Any])
+            let without = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.briefNotes, models: Self.models(base))) as? [String: Any])
             #expect(NSDictionary(dictionary: fixed).isEqual(to: without))
             #expect(try await RequestSkeleton.pin(.judgmentInkling, models: Self.models(LocalFixes(brief: [fix]))) == RequestPinTests.pins[.judgmentInkling])
         }
@@ -183,7 +185,7 @@ struct FixesTests {
     @Test("A run carries the chosen fixes, the selection's; an eval's default is stock")
     func runs() async throws {
         #expect(OMLXModels().fixes == .stock && OMLXModels.run.fixes == .chosen)
-        #expect(LocalFixes.chosen.name == "over-asks,ids,wishes,deadline,unshown,owner")
+        #expect(LocalFixes.chosen.name == "over-asks,ids,wishes,deadline,unshown,effort-low,owner")
         var chosen = OMLXModels()
         chosen.fixes = .chosen
         // Each fixed request is the chosen fixes' own; the rest are stock.
