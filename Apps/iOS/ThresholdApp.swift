@@ -113,9 +113,18 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                TaskInput()
+            // The cards above, the composer below (milestone 6, item 6): the scroll starts at
+            // the bottom, by the newest card, and stays there as cards come.
+            ScrollView {
                 Cards()
+            }
+            .swipeActionsContainer()
+            .defaultScrollAnchor(.bottom)
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color(.systemGroupedBackground))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Composer()
             }
             .navigationTitle("Threshold")
             .toolbar {

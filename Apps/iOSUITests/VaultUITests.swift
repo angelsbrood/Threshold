@@ -150,13 +150,11 @@ final class VaultUITests: XCTestCase {
         app.terminate()
 
         app = launch(.linked, extra: ["-ThresholdFixtureFresh", "-ThresholdSeedHousehold", "-ThresholdFixtureTask", "studio:address-level2"])
-        let again = app.buttons["task.send"]
-        XCTAssert(wait(until: again.isEnabled))
-        again.tap()
-        let alert = app.alerts["Not Sent"]
-        XCTAssert(alert.waitForExistence(timeout: 5), "with it, the phone refuses the task")
-        XCTAssert(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Your town is in this task")).firstMatch.exists)
-        alert.buttons["OK"].tap()
+        // Caught as it's checked: the composer names the field, and Send is off.
+        let holds = app.descendants(matching: .any)["task.holds"].firstMatch
+        XCTAssert(holds.waitForExistence(timeout: 5), "with it, the phone catches the task")
+        XCTAssert(holds.label.contains("This has your town in it"))
+        XCTAssertFalse(app.buttons["task.send"].isEnabled, "Send is off")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "card").firstMatch.waitForExistence(timeout: 2), "no card: the Mac got nothing")
     }
 

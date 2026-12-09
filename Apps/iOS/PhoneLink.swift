@@ -508,6 +508,13 @@ final class PhoneLink {
         case vaultUnreadable
     }
 
+    /// The vault field `text` holds, for the composer's check as it's typed (milestone 6, item
+    /// 6): the vault's digest, the check `send` runs first. Nil when it holds none, or when the
+    /// digest can't be read (Send then says why).
+    func held(in text: String) -> AutofillField? {
+        vault.digest.current?.held(in: text)?.field
+    }
+
     /// Sends `text` to the Mac, typed or from the App Intent (work item 7). The phone's check
     /// comes first: a task that holds a value of any of the vault's profiles is refused here,
     /// naming the field, never the value (milestone 3, question 7). It runs on the vault's

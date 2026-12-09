@@ -294,6 +294,9 @@
     "Go on without a size?" : {
       "comment" : "The question sheet's title when the vault lacks a detail, such as a size."
     },
+    "Goes to your Mac. Claude sees a brief, never your details." : {
+
+    },
     "Health" : {
 
     },
@@ -416,9 +419,6 @@
     "New Entry" : {
 
     },
-    "New task" : {
-
-    },
     "No answer came in time, so the task stopped before it began." : {
       "comment" : "A card's line: the draw's question expired."
     },
@@ -444,9 +444,6 @@
 
     },
     "Not Saved" : {
-
-    },
-    "Not Sent" : {
 
     },
     "Not sent. The shop got nothing." : {
@@ -509,6 +506,9 @@
     },
     "Ordered, but one of Threshold's checks afterwards failed." : {
       "comment" : "A card's line: the order went through and a check failed."
+    },
+    "Pair" : {
+
     },
     "Pair Again" : {
 
@@ -610,6 +610,9 @@
     "Sending" : {
 
     },
+    "Sending to your Mac…" : {
+
+    },
     "Sending…" : {
 
     },
@@ -691,9 +694,6 @@
     "Task" : {
 
     },
-    "Tasks" : {
-
-    },
     "The agent" : {
       "comment" : "An agent the phone doesn't name.\nThe agent, when the card doesn't name it, in who sees the details or a note."
     },
@@ -741,6 +741,9 @@
     },
     "This device can't scan the pairing code." : {
 
+    },
+    "This has your %@ in it. Take it out: Threshold fills it in from your vault when a shop asks, after your Face ID." : {
+      "comment" : "Under the composer, as a task is typed. The variable is a vault field's name, mid-sentence, such as \"street address\"."
     },
     "This iPhone needs a passcode." : {
 
@@ -908,9 +911,6 @@
     "Your Mac can't be reached, so nothing was sent. Threshold sends tasks only on your home network." : {
 
     },
-    "Your Mac can't be reached. Threshold sends tasks only on your home network." : {
-
-    },
     "Your Mac couldn't start the task." : {
       "comment" : "A card's line: the run couldn't start."
     },
@@ -930,6 +930,9 @@
 
     },
     "Your Mac isn't reachable. Nothing is sent until it is." : {
+
+    },
+    "Your Mac isn't reachable. Tasks send on your home network." : {
 
     },
     "Your Mac read your notes and used %lld." : {

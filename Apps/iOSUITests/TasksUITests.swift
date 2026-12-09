@@ -7,6 +7,7 @@ import XCTest
 /// card's detail holds who learned what (milestone 6, item 5); the card, its phase and line.
 ///
 /// No test types a vault value: XCTest logs what it types. The fixture puts it in the input.
+/// The cards run oldest first, the newest by the composer at the bottom (milestone 6, item 6).
 @MainActor
 final class TasksUITests: XCTestCase {
     override func setUp() {
@@ -26,18 +27,18 @@ final class TasksUITests: XCTestCase {
     }
 
     func testATaskHoldingTheVaultsEmailIsRefusedNamingTheField() {
-        refused(holding: "email", says: "Your email is in this task")
+        refused(holding: "email", says: "This has your email in it")
     }
 
     func testATaskHoldingTheCardNumberTypedInFoursIsRefused() {
-        refused(holding: "cc-number", says: "Your card number is in this task")
+        refused(holding: "cc-number", says: "This has your card number in it")
     }
 
     func testAnUnreachableMacTurnsSendOff() {
         let app = launch(.unreachable, fresh: true)
         let unreachable = app.staticTexts["task.unreachable"]
-        XCTAssert(unreachable.waitForExistence(timeout: 5), "the footer says the Mac can't be reached")
-        XCTAssert(unreachable.label.contains("only on your home network"))
+        XCTAssert(unreachable.waitForExistence(timeout: 5), "the line under the composer says the Mac can't be reached")
+        XCTAssert(unreachable.label.contains("home network"))
         input(in: app).tap()
         input(in: app).typeText("Buy a teapot")
         XCTAssertFalse(app.buttons["task.send"].isEnabled, "Send is off")
@@ -314,18 +315,17 @@ final class TasksUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@", containing)).firstMatch
     }
 
-    /// The fixture's task holding `field`'s vault value is refused, the alert names the field,
-    /// and nothing reaches the Mac: no card ever comes.
+    /// The fixture's task holding `field`'s vault value is caught as it's checked (milestone 6,
+    /// item 6): the line under the composer names the field, Send is off, and nothing reaches
+    /// the Mac: no card ever comes.
     private func refused(holding field: String, says words: String) {
         let app = launch(.linked, fresh: true, extra: ["-ThresholdFixtureTask", field])
+        let holds = app.descendants(matching: .any)["task.holds"].firstMatch
+        XCTAssert(holds.waitForExistence(timeout: 5), "the composer's check caught it")
+        XCTAssert(holds.label.contains(words), "the line names the field")
         let send = app.buttons["task.send"]
-        XCTAssert(wait(until: send.isEnabled), "Send is on while the Mac is linked")
-        send.tap()
-        let alert = app.alerts["Not Sent"]
-        XCTAssert(alert.waitForExistence(timeout: 5), "the phone refuses the task")
-        let named = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-        XCTAssert(named.exists, "the refusal names the field")
-        alert.buttons["OK"].tap()
+        XCTAssert(app.descendants(matching: .any)["task.line"].firstMatch.exists == false, "in place of where the words go")
+        XCTAssertFalse(send.isEnabled, "Send is off")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "card").firstMatch.waitForExistence(timeout: 2), "no card: the Mac got nothing")
         XCTAssert(app.staticTexts["No tasks yet"].exists)
     }

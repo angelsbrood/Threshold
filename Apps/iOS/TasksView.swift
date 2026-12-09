@@ -2,73 +2,148 @@ import Fields
 import Link
 import SwiftUI
 
-/// The typed task, and Send (work item 7). Send is on only while the Mac is linked: a task
-/// is never queued to leave later (the person, 2026-12-05). A task that holds a vault value
-/// is refused here, naming the field.
-struct TaskInput: View {
+/// The composer (work item 7; milestone 6, item 6, DESIGN-Moments 4.1): the field at the
+/// bottom, Messages-style, a round Send beside it, and one line under it that says where the
+/// words go, or why Send is off. A task that holds a vault value is caught as it's typed, by
+/// the same check `send` runs first: the line names the field and Send is off. Send is on only
+/// while the Mac is linked: a task is never queued to leave later (the person, 2026-12-05).
+struct Composer: View {
     @Environment(PhoneLink.self) private var link
     @State private var task = ""
     @State private var sending = false
-    @State private var refusal: LocalizedStringResource?
+    /// The vault field the task holds, checked a moment after the typing stops.
+    @State private var held: AutofillField?
+    /// Why the last send didn't go, until the task changes.
+    @State private var failed: LocalizedStringResource?
     @FocusState private var typing: Bool
 
+    private var trimmed: String {
+        task.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var body: some View {
-        Section {
-            TextField("What should Threshold do?", text: $task, axis: .vertical)
-                .lineLimit(1...5)
-                .focused($typing)
-                .accessibilityIdentifier("task.input")
-            Button("Send", systemImage: "paperplane") {
-                Task { await send() }
+        VStack(alignment: .leading, spacing: 8) {
+            if link.status == .unpaired {
+                HStack {
+                    Text("Pair with your Mac to send tasks.")
+                    Spacer()
+                    NavigationLink("Pair") {
+                        SettingsView()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("task.pair")
+                }
+            } else {
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField("What should Threshold do?", text: $task, axis: .vertical)
+                        .lineLimit(1...5)
+                        .focused($typing)
+                        .disabled(sending)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
+                        .accessibilityIdentifier("task.input")
+                    Button {
+                        Task { await send() }
+                    } label: {
+                        if sending {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "arrow.up")
+                                .fontWeight(.semibold)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+                    .disabled(link.status != .linked || sending || trimmed.isEmpty || held != nil)
+                    .accessibilityLabel("Send")
+                    .accessibilityIdentifier("task.send")
+                }
+                line
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .disabled(link.status != .linked || sending || task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .accessibilityIdentifier("task.send")
-        } header: {
-            Text("New task")
-        } footer: {
-            LinkFooter(status: link.status)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .pinnedBar()
+        .task(id: task) {
+            failed = nil
+            if task.isEmpty {
+                held = nil
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            held = link.held(in: task)
+        }
+        .onChange(of: held) { _, field in
+            if let field {
+                AccessibilityNotification.Announcement(String(localized: Self.holds(field))).post()
+            }
         }
         #if DEBUG && targetEnvironment(simulator)
         .onAppear {
             if task.isEmpty, let prefill = Fixture.launched?.prefill { task = prefill }
         }
         #endif
-        .alert("Not Sent", isPresented: Binding(get: { refusal != nil }, set: { if !$0 { refusal = nil } }), presenting: refusal) { _ in
-            Button("OK") {}
-        } message: { refusal in
-            Text(refusal)
+    }
+
+    /// Under the field: the value it holds, why the last send didn't go, the send under way,
+    /// the link's state, or, while all is well, where the words go (rule 1).
+    @ViewBuilder private var line: some View {
+        if let held {
+            Label {
+                Text(Self.holds(held))
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("task.holds")
+        } else if let failed {
+            Text(failed)
+                .accessibilityIdentifier("task.failed")
+        } else if sending {
+            Text("Sending to your Mac…")
+                .foregroundStyle(.secondary)
+        } else {
+            switch link.status {
+            case .connecting:
+                Text("Connecting to your Mac…")
+                    .foregroundStyle(.secondary)
+            case .unreachable:
+                Text("Your Mac isn't reachable. Tasks send on your home network.")
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("task.unreachable")
+            case .linked, .unpaired:
+                Text("Goes to your Mac. Claude sees a brief, never your details.")
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("task.line")
+            }
         }
+    }
+
+    static func holds(_ field: AutofillField) -> LocalizedStringResource {
+        LocalizedStringResource("This has your \(field.nameInSentence) in it. Take it out: Threshold fills it in from your vault when a shop asks, after your Face ID.",
+                                comment: "Under the composer, as a task is typed. The variable is a vault field's name, mid-sentence, such as \"street address\".")
     }
 
     private func send() async {
+        // The keyboard goes first, so the new card shows; and the field, read-only while it
+        // sends, has no focus to take back after.
+        typing = false
         sending = true
         defer { sending = false }
         let sent = await link.send(task, source: .typed)
-        if case .sent = sent {
-            // The keyboard goes, so the new card shows.
+        switch sent {
+        case .sent:
             task = ""
-            typing = false
-        } else {
-            refusal = sent.words
-        }
-    }
-}
-
-/// Why Send is off, when it is.
-private struct LinkFooter: View {
-    let status: PhoneLink.Status
-
-    var body: some View {
-        switch status {
-        case .unpaired:
-            Text("Pair with your Mac to send tasks.")
-        case .connecting:
-            Text("Connecting to your Mac…")
-        case .unreachable:
-            Text("Your Mac can't be reached. Threshold sends tasks only on your home network.")
-                .accessibilityIdentifier("task.unreachable")
-        case .linked:
-            EmptyView()
+        case .holds(let field?):
+            held = field
+        default:
+            failed = sent.words
         }
     }
 }
@@ -95,7 +170,8 @@ extension PhoneLink.Sent {
     }
 }
 
-/// One card per task, newest first (work item 7; milestone 6, item 5). A tap opens the card's
+/// One card per task, oldest first, so the newest sits by the composer (work item 7; milestone
+/// 6, items 5 and 6). They scroll in the home's ScrollView, which hosts their swipes. A tap opens the card's
 /// detail, or, for a question put off, the question again. A task that hasn't finished can be
 /// cancelled with a swipe, after a confirmation; a finished card can be deleted from this
 /// iPhone (the Mac keeps its own record).
@@ -103,14 +179,16 @@ struct Cards: View {
     @Environment(PhoneLink.self) private var link
 
     var body: some View {
-        Section("Tasks") {
-            if link.tasks.isEmpty {
-                ContentUnavailableView("No tasks yet", systemImage: "tray", description: Text("Each task you send appears here as a card."))
-            } else {
-                ForEach(link.tasks) { entry in
+        if link.tasks.isEmpty {
+            ContentUnavailableView("No tasks yet", systemImage: "tray", description: Text("Each task you send appears here as a card."))
+                .padding(.top, 80)
+        } else {
+            LazyVStack(spacing: 10) {
+                ForEach(link.tasks.reversed()) { entry in
                     CardItem(entry: entry)
                 }
             }
+            .padding()
         }
     }
 }
@@ -130,7 +208,6 @@ private struct CardItem: View {
                 } label: {
                     CardRow(entry: entry, waiting: question.expires)
                 }
-                .tint(.primary)
                 .accessibilityIdentifier("card")
                 .accessibilityHint("Opens the question")
             } else {
@@ -142,6 +219,7 @@ private struct CardItem: View {
                 .accessibilityIdentifier("card")
             }
         }
+        .buttonStyle(CardStyle())
         .swipeActions {
             if entry.isFinal {
                 Button("Delete", systemImage: "trash", role: .destructive) {
@@ -167,6 +245,19 @@ private struct CardItem: View {
     }
 }
 
+/// A card's look: a rounded tile on the grouped background, dimmed while it's pressed.
+private struct CardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(.rect(cornerRadius: 20))
+    }
+}
+
 /// A task's card in the list (DESIGN-Moments 6.1): the task's words, its phase in one word and
 /// a symbol, and one plain line. Who learned what is in the detail.
 struct CardRow: View {
@@ -178,9 +269,11 @@ struct CardRow: View {
     var body: some View {
         let phase = Phase(entry, waiting: waiting != nil)
         VStack(alignment: .leading, spacing: 4) {
+            Text(entry.seen, format: Calendar.current.isDateInToday(entry.seen) ? .dateTime.hour().minute() : .dateTime.month(.abbreviated).day())
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if let text = entry.text {
                 Text(text)
-                    .lineLimit(4)
             } else {
                 Text("The task's text was withheld.")
                     .italic()

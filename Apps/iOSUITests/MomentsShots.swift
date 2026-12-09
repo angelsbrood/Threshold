@@ -21,15 +21,16 @@ final class MomentsShots: XCTestCase {
     /// The one-part question screens at the medium height (10, 12, 15, 16) wait: at the largest
     /// size the audit calls their title and quote clipped though the shots show them whole, and
     /// the same header with other words audits clean (2026-12-09; revisited at item 8's re-shoot).
-    /// The home screens (01–05, 14) join with item 6, which rebuilds the composer: its section's
-    /// footer audits as clipped text, there since before item 5. The cancel's confirmation (33)
+    /// The home screens (01–05, 14) joined with item 6, which rebuilt the composer (an element
+    /// above the old form's cards audited as clipped text). The cancel's confirmation (33)
     /// is the system's popover, and the audit calls the composer's text it covers inaccessible.
     /// The detail's end (31) is shot scrolled to the bottom: at the default size the audit's
     /// Dynamic Type check, growing the text, pushes the last rows below the screen and reports
     /// them unscaled and clipped (frames past the screen's bottom, 2026-12-09); the largest
     /// size, which gates Dynamic Type, audits it clean.
     static let gated: Set<String> = [
-        "11-question-entry", "13-question-note",
+        "01-home-empty", "02-home-typed", "03-home-cards", "04-not-sent", "05-unreachable",
+        "11-question-entry", "13-question-note", "14-question-put-off",
         "20-release-arrived", "21-release-withdrawn", "22-release-expired",
         "30-card-detail", "32-card-stopped",
         "40-settings", "41-vault",
@@ -66,18 +67,17 @@ final class MomentsShots: XCTestCase {
         send("Buy a rug and hold there", in: app)
         send("Buy a 26 cm cast iron pan", in: app)
         XCTAssert(wait(until: card("cast iron pan", in: app).label.contains("Order 1000")))
-        // At the largest sizes the second card is below the fold, and a list makes only what shows.
-        XCTAssert(reveal(card("rug", in: app), in: app))
+        // The cards run oldest first, the newest by the composer: at the largest sizes the rug
+        // is above the fold, and a lazy stack makes only what shows.
+        XCTAssert(reveal(card("rug", in: app), in: app, down: true))
         XCTAssert(wait(until: card("rug", in: app).label.contains("Working")))
         shoot("03-home-cards", app)
     }
 
     func test04NotSent() {
         let app = launch(.linked, extra: ["-ThresholdFixtureTask", "email"])
-        let send = app.buttons["task.send"]
-        XCTAssert(wait(until: send.isEnabled))
-        send.tap()
-        XCTAssert(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        // Caught as it's checked: the line under the composer names the field, Send is off.
+        XCTAssert(app.descendants(matching: .any)["task.holds"].firstMatch.waitForExistence(timeout: 5))
         shoot("04-not-sent", app)
     }
 
@@ -265,6 +265,11 @@ final class MomentsShots: XCTestCase {
         // there, every Dynamic Type issue counts.
         let largest = ProcessInfo.processInfo.environment["MOMENTS_PASS"] == "ax"
         let strict = mode == "strict" || (mode != "report" && Self.gated.contains(name))
+        // Content scrolled under the navigation bar is blurred by the system's scroll edge
+        // effect, and the audit reads the blur as failed contrast (14 at the largest size,
+        // 2026-12-09: a card's time, straddling the bar's bottom edge). Only an element that
+        // straddles that edge is scrolled content; the bar's own title lies inside it.
+        let bar = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame : .null
         var issues: [String] = []
         var failing = 0
         do {
@@ -279,6 +284,8 @@ final class MomentsShots: XCTestCase {
                     // A control that's off, such as Send before each part is answered: WCAG's
                     // contrast minimum exempts inactive components.
                     || (issue.auditType == .contrast && issue.element?.isEnabled == false)
+                    || (issue.auditType == .contrast && !bar.isNull
+                        && (issue.element.map { $0.frame.minY < bar.maxY && $0.frame.maxY > bar.maxY } ?? false))
                 issues.append("\(warning ? "warning, " : "")\(Self.name(issue.auditType)): \(issue.compactDescription) [\(element)]")
                 if !warning { failing += 1 }
                 // Every issue is taken here, so the report is attached before the screen fails.
@@ -368,7 +375,7 @@ final class MomentsShots: XCTestCase {
     /// lazy form's rows below the fold don't exist until they're scrolled to.
     /// Swipes up until `element` can be tapped, and the scroll has stopped: a tap mid-scroll
     /// lands on whatever has moved under it (at the largest sizes, Stop This Task under Not Now).
-    private func reveal(_ element: XCUIElement, in app: XCUIApplication, seconds: Double = 12) -> Bool {
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, seconds: Double = 12, down: Bool = false) -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
         var swiped = Date()
         var moved = false
@@ -376,7 +383,8 @@ final class MomentsShots: XCTestCase {
             let settled = !moved || Date().timeIntervalSince(swiped) > 1.2
             if settled, element.exists, element.isHittable { return true }
             if Date().timeIntervalSince(swiped) > 1.5 {
-                app.swipeUp(velocity: .slow)
+                // `down`: the element is above, as an older card is on the home screen.
+                if down { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
                 swiped = Date()
                 moved = true
             }
