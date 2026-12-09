@@ -50,7 +50,7 @@ struct FixesTests {
     @Test("Every fix at once leaves Inkling's judgment and the checks stock")
     func allAtOnce() async throws {
         let all = Self.models(LocalFixes(judge: Set(JudgeFix.allCases), brief: Set(BriefFix.allCases), draw: Set(DrawFix.allCases)))
-        for kind in [RequestSkeleton.Kind.judgmentInkling, .l2, .l3, .additions] {
+        for kind in [RequestSkeleton.Kind.judgmentInkling, .l2, .l3, .additions, .additionsNotes] {
             #expect(try await RequestSkeleton.pin(kind, models: all) == RequestPinTests.pins[kind], "\(kind.rawValue)")
         }
     }

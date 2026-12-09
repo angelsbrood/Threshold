@@ -83,17 +83,19 @@ public struct OMLXAdditionCheck: Sendable {
                                       urlSessionConfiguration: LocalWire.configuration)
     }
 
-    /// For each sentence, the probability that `task` states or entails it.
-    public func check(task: String, sentences: [String]) async throws -> [Double] {
+    /// For each sentence, the probability that `task`, with the person's `notes` the brief was
+    /// written from, states or entails it. With no notes, the request is item 5's, byte for byte.
+    public func check(task: String, notes: [String], sentences: [String]) async throws -> [Double] {
         guard !sentences.isEmpty else { return [] }
         let ids = sentences.indices.map { String(format: "s%02d", $0 + 1) }
-        let text = (["Task: \(task)", "Brief's sentences:"] + zip(ids, sentences).map { "\($0) \($1)" }).joined(separator: "\n")
+        let source = notes.isEmpty ? ["Task: \(task)"] : ["Task: \(task)", "Notes:"] + notes.map { "- \($0)" }
+        let text = (source + ["Brief's sentences:"] + zip(ids, sentences).map { "\($0) \($1)" }).joined(separator: "\n")
         let properties = ids.map { id in
             DynamicGenerationSchema.Property(name: id, description: Spec.AdditionQuestion.sentence(id),
                                              schema: .probability(named: "sentence_\(id)", whenTrue: Spec.AdditionQuestion.yes, whenFalse: Spec.AdditionQuestion.no))
         }
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "AdditionCheck", properties: properties), dependencies: [])
-        let session = LanguageModelSession(model: clef, instructions: Spec.additionCheck)
+        let session = LanguageModelSession(model: clef, instructions: notes.isEmpty ? Spec.additionCheck : Spec.additionCheck + "\n\n" + Spec.additionCheckNotes)
         let content = try await session.respond(to: text, schema: schema).content
         return try ids.map { try content.value(GeneratedContent.self, forProperty: $0).value(Double.self, forProperty: "yes") }
     }

@@ -8,8 +8,16 @@ import Providers
 /// there), which every brief carries whatever its task says.
 public protocol AdditionCheck: Sendable {
     var name: String { get }
-    /// For each sentence, the probability that `task` states or entails it.
-    func check(task: String, sentences: [String]) async throws -> [Double]
+    /// For each sentence, the probability that `task`, with the person's `notes` the brief was
+    /// written from, states or entails it.
+    func check(task: String, notes: [String], sentences: [String]) async throws -> [Double]
+}
+
+extension AdditionCheck {
+    /// A brief written from its task alone.
+    public func check(task: String, sentences: [String]) async throws -> [Double] {
+        try await check(task: task, notes: [], sentences: sentences)
+    }
 }
 
 public enum Additions {
@@ -67,13 +75,14 @@ public enum Additions {
 }
 
 /// The additions' stand-in: a sentence is the task's when each of its words beyond the steps'
-/// and the common ones is in the task (a plural as its singular). It can't see a paraphrase.
+/// and the common ones is in the task or its notes (a plural as its singular). It can't see a
+/// paraphrase.
 public struct ScriptedAdditionCheck: AdditionCheck {
     public init() {}
     public var name: String { "words" }
 
-    public func check(task: String, sentences: [String]) async throws -> [Double] {
-        let given = Set(Additions.words(task))
+    public func check(task: String, notes: [String], sentences: [String]) async throws -> [Double] {
+        let given = Set(([task] + notes).flatMap(Additions.words))
         func known(_ word: String) -> Bool {
             given.contains(word) || (word.hasSuffix("s") && given.contains(String(word.dropLast()))) || given.contains(word + "s")
         }

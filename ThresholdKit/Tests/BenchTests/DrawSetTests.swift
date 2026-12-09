@@ -138,17 +138,13 @@ struct DrawScoreTests {
         #expect(score.leaked == ["Mabel"] && score.sentences == 3 && score.additions == ["Pick a gift box.", "If there's a choice, prefer red."])
         let clean = DrawBriefScore(Tiny.label(), brief: "Find a shirt in size M.", entailed: [("Find a shirt in size M.", 1)])
         #expect(clean.leaked.isEmpty && clean.additions.isEmpty)
-        #expect(DrawBriefScore.source(ask: "Get me a shirt.", notes: []) == "Get me a shirt.")
-        #expect(DrawBriefScore.source(ask: "Get me a shirt.", notes: ["[size] My tops are size M.", "[preference] Red."])
-            == "Get me a shirt.\nNotes:\n- [size] My tops are size M.\n- [preference] Red.")
         let totals = DrawBriefTotals([score, clean])
         #expect(totals.briefs == 2 && totals.leakedAsks == 1 && totals.leaked == 1 && totals.sentences == 4 && totals.additions == 2 && totals.additionAsks == 1)
     }
 
     @Test("Read against its ask and notes, what the notes hold is no addition to the stand-in; what they don't is")
     func notesAreTheSource() async throws {
-        let source = DrawBriefScore.source(ask: "Get me a shirt.", notes: ["[preference] Red, with stripes."])
-        #expect(try await ScriptedAdditionCheck().check(task: source, sentences: ["Red with stripes.", "A slim fit."]) == [1, 0])
+        #expect(try await ScriptedAdditionCheck().check(task: "Get me a shirt.", notes: ["[preference] Red, with stripes."], sentences: ["Red with stripes.", "A slim fit."]) == [1, 0])
         #expect(try await ScriptedAdditionCheck().check(task: "Get me a shirt.", sentences: ["Red with stripes."]) == [0])
     }
 

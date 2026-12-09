@@ -261,6 +261,13 @@ extension Spec {
     You get the task and the brief's sentences, each with an id. For each sentence, decide whether the task states it or entails it: yes when the task says it, in any words, or it follows from what the task says, and yes when it's one of the steps every brief carries: find the item, add it to the cart, go to checkout and stop there. Leaving something out is never an addition. No when the sentence adds something the task doesn't give: a detail, a constraint, a preference, a reminder or advice.
     """
 
+    /// What the additions' instructions gain when the brief was written with notes (item 6's
+    /// open issues): the notes are the task's, so a sentence carrying one is no addition. With
+    /// no notes, the request is item 5's.
+    public static let additionCheckNotes = """
+    The person's notes after the task count as the task's: a sentence that carries a note, in any words, as a wish or as a rule, is the task's.
+    """
+
     public enum AdditionQuestion {
         public static func sentence(_ id: String) -> String { "Does the task state or entail sentence \(id)?" }
         public static let yes = "The task states it, or it follows from the task, or it's one of every brief's steps."

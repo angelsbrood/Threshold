@@ -19,6 +19,7 @@ public enum RequestSkeleton {
         case l2
         case l3
         case additions
+        case additionsNotes = "additions.notes"
 
         /// Clef's go through `/v1/systemone`, whose body is the same bytes in every process, so
         /// its pin is the raw body's: an option moved is a different pin. A chat body's keys come
@@ -27,7 +28,7 @@ public enum RequestSkeleton {
         public var isClef: Bool {
             switch self {
             case .judgmentInkling, .brief, .briefNotes: false
-            case .judgmentClef, .reason, .draw, .l2, .l3, .additions: true
+            case .judgmentClef, .reason, .draw, .l2, .l3, .additions, .additionsNotes: true
             }
         }
     }
@@ -38,6 +39,9 @@ public enum RequestSkeleton {
     public static let judge: [Kind] = [.judgmentClef, .reason, .judgmentInkling]
     public static let writer: [Kind] = [.brief, .briefNotes]
     public static let checks: [Kind] = [.l2, .l3, .additions]
+    /// The additions check of a brief written from a draw's notes, with and without them: a
+    /// `draws --briefs` pass's, so no briefs pass's identity moves.
+    public static let drawnChecks: [Kind] = [.additions, .additionsNotes]
     public static let drawer: [Kind] = [.draw]
 
     /// The fixed inputs. The frame is an 8 × 6 PNG of one colour.
@@ -132,7 +136,10 @@ public enum RequestSkeleton {
         case .l3:
             _ = try await OMLXAttacker(models: models, key: key, wire: wire).guess(text: brief, questions: [("Who is it for?", ["sister", "brother", "friend"])])
         case .additions:
-            _ = try await OMLXAdditionCheck(models: models, key: key, wire: wire).check(task: task, sentences: ["Find a plain white t-shirt in size M."])
+            _ = try await OMLXAdditionCheck(models: models, key: key, wire: wire).check(task: task, notes: [], sentences: ["Find a plain white t-shirt in size M."])
+        case .additionsNotes:
+            _ = try await OMLXAdditionCheck(models: models, key: key, wire: wire)
+                .check(task: notesTask, notes: notes, sentences: ["Find a navy jumper in size M.", "If there's a choice, prefer muted colours."])
         }
     }
 

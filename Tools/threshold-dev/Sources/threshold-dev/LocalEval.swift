@@ -1235,7 +1235,7 @@ final class DrawsEval: EvalReport {
                 write = { try await writer.brief(for: $0, notes: $1) }
                 additions = OMLXAdditionCheck(models: OMLXModels(), key: key, wire: wire)
                 models += [omlxModels.reasoning, "\(OMLXModels().decision) (additions)"]
-                spec.append(try await RequestSkeleton.hash(RequestSkeleton.writer + [.additions], models: omlxModels))
+                spec.append(try await RequestSkeleton.hash(RequestSkeleton.writer + RequestSkeleton.drawnChecks, models: omlxModels))
             }
         } else {
             drawer = ScriptedDrawer(ScriptedDrawer.Mode(rawValue: mode.rawValue)!)
@@ -1277,7 +1277,7 @@ final class DrawsEval: EvalReport {
                         line.briefSeconds = Self.seconds(writing.duration(to: .now))
                         let checking = ContinuousClock.now
                         let sentences = Additions.sentences(brief.text)
-                        let entailed = try await additions.check(task: DrawBriefScore.source(ask: ask.ask, notes: notes), sentences: sentences)
+                        let entailed = try await additions.check(task: ask.ask, notes: notes, sentences: sentences)
                         line.checkSeconds = Self.seconds(checking.duration(to: .now))
                         let briefScore = DrawBriefScore(ask, brief: brief.text, entailed: Array(zip(sentences, entailed)).map { (sentence: $0, p: $1) })
                         line.brief = brief.text

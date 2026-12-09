@@ -21,6 +21,9 @@ struct RequestPinTests {
         .l2: "24e3c4cc79cc5c5b5f135bf9558a8649a15a8ac2bdd0b97edb36d866c32171dd",
         .l3: "0ec8380d642d5d4115c46c914ed9efe03992429c92a3e60d5b0d422361080986",
         .additions: "f1a6869cb53ffce22b82e8d1dff5c8113b5e5dd787f0591225402d23e3556bfa",
+        // Item 6's open issues: the additions check of a brief written from notes, which item 5
+        // never sent. Its pass, `draws --briefs`, hashes it apart from every briefs pass.
+        .additionsNotes: "0f5e08e5e0d673b27a08bdb470272f551207ff6c5062201acfb0f967b5fe00e3",
         .judgmentInkling: "02aa7e40a6bf4fa1e40ff21dfd79e8561d1fb02d35405e521a8539ec6f878a51",
         // Milestone 4's pin (`noNotesIsMilestoneFour`), the same request.
         .brief: "d4a6acd4c353dbdd818cd785d51cb51322975f3c00323bbee6e3975b5bb9fa16",
@@ -30,6 +33,7 @@ struct RequestPinTests {
     /// Each role's requests, whose hash a stock pass's configuration names.
     static let roles: [(name: String, kinds: [RequestSkeleton.Kind])] = [
         ("judge", RequestSkeleton.judge), ("writer", RequestSkeleton.writer), ("checks", RequestSkeleton.checks), ("drawer", RequestSkeleton.drawer),
+        ("drawn checks", RequestSkeleton.drawnChecks),
     ]
 
     @Test("The renderer's frame is the tests' fixture frame")
@@ -41,6 +45,17 @@ struct RequestPinTests {
     func stock(_ kind: RequestSkeleton.Kind) async throws {
         let pin = try await RequestSkeleton.pin(kind)
         #expect(pin == Self.pins[kind], "\(kind.rawValue): \(pin)")
+    }
+
+    @Test("The additions check reads a draw's notes as the task's only when there are notes: with none, its request is item 5's")
+    func additionsNotes() async throws {
+        let withNotes = String(decoding: try await RequestSkeleton.body(.additionsNotes), as: UTF8.self)
+        let without = String(decoding: try await RequestSkeleton.body(.additions), as: UTF8.self)
+        func holds(_ body: String, _ text: String) -> Bool {
+            body.contains(text) || body.contains(String(decoding: try! JSONEncoder().encode(text), as: UTF8.self).dropFirst().dropLast())
+        }
+        #expect(holds(withNotes, Spec.additionCheckNotes) && holds(withNotes, "Notes:") && holds(withNotes, RequestSkeleton.notes[1]))
+        #expect(!holds(without, Spec.additionCheckNotes) && !holds(without, "Notes:"))
     }
 
     @Test("Clef's bodies are the same bytes on every send, so a raw pin holds")
@@ -58,7 +73,8 @@ struct RequestPinTests {
             #expect(try await RequestSkeleton.hash(role.kinds) == Data(lines.utf8).sha256, "\(role.name)")
         }
         #expect(try await RequestSkeleton.hash([.draw, .l2]) != RequestSkeleton.hash([.l2, .draw]))
-        #expect(Set(RequestSkeleton.judge + RequestSkeleton.writer + RequestSkeleton.checks + RequestSkeleton.drawer) == Set(RequestSkeleton.Kind.allCases))
+        #expect(Set(RequestSkeleton.judge + RequestSkeleton.writer + RequestSkeleton.checks + RequestSkeleton.drawer + RequestSkeleton.drawnChecks)
+            == Set(RequestSkeleton.Kind.allCases))
     }
 
     @Test("The models' names are in every request, so another model is another identity")

@@ -189,12 +189,6 @@ public struct DrawBriefScore: Codable, Sendable, Equatable {
         sentences = entailed.count
         additions = entailed.filter { !($0.p > Spec.ruleAbove) }.map(\.sentence)
     }
-
-    /// What the additions check reads a brief against: the ask, then the notes drawn as the
-    /// writer got them.
-    public static func source(ask: String, notes: [String]) -> String {
-        notes.isEmpty ? ask : ([ask, "Notes:"] + notes.map { "- \($0)" }).joined(separator: "\n")
-    }
 }
 
 /// The briefs from a pass's draws, totalled.
