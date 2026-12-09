@@ -44,9 +44,9 @@ struct FootprintTests {
         // A card from before the footprint decodes with none.
         let old = #"{"id":"00000000-0000-0000-0000-000000000001","revision":2,"state":"completed"}"#
         #expect(try JSONDecoder().decode(LinkWire.Card.self, from: Data(old.utf8)).footprint == nil)
-        // A newer Mac's push kind is left out, and the card kept.
-        let newer = #"{"id":"00000000-0000-0000-0000-000000000001","revision":2,"state":"completed","footprint":{"agents":[],"pushes":["question","liveActivity"],"roomErased":true,"checksPassed":true}}"#
-        #expect(try JSONDecoder().decode(LinkWire.Card.self, from: Data(newer.utf8)).footprint?.pushes == [.question])
+        // A newer Mac's push kind is left out, and the card kept; item 7's progress is known.
+        let newer = #"{"id":"00000000-0000-0000-0000-000000000001","revision":2,"state":"completed","footprint":{"agents":[],"pushes":["question","progress","watch"],"roomErased":true,"checksPassed":true}}"#
+        #expect(try JSONDecoder().decode(LinkWire.Card.self, from: Data(newer.utf8)).footprint?.pushes == [.question, .progress])
     }
 
     @Test("The release block is the signed one's, field for field (rule 7)")

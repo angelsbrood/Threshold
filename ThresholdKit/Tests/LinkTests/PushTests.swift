@@ -32,6 +32,9 @@ struct PushTests {
         let aps = try #require(object["aps"] as? [String: Any])
         let alert = try #require(aps["alert"] as? [String: String])
         #expect(Set(object.keys) == ["aps", key])
+        // Time Sensitive (milestone 6, item 7): each waits five minutes at most.
+        #expect(Set(aps.keys) == ["alert", "sound", "interruption-level"])
+        #expect(aps["interruption-level"] as? String == "time-sensitive")
         return (try #require(alert["title"]), try #require(alert["body"]), try #require(object[key] as? String), alert)
     }
 

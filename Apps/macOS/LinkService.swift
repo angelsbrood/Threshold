@@ -5,6 +5,7 @@ import Link
 import LinkCA
 import Orchestrator
 import os
+import Phases
 import Scanning
 import Security
 
@@ -33,6 +34,9 @@ final class LinkService {
     private(set) var desk: LinkDesk?
     /// APNs, once the team's key is in the Keychain (item 6).
     private var push: APNsClient?
+    /// Each Live Activity's last push's timestamp: APNs counts in seconds, and the phone keeps
+    /// the update with the latest, so a phase that changes twice in a second still lands.
+    private var stamps: [Data: Int] = [:]
 
     /// `~/Library/Application Support/Threshold/link/link.jsonl`.
     static var logURL: URL { LinkLog.standardURL }
@@ -134,6 +138,32 @@ final class LinkService {
         case .questioned(let question):
             send(PushSummary.payload(for: question), for: "a question", request: question.request, expires: question.expires,
                  task: question.task, kind: .question)
+        case .phase(let task, let token, let state):
+            show(state, on: token, task: task)
+        }
+    }
+
+    /// Task `task`'s phase, on its Live Activity (milestone 6, item 7): the phase alone
+    /// (`ActivityPush`), at once when the person is needed or the task ended, else when the
+    /// phone's power allows.
+    private func show(_ state: TaskActivityState, on token: Data, task: UUID) {
+        guard let push else { return }
+        let stamp = max(Int(Date().timeIntervalSince1970), (stamps[token] ?? 0) + 1)
+        stamps[token] = stamp
+        guard let payload = ActivityPush.payload(state, now: Date(timeIntervalSince1970: TimeInterval(stamp))) else {
+            log.error("push: no Live Activity update: the tripwire refused it")
+            return
+        }
+        let urgent = state.phase.needsYou || state.phase.isFinal
+        let log = log
+        Task {
+            do {
+                try await push.send(payload, to: token, as: .liveActivity(urgent: urgent), expires: Date().addingTimeInterval(3600))
+                log.notice("push: the Live Activity shows \(state.phase.rawValue, privacy: .public)")
+                await MainActor.run { TaskRuns.pushed(.progress, for: task) }
+            } catch {
+                log.error("push: no Live Activity update: \(String(describing: error), privacy: .public)")
+            }
         }
     }
 

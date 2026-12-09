@@ -6,13 +6,15 @@ let package = Package(
     platforms: [
         .macOS("27.0"),
         // Threshold for iPhone links only the targets that build for iOS (Envelope, Fields,
-        // Household, Link and Scanning), so the rest never enter its build graph.
+        // Household, Link, Phases and Scanning), and its Live Activity's extension only Phases,
+        // so the rest never enter their build graphs.
         .iOS("27.0"),
     ],
     products: [
         .library(name: "Envelope", targets: ["Envelope"]),
         .library(name: "Fields", targets: ["Fields"]),
         .library(name: "Household", targets: ["Household"]),
+        .library(name: "Phases", targets: ["Phases"]),
         .library(name: "CleanRoom", targets: ["CleanRoom"]),
         .library(name: "Providers", targets: ["Providers"]),
         .library(name: "Loop", targets: ["Loop"]),
@@ -65,6 +67,11 @@ let package = Package(
         // Keychain, which the iPhone app supplies. Builds for iOS.
         .target(name: "Household", dependencies: ["Fields"]),
 
+        // A task's phase, as the surfaces outside the app show it (milestone 6, item 7): the Live
+        // Activity's state, which the Mac pushes and the iPhone's extension draws. No
+        // dependencies, so the extension links nothing else.
+        .target(name: "Phases"),
+
         // VM lifecycle through Virtualization, and the host end of the socket.
         .target(name: "CleanRoom", dependencies: ["Envelope", "Scanning"]),
 
@@ -115,7 +122,7 @@ let package = Package(
         // b36e9e2): its frames, QUIC with mutual TLS pinned to Threshold's own CA, Bonjour,
         // the roads, the session host and client, and the link log. Apple's frameworks only,
         // so the iPhone app gains no package dependency.
-        .target(name: "Link", dependencies: ["Envelope", "Fields", "Household"]),
+        .target(name: "Link", dependencies: ["Envelope", "Fields", "Household", "Phases"]),
 
         // The Mac's certificate authority for the link: its key in the Secure Enclave, the
         // listener's leaf and the phone's. macOS only (the iPhone never issues).
@@ -164,7 +171,7 @@ let package = Package(
                                                        .product(name: "MockShop", package: "MockShop"),
                                                        .product(name: "DecisionFoundationModels", package: "DecisionFoundationModels")]),
         .testTarget(name: "BaselineTests", dependencies: ["Baseline", "Local", "Providers", .product(name: "MCP", package: "swift-sdk")]),
-        .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", "Household", .product(name: "X509", package: "swift-certificates")]),
+        .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", "Household", "Phases", .product(name: "X509", package: "swift-certificates")]),
         // Run in the iOS Simulator by `scripts/build.sh link-sim`, against `threshold-dev link
         // serve --test` on the Mac. Without its material (TEST_RUNNER_LINK_*), every test skips.
         .testTarget(name: "LinkSimulatorTests", dependencies: ["Link"]),

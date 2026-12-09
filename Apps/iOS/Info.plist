@@ -31,6 +31,8 @@
 	<string>Threshold uses Face ID to show you what a checkout asks for and to release it, and to show the values in your vault.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Threshold finds Threshold on your Mac over your local network, and talks to it there.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

@@ -67,6 +67,9 @@ public actor PhoneDesk {
     /// they had: still named as held, so the Mac doesn't send them again.
     private var deleted: [UUID: Int] = [:]
     private var requests: [UUID: Open] = [:]
+    /// Each task's Live Activity's push token (milestone 6, item 7), sent again on each session
+    /// while its task runs.
+    private var activities: [UUID: Data] = [:]
     private var current: (id: Int, send: LinkSend)?
     private var sessions = 0
 
@@ -88,8 +91,8 @@ public actor PhoneDesk {
     // MARK: - Sessions
 
     /// Makes `send` the desk's way to the Mac, in place of any session before. It sends
-    /// `CardsSubscribe` with the cards held, then every task not yet accepted. Returns the
-    /// session's id, for `detach`.
+    /// `CardsSubscribe` with the cards held, then every task not yet accepted, then the Live
+    /// Activities' tokens of the tasks still running. Returns the session's id, for `detach`.
     public func attach(_ send: @escaping LinkSend) -> Int {
         sessions += 1
         current = (sessions, send)
@@ -97,6 +100,9 @@ public actor PhoneDesk {
         send(LinkWire.CardsSubscribe(held: held))
         for submit in pending {
             send(submit)
+        }
+        for (task, token) in activities.sorted(by: { $0.key.uuidString < $1.key.uuidString }) where cards[task]?.state.isFinal != true {
+            send(LinkWire.ActivityToken(task: task, token: token))
         }
         return sessions
     }
@@ -218,6 +224,14 @@ public actor PhoneDesk {
         cards[id] = nil
         deleted[id] = card.revision
         return true
+    }
+
+    /// Gives the Mac task `task`'s Live Activity's push token (milestone 6, item 7): now, if
+    /// there's a session, and on each session after while the task runs.
+    public func activity(_ task: UUID, token: Data) {
+        guard activities[task] != token else { return }
+        activities[task] = token
+        current?.send(LinkWire.ActivityToken(task: task, token: token))
     }
 
     /// Asks the Mac to cancel task `id`. A task not yet sent is dropped here.

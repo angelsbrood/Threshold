@@ -44,6 +44,9 @@ targets:
         product: Household
       - package: ThresholdKit
         product: Local
+      # A task's phase, for its Live Activity's pushes (milestone 6, item 7).
+      - package: ThresholdKit
+        product: Phases
     info:
       path: macOS/Info.plist
       properties:
@@ -68,12 +71,16 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
   # The person's surface. It links only ThresholdKit's iOS targets: the link's framing
   # (Envelope), the field vocabulary (Fields), the vault's compartments (Household), the link
-  # (Link), and the byte scan (Scanning) for Debug builds' pairing checks.
+  # (Link), a task's phase (Phases), and the byte scan (Scanning) for Debug builds' pairing
+  # checks. It embeds its Live Activity's extension.
   Threshold-iOS:
     type: application
     platform: iOS
-    sources: [iOS]
+    sources: [iOS, Shared]
     dependencies:
+      - target: Threshold-iOS-Activity
+      - package: ThresholdKit
+        product: Phases
       - package: ThresholdKit
         product: Envelope
       - package: ThresholdKit
@@ -102,18 +109,48 @@ targets:
         NSFaceIDUsageDescription: Threshold uses Face ID to show you what a checkout asks for and to release it, and to show the values in your vault.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # A running task's Live Activity (milestone 6, item 7).
+        NSSupportsLiveActivities: true
     # Push (work item 6): the Mac's ask arrives as an alert. Automatic signing adds the
-    # capability to the App ID (approved 2026-12-05).
+    # capability to the App ID (approved 2026-12-05). The ask's and the question's alerts are
+    # Time Sensitive (milestone 6, item 7; the capability approved 2026-12-09).
     entitlements:
       path: iOS/Threshold.entitlements
       properties:
         aps-environment: development
+        com.apple.developer.usernotifications.time-sensitive: true
     settings:
       base:
         PRODUCT_NAME: Threshold
         PRODUCT_BUNDLE_IDENTIFIER: moon.Threshold
         TARGETED_DEVICE_FAMILY: "1"
         # The words (milestone 6): every string the person reads goes through Localizable.xcstrings.
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+  # A running task's Live Activity (milestone 6, item 7): its views on the Lock Screen and in
+  # the Dynamic Island. It links Phases alone: it draws a phase, and knows nothing else of the
+  # task. Its App ID, moon.Threshold.Activity, is registered by automatic signing (approved
+  # 2026-12-09).
+  Threshold-iOS-Activity:
+    type: app-extension
+    platform: iOS
+    sources: [iOSActivity, Shared]
+    dependencies:
+      - package: ThresholdKit
+        product: Phases
+    info:
+      path: iOSActivity/Info.plist
+      properties:
+        CFBundleDisplayName: Threshold
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_NAME: ThresholdActivity
+        PRODUCT_BUNDLE_IDENTIFIER: moon.Threshold.Activity
+        TARGETED_DEVICE_FAMILY: "1"
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
   # The iPhone app's UI tests (work item 7), in the Simulator, against the app's fixture: a

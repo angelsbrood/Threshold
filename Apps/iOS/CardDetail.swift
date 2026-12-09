@@ -164,6 +164,8 @@ private struct Footprints: View {
                         Text("Its push service carried a notice that a task was ready for your Face ID.", comment: "Apple's block: the release ask's push.")
                     case .question:
                         Text("Its push service carried a notice that Threshold had a question.", comment: "Apple's block: the draw question's push.")
+                    case .progress:
+                        Text("Its push service carried the task's progress to your Lock Screen, a step at a time.", comment: "Apple's block: the Live Activity's updates.")
                     }
                 }
                 Text("The notices held none of the task's words.", comment: "Apple's block: what the pushes didn't hold.")

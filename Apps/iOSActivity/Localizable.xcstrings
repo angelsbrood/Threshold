@@ -1,0 +1,65 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld of %lld" : {
+      "comment" : "The Live Activity's step: the first variable is the step, the second how many, as in 2 of 4.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Didn't finish" : {
+      "comment" : "A task's phase on the Lock Screen: it failed."
+    },
+    "Done" : {
+      "comment" : "A task's phase on the Lock Screen: it finished."
+    },
+    "Needs an answer" : {
+      "comment" : "A task's phase on the Lock Screen: a question waits for the person."
+    },
+    "Needs you" : {
+      "comment" : "The Live Activity, when the task waits for the person's answer or Face ID."
+    },
+    "Open Threshold to answer." : {
+      "comment" : "The Live Activity's line when a question waits."
+    },
+    "Open Threshold to check your order and send it." : {
+      "comment" : "The Live Activity's line when the order waits for Face ID."
+    },
+    "Open Threshold to see what happened." : {
+      "comment" : "The Live Activity's line once the task failed."
+    },
+    "Open Threshold to see who learned what." : {
+      "comment" : "The Live Activity's line once the task is done."
+    },
+    "Open Threshold to see why." : {
+      "comment" : "The Live Activity's line once the task stopped."
+    },
+    "Reading your notes" : {
+      "comment" : "A task's phase on the Lock Screen: the Mac reads the person's notes for it."
+    },
+    "Ready for Face ID" : {
+      "comment" : "A task's phase on the Lock Screen: the order waits for the person's Face ID."
+    },
+    "Stopped" : {
+      "comment" : "A task's phase on the Lock Screen: refused, declined or cancelled."
+    },
+    "The agent is working on it." : {
+      "comment" : "The Live Activity's line during the agent's run."
+    },
+    "Threshold" : {
+      "comment" : "The Live Activity's header: the app's name."
+    },
+    "Working" : {
+      "comment" : "A task's phase on the Lock Screen: the agent's run."
+    },
+    "Your Mac is reading your notes for it." : {
+      "comment" : "The Live Activity's line while the Mac reads the notes."
+    }
+  },
+  "version" : "1.0"
+}

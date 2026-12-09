@@ -2,9 +2,10 @@ import CryptoKit
 import Foundation
 import Link
 
-/// Sends the ask's alert through APNs (work item 6), with token authentication: an ES256
-/// token signed by the team's APNs key, renewed every 40 minutes (APNs takes one between 20
-/// and 60 minutes old). Development builds register with the sandbox environment.
+/// Sends the ask's alert through APNs (work item 6), and a task's Live Activity's updates
+/// (milestone 6, item 7), with token authentication: an ES256 token signed by the team's APNs
+/// key, renewed every 40 minutes (APNs takes one between 20 and 60 minutes old). Development
+/// builds register with the sandbox environment.
 public actor APNsClient {
     public enum Environment: String, Sendable {
         case sandbox = "api.sandbox.push.apple.com"
@@ -17,6 +18,36 @@ public actor APNsClient {
         public let reason: String
 
         public var description: String { "APNs answered \(status)\(reason.isEmpty ? "" : " (\(reason))")" }
+    }
+
+    /// What a push is: an alert, to the app's topic at once; or a Live Activity's update, to the
+    /// app's activity topic, at once only when it's `urgent` (the person is needed, or the task
+    /// ended), else when the phone's power allows, which APNs doesn't count against the
+    /// activity's budget.
+    public enum Kind: Sendable, Equatable {
+        case alert
+        case liveActivity(urgent: Bool)
+
+        var pushType: String {
+            switch self {
+            case .alert: "alert"
+            case .liveActivity: "liveactivity"
+            }
+        }
+
+        func topic(_ app: String) -> String {
+            switch self {
+            case .alert: app
+            case .liveActivity: app + ".push-type.liveactivity"
+            }
+        }
+
+        var priority: String {
+            switch self {
+            case .alert, .liveActivity(urgent: true): "10"
+            case .liveActivity(urgent: false): "5"
+            }
+        }
     }
 
     private let key: P256.Signing.PrivateKey
@@ -37,25 +68,31 @@ public actor APNsClient {
         self.session = session
     }
 
-    /// Posts `payload` to `device` as an alert. `collapse` makes a later push with the same id
-    /// replace this one on the phone; `expires` is when APNs stops trying.
-    public func send(_ payload: Data, to device: Data, collapse: String, expires: Date) async throws {
-        let hex = device.map { String(format: "%02x", $0) }.joined()
-        var request = URLRequest(url: URL(string: "https://\(environment.rawValue)/3/device/\(hex)")!)
-        request.httpMethod = "POST"
-        request.httpBody = payload
-        request.setValue("bearer \(try bearer())", forHTTPHeaderField: "authorization")
-        request.setValue(topic, forHTTPHeaderField: "apns-topic")
-        request.setValue("alert", forHTTPHeaderField: "apns-push-type")
-        request.setValue("10", forHTTPHeaderField: "apns-priority")
-        request.setValue(String(collapse.prefix(64)), forHTTPHeaderField: "apns-collapse-id")
-        request.setValue(String(Int(expires.timeIntervalSince1970)), forHTTPHeaderField: "apns-expiration")
-        let (data, response) = try await session.data(for: request)
+    /// Posts `payload` to `device` (a device token, or a Live Activity's) as `kind`.
+    /// `collapse` makes a later push with the same id replace this one on the phone; `expires`
+    /// is when APNs stops trying.
+    public func send(_ payload: Data, to device: Data, as kind: Kind = .alert, collapse: String? = nil, expires: Date) async throws {
+        let (data, response) = try await session.data(for: try request(payload, to: device, as: kind, collapse: collapse, expires: expires))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             let reason = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["reason"] as? String ?? ""
             throw Failure(status: status, reason: reason)
         }
+    }
+
+    /// The request `send` posts.
+    func request(_ payload: Data, to device: Data, as kind: Kind, collapse: String?, expires: Date) throws -> URLRequest {
+        let hex = device.map { String(format: "%02x", $0) }.joined()
+        var request = URLRequest(url: URL(string: "https://\(environment.rawValue)/3/device/\(hex)")!)
+        request.httpMethod = "POST"
+        request.httpBody = payload
+        request.setValue("bearer \(try bearer())", forHTTPHeaderField: "authorization")
+        request.setValue(kind.topic(topic), forHTTPHeaderField: "apns-topic")
+        request.setValue(kind.pushType, forHTTPHeaderField: "apns-push-type")
+        request.setValue(kind.priority, forHTTPHeaderField: "apns-priority")
+        if let collapse { request.setValue(String(collapse.prefix(64)), forHTTPHeaderField: "apns-collapse-id") }
+        request.setValue(String(Int(expires.timeIntervalSince1970)), forHTTPHeaderField: "apns-expiration")
+        return request
     }
 
     /// The provider token, made again once it's 40 minutes old.

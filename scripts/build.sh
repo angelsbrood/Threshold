@@ -14,8 +14,9 @@
 #                                with simulated Face ID: approve, decline and a non-match
 #   scripts/build.sh ui-tests    Threshold for iPhone's UI tests in the iOS Simulator, against
 #                                its fixture: a made-up Mac in memory, with no network
-#   scripts/build.sh strings     syncs the iPhone app's String Catalog (Apps/iOS/Localizable.xcstrings)
-#                                with its code: a command-line build extracts but doesn't write it
+#   scripts/build.sh strings     syncs the iPhone app's String Catalogs (Apps/iOS's and its Live
+#                                Activity's, Apps/iOSActivity's) with their code: a command-line
+#                                build extracts but doesn't write them
 #   scripts/build.sh moments     the five moments' screens (MomentsShots), each with the
 #                                accessibility audit, in light, dark and the largest text size,
 #                                exported to tasks/moments/rebuilt/<pass>/
@@ -318,7 +319,9 @@ print(paired, spent, peers)' "$material/link.jsonl")
     rm -rf "$cache/xcloc"
     xcodebuild -exportLocalizations -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
       -localizationPath "$cache/xcloc" -exportLanguage en -derivedDataPath "$apps_data" >&2
-    print -u2 "[strings] $(/usr/bin/python3 -c 'import json, sys; d = json.load(open(sys.argv[1]))["strings"]; print(len(d), "strings,", sum(1 for v in d.values() if not v.get("comment")), "without a comment")' "$repo/Apps/iOS/Localizable.xcstrings")"
+    for catalog in iOS iOSActivity; do
+      print -u2 "[strings] $catalog: $(/usr/bin/python3 -c 'import json, sys; d = json.load(open(sys.argv[1]))["strings"]; print(len(d), "strings,", sum(1 for v in d.values() if not v.get("comment")), "without a comment")' "$repo/Apps/$catalog/Localizable.xcstrings")"
+    done
     ;;
   moments)
     # The five moments' screens (milestone 6): MomentsShots on an iPhone that doesn't fold, once

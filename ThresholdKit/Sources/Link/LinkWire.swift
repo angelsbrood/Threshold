@@ -13,8 +13,9 @@ public enum LinkWire {
     /// The link's vocabulary, at Reach's numbers where Reach has them: the session's frames,
     /// the pairing ceremony's band (30–35, `LinkPairing.swift`), which runs on its own ALPN
     /// and listener, and Threshold's own bands for tasks (50–52), cards (55–56),
-    /// authorization (60–64, `LinkFrames.swift`) and the person's context (65–68,
-    /// `ContextFrames.swift`). Bands leave gaps so each can grow. Each
+    /// authorization (60–64, `LinkFrames.swift`), the person's context (65–68,
+    /// `ContextFrames.swift`) and a task's Live Activity (69, milestone 6). Bands leave gaps
+    /// so each can grow. Each
     /// type names the dialect that may send it, the side that sends it, and its channel
     /// (`introducedIn`, `sender`, `channels`), and both ends check all three. Any other type
     /// byte ends the connection at its header.
@@ -44,6 +45,7 @@ public enum LinkWire {
         case contextGrant = 66
         case drawQuestion = 67
         case drawAnswer = 68
+        case activityToken = 69
 
         public static let channel = "the link"
 
@@ -55,7 +57,7 @@ public enum LinkWire {
                  .enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed,
                  .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
                  .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
-                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer:
+                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken:
                 1
             }
         }
@@ -64,7 +66,7 @@ public enum LinkWire {
         public var sender: Sender {
             switch self {
             case .hello, .enrollBegin, .enrollCertRequest, .enrollComplete, .taskSubmit, .taskCancel, .cardsSubscribe,
-                 .authorizationDecline, .release, .contextGrant, .drawAnswer:
+                 .authorizationDecline, .release, .contextGrant, .drawAnswer, .activityToken:
                 .phone
             case .helloAck, .enrollChallenge, .enrollGrant, .enrollConfirmed, .taskAccepted, .card,
                  .authorizationAsk, .releaseCleared, .authorizationWithdrawn, .contextAsk, .drawQuestion:
@@ -83,7 +85,7 @@ public enum LinkWire {
                 [.ceremony]
             case .hello, .helloAck, .ping, .pong, .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
                  .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
-                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer:
+                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken:
                 [.session]
             }
         }

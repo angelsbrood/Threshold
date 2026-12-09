@@ -10,43 +10,52 @@
 		04B11A5700EA832FD51DB0EE /* Handoff in Frameworks */ = {isa = PBXBuildFile; productRef = D16FFFFB33DF385BBC74040F /* Handoff */; };
 		092F68887EE65ECBD5396E1D /* LinkService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22C17B6BA5C66826AD446394 /* LinkService.swift */; };
 		096B23895C44121A79AD0515 /* Orchestrator in Frameworks */ = {isa = PBXBuildFile; productRef = 30080B6151687BC5A96BFE5C /* Orchestrator */; };
-		0C8171927D6CF4E848988589 /* Household in Frameworks */ = {isa = PBXBuildFile; productRef = A11FBB2918062AFF3CED4E45 /* Household */; };
+		0C8171927D6CF4E848988589 /* Fields in Frameworks */ = {isa = PBXBuildFile; productRef = 93FA1C4C2D6266C571AA545D /* Fields */; };
 		1D1CC5F1F065B3D507F8490D /* Fixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 920171CCDD696249FFE4FFC7 /* Fixture.swift */; };
 		1F8B23A6C8ACB998F0C2ADA1 /* PhoneVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A3A7B3C9D392C1470DC7C29 /* PhoneVault.swift */; };
-		219D87854BDDEE618C0C1A5C /* Fields in Frameworks */ = {isa = PBXBuildFile; productRef = 93FA1C4C2D6266C571AA545D /* Fields */; };
+		219D87854BDDEE618C0C1A5C /* Envelope in Frameworks */ = {isa = PBXBuildFile; productRef = 242979B6933655C10EA669B3 /* Envelope */; };
 		2C52377D36447C01520E3853 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 088EFD4F89B526F0C3B7F925 /* Localizable.xcstrings */; };
 		3CEEC417603ED1962A2B13B5 /* ThresholdApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0DB3EB7682CE90DC44FF3D /* ThresholdApp.swift */; };
 		3F8C7F664F743B88039114CF /* TasksUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 791C69359BA66AF4C7551D13 /* TasksUITests.swift */; };
 		40549FF321B3503F06617E95 /* Link in Frameworks */ = {isa = PBXBuildFile; productRef = F38AA808A126D55935B68C12 /* Link */; };
 		422E54F0C31888F30CDF0A6A /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58A12373172B37390BBDDE0B /* PhoneLink.swift */; };
+		4531E9529ED85620A604F5D5 /* Threshold-iOS-Activity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 390827DF2AD9D00A6F10EAD1 /* Threshold-iOS-Activity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		46ED630582B6EA5FF6409999 /* ReleaseSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F97DAB0D34BE86018C76DF79 /* ReleaseSheet.swift */; };
 		4AC219D31D2B190022C6BE6C /* PhoneKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6E2B8C4D0999F149A4EBBB /* PhoneKeychain.swift */; };
 		597CE47C9A47DDADCBABCE78 /* CardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E2F98C78FE9DFAE807A670F /* CardStore.swift */; };
 		59EEBAC7E63C177716BE7E45 /* LinkCA in Frameworks */ = {isa = PBXBuildFile; productRef = AF8AF653A83B213492A95B97 /* LinkCA */; };
+		5DE5DE7568429C1CBFEF0CC2 /* Phases in Frameworks */ = {isa = PBXBuildFile; productRef = C58B8D47656DE9254FE5785D /* Phases */; };
 		6982D0A22837C050B9455B04 /* CardDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0017DB308E14BD500F4B46E7 /* CardDetail.swift */; };
 		6C60B111C97D3C9EAA72631C /* TasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB7F9BD8A5A4208DB463456 /* TasksView.swift */; };
 		7232978A099225F6F639BC11 /* Scanning in Frameworks */ = {isa = PBXBuildFile; productRef = 37F40FAD07430DE2B3901B60 /* Scanning */; };
 		84523DF416A1909A2C1CFECF /* QuestionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3C1BED897F28CC1681E091C /* QuestionSheet.swift */; };
-		85C4CA68A09A411C0C1DC25C /* Link in Frameworks */ = {isa = PBXBuildFile; productRef = C3D71912D1A0FC7760BCE123 /* Link */; };
+		85C4CA68A09A411C0C1DC25C /* Household in Frameworks */ = {isa = PBXBuildFile; productRef = A11FBB2918062AFF3CED4E45 /* Household */; };
+		85DC4671B43F32DBEFAE9776 /* TaskActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4781DFC2912D0844FCE69FD5 /* TaskActivity.swift */; };
 		8AEF002BFEDFC5B98A8240E4 /* SendTaskIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6D422CA5B927AA31FC1952B /* SendTaskIntent.swift */; };
 		98A37FB5583C0083181EC79C /* MomentsShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4E66AD58F8D590B17743246 /* MomentsShots.swift */; };
 		9A29D382A9AEB6DE97E37CA5 /* DevelopmentRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58EA7ED8E409809E3AE525E0 /* DevelopmentRun.swift */; };
 		9DC132A1A8F78E2B33EF67B7 /* Words.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7394BF9F10E0BEAC8D153200 /* Words.swift */; };
 		A767BEB8AC825288F7DFA7D8 /* Fields in Frameworks */ = {isa = PBXBuildFile; productRef = 42667B5734C3C0DF1F51BA15 /* Fields */; };
 		A7CED5BB866840CF6526CFC6 /* Household in Frameworks */ = {isa = PBXBuildFile; productRef = A867E70D6F1EEAA8FB60C2F5 /* Household */; };
+		AB57EE45D42EA7A6F9120522 /* TaskActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C60C224D7DC1BA1BD323316 /* TaskActivityWidget.swift */; };
+		B1E7ABD18C8352F5761CC565 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B6DD88FF2678B7CD083B7BB1 /* Localizable.xcstrings */; };
 		B2DD988107A1E163DAD15701 /* ProfileEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A638D34C7AE48410910DFB1 /* ProfileEditor.swift */; };
 		B5F99A4686E562928A91E8FF /* ThresholdMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */; };
 		B7B591CCACFEEF70C67D1EBE /* TaskRuns.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F0EB2CAA94ED1E9E15EB72 /* TaskRuns.swift */; };
+		C2358C2DF16B3E1684FA70F1 /* TaskActivities.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5FA749769B1388E0E5D8656 /* TaskActivities.swift */; };
 		C835551CDBBFFE142C9AC6F6 /* PairingChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92890C7E4EB87ADDA7492BB5 /* PairingChecks.swift */; };
 		CD013C49BA15E2969F956863 /* Vault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BB557011966E935CBEDA577 /* Vault.swift */; };
 		CE363D9AFA35660E4A14EEDA /* VaultViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70C614258F6463A0806C9192 /* VaultViews.swift */; };
 		D2934FEE54CB062EBF7B8A00 /* Local in Frameworks */ = {isa = PBXBuildFile; productRef = DC16180C7893AAD241B59CC9 /* Local */; };
-		D9C2A2EA986A99AF6C3F245D /* Scanning in Frameworks */ = {isa = PBXBuildFile; productRef = BDDF85613BD08F57D2EF129D /* Scanning */; };
+		D9C2A2EA986A99AF6C3F245D /* Link in Frameworks */ = {isa = PBXBuildFile; productRef = C3D71912D1A0FC7760BCE123 /* Link */; };
 		DB68A54C97E463CB22B7F5AB /* VaultUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6569CB79E63E6E4104FBC388 /* VaultUITests.swift */; };
 		E28BEC1278B68D2326F95B35 /* CleanRoom in Frameworks */ = {isa = PBXBuildFile; productRef = 236B970D97BE75107B8AF231 /* CleanRoom */; };
-		E527134F789FFB10CD6DF748 /* Envelope in Frameworks */ = {isa = PBXBuildFile; productRef = 242979B6933655C10EA669B3 /* Envelope */; };
+		E527134F789FFB10CD6DF748 /* Phases in Frameworks */ = {isa = PBXBuildFile; productRef = 9BD3B1EC68BCB2530CEBB159 /* Phases */; };
 		E72D71083172E8A4F43CDE90 /* PairingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38D674401D155283A7242D3C /* PairingSheet.swift */; };
 		EA3C4D76A661C9883E23ED01 /* PairingWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE6A9C28E7B660C16FD1EDA /* PairingWindow.swift */; };
+		EB1A9B57869CDB6EED751272 /* Phases in Frameworks */ = {isa = PBXBuildFile; productRef = D83C07271BFB6FC489FA7613 /* Phases */; };
+		F0323874FB6218FABDFF19B9 /* TaskActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4781DFC2912D0844FCE69FD5 /* TaskActivity.swift */; };
+		FE6F09B71F1D93373449F3ED /* Scanning in Frameworks */ = {isa = PBXBuildFile; productRef = BDDF85613BD08F57D2EF129D /* Scanning */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -57,7 +66,28 @@
 			remoteGlobalIDString = 332C0906FB34485BEC3BB0FC;
 			remoteInfo = "Threshold-iOS";
 		};
+		E72479BF76138E79851EE40D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 702DE3BF925C905099270D9B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5E027DDF647C8DC1F796FA0D;
+			remoteInfo = "Threshold-iOS-Activity";
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		119982AC88BBB51F1C4B5635 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4531E9529ED85620A604F5D5 /* Threshold-iOS-Activity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		0017DB308E14BD500F4B46E7 /* CardDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardDetail.swift; sourceTree = "<group>"; };
@@ -66,13 +96,17 @@
 		0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThresholdMac.swift; sourceTree = "<group>"; };
 		22C17B6BA5C66826AD446394 /* LinkService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkService.swift; sourceTree = "<group>"; };
 		2F6E2B8C4D0999F149A4EBBB /* PhoneKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneKeychain.swift; sourceTree = "<group>"; };
+		3020596EDDD94C313D0B93DE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		38D674401D155283A7242D3C /* PairingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingSheet.swift; sourceTree = "<group>"; };
+		390827DF2AD9D00A6F10EAD1 /* Threshold-iOS-Activity.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = "Threshold-iOS-Activity.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		3A638D34C7AE48410910DFB1 /* ProfileEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileEditor.swift; sourceTree = "<group>"; };
 		3E2F98C78FE9DFAE807A670F /* CardStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardStore.swift; sourceTree = "<group>"; };
+		4781DFC2912D0844FCE69FD5 /* TaskActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskActivity.swift; sourceTree = "<group>"; };
 		48B4E4355BE0C2480BA309FE /* Threshold-macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Threshold-macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		4A3A7B3C9D392C1470DC7C29 /* PhoneVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneVault.swift; sourceTree = "<group>"; };
 		58A12373172B37390BBDDE0B /* PhoneLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLink.swift; sourceTree = "<group>"; };
 		58EA7ED8E409809E3AE525E0 /* DevelopmentRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevelopmentRun.swift; sourceTree = "<group>"; };
+		5C60C224D7DC1BA1BD323316 /* TaskActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskActivityWidget.swift; sourceTree = "<group>"; };
 		6569CB79E63E6E4104FBC388 /* VaultUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultUITests.swift; sourceTree = "<group>"; };
 		6A995B47B0FB1680F95D2CBD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		70C614258F6463A0806C9192 /* VaultViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultViews.swift; sourceTree = "<group>"; };
@@ -86,9 +120,11 @@
 		9BB557011966E935CBEDA577 /* Vault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vault.swift; sourceTree = "<group>"; };
 		A4E66AD58F8D590B17743246 /* MomentsShots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MomentsShots.swift; sourceTree = "<group>"; };
 		B3C1BED897F28CC1681E091C /* QuestionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuestionSheet.swift; sourceTree = "<group>"; };
+		B6DD88FF2678B7CD083B7BB1 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		B8F0EB2CAA94ED1E9E15EB72 /* TaskRuns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskRuns.swift; sourceTree = "<group>"; };
 		CAB7F9BD8A5A4208DB463456 /* TasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksView.swift; sourceTree = "<group>"; };
 		D30EAB9554CFEC35A8D5F297 /* Threshold.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Threshold.entitlements; sourceTree = "<group>"; };
+		D5FA749769B1388E0E5D8656 /* TaskActivities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskActivities.swift; sourceTree = "<group>"; };
 		D9AB8CC785981A29A2D2E28C /* ThresholdKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ThresholdKit; path = ../ThresholdKit; sourceTree = SOURCE_ROOT; };
 		F6D422CA5B927AA31FC1952B /* SendTaskIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendTaskIntent.swift; sourceTree = "<group>"; };
 		F97DAB0D34BE86018C76DF79 /* ReleaseSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseSheet.swift; sourceTree = "<group>"; };
@@ -97,6 +133,14 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		3D6046F43EBEB71F02C1056A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5DE5DE7568429C1CBFEF0CC2 /* Phases in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		3FDE7EAED59BBC68D92EACB9 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -110,6 +154,7 @@
 				A767BEB8AC825288F7DFA7D8 /* Fields in Frameworks */,
 				A7CED5BB866840CF6526CFC6 /* Household in Frameworks */,
 				D2934FEE54CB062EBF7B8A00 /* Local in Frameworks */,
+				EB1A9B57869CDB6EED751272 /* Phases in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -117,11 +162,12 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E527134F789FFB10CD6DF748 /* Envelope in Frameworks */,
-				219D87854BDDEE618C0C1A5C /* Fields in Frameworks */,
-				0C8171927D6CF4E848988589 /* Household in Frameworks */,
-				85C4CA68A09A411C0C1DC25C /* Link in Frameworks */,
-				D9C2A2EA986A99AF6C3F245D /* Scanning in Frameworks */,
+				E527134F789FFB10CD6DF748 /* Phases in Frameworks */,
+				219D87854BDDEE618C0C1A5C /* Envelope in Frameworks */,
+				0C8171927D6CF4E848988589 /* Fields in Frameworks */,
+				85C4CA68A09A411C0C1DC25C /* Household in Frameworks */,
+				D9C2A2EA986A99AF6C3F245D /* Link in Frameworks */,
+				FE6F09B71F1D93373449F3ED /* Scanning in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -132,9 +178,11 @@
 			isa = PBXGroup;
 			children = (
 				419A462FED4FDCB149D7EF3E /* iOS */,
+				5C3E24CB319D39974A65E188 /* iOSActivity */,
 				8A760C7D047CBB91F393CE3C /* iOSUITests */,
 				A962CF66C8D50FBCEBBC0910 /* macOS */,
 				BFFE9437F063C9C498E87BB8 /* Packages */,
+				D627B46CB5AC3BC5B74C4EB7 /* Shared */,
 				964CEA22CBA009F061177C3F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -156,6 +204,7 @@
 				B3C1BED897F28CC1681E091C /* QuestionSheet.swift */,
 				F97DAB0D34BE86018C76DF79 /* ReleaseSheet.swift */,
 				F6D422CA5B927AA31FC1952B /* SendTaskIntent.swift */,
+				D5FA749769B1388E0E5D8656 /* TaskActivities.swift */,
 				CAB7F9BD8A5A4208DB463456 /* TasksView.swift */,
 				D30EAB9554CFEC35A8D5F297 /* Threshold.entitlements */,
 				FD0DB3EB7682CE90DC44FF3D /* ThresholdApp.swift */,
@@ -164,6 +213,16 @@
 				7394BF9F10E0BEAC8D153200 /* Words.swift */,
 			);
 			path = iOS;
+			sourceTree = "<group>";
+		};
+		5C3E24CB319D39974A65E188 /* iOSActivity */ = {
+			isa = PBXGroup;
+			children = (
+				3020596EDDD94C313D0B93DE /* Info.plist */,
+				B6DD88FF2678B7CD083B7BB1 /* Localizable.xcstrings */,
+				5C60C224D7DC1BA1BD323316 /* TaskActivityWidget.swift */,
+			);
+			path = iOSActivity;
 			sourceTree = "<group>";
 		};
 		8A760C7D047CBB91F393CE3C /* iOSUITests */ = {
@@ -179,6 +238,7 @@
 		964CEA22CBA009F061177C3F /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				390827DF2AD9D00A6F10EAD1 /* Threshold-iOS-Activity.appex */,
 				05138B01F034B1EEBA50D2C8 /* Threshold-iOS-UITests.xctest */,
 				875C3D428F7240E1B91032C9 /* Threshold-iOS.app */,
 				48B4E4355BE0C2480BA309FE /* Threshold-macOS.app */,
@@ -208,6 +268,14 @@
 			name = Packages;
 			sourceTree = "<group>";
 		};
+		D627B46CB5AC3BC5B74C4EB7 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				4781DFC2912D0844FCE69FD5 /* TaskActivity.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -218,13 +286,16 @@
 				51828759BE4AF88950500B38 /* Sources */,
 				87CFF695829C2B4421291BEB /* Resources */,
 				93A342CB223C8231EE033486 /* Frameworks */,
+				119982AC88BBB51F1C4B5635 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				F1E6FA7D750C762FF5069E81 /* PBXTargetDependency */,
 			);
 			name = "Threshold-iOS";
 			packageProductDependencies = (
+				9BD3B1EC68BCB2530CEBB159 /* Phases */,
 				242979B6933655C10EA669B3 /* Envelope */,
 				93FA1C4C2D6266C571AA545D /* Fields */,
 				A11FBB2918062AFF3CED4E45 /* Household */,
@@ -234,6 +305,26 @@
 			productName = "Threshold-iOS";
 			productReference = 875C3D428F7240E1B91032C9 /* Threshold-iOS.app */;
 			productType = "com.apple.product-type.application";
+		};
+		5E027DDF647C8DC1F796FA0D /* Threshold-iOS-Activity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 39B076305DF2D45DDBD5F252 /* Build configuration list for PBXNativeTarget "Threshold-iOS-Activity" */;
+			buildPhases = (
+				778F6A4690CA101873F07430 /* Sources */,
+				347B224E5C518325D1BB8883 /* Resources */,
+				3D6046F43EBEB71F02C1056A /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Threshold-iOS-Activity";
+			packageProductDependencies = (
+				C58B8D47656DE9254FE5785D /* Phases */,
+			);
+			productName = "Threshold-iOS-Activity";
+			productReference = 390827DF2AD9D00A6F10EAD1 /* Threshold-iOS-Activity.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		ADACAC9AD6564BAC4BC3FDBF /* Threshold-macOS */ = {
 			isa = PBXNativeTarget;
@@ -257,6 +348,7 @@
 				42667B5734C3C0DF1F51BA15 /* Fields */,
 				A867E70D6F1EEAA8FB60C2F5 /* Household */,
 				DC16180C7893AAD241B59CC9 /* Local */,
+				D83C07271BFB6FC489FA7613 /* Phases */,
 			);
 			productName = "Threshold-macOS";
 			productReference = 48B4E4355BE0C2480BA309FE /* Threshold-macOS.app */;
@@ -293,6 +385,10 @@
 						DevelopmentTeam = 7BCP6LV7HJ;
 						ProvisioningStyle = Automatic;
 					};
+					5E027DDF647C8DC1F796FA0D = {
+						DevelopmentTeam = 7BCP6LV7HJ;
+						ProvisioningStyle = Automatic;
+					};
 					ADACAC9AD6564BAC4BC3FDBF = {
 						DevelopmentTeam = 7BCP6LV7HJ;
 						ProvisioningStyle = Automatic;
@@ -323,12 +419,21 @@
 			targets = (
 				ADACAC9AD6564BAC4BC3FDBF /* Threshold-macOS */,
 				332C0906FB34485BEC3BB0FC /* Threshold-iOS */,
+				5E027DDF647C8DC1F796FA0D /* Threshold-iOS-Activity */,
 				EF89DD99473525A1DF8BBE50 /* Threshold-iOS-UITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		347B224E5C518325D1BB8883 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1E7ABD18C8352F5761CC565 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		87CFF695829C2B4421291BEB /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -366,6 +471,8 @@
 				84523DF416A1909A2C1CFECF /* QuestionSheet.swift in Sources */,
 				46ED630582B6EA5FF6409999 /* ReleaseSheet.swift in Sources */,
 				8AEF002BFEDFC5B98A8240E4 /* SendTaskIntent.swift in Sources */,
+				C2358C2DF16B3E1684FA70F1 /* TaskActivities.swift in Sources */,
+				85DC4671B43F32DBEFAE9776 /* TaskActivity.swift in Sources */,
 				6C60B111C97D3C9EAA72631C /* TasksView.swift in Sources */,
 				3CEEC417603ED1962A2B13B5 /* ThresholdApp.swift in Sources */,
 				CD013C49BA15E2969F956863 /* Vault.swift in Sources */,
@@ -386,9 +493,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		778F6A4690CA101873F07430 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F0323874FB6218FABDFF19B9 /* TaskActivity.swift in Sources */,
+				AB57EE45D42EA7A6F9120522 /* TaskActivityWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		F1E6FA7D750C762FF5069E81 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5E027DDF647C8DC1F796FA0D /* Threshold-iOS-Activity */;
+			targetProxy = E72479BF76138E79851EE40D /* PBXContainerItemProxy */;
+		};
 		F2AB2AB75ADA36EDF364A310 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 332C0906FB34485BEC3BB0FC /* Threshold-iOS */;
@@ -411,6 +532,24 @@
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_TARGET_NAME = "Threshold-iOS";
+			};
+			name = Debug;
+		};
+		5095ED42B3B366B5B9DE0137 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = iOSActivity/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = moon.Threshold.Activity;
+				PRODUCT_NAME = ThresholdActivity;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -451,6 +590,24 @@
 				SDKROOT = macosx;
 			};
 			name = Debug;
+		};
+		803E55EDF80DB6EF6B09F942 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = iOSActivity/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = moon.Threshold.Activity;
+				PRODUCT_NAME = ThresholdActivity;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
 		};
 		845315D8A8C9ECB5B83B9BAF /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -639,6 +796,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		39B076305DF2D45DDBD5F252 /* Build configuration list for PBXNativeTarget "Threshold-iOS-Activity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5095ED42B3B366B5B9DE0137 /* Debug */,
+				803E55EDF80DB6EF6B09F942 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		810EEEBA3F7B01E3196FF639 /* Build configuration list for PBXNativeTarget "Threshold-macOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -709,6 +875,10 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = Fields;
 		};
+		9BD3B1EC68BCB2530CEBB159 /* Phases */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Phases;
+		};
 		A11FBB2918062AFF3CED4E45 /* Household */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Household;
@@ -729,9 +899,17 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = Link;
 		};
+		C58B8D47656DE9254FE5785D /* Phases */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Phases;
+		};
 		D16FFFFB33DF385BBC74040F /* Handoff */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Handoff;
+		};
+		D83C07271BFB6FC489FA7613 /* Phases */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Phases;
 		};
 		DC16180C7893AAD241B59CC9 /* Local */ = {
 			isa = XCSwiftPackageProductDependency;

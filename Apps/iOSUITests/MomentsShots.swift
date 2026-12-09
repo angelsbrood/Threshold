@@ -242,6 +242,71 @@ final class MomentsShots: XCTestCase {
     // MARK: - Shooting
 
     /// Attaches the screen as `name`, and the accessibility audit's issues as `name-audit`.
+    // MARK: - The surfaces (item 7)
+
+    /// Where the Live Activity shows: the Dynamic Island over the Home Screen and, pulled
+    /// down, the Lock Screen's view in Notification Center. Its shots are SpringBoard's, and so
+    /// is its audit, which isn't gated: it's the system's screen (2026-12-09: in light and dark
+    /// it reports SpringBoard's own elements, outside the activity, and at the largest size
+    /// nothing). The first activity brings the system's "Allow Live Activities" prompt, left as
+    /// it is.
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    /// A working task's activity: the Dynamic Island, compact and, held, expanded; then the
+    /// Lock Screen's view.
+    func test50ActivityWorking() {
+        let app = launch(.linked, extra: household)
+        send("Buy a rug and hold there", in: app)
+        XCTAssert(wait(until: card("rug", in: app).label.contains("Working")))
+        XCUIDevice.shared.press(.home)
+        XCTAssert(springboard.wait(for: .runningForeground, timeout: 5))
+        XCTAssert(onSpringboard("Working"), "the Dynamic Island shows the task working")
+        shoot("50-activity-island", springboard)
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).press(forDuration: 1)
+        shoot("51-activity-expanded", springboard)
+        XCUIDevice.shared.press(.home)
+        pullDown()
+        XCTAssert(onSpringboard("Working"), "the Lock Screen's view shows the task working")
+        shoot("52-activity-lock-screen", springboard)
+        XCUIDevice.shared.press(.home)
+    }
+
+    /// The order waits for Face ID: orange, "Needs you".
+    func test53ActivityFaceID() {
+        let app = launch(.linked, extra: household)
+        toRelease("Order a t-shirt and two totes for the studio, question, checkout", in: app)
+        XCUIDevice.shared.press(.home)
+        XCTAssert(springboard.wait(for: .runningForeground, timeout: 5))
+        pullDown()
+        XCTAssert(onSpringboard("Needs you"), "the Lock Screen's view says the task needs you")
+        shoot("53-activity-face-id", springboard)
+        XCUIDevice.shared.press(.home)
+    }
+
+    /// A finished task's: done, and where to see who learned what.
+    func test54ActivityDone() {
+        let app = launch(.linked, extra: household)
+        send("Buy a 26 cm cast iron pan", in: app)
+        XCTAssert(wait(until: card("cast iron pan", in: app).label.contains("Order 1000")))
+        XCUIDevice.shared.press(.home)
+        XCTAssert(springboard.wait(for: .runningForeground, timeout: 5))
+        pullDown()
+        XCTAssert(onSpringboard("Done"), "the Lock Screen's view shows the task done")
+        shoot("54-activity-done", springboard)
+        XCUIDevice.shared.press(.home)
+    }
+
+    /// Pulls Notification Center down from the top left.
+    private func pullDown() {
+        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.005))
+        top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.7)))
+    }
+
+    /// Waits for SpringBoard to show an element whose label holds `words`.
+    private func onSpringboard(_ words: String) -> Bool {
+        springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.waitForExistence(timeout: 8)
+    }
+
     private func shoot(_ name: String, _ app: XCUIApplication) {
         // Once the screen has stopped changing, so a sheet still sliding in or text still fading
         // isn't audited: two screenshots a quarter second apart alike (a countdown ticks once a

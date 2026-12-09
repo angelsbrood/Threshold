@@ -368,6 +368,9 @@
     "Its push service carried a notice that Threshold had a question." : {
       "comment" : "Apple's block: the draw question's push."
     },
+    "Its push service carried the task's progress to your Lock Screen, a step at a time." : {
+      "comment" : "Apple's block: the Live Activity's updates."
+    },
     "Its values are deleted from this iPhone. Entries about it are kept." : {
 
     },

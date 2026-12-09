@@ -112,6 +112,12 @@ struct LinkFramesTests {
             == #"{"draw":{"drawn":[],"heldBack":0,"stayed":13,"wentOnWithout":true},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)
     }
 
+    /// A task's Live Activity's token (milestone 6, item 7): the task's id and the token.
+    @Test func theActivitysTokenOnTheWire() throws {
+        #expect(try Self.body(LinkWire.ActivityToken(task: Self.one, token: Data([1, 2, 3])))
+            == #"{"task":"00000000-0000-0000-0000-000000000001","token":"AQID"}"#)
+    }
+
     /// A card kept before the draw line, as the phone stored it, still decodes.
     @Test func aCardWithoutADrawLineStillDecodes() throws {
         let old = Data(#"{"id":"00000000-0000-0000-0000-000000000001","revision":2,"state":"completed","result":"1000"}"#.utf8)
@@ -130,6 +136,7 @@ struct LinkFramesTests {
             LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(profiles: [Self.three], sensitive: []), expires: Date(timeIntervalSinceReferenceDate: 300)),
             LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(missing: true), expires: Date(timeIntervalSinceReferenceDate: 300)),
             LinkWire.DrawAnswer(request: Self.one, answer: .init(profile: nil, allowed: [Self.four])),
+            LinkWire.ActivityToken(task: Self.one, token: Data([1, 2, 3])),
         ]
         for frame in frames {
             func roundTrip<T: WireFrame<LinkWire.FrameType> & Equatable>(_ frame: T) throws -> Bool {
@@ -143,6 +150,7 @@ struct LinkFramesTests {
             case let frame as LinkWire.ContextGrant: #expect(try roundTrip(frame))
             case let frame as LinkWire.DrawQuestion: #expect(try roundTrip(frame))
             case let frame as LinkWire.DrawAnswer: #expect(try roundTrip(frame))
+            case let frame as LinkWire.ActivityToken: #expect(try roundTrip(frame))
             default: Issue.record("no case for \(frame)")
             }
         }
@@ -151,7 +159,7 @@ struct LinkFramesTests {
     // MARK: - Who sends what, where
 
     static let fromPhone: Set<LinkWire.FrameType> = [.hello, .enrollBegin, .enrollCertRequest, .enrollComplete, .taskSubmit, .taskCancel, .cardsSubscribe, .authorizationDecline, .release,
-                                                     .contextGrant, .drawAnswer]
+                                                     .contextGrant, .drawAnswer, .activityToken]
     static let fromMac: Set<LinkWire.FrameType> = [.helloAck, .enrollChallenge, .enrollGrant, .enrollConfirmed, .taskAccepted, .card, .authorizationAsk, .releaseCleared, .authorizationWithdrawn,
                                                    .contextAsk, .drawQuestion]
     static let ceremony: Set<LinkWire.FrameType> = [.enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed]

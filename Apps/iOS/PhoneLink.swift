@@ -6,6 +6,7 @@ import Link
 import Network
 import Observation
 import os
+import Phases
 @preconcurrency import Security
 import UIKit
 
@@ -61,6 +62,7 @@ final class PhoneLink {
         didSet {
             putOff.formIntersection(questions.map(\.request))
             if asking == nil { asking = nextQuestion.map(QuestionPrompt.init) }
+            showActivities()
         }
     }
     /// The question the sheet shows, when no review is: it stays on its question, and once the
@@ -109,7 +111,9 @@ final class PhoneLink {
     }
     /// The tasks, newest first: each one sent from here, and each card the Mac sent. An ask's
     /// sheet takes its task's text from them.
-    private(set) var tasks: [TaskEntry] = []
+    private(set) var tasks: [TaskEntry] = [] {
+        didSet { showActivities() }
+    }
     /// Each ask the Mac closed before it was answered here, and why.
     private(set) var withdrawn: [UUID: LinkWire.WithdrawnBecause] = [:]
     /// The last release the Mac cleared, with how long it held the values.
@@ -130,6 +134,8 @@ final class PhoneLink {
     @ObservationIgnored let vault: PhoneVault
     @ObservationIgnored private let store: CardStore
     @ObservationIgnored private let desk: PhoneDesk
+    /// The tasks' Live Activities (milestone 6, item 7).
+    @ObservationIgnored private let activities: TaskActivities
     @ObservationIgnored private var connection: LinkConnection?
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -154,7 +160,11 @@ final class PhoneLink {
         let kept = store.load()
         let vault = PhoneVault()
         self.vault = vault
-        desk = PhoneDesk(cards: kept.compactMap(\.card), deleted: store.loadDeleted(), tripwire: .phone(vault.digest))
+        let desk = PhoneDesk(cards: kept.compactMap(\.card), deleted: store.loadDeleted(), tripwire: .phone(vault.digest))
+        self.desk = desk
+        activities = TaskActivities { task, token in
+            Task { await desk.activity(task, token: token) }
+        }
         tasks = kept
         do {
             mac = try keychain.pairedMac()
@@ -174,6 +184,22 @@ final class PhoneLink {
                 self?.take(event)
             }
         }
+        showActivities()
+    }
+
+    /// Each task's phase, as its Live Activity shows it: by its card, and whether a question is
+    /// open for it; a task the Mac hasn't answered yet reads the notes.
+    private var phases: [UUID: TaskPhase] {
+        var phases: [UUID: TaskPhase] = [:]
+        for entry in tasks {
+            phases[entry.id] = entry.card.map { card in TaskPhase(card.state, asking: questions.contains { $0.task == card.id }) } ?? .reading
+        }
+        return phases
+    }
+
+    /// Brings the Live Activities to their tasks' phases.
+    private func showActivities() {
+        activities.show(phases)
     }
 
     /// The app is open: connect to the paired Mac, unless the connection is up already.
@@ -557,6 +583,7 @@ final class PhoneLink {
         }
         if accepted {
             log.notice("task: sent (\(source.rawValue, privacy: .public)), and the Mac accepted it")
+            activities.start(id, at: phases[id] ?? .reading)
             return .sent(id)
         }
         tasks.removeAll { $0.id == id }

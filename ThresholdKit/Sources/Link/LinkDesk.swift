@@ -3,6 +3,7 @@ import Envelope
 import Fields
 import Foundation
 import Household
+import Phases
 import Synchronization
 
 /// Queues one frame for a session's writer, which sends the frames in order. It never
@@ -140,12 +141,18 @@ public actor LinkDesk {
         case asked(LinkWire.AuthorizationAsk)
         /// A draw question is open (for the push, likewise).
         case questioned(LinkWire.DrawQuestion)
+        /// Task `task`'s phase changed, and its Live Activity has `token` (milestone 6, item 7):
+        /// for the activity's push, which carries the phase alone.
+        case phase(task: UUID, token: Data, state: TaskActivityState)
     }
 
     private struct Entry {
         var card: LinkWire.Card
         var run: Task<Void, Never>?
         var cancelled = false
+        /// Its Live Activity's push token, from the phone, and the phase last pushed to it.
+        var activity: Data?
+        var shown: TaskPhase?
     }
 
     /// Who waits on an open request, and what for.
@@ -288,6 +295,8 @@ public actor LinkDesk {
                 return grant(raw.body)
             case .drawAnswer:
                 return answer(raw.body)
+            case .activityToken:
+                activity(try raw.decode(LinkWire.ActivityToken.self))
             default:
                 return .refuse(code: LinkWire.Code.unexpectedFrame, message: "the Mac's desk doesn't take \(raw.type)")
             }
@@ -393,6 +402,29 @@ public actor LinkDesk {
         }
         tasks[id]?.card = card
         send(card)
+        showPhase(id)
+    }
+
+    /// Keeps task `token.task`'s Live Activity's token, and pushes the task's phase to it. A
+    /// token for a task the desk doesn't hold (the Mac started again) is let go.
+    private func activity(_ token: LinkWire.ActivityToken) {
+        guard tasks[token.task] != nil, tasks[token.task]?.activity != token.token else { return }
+        tasks[token.task]?.activity = token.token
+        tasks[token.task]?.shown = nil
+        showPhase(token.task)
+    }
+
+    /// Task `id`'s phase, for its Live Activity's push, when it changed since the last.
+    private func showPhase(_ id: UUID) {
+        guard let entry = tasks[id], let token = entry.activity else { return }
+        let asking = requests.values.contains { open in
+            guard open.task == id, case .question = open.waiter else { return false }
+            return true
+        }
+        let phase = TaskPhase(entry.card.state, asking: asking)
+        guard phase != entry.shown else { return }
+        tasks[id]?.shown = phase
+        notify(.phase(task: id, token: token, state: TaskActivityState(phase: phase)))
     }
 
     /// Task `id`'s card, as the desk holds it.

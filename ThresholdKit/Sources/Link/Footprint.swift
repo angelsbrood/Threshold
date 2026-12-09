@@ -137,6 +137,8 @@ public struct Footprint: Sendable, Equatable, Codable {
     public enum Push: String, Sendable, Codable, CaseIterable {
         case authorization
         case question
+        /// The task's Live Activity's updates: its phase alone (milestone 6, item 7).
+        case progress
     }
 
     /// The longest brief a footprint carries, in bytes.

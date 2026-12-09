@@ -8,7 +8,9 @@ import Foundation
 ///
 /// The phone words it: each line goes as its loc-key too, the English as the key, so the
 /// iPhone's String Catalog says it in the person's language, and an iPhone without the key shows
-/// the English. The payload still passes the tripwire, as every frame and push does.
+/// the English. Both are Time Sensitive (milestone 6, item 7): each waits five minutes at most,
+/// which is what the level is for. The payload still passes the tripwire, as every frame and
+/// push does.
 public enum PushSummary {
     public static let title = "Ready to send your order"
     public static let body = "Open Threshold to check it and send with Face ID."
@@ -29,7 +31,8 @@ public enum PushSummary {
 
     private static func payload(title: String, body: String, key: String, request: UUID, tripwire: LinkTripwire) -> Data? {
         let payload: [String: Any] = [
-            "aps": ["alert": ["title": title, "body": body, "title-loc-key": title, "loc-key": body], "sound": "default"],
+            "aps": ["alert": ["title": title, "body": body, "title-loc-key": title, "loc-key": body], "sound": "default",
+                    "interruption-level": "time-sensitive"],
             key: request.uuidString,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), tripwire.admits(data) else { return nil }
