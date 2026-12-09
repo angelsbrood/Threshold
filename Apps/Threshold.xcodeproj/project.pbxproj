@@ -23,6 +23,7 @@
 		4AC219D31D2B190022C6BE6C /* PhoneKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6E2B8C4D0999F149A4EBBB /* PhoneKeychain.swift */; };
 		597CE47C9A47DDADCBABCE78 /* CardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E2F98C78FE9DFAE807A670F /* CardStore.swift */; };
 		59EEBAC7E63C177716BE7E45 /* LinkCA in Frameworks */ = {isa = PBXBuildFile; productRef = AF8AF653A83B213492A95B97 /* LinkCA */; };
+		6982D0A22837C050B9455B04 /* CardDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0017DB308E14BD500F4B46E7 /* CardDetail.swift */; };
 		6C60B111C97D3C9EAA72631C /* TasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB7F9BD8A5A4208DB463456 /* TasksView.swift */; };
 		7232978A099225F6F639BC11 /* Scanning in Frameworks */ = {isa = PBXBuildFile; productRef = 37F40FAD07430DE2B3901B60 /* Scanning */; };
 		84523DF416A1909A2C1CFECF /* QuestionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3C1BED897F28CC1681E091C /* QuestionSheet.swift */; };
@@ -59,6 +60,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		0017DB308E14BD500F4B46E7 /* CardDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardDetail.swift; sourceTree = "<group>"; };
 		05138B01F034B1EEBA50D2C8 /* Threshold-iOS-UITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = "Threshold-iOS-UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		088EFD4F89B526F0C3B7F925 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThresholdMac.swift; sourceTree = "<group>"; };
@@ -140,6 +142,7 @@
 		419A462FED4FDCB149D7EF3E /* iOS */ = {
 			isa = PBXGroup;
 			children = (
+				0017DB308E14BD500F4B46E7 /* CardDetail.swift */,
 				3E2F98C78FE9DFAE807A670F /* CardStore.swift */,
 				920171CCDD696249FFE4FFC7 /* Fixture.swift */,
 				6A995B47B0FB1680F95D2CBD /* Info.plist */,
@@ -351,6 +354,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6982D0A22837C050B9455B04 /* CardDetail.swift in Sources */,
 				597CE47C9A47DDADCBABCE78 /* CardStore.swift in Sources */,
 				1D1CC5F1F065B3D507F8490D /* Fixture.swift in Sources */,
 				C835551CDBBFFE142C9AC6F6 /* PairingChecks.swift in Sources */,

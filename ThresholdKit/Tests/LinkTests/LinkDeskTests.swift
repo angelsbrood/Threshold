@@ -133,6 +133,41 @@ struct LinkDeskTests {
         #expect(wire.of(LinkWire.Card.self).allSatisfy { LinkTripwire.profile.admits($0) })
     }
 
+    /// Milestone 6, item 5: a value in a footprint's brief drops the brief and keeps the card;
+    /// a value elsewhere in the footprint withholds the card's text, the footprint with it.
+    @Test func aFootprintsBriefHoldingAValueIsDroppedAndTheRestKept() async throws {
+        let agent = { @Sendable (brief: String, provider: String) in
+            Footprint.Agent(provider: provider, brief: brief, wroteBrief: true, sawNoValue: true, steps: 3, seconds: 9)
+        }
+        let desk = LinkDesk { run in
+            if run.task.text == "brief" {
+                await run.update(footprint: Footprint(agents: [agent("Ship to \(Desks.canary).", "scripted")], roomErased: true, checksPassed: true))
+            } else {
+                await run.update(footprint: Footprint(agents: [agent("Buy a shirt.", Desks.canary)], roomErased: true, checksPassed: true))
+            }
+            await run.update(.completed, provider: "scripted", result: "1000")
+        }
+        let wire = Wire()
+        _ = await desk.attach(wire.send, fields: [])
+        let brief = Self.submit("brief")
+        let elsewhere = Self.submit("elsewhere")
+        _ = await desk.receive(try raw(brief))
+        _ = await desk.receive(try raw(elsewhere))
+        #expect(await until {
+            let ended = [await desk.card(brief.id)?.state, await desk.card(elsewhere.id)?.state]
+            return ended == [.completed, .completed]
+        })
+        let kept = try #require(wire.of(LinkWire.Card.self).last { $0.id == brief.id })
+        #expect(kept.footprint?.agents == [Footprint.Agent(provider: "scripted", brief: nil, wroteBrief: true, briefWithheld: true, sawNoValue: true,
+                                                           steps: 3, seconds: 9)])
+        #expect(kept.result == "1000" && kept.detail == nil, "the rest of the card is kept")
+        // The footprint's revision went out withheld; the result, clean, came after it.
+        let sent = wire.of(LinkWire.Card.self).filter { $0.id == elsewhere.id }
+        #expect(sent.allSatisfy { $0.footprint == nil })
+        #expect(sent.last?.detail == LinkDesk.withheld && sent.last?.result == "1000")
+        #expect(wire.of(LinkWire.Card.self).allSatisfy { LinkTripwire.profile.admits($0) })
+    }
+
     // MARK: - Sessions
 
     /// The phone races its routes, so two sessions open at once, and the one it drops ends

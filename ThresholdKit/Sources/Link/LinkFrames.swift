@@ -121,9 +121,12 @@ extension LinkWire {
         public var draw: DrawLine?
         /// Why it stopped short, in the person's terms, which the phone words (milestone 6).
         public var reason: StopReason?
+        /// Who learned what, once the run has ended (milestone 6, item 5): the phone words it.
+        public var footprint: Footprint?
 
         public init(id: UUID, revision: Int, state: CardState, text: String? = nil, provider: String? = nil, plan: String? = nil,
-                    result: String? = nil, detail: String? = nil, draw: DrawLine? = nil, reason: StopReason? = nil) {
+                    result: String? = nil, detail: String? = nil, draw: DrawLine? = nil, reason: StopReason? = nil,
+                    footprint: Footprint? = nil) {
             self.id = id
             self.revision = revision
             self.state = state
@@ -134,6 +137,7 @@ extension LinkWire {
             self.detail = detail
             self.draw = draw
             self.reason = reason
+            self.footprint = footprint
         }
     }
 

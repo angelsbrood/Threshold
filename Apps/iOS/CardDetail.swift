@@ -1,0 +1,290 @@
+import Fields
+import Household
+import Link
+import SwiftUI
+
+/// A task's card, opened (milestone 6, item 5; DESIGN-Moments 6.2): what you asked, what
+/// happened, and who learned what, by party, from the card's footprint. Every line is a fact
+/// the Mac checked or the phone holds itself; the phone words each one, and names notes in
+/// their own words from its own vault, by id (the footprint carries ids only). A card without
+/// a footprint (from before item 5, or a task stopped before its room) has the first two parts.
+struct CardDetail: View {
+    @Environment(PhoneLink.self) private var link
+    @Environment(\.scenePhase) private var phase
+    let id: UUID
+
+    var body: some View {
+        if let entry = link.tasks.first(where: { $0.id == id }) {
+            List {
+                Section("What you asked") {
+                    if let text = entry.text {
+                        Text("“\(text)”", comment: "The task's words, quoted.")
+                            .accessibilityIdentifier("detail.task")
+                    } else {
+                        Text("The task's text was withheld.")
+                            .italic()
+                    }
+                }
+                Section("What happened") {
+                    ForEach(Array(happened(entry).enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                    }
+                }
+                .accessibilityIdentifier("detail.happened")
+                if let footprint = entry.card?.footprint {
+                    Footprints(entry: entry, footprint: footprint, hidden: phase != .active)
+                }
+            }
+            .navigationTitle(Text(Phase(entry, waiting: false).title))
+            .navigationBarTitleDisplayMode(.inline)
+        } else {
+            ContentUnavailableView("This task isn't here anymore", systemImage: "tray")
+        }
+    }
+
+    /// What happened, in order: the notes, the profile, the agent, the release, and the end.
+    private func happened(_ entry: TaskEntry) -> [LocalizedStringResource] {
+        guard let card = entry.card else {
+            return [LocalizedStringResource("Sent to your Mac. Nothing has happened yet.", comment: "A task's detail, before the Mac answers.")]
+        }
+        let footprint = card.footprint
+        var lines: [LocalizedStringResource] = []
+        if let draw = card.draw {
+            switch draw.drawn.count {
+            case 0: lines.append(LocalizedStringResource("Your Mac read your notes and used none.", comment: "A task's detail: the draw used no note."))
+            default: lines.append(LocalizedStringResource("Your Mac read your notes and used \(draw.drawn.count).",
+                                                          comment: "A task's detail: how many notes the draw used. The variable is a count."))
+            }
+            if let kept = footprint?.draw?.keptBack.count, kept > 0 {
+                lines.append(LocalizedStringResource("You kept \(kept) back.", comment: "A task's detail: ask-first notes the person didn't allow. The variable is a count."))
+            }
+            if let profile = draw.profile {
+                let label = link.vault.labels[profile] ?? String(localized: "a profile not on this iPhone")
+                switch footprint?.draw?.profileSource {
+                case "answered": lines.append(LocalizedStringResource("You chose \(label).", comment: "A task's detail: the person chose the profile. The variable is its label."))
+                case "drawn": lines.append(LocalizedStringResource("Threshold chose \(label) from your notes.",
+                                                                   comment: "A task's detail: the draw chose the profile. The variable is its label."))
+                default: lines.append(LocalizedStringResource("It used \(label).", comment: "A task's detail: the profile used. The variable is its label."))
+                }
+            }
+            if draw.followedTheAsk {
+                lines.append(LocalizedStringResource("Your task and one of your notes disagreed, and Threshold followed the task.",
+                                                     comment: "A task's detail: the ask disagreed with a note, and the ask was followed."))
+            }
+            if draw.wentOnWithout {
+                lines.append(LocalizedStringResource("It went on without a detail your vault doesn't have.",
+                                                     comment: "A task's detail: the person said go on without a missing detail, such as a size."))
+            }
+        }
+        for agent in footprint?.agents ?? [] {
+            let time = Duration.seconds(agent.seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2))
+            lines.append(LocalizedStringResource("\(Self.name(of: agent.provider)) worked for \(time).",
+                                                 comment: "A task's detail. The first variable names the agent, such as Claude; the second is how long, such as 2 minutes."))
+        }
+        for release in footprint?.releases ?? [] {
+            lines.append(release.faceID
+                ? LocalizedStringResource("You sent your details with Face ID.", comment: "A task's detail: the release.")
+                : LocalizedStringResource("Your details were sent.", comment: "A task's detail: a release without Face ID (a test stub)."))
+        }
+        switch card.state {
+        case .completed:
+            if let result = card.result {
+                lines.append(LocalizedStringResource("The shop confirmed order \(result).", comment: "A task's detail: its end. The variable is the shop's order number."))
+            } else {
+                lines.append(LocalizedStringResource("Done.", comment: "A task's detail: its end, with no order number."))
+            }
+        case .refused, .failed, .cancelled:
+            if let reason = card.reason { lines.append(reason.line) }
+        default:
+            break
+        }
+        return lines
+    }
+
+    /// The agent as the detail names it.
+    static func name(of provider: String) -> LocalizedStringResource {
+        switch provider {
+        case "claude": LocalizedStringResource("Claude", comment: "The agent's name.")
+        case "scripted": LocalizedStringResource("The scripted agent", comment: "The test agent that runs a fixed walk on the Mac.")
+        default: LocalizedStringResource("The agent", comment: "An agent the phone doesn't name.")
+        }
+    }
+}
+
+/// Who learned what, one block per party (DESIGN-Moments 6.2): the agent, the shop, the Mac,
+/// Apple; the browser under How This Works, the last. Lines say only what the footprint says
+/// the Mac checked.
+private struct Footprints: View {
+    @Environment(PhoneLink.self) private var link
+    let entry: TaskEntry
+    let footprint: Footprint
+    /// Threshold isn't in front: the brief's and the notes' words are hidden.
+    let hidden: Bool
+    @State private var briefShown: Set<Int> = []
+
+    var body: some View {
+        ForEach(Array(footprint.agents.enumerated()), id: \.offset) { index, agent in
+            Section {
+                brief(agent, index: index)
+                if agent.wroteBrief {
+                    Text("It got this brief, not your notes.", comment: "The agent's block: the local layer wrote the brief.")
+                } else {
+                    Text("It got your task as you wrote it.", comment: "The agent's block: no local layer, so the task's own words.")
+                }
+                if agent.sawNoValue {
+                    Text("It never saw your name, address, phone or card: your Mac checked everything sent to it.",
+                         comment: "The agent's block: the request log's scan found no vault value.")
+                } else {
+                    Text("Your Mac found one of your details in what it sent. The task's checks failed.",
+                         comment: "The agent's block: the request log's scan found a vault value.")
+                }
+            } header: {
+                Label { Text(CardDetail.name(of: agent.provider)) } icon: { Image(systemName: "sparkles") }
+            }
+        }
+        ForEach(Array(footprint.releases.enumerated()), id: \.offset) { _, release in
+            Section {
+                shop(release)
+            } header: {
+                Label { Text(verbatim: URL(string: release.endpoint)?.host() ?? release.endpoint) } icon: { Image(systemName: "bag") }
+            }
+        }
+        if let line = entry.card?.draw {
+            Section {
+                mac(line)
+            } header: {
+                Label("Your Mac", systemImage: "desktopcomputer")
+            }
+        }
+        if !footprint.pushes.isEmpty {
+            Section {
+                ForEach(footprint.pushes, id: \.self) { push in
+                    switch push {
+                    case .authorization:
+                        Text("Its push service carried a notice that a task was ready for your Face ID.", comment: "Apple's block: the release ask's push.")
+                    case .question:
+                        Text("Its push service carried a notice that Threshold had a question.", comment: "Apple's block: the draw question's push.")
+                    }
+                }
+                Text("The notices held none of the task's words.", comment: "Apple's block: what the pushes didn't hold.")
+            } header: {
+                Label("Apple", systemImage: "apple.logo")
+            }
+        }
+        Section("How this works") {
+            if footprint.roomErased {
+                Text("A fresh browser on your Mac did the shopping, and was erased when the task ended.", comment: "How this works: the room.")
+            }
+            if footprint.checksPassed {
+                Text("Every check on the task passed.", comment: "How this works: the run's checks.")
+            } else {
+                Text("Not every check on the task passed. Your Mac's report says which.", comment: "How this works: a check failed.")
+            }
+        }
+    }
+
+    /// The brief, word for word: its beginning, about two lines, until Show All (decision 9).
+    /// The beginning is cut at a word, not truncated, so the text shown is never clipped.
+    @ViewBuilder private func brief(_ agent: Footprint.Agent, index: Int) -> some View {
+        if agent.briefWithheld {
+            Text("It was told something that matches one of your details, so it isn't shown here.",
+                 comment: "The agent's block: the phone found a vault value in the brief and dropped it.")
+        } else if let brief = agent.brief {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("What it was told", comment: "The agent's block: the brief's label.")
+                    .font(.subheadline.weight(.semibold))
+                let folded = Self.beginning(of: brief)
+                if hidden {
+                    Text("Hidden")
+                } else {
+                    Text(verbatim: briefShown.contains(index) ? brief : folded ?? brief)
+                        .accessibilityIdentifier("detail.brief")
+                }
+                if agent.briefCut, folded == nil || briefShown.contains(index) {
+                    Text("This is its beginning.", comment: "The agent's block: the brief was longer than the card carries.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if folded != nil, !hidden {
+                    Button(briefShown.contains(index) ? "Show Less" : "Show All") {
+                        if briefShown.contains(index) { briefShown.remove(index) } else { briefShown.insert(index) }
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("detail.brief.all")
+                }
+            }
+        }
+    }
+
+    /// A brief's beginning, cut at a word, for the folded view; nil if it's short enough to
+    /// show whole.
+    static func beginning(of brief: String) -> String? {
+        let limit = 100
+        guard brief.count > limit + 20 else { return nil }
+        let head = brief.prefix(limit)
+        let cut = head.lastIndex(where: \.isWhitespace) ?? head.endIndex
+        return String(head[..<cut]) + "…"
+    }
+
+    /// The shop's block: the release sheet's own words, in the past tense, from the signed
+    /// record (rule 7), and the order.
+    @ViewBuilder private func shop(_ release: Footprint.Release) -> some View {
+        let fromDefault = Set(release.fromDefault)
+        let named = release.fields.filter { !fromDefault.contains($0) }
+        let label = link.vault.labels[release.profile] ?? String(localized: "a profile not on this iPhone")
+        let fallback = link.vault.state.flatMap { link.vault.labels[$0.directory.defaultProfile] } ?? String(localized: "your default")
+        if !named.isEmpty {
+            Text("It got your \(AutofillField.listed(named)), from \(label).",
+                 comment: "The shop's block. The first variable lists the details, the second is a profile's label.")
+        }
+        if !release.fromDefault.isEmpty {
+            Text(named.isEmpty ? "It got your \(AutofillField.listed(release.fromDefault)), from \(fallback), your default."
+                               : "And your \(AutofillField.listed(release.fromDefault)), from \(fallback), your default.",
+                 comment: "The shop's block: details from the default profile. The first variable lists them, the second is the default's label.")
+        }
+        if let order = release.order {
+            Text("The order: \(order.summary).", comment: "The shop's block: what was ordered, such as 1 × Plain white t-shirt and 2 × Canvas tote bag, $54.00.")
+        }
+    }
+
+    /// The Mac's block: how many notes it read for the task, and the ones it used, each in its
+    /// own words from this iPhone's vault.
+    @ViewBuilder private func mac(_ line: DrawLine) -> some View {
+        let read = line.drawn.count + line.stayed
+        Text("It read \(read) notes to understand the task, and used \(line.drawn.count).",
+             comment: "Your Mac's block. The first variable is how many notes it read, the second how many it used.")
+        let context = link.vault.state?.context ?? []
+        let allowed = Set(footprint.draw?.allowed ?? [])
+        ForEach(line.drawn, id: \.self) { id in
+            VStack(alignment: .leading, spacing: 2) {
+                if hidden {
+                    Text("Hidden")
+                } else if let entry = context.first(where: { $0.id == id }) {
+                    Text("“\(entry.text)”", comment: "A note the task used, in its own words.")
+                } else {
+                    Text("A note that's no longer on this iPhone.", comment: "Your Mac's block: a used note the vault no longer has.")
+                }
+                if allowed.contains(id) {
+                    Text("You allowed this one.", comment: "Your Mac's block: an ask-first note the person allowed.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+        if line.heldBack > 0 {
+            Text("It couldn't see \(line.heldBack), which you keep off this Mac.",
+                 comment: "Your Mac's block: entries the vault holds back from the Mac. The variable is a count.")
+        }
+    }
+}
+
+extension CheckoutOrder {
+    /// The order in a phrase: "1 × Plain white t-shirt and 2 × Canvas tote bag, $54.00". The
+    /// shop's names, as the release sheet shows them, so no plural is made up.
+    var summary: String {
+        let items = lines.map { "\($0.quantity) × \($0.name)" }.formatted()
+        guard let total else { return items }
+        return "\(items), \(total.shown())"
+    }
+}

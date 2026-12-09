@@ -90,6 +90,12 @@ enum TaskRuns {
         options.context = context
         options.changeCart = changeCart
         let result = await Self.run(options, authorizer: PhoneAuthorizer(run: run, releaseKey: releaseKey), log: log)
+        // Who learned what, with the notices Apple's push service carried for the task.
+        let sent = pushes.removeValue(forKey: run.task.id) ?? []
+        if var footprint = result.footprint {
+            footprint.pushes = Footprint.Push.allCases.filter(sent.contains)
+            await run.update(footprint: footprint)
+        }
         await run.update(result.state, result: result.order, detail: result.detail, reason: result.reason)
         return result.ending
     }
@@ -130,10 +136,18 @@ enum TaskRuns {
         return options
     }
 
+    /// The pushes that went for each task still running, by kind (milestone 6, item 5).
+    private static var pushes: [UUID: Set<Footprint.Push>] = [:]
+
+    /// A push went for `task`: its card's footprint says so.
+    static func pushed(_ kind: Footprint.Push, for task: UUID) {
+        pushes[task, default: []].insert(kind)
+    }
+
     /// Runs, and says how it ended: for `app-run.json`, and for the task's card, with why it
-    /// stopped short in the person's terms (milestone 6).
+    /// stopped short in the person's terms (milestone 6) and who learned what (item 5).
     private static func run(_ options: Orchestrator.Options, authorizer: any Authorizer, log: Logger)
-        async -> (ending: Ending, state: LinkWire.CardState, order: String?, detail: String?, reason: StopReason?) {
+        async -> (ending: Ending, state: LinkWire.CardState, order: String?, detail: String?, reason: StopReason?, footprint: Footprint?) {
         log.notice("run: \(options.out.path, privacy: .public), provider \(options.provider.rawValue, privacy: .public), local layer \(options.local?.description ?? "off", privacy: .public)")
         do {
             let record = try await Orchestrator.run(options, authorizer: authorizer)
@@ -146,19 +160,19 @@ enum TaskRuns {
             let ending = Ending(passed: record.passed, end: end, firstFailure: record.firstFailure)
             let failing = record.passed ? nil : "a check failed: \(record.firstFailure ?? "see the run's report")"
             switch record.endState {
-            case .completed(let order)?: return (ending, .completed, order, failing, record.passed ? nil : .checkFailed)
+            case .completed(let order)?: return (ending, .completed, order, failing, record.passed ? nil : .checkFailed, record.footprint)
             case let end?:
                 // A judged stop is Refused with a fixed reason; the model's words stay in the report.
                 let card = end.card
-                return (ending, card.state, nil, card.detail, end.stop)
+                return (ending, card.state, nil, card.detail, end.stop, record.footprint)
             case nil:
                 // Stopped before the room (the context, the brief) or short of an end: the card says why.
-                if Task.isCancelled { return (ending, .cancelled, nil, nil, nil) }
-                return (ending, .failed, nil, record.firstFailure ?? "the run ended without an end state", record.stop ?? .noEndState)
+                if Task.isCancelled { return (ending, .cancelled, nil, nil, nil, record.footprint) }
+                return (ending, .failed, nil, record.firstFailure ?? "the run ended without an end state", record.stop ?? .noEndState, record.footprint)
             }
         } catch {
             log.error("run couldn't start: \(String(describing: error), privacy: .public)")
-            return (Ending(passed: false, end: "not started: \(error)"), .failed, nil, "the run couldn't start", .couldntStart)
+            return (Ending(passed: false, end: "not started: \(error)"), .failed, nil, "the run couldn't start", .couldntStart, nil)
         }
     }
 }

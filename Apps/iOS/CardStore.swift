@@ -27,7 +27,8 @@ struct TaskEntry: Identifiable, Equatable, Sendable {
 /// The phone's cards, kept in the app's container so they outlive the app (work item 7):
 /// `cards.json` in Application Support, readable once the phone has been unlocked after a
 /// restart, so an intent run while it's locked can add to it. Finished cards stay as the
-/// record; nothing deletes them (the person, 2026-12-05).
+/// record until the person deletes one (milestone 6, item 5; until then nothing deleted them,
+/// 2026-12-05).
 ///
 /// Only cards are kept. A task the Mac hasn't accepted isn't: it's sent within seconds or
 /// not at all (decided 2026-12-05), and if the Mac did accept it, the next session's
@@ -58,6 +59,25 @@ struct CardStore: Sendable {
             Logger(subsystem: "moon.Threshold", category: "cards").error("cards: cards.json can't be read: \(String(describing: error), privacy: .public)")
             return []
         }
+    }
+
+    /// The cards deleted from this iPhone (milestone 6, item 5), by the revision each had:
+    /// `cards-deleted.json` beside `cards.json`, so a later session still names them as held
+    /// and the Mac doesn't send them again. Ids and revisions only.
+    var deletedURL: URL {
+        url.deletingLastPathComponent().appending(path: "cards-deleted.json")
+    }
+
+    func loadDeleted() -> [LinkWire.Held] {
+        guard let data = try? Data(contentsOf: deletedURL) else { return [] }
+        return (try? JSONDecoder().decode([LinkWire.Held].self, from: data)) ?? []
+    }
+
+    func saveDeleted(_ deleted: [LinkWire.Held]) throws {
+        try FileManager.default.createDirectory(at: deletedURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try encoder.encode(deleted).write(to: deletedURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     /// Keeps every task that has a card.

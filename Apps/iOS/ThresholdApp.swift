@@ -344,11 +344,11 @@ enum AuthSim {
         check(review.ask.profile == studio && review.ask.label == "Studio" && review.ask.fromDefault.count == 5 && link.refusal(of: review.ask) == nil,
               "the ask names Studio, with \(review.ask.fromDefault.count) field(s) from the default, and this iPhone's check of the split passes")
         let entry = link.tasks.first { $0.id == review.ask.task }
-        let line = entry?.card?.draw.map(link.words(for:))
-        // How many stayed depends on what this Simulator's vault holds: pair-sim's own entry
-        // may still be there when the context is read.
-        check(line?.hasPrefix("Studio · ") == true && line?.hasSuffix(" stayed") == true && entry?.contextRead != nil,
-              "the card shows the draw (\(line ?? "none")) and when the context was read")
+        // The card's draw line: how many stayed depends on what this Simulator's vault holds
+        // (pair-sim's own entry may still be there when the context is read).
+        let line = entry?.card?.draw
+        check(line?.profile == studio && (line?.stayed ?? 0) > 0 && entry?.contextRead != nil,
+              "the card's draw used Studio, \(line?.stayed ?? 0) stayed, and the phone kept when the context was read")
         switch mode {
         case .approve:
             say("SHOT arrived")

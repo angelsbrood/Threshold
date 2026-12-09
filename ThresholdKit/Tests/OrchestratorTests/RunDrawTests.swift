@@ -4,6 +4,7 @@ import Foundation
 import Handoff
 import Household
 import Invariants
+import Link
 import Local
 @testable import Orchestrator
 import Providers
@@ -91,6 +92,8 @@ struct RunDrawTests {
         #expect(choosing.chosen == [Self.compartment.choice(SyntheticHousehold.home)!])
         #expect(source.asked.withLock { $0 }.isEmpty)
         #expect(source.shown.withLock { $0 } == [DrawLine(drawn: [Self.id(1), Self.id(13)], profile: SyntheticHousehold.home, stayed: 11)])
+        // The card's footprint (milestone 6, item 5): ids by where they went, and how the profile came.
+        #expect(draw.footprint == Footprint.Draw(brief: [Self.id(1), Self.id(13)], profileSource: "drawn"))
     }
 
     @Test("Gran's: its delivery entry goes to the last mile and its profile is drawn, which the stub can't release from")
@@ -121,6 +124,10 @@ struct RunDrawTests {
         #expect(!draw.notes.contains { $0.contains("Tobin's birthday") || $0.contains("Wren") || $0.contains("Gran") || $0.contains("studio") })
         let line = try #require(source.shown.withLock { $0 }.first)
         #expect(line.followedTheAsk && line.profile == SyntheticHousehold.studio && line.stayed == 3)
+        // The footprint keeps the two ask-first entries the person said no to, and the answer.
+        let footprint = draw.footprint
+        #expect(footprint.keptBack == [Self.id(10), Self.id(11)] && footprint.allowed.isEmpty && footprint.profileSource == "answered")
+        #expect(footprint.brief.count == 8 && footprint.lastMile.count == 2 && Set(footprint.brief).isDisjoint(with: footprint.lastMile))
 
         let run = RoomCheck(out: try folder(), tag: "test", host: DemoShop.host)
         draw.report(run)

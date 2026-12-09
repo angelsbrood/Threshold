@@ -95,8 +95,10 @@ extension PhoneLink.Sent {
     }
 }
 
-/// One card per task, newest first (work item 7). A task that hasn't finished can be
-/// cancelled with a swipe; finished cards stay as the record.
+/// One card per task, newest first (work item 7; milestone 6, item 5). A tap opens the card's
+/// detail, or, for a question put off, the question again. A task that hasn't finished can be
+/// cancelled with a swipe, after a confirmation; a finished card can be deleted from this
+/// iPhone (the Mac keeps its own record).
 struct Cards: View {
     @Environment(PhoneLink.self) private var link
 
@@ -106,45 +108,75 @@ struct Cards: View {
                 ContentUnavailableView("No tasks yet", systemImage: "tray", description: Text("Each task you send appears here as a card."))
             } else {
                 ForEach(link.tasks) { entry in
-                    // A question put off with Not Now: the card says so, and a tap opens it again.
-                    Group {
-                        if let question = link.waiting(for: entry.id) {
-                            Button {
-                                link.reopen(question.request)
-                            } label: {
-                                CardRow(entry: entry, draw: entry.card?.draw.map(link.words(for:)), waiting: question.expires)
-                            }
-                            .tint(.primary)
-                            .accessibilityIdentifier("card")
-                            .accessibilityHint("Opens the question")
-                        } else {
-                            CardRow(entry: entry, draw: entry.card?.draw.map(link.words(for:)))
-                        }
-                    }
-                        .swipeActions {
-                            if entry.card != nil, !entry.isFinal, link.status == .linked {
-                                Button("Cancel Task", systemImage: "xmark") {
-                                    Task { await link.cancel(entry.id) }
-                                }
-                                .tint(.red)
-                            }
-                        }
+                    CardItem(entry: entry)
                 }
             }
         }
     }
 }
 
-/// A task's card: the task, its state, what it drew of the person's context, and what it came to.
-struct CardRow: View {
+/// One card in the list, with its tap and its swipes. The cancel's confirmation hangs off the
+/// card it cancels.
+private struct CardItem: View {
+    @Environment(PhoneLink.self) private var link
     let entry: TaskEntry
-    /// The draw's line, as this iPhone words it (`PhoneLink.words(for:)`).
-    let draw: String?
+    @State private var cancelling: TaskEntry?
+
+    var body: some View {
+        Group {
+            if let question = link.waiting(for: entry.id), !entry.isFinal {
+                Button {
+                    link.reopen(question.request)
+                } label: {
+                    CardRow(entry: entry, waiting: question.expires)
+                }
+                .tint(.primary)
+                .accessibilityIdentifier("card")
+                .accessibilityHint("Opens the question")
+            } else {
+                NavigationLink {
+                    CardDetail(id: entry.id)
+                } label: {
+                    CardRow(entry: entry)
+                }
+                .accessibilityIdentifier("card")
+            }
+        }
+        .swipeActions {
+            if entry.isFinal {
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    Task { await link.delete(entry.id) }
+                }
+            } else if entry.card != nil, link.status == .linked {
+                Button("Cancel Task", systemImage: "xmark") {
+                    cancelling = entry
+                }
+                .tint(.red)
+            }
+        }
+        // On an iPhone the dialog hides its cancel button: a tap outside keeps the task.
+        .confirmationDialog("Cancel this task?", item: $cancelling, titleVisibility: .visible) { entry in
+            Button("Cancel Task", role: .destructive) {
+                Task { await link.cancel(entry.id) }
+            }
+            .accessibilityIdentifier("card.cancel.confirm")
+            Button("Keep It Running", role: .cancel) {}
+        } message: { _ in
+            Text("Your Mac stops it where it is. Nothing more is sent.", comment: "Why a task can be cancelled safely.")
+        }
+    }
+}
+
+/// A task's card in the list (DESIGN-Moments 6.1): the task's words, its phase in one word and
+/// a symbol, and one plain line. Who learned what is in the detail.
+struct CardRow: View {
+    @Environment(PhoneLink.self) private var link
+    let entry: TaskEntry
     /// When the task's question, put off, expires.
     var waiting: Date?
 
     var body: some View {
-        let shown = Shown(entry.card?.state)
+        let phase = Phase(entry, waiting: waiting != nil)
         VStack(alignment: .leading, spacing: 4) {
             if let text = entry.text {
                 Text(text)
@@ -153,86 +185,78 @@ struct CardRow: View {
                 Text("The task's text was withheld.")
                     .italic()
             }
-            // A question put off is the card's state line: it says what the task waits for.
-            if waiting == nil {
-                Label {
-                    Text(shown.title)
-                } icon: {
-                    Image(systemName: shown.symbol)
-                }
-                .font(.subheadline)
-                .foregroundStyle(shown.tint)
-                .accessibilityIdentifier("card.state")
+            Label {
+                Text(phase.title)
+            } icon: {
+                Image(systemName: phase.symbol)
+                    .foregroundStyle(phase.tint)
+                    .symbolEffect(.pulse, isActive: entry.card?.state == .working)
             }
+            .font(.subheadline.weight(.medium))
+            .accessibilityIdentifier("card.state")
             if let waiting {
-                Label {
-                    Text("Needs an answer, \(Text(timerInterval: Date()...max(Date(), waiting), countsDown: true)) left",
-                         comment: "A card whose question was put off. The variable is a countdown, such as 4:12.")
-                } icon: {
-                    Image(systemName: "questionmark.bubble")
-                        .foregroundStyle(.orange)
-                }
-                .font(.subheadline)
-                .accessibilityIdentifier("card.waiting")
-            }
-            if let draw {
-                Label(draw, systemImage: "text.badge.checkmark")
+                Text("\(Text(timerInterval: Date()...max(Date(), waiting), countsDown: true)) left to answer.",
+                     comment: "A card whose question was put off. The variable is a countdown, such as 4:12.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("card.draw")
-            }
-            Text(facts)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            // Why it stopped, as this iPhone words the Mac's reason; a card from before reasons
-            // has the Mac's words alone.
-            if let reason = entry.card?.reason {
-                Text(reason.line)
+                    .accessibilityIdentifier("card.waiting")
+            } else if let line {
+                Text(line)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-            } else if let detail = entry.card?.detail {
-                Text(detail)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("card.line")
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("card")
     }
 
-    /// The order, the provider that ran it, and when it was sent.
-    private var facts: String {
-        var facts: [String] = []
-        if let result = entry.card?.result {
-            facts.append(String(localized: "Order \(result)"))
+    /// The line under the phase: what it came to, or why it stopped, in the phone's words.
+    private var line: LocalizedStringResource? {
+        guard let card = entry.card else { return nil }
+        switch card.state {
+        case .completed:
+            if let release = card.footprint?.releases.last, let order = release.order {
+                let label = link.vault.labels[release.profile] ?? String(localized: "a profile not on this iPhone")
+                return LocalizedStringResource("Ordered \(order.summary), to \(label).",
+                                               comment: "A finished card's line. The first variable is the order, such as 2 × Canvas tote bag, $36.00; the second a profile's label.")
+            }
+            if let reason = card.reason { return reason.line }
+            return card.result.map { LocalizedStringResource("Order \($0)", comment: "A finished card's line. The variable is the shop's order number.") }
+        case .refused, .failed:
+            return card.reason?.line ?? card.detail.map { LocalizedStringResource(stringLiteral: $0) }
+        case .cancelled:
+            return card.reason?.line ?? LocalizedStringResource("You cancelled this task.", comment: "A cancelled card's line.")
+        case .working:
+            return card.provider.map { LocalizedStringResource("\(CardDetail.name(of: $0)) is working on it.", comment: "A running card's line. The variable names the agent.") }
+        case .waitingForYou:
+            return LocalizedStringResource("Your order is ready to check and send.", comment: "A card whose release waits for Face ID.")
+        case .accepted:
+            return nil
         }
-        if let provider = entry.card?.provider {
-            facts.append(entry.card?.plan.map { "\(provider) (\($0))" } ?? provider)
-        }
-        facts.append(entry.seen.formatted(date: .abbreviated, time: .shortened))
-        if let read = entry.contextRead {
-            facts.append(String(localized: "Context read \(read.formatted(date: .omitted, time: .shortened))"))
-        }
-        return facts.joined(separator: " · ")
     }
 }
 
-/// How a card's state shows. No card yet is "Sent".
-private struct Shown {
+/// A card's phase (DESIGN-Moments 6.1): one word and one symbol, from the card's state and what
+/// this iPhone knows (a question put off). The symbol carries the colour; the words keep the
+/// text colours, which pass contrast.
+struct Phase {
     let title: LocalizedStringResource
     let symbol: String
     let tint: Color
 
-    init(_ state: LinkWire.CardState?) {
-        switch state {
-        case nil: (title, symbol, tint) = ("Sent", "paperplane", .secondary)
-        case .accepted?: (title, symbol, tint) = ("Accepted", "tray.and.arrow.down", .secondary)
-        case .working?: (title, symbol, tint) = ("Working", "gearshape.2", .blue)
-        case .waitingForYou?: (title, symbol, tint) = ("Waiting for you", "faceid", .orange)
-        case .completed?: (title, symbol, tint) = ("Completed", "checkmark.circle.fill", .green)
-        case .refused?: (title, symbol, tint) = ("Refused", "hand.raised.fill", .orange)
-        case .failed?: (title, symbol, tint) = ("Failed", "exclamationmark.triangle.fill", .red)
-        case .cancelled?: (title, symbol, tint) = ("Cancelled", "xmark.circle", .secondary)
+    init(_ entry: TaskEntry, waiting: Bool) {
+        if waiting, !entry.isFinal {
+            (title, symbol, tint) = ("Needs an answer", "questionmark.bubble", .orange)
+            return
+        }
+        switch entry.card?.state {
+        case nil: (title, symbol, tint) = ("Sending", "arrow.up.circle", .secondary)
+        case .accepted?: (title, symbol, tint) = ("Reading your notes", "text.magnifyingglass", .secondary)
+        case .working?: (title, symbol, tint) = ("Working", "ellipsis.circle", .blue)
+        case .waitingForYou?: (title, symbol, tint) = ("Ready for Face ID", "faceid", .orange)
+        case .completed?: (title, symbol, tint) = ("Done", "checkmark.circle", .green)
+        case .refused?, .cancelled?: (title, symbol, tint) = ("Stopped", "stop.circle", .orange)
+        case .failed?: (title, symbol, tint) = ("Didn't finish", "exclamationmark.triangle", .red)
         }
     }
 }

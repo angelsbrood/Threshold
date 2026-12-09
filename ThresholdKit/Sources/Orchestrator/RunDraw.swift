@@ -3,6 +3,7 @@ import Foundation
 import Handoff
 import Household
 import Invariants
+import Link
 import Local
 import Providers
 
@@ -92,6 +93,17 @@ struct RunDraw {
     }
 
     var compartment: Compartment { context.compartment }
+
+    /// The draw for the card's footprint: ids by where they went, in the compartment's order,
+    /// and how the profile was chosen. Never an entry's text.
+    var footprint: Footprint.Draw {
+        let ids = compartment.entries.map(\.id)
+        return Footprint.Draw(brief: ids.filter { draw.destination($0) == .brief },
+                              lastMile: ids.filter { draw.destination($0) == .lastMile },
+                              allowed: ids.filter { draw.allowed.contains($0) },
+                              keptBack: draw.answered ? ids.filter { asked.sensitive.contains($0) && !draw.allowed.contains($0) } : [],
+                              profileSource: draw.source.rawValue)
+    }
     var choice: ReleaseChoice? { draw.profile.flatMap(compartment.choice) }
 
     /// Before the room: the draw by counts and kinds.

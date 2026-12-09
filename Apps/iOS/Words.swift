@@ -74,6 +74,11 @@ extension AutofillField {
         .ccName, .ccNumber, .ccExp, .ccExpMonth, .ccExpYear, .ccCSC, .ccType, .bday,
     ]
 
+    /// The fields' names, mid-sentence, as the locale lists them: "name, email, and phone number".
+    static func listed(_ fields: [AutofillField]) -> String {
+        inSentenceOrder(fields).map { String(localized: $0.nameInSentence) }.formatted()
+    }
+
     /// `fields` in `sentenceOrder`, any it doesn't name last, as given.
     static func inSentenceOrder(_ fields: [AutofillField]) -> [AutofillField] {
         fields.enumerated().sorted { a, b in

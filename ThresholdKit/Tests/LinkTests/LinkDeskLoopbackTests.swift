@@ -179,6 +179,27 @@ final class FakeMac: Sendable {
         #expect(inbound == ["hello", "cardsSubscribe", "taskSubmit", "contextGrant", "drawAnswer", "release"])
     }
 
+    /// Milestone 6, item 5: over the link, a footprint's brief holding a value doesn't end the
+    /// session: the card arrives without it, marked withheld, and the task's last card follows.
+    @Test func aBriefHoldingAValueLeavesTheSessionOpen() async throws {
+        let desk = LinkDesk { run in
+            let agent = Footprint.Agent(provider: "scripted", brief: "Ship to \(Desks.canary).", wroteBrief: true, sawNoValue: true, steps: 3, seconds: 9)
+            await run.update(footprint: Footprint(agents: [agent], roomErased: true, checksPassed: true))
+            await run.update(.completed, result: "1000")
+        }
+        let fixture = try await LinkFixture(desk: desk)
+        let session = try await fixture.open(fields: Desks.fields)
+        let phone = PhoneDesk()
+        let serving = Task { await phone.serve(session) }
+        _ = try await phone.submit("buy a white t-shirt", source: .typed)
+        #expect(await until { await phone.heldCards.first?.state == .completed }, "the session stayed for the last card")
+        let agent = try #require(await phone.heldCards.first?.footprint?.agents.first)
+        #expect(agent.brief == nil && agent.briefWithheld)
+        #expect(!fixture.log.entries.contains { $0.type == "error" }, "nothing was refused")
+        session.close()
+        #expect(await bounded(serving) != nil)
+    }
+
     @Test func aSessionThatDropsGetsTheLatestCardsAndTheOpenAskOnTheNext() async throws {
         let gate = Latch<Void>()
         let desk = LinkDesk { run in

@@ -63,18 +63,25 @@ public actor PhoneDesk {
     private let now: @Sendable () -> Date
     private var pending: [LinkWire.TaskSubmit] = []
     private var cards: [UUID: LinkWire.Card] = [:]
+    /// Finished cards the person deleted from the phone (milestone 6, item 5), by the revision
+    /// they had: still named as held, so the Mac doesn't send them again.
+    private var deleted: [UUID: Int] = [:]
     private var requests: [UUID: Open] = [:]
     private var current: (id: Int, send: LinkSend)?
     private var sessions = 0
 
-    /// `cards` are the ones the phone kept from before. A task whose text trips
-    /// `tripwire` is refused before it's queued.
-    public init(cards: [LinkWire.Card] = [], tripwire: LinkTripwire = .profile, now: @escaping @Sendable () -> Date = Date.init) {
+    /// `cards` are the ones the phone kept from before, and `deleted` the cards it deleted. A
+    /// task whose text trips `tripwire` is refused before it's queued.
+    public init(cards: [LinkWire.Card] = [], deleted: [LinkWire.Held] = [], tripwire: LinkTripwire = .profile,
+                now: @escaping @Sendable () -> Date = Date.init) {
         (events, continuation) = AsyncStream<Event>.makeStream()
         self.tripwire = tripwire
         self.now = now
         for card in cards where card.revision > self.cards[card.id]?.revision ?? 0 {
             self.cards[card.id] = card
+        }
+        for held in deleted where self.cards[held.id] == nil {
+            self.deleted[held.id] = max(held.revision, self.deleted[held.id] ?? 0)
         }
     }
 
@@ -86,7 +93,7 @@ public actor PhoneDesk {
     public func attach(_ send: @escaping LinkSend) -> Int {
         sessions += 1
         current = (sessions, send)
-        let held = cards.values.map { LinkWire.Held(id: $0.id, revision: $0.revision) }.sorted { $0.id.uuidString < $1.id.uuidString }
+        let held = (cards.values.map { LinkWire.Held(id: $0.id, revision: $0.revision) } + deletedCards).sorted { $0.id.uuidString < $1.id.uuidString }
         send(LinkWire.CardsSubscribe(held: held))
         for submit in pending {
             send(submit)
@@ -135,10 +142,12 @@ public actor PhoneDesk {
                 let id = try raw.decode(LinkWire.TaskAccepted.self).id
                 if accept(id) { continuation.yield(.accepted(id)) }
             case .card:
-                let card = try raw.decode(LinkWire.Card.self)
-                guard card.revision > cards[card.id]?.revision ?? 0 else { break }
+                let card = tripwire.screened(try raw.decode(LinkWire.Card.self))
+                guard card.revision > cards[card.id]?.revision ?? deleted[card.id] ?? 0 else { break }
                 if accept(card.id) { continuation.yield(.accepted(card.id)) }
                 cards[card.id] = card
+                // A later revision of a deleted card, should one come, is held again.
+                deleted[card.id] = nil
                 continuation.yield(.card(card))
             case .authorizationAsk:
                 let ask = try raw.decode(LinkWire.AuthorizationAsk.self)
@@ -198,6 +207,17 @@ public actor PhoneDesk {
     @discardableResult
     public func forget(_ id: UUID) -> Bool {
         accept(id)
+    }
+
+    /// Deletes finished card `id` from the phone: it's no longer held, but still named in
+    /// `CardsSubscribe`, so the Mac, which keeps its own record, doesn't send it again. A card
+    /// that hasn't finished can't be deleted (cancel it). True if it was deleted.
+    @discardableResult
+    public func delete(_ id: UUID) -> Bool {
+        guard let card = cards[id], card.state.isFinal else { return false }
+        cards[id] = nil
+        deleted[id] = card.revision
+        return true
     }
 
     /// Asks the Mac to cancel task `id`. A task not yet sent is dropped here.
@@ -290,6 +310,11 @@ public actor PhoneDesk {
     /// The cards held.
     public var heldCards: [LinkWire.Card] {
         cards.values.sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+
+    /// The cards deleted, by the revision each had, for the phone to keep.
+    public var deletedCards: [LinkWire.Held] {
+        deleted.map { LinkWire.Held(id: $0.key, revision: $0.value) }.sorted { $0.id.uuidString < $1.id.uuidString }
     }
 
     /// The tasks waiting for `TaskAccepted`, in the order they were submitted.

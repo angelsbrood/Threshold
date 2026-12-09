@@ -180,19 +180,47 @@ final class Fixture {
         try? await Task.sleep(for: .milliseconds(400))
         await run.update(.working, provider: "scripted")
         try? await Task.sleep(for: .milliseconds(400))
+        let drawn = Self.draw(compartment, answer: answer, question: question)
         if text.contains("checkout") {
-            await release(run, compartment: compartment, profile: answer.profile ?? compartment.defaultProfile, withdraws: text.contains("withdraw"))
+            await release(run, compartment: compartment, profile: answer.profile ?? compartment.defaultProfile, withdraws: text.contains("withdraw"),
+                          draw: drawn)
         } else if text.contains("hold") {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
             }
         } else if text.contains("refuse") {
+            await run.update(footprint: Self.footprint(draw: drawn, releases: [], checksPassed: false))
             await run.update(.refused, detail: "the person tapped Decline", reason: .declined)
         } else if text.contains("fail") {
+            await run.update(footprint: Self.footprint(draw: drawn, releases: [], checksPassed: false))
             await run.update(.failed, detail: "the endpoint answered 500 from the fixture's shop", reason: .handoffFailed)
         } else {
+            // "ordered": as if the release had gone with Face ID, so the card has a shop to show.
+            let profile = answer.profile ?? compartment.defaultProfile
+            let releases = text.contains("ordered")
+                ? [Footprint.Release(endpoint: "http://shop.threshold.test", profile: profile, fields: [.name, .streetAddress, .postalCode, .tel, .email],
+                                     fromDefault: profile == compartment.defaultProfile ? [] : [.email], order: order, approvedAt: Date(), faceID: true)]
+                : []
+            await run.update(footprint: Self.footprint(draw: drawn, releases: releases, checksPassed: true))
             await run.update(.completed, result: "1000")
         }
+    }
+
+    /// The made-up brief: the task's kind of words, none of the person's details.
+    nonisolated static let brief = "Buy one plain white t-shirt in size M and two canvas tote bags from shop.threshold.test. Add them to the cart and go to checkout. Stop at the checkout form: Threshold fills it in."
+
+    /// The fixture's draw, as the Mac's `RunDraw.footprint` words it: the allowed notes to the
+    /// brief, nothing to the last mile.
+    nonisolated private static func draw(_ compartment: Compartment, answer: DrawAnswer, question: DrawQuestion) -> Footprint.Draw {
+        Footprint.Draw(brief: answer.allowed, lastMile: [], allowed: answer.allowed,
+                       keptBack: question.sensitive.filter { !answer.allowed.contains($0) },
+                       profileSource: question.profiles.isEmpty ? "default" : "answered")
+    }
+
+    /// A footprint as the Mac's run makes one: the scripted provider, told the brief.
+    nonisolated private static func footprint(draw: Footprint.Draw, releases: [Footprint.Release], checksPassed: Bool) -> Footprint {
+        Footprint(agents: [.init(provider: "scripted", brief: brief, wroteBrief: true, sawNoValue: true, steps: 6, seconds: 38)],
+                  draw: draw, releases: releases, pushes: releases.isEmpty ? [] : [.authorization], roomErased: true, checksPassed: checksPassed)
     }
 
     /// The shop's checkout fields (the mock shop's form), and the order its signal names.
@@ -203,7 +231,8 @@ final class Fixture {
 
     /// Asks for the release from `profile`, as the Mac's handoff does, and ends the run by its
     /// answer. `withdraws`: the run ends two seconds in instead, which withdraws the ask.
-    nonisolated private static func release(_ run: LinkDesk.Run, compartment: Compartment, profile: UUID, withdraws: Bool) async {
+    nonisolated private static func release(_ run: LinkDesk.Run, compartment: Compartment, profile: UUID, withdraws: Bool,
+                                            draw: Footprint.Draw) async {
         guard let choice = compartment.choice(profile) else {
             await run.update(.failed, detail: "the fixture's profile isn't in the context", reason: .handoffFailed)
             return
@@ -225,6 +254,9 @@ final class Fixture {
             let answer = try await ask()
             try? await Task.sleep(for: .milliseconds(300))
             await run.cleared(answer.ask.request, held: .milliseconds(300))
+            let release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.fields,
+                                            fromDefault: answer.fromDefault, order: answer.ask.order, approvedAt: answer.approvedAt, faceID: true)
+            await run.update(footprint: footprint(draw: draw, releases: [release], checksPassed: true))
             await run.update(.completed, result: "1000")
         } catch is CancellationError {
         } catch let error as LinkDesk.AskError {

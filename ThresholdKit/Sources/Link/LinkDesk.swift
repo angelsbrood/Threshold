@@ -63,6 +63,11 @@ public actor LinkDesk {
             await desk.update(task.id) { $0.draw = draw }
         }
 
+        /// Puts who learned what on the card, once the run has ended (milestone 6, item 5).
+        public func update(footprint: Footprint) async {
+            await desk.update(task.id) { $0.footprint = footprint }
+        }
+
         /// Asks the phone to authorize `fields` for `endpoint`, from `choice`'s profile with
         /// `fromDefault` from the default's, for `order`, and waits for its answer, or the ask's
         /// expiry.
@@ -374,6 +379,7 @@ public actor LinkDesk {
         guard let before = tasks[id]?.card else { return }
         var card = before
         change(&card)
+        card = tripwire.screened(card)
         guard card != before else { return }
         card.revision = before.revision + 1
         if !tripwire.admits(card) {
@@ -382,6 +388,7 @@ public actor LinkDesk {
             card.plan = nil
             card.result = nil
             card.draw = nil
+            card.footprint = nil
             card.detail = Self.withheld
         }
         tasks[id]?.card = card

@@ -154,7 +154,7 @@ final class PhoneLink {
         let kept = store.load()
         let vault = PhoneVault()
         self.vault = vault
-        desk = PhoneDesk(cards: kept.compactMap(\.card), tripwire: .phone(vault.digest))
+        desk = PhoneDesk(cards: kept.compactMap(\.card), deleted: store.loadDeleted(), tripwire: .phone(vault.digest))
         tasks = kept
         do {
             mac = try keychain.pairedMac()
@@ -492,30 +492,6 @@ final class PhoneLink {
         return LocalizedStringResource("The agent", comment: "The agent, when the card doesn't name it, in who sees the details or a note.")
     }
 
-    /// The card's draw line, as this iPhone words it: the entries drawn by their kinds, the
-    /// profile by its own label, the counts, and when the ask and the vault disagreed, that the
-    /// ask was followed. "Home · 13 stayed".
-    func words(for line: DrawLine) -> String {
-        let context = vault.state?.context ?? []
-        var kinds: [String] = []
-        for id in line.drawn {
-            guard let kind = context.first(where: { $0.id == id })?.kind else { continue }
-            let title = String(localized: kind.title)
-            if !kinds.contains(title) { kinds.append(title) }
-        }
-        var parts: [String] = []
-        if !line.drawn.isEmpty {
-            parts.append(kinds.isEmpty ? String(localized: "Drew \(line.drawn.count)") : String(localized: "Drew \(kinds.joined(separator: ", "))"))
-        }
-        if let profile = line.profile {
-            parts.append(vault.labels[profile] ?? String(localized: "A profile not on this iPhone"))
-        }
-        parts.append(String(localized: "\(line.stayed) stayed"))
-        if line.heldBack > 0 { parts.append(String(localized: "\(line.heldBack) held back")) }
-        if line.followedTheAsk { parts.append(String(localized: "Followed your ask")) }
-        return parts.joined(separator: " · ")
-    }
-
     // MARK: - Tasks
 
     /// How sending a task went.
@@ -592,6 +568,19 @@ final class PhoneLink {
             log.notice("task: cancel asked")
         } catch {
             log.error("task: cancel not sent: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Deletes finished task `id`'s card from this iPhone (milestone 6, item 5). The Mac keeps
+    /// its own record, and isn't asked for this card again.
+    func delete(_ id: UUID) async {
+        guard await desk.delete(id) else { return }
+        tasks.removeAll { $0.id == id }
+        keep()
+        do {
+            try store.saveDeleted(await desk.deletedCards)
+        } catch {
+            log.error("cards: the deleted card's record couldn't be written: \(String(describing: error), privacy: .public)")
         }
     }
 

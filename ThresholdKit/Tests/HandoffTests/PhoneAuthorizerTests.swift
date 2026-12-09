@@ -1,4 +1,5 @@
 import CryptoKit
+import Envelope
 import Fields
 import Foundation
 @testable import Handoff
@@ -113,6 +114,30 @@ struct PhoneAuthorizerTests {
         #expect(authorizer.asked == [Authorization.Asked(request: ask.request, nonce: ask.nonce, endpoint: Self.endpoint, fields: [.name],
                                                          profile: SyntheticProfile.id, fromDefault: [], order: .shirt)])
         #expect(authorizer.releaseKey == Self.key.publicKey.x963Representation)
+    }
+
+    /// Rule 7 (milestone 6, item 5): what the card says the shop got is what the phone signed,
+    /// part for part, so the message the card's release block makes is the signed one, byte for byte.
+    @Test func theFootprintsReleaseIsTheSignedOne() async throws {
+        let ask = Self.ask([.name])
+        let answer = Self.answer(ask)
+        let (authorizer, _) = authorizer { answer }
+        let release = try await authorizer.authorize(Self.request)
+        let shown = Footprint.Release(release.authorization)
+        #expect(shown.endpoint == ask.endpoint && shown.profile == ask.profile && shown.fields == ask.fields && shown.fromDefault == ask.fromDefault
+                && shown.order == ask.order && shown.faceID)
+        // Over the wire and back, as the phone keeps it.
+        let card = LinkWire.Card(id: ask.task, revision: 3, state: .completed,
+                                 footprint: Footprint(agents: [], releases: [shown], roomErased: true, checksPassed: true))
+        let kept = try #require(try JSONDecoder().decode(LinkWire.Card.self, from: FrameCodec.encode(card).dropFirst(5)).footprint?.releases.first)
+        let order = try #require(kept.order)
+        let signed = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+                                          fromDefault: ask.fromDefault, order: ask.order, approvedAt: answer.approvedAt)
+        #expect(ReleaseProof.message(request: ask.request, profile: kept.profile, nonce: ask.nonce, endpoint: kept.endpoint, fields: kept.fields,
+                                     fromDefault: kept.fromDefault, order: order, approvedAt: kept.approvedAt) == signed)
+        #expect(ReleaseProof.verify(signature: answer.signature, releaseKey: Self.key.publicKey.x963Representation, request: ask.request,
+                                    profile: kept.profile, nonce: ask.nonce, endpoint: kept.endpoint, fields: kept.fields,
+                                    fromDefault: kept.fromDefault, order: order, approvedAt: kept.approvedAt))
     }
 
     @Test func aReleaseSignedByAnotherKeyIsRefused() async throws {

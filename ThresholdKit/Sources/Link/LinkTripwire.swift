@@ -35,9 +35,45 @@ public struct LinkTripwire: Sendable {
         LinkTripwire(SyntheticProfile.canaries, digest: digest)
     }
 
-    /// True unless a frame of `type` other than `Release` holds a value in `body`.
+    /// True unless a frame of `type` other than `Release` holds a value in `body`. A card's
+    /// footprint briefs (`footprint.agents[].brief`) are left out, as a release is: each end
+    /// screens them itself (`screened(_:)`), and drops one that trips without refusing the
+    /// frame (milestone 6, item 5). The rest of the card is checked as before.
     public func admits(_ type: LinkWire.FrameType, body: Data) -> Bool {
-        type == .release || admits(body)
+        switch type {
+        case .release: true
+        case .card: admits(Self.withoutBriefs(body) ?? body)
+        default: admits(body)
+        }
+    }
+
+    /// `body` with each footprint brief taken out, re-encoded; nil when the body isn't a card
+    /// object with a footprint, and the bytes are checked whole.
+    static func withoutBriefs(_ body: Data) -> Data? {
+        guard var card = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              var footprint = card["footprint"] as? [String: Any],
+              let agents = footprint["agents"] as? [Any] else { return nil }
+        footprint["agents"] = agents.map { agent -> Any in
+            guard var agent = agent as? [String: Any] else { return agent }
+            agent.removeValue(forKey: "brief")
+            return agent
+        }
+        card["footprint"] = footprint
+        return try? JSONSerialization.data(withJSONObject: card, options: [.sortedKeys])
+    }
+
+    /// `card` with each brief that holds a value dropped and marked withheld: what each end
+    /// keeps, sends and shows.
+    public func screened(_ card: LinkWire.Card) -> LinkWire.Card {
+        guard var footprint = card.footprint else { return card }
+        for index in footprint.agents.indices {
+            guard let brief = footprint.agents[index].brief, !admits(Data(brief.utf8)) else { continue }
+            footprint.agents[index].brief = nil
+            footprint.agents[index].briefWithheld = true
+        }
+        var screened = card
+        screened.footprint = footprint
+        return screened
     }
 
     /// True unless `bytes` hold a value: for what leaves by another road, such as a push.

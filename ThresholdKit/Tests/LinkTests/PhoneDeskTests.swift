@@ -115,6 +115,44 @@ struct PhoneDeskTests {
         #expect(wire.of(LinkWire.CardsSubscribe.self) == [.init(held: [.init(id: id, revision: 3)])])
     }
 
+    /// Milestone 6, item 5: the phone screens a card's briefs itself, whatever the Mac did: a
+    /// brief holding a value is dropped and marked withheld, and the card is handled, not refused.
+    @Test func thePhoneDropsABriefHoldingAValue() async throws {
+        let phone = PhoneDesk()
+        let events = Next(phone.events)
+        let agent = Footprint.Agent(provider: "claude", brief: "Ship to \(Desks.canary).", wroteBrief: true, sawNoValue: true, steps: 3, seconds: 9)
+        let card = LinkWire.Card(id: UUID(), revision: 2, state: .completed, result: "1000",
+                                 footprint: Footprint(agents: [agent], roomErased: true, checksPassed: true))
+        #expect(await phone.receive(try raw(card)) == .handled)
+        guard case .card(let held)? = await events() else { Issue.record("no card"); return }
+        #expect(held.footprint?.agents.first?.brief == nil && held.footprint?.agents.first?.briefWithheld == true)
+        #expect(held.result == "1000")
+        #expect(await phone.heldCards == [held])
+    }
+
+    /// Milestone 6, item 5: a finished card deleted from the phone stays named as held, so the
+    /// Mac doesn't send it again, at once or after a restart; one that hasn't finished can't be.
+    @Test func aDeletedCardStaysGone() async throws {
+        let done = LinkWire.Card(id: UUID(), revision: 3, state: .completed, result: "1000")
+        let working = LinkWire.Card(id: UUID(), revision: 2, state: .working)
+        let phone = PhoneDesk(cards: [done, working])
+        let named = [LinkWire.Held(id: done.id, revision: 3), LinkWire.Held(id: working.id, revision: 2)].sorted { $0.id.uuidString < $1.id.uuidString }
+        #expect(await !phone.delete(working.id), "a running task is cancelled, not deleted")
+        #expect(await phone.delete(done.id))
+        #expect(await phone.heldCards == [working])
+        #expect(await phone.deletedCards == [.init(id: done.id, revision: 3)])
+        let wire = Wire()
+        _ = await phone.attach(wire.send)
+        #expect(wire.of(LinkWire.CardsSubscribe.self).first?.held == named)
+        #expect(await phone.receive(try raw(done)) == .handled)
+        #expect(await phone.heldCards == [working], "the Mac's copy, sent again, isn't taken back")
+        // After a restart, from what the phone kept.
+        let restarted = PhoneDesk(cards: [working], deleted: await phone.deletedCards)
+        let again = Wire()
+        _ = await restarted.attach(again.send)
+        #expect(again.of(LinkWire.CardsSubscribe.self).first?.held == named)
+    }
+
     @Test func keptCardsAreNamedOnTheFirstSession() async throws {
         let id = UUID()
         let phone = PhoneDesk(cards: [LinkWire.Card(id: id, revision: 4, state: .completed), LinkWire.Card(id: id, revision: 2, state: .working)])

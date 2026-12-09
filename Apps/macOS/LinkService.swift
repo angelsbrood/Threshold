@@ -130,16 +130,17 @@ final class LinkService {
                 log.error("link: the iPhone's record couldn't be updated: \(String(describing: error), privacy: .public)")
             }
         case .asked(let ask):
-            send(PushSummary.payload(for: ask), for: "an ask", request: ask.request, expires: ask.expires)
+            send(PushSummary.payload(for: ask), for: "an ask", request: ask.request, expires: ask.expires, task: ask.task, kind: .authorization)
         case .questioned(let question):
-            send(PushSummary.payload(for: question), for: "a question", request: question.request, expires: question.expires)
+            send(PushSummary.payload(for: question), for: "a question", request: question.request, expires: question.expires,
+                 task: question.task, kind: .question)
         }
     }
 
     /// An ask's or a draw question's alert, through APNs, so the phone hears of it with the app
     /// closed. It says what kind of request waits and nothing of it (`PushSummary`); nil is a
     /// payload the tripwire refused. `what` names the kind, for the log.
-    private func send(_ payload: Data?, for what: String, request: UUID, expires: Date) {
+    private func send(_ payload: Data?, for what: String, request: UUID, expires: Date, task: UUID, kind: Footprint.Push) {
         guard let push else {
             log.notice("push: none sent for \(what, privacy: .public): no APNs key")
             return
@@ -158,6 +159,7 @@ final class LinkService {
             do {
                 try await push.send(payload, to: token, collapse: request.uuidString, expires: expires)
                 log.notice("push: sent for \(what, privacy: .public); APNs took it in \(ContinuousClock.now - started, privacy: .public)")
+                await MainActor.run { TaskRuns.pushed(kind, for: task) }
             } catch {
                 log.error("push: not sent: \(String(describing: error), privacy: .public)")
             }

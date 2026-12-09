@@ -491,14 +491,14 @@ struct AskedFields: View {
         } else {
             Section {
                 if !named.isEmpty {
-                    Text("Your \(list(named)), from \(sources.named).",
+                    Text("Your \(AutofillField.listed(named)), from \(sources.named).",
                          comment: "The details asked for, before Face ID. The first variable lists them, the second is a profile's label.")
                 }
                 if !fromDefault.isEmpty, named.isEmpty {
-                    Text("Your \(list(ask.fromDefault)), from \(sources.fallback), your default.",
+                    Text("Your \(AutofillField.listed(ask.fromDefault)), from \(sources.fallback), your default.",
                          comment: "The details asked for, all from the default profile, before Face ID. The first variable lists them, the second is the default profile's label.")
                 } else if !fromDefault.isEmpty {
-                    Text("And your \(list(ask.fromDefault)), from \(sources.fallback), your default.",
+                    Text("And your \(AutofillField.listed(ask.fromDefault)), from \(sources.fallback), your default.",
                          comment: "The details the default profile fills in, after those from another profile, before Face ID. The first variable lists them, the second is the default profile's label.")
                 }
             } header: {
@@ -514,11 +514,6 @@ struct AskedFields: View {
     private var whoSees: some View {
         Text("\(Text(agent)) never sees these. They go straight to the shop from a fresh browser on your Mac.",
              comment: "Who sees the details. The variable names the agent, such as Claude.")
-    }
-
-    /// The fields' names, mid-sentence, as the locale lists them: "name, email, and phone number".
-    private func list(_ fields: [AutofillField]) -> String {
-        AutofillField.inSentenceOrder(fields).map { String(localized: $0.nameInSentence) }.formatted()
     }
 
     private func rows(_ title: String, _ values: [LinkWire.ReleasedValue], _ fields: [AutofillField]) -> some View {

@@ -294,6 +294,14 @@ public enum Orchestrator {
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
+                    // What the provider was told is every request's brief: the local layer's, or
+                    // the task as typed with where the browser starts.
+                    let agent = Footprint.Agent(provider: options.provider.rawValue, brief: requests.brief ?? settings.brief,
+                                                wroteBrief: brief != nil, sawNoValue: requests.trips.isEmpty, steps: record.steps,
+                                                seconds: Int(record.total.components.seconds))
+                    record.footprint = Footprint(agents: [agent], draw: draw?.footprint,
+                                                 releases: handoff?.approvals.map(Footprint.Release.init) ?? [],
+                                                 roomErased: room.removed == true && room.isStopped, checksPassed: false)
                 }) { run, room in
                     record.timeToReady = room.timings.ready
                     for line in opening(options) { run.note(line) }
@@ -390,6 +398,7 @@ public enum Orchestrator {
                     }
                 }
                 record.passed = true
+                record.footprint?.checksPassed = true
                 record.report = checked.report
             } catch let failed as RoomCheck.ChecksFailed {
                 // RoomCheck has reported the failed checks.
@@ -504,6 +513,8 @@ public struct RunRecord {
     /// Why a run with no end state stopped, in the person's terms: before the room, the
     /// context's, the draw's or the brief's; in it, a step's (milestone 6).
     public var stop: StopReason?
+    /// Who learned what, for the card (milestone 6, item 5); nil for a run stopped before its room.
+    public var footprint: Footprint?
 
     public init(folder: URL) {
         self.folder = folder

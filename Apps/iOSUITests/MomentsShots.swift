@@ -21,9 +21,17 @@ final class MomentsShots: XCTestCase {
     /// The one-part question screens at the medium height (10, 12, 15, 16) wait: at the largest
     /// size the audit calls their title and quote clipped though the shots show them whole, and
     /// the same header with other words audits clean (2026-12-09; revisited at item 8's re-shoot).
+    /// The home screens (01–05, 14) join with item 6, which rebuilds the composer: its section's
+    /// footer audits as clipped text, there since before item 5. The cancel's confirmation (33)
+    /// is the system's popover, and the audit calls the composer's text it covers inaccessible.
+    /// The detail's end (31) is shot scrolled to the bottom: at the default size the audit's
+    /// Dynamic Type check, growing the text, pushes the last rows below the screen and reports
+    /// them unscaled and clipped (frames past the screen's bottom, 2026-12-09); the largest
+    /// size, which gates Dynamic Type, audits it clean.
     static let gated: Set<String> = [
         "11-question-entry", "13-question-note",
         "20-release-arrived", "21-release-withdrawn", "22-release-expired",
+        "30-card-detail", "32-card-stopped",
         "40-settings", "41-vault",
     ]
 
@@ -119,6 +127,55 @@ final class MomentsShots: XCTestCase {
         notNow.tap()
         XCTAssert(reveal(card("Needs an answer", in: app), in: app), "the card says it needs an answer")
         shoot("14-question-put-off", app)
+    }
+
+    // MARK: - The card (item 5)
+
+    /// A finished card's detail: what you asked, what happened, and who learned what. The note
+    /// used, the order sent with Face ID (the fixture's "ordered").
+    func test30CardDetail() {
+        let app = launch(.linked, extra: household)
+        send("Buy a gift, ask about the note, ordered", in: app)
+        let use = app.buttons["question.use"]
+        XCTAssert(reveal(use, in: app))
+        use.tap()
+        let gift = card("gift", in: app)
+        XCTAssert(wait(until: gift.label.contains("Done")))
+        XCTAssert(reveal(gift, in: app))
+        gift.tap()
+        XCTAssert(app.descendants(matching: .any)["detail.happened"].firstMatch.waitForExistence(timeout: 5))
+        shoot("30-card-detail", app)
+        // At the largest sizes the brief's beginning alone is ten lines: the scroll takes a while.
+        XCTAssert(reveal(app.buttons["detail.brief.all"], in: app, seconds: 30), "the brief is folded, with Show All")
+        // Its end: the shop's, the Mac's and Apple's blocks, and How This Works.
+        XCTAssert(reveal(app.staticTexts["Every check on the task passed."], in: app, seconds: 40))
+        for _ in 0..<2 { app.swipeUp(velocity: .slow) }
+        shoot("31-card-detail-end", app)
+    }
+
+    /// A stopped card's detail says why, in the phone's words.
+    func test32CardStopped() {
+        let app = launch(.linked, extra: household)
+        send("Buy a kettle, refuse at the sheet", in: app)
+        let kettle = card("kettle", in: app)
+        XCTAssert(wait(until: kettle.label.contains("Stopped")))
+        kettle.tap()
+        XCTAssert(app.descendants(matching: .any)["detail.happened"].firstMatch.waitForExistence(timeout: 5))
+        shoot("32-card-stopped", app)
+    }
+
+    /// A running task's Cancel asks first.
+    func test33CardCancel() {
+        let app = launch(.linked, extra: household)
+        send("Buy a rug and hold there", in: app)
+        let rug = card("rug", in: app)
+        XCTAssert(wait(until: rug.label.contains("Working")))
+        rug.swipeLeft()
+        let cancel = app.buttons["Cancel Task"]
+        XCTAssert(cancel.waitForExistence(timeout: 3))
+        cancel.tap()
+        XCTAssert(app.buttons["card.cancel.confirm"].waitForExistence(timeout: 3))
+        shoot("33-card-cancel", app)
     }
 
     func test15QuestionExpired() {
