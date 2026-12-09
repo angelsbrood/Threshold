@@ -2,69 +2,124 @@ import Household
 import Link
 import SwiftUI
 
-/// The Mac's draw question (milestone 5, item 2): which delivery profile a task ships to, and
-/// which entries marked to ask first it may use. The question names ids only; the sheet shows
-/// this iPhone's own labels and words. A question about the profile alone is one tap. Each
-/// entry is Don't until it's turned on. When the task may need something the vault doesn't
-/// hold (item 3), the sheet says so: answering goes on without it, and Go On answers that alone
-/// in one tap. Cancel Task stops the task, and the Mac withdraws the question. While Threshold
-/// isn't in front, the task's and the entries' words are hidden, as the release sheet hides its
-/// values.
+/// One draw question on the sheet (milestone 6): open until it's answered or put off, or until
+/// it ends unanswered, past its expiry or withdrawn by the Mac; then the sheet says so until
+/// it's closed. The link owns it (`PhoneLink.asking`).
+@MainActor
+@Observable
+final class QuestionPrompt: Identifiable {
+    enum Stage: Equatable {
+        case open
+        case sending
+        /// The answer or the stop didn't reach the Mac, in the person's words; still open.
+        case failed(String)
+        case ended(Ending)
+    }
+
+    enum Ending: Equatable {
+        case expired
+        case withdrawn
+    }
+
+    nonisolated let id: UUID
+    let question: LinkWire.DrawQuestion
+    var stage: Stage = .open
+    /// The person tapped Stop This Task: the withdrawal that follows closes the sheet unsaid.
+    var stopping = false
+
+    var isEnded: Bool {
+        if case .ended = stage { true } else { false }
+    }
+
+    init(_ question: LinkWire.DrawQuestion) {
+        id = question.request
+        self.question = question
+    }
+}
+
+/// The Mac's draw question (milestone 5, item 2; rebuilt in milestone 6, DESIGN-Moments 4.2
+/// and 4.3): which delivery profile a task ships to, which notes marked to ask first it may
+/// use, and whether it goes on without a detail the vault doesn't hold. The question names ids
+/// only; the sheet shows this iPhone's own labels and words, labels alone for the profiles
+/// before any Face ID (decision 5). Its title is the question. One part is one tap where it
+/// can be: a profile, Use It or Don't Use It, Go On Without a Size. Several parts are answered
+/// together with Send, which, tapped before each has an answer, says what's left. Not Now, or swiping the sheet down, puts it off:
+/// the card then says it needs an answer, and a tap opens it again. Stop This Task stops the
+/// task, and the Mac withdraws the question. While Threshold isn't in front, the task's and
+/// the notes' words are hidden, as the release sheet hides its values.
 struct QuestionSheet: View {
     @Environment(PhoneLink.self) private var link
     @Environment(\.scenePhase) private var phase
-    let question: LinkWire.DrawQuestion
+    @Environment(\.dynamicTypeSize) private var size
+    let prompt: QuestionPrompt
     @State private var profile: UUID?
-    @State private var allowed: Set<UUID> = []
-    @State private var sending = false
-    @State private var failure: String?
+    /// Each note's answer, once given: true to use it.
+    @State private var choices: [UUID: Bool] = [:]
+    /// Send was tapped before each part had an answer: the bar says what's left. Send stays on,
+    /// so a tap says why instead of a greyed-out button that says nothing.
+    @State private var earlyTaps = 0
+
+    private var question: LinkWire.DrawQuestion { prompt.question }
+    /// The parts that need an answer: the profile, and the notes. A missing detail alone needs
+    /// one too; beside them, answering them goes on without it.
+    private var needs: (profile: Bool, notes: Bool) { (!question.profiles.isEmpty, !question.sensitive.isEmpty) }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    if let task = link.task(question.task) {
-                        LabeledContent("Task") { Text(phase == .active ? task : String(localized: "Hidden")) }
-                    }
-                    LabeledContent("Expires") { Text(question.expires, style: .relative) }
+                    QuestionHeader(prompt: prompt, title: title, task: link.task(question.task))
                 }
-                if question.missing {
-                    missing
+                if !prompt.isEnded {
+                    if needs.profile { profiles }
+                    if needs.notes { notes }
+                    if question.missing { missing }
                 }
-                if !question.profiles.isEmpty {
-                    profiles
-                }
-                if !question.sensitive.isEmpty {
-                    entries
-                    Section {
-                        Button("Send", systemImage: "paperplane") { send() }
-                            .disabled(!reachable || sending || (!question.profiles.isEmpty && profile == nil))
-                            .accessibilityIdentifier("question.send")
-                    }
-                }
-                Section {
-                    Button("Cancel Task", systemImage: "xmark", role: .destructive) {
-                        Task { await link.cancel(question.task) }
-                    }
-                    .disabled(!reachable || sending)
-                    .accessibilityIdentifier("question.cancel")
-                } footer: {
-                    if !reachable {
-                        Text("Your Mac can't be reached. Nothing is sent until it can.")
-                    } else if let failure {
-                        Text(failure)
-                    }
+                if size.isAccessibilitySize {
+                    Section { actions }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
                 }
             }
-            .navigationTitle("A question")
+            .contentMargins(.top, 8, for: .scrollContent)
+            .safeAreaInset(edge: .bottom) {
+                // At the accessibility sizes a pinned bar would cover most of the sheet: the
+                // buttons come after the question instead.
+                if !size.isAccessibilitySize { actions.pinnedBar() }
+            }
             .navigationBarTitleDisplayMode(.inline)
         }
-        .interactiveDismissDisabled()
+        // Medium for a profile or a missing size alone; a note, with why it's asked and who sees
+        // it, needs the height, as several parts do.
+        .presentationDetents(size.isAccessibilitySize || needs.notes ? [.large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
+        // Opaque at the medium height too, where a sheet is glass by default: the question's
+        // words read against the form's own background, not whatever is behind it.
+        .presentationBackground(Color(.systemGroupedBackground))
+        .interactiveDismissDisabled(prompt.stage == .sending)
         .task(id: question.request) {
-            // Past its expiry the question closes here too, as the Mac closes it.
+            // Past its expiry the question ends here too, as the Mac ends it.
             try? await Task.sleep(for: .seconds(max(0, question.expires.timeIntervalSinceNow)))
             guard !Task.isCancelled else { return }
             link.drop(question)
+        }
+    }
+
+    /// The question itself, or how it ended.
+    private var title: LocalizedStringResource {
+        switch prompt.stage {
+        case .ended(.expired): return LocalizedStringResource("This question timed out, and the task stopped.", comment: "The question sheet, past its expiry.")
+        case .ended(.withdrawn): return LocalizedStringResource("The task stopped on your Mac.", comment: "The question sheet, when the Mac withdrew it.")
+        default: break
+        }
+        switch needs {
+        case (true, true): return LocalizedStringResource("A few questions", comment: "The question sheet's title when it asks about the profile and notes.")
+        case (true, false): return LocalizedStringResource("Where should this go?", comment: "The question sheet's title when it asks which delivery profile to use.")
+        case (false, true):
+            return question.sensitive.count == 1
+                ? LocalizedStringResource("Can Threshold use this note?", comment: "The question sheet's title when it asks about one note marked to ask first.")
+                : LocalizedStringResource("Can Threshold use these notes?", comment: "The question sheet's title when it asks about several notes marked to ask first.")
+        case (false, false): return LocalizedStringResource("Go on without a size?", comment: "The question sheet's title when the vault lacks a detail, such as a size.")
         }
     }
 
@@ -72,86 +127,314 @@ struct QuestionSheet: View {
         link.status == .linked
     }
 
-    /// The task may need something the vault doesn't hold. Alone, Go On answers it.
-    @ViewBuilder private var missing: some View {
-        let alone = question.profiles.isEmpty && question.sensitive.isEmpty
-        Section {
-            Text("This task may need something your vault doesn't hold, like a size.")
-            if alone {
-                Button("Go On", systemImage: "arrow.forward") { send() }
-                    .disabled(!reachable || sending)
-                    .accessibilityIdentifier("question.goOn")
-            }
-        } footer: {
-            Text(alone ? "Go On runs the task without it. Cancel Task stops it." : "Answering runs the task without it. Cancel Task stops it.")
-        }
+    private var busy: Bool {
+        !reachable || prompt.stage == .sending
     }
+
+    // MARK: - The parts
 
     @ViewBuilder private var profiles: some View {
         let labels = link.vault.labels
-        let fallback = link.vault.state?.directory.defaultProfile
+        let fallback = link.vault.state.flatMap { labels[$0.directory.defaultProfile] }
         Section {
             ForEach(question.profiles, id: \.self) { id in
                 Button {
                     choose(id)
                 } label: {
-                    Label(labels[id] ?? String(localized: "A profile not on this iPhone"),
-                          systemImage: profile == id ? "checkmark.circle.fill" : "shippingbox")
+                    HStack {
+                        Text(labels[id] ?? String(localized: "A profile not on this iPhone"))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if profile == id {
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
-                .disabled(!reachable || sending || labels[id] == nil)
+                .disabled(busy || labels[id] == nil)
+                .accessibilityAddTraits(profile == id ? .isSelected : [])
                 .accessibilityIdentifier("question.profile")
             }
         } header: {
-            Text("Ship to")
+            if needs.notes {
+                Text("Where to")
+                    .font(.subheadline.weight(.semibold))
+            }
         } footer: {
-            Text("The address and name come from the profile you choose. \(fallback.flatMap { labels[$0] } ?? String(localized: "The default profile")) fills in what it doesn't hold.")
+            Text("Your name and address come from the one you choose. \(fallback ?? String(localized: "Your default profile")) fills in what it doesn't have.",
+                 comment: "Under the delivery profiles. The variable is the default profile's label.")
         }
     }
 
-    @ViewBuilder private var entries: some View {
+    @ViewBuilder private var notes: some View {
         let context = link.vault.state?.context ?? []
-        Section {
-            ForEach(question.sensitive, id: \.self) { id in
+        let several = needs.profile || question.sensitive.count > 1
+        ForEach(Array(question.sensitive.enumerated()), id: \.element) { index, id in
+            Section {
                 if let entry = context.first(where: { $0.id == id }) {
-                    Toggle(isOn: Binding(get: { allowed.contains(id) }, set: { if $0 { allowed.insert(id) } else { allowed.remove(id) } })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(phase == .active ? entry.text : String(localized: "Hidden"))
-                            Text(entry.kind.title)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Group {
+                            if phase == .active {
+                                Text(verbatim: entry.text)
+                            } else {
+                                Text("Hidden")
+                            }
                         }
+                        .padding(.leading, 12)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(.tertiary).frame(width: 3)
+                        }
+                        Text(entry.kind.title)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    .disabled(sending)
-                    .accessibilityIdentifier("question.entry")
+                    .accessibilityElement(children: .combine)
+                    if several {
+                        Picker("Use this note", selection: Binding(get: { choices[id] }, set: { choices[id] = $0 })) {
+                            Text("Use It").tag(Bool?.some(true))
+                            Text("Don't Use It").tag(Bool?.some(false))
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .disabled(busy)
+                        .accessibilityIdentifier("question.entry")
+                    }
                 } else {
-                    Text("An entry no longer in your vault")
+                    Text("A note no longer in your vault")
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                if index == 0, needs.profile {
+                    Text("Notes to ask about")
+                        .font(.subheadline.weight(.semibold))
+                }
+            } footer: {
+                if index == question.sensitive.count - 1 {
+                    // Why, then who sees it (decision 4: the plainer line, true by the brief's checks).
+                    Text("Threshold thinks \(question.sensitive.count == 1 ? String(localized: "this note") : String(localized: "these notes")) may matter for this task. Your Mac reads what you let it use. \(Text(link.agent(for: question.task))) is told only what the task needs, never the note itself.",
+                         comment: "Under the notes marked to ask first. The first variable is \"this note\" or \"these notes\"; the second names the agent, such as Claude.")
+                }
+            }
+        }
+    }
+
+    /// The task may need something the vault doesn't hold. Alone, Go On Without a Size answers it.
+    @ViewBuilder private var missing: some View {
+        Section {
+            if needs.profile || needs.notes {
+                Text("Your notes don't have a size for this, so the task goes on without one.")
+            } else {
+                Text("Your notes don't have a size for this.")
+            }
+        }
+    }
+
+    // MARK: - The buttons
+
+    /// Pinned to the sheet's bottom edge: the time left, why nothing can be sent, the act for
+    /// the question's parts, and Not Now and Stop This Task.
+    private var actions: some View {
+        VStack(spacing: 10) {
+            if !prompt.isEnded {
+                if !reachable {
+                    Text("Your Mac isn't reachable. Nothing is sent until it is.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else if case .failed(let why) = prompt.stage {
+                    Text(why)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("question.failure")
+                } else if earlyTaps > 0, let left = stillNeeded {
+                    Text(left)
+                        .font(.footnote.weight(.semibold))
+                        .accessibilityIdentifier("question.unanswered")
+                } else {
+                    Text("The task waits \(Text(timerInterval: Date()...max(Date(), question.expires), countsDown: true)) for your answer.",
+                         comment: "How long the question stays open. The variable is a countdown, such as 4:52.")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-        } header: {
-            Text("Marked to ask first")
-        } footer: {
-            Text("Threshold uses an entry only if you turn it on. Its words go to your Mac for this task alone.")
+            primary
+            if !prompt.isEnded, prompt.stage != .sending {
+                let row = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout())
+                // Borderless, each its own: at the accessibility sizes this sits in a form row,
+                // which fires every plain button in it on a tap (Not Now stopped the task).
+                row {
+                    Button { link.putOff(prompt) } label: {
+                        Text("Not Now").frame(minHeight: 44).contentShape(.rect)
+                    }
+                    .accessibilityIdentifier("question.notNow")
+                    if !size.isAccessibilitySize { Spacer() }
+                    if needs.profile || needs.notes {
+                        Button { Task { await link.stop(prompt) } } label: {
+                            Text("Stop This Task").frame(minHeight: 44).contentShape(.rect)
+                        }
+                        .disabled(!reachable)
+                        .accessibilityIdentifier("question.cancel")
+                    }
+                }
+                .buttonStyle(.borderless)
+                .font(.subheadline)
+                .padding(.horizontal, 4)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var primary: some View {
+        if prompt.isEnded {
+            Button {
+                link.close(prompt)
+            } label: {
+                Text("Done").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .accessibilityIdentifier("question.done")
+        } else if prompt.stage == .sending {
+            Button {} label: {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Sending…")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(true)
+        } else {
+            switch needs {
+            case (true, false):
+                // The profile's tap answers it.
+                EmptyView()
+            case (false, true) where question.sensitive.count == 1:
+                Button {
+                    send(use: true)
+                } label: {
+                    Text("Use It for This Task").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(busy)
+                .accessibilityIdentifier("question.use")
+                Button {
+                    send(use: false)
+                } label: {
+                    Text("Don't Use It")
+                        .foregroundStyle(Color.primary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .disabled(busy)
+                .accessibilityIdentifier("question.dontUse")
+            case (false, false):
+                Button {
+                    send()
+                } label: {
+                    Text("Go On Without a Size").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(busy)
+                .accessibilityIdentifier("question.goOn")
+                Button {
+                    Task { await link.stop(prompt) }
+                } label: {
+                    Text("Stop This Task")
+                        .foregroundStyle(Color.primary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .disabled(busy)
+                .accessibilityIdentifier("question.cancel")
+            default:
+                Button {
+                    send()
+                } label: {
+                    Text("Send").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(busy)
+                .accessibilityHint(answered ? Text(verbatim: "") : Text("Answer each question first"))
+                .accessibilityIdentifier("question.send")
+                .sensoryFeedback(.warning, trigger: earlyTaps)
+            }
+        }
+    }
+
+    /// Whether each part that needs an answer has one.
+    private var answered: Bool {
+        stillNeeded == nil
+    }
+
+    /// What's left to answer, as the bar says it after an early Send; nil when nothing is.
+    private var stillNeeded: LocalizedStringResource? {
+        let place = needs.profile && profile == nil
+        let notes = question.sensitive.filter { choices[$0] == nil }.count
+        switch (place, notes) {
+        case (false, 0): return nil
+        case (true, 0): return LocalizedStringResource("Choose where it goes, then send.", comment: "After Send is tapped too early: the profile isn't chosen.")
+        case (false, 1): return LocalizedStringResource("Answer the note, then send.", comment: "After Send is tapped too early: one note has no answer.")
+        case (false, _): return LocalizedStringResource("Answer each note, then send.", comment: "After Send is tapped too early: several notes have no answer.")
+        case (true, _): return LocalizedStringResource("Choose where it goes and answer each note, then send.",
+                                                       comment: "After Send is tapped too early: neither the profile nor the notes are answered.")
         }
     }
 
     /// Picks the profile. A question about the profile alone is answered with the tap.
     private func choose(_ id: UUID) {
         profile = id
-        if question.sensitive.isEmpty { send() }
+        if !needs.notes { send() }
     }
 
-    private func send() {
-        sending = true
-        failure = nil
-        let answer = DrawAnswer(profile: question.profiles.isEmpty ? nil : profile, allowed: question.sensitive.filter(allowed.contains))
-        Task {
-            do {
-                try await link.answer(question, answer)
-            } catch {
-                failure = String(localized: "Nothing was sent: \(String(describing: error)).")
-                sending = false
+    /// Sends the answer: the profile, and the notes allowed. `use` answers a lone note. Before
+    /// each part has an answer, it says what's left instead.
+    private func send(use: Bool? = nil) {
+        if let use, let only = question.sensitive.first { choices[only] = use }
+        guard answered else {
+            earlyTaps += 1
+            if let left = stillNeeded { AccessibilityNotification.Announcement(String(localized: left)).post() }
+            return
+        }
+        let answer = DrawAnswer(profile: needs.profile ? profile : nil, allowed: question.sensitive.filter { choices[$0] == true })
+        Task { await link.answer(prompt, answer) }
+    }
+}
+
+/// The question as the sheet's title, the task's words, and, once it has ended, a line that
+/// nothing more happens.
+private struct QuestionHeader: View {
+    @Environment(\.scenePhase) private var phase
+    let prompt: QuestionPrompt
+    let title: LocalizedStringResource
+    let task: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(prompt.isEnded ? .title3.bold() : .title2.bold())
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("question.title")
+            if let task {
+                Group {
+                    if phase == .active {
+                        Text(verbatim: "“\(task)”")
+                    } else {
+                        Text("Hidden")
+                    }
+                }
+                .foregroundStyle(.secondary)
             }
         }
+        .padding(.vertical, 4)
     }
 }

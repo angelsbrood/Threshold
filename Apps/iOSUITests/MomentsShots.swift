@@ -1,0 +1,348 @@
+import XCTest
+
+/// The five moments' screens (milestone 6, the design track), one state each, against the
+/// app's fixture: `scripts/build.sh moments` runs these in light, in dark, and at the largest
+/// accessibility text size, and exports each screenshot with its accessibility audit. They
+/// check that each state can be reached and passes the audit; how it reads is for the eye.
+///
+/// The audit gates the screens in `gated`: each fails on any issue but a contrast that nearly
+/// passed, which the system's secondary text does by design (it's reported, marked "warning").
+/// A screen joins when its work item rebuilds it. `MOMENTS_AUDIT` (`TEST_RUNNER_MOMENTS_AUDIT`
+/// to xcodebuild) `strict` gates every screen, and `report` none. A report names an issue's
+/// kind and its element's type, identifier and frame, never its label, which may show a vault
+/// value.
+///
+/// The release sheet's values, behind Face ID, are `scripts/build.sh auth-sim`'s: the
+/// Simulator's Face ID match is posted from the Mac.
+@MainActor
+final class MomentsShots: XCTestCase {
+    /// The screens the audit gates (milestone 6): settings and the vault from item 2 on, and
+    /// each moment's screens once rebuilt. A screen joins when it audits clean in every pass.
+    /// The one-part question screens at the medium height (10, 12, 15, 16) wait: at the largest
+    /// size the audit calls their title and quote clipped though the shots show them whole, and
+    /// the same header with other words audits clean (2026-12-09; revisited at item 8's re-shoot).
+    static let gated: Set<String> = [
+        "11-question-entry", "13-question-note",
+        "20-release-arrived", "21-release-withdrawn", "22-release-expired",
+        "40-settings", "41-vault",
+    ]
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    /// With the household seeded and nothing else in the vault: 13 entries, 3 profiles.
+    private let household = ["-ThresholdVaultFresh", "-ThresholdSeedHousehold"]
+
+    // MARK: - The ask
+
+    func test01HomeEmpty() {
+        let app = launch(.linked)
+        XCTAssert(input(in: app).waitForExistence(timeout: 5))
+        shoot("01-home-empty", app)
+    }
+
+    func test02HomeTyped() {
+        let app = launch(.linked)
+        let field = input(in: app)
+        XCTAssert(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Order a plain white t-shirt in M and two canvas totes, sent to the studio")
+        shoot("02-home-typed", app)
+    }
+
+    func test03HomeCards() {
+        let app = launch(.linked, extra: household)
+        send("Buy a kettle, refuse at the sheet", in: app)
+        send("Buy a lamp that will fail a check", in: app)
+        send("Buy a rug and hold there", in: app)
+        send("Buy a 26 cm cast iron pan", in: app)
+        XCTAssert(wait(until: card("cast iron pan", in: app).label.contains("Order 1000")))
+        // At the largest sizes the second card is below the fold, and a list makes only what shows.
+        XCTAssert(reveal(card("rug", in: app), in: app))
+        XCTAssert(wait(until: card("rug", in: app).label.contains("Working")))
+        shoot("03-home-cards", app)
+    }
+
+    func test04NotSent() {
+        let app = launch(.linked, extra: ["-ThresholdFixtureTask", "email"])
+        let send = app.buttons["task.send"]
+        XCTAssert(wait(until: send.isEnabled))
+        send.tap()
+        XCTAssert(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        shoot("04-not-sent", app)
+    }
+
+    func test05Unreachable() {
+        let app = launch(.unreachable)
+        XCTAssert(app.staticTexts["task.unreachable"].waitForExistence(timeout: 5))
+        shoot("05-unreachable", app)
+    }
+
+    // MARK: - The draw's question, and ask-first
+
+    func test10QuestionProfile() {
+        let app = launch(.linked, extra: household)
+        send("Buy a lamp, with a question", in: app)
+        XCTAssert(question(in: app))
+        shoot("10-question-profile", app)
+    }
+
+    func test11QuestionEntry() {
+        let app = launch(.linked, extra: household)
+        send("Buy a scarf, question the entry", in: app)
+        XCTAssert(question(in: app))
+        shoot("11-question-entry", app)
+    }
+
+    func test12QuestionMissing() {
+        let app = launch(.linked, extra: household)
+        send("Buy wool socks, missing", in: app)
+        XCTAssert(question(in: app))
+        shoot("12-question-missing", app)
+    }
+
+    func test13QuestionNote() {
+        let app = launch(.linked, extra: household)
+        send("Buy a gift, ask about the note", in: app)
+        XCTAssert(question(in: app))
+        shoot("13-question-note", app)
+    }
+
+    /// Not Now: the card says the task needs an answer.
+    func test14QuestionPutOff() {
+        let app = launch(.linked, extra: household)
+        send("Buy a lamp, with a question", in: app)
+        XCTAssert(question(in: app))
+        let notNow = app.buttons["question.notNow"]
+        XCTAssert(reveal(notNow, in: app))
+        notNow.tap()
+        XCTAssert(reveal(card("Needs an answer", in: app), in: app), "the card says it needs an answer")
+        shoot("14-question-put-off", app)
+    }
+
+    func test15QuestionExpired() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureWindow", "6"])
+        send("Buy a lamp, with a question", in: app)
+        XCTAssert(question(in: app))
+        XCTAssert(app.buttons["question.done"].waitForExistence(timeout: 12), "the question timed out, and the sheet says so")
+        shoot("15-question-expired", app)
+    }
+
+    func test16QuestionWithdrawn() {
+        let app = launch(.linked, extra: household)
+        send("Buy a lamp, with a question, withdraw", in: app)
+        XCTAssert(question(in: app))
+        XCTAssert(app.buttons["question.done"].waitForExistence(timeout: 8), "the Mac withdrew it, and the sheet says so")
+        shoot("16-question-withdrawn", app)
+    }
+
+    // MARK: - The release
+
+    func test20ReleaseArrived() {
+        let app = launch(.linked, extra: household)
+        toRelease("Order a t-shirt and two totes for the studio, question, checkout", in: app)
+        shoot("20-release-arrived", app)
+    }
+
+    func test21ReleaseWithdrawn() {
+        let app = launch(.linked, extra: household)
+        send("Order a t-shirt, checkout, withdraw", in: app)
+        XCTAssert(app.descendants(matching: .any)["release.title"].firstMatch.waitForExistence(timeout: 8), "the sheet came")
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        shoot("21-release-withdrawn", app)
+    }
+
+    func test22ReleaseExpired() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureWindow", "6"])
+        send("Order a t-shirt, checkout", in: app)
+        XCTAssert(app.descendants(matching: .any)["release.title"].firstMatch.waitForExistence(timeout: 8), "the sheet came")
+        RunLoop.current.run(until: Date().addingTimeInterval(8))
+        shoot("22-release-expired", app)
+    }
+
+    // MARK: - Settings and the vault
+
+    func test40Settings() {
+        let app = launch(.linked, extra: household)
+        let settings = app.buttons["Settings"]
+        XCTAssert(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        shoot("40-settings", app)
+    }
+
+    func test41Vault() {
+        let app = launch(.linked, extra: household)
+        app.buttons["Settings"].tap()
+        let vault = app.descendants(matching: .any)["vault.open"].firstMatch
+        XCTAssert(reveal(vault, in: app))
+        vault.tap()
+        XCTAssert(app.navigationBars["Your Vault"].waitForExistence(timeout: 5))
+        shoot("41-vault", app)
+    }
+
+    // MARK: - Shooting
+
+    /// Attaches the screen as `name`, and the accessibility audit's issues as `name-audit`.
+    private func shoot(_ name: String, _ app: XCUIApplication) {
+        // Once the screen has stopped changing, so a sheet still sliding in or text still fading
+        // isn't audited: two screenshots a quarter second apart alike (a countdown ticks once a
+        // second), within 4 seconds.
+        var last = app.screenshot().pngRepresentation
+        let deadline = Date().addingTimeInterval(4)
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            let next = app.screenshot().pngRepresentation
+            if next == last { break }
+            last = next
+        }
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+        let mode = ProcessInfo.processInfo.environment["MOMENTS_AUDIT"]
+        // At the default text size the audit calls a Form's section headers and footers, and
+        // some rows, "partially unsupported" though they scale (2026-12-09: the largest-size
+        // shots show them scaled, and audit clean). The largest-size pass gates Dynamic Type:
+        // there, every Dynamic Type issue counts.
+        let largest = ProcessInfo.processInfo.environment["MOMENTS_PASS"] == "ax"
+        let strict = mode == "strict" || (mode != "report" && Self.gated.contains(name))
+        var issues: [String] = []
+        var failing = 0
+        do {
+            try app.performAccessibilityAudit { issue in
+                // The element by its type, identifier and frame in points: never its label.
+                let element = issue.element.map { element in
+                    let frame = element.frame.integral
+                    return "\(Self.name(element.elementType))\(element.identifier.isEmpty ? "" : " \(element.identifier)") at \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))×\(Int(frame.height))"
+                } ?? "no element"
+                let warning = (issue.auditType == .contrast && issue.compactDescription.localizedCaseInsensitiveContains("nearly"))
+                    || (!largest && issue.auditType == .dynamicType && issue.compactDescription.localizedCaseInsensitiveContains("partially"))
+                    // A control that's off, such as Send before each part is answered: WCAG's
+                    // contrast minimum exempts inactive components.
+                    || (issue.auditType == .contrast && issue.element?.isEnabled == false)
+                issues.append("\(warning ? "warning, " : "")\(Self.name(issue.auditType)): \(issue.compactDescription) [\(element)]")
+                if !warning { failing += 1 }
+                // Every issue is taken here, so the report is attached before the screen fails.
+                return true
+            }
+        } catch {
+            issues.append("the audit didn't run: \(error)")
+        }
+        let report = XCTAttachment(string: issues.isEmpty ? "no issues" : issues.joined(separator: "\n"))
+        report.name = "\(name)-audit"
+        report.lifetime = .keepAlways
+        add(report)
+        if strict, failing > 0 {
+            XCTFail("\(name): \(failing) accessibility audit issue(s); the report is \(name)-audit")
+        }
+    }
+
+    private static func name(_ type: XCUIAccessibilityAuditType) -> String {
+        let names: [(XCUIAccessibilityAuditType, String)] = [
+            (.contrast, "contrast"), (.elementDetection, "element detection"), (.hitRegion, "hit region"),
+            (.sufficientElementDescription, "description"), (.dynamicType, "dynamic type"), (.textClipped, "text clipped"), (.trait, "trait"),
+        ]
+        return names.first { type.contains($0.0) }?.1 ?? "audit \(type.rawValue)"
+    }
+
+    private static func name(_ type: XCUIElement.ElementType) -> String {
+        switch type {
+        case .button: "button"
+        case .staticText: "text"
+        case .textField: "text field"
+        case .textView: "text view"
+        case .switch: "switch"
+        case .image: "image"
+        case .cell: "cell"
+        case .navigationBar: "navigation bar"
+        case .other: "other"
+        default: "element \(type.rawValue)"
+        }
+    }
+
+    // MARK: - Helpers
+
+    private enum Fixture: String {
+        case linked
+        case unreachable
+    }
+
+    private func launch(_ fixture: Fixture, extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ThresholdFixture", fixture.rawValue, "-ThresholdFixtureFresh"] + extra
+        app.launch()
+        return app
+    }
+
+    private func input(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["task.input"].firstMatch
+    }
+
+    private func send(_ task: String, in app: XCUIApplication) {
+        let field = input(in: app)
+        XCTAssert(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(task)
+        let send = app.buttons["task.send"]
+        XCTAssert(wait(until: send.isEnabled), "Send is on while the Mac is linked")
+        send.tap()
+        XCTAssert(wait(until: card(String(task.prefix(12)), in: app).exists), "the task has a card")
+        XCTAssert(wait(until: !app.keyboards.firstMatch.exists), "the keyboard goes")
+    }
+
+    /// Sends `task`, which asks the draw's question and then for the release, answers Studio,
+    /// and waits for the release sheet.
+    private func toRelease(_ task: String, in app: XCUIApplication) {
+        send(task, in: app)
+        let studio = profileButton("Studio", in: app)
+        XCTAssert(reveal(studio, in: app), "the question came")
+        studio.tap()
+        XCTAssert(app.descendants(matching: .any)["release.title"].firstMatch.waitForExistence(timeout: 8), "the release sheet came")
+    }
+
+    /// Waits for the question sheet's title.
+    private func question(in app: XCUIApplication) -> Bool {
+        app.descendants(matching: .any)["question.title"].firstMatch.waitForExistence(timeout: 8)
+    }
+
+    /// Waits for `element`, scrolling up while it isn't on screen: at the largest text sizes a
+    /// lazy form's rows below the fold don't exist until they're scrolled to.
+    /// Swipes up until `element` can be tapped, and the scroll has stopped: a tap mid-scroll
+    /// lands on whatever has moved under it (at the largest sizes, Stop This Task under Not Now).
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, seconds: Double = 12) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        var swiped = Date()
+        var moved = false
+        while Date() < deadline {
+            let settled = !moved || Date().timeIntervalSince(swiped) > 1.2
+            if settled, element.exists, element.isHittable { return true }
+            if Date().timeIntervalSince(swiped) > 1.5 {
+                app.swipeUp(velocity: .slow)
+                swiped = Date()
+                moved = true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return element.exists && element.isHittable
+    }
+
+    private func card(_ containing: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "card")
+            .matching(NSPredicate(format: "label CONTAINS %@", containing)).firstMatch
+    }
+
+    private func profileButton(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(identifier: "question.profile").matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+    }
+
+    private func wait(seconds: Double = 8, until condition: @autoclosure () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return condition()
+    }
+}

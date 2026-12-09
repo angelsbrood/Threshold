@@ -16,6 +16,9 @@ import Link
 /// - "question": asks which profile, and with "entry" also about the first entry marked to ask
 ///   first, before the rest of the words decide (with the household seeded:
 ///   `-ThresholdSeedHousehold`).
+/// - "checkout": asks for the release (an `AuthorizationAsk` for the shop's checkout, from the
+///   draw's profile, for a two-line order), and completes when it's released; with
+///   "withdraw" the run ends two seconds in, and the ask is withdrawn with it.
 /// - "hold": works until it's cancelled.
 /// - "refuse": refused, as when the person declines.
 /// - "fail": failed, as when a check fails.
@@ -23,7 +26,8 @@ import Link
 ///
 /// `unreachable` never connects. `-ThresholdFixtureTask <field>` starts the input with a task
 /// that holds the default profile's value for that field, so a test can send it without typing
-/// it: XCTest logs what it types, and no log holds a value. `studio:<field>` takes the value
+/// it: XCTest logs what it types, and no log holds a value. `-ThresholdFixtureWindow <seconds>`
+/// is how long an ask or a question stays open (5 minutes otherwise), to reach expiry. `studio:<field>` takes the value
 /// from the synthetic household's Studio profile (`-ThresholdSeedHousehold`). The digits of the
 /// card number and the phone numbers go in fours, as a person types them. Simulator Debug
 /// builds only.
@@ -38,6 +42,7 @@ final class Fixture {
     static let fresh = "-ThresholdFixtureFresh"
     static let holding = "-ThresholdFixtureTask"
     static let entryHolding = "-ThresholdFixtureEntry"
+    static let windowSeconds = "-ThresholdFixtureWindow"
 
     /// The fixture the app was launched with, if any.
     static let launched: Fixture? = {
@@ -67,6 +72,8 @@ final class Fixture {
         return entryPrefill
     }
     private var desk: LinkDesk?
+    /// How long an ask or a question stays open.
+    private let window: Duration
     private var wires: [AsyncStream<RawFrame<LinkWire.FrameType>>.Continuation] = []
 
     private init(mode: Mode) {
@@ -76,6 +83,7 @@ final class Fixture {
             arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
         }
         prefill = named(Self.holding).flatMap(Self.task(holding:))
+        window = named(Self.windowSeconds).flatMap(Int.init).map { .seconds($0) } ?? .seconds(300)
         entryPrefill = named(Self.entryHolding).flatMap(Self.value(named:)).map { "Leave parcels with the neighbours at \($0)" }
     }
 
@@ -105,7 +113,7 @@ final class Fixture {
     /// link stands. Frames go each way in order, as they would on the wire.
     func connect(_ phone: PhoneDesk, fields: [AutofillField]) -> PhoneLink.Status {
         guard mode == .linked else { return .unreachable("the fixture's Mac can't be reached") }
-        let mac = desk ?? LinkDesk(fields: fields, runner: Self.run)
+        let mac = desk ?? LinkDesk(window: window, fields: fields, runner: Self.run)
         desk = mac
         wires.forEach { $0.finish() }
         let (macReads, toMac) = AsyncStream<RawFrame<LinkWire.FrameType>>.makeStream()
@@ -138,41 +146,95 @@ final class Fixture {
         do {
             compartment = try await context.compartment()
         } catch {
-            if !(error is CancellationError) { await run.update(.failed, detail: "\(error)") }
+            if !(error is CancellationError) { await run.update(.failed, detail: "\(error)", reason: .contextUnavailable) }
             return
         }
         var answer = DrawAnswer()
         // "question" asks the profile, and "entry" an entry marked to ask first; "missing" asks
-        // whether to go on without what the vault doesn't hold (item 3).
+        // whether to go on without what the vault doesn't hold (item 3). "note" asks about an
+        // entry alone (milestone 6). With "withdraw" and no "checkout", the run ends two seconds
+        // in, while the question waits.
         let asks = text.contains("question")
+        let note = text.contains("note")
         let question = DrawQuestion(profiles: asks && compartment.profiles.count > 1 ? compartment.profiles.map(\.id) : [],
-                                    sensitive: asks && text.contains("entry") ? compartment.entries.filter(\.sensitive).prefix(1).map(\.id) : [],
+                                    sensitive: (asks && text.contains("entry")) || note ? compartment.entries.filter(\.sensitive).prefix(1).map(\.id) : [],
                                     missing: text.contains("missing"))
+        if !question.isEmpty, text.contains("withdraw"), !text.contains("checkout") {
+            Task { _ = try? await context.ask(question) }
+            try? await Task.sleep(for: .seconds(2))
+            await run.update(.failed, detail: "the run stopped at the question", reason: .withdrawn)
+            return
+        }
         if !question.isEmpty {
             do {
                 answer = try await context.ask(question)
             } catch {
-                if !(error is CancellationError) { await run.update(.failed, detail: "\(error)") }
+                if !(error is CancellationError) { await run.update(.failed, detail: "\(error)", reason: error as? ContextError == .expired ? .noAnswer : .withdrawn) }
                 return
             }
         }
         // "conflict": the ask disagreed with the vault, and was followed.
         await context.show(DrawLine(drawn: answer.allowed, profile: answer.profile ?? compartment.defaultProfile,
                                     stayed: compartment.entries.count - answer.allowed.count, heldBack: compartment.heldBack,
-                                    followedTheAsk: text.contains("conflict")))
+                                    followedTheAsk: text.contains("conflict"), wentOnWithout: question.missing))
         try? await Task.sleep(for: .milliseconds(400))
         await run.update(.working, provider: "scripted")
         try? await Task.sleep(for: .milliseconds(400))
-        if text.contains("hold") {
+        if text.contains("checkout") {
+            await release(run, compartment: compartment, profile: answer.profile ?? compartment.defaultProfile, withdraws: text.contains("withdraw"))
+        } else if text.contains("hold") {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
             }
         } else if text.contains("refuse") {
-            await run.update(.refused, detail: "the person tapped Decline")
+            await run.update(.refused, detail: "the person tapped Decline", reason: .declined)
         } else if text.contains("fail") {
-            await run.update(.failed, detail: "a check failed: the fixture's")
+            await run.update(.failed, detail: "the endpoint answered 500 from the fixture's shop", reason: .handoffFailed)
         } else {
             await run.update(.completed, result: "1000")
+        }
+    }
+
+    /// The shop's checkout fields (the mock shop's form), and the order its signal names.
+    nonisolated static let shopFields: [AutofillField] = [.name, .email, .tel, .streetAddress, .postalCode, .country, .ccName, .ccNumber, .ccExp, .ccCSC]
+    nonisolated static let order = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Plain white t-shirt", size: "M", quantity: 1, unitMinor: 1800),
+                                                         CheckoutOrder.Line(name: "Canvas tote bag", size: "", quantity: 2, unitMinor: 1800)],
+                                                 total: CheckoutOrder.Total(minorUnits: 5400, currency: "USD"))
+
+    /// Asks for the release from `profile`, as the Mac's handoff does, and ends the run by its
+    /// answer. `withdraws`: the run ends two seconds in instead, which withdraws the ask.
+    nonisolated private static func release(_ run: LinkDesk.Run, compartment: Compartment, profile: UUID, withdraws: Bool) async {
+        guard let choice = compartment.choice(profile) else {
+            await run.update(.failed, detail: "the fixture's profile isn't in the context", reason: .handoffFailed)
+            return
+        }
+        let fields = shopFields.filter(choice.answerable.contains)
+        guard let fromDefault = choice.split(fields) else {
+            await run.update(.failed, detail: "the fixture's fields can't be answered", reason: .formRefused)
+            return
+        }
+        let ask = { try await run.ask(endpoint: "http://shop.threshold.test", fields: fields, choice: choice, fromDefault: fromDefault, order: order) }
+        if withdraws {
+            // Not awaited: the runner returns, and the desk withdraws what it left open.
+            Task { _ = try? await ask() }
+            try? await Task.sleep(for: .seconds(2))
+            await run.update(.failed, detail: "the run stopped at checkout, before the handoff", reason: .stoppedAtCheckout)
+            return
+        }
+        do {
+            let answer = try await ask()
+            try? await Task.sleep(for: .milliseconds(300))
+            await run.cleared(answer.ask.request, held: .milliseconds(300))
+            await run.update(.completed, result: "1000")
+        } catch is CancellationError {
+        } catch let error as LinkDesk.AskError {
+            switch error {
+            case .declined: await run.update(.refused, detail: "the release wasn't approved: \(error)", reason: .declined)
+            case .expired: await run.update(.refused, detail: "the release wasn't approved: \(error)", reason: .noFaceID)
+            case .withdrawn: await run.update(.refused, detail: "the release wasn't approved: \(error)", reason: .withdrawn)
+            }
+        } catch {
+            await run.update(.failed, detail: "\(error)", reason: .handoffFailed)
         }
     }
 }

@@ -4,10 +4,14 @@ import Link
 import os
 import SwiftUI
 
-/// One ask's review, from Face ID to the answer (work item 6). "Review with Face ID" runs one
-/// Face ID, which reads the vault's values for the sheet. "Release" signs and sends them with
-/// that same `LAContext`. If the context no longer signs by then, Face ID asks once more, for
-/// the release alone. "Decline" sends no, and reads and signs nothing.
+/// One ask's review, from Face ID to the answer (work item 6, rebuilt in milestone 6). "Show
+/// Details with Face ID" runs one Face ID, which reads the vault's values for the sheet. "Send
+/// with Face ID" signs and sends them with that same `LAContext` within `ReleaseWindow.reuse`
+/// of it, so one Face ID covers one decision; later, or if the context no longer signs, Face ID
+/// asks once more, for the sending alone. "Don't Send" answers no, and reads and signs nothing.
+///
+/// The review outlives its ask: when the ask goes (sent, not sent, withdrawn by the Mac, or
+/// past its expiry), the sheet says how it ended until it's closed (`PhoneLink.close`).
 @MainActor
 @Observable
 final class ReleaseReview: Identifiable {
@@ -19,19 +23,34 @@ final class ReleaseReview: Identifiable {
         /// Face ID matched: the values, shown before they go.
         case reviewing([LinkWire.ReleasedValue])
         case sending
-        case answered(released: Bool)
+        /// Face ID or the link failed, in the person's words; the ask is still open.
         case failed(String)
+        case ended(Ending)
+    }
+
+    enum Ending: Equatable {
+        case sent
+        case notSent
+        /// The Mac closed the ask: its task ended or was cancelled.
+        case withdrawn
+        /// Past the ask's expiry.
+        case expired
     }
 
     nonisolated let id: UUID
     let ask: LinkWire.AuthorizationAsk
     private(set) var stage: Stage = .waiting
 
+    var isEnded: Bool {
+        if case .ended = stage { true } else { false }
+    }
+
     /// The link owns the review.
     @ObservationIgnored private unowned let link: PhoneLink
     /// The context Face ID evaluated, which the values were read with and the release is
-    /// signed with. Invalidated when the review ends.
+    /// signed with, and when. Invalidated when the review ends.
     @ObservationIgnored private var context: LAContext?
+    @ObservationIgnored private var evaluatedAt: Date?
     /// The context Face ID is evaluating, so ending the review stops the prompt.
     @ObservationIgnored private var pending: LAContext?
     @ObservationIgnored private let log = Logger(subsystem: "moon.Threshold", category: "release")
@@ -42,6 +61,8 @@ final class ReleaseReview: Identifiable {
         self.link = link
     }
 
+    /// The shop as the sheet names it: the endpoint's host, without its scheme (decided
+    /// 2026-12-09: a page's own title is the shop's claim).
     var host: String {
         URL(string: ask.endpoint)?.host() ?? ask.endpoint
     }
@@ -54,9 +75,11 @@ final class ReleaseReview: Identifiable {
         }
         stage = .checking
         do {
-            let context = try await faceID("Show what \(host) asks for")
+            let context = try await faceID(String(localized: "Show the details \(host) asks for",
+                                                  comment: "Face ID's reason, before the details are shown. The variable is the shop's address."))
             let values = try link.values(for: ask, context: context)
             self.context = context
+            evaluatedAt = Date()
             stage = .reviewing(values)
         } catch {
             stage = Self.cancelled(error) ? .waiting : .failed(Self.describe(error))
@@ -69,54 +92,64 @@ final class ReleaseReview: Identifiable {
         stage = .sending
         do {
             try await send(values)
-            stage = .answered(released: true)
             finish()
+            stage = .ended(.sent)
         } catch {
             if Self.cancelled(error) {
                 // The second Face ID was cancelled: nothing went, and the values stay shown.
                 stage = .reviewing(values)
             } else {
-                stage = .failed(Self.describe(error))
                 finish()
+                stage = .failed(Self.describe(error))
             }
         }
     }
 
     private func send(_ values: [LinkWire.ReleasedValue]) async throws {
-        if let context {
-            do {
-                try await link.release(ask, values: values, context: context)
-                return
-            } catch PhoneKeychainError.needsFaceID {
-                // The context no longer signs: one more Face ID, for the release alone.
-                log.notice("release: the review's Face ID no longer signs; asking again")
-                self.context = nil
-                context.invalidate()
+        if let context, let evaluatedAt {
+            if ReleaseWindow.needsFreshFaceID(evaluatedAt: evaluatedAt, now: Date()) {
+                log.notice("release: the review's Face ID is past its \(Int(ReleaseWindow.reuse)) seconds; asking again")
+            } else {
+                do {
+                    try await link.release(ask, values: values, context: context)
+                    return
+                } catch PhoneKeychainError.needsFaceID {
+                    log.notice("release: the review's Face ID no longer signs; asking again")
+                }
             }
+            self.context = nil
+            self.evaluatedAt = nil
+            context.invalidate()
         }
-        let again = try await faceID("Release to \(host)")
+        let again = try await faceID(String(localized: "Send your details to \(host)",
+                                            comment: "Face ID's reason, when sending the details needs Face ID again. The variable is the shop's address."))
         context = again
+        evaluatedAt = Date()
         try await link.release(ask, values: values, context: again)
     }
 
-    /// Answers no. The context goes first, so nothing more can be read or signed.
+    /// Answers no. The context goes first, so nothing more can be read or signed. If the
+    /// Mac can't be told, it isn't sent either: the ask expires there.
     func decline() async {
         finish()
         stage = .sending
-        do {
-            try await link.decline(ask, reason: "the person tapped Decline")
-            stage = .answered(released: false)
-        } catch {
-            stage = .failed(Self.describe(error))
-        }
+        await link.decline(ask, reason: "the person tapped Don't Send")
+        stage = .ended(.notSent)
     }
 
-    /// Ends the review: every context is invalidated, and any Face ID prompt stops.
+    /// The Mac closed the ask, or it's past its expiry: the sheet says so.
+    func end(_ ending: Ending) {
+        finish()
+        stage = .ended(ending)
+    }
+
+    /// Ends the review's Face ID: every context is invalidated, and any prompt stops.
     func finish() {
         pending?.invalidate()
         pending = nil
         context?.invalidate()
         context = nil
+        evaluatedAt = nil
     }
 
     private func faceID(_ reason: String) async throws -> LAContext {
@@ -134,156 +167,303 @@ final class ReleaseReview: Identifiable {
         return [.userCancel, .systemCancel, .appCancel].contains(error.code)
     }
 
+    /// What went wrong, in the person's words. Nothing was sent in any of these.
     private static func describe(_ error: any Error) -> String {
         if let error = error as? LAError {
             switch error.code {
-            case .authenticationFailed: return "Face ID didn't recognize you."
-            case .biometryLockout: return "Face ID is locked. Unlock your iPhone with its passcode, then try again."
-            case .biometryNotEnrolled: return "Face ID isn't set up on this iPhone."
-            case .biometryNotAvailable: return "Face ID isn't available."
-            case .passcodeNotSet: return "This iPhone needs a passcode."
-            default: return "Face ID failed (\(error.code.rawValue))."
+            case .authenticationFailed: return String(localized: "Face ID didn't recognize you. Try again.")
+            case .biometryLockout: return String(localized: "Face ID is locked. Unlock your iPhone with its passcode, then try again.")
+            case .biometryNotEnrolled: return String(localized: "Face ID isn't set up on this iPhone.")
+            case .biometryNotAvailable: return String(localized: "Face ID isn't available.")
+            case .passcodeNotSet: return String(localized: "This iPhone needs a passcode.")
+            default: return String(localized: "Face ID didn't work (\(error.code.rawValue)). Try again.",
+                                   comment: "The variable is the system's error code.")
             }
         }
-        if let error = error as? PhoneDesk.DeskError {
-            return "Nothing was sent: \(error)."
+        if let error = error as? PhoneDesk.DeskError, error == .notConnected {
+            return String(localized: "Your Mac isn't reachable, so nothing was sent.")
         }
-        return "Nothing was sent: \(error)."
+        return String(localized: "Nothing was sent. Try again.")
     }
 }
 
-/// The Mac's ask: the endpoint, the task, the profile it ships to, the order it's for, and the
-/// fields by the profile each comes from, then the values once Face ID matches. Away from the
-/// Mac it says so, and reads and signs nothing.
+/// The Mac's ask, rebuilt (milestone 6, DESIGN-Moments 4.4): the question first ("Send your
+/// details to shop.threshold.test?"), then the order with its prices, then the details, as a
+/// sentence before Face ID and as rows after, and who sees them. The buttons are pinned under
+/// it all, so the act never scrolls away. Away from the Mac it says so, and reads and signs
+/// nothing. While Threshold isn't in front, the task's words and the values are hidden: the
+/// system keeps the app switcher's snapshot in the app's container, and it must never hold a
+/// value (work item 8).
 struct ReleaseSheet: View {
     @Environment(PhoneLink.self) private var link
+    @Environment(\.dynamicTypeSize) private var size
     let review: ReleaseReview
+
+    private var actions: some View {
+        ReleaseActions(review: review, reachable: reachable) { link.close(review) }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                AskSummary(ask: review.ask, task: link.task(of: review.ask), shipTo: sources.named)
+                Section {
+                    ReleaseHeader(review: review, task: link.task(of: review.ask))
+                }
                 AskedOrder(order: review.ask.order)
-                AskedFields(ask: review.ask, stage: review.stage, sources: sources)
-                actions
+                if !review.isEnded {
+                    AskedFields(ask: review.ask, stage: review.stage, sources: sources, agent: agent)
+                }
+                if size.isAccessibilitySize {
+                    Section { actions }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
             }
-            .navigationTitle("Face ID needed")
+            .contentMargins(.top, 8, for: .scrollContent)
+            .safeAreaInset(edge: .bottom) {
+                // At the accessibility sizes a pinned bar would cover most of the sheet: the
+                // buttons come after the order and the details instead.
+                if !size.isAccessibilitySize { actions.pinnedBar() }
+            }
             .navigationBarTitleDisplayMode(.inline)
         }
-        .interactiveDismissDisabled()
+        .presentationDetents([.large])
+        .interactiveDismissDisabled(!review.isEnded)
+        .sensoryFeedback(.success, trigger: review.stage == .ended(.sent))
         .task(id: review.id) {
             // Past its expiry the ask closes here too, as the Mac closes it.
-            let left = review.ask.expires.timeIntervalSinceNow
-            try? await Task.sleep(for: .seconds(max(0, left)))
+            try? await Task.sleep(for: .seconds(max(0, review.ask.expires.timeIntervalSinceNow)))
             guard !Task.isCancelled else { return }
-            review.finish()
             link.drop(review.ask)
         }
-        // No `.onDisappear` finish: the link ends a review when its ask goes or another comes
-        // first (`PhoneLink.asks`), and a sheet replacing the question's can disappear while
-        // it's presented, which would stop a Face ID prompt just started (milestone 5, item 2).
+        .task(id: review.stage) {
+            // Sent or not, the sheet says so for a moment, then closes, and the card goes on.
+            guard review.stage == .ended(.sent) || review.stage == .ended(.notSent) else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            link.close(review)
+        }
+        // No `.onDisappear` finish: the review ends when its ask goes (`PhoneLink.remove`), and
+        // a sheet replacing the question's can disappear while it's presented, which would stop
+        // a Face ID prompt just started (milestone 5, item 2).
     }
 
     private var reachable: Bool {
         link.status == .linked
     }
 
+    private var agent: LocalizedStringResource {
+        link.agent(for: review.ask.task)
+    }
+
     /// The profiles' labels as this iPhone names them: the one the ask names, and the default.
     private var sources: AskedFields.Sources {
         let labels = link.vault.labels
         let fallback = link.vault.state.flatMap { labels[$0.directory.defaultProfile] }
-        return AskedFields.Sources(named: labels[review.ask.profile] ?? String(localized: "A profile not on this iPhone"),
-                                   fallback: fallback ?? String(localized: "the default profile"))
-    }
-
-    @ViewBuilder private var actions: some View {
-        Section {
-            switch review.stage {
-            case .waiting, .failed:
-                Button("Review with Face ID", systemImage: "faceid") {
-                    Task { await review.review() }
-                }
-                .disabled(!reachable)
-            case .checking, .sending:
-                LabeledContent(review.stage == .checking ? "Checking Face ID…" : "Sending…") { ProgressView() }
-            case .reviewing:
-                Button("Release", systemImage: "checkmark.shield") {
-                    Task { await review.release() }
-                }
-                .disabled(!reachable)
-            case .answered(let released):
-                Label(released ? "Released" : "Declined", systemImage: released ? "checkmark.circle.fill" : "xmark.circle")
-            }
-            if review.stage != .sending, review.stage != .checking {
-                Button("Decline", systemImage: "xmark", role: .destructive) {
-                    Task { await review.decline() }
-                }
-                .disabled(!reachable)
-            }
-        } footer: {
-            if !reachable {
-                Text("Your Mac can't be reached. Nothing is read or signed until it can.")
-            } else if case .failed(let why) = review.stage {
-                Text(why)
-            } else {
-                Text("Face ID shows the values here first. Nothing leaves this iPhone until you tap Release.")
-            }
-        }
+        return AskedFields.Sources(named: labels[review.ask.profile] ?? String(localized: "a profile not on this iPhone"),
+                                   fallback: fallback ?? String(localized: "your default profile"))
     }
 }
 
-/// Who asks, for which task, where it ships, and until when.
-private struct AskSummary: View {
-    let ask: LinkWire.AuthorizationAsk
+/// The sheet's question, the task's words, and how long the shop holds the order; or, once the
+/// review has ended, how it ended.
+private struct ReleaseHeader: View {
+    @Environment(\.scenePhase) private var phase
+    let review: ReleaseReview
     let task: String?
-    let shipTo: String
 
     var body: some View {
-        Section {
-            LabeledContent("Endpoint", value: ask.endpoint)
-            if let task {
-                LabeledContent("Task") { Text(task) }
+        VStack(alignment: .leading, spacing: 8) {
+            switch review.stage {
+            case .ended(let ending):
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Image(systemName: ending == .sent ? "checkmark.circle.fill" : "info.circle")
+                        .foregroundStyle(ending == .sent ? .green : .secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ending.words(host: review.host))
+                            .font(.title3.bold())
+                        if ending == .withdrawn || ending == .expired {
+                            Text("Nothing was sent to the shop.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("release.ended")
+            default:
+                Text("Send your details to \(review.host)?", comment: "The release sheet's title. The variable is the shop's address.")
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("release.title")
+                if let task {
+                    Group {
+                        if phase == .active {
+                            Text(verbatim: "“\(task)”")
+                        } else {
+                            Text("Hidden")
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                Text("The shop holds this order for \(Text(timerInterval: Date()...max(Date(), review.ask.expires), countsDown: true)).",
+                     comment: "How long the ask stays open. The variable is a countdown, such as 4:52.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
-            LabeledContent("Ship to") { Text(shipTo) }
-                .accessibilityIdentifier("release.shipTo")
-            LabeledContent("Expires") { Text(ask.expires, style: .relative) }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+extension ReleaseReview.Ending {
+    func words(host: String) -> LocalizedStringResource {
+        switch self {
+        case .sent: LocalizedStringResource("Sent to \(host)", comment: "The release sheet, a moment after sending. The variable is the shop's address.")
+        case .notSent: LocalizedStringResource("Not sent. The shop got nothing.", comment: "The release sheet, after Don't Send.")
+        case .withdrawn: LocalizedStringResource("Your Mac stopped this request.", comment: "The release sheet, when the Mac withdrew the ask.")
+        case .expired: LocalizedStringResource("The shop stopped holding this order.", comment: "The release sheet, past the ask's expiry.")
         }
     }
 }
 
-/// What the release is for, as the endpoint's checkout signal named it: each item's name, size
-/// and quantity, and the total when the checkout shows one (2026-12-08). Shown before Face ID,
-/// since none of it is a value of the person's, and signed with the release.
+/// The sheet's buttons, pinned to its bottom edge: the prominent one for the stage, and Don't
+/// Send. Once the review has ended, Done.
+private struct ReleaseActions: View {
+    let review: ReleaseReview
+    let reachable: Bool
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if !reachable, !review.isEnded {
+                Text("Your Mac isn't reachable. Nothing has been read or sent.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else if case .failed(let why) = review.stage {
+                Text(why)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("release.failure")
+            }
+            primary
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            if !review.isEnded, review.stage != .sending, review.stage != .checking {
+                Button {
+                    Task { await review.decline() }
+                } label: {
+                    Text("Don't Send")
+                        .foregroundStyle(Color.primary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("release.dontSend")
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var primary: some View {
+        switch review.stage {
+        case .waiting, .failed:
+            Button {
+                Task { await review.review() }
+            } label: {
+                Label("Show Details with Face ID", systemImage: "faceid")
+                    .frame(maxWidth: .infinity)
+            }
+            .disabled(!reachable)
+            .accessibilityIdentifier("release.show")
+        case .reviewing:
+            Button {
+                Task { await review.release() }
+            } label: {
+                Label("Send with Face ID", systemImage: "faceid")
+                    .frame(maxWidth: .infinity)
+            }
+            .disabled(!reachable)
+            .accessibilityIdentifier("release.send")
+        case .checking, .sending:
+            Button {} label: {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(review.stage == .checking ? "Checking Face ID…" : "Sending…")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .disabled(true)
+        case .ended:
+            Button(action: close) {
+                Text("Done")
+                    .frame(maxWidth: .infinity)
+            }
+            .accessibilityIdentifier("release.done")
+        }
+    }
+}
+
+/// What the release is for, as the endpoint's checkout signal named it: each item's name,
+/// size, quantity and price, and the total (2026-12-08; prices since `threshold-release/4`).
+/// Shown before Face ID, since none of it is a value of the person's, and signed with the
+/// release.
 struct AskedOrder: View {
     let order: CheckoutOrder
 
     var body: some View {
-        Section("Order") {
+        Section {
             ForEach(Array(order.lines.enumerated()), id: \.offset) { _, line in
                 LabeledContent {
-                    Text("× \(line.quantity)")
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if let price = price(of: line) {
+                            Text(verbatim: price)
+                                .foregroundStyle(.primary)
+                        }
+                        Text("× \(line.quantity)", comment: "An order line's quantity.")
+                    }
                 } label: {
                     Text(verbatim: line.name)
                     if !line.size.isEmpty {
-                        Text("Size \(line.size)")
+                        Text("Size \(line.size)", comment: "An order line's size. The variable is the shop's own word for it, such as M.")
                     }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("release.order.line")
             }
             if let total = order.total {
-                LabeledContent("Total") { Text(verbatim: total.shown()) }
-                    .accessibilityIdentifier("release.order.total")
+                LabeledContent {
+                    Text(verbatim: total.shown())
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                } label: {
+                    Text("Total")
+                        .font(.headline)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("release.order.total")
             }
+        } header: {
+            Text("Order")
+                .font(.subheadline.weight(.semibold))
         }
+    }
+
+    /// The line's price, its unit price times its quantity, when the shop named one.
+    private func price(of line: CheckoutOrder.Line) -> String? {
+        guard let unit = line.unitMinor, let currency = order.total?.currency else { return nil }
+        return CheckoutOrder.Total(minorUnits: unit * line.quantity, currency: currency).shown()
     }
 }
 
-/// The fields asked for, by the profile each comes from: the one the ask names, and the default
-/// for what that one lacks (milestone 5, item 2). Names before Face ID, and each value after,
-/// the card's last four only. While Threshold isn't in front, the values are hidden: the system
-/// keeps the app switcher's snapshot in the app's container, and it must never hold a value
-/// (work item 8).
+/// The details asked for, by the profile each comes from: the one the ask names, and the
+/// default for what that one lacks (milestone 5, item 2). Before Face ID, a sentence that names
+/// them; after it, a row each with its value, the card's last four only. While Threshold isn't
+/// in front, the values are hidden (work item 8). Under them, who sees them.
 struct AskedFields: View {
     /// The labels the sections name.
     struct Sources {
@@ -295,35 +475,74 @@ struct AskedFields: View {
     let ask: LinkWire.AuthorizationAsk
     let stage: ReleaseReview.Stage
     let sources: Sources
+    var agent: LocalizedStringResource = "The agent"
 
     var body: some View {
         let fromDefault = Set(ask.fromDefault)
         let named = ask.fields.filter { !fromDefault.contains($0) }
-        if !named.isEmpty {
-            group(fromDefault.isEmpty ? String(localized: "Asked for, from \(sources.named)") : String(localized: "From \(sources.named)"), named)
-        }
-        if !fromDefault.isEmpty {
-            group(String(localized: "From \(sources.fallback), the default"), ask.fromDefault)
+        if case .reviewing(let values) = stage {
+            if !named.isEmpty {
+                rows(String(localized: "From \(sources.named)", comment: "A section of details, by the profile they come from."), values, named)
+            }
+            if !fromDefault.isEmpty {
+                rows(String(localized: "From \(sources.fallback), your default", comment: "A section of details from the default profile."), values, ask.fromDefault)
+            }
+            Section {} footer: { whoSees }
+        } else {
+            Section {
+                if !named.isEmpty {
+                    Text("Your \(list(named)), from \(sources.named).",
+                         comment: "The details asked for, before Face ID. The first variable lists them, the second is a profile's label.")
+                }
+                if !fromDefault.isEmpty, named.isEmpty {
+                    Text("Your \(list(ask.fromDefault)), from \(sources.fallback), your default.",
+                         comment: "The details asked for, all from the default profile, before Face ID. The first variable lists them, the second is the default profile's label.")
+                } else if !fromDefault.isEmpty {
+                    Text("And your \(list(ask.fromDefault)), from \(sources.fallback), your default.",
+                         comment: "The details the default profile fills in, after those from another profile, before Face ID. The first variable lists them, the second is the default profile's label.")
+                }
+            } header: {
+                Text("Your details")
+                    .font(.subheadline.weight(.semibold))
+            } footer: {
+                whoSees
+            }
+            .accessibilityIdentifier("release.details")
         }
     }
 
-    private func group(_ title: String, _ fields: [AutofillField]) -> some View {
+    private var whoSees: some View {
+        Text("\(Text(agent)) never sees these. They go straight to the shop from a fresh browser on your Mac.",
+             comment: "Who sees the details. The variable names the agent, such as Claude.")
+    }
+
+    /// The fields' names, mid-sentence, as the locale lists them: "name, email, and phone number".
+    private func list(_ fields: [AutofillField]) -> String {
+        AutofillField.inSentenceOrder(fields).map { String(localized: $0.nameInSentence) }.formatted()
+    }
+
+    private func rows(_ title: String, _ values: [LinkWire.ReleasedValue], _ fields: [AutofillField]) -> some View {
         Section(title) {
-            if case .reviewing(let values) = stage {
-                ForEach(values.filter { fields.contains($0.field) }, id: \.field) { released in
-                    LabeledContent(released.field.label) {
-                        if phase == .active {
-                            Text(verbatim: released.value.shown(as: released.field))
-                        } else {
-                            Text("Hidden")
-                        }
+            ForEach(values.filter { fields.contains($0.field) }, id: \.field) { released in
+                LabeledContent {
+                    if phase == .active {
+                        Text(verbatim: released.value.shown(as: released.field))
+                    } else {
+                        Text("Hidden")
                     }
-                }
-            } else {
-                ForEach(fields, id: \.self) { field in
-                    Text(field.label)
+                } label: {
+                    Text(released.field.name)
                 }
             }
         }
+    }
+}
+
+extension View {
+    /// The background of a sheet's pinned buttons: opaque, so the form never shows through
+    /// behind what they say, with a hairline above where it scrolls beneath them.
+    func pinnedBar() -> some View {
+        background(Color(.systemGroupedBackground))
+            .overlay(alignment: .top) { Divider() }
     }
 }

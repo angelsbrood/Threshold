@@ -92,7 +92,7 @@ enum Desks {
 
 extension CheckoutOrder {
     /// The scripted walk's order: one plain white t-shirt in M, $18.00.
-    static let shirt = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "M", quantity: 1)],
+    static let shirt = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "M", quantity: 1, unitMinor: 1800)],
                                      total: Total(minorUnits: 1800, currency: "USD"))
 }
 

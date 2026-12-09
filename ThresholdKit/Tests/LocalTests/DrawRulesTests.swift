@@ -66,8 +66,14 @@ struct DrawRulesTests {
         #expect(draw.question == DrawQuestion(profiles: [], sensitive: [Self.id(10)], missing: true))
         #expect(draw.followedTheAsk && draw.profile == Self.home)
 
+        // Answered, the card's line says the task went on without what was missing (milestone
+        // 6); unanswered, or with nothing missing, it doesn't.
+        #expect(draw.applying(DrawAnswer()).line(Self.compartment).wentOnWithout)
+        #expect(!draw.line(Self.compartment).wentOnWithout)
+
         let atTheLine = Self.decide(Self.scores([11: .lastMile], conflict: 0.5, missing: 0.5))
         #expect(atTheLine.question == DrawQuestion(sensitive: [Self.id(11)]) && !atTheLine.followedTheAsk)
+        #expect(!atTheLine.applying(DrawAnswer()).line(Self.compartment).wentOnWithout)
         #expect(Self.decide(Self.scores()).question.isEmpty, "an ask-first entry that stays isn't asked about")
     }
 

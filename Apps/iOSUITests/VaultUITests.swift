@@ -155,7 +155,7 @@ final class VaultUITests: XCTestCase {
         again.tap()
         let alert = app.alerts["Not Sent"]
         XCTAssert(alert.waitForExistence(timeout: 5), "with it, the phone refuses the task")
-        XCTAssert(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "holds your city")).firstMatch.exists)
+        XCTAssert(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Your town is in this task")).firstMatch.exists)
         alert.buttons["OK"].tap()
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "card").firstMatch.waitForExistence(timeout: 2), "no card: the Mac got nothing")
     }

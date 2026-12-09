@@ -218,17 +218,22 @@ public struct DrawLine: Sendable, Equatable, Codable {
     public var stayed: Int
     public var heldBack: Int
     public var followedTheAsk: Bool
+    /// The task went on without a detail the vault didn't hold: the person answered the
+    /// question that said so (milestone 6).
+    public var wentOnWithout: Bool
 
-    public init(drawn: [UUID] = [], profile: UUID?, stayed: Int, heldBack: Int = 0, followedTheAsk: Bool = false) {
+    public init(drawn: [UUID] = [], profile: UUID?, stayed: Int, heldBack: Int = 0, followedTheAsk: Bool = false, wentOnWithout: Bool = false) {
         self.drawn = drawn
         self.profile = profile
         self.stayed = stayed
         self.heldBack = heldBack
         self.followedTheAsk = followedTheAsk
+        self.wentOnWithout = wentOnWithout
     }
 
-    // `followedTheAsk` is written only when true, so item 2's cards read and write as they did.
-    private enum CodingKeys: String, CodingKey { case drawn, profile, stayed, heldBack, followedTheAsk }
+    // `followedTheAsk` and `wentOnWithout` are written only when true, so earlier cards read
+    // and write as they did.
+    private enum CodingKeys: String, CodingKey { case drawn, profile, stayed, heldBack, followedTheAsk, wentOnWithout }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -237,6 +242,7 @@ public struct DrawLine: Sendable, Equatable, Codable {
         stayed = try container.decode(Int.self, forKey: .stayed)
         heldBack = try container.decode(Int.self, forKey: .heldBack)
         followedTheAsk = try container.decodeIfPresent(Bool.self, forKey: .followedTheAsk) ?? false
+        wentOnWithout = try container.decodeIfPresent(Bool.self, forKey: .wentOnWithout) ?? false
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -246,6 +252,7 @@ public struct DrawLine: Sendable, Equatable, Codable {
         try container.encode(stayed, forKey: .stayed)
         try container.encode(heldBack, forKey: .heldBack)
         if followedTheAsk { try container.encode(true, forKey: .followedTheAsk) }
+        if wentOnWithout { try container.encode(true, forKey: .wentOnWithout) }
     }
 }
 

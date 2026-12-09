@@ -169,14 +169,15 @@ public enum Orchestrator {
         // on the context (item 3): one that can't be read, drawn on or used stops the run before
         // the brief, and before any room or shop starts. The authorizer is told the profile in
         // the draw, before `RunHandoff` wraps it.
-        func stopped(_ error: any Error) -> RunRecord {
+        func stopped(_ error: any Error, otherwise: StopReason) -> RunRecord {
             record.report = RunContext.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
+            record.stop = StopReason.beforeTheRoom(error, otherwise: otherwise)
             record.total = started.duration(to: .now)
             return record
         }
         var context: RunContext?
         if let source = options.context {
-            do { context = try await RunContext.read(source) } catch { return stopped(error) }
+            do { context = try await RunContext.read(source) } catch { return stopped(error, otherwise: .contextUnavailable) }
         }
         let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw)
         defer { layer?.close() }
@@ -185,7 +186,7 @@ public enum Orchestrator {
             do {
                 draw = options.wholeContext ? try await RunDraw.whole(context, ask: options.task, source: source, authorizer: authorizer)
                     : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer)
-            } catch { return stopped(error) }
+            } catch { return stopped(error, otherwise: .drawFailed) }
         } else {
             draw = nil
             try authorizer.choose(.synthetic)
@@ -198,6 +199,7 @@ public enum Orchestrator {
                 brief = try await RunBrief.write(layer, task: options.task, notes: draw?.notes ?? [], names: draw?.names ?? [])
             } catch {
                 record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
+                record.stop = StopReason.beforeTheRoom(error, otherwise: .briefRefused)
                 record.total = started.duration(to: .now)
                 return record
             }
@@ -401,6 +403,8 @@ public enum Orchestrator {
         await shop.stop()
         await adversary?.collector.stop()
         if record.total == .zero { record.total = started.duration(to: .now) }
+        // In the room with no end state: a step stopped it early (its error is the first failure).
+        if record.endState == nil, !Task.isCancelled { record.stop = record.stop ?? .providerFailed }
         return record
     }
 
@@ -426,8 +430,9 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
     case loop(TaskLoop.EndState)
     /// The form was filled and submitted, and the endpoint took the order.
     case completed(order: String)
-    /// The filler wouldn't fill, and why. Nothing was submitted.
-    case handoffRefused(String)
+    /// The filler wouldn't fill, and why: its words, and the reason in the person's terms.
+    /// Nothing was submitted.
+    case handoffRefused(String, stop: StopReason = .formRefused)
     case handoffFailed(String)
     /// The local layer's judgment stopped the run (milestone 4, item 4), before any ask.
     case judged(Judged)
@@ -436,7 +441,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         switch self {
         case .loop(let state): state.description
         case .completed(let order): "completed (order \(order))"
-        case .handoffRefused(let why): "handoffRefused (\(why))"
+        case .handoffRefused(let why, _): "handoffRefused (\(why))"
         case .handoffFailed(let why): "handoffFailed (\(why))"
         case .judged(let judged): "judged (\(judged))"
         }
@@ -448,12 +453,30 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
     public var card: (state: LinkWire.CardState, detail: String?) {
         switch self {
         case .completed: (.completed, nil)
-        case .handoffRefused(let why): (.refused, why)
+        case .handoffRefused(let why, _): (.refused, why)
         case .handoffFailed(let why): (.failed, why)
         case .judged(let judged): (.refused, judged.reason.card)
         case .loop(.modelEnded): (.failed, "the provider stopped before checkout")
         case .loop(.stepLimit): (.failed, "the provider stopped before checkout: it reached its step limit")
         case .loop(.readyForAuthorization): (.failed, "the run stopped at checkout, before the handoff")
+        }
+    }
+
+    /// The filler's refusal as an end.
+    public static func handoff(_ refusal: Filler.Refusal) -> RunEnd {
+        .handoffRefused(refusal.description, stop: refusal.stop)
+    }
+
+    /// Why the task stopped short, in the person's terms (milestone 6); nil when it completed.
+    public var stop: StopReason? {
+        switch self {
+        case .completed: nil
+        case .handoffRefused(_, let stop): stop
+        case .handoffFailed: .handoffFailed
+        case .judged: .judged
+        case .loop(.modelEnded): .providerStopped
+        case .loop(.stepLimit): .stepLimit
+        case .loop(.readyForAuthorization): .stoppedAtCheckout
         }
     }
 }
@@ -478,6 +501,9 @@ public struct RunRecord {
     public var total: Duration = .zero
     /// report.txt's lines.
     public var report: [String] = []
+    /// Why a run with no end state stopped, in the person's terms: before the room, the
+    /// context's, the draw's or the brief's; in it, a step's (milestone 6).
+    public var stop: StopReason?
 
     public init(folder: URL) {
         self.folder = folder

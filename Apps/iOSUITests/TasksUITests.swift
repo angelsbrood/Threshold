@@ -22,11 +22,11 @@ final class TasksUITests: XCTestCase {
     }
 
     func testATaskHoldingTheVaultsEmailIsRefusedNamingTheField() {
-        refused(holding: "email", says: "holds your email")
+        refused(holding: "email", says: "Your email is in this task")
     }
 
     func testATaskHoldingTheCardNumberTypedInFoursIsRefused() {
-        refused(holding: "cc-number", says: "holds your card number")
+        refused(holding: "cc-number", says: "Your card number is in this task")
     }
 
     func testAnUnreachableMacTurnsSendOff() {
@@ -46,8 +46,9 @@ final class TasksUITests: XCTestCase {
         send("Buy a lamp that will fail a check", in: app)
         send("Buy a rug and hold there", in: app)
         let finished = card("kettle", in: app)
-        XCTAssert(wait(for: finished, toSay: "Refused", "the person tapped Decline"))
-        XCTAssert(wait(for: card("lamp", in: app), toSay: "Failed", "a check failed"))
+        // The line is the Mac's reason, as this iPhone words it (milestone 6).
+        XCTAssert(wait(for: finished, toSay: "Refused", "You chose not to send your details."))
+        XCTAssert(wait(for: card("lamp", in: app), toSay: "Failed", "sending your details to the shop failed"))
         let held = card("rug", in: app)
         XCTAssert(wait(for: held, toSay: "Working", "scripted"))
 
@@ -105,9 +106,10 @@ final class TasksUITests: XCTestCase {
         XCTAssert(wait(for: card("lamp", in: app), toSay: "Studio · 13 stayed", "Completed", "Order 1000"), "the card shows the profile chosen")
     }
 
-    /// An entry marked to ask first is Don't until it's turned on, and Send waits for the
-    /// profile. Turned on, the card shows it drawn by its kind.
-    func testAnEntryMarkedToAskFirstIsDontUntilTurnedOn() {
+    /// Asked with the profile, a note marked to ask first needs its own answer (milestone 6):
+    /// Send says what's left until the profile and Use It or Don't Use It are both chosen. Used,
+    /// the card shows it drawn by its kind.
+    func testANoteMarkedToAskFirstNeedsItsOwnAnswer() {
         let app = launch(.linked, fresh: true, extra: household)
         for use in [false, true] {
             let task = use ? "Buy a scarf, question the entry, use it" : "Buy a hat, question the entry"
@@ -115,18 +117,55 @@ final class TasksUITests: XCTestCase {
             let studio = profileButton("Studio", in: app)
             XCTAssert(studio.waitForExistence(timeout: 8))
             let send = app.buttons["question.send"]
-            XCTAssert(send.exists && !send.isEnabled, "Send waits for the profile")
+            let left = app.staticTexts["question.unanswered"]
+            XCTAssert(send.exists && send.isEnabled && !left.exists, "Send is on, and nothing is said until it's tapped")
+            send.tap()
+            XCTAssert(left.waitForExistence(timeout: 3) && studio.exists, "tapped early, the bar says what's left, and the sheet stays")
             studio.tap()
-            XCTAssert(wait(until: send.isEnabled), "and with it chosen, Send is on, and the sheet stays")
-            let entry = app.switches["question.entry"].firstMatch
-            XCTAssertEqual(entry.value as? String, "0", "the entry is Don't until it's turned on")
-            if use { entry.switches.firstMatch.tap() }
-            XCTAssertEqual(entry.value as? String, use ? "1" : "0")
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            send.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            XCTAssert(studio.exists && left.exists, "with the profile alone, the note is still left, and the sheet stays")
+            let entry = app.segmentedControls["question.entry"].firstMatch
+            XCTAssert(entry.waitForExistence(timeout: 5))
+            entry.buttons[use ? "Use It" : "Don't Use It"].tap()
+            XCTAssert(wait(until: !left.exists), "with each part answered, nothing is left")
             send.tap()
             XCTAssert(wait(until: !send.isHittable), "Send answered it, and the sheet went")
             let card = card(String(task.prefix(12)), in: app)
             XCTAssert(wait(for: card, toSay: use ? "Drew Health · Studio · 12 stayed" : "Studio · 13 stayed", "Completed"), "\(card.label)")
         }
+    }
+
+    /// A note asked about alone is one tap: Use It for This Task, or Don't Use It.
+    func testANoteAloneIsOneTap() {
+        let app = launch(.linked, fresh: true, extra: household)
+        send("Buy a gift, ask about the note", in: app)
+        let use = app.buttons["question.use"]
+        XCTAssert(use.waitForExistence(timeout: 8) && use.isHittable && app.buttons["question.dontUse"].exists, "the note's two answers are in front")
+        XCTAssertFalse(app.buttons["question.send"].exists, "a note alone has no Send")
+        use.tap()
+        XCTAssert(wait(until: !use.isHittable), "one tap answered it, and the sheet went")
+        XCTAssert(wait(for: card("gift", in: app), toSay: "Drew Health", "Completed"), "the card shows the note used, by its kind")
+    }
+
+    /// Not Now puts the question on its card, which says it needs an answer; a tap on the card
+    /// opens it again (milestone 6).
+    func testNotNowPutsTheQuestionOnItsCard() {
+        let app = launch(.linked, fresh: true, extra: household)
+        send("Buy a lamp, with a question", in: app)
+        let notNow = app.buttons["question.notNow"]
+        XCTAssert(notNow.waitForExistence(timeout: 8) && notNow.isHittable)
+        notNow.tap()
+        XCTAssert(wait(until: !notNow.isHittable), "the sheet went")
+        let lamp = card("lamp", in: app)
+        XCTAssert(wait(for: lamp, toSay: "Needs an answer"), "the card says it needs an answer: \(lamp.label)")
+        lamp.tap()
+        let studio = profileButton("Studio", in: app)
+        XCTAssert(studio.waitForExistence(timeout: 5) && studio.isHittable, "a tap on the card opened the question again")
+        studio.tap()
+        XCTAssert(wait(for: lamp, toSay: "Studio · 13 stayed", "Completed"), "and answered, the task went on")
+        XCTAssertFalse(lamp.label.contains("Needs an answer"))
     }
 
     func testCancellingFromAQuestionCancelsTheTask() {
@@ -140,11 +179,11 @@ final class TasksUITests: XCTestCase {
     }
 
     /// When the task may need something the vault doesn't hold (milestone 5, item 3), the sheet
-    /// says so, and Go On answers it alone in one tap. Asked with the profile, the line shows
-    /// and the profile's tap answers both: there's no Go On.
+    /// says so, and Go On Without a Size answers it alone in one tap. Asked with the profile,
+    /// the line shows and the profile's tap answers both: there's no Go On.
     func testGoOnAnswersAMissingQuestionInOneTap() {
         let app = launch(.linked, fresh: true, extra: household)
-        let line = app.staticTexts["This task may need something your vault doesn't hold, like a size."]
+        var line = app.staticTexts["Your notes don't have a size for this, so the task goes on without one."]
         send("Buy a lamp, with a question, missing", in: app)
         let studio = profileButton("Studio", in: app)
         XCTAssert(studio.waitForExistence(timeout: 8) && studio.isHittable && line.exists, "the control: the sheet and its missing line are in front")
@@ -154,6 +193,7 @@ final class TasksUITests: XCTestCase {
         XCTAssert(wait(for: card("lamp", in: app), toSay: "Studio · 13 stayed", "Completed"), "and the task went on")
 
         send("Buy wool socks, missing", in: app)
+        line = app.staticTexts["Your notes don't have a size for this."]
         let goOn = app.buttons["question.goOn"]
         XCTAssert(goOn.waitForExistence(timeout: 8) && goOn.isHittable && line.exists, "Go On is in front, under the line")
         XCTAssertFalse(app.buttons["question.send"].exists, "missing alone has no Send")

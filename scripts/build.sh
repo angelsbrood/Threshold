@@ -14,6 +14,11 @@
 #                                with simulated Face ID: approve, decline and a non-match
 #   scripts/build.sh ui-tests    Threshold for iPhone's UI tests in the iOS Simulator, against
 #                                its fixture: a made-up Mac in memory, with no network
+#   scripts/build.sh strings     syncs the iPhone app's String Catalog (Apps/iOS/Localizable.xcstrings)
+#                                with its code: a command-line build extracts but doesn't write it
+#   scripts/build.sh moments     the five moments' screens (MomentsShots), each with the
+#                                accessibility audit, in light, dark and the largest text size,
+#                                exported to tasks/moments/rebuilt/<pass>/
 #   scripts/build.sh vault-check [simulator|device]   the vault's checks on a Keychain: the
 #                                Simulator's, or an iPhone's (THRESHOLD_DEVICE, unlocked)
 #   scripts/build.sh mac-app     Threshold for macOS (Apps/Threshold.xcodeproj), team-signed
@@ -178,7 +183,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # Don't for the entry), and answers the server's ask through the release sheet's review with approve,
     # decline and a Face ID non-match, printing AUTHSIM lines, never a value. Face ID is
     # enrolled and its matches posted with notifyutil (probe 3): the app prints "AWAIT match"
-    # or "AWAIT nomatch", and "SHOT" when the sheet shows the values, for a screenshot. The
+    # or "AWAIT nomatch", and "SHOT <stage>" when the sheet is at that stage (arrived, reviewing
+    # with the values, sent), for a screenshot, sheet-<stage>.png. The
     # server prints how each ask ended as an "ASK" line. The Simulator enforces no access
     # control, so this checks the flow; the gating is checked on the iPhone (probe 3). A fresh
     # Simulator asks once to allow Face ID for the app; tap Allow, and the grant stays.
@@ -216,12 +222,14 @@ print(paired, spent, peers)' "$material/link.jsonl")
               kind=${line#AUTHSIM AWAIT }
               ( sleep 1.5; xcrun simctl spawn "$device" notifyutil -p "com.apple.BiometricKit_Sim.pearl.$kind" ) &
               ;;
-            "AUTHSIM SHOT")
-              # A foldable has two displays, and simctl asks which: each is taken.
+            "AUTHSIM SHOT "*)
+              # The sheet's stage, named (milestone 6: arrived, reviewing, sent). A foldable
+              # has two displays, and simctl asks which: each is taken.
+              shot=sheet-${line#AUTHSIM SHOT }
               {
-                xcrun simctl io "$device" screenshot "$material/sheet.png" >/dev/null 2>&1 ||
+                xcrun simctl io "$device" screenshot "$material/$shot.png" >/dev/null 2>&1 ||
                   for d in $(xcrun simctl io "$device" screenshot "$material/displays.png" 2>&1 | sed -n 's/.*--display=\([0-9]*\).*/\1/p'); do
-                    xcrun simctl io "$device" screenshot --display="$d" "$material/sheet-$d.png" >/dev/null 2>&1
+                    xcrun simctl io "$device" screenshot --display="$d" "$material/$shot-$d.png" >/dev/null 2>&1
                   done
               } &
               ;;
@@ -241,7 +249,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
       print -u2 -r -- "[auth-sim] the server: ${ask:-no ASK line}"
       case $mode in
         approve) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key, for the order it asked about (2 lines and the total)" ;;
-        *)       wanted="ASK no release: declined on the iPhone (the person tapped Decline)" ;;
+        *)       wanted="ASK no release: declined on the iPhone (the person tapped Don't Send)" ;;
       esac
       [[ $ask == *"$wanted"* ]] || { print -u2 "[auth-sim] FAIL $mode: the server's ASK line isn't \"$wanted\""; failures=$((failures + 1)); }
       # Before it, the context and the question (milestone 5, item 2): Studio, Don't for the entry.
@@ -252,7 +260,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
       print -u2 "[auth-sim] $failures check(s) failed"
       exit 1
     fi
-    print -u2 "[auth-sim] all checks passed; the sheet's screenshots are in $material (sheet*.png)"
+    print -u2 "[auth-sim] all checks passed; the sheet's screenshots are in $material (sheet-*.png)"
     ;;
   vault-check)
     # The vault's checks (milestone 5, item 1) on a real Keychain: the app, launched with
@@ -300,7 +308,79 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # (milestone 5, item 1). On an iPhone that doesn't fold, so swipes scroll.
     device=$(simulator unfolded)
     xcodebuild test -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
-      -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$apps_data" >&2
+      -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$apps_data" \
+      -skip-testing:Threshold-iOS-UITests/MomentsShots >&2
+    ;;
+  strings)
+    # The words (milestone 6): exporting the localizations writes the code's strings into the
+    # String Catalog, as an Xcode build does; xcodebuild build doesn't. The export itself goes
+    # to the cache.
+    rm -rf "$cache/xcloc"
+    xcodebuild -exportLocalizations -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
+      -localizationPath "$cache/xcloc" -exportLanguage en -derivedDataPath "$apps_data" >&2
+    print -u2 "[strings] $(/usr/bin/python3 -c 'import json, sys; d = json.load(open(sys.argv[1]))["strings"]; print(len(d), "strings,", sum(1 for v in d.values() if not v.get("comment")), "without a comment")' "$repo/Apps/iOS/Localizable.xcstrings")"
+    ;;
+  moments)
+    # The five moments' screens (milestone 6): MomentsShots on an iPhone that doesn't fold, once
+    # per pass (MOMENTS_PASSES, "light dark ax" by default: ax is the largest accessibility text
+    # size), the Simulator's appearance and text size set for it and put back after. Each
+    # screen's screenshot and audit report go to tasks/moments/rebuilt/<pass>/ (never
+    # committed). The audit fails a screen in MomentsShots.gated on an issue; MOMENTS_AUDIT=strict
+    # gates every screen, and report none. MOMENTS_ONLY="test40Settings test41Vault" shoots
+    # those alone, over the pass's earlier screens.
+    device=$(simulator unfolded)
+    out=$repo/tasks/moments/rebuilt
+    results=$cache/moments
+    rm -rf "$results"
+    mkdir -p "$results"
+    xcrun simctl boot "$device" 2>/dev/null || true
+    xcrun simctl bootstatus "$device" -b >&2
+    destination="platform=iOS Simulator,id=$device"
+    xcodebuild build-for-testing -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
+      -destination "$destination" -derivedDataPath "$apps_data" >&2
+    trap 'xcrun simctl ui "$device" appearance light; xcrun simctl ui "$device" content_size large' EXIT
+    failed=()
+    for pass in ${=MOMENTS_PASSES:-light dark ax}; do
+      case $pass in
+        light) appearance=light; size=large ;;
+        dark)  appearance=dark;  size=large ;;
+        ax)    appearance=light; size=accessibility-extra-extra-extra-large ;;
+        *) print -u2 "[moments] unknown pass $pass (light, dark or ax)"; exit 64 ;;
+      esac
+      xcrun simctl ui "$device" appearance $appearance
+      xcrun simctl ui "$device" content_size $size
+      print -u2 "[moments] $pass"
+      only=(-only-testing:Threshold-iOS-UITests/MomentsShots)
+      [[ -n ${MOMENTS_ONLY:-} ]] && only=(${${=MOMENTS_ONLY}/#/-only-testing:Threshold-iOS-UITests/MomentsShots/})
+      TEST_RUNNER_MOMENTS_AUDIT=${MOMENTS_AUDIT:-gated} TEST_RUNNER_MOMENTS_PASS=$pass xcodebuild test-without-building \
+        -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS -destination "$destination" \
+        -derivedDataPath "$apps_data" $only \
+        -resultBundlePath "$results/$pass.xcresult" >"$results/$pass.log" 2>&1 || failed+=($pass)
+      [[ -z ${MOMENTS_ONLY:-} ]] && rm -rf "$out/$pass"
+      mkdir -p "$out/$pass"
+      xcrun xcresulttool export attachments --path "$results/$pass.xcresult" --output-path "$results/$pass" >/dev/null
+      # The manifest names each exported file; each goes out under its attachment's own name.
+      /usr/bin/python3 - "$results/$pass" "$out/$pass" <<'PY'
+import json, os, re, shutil, sys
+source, target = sys.argv[1:]
+for test in json.load(open(os.path.join(source, "manifest.json"))):
+    for attachment in test.get("attachments", []):
+        name = attachment.get("suggestedHumanReadableName", "")
+        exported = attachment["exportedFileName"]
+        stem = re.sub(r"_\d+_[0-9A-F-]{36}$", "", os.path.splitext(name)[0])
+        # Only the screens' own: XCTest adds its records of a failure.
+        if not re.match(r"^\d\d-", stem): continue
+        shutil.copy(os.path.join(source, exported), os.path.join(target, stem + os.path.splitext(exported)[1]))
+PY
+      issues=$(cat "$out/$pass"/*-audit.txt 2>/dev/null | grep -v '^no issues$' | grep -vc '^warning, ' || true)
+      warnings=$(cat "$out/$pass"/*-audit.txt 2>/dev/null | grep -c '^warning, ' || true)
+      print -u2 "[moments] $pass: $(ls "$out/$pass"/*.png 2>/dev/null | wc -l | tr -d ' ') screens, $issues audit issue(s) and $warnings warning(s); the log is $results/$pass.log"
+    done
+    if (( ${#failed} > 0 )); then
+      print -u2 "[moments] FAIL in: ${failed[*]}"
+      exit 1
+    fi
+    print -u2 "[moments] done: $out"
     ;;
   ios-app)
     case ${2:-simulator} in
@@ -310,7 +390,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     esac
     ;;
   *)
-    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|ui-tests|vault-check|mac-app|ios-app [simulator|device]"
+    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|ui-tests|moments|strings|vault-check|mac-app|ios-app [simulator|device]"
     exit 64
     ;;
 esac

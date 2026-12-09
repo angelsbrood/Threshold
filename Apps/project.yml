@@ -113,6 +113,9 @@ targets:
         PRODUCT_NAME: Threshold
         PRODUCT_BUNDLE_IDENTIFIER: moon.Threshold
         TARGETED_DEVICE_FAMILY: "1"
+        # The words (milestone 6): every string the person reads goes through Localizable.xcstrings.
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
   # The iPhone app's UI tests (work item 7), in the Simulator, against the app's fixture: a
   # made-up Mac in memory, so they need no network and no pairing.
   Threshold-iOS-UITests:

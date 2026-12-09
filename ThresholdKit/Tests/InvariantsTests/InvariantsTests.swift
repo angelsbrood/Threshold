@@ -478,8 +478,8 @@ extension Verdict {
 
 extension CheckoutOrder {
     /// The mock shop's white t-shirt in M, one of it.
-    fileprivate static let shirt = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "M", quantity: 1)],
+    fileprivate static let shirt = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "M", quantity: 1, unitMinor: 1800)],
                                                  total: Total(minorUnits: 1800, currency: "USD"))
     /// The same shirt in L.
-    fileprivate static let shirtInL = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "L", quantity: 1)], total: shirt.total)
+    fileprivate static let shirtInL = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "L", quantity: 1, unitMinor: 1800)], total: shirt.total)
 }

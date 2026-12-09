@@ -4,19 +4,20 @@ import Foundation
 import Testing
 
 /// What the phone's release key signs (work item 6; the profile and the split since milestone
-/// 5, item 2; the order since 2026-12-08): the bytes, and the check.
+/// 5, item 2; the order since 2026-12-08; its unit prices since milestone 6): the bytes, and
+/// the check.
 struct ReleaseProofTests {
     static let request = UUID(uuidString: "00112233-4455-6677-8899-AABBCCDDEEFF")!
     static let profile = UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!
     static let nonce = Data([0xA1, 0xB2, 0xC3])
     static let approvedAt = Date(timeIntervalSince1970: 1_800_000_000.123)
-    static let order = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Tee", size: "M", quantity: 2)],
+    static let order = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Tee", size: "M", quantity: 2, unitMinor: 1800)],
                                      total: CheckoutOrder.Total(minorUnits: 3600, currency: "USD"))
 
     @Test func theMessageIsTheAskAndTheTimeAndNoValue() {
         let message = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "http://a.test",
                                            fields: [.name, .ccCSC], fromDefault: [.ccCSC], order: Self.order, approvedAt: Self.approvedAt)
-        var expected = Data("threshold-release/3".utf8) + [0]
+        var expected = Data("threshold-release/4".utf8) + [0]
         expected += [0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF]
         expected += [0x5E, 0xED, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02]
         expected += [0, 0, 0, 3, 0xA1, 0xB2, 0xC3]
@@ -28,11 +29,12 @@ struct ReleaseProofTests {
         // The fields from the default.
         expected += [0, 0, 0, 1]
         expected += [0, 0, 0, 6] + Data("cc-csc".utf8)
-        // The order: one line ("Tee", "M", 2), then a total of 3600 USD.
+        // The order: one line ("Tee", "M", 2, at 1800 each), then a total of 3600 USD.
         expected += [0, 0, 0, 1]
         expected += [0, 0, 0, 3] + Data("Tee".utf8)
         expected += [0, 0, 0, 1] + Data("M".utf8)
         expected += [0, 0, 0, 0, 0, 0, 0, 2]
+        expected += [1, 0, 0, 0, 0, 0, 0, 0x07, 0x08]
         expected += [1, 0, 0, 0, 0, 0, 0, 0x0E, 0x10]
         expected += [0, 0, 0, 3] + Data("USD".utf8)
         // 1_800_000_000_123 ms = 0x0000_01A3_185C_507B.
@@ -116,20 +118,25 @@ struct ReleaseProofTests {
         #expect(!verify(signature, key: Data([4, 1, 2])))
     }
 
-    /// Each part of the order is signed: a line's name, size and quantity, the lines' order, and
-    /// the total's presence, amount and currency. A test per part, each changing that part alone.
+    /// Each part of the order is signed: a line's name, size, quantity and unit price, the
+    /// lines' order, and the total's presence, amount and currency. A test per part, each
+    /// changing that part alone.
     @Test func everyPartOfTheOrderIsSigned() {
         func message(_ order: CheckoutOrder) -> Data {
             ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name],
                                  fromDefault: [], order: order, approvedAt: Self.approvedAt)
         }
-        let two = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Tee", size: "M", quantity: 1), CheckoutOrder.Line(name: "Cap", size: "", quantity: 1)],
+        let two = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Tee", size: "M", quantity: 1, unitMinor: 1800),
+                                        CheckoutOrder.Line(name: "Cap", size: "", quantity: 1, unitMinor: 1200)],
                                 total: CheckoutOrder.Total(minorUnits: 3000, currency: "USD"))
         let base = message(two)
         var changed: [(String, CheckoutOrder)] = []
         var order = two; order.lines[0].name = "Top"; changed.append(("a name", order))
         order = two; order.lines[0].size = "L"; changed.append(("a size", order))
         order = two; order.lines[0].quantity = 2; changed.append(("a quantity", order))
+        order = two; order.lines[0].unitMinor = 1801; changed.append(("a unit price", order))
+        order = two; order.lines[0].unitMinor = nil; changed.append(("no unit price", order))
+        order = two; order.lines[0].unitMinor = 0; changed.append(("a unit price of nothing", order))
         order = two; order.lines.reverse(); changed.append(("the lines' order", order))
         order = two; order.lines.removeLast(); changed.append(("a line fewer", order))
         order = two; order.total = nil; changed.append(("no total", order))
@@ -144,22 +151,23 @@ struct ReleaseProofTests {
         #expect(message(one) != message(shifted))
     }
 
-    /// An old phone signs `/2`, which named no order: the Mac's check, at `/3`, refuses it.
+    /// An old phone signs `/3`, which named no unit price: the Mac's check, at `/4`, refuses it.
     @Test func aSignatureOverTheOldMessageDoesntVerify() throws {
         let key = P256.Signing.PrivateKey()
         let current = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name],
                                            fromDefault: [], order: Self.order, approvedAt: Self.approvedAt)
-        // `/2`'s bytes: the same up to the fields from the default, then the time, with its own context.
-        let head = Data("threshold-release/3".utf8).count
-        var old = Data("threshold-release/2".utf8) + current[head..<(current.count - 8)]
-        let orderBytes = 4 + (4 + 3 + 4 + 1 + 8) + (1 + 8 + 4 + 3)
-        old.removeLast(orderBytes)
-        old += current.suffix(8)
+        // `/3`'s bytes: the same with its own context, and the line without its unit price (a
+        // flag and eight bytes, after the line's quantity).
+        let head = Data("threshold-release/4".utf8).count
+        var old = Data("threshold-release/3".utf8) + current[head...]
+        let price = old.count - 8 - (1 + 8 + 4 + 3) - 9
+        #expect(old[price..<(price + 9)] == Data([1, 0, 0, 0, 0, 0, 0, 0x07, 0x08]), "the cut is the line's unit price")
+        old.removeSubrange(price..<(price + 9))
         let signature = try key.signature(for: old).derRepresentation
         #expect(!ReleaseProof.verify(signature: signature, releaseKey: key.publicKey.x963Representation, request: Self.request, profile: Self.profile,
                                      nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [], order: Self.order, approvedAt: Self.approvedAt))
         #expect(ReleaseProof.verify(signature: try key.signature(for: current).derRepresentation, releaseKey: key.publicKey.x963Representation,
                                     request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [],
-                                    order: Self.order, approvedAt: Self.approvedAt), "the control: the same key over /3 verifies")
+                                    order: Self.order, approvedAt: Self.approvedAt), "the control: the same key over /4 verifies")
     }
 }

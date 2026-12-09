@@ -46,13 +46,15 @@ public actor LinkDesk {
         }
 
         /// Changes the card: the state, and any of the rest that's given.
-        public func update(_ state: LinkWire.CardState, provider: String? = nil, plan: String? = nil, result: String? = nil, detail: String? = nil) async {
+        public func update(_ state: LinkWire.CardState, provider: String? = nil, plan: String? = nil, result: String? = nil, detail: String? = nil,
+                           reason: StopReason? = nil) async {
             await desk.update(task.id) { card in
                 card.state = state
                 card.provider = provider ?? card.provider
                 card.plan = plan ?? card.plan
                 card.result = result ?? card.result
                 card.detail = detail ?? card.detail
+                card.reason = reason ?? card.reason
             }
         }
 
@@ -76,9 +78,9 @@ public actor LinkDesk {
         }
 
         /// Asks the person `question` on the phone, and waits for an answer it admits, or the
-        /// question's expiry. `labels` are the profiles' it offers, for the notification.
-        public func question(_ question: Household.DrawQuestion, labels: [String]) async throws -> Household.DrawAnswer {
-            try await desk.question(task: task.id, question, labels: labels)
+        /// question's expiry.
+        public func question(_ question: Household.DrawQuestion) async throws -> Household.DrawAnswer {
+            try await desk.question(task: task.id, question)
         }
 
         /// The release's values are gone from the Mac, after `held`.
@@ -129,11 +131,10 @@ public actor LinkDesk {
     public enum Notice: Sendable, Equatable {
         /// A session's `Hello`: the fields the vault answers, and the phone's push token.
         case greeted(fields: [AutofillField], push: Data?)
-        /// An ask is open, for the task whose text is given (for the push's summary).
-        case asked(LinkWire.AuthorizationAsk, text: String)
-        /// A draw question is open, offering the profiles labeled (for the push, which
-        /// names labels only).
-        case questioned(LinkWire.DrawQuestion, labels: [String])
+        /// An ask is open (for the push, which names nothing of it: 2026-12-09).
+        case asked(LinkWire.AuthorizationAsk)
+        /// A draw question is open (for the push, likewise).
+        case questioned(LinkWire.DrawQuestion)
     }
 
     private struct Entry {
@@ -356,6 +357,7 @@ public actor LinkDesk {
             } else {
                 card.state = .failed
                 card.detail = card.detail ?? "the run ended without an end state"
+                card.reason = card.reason ?? .noEndState
             }
         }
     }
@@ -399,9 +401,8 @@ public actor LinkDesk {
         let frame = LinkWire.AuthorizationAsk(request: UUID(), task: task, endpoint: endpoint, fields: fields.sorted(),
                                               profile: choice.profile, label: choice.label, fromDefault: fromDefault.sorted(), order: order,
                                               nonce: nonce, expires: Date().addingTimeInterval(window / .seconds(1)))
-        let text = tasks[task]?.card.text ?? ""
         return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: window, waits: true,
-                              notice: .asked(frame, text: text)) { .authorization($0, frame) }
+                              notice: .asked(frame)) { .authorization($0, frame) }
     }
 
     fileprivate func context(task: UUID) async throws -> Compartment {
@@ -410,10 +411,10 @@ public actor LinkDesk {
                               notice: nil) { .context($0) }
     }
 
-    fileprivate func question(task: UUID, _ question: Household.DrawQuestion, labels: [String]) async throws -> Household.DrawAnswer {
+    fileprivate func question(task: UUID, _ question: Household.DrawQuestion) async throws -> Household.DrawAnswer {
         let frame = LinkWire.DrawQuestion(request: UUID(), task: task, question: question, expires: Date().addingTimeInterval(window / .seconds(1)))
         return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: window, waits: true,
-                              notice: .questioned(frame, labels: labels)) { .question($0, question) }
+                              notice: .questioned(frame)) { .question($0, question) }
     }
 
     /// Opens a request, sends `frame`, and waits for its answer, its expiry after `window`, or

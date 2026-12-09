@@ -121,8 +121,7 @@ final class FakeMac: Sendable {
         let desk = LinkDesk { run in
             do {
                 let compartment = try await run.context()
-                let answer = try await run.question(DrawQuestion(profiles: compartment.profiles.map(\.id), sensitive: sensitive),
-                                                    labels: compartment.profiles.map(\.label))
+                let answer = try await run.question(DrawQuestion(profiles: compartment.profiles.map(\.id), sensitive: sensitive))
                 await run.update(draw: DrawLine(drawn: answer.allowed, profile: answer.profile, stayed: compartment.entries.count - answer.allowed.count,
                                                 heldBack: compartment.heldBack))
                 guard let choice = answer.profile.flatMap(compartment.choice), let fromDefault = choice.split(PushTests.DemoFields.asked) else {

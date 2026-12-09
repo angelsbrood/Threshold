@@ -114,13 +114,16 @@ extension LinkWire {
         public var plan: String?
         /// What the task produced (the order number), once completed.
         public var result: String?
-        /// Why it was refused or failed, in words that name no value.
+        /// Why it was refused or failed, in the Mac's words, which name no value: for its log
+        /// and the card's technical details.
         public var detail: String?
         /// What the task's draw used of the person's context, by id (milestone 5, item 2).
         public var draw: DrawLine?
+        /// Why it stopped short, in the person's terms, which the phone words (milestone 6).
+        public var reason: StopReason?
 
         public init(id: UUID, revision: Int, state: CardState, text: String? = nil, provider: String? = nil, plan: String? = nil,
-                    result: String? = nil, detail: String? = nil, draw: DrawLine? = nil) {
+                    result: String? = nil, detail: String? = nil, draw: DrawLine? = nil, reason: StopReason? = nil) {
             self.id = id
             self.revision = revision
             self.state = state
@@ -130,6 +133,7 @@ extension LinkWire {
             self.result = result
             self.detail = detail
             self.draw = draw
+            self.reason = reason
         }
     }
 

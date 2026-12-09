@@ -129,16 +129,16 @@ final class LinkService {
             } catch {
                 log.error("link: the iPhone's record couldn't be updated: \(String(describing: error), privacy: .public)")
             }
-        case .asked(let ask, let text):
-            send(PushSummary.payload(for: ask, text: text), for: "an ask", request: ask.request, expires: ask.expires)
-        case .questioned(let question, let labels):
-            send(PushSummary.payload(for: question, labels: labels), for: "a question", request: question.request, expires: question.expires)
+        case .asked(let ask):
+            send(PushSummary.payload(for: ask), for: "an ask", request: ask.request, expires: ask.expires)
+        case .questioned(let question):
+            send(PushSummary.payload(for: question), for: "a question", request: question.request, expires: question.expires)
         }
     }
 
     /// An ask's or a draw question's alert, through APNs, so the phone hears of it with the app
-    /// closed. It summarizes the request and holds no value (`PushSummary`); nil is a summary
-    /// that would. `what` names the kind, for the log.
+    /// closed. It says what kind of request waits and nothing of it (`PushSummary`); nil is a
+    /// payload the tripwire refused. `what` names the kind, for the log.
     private func send(_ payload: Data?, for what: String, request: UUID, expires: Date) {
         guard let push else {
             log.notice("push: none sent for \(what, privacy: .public): no APNs key")
@@ -149,7 +149,7 @@ final class LinkService {
             return
         }
         guard let payload else {
-            log.error("push: none sent for \(what, privacy: .public): its summary would hold a value")
+            log.error("push: none sent for \(what, privacy: .public): the tripwire refused it")
             return
         }
         let log = log

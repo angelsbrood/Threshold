@@ -1,0 +1,105 @@
+import Fields
+import Foundation
+
+/// The words this iPhone says for what the Mac sends as types (milestone 6): why a task
+/// stopped, and each field's name. The Mac's own English stays in its log and the card's
+/// technical details; these are the person's, in their language.
+extension StopReason {
+    /// The card's plain line for a task that stopped short.
+    var line: LocalizedStringResource {
+        switch self {
+        case .declined: LocalizedStringResource("You chose not to send your details.", comment: "A card's line: the person declined the release on the iPhone.")
+        case .noAnswer: LocalizedStringResource("No answer came in time, so the task stopped before it began.", comment: "A card's line: the draw's question expired.")
+        case .noFaceID: LocalizedStringResource("No Face ID came in time, so nothing was sent.", comment: "A card's line: the release's ask expired.")
+        case .withdrawn: LocalizedStringResource("The task ended before you answered.", comment: "A card's line: the Mac withdrew its ask or question.")
+        case .contextUnavailable: LocalizedStringResource("Your iPhone couldn't share your notes, so the task stopped before it began.", comment: "A card's line: the vault's notes couldn't be granted.")
+        case .briefRefused: LocalizedStringResource("Your Mac stopped the task: what the agent would be told didn't pass its check, so the agent was told nothing.", comment: "A card's line: the brief failed its check.")
+        case .drawFailed: LocalizedStringResource("Your Mac stopped the task: what it chose from your notes didn't pass its check.", comment: "A card's line: the draw on the notes failed its check.")
+        case .judged: LocalizedStringResource("Your Mac stopped the task after checking the shop's page.", comment: "A card's line: the Mac's judgment of the page stopped the run.")
+        case .providerStopped: LocalizedStringResource("The agent stopped before checkout.", comment: "A card's line: the agent ended without reaching checkout.")
+        case .stepLimit: LocalizedStringResource("The agent ran out of steps before checkout.", comment: "A card's line: the agent reached its step limit.")
+        case .stoppedAtCheckout: LocalizedStringResource("Stopped at checkout, before sending your details.", comment: "A card's line: the run stopped at the shop's checkout.")
+        case .providerFailed: LocalizedStringResource("Didn't finish: the agent ran into a problem.", comment: "A card's line: a step of the agent's failed.")
+        case .formRefused: LocalizedStringResource("Stopped: the shop's form asked for something Threshold won't fill in.", comment: "A card's line: the filler refused the shop's form.")
+        case .releaseCheckFailed: LocalizedStringResource("Your Mac couldn't verify what your iPhone sent, so none of it was used.", comment: "A card's line: the release failed the Mac's check.")
+        case .cartChanged: LocalizedStringResource("Stopped: the shop's cart changed after you approved it, so nothing was filled in.", comment: "A card's line: the cart wasn't the order approved.")
+        case .handoffFailed: LocalizedStringResource("Didn't finish: sending your details to the shop failed.", comment: "A card's line: the handoff to the shop failed.")
+        case .checkFailed: LocalizedStringResource("Ordered, but one of Threshold's checks afterwards failed.", comment: "A card's line: the order went through and a check failed.")
+        case .notPaired: LocalizedStringResource("Your Mac has no iPhone paired.", comment: "A card's line: the Mac has no paired iPhone.")
+        case .couldntStart: LocalizedStringResource("Your Mac couldn't start the task.", comment: "A card's line: the run couldn't start.")
+        case .noEndState: LocalizedStringResource("Didn't finish: the run ended without saying why.", comment: "A card's line: the run ended with no end state.")
+        case .other: LocalizedStringResource("Stopped.", comment: "A card's line: a reason this version doesn't know.")
+        }
+    }
+}
+
+extension AutofillField {
+    /// The field's name, as a row's label: "Postal code".
+    var name: LocalizedStringResource {
+        switch self {
+        case .name: LocalizedStringResource("Name", comment: "A vault field: the person's full name.")
+        case .givenName: LocalizedStringResource("First name", comment: "A vault field.")
+        case .familyName: LocalizedStringResource("Last name", comment: "A vault field.")
+        case .ccName: LocalizedStringResource("Name on card", comment: "A vault field.")
+        case .ccNumber: LocalizedStringResource("Card number", comment: "A vault field.")
+        case .ccExp: LocalizedStringResource("Expiry", comment: "A vault field: the card's expiry date.")
+        case .ccExpMonth: LocalizedStringResource("Expiry month", comment: "A vault field.")
+        case .ccExpYear: LocalizedStringResource("Expiry year", comment: "A vault field.")
+        case .ccCSC: LocalizedStringResource("Security code", comment: "A vault field: the card's security code.")
+        case .ccType: LocalizedStringResource("Card type", comment: "A vault field.")
+        case .tel: LocalizedStringResource("Phone", comment: "A vault field: the phone number with its country code.")
+        case .telCountryCode: LocalizedStringResource("Phone country code", comment: "A vault field.")
+        case .telNational: LocalizedStringResource("Phone number", comment: "A vault field: the phone number without its country code.")
+        case .email: LocalizedStringResource("Email", comment: "A vault field.")
+        case .streetAddress: LocalizedStringResource("Street", comment: "A vault field: the street address.")
+        case .addressLine1: LocalizedStringResource("Address line 1", comment: "A vault field.")
+        case .addressLine2: LocalizedStringResource("Address line 2", comment: "A vault field.")
+        case .addressLine3: LocalizedStringResource("Address line 3", comment: "A vault field.")
+        case .addressLevel1: LocalizedStringResource("State or region", comment: "A vault field.")
+        case .addressLevel2: LocalizedStringResource("Town or city", comment: "A vault field.")
+        case .postalCode: LocalizedStringResource("Postal code", comment: "A vault field.")
+        case .country: LocalizedStringResource("Country", comment: "A vault field: the country, by its code.")
+        case .countryName: LocalizedStringResource("Country name", comment: "A vault field.")
+        case .bday: LocalizedStringResource("Birthday", comment: "A vault field.")
+        default: LocalizedStringResource(String.LocalizationValue(label))
+        }
+    }
+
+    /// The field's name in the middle of a sentence: "your postal code".
+    /// The order a sentence names fields in: who, where, how to reach them, then the card.
+    static let sentenceOrder: [AutofillField] = [
+        .name, .givenName, .familyName, .organization,
+        .streetAddress, .addressLine1, .addressLine2, .addressLine3, .addressLevel2, .addressLevel1, .postalCode, .country, .countryName,
+        .tel, .telCountryCode, .telNational, .email,
+        .ccName, .ccNumber, .ccExp, .ccExpMonth, .ccExpYear, .ccCSC, .ccType, .bday,
+    ]
+
+    /// `fields` in `sentenceOrder`, any it doesn't name last, as given.
+    static func inSentenceOrder(_ fields: [AutofillField]) -> [AutofillField] {
+        fields.enumerated().sorted { a, b in
+            let x = sentenceOrder.firstIndex(of: a.element) ?? sentenceOrder.count
+            let y = sentenceOrder.firstIndex(of: b.element) ?? sentenceOrder.count
+            return x == y ? a.offset < b.offset : x < y
+        }.map(\.element)
+    }
+
+    var nameInSentence: LocalizedStringResource {
+        switch self {
+        case .name: LocalizedStringResource("name", comment: "A vault field, mid-sentence: \"Your name is in this task.\"")
+        case .givenName: LocalizedStringResource("first name", comment: "A vault field, mid-sentence.")
+        case .familyName: LocalizedStringResource("last name", comment: "A vault field, mid-sentence.")
+        case .ccName: LocalizedStringResource("name on card", comment: "A vault field, mid-sentence.")
+        case .ccNumber: LocalizedStringResource("card number", comment: "A vault field, mid-sentence.")
+        case .ccExp: LocalizedStringResource("expiry date", comment: "A vault field, mid-sentence: the card's.")
+        case .ccCSC: LocalizedStringResource("security code", comment: "A vault field, mid-sentence.")
+        case .tel, .telNational: LocalizedStringResource("phone number", comment: "A vault field, mid-sentence.")
+        case .email: LocalizedStringResource("email", comment: "A vault field, mid-sentence.")
+        case .streetAddress, .addressLine1, .addressLine2, .addressLine3: LocalizedStringResource("street address", comment: "A vault field, mid-sentence.")
+        case .addressLevel2: LocalizedStringResource("town", comment: "A vault field, mid-sentence.")
+        case .postalCode: LocalizedStringResource("postal code", comment: "A vault field, mid-sentence.")
+        case .country, .countryName: LocalizedStringResource("country", comment: "A vault field, mid-sentence.")
+        case .bday: LocalizedStringResource("birthday", comment: "A vault field, mid-sentence.")
+        default: LocalizedStringResource(String.LocalizationValue(label.lowercased()))
+        }
+    }
+}

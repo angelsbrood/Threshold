@@ -370,7 +370,7 @@ struct LinkDeskTests {
         _ = await desk.receive(try raw(Self.submit("buy oat milk")))
         #expect(await until { notices.all.count == 2 })
         let ask = try #require(await desk.openAsks.first)
-        #expect(notices.all == [.greeted(fields: [.name], push: push), .asked(ask, text: "buy oat milk")])
+        #expect(notices.all == [.greeted(fields: [.name], push: push), .asked(ask)])
     }
 
     // MARK: - A task the Mac started

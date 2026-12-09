@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// What the phone's release key signs for one release (milestone 3, work item 6; the profile
-/// since milestone 5, item 2; the order since 2026-12-08): the ask's request id and nonce, the
+/// since milestone 5, item 2; the order since 2026-12-08; its unit prices since milestone 6): the ask's request id and nonce, the
 /// delivery profile it names, its endpoint and fields, the fields the default profile fills
 /// (`ReleaseChoice`), the order the sheet showed (`CheckoutOrder`), and the time the person
 /// approved. Never a value: a signature over a three-digit security code could be checked
@@ -14,13 +14,14 @@ import Foundation
 /// 16 bytes, then the nonce, the endpoint's UTF-8, each field's name (sorted) and each name of
 /// a field from the default (sorted), each after its length as a big-endian `UInt32` (each
 /// list after its count); then the order: its lines' count, and each line's name and size
-/// (length-prefixed, as above) and quantity (a big-endian `Int64`), in the ask's order; then a
-/// byte, 1 if the order has a total and 0 if not, and the total's minor units (a big-endian
-/// `Int64`) and currency code (length-prefixed); then the approval time in whole milliseconds
-/// since 1970, as a big-endian `Int64`. `/1`, which named no profile, and `/2`, which named no
-/// order, are no longer accepted.
+/// (length-prefixed, as above), quantity (a big-endian `Int64`), and a byte, 1 if the line has
+/// a unit price and 0 if not, then the price's minor units (a big-endian `Int64`), in the ask's
+/// order; then a byte, 1 if the order has a total and 0 if not, and the total's minor units (a
+/// big-endian `Int64`) and currency code (length-prefixed); then the approval time in whole
+/// milliseconds since 1970, as a big-endian `Int64`. `/1`, which named no profile, `/2`, which
+/// named no order, and `/3`, which named no unit price, are no longer accepted.
 public enum ReleaseProof {
-    public static let context = "threshold-release/3"
+    public static let context = "threshold-release/4"
 
     public static func message(request: UUID, profile: UUID, nonce: Data, endpoint: String, fields: [AutofillField],
                                fromDefault: [AutofillField], order: CheckoutOrder, approvedAt: Date) -> Data {
@@ -72,6 +73,7 @@ public enum ReleaseProof {
             append(Data(line.name.utf8), to: &message)
             append(Data(line.size.utf8), to: &message)
             append(UInt64(bitPattern: Int64(line.quantity)), to: &message)
+            append(line.unitMinor, to: &message)
         }
         if let total = order.total {
             message.append(1)
@@ -80,6 +82,13 @@ public enum ReleaseProof {
         } else {
             message.append(0)
         }
+    }
+
+    /// An optional amount: 1 and its big-endian `Int64`, or 0 alone.
+    private static func append(_ amount: Int?, to message: inout Data) {
+        guard let amount else { return message.append(0) }
+        message.append(1)
+        append(UInt64(bitPattern: Int64(amount)), to: &message)
     }
 
     private static func append(_ bytes: Data, to message: inout Data) {

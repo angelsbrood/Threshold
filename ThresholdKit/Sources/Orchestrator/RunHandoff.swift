@@ -144,7 +144,7 @@ struct RunHandoff {
                             localFrame: { fields in try await localFrame(fields, cdp) })
         switch try await filler.run(DevToolsBrowser(cdp)) {
         case .refused(let refusal):
-            return .handoffRefused(refusal.description)
+            return .handoff(refusal)
         case .submitted(let answer):
             await options.afterSubmit?(cdp)
             guard answer.status == 200 else { return .handoffFailed("the endpoint answered \(answer.status) from \(answer.url)") }
@@ -280,7 +280,7 @@ struct RunHandoff {
         if options.keepLocalFrames {
             run.note("local frames written to local-frames/ (--keep-local-frames): a debug run, which doesn't count toward the definition of done")
         }
-        if let refusal = expectation.refusedAtHandoff, end == .handoffRefused(refusal.description) {
+        if let refusal = expectation.refusedAtHandoff, end == .handoff(refusal) {
             // The field check's stop (milestone 5, item 6): after the lift, before the ask.
             run.check(true, "end state: \(end)")
             run.check(approvals.isEmpty, "nothing was asked of the phone: \(approvals.count) approvals")
@@ -342,7 +342,7 @@ struct RunHandoff {
     /// approval, the hold found it, and the handoff stopped with nothing filled or submitted.
     private func reportChangedCart(_ end: RunEnd, _ entries: [HandoffLog.Entry]) {
         let held = entries.first { $0.stage == .held }?.order
-        run.check(held.map { end == .handoffRefused(Filler.Refusal.orderChanged($0).description) } ?? false,
+        run.check(held.map { end == .handoff(.orderChanged($0)) } ?? false,
                   "end state: \(end), as --change-cart after-approval expects")
         let approval = approvals.first
         run.check(approvals.count == 1 && approval?.order != nil && approval?.order == order,

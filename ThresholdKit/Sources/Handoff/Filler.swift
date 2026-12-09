@@ -134,8 +134,8 @@ public final class Filler {
         case cannotSubmit([String])
         /// The form names fields, but none the profile can answer, and none is required.
         case nothingToFill
-        /// The release wasn't approved.
-        case notAuthorized(String)
+        /// The release wasn't approved: the authorizer's words, and why in the person's terms.
+        case notAuthorized(String, stop: StopReason = .declined)
         /// Planned controls the released values can't fill as they are, and why.
         case cannotFill([String])
         /// Values that didn't hold once filled, or that the control won't accept.
@@ -154,6 +154,16 @@ public final class Filler {
         /// its order. Nothing was filled.
         case orderChanged(CheckoutOrder)
 
+        /// Why the task stopped, in the person's terms (milestone 6): the cart's change, the
+        /// release's own reason, or else a form Threshold won't fill.
+        public var stop: StopReason {
+            switch self {
+            case .notAuthorized(_, let stop): stop
+            case .orderChanged: .cartChanged
+            default: .formRefused
+            }
+        }
+
         public var description: String {
             switch self {
             case .noPage: "no top-level page is at the endpoint's origin"
@@ -163,7 +173,7 @@ public final class Filler {
             case .forms(let count): "\(count) forms on the page ask for fields"
             case .cannotSubmit(let blocking): "required controls would be left empty: \(blocking.joined(separator: ", "))"
             case .nothingToFill: "the form asks for nothing the profile can answer"
-            case .notAuthorized(let why): "the release wasn't approved: \(why)"
+            case .notAuthorized(let why, _): "the release wasn't approved: \(why)"
             case .cannotFill(let why): "the released values can't fill: \(why.joined(separator: ", "))"
             case .didNotHold(let fields): "values didn't hold once filled: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .invalid: "the form's own validation fails once it's filled"
@@ -347,7 +357,7 @@ public final class Filler {
             }
         } catch let error where release == nil && !(error is CancellationError) {
             // The authorizer said no; nothing was released.
-            return .refused(.notAuthorized(String(describing: error)))
+            return .refused(.notAuthorized(String(describing: error), stop: (error as? AuthorizationError)?.stop ?? .handoffFailed))
         }
     }
 

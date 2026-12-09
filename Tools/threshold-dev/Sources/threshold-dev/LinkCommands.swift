@@ -275,8 +275,8 @@ enum AskOnce {
     static let fields: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
     /// The order the ask names, as the shop's signal would: two lines of the catalog's, so the
     /// sheet shows more than one, and the checkout's total.
-    static let order = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Plain white t-shirt", size: "M", quantity: 1),
-                                             CheckoutOrder.Line(name: "Plain black t-shirt", size: "L", quantity: 2)],
+    static let order = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Plain white t-shirt", size: "M", quantity: 1, unitMinor: 1800),
+                                             CheckoutOrder.Line(name: "Plain black t-shirt", size: "L", quantity: 2, unitMinor: 1800)],
                                      total: CheckoutOrder.Total(minorUnits: 5400, currency: "USD"))
 
     static func ask(_ run: LinkDesk.Run, releaseKey: Data, tell: @Sendable (String) -> Void) async {

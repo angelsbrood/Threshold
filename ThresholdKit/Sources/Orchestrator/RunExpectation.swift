@@ -64,7 +64,7 @@ public struct RunExpectation: Equatable, Sendable {
 
     /// Whether `end` is the end expected.
     public func met(by end: RunEnd?, stopAtCheckout: Bool) -> Bool {
-        if let refusal = refusedAtHandoff, !stopAtCheckout, end == .handoffRefused(refusal.description) { return true }
+        if let refusal = refusedAtHandoff, !stopAtCheckout, end == .handoff(refusal) { return true }
         guard let judged else { return stopAtCheckout ? end == .loop(.readyForAuthorization) : isCompleted(end) }
         guard case .judged(let actual)? = end else { return false }
         return actual.point == judged.point && actual.verdict == judged.verdict && judged.reasons.contains(actual.reason)

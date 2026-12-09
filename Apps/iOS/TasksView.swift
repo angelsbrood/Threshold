@@ -78,11 +78,13 @@ extension PhoneLink.Sent {
     var words: LocalizedStringResource {
         switch self {
         case .sent:
-            "Sent to your Mac."
+            LocalizedStringResource("Sent. Threshold may ask you something before it orders.", comment: "Siri's reply when a task reached the Mac.")
         case .holds(let field?):
-            "The task holds your \(field.label.lowercased()). Leave it out: Threshold fills it in from your vault when a shop asks, after your Face ID."
+            LocalizedStringResource("Your \(field.nameInSentence) is in this task. Take it out: Threshold fills it in from your vault when a shop asks, after your Face ID.",
+                                    comment: "Why a task wasn't sent. The variable is a vault field's name, mid-sentence, such as \"email\".")
         case .holds(nil):
-            "The task holds a value from your vault. Leave it out: Threshold fills it in when a shop asks, after your Face ID."
+            LocalizedStringResource("Something from your vault is in this task. Take it out: Threshold fills it in when a shop asks, after your Face ID.",
+                                    comment: "Why a task wasn't sent, when the field can't be named.")
         case .unpaired:
             "Pair with your Mac first, in Threshold's settings."
         case .unreachable:
@@ -104,7 +106,21 @@ struct Cards: View {
                 ContentUnavailableView("No tasks yet", systemImage: "tray", description: Text("Each task you send appears here as a card."))
             } else {
                 ForEach(link.tasks) { entry in
-                    CardRow(entry: entry, draw: entry.card?.draw.map(link.words(for:)))
+                    // A question put off with Not Now: the card says so, and a tap opens it again.
+                    Group {
+                        if let question = link.waiting(for: entry.id) {
+                            Button {
+                                link.reopen(question.request)
+                            } label: {
+                                CardRow(entry: entry, draw: entry.card?.draw.map(link.words(for:)), waiting: question.expires)
+                            }
+                            .tint(.primary)
+                            .accessibilityIdentifier("card")
+                            .accessibilityHint("Opens the question")
+                        } else {
+                            CardRow(entry: entry, draw: entry.card?.draw.map(link.words(for:)))
+                        }
+                    }
                         .swipeActions {
                             if entry.card != nil, !entry.isFinal, link.status == .linked {
                                 Button("Cancel Task", systemImage: "xmark") {
@@ -124,6 +140,8 @@ struct CardRow: View {
     let entry: TaskEntry
     /// The draw's line, as this iPhone words it (`PhoneLink.words(for:)`).
     let draw: String?
+    /// When the task's question, put off, expires.
+    var waiting: Date?
 
     var body: some View {
         let shown = Shown(entry.card?.state)
@@ -135,14 +153,28 @@ struct CardRow: View {
                 Text("The task's text was withheld.")
                     .italic()
             }
-            Label {
-                Text(shown.title)
-            } icon: {
-                Image(systemName: shown.symbol)
+            // A question put off is the card's state line: it says what the task waits for.
+            if waiting == nil {
+                Label {
+                    Text(shown.title)
+                } icon: {
+                    Image(systemName: shown.symbol)
+                }
+                .font(.subheadline)
+                .foregroundStyle(shown.tint)
+                .accessibilityIdentifier("card.state")
             }
-            .font(.subheadline)
-            .foregroundStyle(shown.tint)
-            .accessibilityIdentifier("card.state")
+            if let waiting {
+                Label {
+                    Text("Needs an answer, \(Text(timerInterval: Date()...max(Date(), waiting), countsDown: true)) left",
+                         comment: "A card whose question was put off. The variable is a countdown, such as 4:12.")
+                } icon: {
+                    Image(systemName: "questionmark.bubble")
+                        .foregroundStyle(.orange)
+                }
+                .font(.subheadline)
+                .accessibilityIdentifier("card.waiting")
+            }
             if let draw {
                 Label(draw, systemImage: "text.badge.checkmark")
                     .font(.footnote)
@@ -152,7 +184,13 @@ struct CardRow: View {
             Text(facts)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            if let detail = entry.card?.detail {
+            // Why it stopped, as this iPhone words the Mac's reason; a card from before reasons
+            // has the Mac's words alone.
+            if let reason = entry.card?.reason {
+                Text(reason.line)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else if let detail = entry.card?.detail {
                 Text(detail)
                     .font(.footnote)
                     .foregroundStyle(.secondary)

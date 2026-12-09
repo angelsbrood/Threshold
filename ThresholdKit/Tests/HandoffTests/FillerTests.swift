@@ -463,7 +463,7 @@ struct FillerTests {
     @Test func refusesWhenTheReleaseIsntApproved() async throws {
         let (filler, log) = try filler(Refusing())
         let page = FakePage()
-        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("declined")))
+        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("declined", stop: .handoffFailed)))
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
         #expect(log.entries.last?.release == "never released")
     }
@@ -504,7 +504,7 @@ struct FillerTests {
         let phone = await FakePhone(answer: .forged)
         let (filler, log) = try filler(try await phone.authorizer())
         let page = FakePage()
-        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (its signature isn't the paired release key's over this ask)")))
+        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (its signature isn't the paired release key's over this ask)", stop: .releaseCheckFailed)))
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
         #expect(log.entries.last?.release == "never released")
         #expect(!log.entries.contains { $0.stage == .authorization })
@@ -534,7 +534,7 @@ struct FillerTests {
         let phone = await FakePhone(answer: .over(.shirtInL))
         let (filler, log) = try filler(try await phone.authorizer())
         let page = FakePage()
-        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (its signature isn't the paired release key's over this ask)")))
+        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (its signature isn't the paired release key's over this ask)", stop: .releaseCheckFailed)))
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
         #expect(!log.entries.contains { $0.stage == .authorization })
     }
@@ -545,7 +545,7 @@ struct FillerTests {
         let phone = await FakePhone(answer: .older)
         let (filler, log) = try filler(try await phone.authorizer())
         let page = FakePage()
-        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (its signature isn't the paired release key's over this ask)")))
+        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (its signature isn't the paired release key's over this ask)", stop: .releaseCheckFailed)))
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
         #expect(phone.sent(LinkWire.AuthorizationAsk.self).count == 1)
     }
@@ -558,7 +558,7 @@ struct FillerTests {
         let filler = Filler(endpoint: Self.endpoint, authorizer: try await phone.authorizer(), log: log, now: { Self.clock })
         let page = FakePage()
         #expect(try await filler.run(shop(page))
-            == .refused(.notAuthorized("the checkout named no order to show on the iPhone, so it wasn't asked")))
+            == .refused(.notAuthorized("the checkout named no order to show on the iPhone, so it wasn't asked", stop: .handoffFailed)))
         #expect(page.filled.isEmpty && page.submitted.isEmpty)
         #expect(phone.sent(LinkWire.AuthorizationAsk.self).isEmpty)
     }
@@ -570,7 +570,7 @@ struct FillerTests {
         let phone = await FakePhone(answer: .from(UUID()))
         let (filler, log) = try filler(try await phone.authorizer())
         let page = FakePage()
-        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (it was released from another profile than the one asked)")))
+        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (it was released from another profile than the one asked)", stop: .releaseCheckFailed)))
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
         #expect(!log.entries.contains { $0.stage == .authorization })
     }

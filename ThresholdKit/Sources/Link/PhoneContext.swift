@@ -26,11 +26,9 @@ public final class PhoneContext: ContextSource {
         }
     }
 
-    /// Asks on the phone. The notification names the offered profiles by their labels.
+    /// Asks on the phone.
     public func ask(_ question: DrawQuestion) async throws -> DrawAnswer {
-        let compartment = try await compartment()
-        let labels = question.profiles.compactMap { compartment.profile($0)?.label }
-        return try await run.question(question, labels: labels)
+        try await run.question(question)
     }
 
     public func show(_ line: DrawLine) async {

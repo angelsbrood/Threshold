@@ -39,7 +39,7 @@ struct ContextDeskTests {
     static func questioning(_ question: DrawQuestion = question, into outcomes: Collected<String>) -> LinkDesk.Runner {
         { run in
             do {
-                let answer = try await run.question(question, labels: ["Home", "Studio"])
+                let answer = try await run.question(question)
                 outcomes.add("answered \(answer.profile == studio ? "Studio" : "\(String(describing: answer.profile))"), \(answer.allowed.count) allowed")
                 await run.update(.completed, result: "1000")
             } catch {
@@ -185,7 +185,7 @@ struct ContextDeskTests {
         #expect(question.task == submit.id && question.question == Self.question)
         #expect(question.expires.timeIntervalSinceNow > 290 && question.expires.timeIntervalSinceNow <= 300)
         #expect(await desk.card(submit.id)?.state == .waitingForYou)
-        #expect(notices.all.contains(.questioned(question, labels: ["Home", "Studio"])))
+        #expect(notices.all.contains(.questioned(question)))
 
         #expect(await desk.receive(try raw(Self.answer(question.request, allowed: [Self.sensitive]))) == .handled)
         #expect(await until { outcomes.all == ["answered Studio, 1 allowed"] })

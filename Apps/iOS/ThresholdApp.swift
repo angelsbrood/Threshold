@@ -1,4 +1,5 @@
 import AppIntents
+import Fields
 import Household
 import Link
 import os
@@ -98,7 +99,11 @@ extension AppDelegate: @MainActor UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         // The tap opened the app: the link connects, and the Mac sends its open asks and
-        // questions again, which the sheet shows.
+        // questions again. The sheet shows the one the push was for first (milestone 6).
+        let info = response.notification.request.content.userInfo
+        if let id = (info["request"] ?? info["question"]) as? String, let request = UUID(uuidString: id) {
+            link.prefer(request)
+        }
         link.resume()
     }
 }
@@ -123,10 +128,18 @@ struct HomeView: View {
                 }
             }
         }
-        .sheet(item: Binding(get: { link.prompt }, set: { _ in })) { prompt in
+        // Swiping an ended release sheet away closes it, as Done does; an open one can't be.
+        .sheet(item: Binding(get: { link.prompt }, set: { shown in
+            // Swiping a question away is Not Now; an ended one closes.
+            guard shown == nil, let prompt = link.prompt else { return }
+            switch prompt {
+            case .release(let review): link.close(review)
+            case .question(let question): question.isEnded ? link.close(question) : link.putOff(question)
+            }
+        })) { prompt in
             switch prompt {
             case .release(let review): ReleaseSheet(review: review)
-            case .question(let question): QuestionSheet(question: question)
+            case .question(let question): QuestionSheet(prompt: question)
             }
         }
     }
@@ -140,9 +153,11 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Mac", value: link.mac?.name ?? "Not paired")
+                LabeledContent("Mac") {
+                    if let name = link.mac?.name { Text(verbatim: name) } else { Text("Not paired") }
+                }
                 if link.isPaired {
-                    LabeledContent("Link", value: status)
+                    LabeledContent("Link") { Text(status) }
                 }
                 Button(link.isPaired ? "Pair Again" : "Pair with your Mac", systemImage: "qrcode.viewfinder") {
                     pairing = true
@@ -170,7 +185,7 @@ struct SettingsView: View {
         }
     }
 
-    private var status: String {
+    private var status: LocalizedStringResource {
         switch link.status {
         case .unpaired: "Not paired"
         case .connecting: "Connecting…"
@@ -316,8 +331,16 @@ enum AuthSim {
         let names = order.lines.filter { screen.contains(squashed($0.name)) }.count
         let sizes = order.lines.filter { screen.contains(squashed("Size \($0.size)")) }.count
         let total = order.total.map { screen.contains(squashed($0.shown())) } ?? false
-        check(review.stage == .waiting && names == order.lines.count && sizes == order.lines.count && total,
-              "before Face ID, the screen shows the order: OCR read \(names) of \(order.lines.count) items, \(sizes) of their sizes, and \(total ? "the" : "no") total")
+        // Each line's price too (`threshold-release/4`): the shown price of the line, its unit
+        // price times its quantity.
+        let prices = order.lines.filter { line in
+            guard let unit = line.unitMinor, let currency = order.total?.currency else { return false }
+            return screen.contains(squashed(CheckoutOrder.Total(minorUnits: unit * line.quantity, currency: currency).shown()))
+        }.count
+        check(review.stage == .waiting && names == order.lines.count && sizes == order.lines.count && prices == order.lines.count && total,
+              "before Face ID, the screen shows the order: OCR read \(names) of \(order.lines.count) items, \(sizes) of their sizes, \(prices) of their prices, and \(total ? "the" : "no") total")
+        let title = squashed("Send your details to \(review.host)?")
+        check(screen.contains(title), "the sheet asks whether to send the details to \(review.host), in those words")
         check(review.ask.profile == studio && review.ask.label == "Studio" && review.ask.fromDefault.count == 5 && link.refusal(of: review.ask) == nil,
               "the ask names Studio, with \(review.ask.fromDefault.count) field(s) from the default, and this iPhone's check of the split passes")
         let entry = link.tasks.first { $0.id == review.ask.task }
@@ -328,6 +351,8 @@ enum AuthSim {
               "the card shows the draw (\(line ?? "none")) and when the context was read")
         switch mode {
         case .approve:
+            say("SHOT arrived")
+            try? await Task.sleep(for: .seconds(2))
             say("AWAIT match")
             await review.review()
             guard case .reviewing(let values) = review.stage else {
@@ -340,15 +365,16 @@ enum AuthSim {
             let cover = await covered(review.ask, values)
             check(cover.front > 0 && cover.away == 0,
                   "the sheet hides its values while the app isn't in front: OCR of its fields rendered in front read \(cover.front) of \(values.count) values, and rendered inactive or in the background read \(cover.away)")
-            say("SHOT")
+            say("SHOT reviewing")
             try? await Task.sleep(for: .seconds(3))
             await review.release()
-            check(review.stage == .answered(released: true), "Release signed and sent the values")
+            if review.stage == .ended(.sent) { say("SHOT sent") }
+            check(review.stage == .ended(.sent), "Send with Face ID signed and sent the values, within the Face ID's \(Int(ReleaseWindow.reuse)) seconds")
             let cleared = await wait(seconds: 20, for: { link.cleared?.request == review.id ? link.cleared : nil })
             check(cleared != nil, "the Mac checked the release and cleared it\(cleared.map { " after \($0.heldMilliseconds) ms" } ?? "")")
         case .decline:
             await review.decline()
-            check(review.stage == .answered(released: false), "Decline sent no, with nothing read or signed")
+            check(review.stage == .ended(.notSent), "Don't Send sent no, with nothing read or signed")
         case .nomatch:
             say("AWAIT nomatch")
             let checking = Task { await review.review() }
@@ -359,7 +385,7 @@ enum AuthSim {
             await checking.value
             check(review.stage == .waiting, "stopping the prompt leaves the sheet at Review, with nothing read")
             await review.decline()
-            check(review.stage == .answered(released: false), "Decline sent no after the failed Face ID")
+            check(review.stage == .ended(.notSent), "Don't Send sent no after the failed Face ID")
         }
         try? await Task.sleep(for: .seconds(1))
     }

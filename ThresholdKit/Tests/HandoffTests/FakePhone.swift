@@ -123,7 +123,7 @@ final class FakePhone: Sendable {
 
 extension CheckoutOrder {
     /// The mock shop's white t-shirt in M, one of it, as its checkout signal names it.
-    static let shirt = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "M", quantity: 1)], total: Total(minorUnits: 1800, currency: "USD"))
+    static let shirt = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "M", quantity: 1, unitMinor: 1800)], total: Total(minorUnits: 1800, currency: "USD"))
     /// The same shirt in L: an order that differs from `shirt` only in its size.
-    static let shirtInL = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "L", quantity: 1)], total: shirt.total)
+    static let shirtInL = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "L", quantity: 1, unitMinor: 1800)], total: shirt.total)
 }

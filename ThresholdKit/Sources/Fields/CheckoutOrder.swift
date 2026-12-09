@@ -1,9 +1,10 @@
 import Foundation
 
 /// The order a release is for, as the endpoint's checkout signal named it: each item's name,
-/// size and quantity, and the total when the checkout shows one. The phone shows it on the
-/// release sheet before Face ID, and the release key signs it (`ReleaseProof`), so the Mac takes
-/// a release only for the order the phone showed. None of it is a value of the person's.
+/// size, quantity and unit price, and the total when the checkout shows one. The phone shows
+/// it on the release sheet before Face ID, and the release key signs it (`ReleaseProof`), so
+/// the Mac takes a release only for the order the phone showed. None of it is a value of the
+/// person's.
 public struct CheckoutOrder: Sendable, Equatable, Codable, CustomStringConvertible {
     public struct Line: Sendable, Equatable, Codable {
         /// The item's name, as the endpoint gives it.
@@ -11,11 +12,15 @@ public struct CheckoutOrder: Sendable, Equatable, Codable, CustomStringConvertib
         /// Empty when the item has no size.
         public var size: String
         public var quantity: Int
+        /// One item's price in the total's minor units, or nil when the endpoint names none
+        /// (milestone 6, `threshold-release/4`).
+        public var unitMinor: Int?
 
-        public init(name: String, size: String, quantity: Int) {
+        public init(name: String, size: String, quantity: Int, unitMinor: Int? = nil) {
             self.name = name
             self.size = size
             self.quantity = quantity
+            self.unitMinor = unitMinor
         }
     }
 
@@ -59,10 +64,23 @@ public struct CheckoutOrder: Sendable, Equatable, Codable, CustomStringConvertib
     }
 
     /// Why `shop`, the order as the endpoint holds or took it, isn't this one, or nil when it
-    /// is: the same names, sizes and quantities in the same order, and the same total when this
-    /// one has one. The one rule for the handoff's stop and the report's check (2026-12-08).
+    /// is: the same names, sizes, quantities and unit prices in the same order, and the same
+    /// total when this one has one. The one rule for the handoff's stop and the report's check
+    /// (2026-12-08).
     public func mismatch(_ shop: CheckoutOrder) -> String? {
-        guard shop.lines == lines else { return "the shop's was \(CheckoutOrder(lines: shop.lines).description)" }
+        guard shop.lines == lines else {
+            // The same lines at another price: the report names the line and the shop's price,
+            // since the order's words show no unit price.
+            let unpriced = { (lines: [Line]) in lines.map { Line(name: $0.name, size: $0.size, quantity: $0.quantity) } }
+            if unpriced(shop.lines) == unpriced(lines), let line = zip(shop.lines, lines).first(where: { $0.unitMinor != $1.unitMinor })?.0 {
+                let currency = total?.currency ?? shop.total?.currency
+                let price = line.unitMinor.map { minor in
+                    currency.map { Total(minorUnits: minor, currency: $0).shown(locale: Locale(identifier: "en_US")) } ?? "\(minor) in minor units"
+                }
+                return "the shop's price for \(line.name) was \(price ?? "none")"
+            }
+            return "the shop's was \(CheckoutOrder(lines: shop.lines).description)"
+        }
         if let total, shop.total != total {
             return "the shop's total was " + (shop.total.map { $0.shown(locale: Locale(identifier: "en_US")) } ?? "none")
         }

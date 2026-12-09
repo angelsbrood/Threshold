@@ -58,6 +58,16 @@ struct CheckoutOrderTests {
         #expect(approved.mismatch(shop([Self.tee, cap], usd(4000))) == "the shop's total was $40.00")
         #expect(approved.mismatch(shop([Self.tee, cap], CheckoutOrder.Total(minorUnits: 3800, currency: "EUR"))) == "the shop's total was €38.00")
         #expect(approved.mismatch(shop([Self.tee, cap], nil)) == "the shop's total was none")
+        // The unit price (milestone 6): the same lines at another price, or with none.
+        var dearer = cap
+        dearer.unitMinor = 1100
+        let priced = CheckoutOrder(lines: [Self.tee, dearer], total: usd(3800))
+        var cheaper = dearer
+        cheaper.unitMinor = 1000
+        #expect(priced.mismatch(priced) == nil)
+        #expect(priced.mismatch(shop([Self.tee, cheaper])) == "the shop's price for Cap was $10.00")
+        #expect(priced.mismatch(shop([Self.tee, cap])) == "the shop's price for Cap was none")
+        #expect(approved.mismatch(shop([Self.tee, dearer])) == "the shop's price for Cap was $11.00")
         // An order approved without a total is matched on its lines alone.
         #expect(CheckoutOrder(lines: [Self.tee, cap]).mismatch(shop([Self.tee, cap], usd(9900))) == nil)
     }

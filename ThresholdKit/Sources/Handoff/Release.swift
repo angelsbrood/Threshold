@@ -21,6 +21,18 @@ public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConverti
     /// The request names no order the phone could show, so the phone isn't asked.
     case noOrder
 
+    /// Why the task stopped, in the person's terms (milestone 6).
+    public var stop: StopReason {
+        switch self {
+        case .declined: .declined
+        case .expired: .noFaceID
+        case .withdrawn: .withdrawn
+        case .unverified: .releaseCheckFailed
+        case .emptyRequest, .unanswerable: .formRefused
+        case .profileRefused, .unchosen, .noOrder: .handoffFailed
+        }
+    }
+
     public var description: String {
         switch self {
         case .emptyRequest: "emptyRequest"

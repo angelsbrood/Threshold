@@ -1,6 +1,7 @@
 import CleanRoom
 import Fields
 import Foundation
+import Household
 @testable import Handoff
 import Loop
 import MockShop
@@ -110,6 +111,32 @@ struct OrchestratorTests {
         #expect(RunEnd.handoffRefused("no form").description == "handoffRefused (no form)")
     }
 
+    /// Each end's reason in the person's terms (milestone 6): the filler's refusal keeps its own,
+    /// and the release's reason comes through it.
+    @Test func endStatesSayWhyTheyStopped() {
+        #expect(RunEnd.completed(order: "1000").stop == nil)
+        #expect(RunEnd.loop(.modelEnded("done")).stop == .providerStopped && RunEnd.loop(.stepLimit).stop == .stepLimit)
+        #expect(RunEnd.loop(.readyForAuthorization).stop == .stoppedAtCheckout)
+        #expect(RunEnd.handoffFailed("the endpoint answered 500").stop == .handoffFailed)
+        #expect(RunEnd.handoff(.noForm).stop == .formRefused && RunEnd.handoff(.orderChanged(CheckoutOrder(lines: []))).stop == .cartChanged)
+        #expect(RunEnd.handoff(.notAuthorized("x", stop: AuthorizationError.expired.stop)).stop == .noFaceID)
+        #expect(RunEnd.handoff(.noForm) == .handoffRefused(Filler.Refusal.noForm.description))
+        #expect(AuthorizationError.declined("no").stop == .declined && AuthorizationError.unverified("x").stop == .releaseCheckFailed)
+        #expect(AuthorizationError.withdrawn.stop == .withdrawn)
+    }
+
+    /// Why a run stopped before its room, from the error: the person's cancel is none.
+    @Test func aStopBeforeTheRoomSaysWhy() {
+        #expect(StopReason.beforeTheRoom(ContextError.expired, otherwise: .drawFailed) == .noAnswer)
+        #expect(StopReason.beforeTheRoom(ContextError.withdrawn, otherwise: .drawFailed) == .withdrawn)
+        #expect(StopReason.beforeTheRoom(ContextError.unavailable(.vaultUnreadable), otherwise: .drawFailed) == .contextUnavailable)
+        #expect(StopReason.beforeTheRoom(ContextError.cancelled, otherwise: .drawFailed) == nil)
+        #expect(StopReason.beforeTheRoom(CancellationError(), otherwise: .drawFailed) == nil)
+        #expect(StopReason.beforeTheRoom(RunDraw.Breach(reason: "x"), otherwise: .contextUnavailable) == .drawFailed)
+        #expect(StopReason.beforeTheRoom(AuthorizationError.profileRefused, otherwise: .drawFailed) == .handoffFailed)
+        #expect(StopReason.beforeTheRoom(URLError(.timedOut), otherwise: .briefRefused) == .briefRefused)
+    }
+
     // MARK: - The report
 
     @Test func aReportCountsItsFailuresWritesItselfAndThrows() throws {
@@ -196,7 +223,8 @@ struct OrchestratorTests {
 
     @Test func theOrderAtTheSignalIsTheShops() throws {
         let order = CheckoutOrder(signal: try Self.signal(try Self.lines(Self.cart), totalCents: 5400))
-        #expect(order == CheckoutOrder(lines: [.init(name: "Plain white t-shirt", size: "M", quantity: 1), .init(name: "Plain black t-shirt", size: "L", quantity: 2)],
+        #expect(order == CheckoutOrder(lines: [.init(name: "Plain white t-shirt", size: "M", quantity: 1, unitMinor: 1800),
+                                               .init(name: "Plain black t-shirt", size: "L", quantity: 2, unitMinor: 1800)],
                                        total: .init(minorUnits: 5400, currency: "USD")))
         #expect(order.isShowable && order.description == "Plain white t-shirt M ×1, Plain black t-shirt L ×2, total $54.00")
         // A signal with nothing in it gives an order the phone can't show, so the run doesn't ask.
@@ -219,10 +247,10 @@ struct OrchestratorTests {
         #expect(approved.mismatch(taken: try Self.lines(otherQuantity)) == "the shop's was Plain white t-shirt M ×1, Plain black t-shirt L ×3")
         #expect(approved.mismatch(taken: try Self.lines(Self.cart.reversed())) == "the shop's was Plain black t-shirt L ×2, Plain white t-shirt M ×1")
         #expect(approved.mismatch(taken: try Self.lines(Array(Self.cart.prefix(1)))) == "the shop's was Plain white t-shirt M ×1")
-        // The same lines at another price: only the total differs.
+        // The same lines at another price (milestone 6: the unit price is signed, so it's named).
         var otherPrice = Self.cart
         otherPrice[0].cents = 2200
-        #expect(approved.mismatch(taken: try Self.lines(otherPrice)) == "the shop's total was $58.00")
+        #expect(approved.mismatch(taken: try Self.lines(otherPrice)) == "the shop's price for Plain white t-shirt was $22.00")
         #expect(approved.mismatch(taken: nil) == "the shop's order names no lines")
     }
 }

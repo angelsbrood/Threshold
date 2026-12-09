@@ -84,7 +84,7 @@ public struct Draw: Sendable, Equatable {
     public func line(_ compartment: Compartment) -> DrawLine {
         let drawn = drawn(compartment)
         return DrawLine(drawn: drawn, profile: profile, stayed: compartment.entries.count - drawn.count, heldBack: compartment.heldBack,
-                        followedTheAsk: followedTheAsk)
+                        followedTheAsk: followedTheAsk, wentOnWithout: question.missing && answered)
     }
 
     /// The names the request log's screen adds for the draw: those in the entries that stayed

@@ -45,30 +45,65 @@ final class PhoneLink {
     /// The Mac's open asks, soonest to expire first. The release sheet shows the first.
     private(set) var asks: [LinkWire.AuthorizationAsk] = [] {
         didSet {
-            guard review?.id != asks.first?.request else { return }
-            review?.finish()
-            review = asks.first.map { ReleaseReview(ask: $0, link: self) }
+            if review == nil { review = next.map { ReleaseReview(ask: $0, link: self) } }
         }
     }
-    /// The first ask's review, which the release sheet shows.
+    /// The review the release sheet shows: the first ask's when it opened. It stays on its ask,
+    /// even when a sooner one comes, and once its ask goes the sheet says how it ended until
+    /// it's closed (`close(_:)`, milestone 6).
     private(set) var review: ReleaseReview?
+    /// The asks answered no here, so an ask the Mac sends again on catch-up is answered no
+    /// again, unseen: the Mac may not have heard the first no.
+    @ObservationIgnored private var declined: Set<UUID> = []
     /// The Mac's open draw questions, soonest to expire first. The question sheet shows the
-    /// first while no ask is open.
-    private(set) var questions: [LinkWire.DrawQuestion] = []
+    /// first not put off, while no ask's review is shown.
+    private(set) var questions: [LinkWire.DrawQuestion] = [] {
+        didSet {
+            putOff.formIntersection(questions.map(\.request))
+            if asking == nil { asking = nextQuestion.map(QuestionPrompt.init) }
+        }
+    }
+    /// The question the sheet shows, when no review is: it stays on its question, and once the
+    /// question ends unanswered the sheet says so until it's closed (milestone 6).
+    private(set) var asking: QuestionPrompt?
+    /// The questions put off with Not Now: their cards say they need an answer, and a tap
+    /// opens them again (`reopen(_:)`).
+    private(set) var putOff: Set<UUID> = []
 
-    /// What the sheet shows: an ask's review first, else a question.
+    /// What the sheet shows: an ask's review first, else a question; of each, the one a tapped
+    /// push was for, else the soonest to expire.
     var prompt: Prompt? {
-        review.map(Prompt.release) ?? questions.first.map(Prompt.question)
+        review.map(Prompt.release) ?? asking.map(Prompt.question)
+    }
+
+    /// The question the sheet opens next: the one a tapped push was for, else the soonest to
+    /// expire, of those not put off.
+    private var nextQuestion: LinkWire.DrawQuestion? {
+        let open = questions.filter { !putOff.contains($0.request) }
+        return open.first { $0.request == preferred } ?? open.first
+    }
+
+    /// The request a tapped push was for, which the sheet shows first when it's open.
+    @ObservationIgnored private var preferred: UUID?
+
+    /// Shows `request` first once the Mac sends it (a tapped push's).
+    func prefer(_ request: UUID) {
+        preferred = request
+    }
+
+    /// The ask the sheet opens next.
+    private var next: LinkWire.AuthorizationAsk? {
+        asks.first { $0.request == preferred } ?? asks.first
     }
 
     enum Prompt: Identifiable {
         case release(ReleaseReview)
-        case question(LinkWire.DrawQuestion)
+        case question(QuestionPrompt)
 
         var id: UUID {
             switch self {
             case .release(let review): review.id
-            case .question(let question): question.request
+            case .question(let prompt): prompt.id
             }
         }
     }
@@ -262,9 +297,15 @@ final class PhoneLink {
                 Task { try? await desk.decline(ask.request, reason: why) }
                 return
             }
-            asks.removeAll { $0.request == ask.request }
-            asks.append(ask)
-            asks.sort { $0.expires < $1.expires }
+            if declined.contains(ask.request) {
+                log.notice("ask: sent again after a no here; no again")
+                let desk = desk
+                Task { try? await desk.decline(ask.request, reason: "the person tapped Don't Send") }
+                return
+            }
+            var open = asks.filter { $0.request != ask.request }
+            open.append(ask)
+            asks = open.sorted { $0.expires < $1.expires }
             log.notice("ask: the Mac asks for \(ask.fields.count) field(s)")
         case .contextAsk(let ask):
             grant(ask)
@@ -274,8 +315,8 @@ final class PhoneLink {
             questions.sort { $0.expires < $1.expires }
             log.notice("question: \(question.profiles.count) profile(s), \(question.sensitive.count) entry(ies) marked to ask first")
         case .withdrawn(let request, let because):
-            asks.removeAll { $0.request == request }
-            questions.removeAll { $0.request == request }
+            remove(request, because == .expired ? .expired : .withdrawn)
+            endQuestion(request, because == .expired ? .expired : .withdrawn)
             withdrawn[request] = because
             log.notice("ask: withdrawn (\(because.rawValue, privacy: .public))")
         case .cleared(let release):
@@ -364,14 +405,91 @@ final class PhoneLink {
     /// Answers a draw question.
     func answer(_ question: LinkWire.DrawQuestion, _ answer: DrawAnswer) async throws {
         try await desk.answer(question.request, answer)
-        questions.removeAll { $0.request == question.request }
+        endQuestion(question.request, nil)
         log.notice("question: answered")
     }
 
-    /// Closes `question`'s sheet: it's past its expiry, and the Mac closes it too.
+    /// Answers the sheet's question; if the Mac can't be told, the sheet says so and stays.
+    func answer(_ prompt: QuestionPrompt, _ answer: DrawAnswer) async {
+        prompt.stage = .sending
+        do {
+            try await self.answer(prompt.question, answer)
+        } catch {
+            prompt.stage = .failed(Self.notSent(error))
+        }
+    }
+
+    /// Stops the question's task: the Mac cancels it and withdraws the question, which then
+    /// closes the sheet unsaid.
+    func stop(_ prompt: QuestionPrompt) async {
+        prompt.stopping = true
+        prompt.stage = .sending
+        do {
+            try await desk.cancel(prompt.question.task)
+            log.notice("question: the task's stop asked")
+        } catch {
+            prompt.stopping = false
+            prompt.stage = .failed(Self.notSent(error))
+        }
+    }
+
+    /// Not Now: the question waits on its card, and the sheet shows the next.
+    func putOff(_ prompt: QuestionPrompt) {
+        guard asking === prompt, !prompt.isEnded, prompt.stage != .sending else { return }
+        putOff.insert(prompt.id)
+        asking = nextQuestion.map(QuestionPrompt.init)
+    }
+
+    /// A tap on a card that needs an answer: its question opens again.
+    func reopen(_ request: UUID) {
+        guard putOff.remove(request) != nil else { return }
+        preferred = request
+        if asking == nil { asking = nextQuestion.map(QuestionPrompt.init) }
+    }
+
+    /// The question put off for `task`, if one is.
+    func waiting(for task: UUID) -> LinkWire.DrawQuestion? {
+        questions.first { $0.task == task && putOff.contains($0.request) }
+    }
+
+    /// Closes an ended question's sheet, and opens the next question's.
+    func close(_ prompt: QuestionPrompt) {
+        guard asking === prompt, prompt.isEnded else { return }
+        asking = nextQuestion.map(QuestionPrompt.init)
+    }
+
+    /// Ends `question`: it's past its expiry, and the Mac closes it too.
     func drop(_ question: LinkWire.DrawQuestion) {
-        questions.removeAll { $0.request == question.request }
+        endQuestion(question.request, .expired)
         withdrawn[question.request] = .expired
+    }
+
+    /// `request`'s question is no longer open: answered (nil), or ended unanswered. Answered
+    /// or stopped here, the sheet goes on to the next; else it says how it ended.
+    private func endQuestion(_ request: UUID, _ ending: QuestionPrompt.Ending?) {
+        questions.removeAll { $0.request == request }
+        guard let asking, asking.id == request, !asking.isEnded else { return }
+        if let ending, !asking.stopping {
+            asking.stage = .ended(ending)
+        } else {
+            self.asking = nextQuestion.map(QuestionPrompt.init)
+        }
+    }
+
+    /// Why an answer didn't reach the Mac, in the person's words.
+    private static func notSent(_ error: any Error) -> String {
+        if let error = error as? PhoneDesk.DeskError, error == .notConnected {
+            return String(localized: "Your Mac isn't reachable, so nothing was sent.")
+        }
+        return String(localized: "Nothing was sent. Try again.")
+    }
+
+    /// The agent, named when the task's card says which: "Claude", or else "The agent".
+    func agent(for task: UUID) -> LocalizedStringResource {
+        if tasks.first(where: { $0.id == task })?.card?.provider == "claude" {
+            return LocalizedStringResource("Claude", comment: "The agent's name, in who sees the details or a note.")
+        }
+        return LocalizedStringResource("The agent", comment: "The agent, when the card doesn't name it, in who sees the details or a note.")
     }
 
     /// The card's draw line, as this iPhone words it: the entries drawn by their kinds, the
@@ -521,27 +639,45 @@ final class PhoneLink {
                                            fromDefault: ask.fromDefault, order: ask.order, approvedAt: approvedAt)
         let signature = try keychain.signRelease(message, pairing: mac.pairing, context: context)
         try await desk.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt, signature: signature, values: values)
-        asks.removeAll { $0.request == ask.request }
+        remove(ask.request, .sent)
         log.notice("ask: released \(values.count) value(s)")
     }
 
-    /// Answers `ask` with no. Nothing is read or signed.
-    func decline(_ ask: LinkWire.AuthorizationAsk, reason: String) async throws {
-        try await desk.decline(ask.request, reason: reason)
-        asks.removeAll { $0.request == ask.request }
-        log.notice("ask: declined")
+    /// Answers `ask` with no. Nothing is read or signed. It's no here even when the Mac can't
+    /// be told: the ask then expires there, or is answered no again when it's sent again.
+    func decline(_ ask: LinkWire.AuthorizationAsk, reason: String) async {
+        declined.insert(ask.request)
+        remove(ask.request, .notSent)
+        do {
+            try await desk.decline(ask.request, reason: reason)
+            log.notice("ask: declined")
+        } catch {
+            log.notice("ask: declined here; the Mac wasn't told: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Closes `review`'s sheet once it has ended, and opens the next ask's, if one is open.
+    func close(_ review: ReleaseReview) {
+        guard self.review === review, review.isEnded else { return }
+        self.review = next.map { ReleaseReview(ask: $0, link: self) }
+    }
+
+    /// `request`'s ask is no longer open: its review, if the sheet shows it, ends as `ending`.
+    private func remove(_ request: UUID, _ ending: ReleaseReview.Ending) {
+        if let review, review.id == request, !review.isEnded { review.end(ending) }
+        asks.removeAll { $0.request == request }
     }
 
     /// Answers `question` with no: the run stops before its room.
     func decline(_ question: LinkWire.DrawQuestion, reason: String) async throws {
         try await desk.decline(question.request, reason: reason)
-        questions.removeAll { $0.request == question.request }
+        endQuestion(question.request, nil)
         log.notice("question: declined")
     }
 
-    /// Closes `ask`'s sheet: it's past its expiry, and the Mac closes it too.
+    /// Ends `ask`: it's past its expiry, and the Mac closes it too.
     func drop(_ ask: LinkWire.AuthorizationAsk) {
-        asks.removeAll { $0.request == ask.request }
+        remove(ask.request, .expired)
         withdrawn[ask.request] = .expired
     }
 

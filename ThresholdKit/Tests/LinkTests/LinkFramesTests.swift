@@ -42,8 +42,23 @@ struct LinkFramesTests {
             == #"{"detail":"d","id":"00000000-0000-0000-0000-000000000001","plan":"p","provider":"scripted","result":"1000","revision":5,"state":"completed"}"#)
         #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 1, state: .accepted, text: "buy oat milk"))
             == #"{"id":"00000000-0000-0000-0000-000000000001","revision":1,"state":"accepted","text":"buy oat milk"}"#)
+        // The reason in the person's terms (milestone 6), by its name; nil leaves it out, above.
+        #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .refused, reason: .noFaceID))
+            == #"{"id":"00000000-0000-0000-0000-000000000001","reason":"no-face-id","revision":3,"state":"refused"}"#)
         #expect(LinkWire.CardState.allCases.map(\.rawValue) == ["accepted", "working", "waiting-for-you", "completed", "refused", "failed", "cancelled"])
         #expect(LinkWire.CardState.allCases.filter(\.isFinal) == [.completed, .refused, .failed, .cancelled])
+    }
+
+    /// A reason from a newer Mac that this build doesn't know reads as `other`, so its card
+    /// still decodes; every known reason reads as itself.
+    @Test func anUnknownStopReasonReadsAsOther() throws {
+        let newer = Data(#"{"id":"00000000-0000-0000-0000-000000000001","reason":"a-reason-from-later","revision":3,"state":"failed"}"#.utf8)
+        #expect(try JSONDecoder().decode(LinkWire.Card.self, from: newer).reason == .other)
+        for reason in StopReason.allCases {
+            let card = LinkWire.Card(id: Self.one, revision: 1, state: .failed, reason: reason)
+            #expect(try JSONDecoder().decode(LinkWire.Card.self, from: JSONEncoder().encode(card)).reason == reason)
+        }
+        #expect(Set(StopReason.allCases.map(\.rawValue)).count == StopReason.allCases.count)
     }
 
     @Test func authorizationOnTheWire() throws {
@@ -51,7 +66,7 @@ struct LinkFramesTests {
                                             profile: Self.three, label: "Studio", fromDefault: [.email], order: .shirt, nonce: Data([1, 2, 3]),
                                             expires: Date(timeIntervalSinceReferenceDate: 0))
         #expect(try Self.body(ask)
-            == #"{"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["email","name"],"fromDefault":["email"],"label":"Studio","nonce":"AQID","order":{"lines":[{"name":"Plain white t-shirt","quantity":1,"size":"M"}],"total":{"currency":"USD","minorUnits":1800}},"profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
+            == #"{"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["email","name"],"fromDefault":["email"],"label":"Studio","nonce":"AQID","order":{"lines":[{"name":"Plain white t-shirt","quantity":1,"size":"M","unitMinor":1800}],"total":{"currency":"USD","minorUnits":1800}},"profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
         // An older Mac's ask, without the order, doesn't decode: the phone then refuses the frame.
         var older = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(ask)) as? [String: Any])
         #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) == ask)
@@ -92,6 +107,9 @@ struct LinkFramesTests {
             == #"{"expires":300,"missing":true,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#)
         #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .working, draw: DrawLine(drawn: [], profile: nil, stayed: 13, followedTheAsk: true)))
             == #"{"draw":{"drawn":[],"followedTheAsk":true,"heldBack":0,"stayed":13},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)
+        // Milestone 6's, written only when true.
+        #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .working, draw: DrawLine(drawn: [], profile: nil, stayed: 13, wentOnWithout: true)))
+            == #"{"draw":{"drawn":[],"heldBack":0,"stayed":13,"wentOnWithout":true},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)
     }
 
     /// A card kept before the draw line, as the phone stored it, still decodes.

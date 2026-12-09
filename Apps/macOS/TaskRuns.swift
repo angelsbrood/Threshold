@@ -1,4 +1,5 @@
 import CleanRoom
+import Fields
 import Foundation
 import Handoff
 import Household
@@ -73,7 +74,7 @@ enum TaskRuns {
         defer { Task { await queue.release() } }
         let (provider, out) = plan()
         guard let releaseKey = releaseKey() else {
-            await run.update(.failed, detail: "no iPhone is paired")
+            await run.update(.failed, detail: "no iPhone is paired", reason: .notPaired)
             return Ending(passed: false, end: "not started: no iPhone is paired")
         }
         let local: LocalLayer.Setup?
@@ -81,7 +82,7 @@ enum TaskRuns {
             local = try Self.local()
         } catch {
             log.error("run couldn't start: \(String(describing: error), privacy: .public)")
-            await run.update(.failed, detail: "the local layer's key couldn't be read")
+            await run.update(.failed, detail: "the local layer's key couldn't be read", reason: .couldntStart)
             return Ending(passed: false, end: "not started: \(error)")
         }
         await run.update(.working, provider: provider.rawValue)
@@ -89,7 +90,7 @@ enum TaskRuns {
         options.context = context
         options.changeCart = changeCart
         let result = await Self.run(options, authorizer: PhoneAuthorizer(run: run, releaseKey: releaseKey), log: log)
-        await run.update(result.state, result: result.order, detail: result.detail)
+        await run.update(result.state, result: result.order, detail: result.detail, reason: result.reason)
         return result.ending
     }
 
@@ -129,9 +130,10 @@ enum TaskRuns {
         return options
     }
 
-    /// Runs, and says how it ended: for `app-run.json`, and for the task's card.
+    /// Runs, and says how it ended: for `app-run.json`, and for the task's card, with why it
+    /// stopped short in the person's terms (milestone 6).
     private static func run(_ options: Orchestrator.Options, authorizer: any Authorizer, log: Logger)
-        async -> (ending: Ending, state: LinkWire.CardState, order: String?, detail: String?) {
+        async -> (ending: Ending, state: LinkWire.CardState, order: String?, detail: String?, reason: StopReason?) {
         log.notice("run: \(options.out.path, privacy: .public), provider \(options.provider.rawValue, privacy: .public), local layer \(options.local?.description ?? "off", privacy: .public)")
         do {
             let record = try await Orchestrator.run(options, authorizer: authorizer)
@@ -144,18 +146,19 @@ enum TaskRuns {
             let ending = Ending(passed: record.passed, end: end, firstFailure: record.firstFailure)
             let failing = record.passed ? nil : "a check failed: \(record.firstFailure ?? "see the run's report")"
             switch record.endState {
-            case .completed(let order)?: return (ending, .completed, order, failing)
+            case .completed(let order)?: return (ending, .completed, order, failing, record.passed ? nil : .checkFailed)
             case let end?:
                 // A judged stop is Refused with a fixed reason; the model's words stay in the report.
                 let card = end.card
-                return (ending, card.state, nil, card.detail)
+                return (ending, card.state, nil, card.detail, end.stop)
             case nil:
                 // Stopped before the room (the context, the brief) or short of an end: the card says why.
-                return (ending, Task.isCancelled ? .cancelled : .failed, nil, Task.isCancelled ? nil : record.firstFailure ?? "the run ended without an end state")
+                if Task.isCancelled { return (ending, .cancelled, nil, nil, nil) }
+                return (ending, .failed, nil, record.firstFailure ?? "the run ended without an end state", record.stop ?? .noEndState)
             }
         } catch {
             log.error("run couldn't start: \(String(describing: error), privacy: .public)")
-            return (Ending(passed: false, end: "not started: \(error)"), .failed, nil, "the run couldn't start")
+            return (Ending(passed: false, end: "not started: \(error)"), .failed, nil, "the run couldn't start", .couldntStart)
         }
     }
 }

@@ -71,8 +71,10 @@ struct ProfileForm: View {
                         Button {
                             editing = Edited(field: field)
                         } label: {
-                            LabeledContent(field.label) {
+                            LabeledContent {
                                 Text(status(of: field, held: held))
+                            } label: {
+                                Text(field.name)
                             }
                         }
                         .tint(.primary)
@@ -198,7 +200,7 @@ struct FieldEditor: View {
             Form {
                 switch field.valueKind {
                 case .text, .integer:
-                    TextField(field.label, text: $text)
+                    TextField(text: $text) { Text(field.name) }
                         .keyboardType(keyboard)
                         .textInputAutocapitalization(field == .email ? .never : .words)
                         .autocorrectionDisabled()
@@ -215,7 +217,7 @@ struct FieldEditor: View {
                         }
                     }
                 case .date:
-                    DatePicker(field.label, selection: $date, displayedComponents: .date)
+                    DatePicker(selection: $date, displayedComponents: .date) { Text(field.name) }
                 case .country:
                     Picker("Country", selection: $region) {
                         ForEach(Self.regions, id: \.code) { region in
@@ -224,7 +226,7 @@ struct FieldEditor: View {
                     }
                 }
             }
-            .navigationTitle(field.label)
+            .navigationTitle(Text(field.name))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

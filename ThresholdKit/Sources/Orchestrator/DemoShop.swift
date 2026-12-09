@@ -37,17 +37,18 @@ public enum DemoShop {
 }
 
 extension CheckoutOrder {
-    /// The order the shop's checkout signal names: each line's name, size and quantity, and the
-    /// total the checkout shows (2026-12-08). What the phone shows before Face ID.
+    /// The order the shop's checkout signal names: each line's name, size, quantity and unit
+    /// price, and the total the checkout shows (2026-12-08; prices since milestone 6). What the
+    /// phone shows before Face ID.
     public init(signal: CheckoutSignal) {
-        self.init(lines: signal.lines.map { Line(name: $0.name, size: $0.size, quantity: $0.quantity) },
+        self.init(lines: signal.lines.map { Line(name: $0.name, size: $0.size, quantity: $0.quantity, unitMinor: $0.unitPriceCents) },
                   total: Total(minorUnits: signal.totalCents, currency: DemoShop.currency))
     }
 
-    /// A cart as the shop holds it, or the lines an order was placed for: each line's name, size
-    /// and quantity, and the total from the unit prices, in the shop's currency.
+    /// A cart as the shop holds it, or the lines an order was placed for: each line's name, size,
+    /// quantity and unit price, and the total from the unit prices, in the shop's currency.
     public init(cart: [CartLine]) {
-        self.init(lines: cart.map { Line(name: $0.name, size: $0.size, quantity: $0.quantity) },
+        self.init(lines: cart.map { Line(name: $0.name, size: $0.size, quantity: $0.quantity, unitMinor: $0.unitPriceCents) },
                   total: Total(minorUnits: cart.reduce(0) { $0 + $1.unitPriceCents * $1.quantity }, currency: DemoShop.currency))
     }
 
