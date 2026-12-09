@@ -6,7 +6,7 @@ let package = Package(
     platforms: [
         .macOS("27.0"),
         // Threshold for iPhone links only the targets that build for iOS (Envelope, Fields,
-        // Household, Link, Phases and Scanning), and its Live Activity's extension only Phases,
+        // Grants, Household, Link, Phases and Scanning), and its Live Activity's extension only Phases,
         // so the rest never enter their build graphs.
         .iOS("27.0"),
     ],
@@ -15,6 +15,7 @@ let package = Package(
         .library(name: "Fields", targets: ["Fields"]),
         .library(name: "Household", targets: ["Household"]),
         .library(name: "Phases", targets: ["Phases"]),
+        .library(name: "Grants", targets: ["Grants"]),
         .library(name: "CleanRoom", targets: ["CleanRoom"]),
         .library(name: "Providers", targets: ["Providers"]),
         .library(name: "Loop", targets: ["Loop"]),
@@ -71,6 +72,11 @@ let package = Package(
         // Activity's state, which the Mac pushes and the iPhone's extension draws. No
         // dependencies, so the extension links nothing else.
         .target(name: "Phases"),
+
+        // Grants (milestone 6): one narrow capability on a broad source for one task, its typed
+        // answer with no text, and the broker's log of counts. Foundation only, so the iPhone app
+        // builds it, and the Mac checks what comes back with the same types.
+        .target(name: "Grants"),
 
         // VM lifecycle through Virtualization, and the host end of the socket.
         .target(name: "CleanRoom", dependencies: ["Envelope", "Scanning"]),
@@ -156,6 +162,7 @@ let package = Package(
         .testTarget(name: "EnvelopeTests", dependencies: ["Envelope"]),
         .testTarget(name: "FieldsTests", dependencies: ["Fields"]),
         .testTarget(name: "HouseholdTests", dependencies: ["Household", "Fields"]),
+        .testTarget(name: "GrantsTests", dependencies: ["Grants"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LoopTests", dependencies: ["Loop", "Providers", "Envelope", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Fields", "Household", "Providers", "Link", "Envelope"]),

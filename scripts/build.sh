@@ -3,7 +3,7 @@
 #
 #   scripts/build.sh host    threshold-dev, signed ad hoc with the virtualization entitlement
 #   scripts/build.sh guest   threshold-guest, a static aarch64 Linux binary
-#   scripts/build.sh ios-tests   ThresholdKit's iOS targets' tests (Envelope, Fields, Household) in the
+#   scripts/build.sh ios-tests   ThresholdKit's iOS targets' tests (Envelope, Fields, Grants, Household) in the
 #                                iOS Simulator; set THRESHOLD_SIMULATOR to a device's name or UDID
 #   scripts/build.sh link-sim    the phone's side of the link in the iOS Simulator, against
 #                                threshold-dev link serve --test on this Mac (same variable)
