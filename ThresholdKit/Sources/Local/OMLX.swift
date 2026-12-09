@@ -86,12 +86,22 @@ public struct OMLXBriefWriter: BriefWriter {
         let instructions = notes.isEmpty ? Spec.brief(fixes) : Spec.brief(fixes) + "\n\n" + Spec.briefNotes(fixes)
         let session = LanguageModelSession(model: model, instructions: instructions)
         let prompt = notes.isEmpty ? task : Spec.briefPrompt(task: task, notes: notes)
+        // With no effort fix, no level: the request carries no effort, and Inkling thinks at its default.
+        let context = ContextOptions(reasoningLevel: Self.reasoningLevel(fixes))
         if fixes.contains(.deadline) {
-            let answer = try await session.respond(to: prompt, generating: DeadlineFix.GeneratedBrief.self).content
+            let answer = try await session.respond(to: prompt, generating: DeadlineFix.GeneratedBrief.self, contextOptions: context).content
             return Brief(text: answer.text, kept: answer.kept, dropped: answer.dropped, count: answer.count > 0 ? answer.count : nil)
         }
-        let answer = try await session.respond(to: prompt, generating: GeneratedBrief.self).content
+        let answer = try await session.respond(to: prompt, generating: GeneratedBrief.self, contextOptions: context).content
         return Brief(text: answer.text, kept: answer.kept, dropped: answer.dropped, count: answer.count > 0 ? answer.count : nil)
+    }
+
+    /// The writer's thinking effort under the effort fixes: `.moderate` is sent as medium and
+    /// `.light` as low. Low wins if both are set, though `LocalFixes` refuses naming both.
+    static func reasoningLevel(_ fixes: Set<BriefFix>) -> ContextOptions.ReasoningLevel? {
+        if fixes.contains(.effortLow) { return .light }
+        if fixes.contains(.effortMedium) { return .moderate }
+        return nil
     }
 }
 

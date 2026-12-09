@@ -19,6 +19,8 @@ struct FixesTests {
         (LocalFixes(draw: [.owner]), [.draw]),
         // The provider's brief alone: no request of the local layer's.
         (LocalFixes(brief: [.unshown]), []),
+        (LocalFixes(brief: [.effortMedium]), [.brief, .briefNotes]),
+        (LocalFixes(brief: [.effortLow]), [.brief, .briefNotes]),
     ]
 
     /// Each fix's bodies as its pass measured them: Clef's raw, Inkling's with their keys sorted.
@@ -27,6 +29,10 @@ struct FixesTests {
         "deadline brief": "43960f35d9fd477b9982b104bf2b2a3aa2ad6b5aef92a6b61111d4fa31a3b747",
         "deadline brief.notes": "98a55fcd6b658312188b5a05878039c191a4d949101632e40db4c4455bf06fa0",
         "owner draw": "6b0227dc841c5782c45067d03d47998ada3e5521dce99728195e553d0d3837c4",
+        "effort-medium brief": "e5c969b19e3c043e2564ad5f29e231bff5a98d0e02e7637e11501f920f3734ec",
+        "effort-medium brief.notes": "da3c04f28759d324a63edfc70ac4ab181aa82475cb2907ebaa194c6b653e3587",
+        "effort-low brief": "b91a0ebf2c36e43a8e5239e9cbb3d5d8b4d823db88d9671115c940e21d9ae9bc",
+        "effort-low brief.notes": "9f62ea498e08bc4282e2cf1b796e2594bad0699e8dad30c729203e9fa3dcf278",
     ]
 
     @Test("unshown goes to the provider only when the draw sent the writer a preference or an avoid, and changes no request of the writer's")
@@ -48,6 +54,34 @@ struct FixesTests {
         #expect(Spec.BriefFixWords.unshown == "Only what a page shows can rule an item out: a detail the page doesn't mention is no reason to stop or to keep looking, so go on to the checkout with the item that matches what the page does show.")
     }
 
+    @Test("The effort fixes send the writer's thinking effort, medium or low, and nothing else; one effort at most")
+    func effort() async throws {
+        for (fix, effort) in [(BriefFix.effortMedium, "medium"), (.effortLow, "low")] {
+            for kind in [RequestSkeleton.Kind.brief, .briefNotes] {
+                var fixed = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(kind, models: Self.models(LocalFixes(brief: [fix])))) as? [String: Any])
+                #expect(fixed["reasoning_effort"] as? String == effort, "\(fix) \(kind.rawValue)")
+                #expect(fixed["enable_thinking"] as? Bool == true, "\(fix) \(kind.rawValue)")
+                fixed["reasoning_effort"] = nil
+                fixed["enable_thinking"] = nil
+                let stock = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(kind)) as? [String: Any])
+                #expect(stock["reasoning_effort"] == nil && NSDictionary(dictionary: fixed).isEqual(to: stock), "\(fix) \(kind.rawValue)")
+            }
+            // With the chosen fixes too, the effort adds to their bodies and changes nothing else of them.
+            var chosen = LocalFixes.chosen
+            chosen.brief.insert(fix)
+            var fixed = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.briefNotes, models: Self.models(chosen))) as? [String: Any])
+            #expect(fixed["reasoning_effort"] as? String == effort)
+            fixed["reasoning_effort"] = nil
+            fixed["enable_thinking"] = nil
+            let without = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.briefNotes, models: Self.models(.chosen))) as? [String: Any])
+            #expect(NSDictionary(dictionary: fixed).isEqual(to: without))
+            #expect(try await RequestSkeleton.pin(.judgmentInkling, models: Self.models(LocalFixes(brief: [fix]))) == RequestPinTests.pins[.judgmentInkling])
+        }
+        #expect(try LocalFixes("effort-low, wishes").name == "wishes,effort-low")
+        #expect(throws: LocalFixes.TwoEfforts.self) { try LocalFixes("effort-medium,effort-low") }
+        #expect(OMLXBriefWriter.reasoningLevel([.wishes, .deadline]) == nil)
+    }
+
     @Test("Fixes by name across the judge's, the brief's and the draw's; a name in none is refused, naming every one")
     func names() throws {
         let fixes = try LocalFixes("owner, wishes, state")
@@ -59,7 +93,7 @@ struct FixesTests {
         #expect(LocalFixes.names.allSatisfy { "\(refusal)".contains($0) } && refusal.name == "sharper")
     }
 
-    @Test("Each fix changes its own requests alone; every other stays stock", arguments: 0..<4)
+    @Test("Each fix changes its own requests alone; every other stays stock", arguments: 0..<6)
     func onlyTheirOwn(_ index: Int) async throws {
         let (fixes, kinds) = Self.changes[index]
         for kind in RequestSkeleton.Kind.allCases {

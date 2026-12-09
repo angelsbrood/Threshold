@@ -10,6 +10,12 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// draw sent the writer a preference or an avoid. Only what a page shows rules an item out,
     /// so a detail it doesn't mention is no reason to stop. The judge never reads it.
     case unshown
+    /// Before the sealed pass: Inkling writes the brief at a thinking effort of medium (0.7 on
+    /// its template's scale), not its default of 0.9. Briefs from notes ran to minutes of
+    /// reasoning for one sentence.
+    case effortMedium = "effort-medium"
+    /// As `effortMedium`, at low (0.2).
+    case effortLow = "effort-low"
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown }
@@ -62,6 +68,7 @@ public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
                 else { throw UnknownFix(name: name) }
             }
             guard fixes != .stock else { throw UnknownFix(name: text) }
+            guard !fixes.brief.isSuperset(of: [.effortMedium, .effortLow]) else { throw TwoEfforts() }
             self = fixes
         }
     }
@@ -74,6 +81,11 @@ public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
     }
 
     public var description: String { name }
+
+    /// The writer has one thinking effort.
+    public struct TwoEfforts: Error, CustomStringConvertible {
+        public var description: String { "effort-medium and effort-low can't both be named: the writer has one thinking effort" }
+    }
 
     public struct UnknownFix: Error, CustomStringConvertible {
         public let name: String

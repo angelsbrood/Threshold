@@ -46,7 +46,7 @@ extension LocalCommand {
             var sample: Int?
             @Option(help: "The most Claude requests this pass may make: needed with Claude. The pass won't start unless the milestone's ledger (claude-use.jsonl in Application Support/Threshold) has as many left.")
             var claudeCap: Int?
-            @Option(help: "With oMLX: the fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked (Clef's judgment: judgments, framing, success), wishes, deadline (Inkling's brief: briefs, draws --briefs, success), unshown (the provider's brief: success) and owner (Clef's draw: draws, success), comma-separated. Inkling's judgment stays stock; the configuration names the fixes.",
+            @Option(help: "With oMLX: the fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked (Clef's judgment: judgments, framing, success), wishes, deadline, effort-medium, effort-low (Inkling's brief; one effort at most: briefs, draws --briefs, success), unshown (the provider's brief: success) and owner (Clef's draw: draws, success), comma-separated. Inkling's judgment stays stock; the configuration names the fixes.",
                     transform: { try LocalFixes($0) })
             var fixes: LocalFixes = .stock
             @Option(help: "With oMLX, judgments only: Inkling's judgment capped at this many tokens, as a run's is (12288); an answer that reaches it fails closed. Default: none, the stock request.")
