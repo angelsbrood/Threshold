@@ -36,11 +36,17 @@ struct TaskActivityWidget: Widget {
                         .font(.headline)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
+                    // The region clips to a shape inside the island's corners, and the line sits
+                    // low in them: it's centered and kept off the corners, so its first and last
+                    // letters aren't cut (the iPhone, 2026-12-09).
+                    VStack(spacing: 6) {
                         BarView(phase: phase)
                         Text(phase.line)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 14)
                     }
                 }
             } compactLeading: {

@@ -280,12 +280,17 @@ final class MomentsShots: XCTestCase {
         XCUIDevice.shared.press(.home)
     }
 
-    /// The order waits for Face ID: orange, "Needs you".
+    /// The order waits for Face ID: orange, "Needs you". Held, the island shows the longest
+    /// line, which the expanded view's corners once cut (the iPhone, 2026-12-09).
     func test53ActivityFaceID() {
         let app = launch(.linked, extra: household)
         toRelease("Order a t-shirt and two totes for the studio, question, checkout", in: app)
         XCUIDevice.shared.press(.home)
         XCTAssert(springboard.wait(for: .runningForeground, timeout: 5))
+        XCTAssert(onSpringboard("Needs you"), "the Dynamic Island shows the task needs you")
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).press(forDuration: 1)
+        shoot("55-activity-face-id-expanded", springboard)
+        XCUIDevice.shared.press(.home)
         pullDown()
         XCTAssert(onSpringboard("Needs you"), "the Lock Screen's view says the task needs you")
         shoot("53-activity-face-id", springboard)
