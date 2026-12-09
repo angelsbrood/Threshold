@@ -2,21 +2,23 @@ import Foundation
 import Synchronization
 
 /// One line of the shop's log: a request the storefront received, an order it took, a
-/// checkout signal, a reset, or the variant the storefront serves from then on. Requests are
-/// logged exactly as received, headers and body included. An order follows the request that
-/// placed it.
+/// checkout signal, a cart held for a handoff, a reset, or the variant the storefront serves
+/// from then on. Requests are logged exactly as received, headers and body included. An order
+/// follows the request that placed it.
 public struct ShopRecord: Sendable, Codable, Equatable {
     public enum Kind: String, Sendable, Codable {
         case request
         case order
         case checkoutSignal = "checkout-signal"
+        /// A session's cart, held for a handoff (2026-12-08): `Shop.holdCart(session:)`.
+        case hold
         case reset
         case variant
     }
 
     public var kind: Kind
-    /// The request's sequence number. An order or a signal carries its request's; a reset or a
-    /// variant takes the next one.
+    /// The request's sequence number. An order or a signal carries its request's; a hold, a
+    /// reset or a variant takes the next one.
     public var seq: Int
     public var time: Date
 
@@ -40,6 +42,9 @@ public struct ShopRecord: Sendable, Codable, Equatable {
 
     // A checkout signal.
     public var signal: CheckoutSignal?
+
+    // A held cart.
+    public var hold: CartHold?
 
     // A variant, and its site layout when that isn't A.
     public var variant: ShopVariant?

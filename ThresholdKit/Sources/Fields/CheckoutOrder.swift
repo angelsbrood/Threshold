@@ -58,6 +58,17 @@ public struct CheckoutOrder: Sendable, Equatable, Codable, CustomStringConvertib
         !lines.isEmpty && lines.allSatisfy { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.quantity >= 1 }
     }
 
+    /// Why `shop`, the order as the endpoint holds or took it, isn't this one, or nil when it
+    /// is: the same names, sizes and quantities in the same order, and the same total when this
+    /// one has one. The one rule for the handoff's stop and the report's check (2026-12-08).
+    public func mismatch(_ shop: CheckoutOrder) -> String? {
+        guard shop.lines == lines else { return "the shop's was \(CheckoutOrder(lines: shop.lines).description)" }
+        if let total, shop.total != total {
+            return "the shop's total was " + (shop.total.map { $0.shown(locale: Locale(identifier: "en_US")) } ?? "none")
+        }
+        return nil
+    }
+
     /// The order in a report's words: "Plain white t-shirt M ×1, total $18.00".
     public var description: String {
         let items = lines.map { "\($0.name)\($0.size.isEmpty ? "" : " \($0.size)") ×\($0.quantity)" }.joined(separator: ", ")

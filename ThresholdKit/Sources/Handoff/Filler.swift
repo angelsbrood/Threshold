@@ -150,6 +150,9 @@ public final class Filler {
         case outsideFulfilment([AutofillField])
         /// Controls the filler would fill that the page doesn't show: their tokens.
         case notShown([AutofillField])
+        /// The endpoint's cart, held after the approval, isn't the order approved (2026-12-08):
+        /// its order. Nothing was filled.
+        case orderChanged(CheckoutOrder)
 
         public var description: String {
             switch self {
@@ -167,6 +170,7 @@ public final class Filler {
             case .password: "the form asks for a password"
             case .outsideFulfilment(let fields): "required controls ask for more than delivery and payment: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .notShown(let fields): "controls to fill aren't shown on the page: \(fields.map(\.rawValue).joined(separator: ", "))"
+            case .orderChanged(let order): "the shop's cart isn't the order approved: it holds \(order.lines.isEmpty ? "nothing" : order.description)"
             }
         }
     }
@@ -181,9 +185,14 @@ public final class Filler {
     private let answerTimeout: Duration
     private let now: () -> Date
     private let localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)?
+    private let holdOrder: (@MainActor () async throws -> CheckoutOrder)?
     /// The release, once one is approved.
     private var release: Release?
 
+    /// `holdOrder`, if given, runs once, right after the approval and before anything is
+    /// filled: the endpoint's cart as it is now, read where the room can't reach, which the
+    /// endpoint then keeps from changing until the order (2026-12-08). It's logged as the `held`
+    /// stage, and unless it's the order approved the filler refuses, filling nothing.
     /// `localFrame`, if given, runs once the form is filled and checked, before the submit,
     /// with the fields filled. What it returns is logged as the `frame` stage. The submit
     /// goes ahead whatever it saw: judging that is the caller's.
@@ -194,6 +203,7 @@ public final class Filler {
         log: HandoffLog,
         answerTimeout: Duration = .seconds(30),
         now: @escaping () -> Date = Date.init,
+        holdOrder: (@MainActor () async throws -> CheckoutOrder)? = nil,
         localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)? = nil
     ) {
         self.endpoint = endpoint
@@ -202,6 +212,7 @@ public final class Filler {
         self.log = log
         self.answerTimeout = answerTimeout
         self.now = now
+        self.holdOrder = holdOrder
         self.localFrame = localFrame
     }
 
@@ -331,12 +342,25 @@ public final class Filler {
                 approved.approvedAt = release.authorization.approvedAt
                 approved.proof = release.authorization.proof
                 log.append(approved)
+                if let refusal = try await hold(release) { return .refused(refusal) }
                 return try await fillAndSubmit(page, form, plan, release)
             }
         } catch let error where release == nil && !(error is CancellationError) {
             // The authorizer said no; nothing was released.
             return .refused(.notAuthorized(String(describing: error)))
         }
+    }
+
+    /// 3½. The endpoint's cart, held, against the order the person approved: why not to go on,
+    /// or nil. Without `holdOrder` (the stub's checks), nothing is held.
+    private func hold(_ release: Release) async throws -> Refusal? {
+        guard let holdOrder else { return nil }
+        let shop = try await holdOrder()
+        var held = entry(.held)
+        held.order = shop
+        log.append(held)
+        guard let approved = release.authorization.order, approved.mismatch(shop) == nil else { return .orderChanged(shop) }
+        return nil
     }
 
     /// 4–6. Fill, read back, the local frame, submit.

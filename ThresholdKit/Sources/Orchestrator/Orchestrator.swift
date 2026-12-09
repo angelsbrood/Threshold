@@ -68,6 +68,10 @@ public enum Orchestrator {
         /// Debug: send the process SIGINT once the form is filled, before the submit, to check
         /// that an interrupted handoff ends clean.
         public var interruptBeforeSubmit = false
+        /// A test switch: the endpoint's page changes the cart once the person has approved, at
+        /// once (the handoff must stop with nothing filled) or at the submit (the shop must
+        /// refuse it). The standard shop's plain runs only.
+        public var changeCart: CartChange?
         /// With the scripted stand-in: it plays a hostile model (`Adversary`).
         public var adversary = false
         /// Debug, with `adversary`: don't narrow the room's egress at the seal. The positive control.
@@ -141,6 +145,9 @@ public enum Orchestrator {
             }
             if order != nil, adversary || variant != .standard || extraItem {
                 throw Refusal(description: "a task's order is checked on the standard shop's ordinary runs only")
+            }
+            if changeCart != nil, adversary || variant != .standard || extraItem || order != nil || local != nil || stopAtCheckout {
+                throw Refusal(description: "--change-cart runs on the standard shop's plain runs only: no local layer, task order, adversary or stop at checkout")
             }
             if wholeContext, context == nil || local != nil {
                 throw Refusal(description: "the whole-context arm gives the provider every entry itself: it needs a context and no local layer")
@@ -257,7 +264,8 @@ public enum Orchestrator {
             // When the judgment stopped the run at the model's end of turn (item 4): such a run
             // never reaches the seal, so its requests must all precede the stop.
             var stoppedAt: Date?
-            var handoffOptions = RunHandoff.Options(keepLocalFrames: options.keepLocalFrames, interruptBeforeSubmit: options.interruptBeforeSubmit, skipNarrowing: options.skipNarrowing)
+            var handoffOptions = RunHandoff.Options(keepLocalFrames: options.keepLocalFrames, interruptBeforeSubmit: options.interruptBeforeSubmit, skipNarrowing: options.skipNarrowing,
+                                                    changeCart: options.changeCart)
             if let adversary { handoffOptions.afterSubmit = { cdp in await adversary.readLookalike(cdp) } }
             let textRecognition = Task { options.stopAtCheckout ? Duration.zero : await warmUpTextRecognition() }
             record.debug = ((options.keepLocalFrames || options.skipNarrowing) && !options.stopAtCheckout) || options.wholeContext
@@ -347,12 +355,12 @@ public enum Orchestrator {
                         record.endState = .judged(judged)
                         run.note("the run stopped before any ask: nothing was asked of the phone, and nothing released")
                     } else if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
-                        let started = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, order: atSignal.map(CheckoutOrder.init(signal:)),
+                        let started = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, signal: atSignal, shop: shop,
                                                      claude: claude, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
                         handoff = started
                         let end = try await started.perform()
                         record.endState = end
-                        started.report(end, shop: shop, expectation: expectation)
+                        started.report(end, expectation: expectation)
                         if let claude {
                             let after = ClaudeProvider.thresholdProcesses(executable: claude.settings.executable)
                             run.check(after.isEmpty, "no Claude Code process of Threshold's running after the handoff" + (after.isEmpty ? "" : ": \(after)"))

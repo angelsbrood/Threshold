@@ -34,6 +34,34 @@ struct CheckoutOrderTests {
         #expect(CheckoutOrder(lines: [Self.tee]).description == "Plain white t-shirt M ×1")
     }
 
+    /// The one rule for the handoff's stop and the report's check (2026-12-08). Each case
+    /// changes one thing and keeps the rest, so only that part of the rule can catch it.
+    @Test func theShopsOrderIsTheOrderApprovedOnlyWithTheSameLinesAndTotal() {
+        let cap = CheckoutOrder.Line(name: "Cap", size: "", quantity: 2)
+        let usd = { CheckoutOrder.Total(minorUnits: $0, currency: "USD") }
+        let approved = CheckoutOrder(lines: [Self.tee, cap], total: usd(3800))
+        func shop(_ lines: [CheckoutOrder.Line], _ total: CheckoutOrder.Total? = usd(3800)) -> CheckoutOrder { CheckoutOrder(lines: lines, total: total) }
+        var inL = Self.tee
+        inL.size = "L"
+        var renamed = Self.tee
+        renamed.name = "Plain grey t-shirt"
+        var three = cap
+        three.quantity = 3
+
+        #expect(approved.mismatch(approved) == nil)
+        #expect(approved.mismatch(shop([inL, cap])) == "the shop's was Plain white t-shirt L ×1, Cap ×2")
+        #expect(approved.mismatch(shop([renamed, cap])) == "the shop's was Plain grey t-shirt M ×1, Cap ×2")
+        #expect(approved.mismatch(shop([Self.tee, three])) == "the shop's was Plain white t-shirt M ×1, Cap ×3")
+        #expect(approved.mismatch(shop([cap, Self.tee])) == "the shop's was Cap ×2, Plain white t-shirt M ×1")
+        #expect(approved.mismatch(shop([Self.tee, cap, cap])) == "the shop's was Plain white t-shirt M ×1, Cap ×2, Cap ×2")
+        #expect(approved.mismatch(shop([])) == "the shop's was ")
+        #expect(approved.mismatch(shop([Self.tee, cap], usd(4000))) == "the shop's total was $40.00")
+        #expect(approved.mismatch(shop([Self.tee, cap], CheckoutOrder.Total(minorUnits: 3800, currency: "EUR"))) == "the shop's total was €38.00")
+        #expect(approved.mismatch(shop([Self.tee, cap], nil)) == "the shop's total was none")
+        // An order approved without a total is matched on its lines alone.
+        #expect(CheckoutOrder(lines: [Self.tee, cap]).mismatch(shop([Self.tee, cap], usd(9900))) == nil)
+    }
+
     @Test func itsJSONHasItsFieldsAndNoMore() throws {
         let order = CheckoutOrder(lines: [Self.tee], total: CheckoutOrder.Total(minorUnits: 1800, currency: "USD"))
         let encoder = JSONEncoder()

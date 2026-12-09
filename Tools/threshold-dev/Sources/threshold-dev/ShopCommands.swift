@@ -149,6 +149,9 @@ private func describe(_ record: ShopRecord) -> String {
     case .checkoutSignal:
         guard let signal = record.signal else { return "\(record.seq) checkout signal" }
         return "\(record.seq) CHECKOUT SIGNAL: \(lines(signal)), total \(dollars(signal.totalCents)), session \(signal.session.prefix(8))…"
+    case .hold:
+        guard let hold = record.hold else { return "\(record.seq) cart held" }
+        return "\(record.seq) CART HELD: \(hold.lines.isEmpty ? "empty" : hold.lines.map { "\($0.name) \($0.size) ×\($0.quantity)" }.joined(separator: ", ")), session \(hold.session.prefix(8))…"
     case .reset:
         return "\(record.seq) reset: every cart emptied"
     case .variant:

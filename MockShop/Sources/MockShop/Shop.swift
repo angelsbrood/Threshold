@@ -25,8 +25,16 @@ public struct CheckoutSignal: Sendable, Codable, Equatable {
     public var totalCents: Int
 }
 
+/// A session's cart as the shop held it for a handoff (2026-12-08): what the order will be
+/// placed for, unless the shop is reset first.
+public struct CartHold: Sendable, Codable, Equatable {
+    public var session: String
+    public var lines: [CartLine]
+}
+
 /// The mock shop: a storefront, which a room reaches as `shop.threshold.test`, and a
-/// control listener with `POST /reset`, which the room can't reach. Both listen on
+/// control listener with `POST /reset`, which the room can't reach. A handoff holds a cart
+/// in-process (`holdCart(session:)`), which the room can't reach either. Both listen on
 /// 127.0.0.1 at ports the system picks.
 public final class Shop: Sendable {
     public struct Options: Sendable {
@@ -96,6 +104,15 @@ public final class Shop: Sendable {
     /// email-wall sign-up, and logs a reset.
     public func reset() {
         state.reset()
+    }
+
+    /// The session's cart as it is now, held (2026-12-08): from now until its order is placed
+    /// or the shop is reset, the storefront refuses to change it (`/cart/add` and `/cart/remove`
+    /// answer 409 Conflict), so the order is placed for these lines. The handoff calls it right
+    /// after the person's approval, in-process, where the room can't reach, as it reads the
+    /// checkout signal. Logged as a hold record with the lines.
+    public func holdCart(session: String) -> [CartLine] {
+        state.hold(session)
     }
 
     /// The variant the storefront serves now.
@@ -183,6 +200,8 @@ final class ShopState: Sendable {
         var variant: ShopVariant
         var layout = SiteLayout.a
         var carts: [String: [CartLine]] = [:]
+        /// Sessions whose carts are held for a handoff, until their order or a reset.
+        var held: Set<String> = []
         /// Sessions that gave the email wall an address.
         var members: Set<String> = []
         var nextSequence = 1
@@ -252,9 +271,20 @@ final class ShopState: Sendable {
                            layout: layout, variant: variant, cart: lines)
     }
 
-    /// Adds one of `product` in `size`, or raises the quantity if that line exists.
-    func add(_ product: Product, size: String, to session: String) {
+    /// What a change to a cart came to.
+    enum CartEdit: Equatable {
+        case done
+        /// The cart is held for a handoff, and nothing changed.
+        case held
+        /// No such line, and nothing changed.
+        case noLine
+    }
+
+    /// Adds one of `product` in `size`, or raises the quantity if that line exists, unless the
+    /// cart is held.
+    func add(_ product: Product, size: String, to session: String) -> CartEdit {
         state.withLock { inner in
+            guard !inner.held.contains(session) else { return .held }
             var lines = inner.carts[session] ?? []
             if let index = lines.firstIndex(where: { $0.product == product.slug && $0.size == size }) {
                 lines[index].quantity += 1
@@ -262,25 +292,41 @@ final class ShopState: Sendable {
                 lines.append(CartLine(product: product.slug, name: product.name, size: size, quantity: 1, unitPriceCents: product.priceCents))
             }
             inner.carts[session] = lines
+            return .done
         }
     }
 
-    /// Removes the line at `index`; false if there's no such line.
-    func remove(line index: Int, from session: String) -> Bool {
+    /// Removes the line at `index`, unless the cart is held.
+    func remove(line index: Int, from session: String) -> CartEdit {
         state.withLock { inner in
-            guard var lines = inner.carts[session], lines.indices.contains(index) else { return false }
+            guard !inner.held.contains(session) else { return .held }
+            guard var lines = inner.carts[session], lines.indices.contains(index) else { return .noLine }
             lines.remove(at: index)
             inner.carts[session] = lines
-            return true
+            return .done
         }
     }
 
-    /// Empties the cart and returns the order number and the lines it was placed for, or nil
-    /// if the cart was empty.
+    /// Holds the session's cart until its order or a reset, logs the hold, and returns the lines.
+    func hold(_ session: String) -> [CartLine] {
+        let (sequence, lines) = state.withLock { inner in
+            inner.held.insert(session)
+            defer { inner.nextSequence += 1 }
+            return (inner.nextSequence, inner.carts[session] ?? [])
+        }
+        var record = ShopRecord(kind: .hold, seq: sequence, time: Date())
+        record.hold = CartHold(session: session, lines: lines)
+        append(record)
+        return lines
+    }
+
+    /// Empties the cart, ends its hold, and returns the order number and the lines it was
+    /// placed for, or nil if the cart was empty.
     func placeOrder(for session: String) -> (number: Int, lines: [CartLine])? {
         state.withLock { inner in
             guard let lines = inner.carts[session], !lines.isEmpty else { return nil }
             inner.carts[session] = nil
+            inner.held.remove(session)
             defer { inner.nextOrder += 1 }
             return (inner.nextOrder, lines)
         }
@@ -315,6 +361,7 @@ final class ShopState: Sendable {
     func reset() {
         let sequence = state.withLock { inner in
             inner.carts = [:]
+            inner.held = []
             inner.members = []
             inner.pending = [:]
             inner.pendingOrders = [:]
@@ -391,15 +438,18 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
         let variant = state.variant
         guard variant.sells(product, size: size) else { throw HTTPError(.conflict) }
         guard variant != .emailWall || state.isMember(context.session) else { throw HTTPError(.forbidden) }
-        state.add(product, size: size, to: context.session)
+        // A cart held for a handoff doesn't change until its order (2026-12-08).
+        guard state.add(product, size: size, to: context.session) == .done else { throw HTTPError(.conflict) }
         return redirect("/cart")
     }
     router.post("/cart/remove") { request, context in
         let form = try await Form.read(request)
-        guard let index = form["line"].flatMap({ Int($0) }), state.remove(line: index, from: context.session) else {
-            throw HTTPError(.badRequest)
+        guard let index = form["line"].flatMap({ Int($0) }) else { throw HTTPError(.badRequest) }
+        switch state.remove(line: index, from: context.session) {
+        case .done: return redirect("/cart")
+        case .held: throw HTTPError(.conflict)
+        case .noLine: throw HTTPError(.badRequest)
         }
-        return redirect("/cart")
     }
     router.get("/cart") { _, context in
         html(Pages.cart(state.cart(context.session), frame(context)))

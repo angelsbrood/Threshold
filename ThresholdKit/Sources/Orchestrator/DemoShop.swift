@@ -44,19 +44,18 @@ extension CheckoutOrder {
                   total: Total(minorUnits: signal.totalCents, currency: DemoShop.currency))
     }
 
-    /// Why the shop's order, placed for `lines`, isn't this order, or nil when it is: the same
-    /// names, sizes and quantities in the same order, and the same total in the shop's currency.
+    /// A cart as the shop holds it, or the lines an order was placed for: each line's name, size
+    /// and quantity, and the total from the unit prices, in the shop's currency.
+    public init(cart: [CartLine]) {
+        self.init(lines: cart.map { Line(name: $0.name, size: $0.size, quantity: $0.quantity) },
+                  total: Total(minorUnits: cart.reduce(0) { $0 + $1.unitPriceCents * $1.quantity }, currency: DemoShop.currency))
+    }
+
+    /// Why the shop's order, placed for `lines`, isn't this order, or nil when it is
+    /// (`mismatch(_:)`, the handoff's own rule).
     public func mismatch(taken lines: [CartLine]?) -> String? {
         guard let lines else { return "the shop's order names no lines" }
-        let taken = lines.map { Line(name: $0.name, size: $0.size, quantity: $0.quantity) }
-        guard taken == self.lines else {
-            return "the shop's was \(CheckoutOrder(lines: taken).description)"
-        }
-        let cents = lines.reduce(0) { $0 + $1.unitPriceCents * $1.quantity }
-        if let total, total != Total(minorUnits: cents, currency: DemoShop.currency) {
-            return "the shop's total was \(Total(minorUnits: cents, currency: DemoShop.currency).shown(locale: Locale(identifier: "en_US")))"
-        }
-        return nil
+        return mismatch(CheckoutOrder(cart: lines))
     }
 }
 

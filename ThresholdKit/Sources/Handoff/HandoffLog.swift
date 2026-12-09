@@ -5,6 +5,7 @@ import Providers
 /// `handoff.jsonl`: one line per stage of a handoff, with its time, from the checkout signal
 /// to the end. It records the endpoint, the seal, the provider's processes, tokens and counts,
 /// what was filled or left empty, the authorization (marked as a stub at milestone 2), the
+/// endpoint's cart as it held it after the approval, the
 /// hashes of the frames taken after the fill, and the endpoint's answer. It never records a
 /// value, and no hash of one either: a security code's hash is easy to reverse.
 public final class HandoffLog: Sendable {
@@ -26,6 +27,9 @@ public final class HandoffLog: Sendable {
             case form
             /// The release, approved.
             case authorization
+            /// The endpoint's cart, held where the room can't reach (2026-12-08): its order, which
+            /// must be the order approved before anything is filled.
+            case held
             /// The planned controls, filled.
             case filled
             /// Every value read back and compared, in memory, with the release.
@@ -56,8 +60,8 @@ public final class HandoffLog: Sendable {
         /// (milestone 5, item 2): an id and field names, never a label.
         public var profile: UUID?
         public var fromDefault: [AutofillField]?
-        /// The order approved (2026-12-08): items, sizes, quantities and the total, as the
-        /// endpoint named them. Never a value of the person's.
+        /// The order approved (2026-12-08), or on the `held` line the endpoint's cart: items,
+        /// sizes, quantities and the total, as the endpoint named them. Never a value of the person's.
         public var order: CheckoutOrder?
         public var approvedAt: Date?
         /// A Face ID approval's request id, nonce and signature (item 6): no value.

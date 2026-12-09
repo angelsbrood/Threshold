@@ -294,6 +294,60 @@ extension String {
         }
     }
 
+    @Test func aHeldCartDoesntChangeUntilItsOrder() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            let other = try await client.addWhiteTee()
+            let tee = CartLine(product: "plain-white-t-shirt", name: "Plain white t-shirt", size: "M", quantity: 1, unitPriceCents: 1800)
+            #expect(bench.state.hold(session) == [tee])
+
+            // Held: neither an add nor a removal changes it, and either answers 409.
+            let added = try await client.post("/cart/add", form: "product=wool-socks&size=M", session: session)
+            #expect(added.status == .conflict)
+            let again = try await client.post("/cart/add", form: "product=plain-white-t-shirt&size=M", session: session)
+            #expect(again.status == .conflict)
+            let removed = try await client.post("/cart/remove", form: "line=0", session: session)
+            #expect(removed.status == .conflict)
+            #expect(bench.state.cart(session) == [tee])
+            // Another session's cart isn't held.
+            try await client.addWhiteTee(size: "L", session: other)
+            #expect(bench.state.cart(other).map(\.quantity) == [1, 1])
+
+            // The hold is logged with its session and lines, before the refused requests.
+            let records = bench.records
+            let hold = try #require(records.firstIndex { $0.kind == .hold })
+            #expect(records[hold].hold == CartHold(session: session, lines: [tee]))
+            #expect(records.dropFirst(hold + 1).filter { $0.kind == .request && $0.status == 409 }.count == 3)
+
+            // The order is placed for the held lines, and ends the hold.
+            let filled = Pages.checkoutFields.map { "\($0.id)=x" }.joined(separator: "&")
+            let order = try await client.post("/order", form: filled, session: session)
+            #expect(order.status == .ok)
+            #expect(bench.records.last { $0.kind == .order }?.order?.lines == [tee])
+            let after = try await client.post("/cart/add", form: "product=wool-socks&size=M", session: session)
+            #expect(after.status == .seeOther)
+            #expect(bench.state.cart(session).map(\.product) == ["wool-socks"])
+        }
+    }
+
+    @Test func aResetEndsEveryHold() async throws {
+        let bench = try Bench()
+        try await bench.storefront { client in
+            let session = try await client.addWhiteTee()
+            _ = bench.state.hold(session)
+            bench.state.reset()
+            try await client.addWhiteTee(session: session)
+            #expect(bench.state.cart(session).map(\.quantity) == [1])
+        }
+    }
+
+    @Test func anEmptyCartHoldsNoLines() async throws {
+        let bench = try Bench()
+        #expect(bench.state.hold("0123456789abcdef0123456789abcdef").isEmpty)
+        #expect(bench.records.last?.hold == CartHold(session: "0123456789abcdef0123456789abcdef", lines: []))
+    }
+
     @Test func aBadSessionCookieGetsANewSession() async throws {
         let bench = try Bench()
         try await bench.storefront { client in
