@@ -64,14 +64,17 @@ struct LinkFramesTests {
 
     @Test func authorizationOnTheWire() throws {
         let ask = LinkWire.AuthorizationAsk(request: Self.one, task: Self.two, endpoint: "http://shop.threshold.test", fields: [.email, .name],
-                                            profile: Self.three, label: "Studio", fromDefault: [.email], order: .shirt, nonce: Data([1, 2, 3]),
+                                            profile: Self.three, label: "Studio", fromDefault: [.email], commitment: .shirt, nonce: Data([1, 2, 3]),
                                             expires: Date(timeIntervalSinceReferenceDate: 0))
         #expect(try Self.body(ask)
-            == #"{"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["email","name"],"fromDefault":["email"],"label":"Studio","nonce":"AQID","order":{"lines":[{"name":"Plain white t-shirt","quantity":1,"size":"M","unitMinor":1800}],"total":{"currency":"USD","minorUnits":1800}},"profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
-        // An older Mac's ask, without the order, doesn't decode: the phone then refuses the frame.
+            == #"{"commitment":{"kind":"order","lines":[{"detail":"M","quantity":1,"unitMinor":1800,"what":"Plain white t-shirt"}],"total":{"currency":"USD","minorUnits":1800}},"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["email","name"],"fromDefault":["email"],"label":"Studio","nonce":"AQID","profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
+        // An older Mac's ask, without the commitment, doesn't decode: the phone then refuses the
+        // frame. Dialect 1's ask, with an order, doesn't either (milestone 6 breadth).
         var older = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(ask)) as? [String: Any])
         #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) == ask)
-        older["order"] = nil
+        older["commitment"] = nil
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) }
+        older["order"] = ["lines": [["name": "Plain white t-shirt", "quantity": 1, "size": "M", "unitMinor": 1800]], "total": ["currency": "USD", "minorUnits": 1800]]
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) }
         #expect(try Self.body(LinkWire.AuthorizationDecline(request: Self.one, reason: "not now"))
             == #"{"reason":"not now","request":"00000000-0000-0000-0000-000000000001"}"#)
@@ -176,7 +179,8 @@ struct LinkFramesTests {
         let either = !Self.fromPhone.contains(type) && !Self.fromMac.contains(type)
         #expect(type.sender == (either ? .either : Self.fromPhone.contains(type) ? .phone : .mac))
         #expect(type.channels == (type == .errorFrame ? [.session, .ceremony] : Self.ceremony.contains(type) ? [.ceremony] : [.session]))
-        #expect(type.introducedIn == 1)
+        // The ask's body is a commitment since dialect 2 (milestone 6 breadth).
+        #expect(type.introducedIn == (type == .authorizationAsk ? 2 : 1))
     }
 
     @Test(arguments: LinkWire.FrameType.allCases)
@@ -186,8 +190,8 @@ struct LinkFramesTests {
                 let senderOK = side == .phone ? !Self.fromMac.contains(type) : !Self.fromPhone.contains(type)
                 let channelOK = type == .errorFrame || Self.ceremony.contains(type) == (channel == .ceremony)
                 let expected = senderOK && channelOK ? nil : LinkWire.Code.unexpectedFrame
-                #expect(LinkWire.refusal(of: type, from: side, on: channel, dialect: 1) == expected, "\(type) from \(side) on \(channel)")
-                #expect(LinkWire.refusal(of: type, from: side, on: channel, dialect: 0) == expected ?? LinkWire.Code.wireVersion)
+                #expect(LinkWire.refusal(of: type, from: side, on: channel, dialect: 2) == expected, "\(type) from \(side) on \(channel)")
+                #expect(LinkWire.refusal(of: type, from: side, on: channel, dialect: type.introducedIn - 1) == expected ?? LinkWire.Code.wireVersion)
             }
         }
     }

@@ -36,27 +36,39 @@ public enum DemoShop {
     }
 }
 
-extension CheckoutOrder {
-    /// The order the shop's checkout signal names: each line's name, size, quantity and unit
-    /// price, and the total the checkout shows (2026-12-08; prices since milestone 6). What the
-    /// phone shows before Face ID.
-    public init(signal: CheckoutSignal) {
-        self.init(lines: signal.lines.map { Line(name: $0.name, size: $0.size, quantity: $0.quantity, unitMinor: $0.unitPriceCents) },
-                  total: Total(minorUnits: signal.totalCents, currency: DemoShop.currency))
+extension ThresholdSignal {
+    /// The shop's checkout signal as the threshold: its cart as an order, each line's name,
+    /// size, quantity and unit price, and the total the checkout shows (2026-12-08; prices since
+    /// milestone 6). What the phone shows before Face ID.
+    public init(shop signal: CheckoutSignal) {
+        self.init(sequence: signal.sequence, time: signal.time, session: signal.session,
+                  commitment: .order(signal.lines.map(Commitment.Line.init(cart:)),
+                                     total: Commitment.Total(minorUnits: signal.totalCents, currency: DemoShop.currency)))
     }
+}
 
-    /// A cart as the shop holds it, or the lines an order was placed for: each line's name, size,
-    /// quantity and unit price, and the total from the unit prices, in the shop's currency.
+extension Commitment {
+    /// A cart as the shop holds it, or the lines an order was placed for, as an order: each
+    /// line's name, size, quantity and unit price, and the total from the unit prices, in the
+    /// shop's currency.
     public init(cart: [CartLine]) {
-        self.init(lines: cart.map { Line(name: $0.name, size: $0.size, quantity: $0.quantity, unitMinor: $0.unitPriceCents) },
-                  total: Total(minorUnits: cart.reduce(0) { $0 + $1.unitPriceCents * $1.quantity }, currency: DemoShop.currency))
+        self = .order(cart.map(Line.init(cart:)), total: Total(minorUnits: cart.reduce(0) { $0 + $1.unitPriceCents * $1.quantity },
+                                                               currency: DemoShop.currency))
     }
 
     /// Why the shop's order, placed for `lines`, isn't this order, or nil when it is
     /// (`mismatch(_:)`, the handoff's own rule).
     public func mismatch(taken lines: [CartLine]?) -> String? {
         guard let lines else { return "the shop's order names no lines" }
-        return mismatch(CheckoutOrder(cart: lines))
+        return mismatch(Commitment(cart: lines))
+    }
+}
+
+extension Commitment.Line {
+    /// A cart's line as an order's: the item's name, its size (none when the shop names none),
+    /// how many, and one's price.
+    public init(cart line: CartLine) {
+        self.init(what: line.name, detail: line.size.isEmpty ? nil : line.size, quantity: line.quantity, unitMinor: line.unitPriceCents)
     }
 }
 

@@ -60,9 +60,10 @@ public final class HandoffLog: Sendable {
         /// (milestone 5, item 2): an id and field names, never a label.
         public var profile: UUID?
         public var fromDefault: [AutofillField]?
-        /// The order approved (2026-12-08), or on the `held` line the endpoint's cart: items,
-        /// sizes, quantities and the total, as the endpoint named them. Never a value of the person's.
-        public var order: CheckoutOrder?
+        /// The commitment approved (2026-12-08), or on the `held` line the endpoint's: for an
+        /// order, its cart's items, sizes, quantities and total, as the endpoint named them. Never
+        /// a value of the person's.
+        public var commitment: Commitment?
         public var approvedAt: Date?
         /// A Face ID approval's request id, nonce and signature (item 6): no value.
         public var proof: Authorization.Proof?

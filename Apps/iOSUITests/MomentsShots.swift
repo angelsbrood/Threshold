@@ -227,6 +227,25 @@ final class MomentsShots: XCTestCase {
         shoot("22-release-expired", app)
     }
 
+    /// A booking's ask (milestone 6 breadth): the service, the time, the place and the price.
+    func test23ReleaseBooking() {
+        let app = launch(.linked, extra: household)
+        toRelease("Make a haircut booking for the studio, question, checkout", in: app)
+        let title = app.descendants(matching: .any)["release.title"].firstMatch
+        XCTAssertEqual(title.label, "Book at book.threshold.test?", "the title names the act")
+        shoot("23-release-booking", app)
+    }
+
+    /// A message's ask: the recipient and the text, and no detail asked for.
+    func test24ReleaseMessage() {
+        let app = launch(.linked, extra: household)
+        send("Send a message to Ash that I'm late, checkout", in: app)
+        let title = app.descendants(matching: .any)["release.title"].firstMatch
+        XCTAssert(title.waitForExistence(timeout: 8), "the sheet came")
+        XCTAssertEqual(title.label, "Send this message to Ash?", "the title names the act")
+        shoot("24-release-message", app)
+    }
+
     // MARK: - Settings and the vault
 
     func test40Settings() {

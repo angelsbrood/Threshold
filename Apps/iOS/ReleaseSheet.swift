@@ -252,8 +252,9 @@ final class ReleaseReview: Identifiable {
 }
 
 /// The Mac's ask, rebuilt (milestone 6, DESIGN-Moments 4.4): the question first ("Send your
-/// details to shop.threshold.test?"), then the order with its prices, then the details, as a
-/// sentence before Face ID and as rows after, and who sees them. The buttons are pinned under
+/// details to shop.threshold.test?"), then the commitment (the order with its prices, the
+/// booking or the message), then the details, as a sentence before Face ID and as rows after,
+/// and who sees them. The buttons are pinned under
 /// it all, so the act never scrolls away. Away from the Mac it says so, and reads and signs
 /// nothing. While Threshold isn't in front, the task's words and the values are hidden: the
 /// system keeps the app switcher's snapshot in the app's container, and it must never hold a
@@ -273,8 +274,8 @@ struct ReleaseSheet: View {
                 Section {
                     ReleaseHeader(review: review, task: link.task(of: review.ask))
                 }
-                AskedOrder(order: review.ask.order)
-                if !review.isEnded {
+                AskedCommitment(commitment: review.ask.commitment)
+                if !review.isEnded, !review.ask.fields.isEmpty {
                     AskedFields(ask: review.ask, stage: review.stage, sources: sources, agent: agent,
                                 show: reachable ? { Task { await review.review() } } : nil)
                 }
@@ -287,7 +288,7 @@ struct ReleaseSheet: View {
             .contentMargins(.top, 8, for: .scrollContent)
             .safeAreaInset(edge: .bottom) {
                 // At the accessibility sizes a pinned bar would cover most of the sheet: the
-                // buttons come after the order and the details instead.
+                // buttons come after the commitment and the details instead.
                 if !size.isAccessibilitySize, !review.closesItself { actions.pinnedBar() }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -330,8 +331,8 @@ struct ReleaseSheet: View {
     }
 }
 
-/// The sheet's question, the task's words, and how long the shop holds the order; or, once the
-/// review has ended, how it ended.
+/// The sheet's question, the task's words, and how long the endpoint holds the commitment; or,
+/// once the review has ended, how it ended. The question names the act (milestone 6 breadth).
 private struct ReleaseHeader: View {
     @Environment(\.scenePhase) private var phase
     let review: ReleaseReview
@@ -346,10 +347,10 @@ private struct ReleaseHeader: View {
                         .foregroundStyle(ending == .sent ? .green : .secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(ending.words(host: review.host))
+                        Text(ending.words(host: review.host, kind: review.ask.commitment.kind))
                             .font(.title3.bold())
                         if ending == .withdrawn || ending == .expired {
-                            Text("Nothing was sent to the shop.")
+                            Text(nothingSent)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -358,7 +359,7 @@ private struct ReleaseHeader: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("release.ended")
             default:
-                Text("Send your details to \(review.host)?", comment: "The release sheet's title. The variable is the shop's address.")
+                Text(title)
                     .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("release.title")
@@ -372,23 +373,56 @@ private struct ReleaseHeader: View {
                     }
                     .foregroundStyle(.secondary)
                 }
-                Text("The shop holds this order for \(Text(timerInterval: Date()...max(Date(), review.ask.expires), countsDown: true)).",
-                     comment: "How long the ask stays open. The variable is a countdown, such as 4:52.")
+                held
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 4)
     }
+
+    /// The question, naming the act: sending details for an order, booking, or sending a
+    /// message to its recipient.
+    private var title: LocalizedStringResource {
+        let commitment = review.ask.commitment
+        switch commitment.kind {
+        case .order: return LocalizedStringResource("Send your details to \(review.host)?", comment: "The release sheet's title. The variable is the shop's address.")
+        case .booking: return LocalizedStringResource("Book at \(review.host)?", comment: "The release sheet's title for a booking. The variable is the endpoint's address.")
+        case .message: return LocalizedStringResource("Send this message to \(commitment.to ?? review.host)?",
+                                                      comment: "The release sheet's title for a message. The variable is the recipient, as the endpoint names them.")
+        }
+    }
+
+    /// Once the ask was withdrawn or expired: nothing went to the endpoint.
+    private var nothingSent: LocalizedStringResource {
+        review.ask.commitment.kind == .order
+            ? LocalizedStringResource("Nothing was sent to the shop.")
+            : LocalizedStringResource("Nothing was sent to \(review.host).",
+                                      comment: "The release sheet, once a booking's or a message's ask was withdrawn or expired. The variable is the endpoint's address.")
+    }
+
+    /// How long the ask stays open, in the commitment's words.
+    private var held: Text {
+        let countdown = Text(timerInterval: Date()...max(Date(), review.ask.expires), countsDown: true)
+        switch review.ask.commitment.kind {
+        case .order: return Text("The shop holds this order for \(countdown).", comment: "How long the ask stays open. The variable is a countdown, such as 4:52.")
+        case .booking: return Text("\(review.host) holds this time for \(countdown).",
+                                   comment: "How long a booking's ask stays open. The first variable is the endpoint's address, the second a countdown, such as 4:52.")
+        case .message: return Text("This stays open for \(countdown).", comment: "How long a message's ask stays open. The variable is a countdown, such as 4:52.")
+        }
+    }
 }
 
 extension ReleaseReview.Ending {
-    func words(host: String) -> LocalizedStringResource {
-        switch self {
-        case .sent: LocalizedStringResource("Sent to \(host)", comment: "The release sheet, a moment after sending. The variable is the shop's address.")
-        case .notSent: LocalizedStringResource("Not sent. The shop got nothing.", comment: "The release sheet, after Don't Send.")
-        case .withdrawn: LocalizedStringResource("Your Mac stopped this request.", comment: "The release sheet, when the Mac withdrew the ask.")
-        case .expired: LocalizedStringResource("The shop stopped holding this order.", comment: "The release sheet, past the ask's expiry.")
+    func words(host: String, kind: Commitment.Kind) -> LocalizedStringResource {
+        switch (self, kind) {
+        case (.sent, _): LocalizedStringResource("Sent to \(host)", comment: "The release sheet, a moment after sending. The variable is the shop's address.")
+        case (.notSent, .order): LocalizedStringResource("Not sent. The shop got nothing.", comment: "The release sheet, after Don't Send.")
+        case (.notSent, _): LocalizedStringResource("Not sent. \(host) got nothing.", comment: "The release sheet, after Don't Send, for a booking or a message. The variable is the endpoint's address.")
+        case (.withdrawn, _): LocalizedStringResource("Your Mac stopped this request.", comment: "The release sheet, when the Mac withdrew the ask.")
+        case (.expired, .order): LocalizedStringResource("The shop stopped holding this order.", comment: "The release sheet, past the ask's expiry.")
+        case (.expired, .booking): LocalizedStringResource("\(host) stopped holding this time.", comment: "The release sheet, past a booking's expiry. The variable is the endpoint's address.")
+        case (.expired, .message): LocalizedStringResource("This request expired.", comment: "The release sheet, past a message's expiry.")
         }
     }
 }
@@ -480,12 +514,24 @@ private struct ReleaseActions: View {
     }
 }
 
-/// What the release is for, as the endpoint's checkout signal named it: each item's name,
-/// size, quantity and price, and the total (2026-12-08; prices since `threshold-release/4`).
-/// Shown before Face ID, since none of it is a value of the person's, and signed with the
-/// release.
-struct AskedOrder: View {
-    let order: CheckoutOrder
+/// What the release is for, as the endpoint's threshold signal named it (2026-12-08; prices
+/// since `threshold-release/4`, every kind since `/5`). Shown before Face ID, since none of it
+/// is a value of the person's, and signed with the release.
+struct AskedCommitment: View {
+    let commitment: Commitment
+
+    var body: some View {
+        switch commitment.kind {
+        case .order: AskedOrder(order: commitment)
+        case .booking: AskedBooking(booking: commitment)
+        case .message: AskedMessage(message: commitment)
+        }
+    }
+}
+
+/// An order: each item's name, size, quantity and price, and the total.
+private struct AskedOrder: View {
+    let order: Commitment
 
     var body: some View {
         Section {
@@ -496,29 +542,18 @@ struct AskedOrder: View {
                             Text(verbatim: price)
                                 .foregroundStyle(.primary)
                         }
-                        Text("× \(line.quantity)", comment: "An order line's quantity.")
+                        Text("× \(line.quantity ?? 1)", comment: "An order line's quantity.")
                     }
                 } label: {
-                    Text(verbatim: line.name)
-                    if !line.size.isEmpty {
-                        Text("Size \(line.size)", comment: "An order line's size. The variable is the shop's own word for it, such as M.")
+                    Text(verbatim: line.what)
+                    if let size = line.detail {
+                        Text("Size \(size)", comment: "An order line's size. The variable is the shop's own word for it, such as M.")
                     }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("release.order.line")
             }
-            if let total = order.total {
-                LabeledContent {
-                    Text(verbatim: total.shown())
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                } label: {
-                    Text("Total")
-                        .font(.headline)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("release.order.total")
-            }
+            AskedTotal(total: order.total)
         } header: {
             Text("Order")
                 .font(.subheadline.weight(.semibold))
@@ -526,9 +561,110 @@ struct AskedOrder: View {
     }
 
     /// The line's price, its unit price times its quantity, when the shop named one.
-    private func price(of line: CheckoutOrder.Line) -> String? {
+    private func price(of line: Commitment.Line) -> String? {
         guard let unit = line.unitMinor, let currency = order.total?.currency else { return nil }
-        return CheckoutOrder.Total(minorUnits: unit * line.quantity, currency: currency).shown()
+        return Commitment.Total(minorUnits: unit * (line.quantity ?? 1), currency: currency).shown()
+    }
+}
+
+/// A booking: the service, the time, the place and the price.
+private struct AskedBooking: View {
+    let booking: Commitment
+
+    var body: some View {
+        Section {
+            ForEach(Array(booking.lines.enumerated()), id: \.offset) { _, line in
+                LabeledContent {
+                    if let detail = line.detail {
+                        Text(verbatim: detail)
+                    }
+                } label: {
+                    Text(verbatim: line.what)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("release.booking.service")
+            }
+            if let when = booking.when {
+                LabeledContent {
+                    Text(verbatim: (when.start..<when.end).formatted(date: .abbreviated, time: .shortened))
+                        .foregroundStyle(.primary)
+                } label: {
+                    Text("When", comment: "A booking's time, on the release sheet.")
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("release.booking.when")
+            }
+            if let place = booking.at {
+                LabeledContent {
+                    Text(verbatim: place)
+                        .foregroundStyle(.primary)
+                } label: {
+                    Text("Where", comment: "A booking's place or provider, on the release sheet.")
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("release.booking.at")
+            }
+            AskedTotal(total: booking.total)
+        } header: {
+            Text("Booking", comment: "The release sheet's section for what's booked.")
+                .font(.subheadline.weight(.semibold))
+        }
+    }
+}
+
+/// A message: the recipient and the text. The text is the person's words, hidden as the task's
+/// are while Threshold isn't in front (work item 8).
+private struct AskedMessage: View {
+    @Environment(\.scenePhase) private var phase
+    let message: Commitment
+
+    var body: some View {
+        Section {
+            if let to = message.to {
+                LabeledContent {
+                    Text(verbatim: to)
+                        .foregroundStyle(.primary)
+                } label: {
+                    Text("To", comment: "A message's recipient, on the release sheet.")
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("release.message.to")
+            }
+            if let text = message.text {
+                Group {
+                    if phase == .active {
+                        Text(verbatim: text)
+                    } else {
+                        Text("Hidden")
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("release.message.text")
+            }
+        } header: {
+            Text("Message", comment: "The release sheet's section for the message to send.")
+                .font(.subheadline.weight(.semibold))
+        }
+    }
+}
+
+/// The total, when the endpoint named one.
+private struct AskedTotal: View {
+    let total: Commitment.Total?
+
+    var body: some View {
+        if let total {
+            LabeledContent {
+                Text(verbatim: total.shown())
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+            } label: {
+                Text("Total")
+                    .font(.headline)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("release.order.total")
+        }
     }
 }
 

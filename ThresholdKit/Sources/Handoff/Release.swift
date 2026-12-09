@@ -18,8 +18,8 @@ public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConverti
     case profileRefused
     /// No profile was chosen before the ask.
     case unchosen
-    /// The request names no order the phone could show, so the phone isn't asked.
-    case noOrder
+    /// The request names no commitment the phone could show, so the phone isn't asked.
+    case noCommitment
 
     /// Why the task stopped, in the person's terms (milestone 6).
     public var stop: StopReason {
@@ -29,7 +29,7 @@ public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConverti
         case .withdrawn: .withdrawn
         case .unverified: .releaseCheckFailed
         case .emptyRequest, .unanswerable: .formRefused
-        case .profileRefused, .unchosen, .noOrder: .handoffFailed
+        case .profileRefused, .unchosen, .noCommitment: .handoffFailed
         }
     }
 
@@ -43,7 +43,7 @@ public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConverti
         case .unverified(let why): "the release failed its check (\(why))"
         case .profileRefused: "this authorizer can't release from the profile chosen"
         case .unchosen: "no delivery profile was chosen before the ask"
-        case .noOrder: "the checkout named no order to show on the iPhone, so it wasn't asked"
+        case .noCommitment: "the endpoint named no commitment to show on the iPhone, so it wasn't asked"
         }
     }
 }
@@ -136,7 +136,7 @@ public final class StubAuthorizer: Authorizer {
         guard !request.fields.isEmpty else { throw AuthorizationError.emptyRequest }
         let missing = request.fields.filter { SyntheticProfile.values[$0] == nil }
         guard missing.isEmpty else { throw AuthorizationError.unanswerable(missing) }
-        let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, profile: SyntheticProfile.id, order: request.order,
+        let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, profile: SyntheticProfile.id, commitment: request.commitment,
                                           approvedAt: now(), method: .stub)
         approvals.append(authorization)
         return Release(authorization: authorization, values: SyntheticProfile.values.filter { request.fields.contains($0.key) })

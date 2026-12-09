@@ -351,7 +351,8 @@ public enum Orchestrator {
                     claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count, cancelledAtSignal: outcome.droppedReply).write() }
                     // The shop's signal, read once: its lines are what the judgment counts and what
                     // the phone shows the person before Face ID (2026-12-08).
-                    let atSignal = outcome.endState == .readyForAuthorization ? shop.records.last(where: { $0.kind == .checkoutSignal })?.signal : nil
+                    let atSignal = outcome.endState == .readyForAuthorization
+                        ? shop.records.last(where: { $0.kind == .checkoutSignal })?.signal.map(ThresholdSignal.init(shop:)) : nil
                     // At the signal, after the seal and before the ask: a fresh frame of the
                     // checkout judged, and the order's count checked against the brief's.
                     if outcome.endState == .readyForAuthorization, let judgment {

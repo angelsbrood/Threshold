@@ -102,33 +102,33 @@ public struct Footprint: Sendable, Equatable, Codable {
         }
     }
 
-    /// A release to the shop, as the phone approved and signed it (rule 7): the same profile,
-    /// fields, default's fields and order.
+    /// A release to the endpoint, as the phone approved and signed it (rule 7): the same profile,
+    /// fields, default's fields and commitment.
     public struct Release: Sendable, Equatable, Codable {
         public var endpoint: String
         public var profile: UUID
         public var fields: [AutofillField]
         public var fromDefault: [AutofillField]
-        public var order: CheckoutOrder?
+        public var commitment: Commitment?
         /// When the person sent it: with the rest, what the release's signature covers.
         public var approvedAt: Date
         /// With Face ID on the paired iPhone; false for the stub.
         public var faceID: Bool
 
-        public init(endpoint: String, profile: UUID, fields: [AutofillField], fromDefault: [AutofillField], order: CheckoutOrder?,
+        public init(endpoint: String, profile: UUID, fields: [AutofillField], fromDefault: [AutofillField], commitment: Commitment?,
                     approvedAt: Date, faceID: Bool) {
             self.endpoint = endpoint
             self.profile = profile
             self.fields = fields
             self.fromDefault = fromDefault
-            self.order = order
+            self.commitment = commitment
             self.approvedAt = approvedAt
             self.faceID = faceID
         }
 
         public init(_ approval: Authorization) {
             self.init(endpoint: approval.endpoint, profile: approval.profile, fields: approval.fields, fromDefault: approval.fromDefault,
-                      order: approval.order, approvedAt: approval.approvedAt, faceID: approval.method == .faceID)
+                      commitment: approval.commitment, approvedAt: approval.approvedAt, faceID: approval.method == .faceID)
         }
     }
 

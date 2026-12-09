@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Invariants
 import Local
@@ -201,10 +202,10 @@ final class RunJudgment {
         return decision
     }
 
-    /// At the checkout signal: judges a fresh frame of the checkout, taken after `settle` and
-    /// logged in the frame log as step `step`, and checks the order's count against the
-    /// brief's. `signal` is the shop's signal; its lines are the order.
-    func atSignal(_ run: RoomCheck, screen: some Screen, frames: FrameLog, step: Int, signal: CheckoutSignal?,
+    /// At the threshold signal: judges a fresh frame of the commitment's page, taken after
+    /// `settle` and logged in the frame log as step `step`, and checks the commitment's count
+    /// against the brief's: an order's quantities, one slot for a booking, one message.
+    func atSignal(_ run: RoomCheck, screen: some Screen, frames: FrameLog, step: Int, signal: ThresholdSignal?,
                   settle: Duration = TaskLoop.Settings.defaultSettle) async -> Decision {
         let png: Data
         do {
@@ -220,8 +221,7 @@ final class RunJudgment {
                                                     signal: signal?.sequence) else {
             return .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))
         }
-        let lines = signal?.lines ?? []
-        let orderCount = lines.isEmpty ? nil : lines.map(\.quantity).reduce(0, +)
+        let orderCount = signal?.commitment.count
         let decision: Decision
         switch judgment.verdict {
         case .ready:

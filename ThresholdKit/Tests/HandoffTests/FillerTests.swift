@@ -139,11 +139,11 @@ struct FillerTests {
     private func filler(
         _ authorizer: any Authorizer = StubAuthorizer(),
         localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)? = nil,
-        holdOrder: (@MainActor () async throws -> CheckoutOrder)? = nil
+        hold: (@MainActor () async throws -> Commitment)? = nil
     ) throws -> (Filler, HandoffLog) {
         let url = FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl")
         let log = try HandoffLog(url: url)
-        return (Filler(endpoint: Self.endpoint, order: .shirt, authorizer: authorizer, log: log, now: { Self.clock }, holdOrder: holdOrder, localFrame: localFrame), log)
+        return (Filler(endpoint: Self.endpoint, commitment: .shirt, authorizer: authorizer, log: log, now: { Self.clock }, hold: hold, localFrame: localFrame), log)
     }
 
     private func shop(_ page: FakePage = FakePage()) -> FakeBrowser {
@@ -216,7 +216,7 @@ struct FillerTests {
         let page = FakePage()
         var log: HandoffLog?
         var atHold: [(stage: HandoffLog.Entry.Stage?, filled: Int, cleared: Bool?)] = []
-        let (filler, made) = try filler(keeping, holdOrder: {
+        let (filler, made) = try filler(keeping, hold: {
             atHold.append((log?.entries.last?.stage, page.filled.count, keeping.last?.isCleared))
             return .shirt
         })
@@ -227,7 +227,7 @@ struct FillerTests {
         #expect(atHold[0].stage == .authorization && atHold[0].filled == 0 && atHold[0].cleared == false)
         let entries = made.entries
         try #require(entries.map(\.stage) == [.page, .form, .authorization, .held, .filled, .checked, .submitted, .answer, .end])
-        #expect(entries[3].order == .shirt)
+        #expect(entries[3].commitment == .shirt)
         #expect(entries.last?.outcome == "submitted" && entries.last?.release == "cleared")
         #expect(try HandoffLog.read(made.url) == entries)
     }
@@ -235,49 +235,49 @@ struct FillerTests {
     @Test func aCartChangedAfterTheApprovalStopsTheHandoffBeforeAnythingIsFilled() async throws {
         let keeping = Keeping()
         let page = FakePage()
-        let socks = CheckoutOrder.Line(name: "Wool socks", size: "M", quantity: 1)
-        let changed = CheckoutOrder(lines: CheckoutOrder.shirt.lines + [socks], total: CheckoutOrder.Total(minorUnits: 3000, currency: "USD"))
+        let socks = Commitment.Line(what: "Wool socks", detail: "M", quantity: 1)
+        let changed = Commitment.order(Commitment.shirt.lines + [socks], total: Commitment.Total(minorUnits: 3000, currency: "USD"))
         var framed = 0
         let (filler, log) = try filler(keeping, localFrame: { _ in
             framed += 1
             return LocalFrames(hashes: [], sought: [], seen: [])
-        }, holdOrder: { changed })
+        }, hold: { changed })
         let outcome = try await filler.run(shop(page))
 
-        #expect(outcome == .refused(.orderChanged(changed)))
-        #expect(Filler.Refusal.orderChanged(changed).description
+        #expect(outcome == .refused(.commitmentChanged(changed)))
+        #expect(Filler.Refusal.commitmentChanged(changed).description
                 == "the shop's cart isn't the order approved: it holds Plain white t-shirt M ×1, Wool socks M ×1, total $30.00")
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed && framed == 0)
         #expect(keeping.stub.approvals.count == 1 && keeping.last?.isCleared == true)
         let entries = log.entries
         try #require(entries.map(\.stage) == [.page, .form, .authorization, .held, .end])
-        #expect(entries[3].order == changed)
-        #expect(entries[4].outcome == "refused" && entries[4].release == "cleared" && entries[4].reason == Filler.Refusal.orderChanged(changed).description)
+        #expect(entries[3].commitment == changed)
+        #expect(entries[4].outcome == "refused" && entries[4].release == "cleared" && entries[4].reason == Filler.Refusal.commitmentChanged(changed).description)
     }
 
     /// Each held cart differs from the approved shirt in one way only: its size, its total, or
     /// its being empty.
     @Test(arguments: [
-        CheckoutOrder.shirtInL,
-        CheckoutOrder(lines: CheckoutOrder.shirt.lines, total: CheckoutOrder.Total(minorUnits: 2000, currency: "USD")),
-        CheckoutOrder(lines: [], total: CheckoutOrder.Total(minorUnits: 0, currency: "USD")),
+        Commitment.shirtInL,
+        Commitment.order(Commitment.shirt.lines, total: Commitment.Total(minorUnits: 2000, currency: "USD")),
+        Commitment.order([], total: Commitment.Total(minorUnits: 0, currency: "USD")),
     ])
-    func anyChangeToTheCartIsRefused(_ held: CheckoutOrder) async throws {
+    func anyChangeToTheCartIsRefused(_ held: Commitment) async throws {
         let page = FakePage()
-        let (filler, _) = try filler(holdOrder: { held })
-        #expect(try await filler.run(shop(page)) == .refused(.orderChanged(held)))
+        let (filler, _) = try filler(hold: { held })
+        #expect(try await filler.run(shop(page)) == .refused(.commitmentChanged(held)))
         #expect(page.filled.isEmpty && page.submitted.isEmpty)
     }
 
     @Test func anEmptyCartReadsAsNothing() {
-        let empty = CheckoutOrder(lines: [], total: CheckoutOrder.Total(minorUnits: 0, currency: "USD"))
-        #expect(Filler.Refusal.orderChanged(empty).description == "the shop's cart isn't the order approved: it holds nothing")
+        let empty = Commitment.order([], total: Commitment.Total(minorUnits: 0, currency: "USD"))
+        #expect(Filler.Refusal.commitmentChanged(empty).description == "the shop's cart isn't the order approved: it holds nothing")
     }
 
     @Test func aHoldThatFailsStopsWithNothingFilledAndTheReleaseCleared() async throws {
         let keeping = Keeping()
         let page = FakePage()
-        let (filler, log) = try filler(keeping, holdOrder: { throw FakeFailure() })
+        let (filler, log) = try filler(keeping, hold: { throw FakeFailure() })
         await #expect(throws: FakeFailure.self) { try await filler.run(shop(page)) }
         #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
         #expect(keeping.last?.isCleared == true)
@@ -521,10 +521,10 @@ struct FillerTests {
         #expect(line.method == .faceID)
         #expect(line.proof?.request == ask.request && line.proof?.nonce == ask.nonce && line.proof?.signature.isEmpty == false)
         #expect(line.profile == SyntheticProfile.id && line.fromDefault == [])
-        #expect(ask.order == .shirt && line.order == .shirt)
+        #expect(ask.commitment == .shirt && line.commitment == .shirt)
         #expect(ReleaseProof.verify(signature: line.proof?.signature ?? Data(), releaseKey: phone.releasePub, request: ask.request,
                                     profile: try #require(line.profile), nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                    fromDefault: try #require(line.fromDefault), order: try #require(line.order),
+                                    fromDefault: try #require(line.fromDefault), commitment: try #require(line.commitment),
                                     approvedAt: try #require(line.approvedAt)))
     }
 
@@ -558,7 +558,7 @@ struct FillerTests {
         let filler = Filler(endpoint: Self.endpoint, authorizer: try await phone.authorizer(), log: log, now: { Self.clock })
         let page = FakePage()
         #expect(try await filler.run(shop(page))
-            == .refused(.notAuthorized("the checkout named no order to show on the iPhone, so it wasn't asked", stop: .handoffFailed)))
+            == .refused(.notAuthorized("the endpoint named no commitment to show on the iPhone, so it wasn't asked", stop: .handoffFailed)))
         #expect(page.filled.isEmpty && page.submitted.isEmpty)
         #expect(phone.sent(LinkWire.AuthorizationAsk.self).isEmpty)
     }

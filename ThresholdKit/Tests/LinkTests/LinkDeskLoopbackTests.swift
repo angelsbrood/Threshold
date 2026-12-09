@@ -22,7 +22,7 @@ final class FakeMac: Sendable {
         port = try await server.start(options, port: 0, prohibitTunnels: true, advertise: nil) { stream, _ in
             var reader = stream.frames.makeAsyncIterator()
             guard case .frame(let hello) = await FrameEnding.next(from: &reader), hello.type == .hello else { return }
-            _ = try? await stream.send(LinkWire.HelloAck(version: 1, cluster: hash, roads: []))
+            _ = try? await stream.send(LinkWire.HelloAck(version: LinkWire.dialects[0], cluster: hash, roads: []))
             // After the session is open, not in the same read as HelloAck.
             try? await Task.sleep(for: .milliseconds(200))
             for frame in frames {
@@ -129,14 +129,14 @@ final class FakeMac: Sendable {
                     return
                 }
                 let released = try await run.ask(endpoint: Desks.endpoint, fields: PushTests.DemoFields.asked, choice: choice, fromDefault: fromDefault,
-                                                  order: .shirt)
-                func verified(_ order: CheckoutOrder) -> Bool {
+                                                  commitment: .shirt)
+                func verified(_ commitment: Commitment) -> Bool {
                     ReleaseProof.verify(signature: released.signature, releaseKey: key.publicKey.x963Representation, request: released.ask.request,
                                         profile: released.profile, nonce: released.ask.nonce, endpoint: released.ask.endpoint,
-                                        fields: released.ask.fields, fromDefault: released.fromDefault, order: order, approvedAt: released.approvedAt)
+                                        fields: released.ask.fields, fromDefault: released.fromDefault, commitment: commitment, approvedAt: released.approvedAt)
                 }
-                let another = CheckoutOrder(lines: [.init(name: "Plain white t-shirt", size: "L", quantity: 1)], total: CheckoutOrder.shirt.total)
-                outcomes.add("released \(released.values.count) from \(released.profile == studio ? "Studio" : "another"), \(released.fromDefault.count) from the default, verified: \(verified(released.ask.order)), over another order: \(verified(another))")
+                let another = Commitment.order([.init(what: "Plain white t-shirt", detail: "L", quantity: 1)], total: Commitment.shirt.total)
+                outcomes.add("released \(released.values.count) from \(released.profile == studio ? "Studio" : "another"), \(released.fromDefault.count) from the default, verified: \(verified(released.ask.commitment)), over another commitment: \(verified(another))")
                 await run.update(.completed, result: "1000")
             } catch {
                 outcomes.add("\(error)")
@@ -159,18 +159,18 @@ final class FakeMac: Sendable {
         let ask = try #require(await events.first(5, Self.asks))
         #expect(ask.profile == studio && ask.label == "Studio")
         #expect(ask.fromDefault == [.ccCSC, .ccExp, .ccName, .ccNumber, .email])
-        #expect(ask.order == .shirt, "the phone receives the order the Mac asked about")
+        #expect(ask.commitment == .shirt, "the phone receives the order the Mac asked about")
         #expect(try #require(household.choice(studio)).admits(ask.fields, fromDefault: ask.fromDefault), "the phone's check of the split")
         let approvedAt = Date(timeIntervalSince1970: 1_800_000_000)
         let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                           fromDefault: ask.fromDefault, order: ask.order, approvedAt: approvedAt)
+                                           fromDefault: ask.fromDefault, commitment: ask.commitment, approvedAt: approvedAt)
         let values = ask.fields.compactMap { field in
             (ask.fromDefault.contains(field) ? SyntheticProfile.values : SyntheticHousehold.studioValues)[field].map { LinkWire.ReleasedValue(field: field, value: $0) }
         }
         try await phone.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt,
                                 signature: try key.signature(for: message).derRepresentation, values: values)
 
-        #expect(await until { outcomes.all == ["released 10 from Studio, 5 from the default, verified: true, over another order: false"] })
+        #expect(await until { outcomes.all == ["released 10 from Studio, 5 from the default, verified: true, over another commitment: false"] })
         #expect(await until { await phone.heldCards.first?.state == .completed })
         #expect(await phone.heldCards.first?.draw == DrawLine(drawn: [], profile: studio, stayed: 13))
         session.close()
@@ -275,7 +275,9 @@ final class FakeMac: Sendable {
         let serving = Task { await phone.serve(session) }
         try await phone.submit("buy the thing", source: .typed)
         #expect(await fixture.eventually { fixture.entries(.withheld).map(\.code) == ["tripwire"] })
-        #expect(await phone.heldCards.map(\.state) == [.accepted])
+        // The accepted card went first, and may still be on its way in when the Mac logs the
+        // frame it withheld.
+        #expect(await until { await phone.heldCards.map(\.state) == [.accepted] })
         #expect(session.endedNow == nil)
         session.close()
         _ = await bounded(serving)

@@ -53,15 +53,18 @@ public enum LinkWire {
         public static let channel = "the link"
 
         /// The first dialect that may send it (Reach's second wire rule). Nothing has shipped,
-        /// so every type is in dialect 1.
+        /// so every type is in dialect 1 but the ask, whose body is a commitment since dialect 2
+        /// (milestone 6 breadth).
         public var introducedIn: UInt8 {
             switch self {
             case .hello, .helloAck, .ping, .pong, .errorFrame,
                  .enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed,
                  .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
-                 .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
+                 .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
                  .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken, .grantAsk, .grantAnswer:
                 1
+            case .authorizationAsk:
+                2
             }
         }
 
@@ -147,8 +150,12 @@ public enum LinkWire {
     /// TXT key: the dialects this Mac speaks, comma-separated.
     public static let txtDialectsKey = "v"
 
-    /// The JSON dialects this build speaks, in preference order. One so far.
-    public static let dialects: [UInt8] = [1]
+    /// The JSON dialects this build speaks, in preference order. One: dialect 2, whose ask
+    /// carries a commitment of any kind (milestone 6 breadth). Dialect 1's ask carried an order
+    /// and its release signed `threshold-release/4`; nothing shipped speaks it, and the phone
+    /// and the Mac update together, so a build of either that speaks only 1 is refused at
+    /// `Hello` (`wire-version`) rather than at an ask it can't read.
+    public static let dialects: [UInt8] = [2]
 
     /// The most preferred of `supported` that the peer offered, or nil.
     public static func negotiate(offered: [UInt8], supported: [UInt8] = dialects) -> UInt8? {

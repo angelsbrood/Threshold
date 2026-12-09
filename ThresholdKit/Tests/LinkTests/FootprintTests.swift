@@ -11,13 +11,13 @@ struct FootprintTests {
     static let two = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
     static var canary: String { SyntheticProfile.canaries[0] }
 
-    static let order = CheckoutOrder(lines: [.init(name: "Plain white t-shirt", size: "M", quantity: 1, unitMinor: 1800)],
+    static let order = Commitment.order([.init(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800)],
                                      total: .init(minorUnits: 1800, currency: "USD"))
 
     static func footprint(brief: String = "Buy a plain white t-shirt in size M.", provider: String = "scripted") -> Footprint {
         Footprint(agents: [.init(provider: provider, brief: brief, wroteBrief: true, sawNoValue: true, steps: 4, seconds: 31)],
                   draw: .init(brief: [one], allowed: [one], profileSource: "answered"),
-                  releases: [.init(endpoint: "http://shop.threshold.test", profile: two, fields: [.name, .email], fromDefault: [.email], order: order,
+                  releases: [.init(endpoint: "http://shop.threshold.test", profile: two, fields: [.name, .email], fromDefault: [.email], commitment: order,
                                    approvedAt: Date(timeIntervalSince1970: 1_800_000_000), faceID: true)],
                   pushes: [.authorization], roomErased: true, checksPassed: true)
     }
@@ -52,7 +52,7 @@ struct FootprintTests {
     @Test("The release block is the signed one's, field for field (rule 7)")
     func theReleaseIsTheApproval() {
         let approval = Authorization(endpoint: "http://shop.threshold.test", fields: [.name, .email], profile: Self.two, fromDefault: [.email],
-                                     order: Self.order, approvedAt: Date(timeIntervalSince1970: 1_800_000_000), method: .faceID,
+                                     commitment: Self.order, approvedAt: Date(timeIntervalSince1970: 1_800_000_000), method: .faceID,
                                      proof: .init(request: Self.one, nonce: Data(repeating: 1, count: 32), signature: Data([1])))
         let release = Footprint.Release(approval)
         #expect(release == Self.footprint().releases[0])

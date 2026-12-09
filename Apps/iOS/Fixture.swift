@@ -18,7 +18,9 @@ import Link
 ///   `-ThresholdSeedHousehold`).
 /// - "checkout": asks for the release (an `AuthorizationAsk` for the shop's checkout, from the
 ///   draw's profile, for a two-line order), and completes when it's released; with
-///   "withdraw" the run ends two seconds in, and the ask is withdrawn with it.
+///   "withdraw" the run ends two seconds in, and the ask is withdrawn with it. With "booking"
+///   the ask is a booking's, with "message" a message's, which asks for no detail (milestone 6
+///   breadth).
 /// - "hold": works until it's cancelled.
 /// - "refuse": refused, as when the person declines.
 /// - "fail": failed, as when a check fails.
@@ -182,8 +184,8 @@ final class Fixture {
         try? await Task.sleep(for: .milliseconds(400))
         let drawn = Self.draw(compartment, answer: answer, question: question)
         if text.contains("checkout") {
-            await release(run, compartment: compartment, profile: answer.profile ?? compartment.defaultProfile, withdraws: text.contains("withdraw"),
-                          draw: drawn)
+            await release(run, text: text, compartment: compartment, profile: answer.profile ?? compartment.defaultProfile,
+                          withdraws: text.contains("withdraw"), draw: drawn)
         } else if text.contains("hold") {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -199,7 +201,7 @@ final class Fixture {
             let profile = answer.profile ?? compartment.defaultProfile
             let releases = text.contains("ordered")
                 ? [Footprint.Release(endpoint: "http://shop.threshold.test", profile: profile, fields: [.name, .streetAddress, .postalCode, .tel, .email],
-                                     fromDefault: profile == compartment.defaultProfile ? [] : [.email], order: order, approvedAt: Date(), faceID: true)]
+                                     fromDefault: profile == compartment.defaultProfile ? [] : [.email], commitment: order, approvedAt: Date(), faceID: true)]
                 : []
             await run.update(footprint: Self.footprint(draw: drawn, releases: releases, checksPassed: true))
             await run.update(.completed, result: "1000")
@@ -225,24 +227,41 @@ final class Fixture {
 
     /// The shop's checkout fields (the mock shop's form), and the order its signal names.
     nonisolated static let shopFields: [AutofillField] = [.name, .email, .tel, .streetAddress, .postalCode, .country, .ccName, .ccNumber, .ccExp, .ccCSC]
-    nonisolated static let order = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Plain white t-shirt", size: "M", quantity: 1, unitMinor: 1800),
-                                                         CheckoutOrder.Line(name: "Canvas tote bag", size: "", quantity: 2, unitMinor: 1800)],
-                                                 total: CheckoutOrder.Total(minorUnits: 5400, currency: "USD"))
+    nonisolated static let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800),
+                                                     Commitment.Line(what: "Canvas tote bag", detail: nil, quantity: 2, unitMinor: 1800)],
+                                                    total: Commitment.Total(minorUnits: 5400, currency: "USD"))
 
-    /// Asks for the release from `profile`, as the Mac's handoff does, and ends the run by its
-    /// answer. `withdraws`: the run ends two seconds in instead, which withdraws the ask.
-    nonisolated private static func release(_ run: LinkDesk.Run, compartment: Compartment, profile: UUID, withdraws: Bool,
+    /// The endpoint a checkout task's words pick (milestone 6 breadth): a booking's ("booking"),
+    /// a message's ("message", which asks for no detail), or the shop's.
+    nonisolated static func endpoint(for text: String) -> (url: String, fields: [AutofillField], commitment: Commitment) {
+        if text.contains("booking") {
+            let start = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 9)) ?? Date(timeIntervalSince1970: 1_796_893_200)
+            let booking = Commitment(kind: .booking, lines: [Commitment.Line(what: "Haircut", detail: "30 minutes")],
+                                     when: DateInterval(start: start, duration: 30 * 60), at: "Studio Fennick",
+                                     total: Commitment.Total(minorUnits: 4000, currency: "USD"))
+            return ("http://book.threshold.test", [.name, .email, .tel], booking)
+        }
+        if text.contains("message") {
+            return ("http://talk.threshold.test", [], Commitment(kind: .message, to: "Ash", text: "Running ten minutes late, save me a seat."))
+        }
+        return ("http://shop.threshold.test", shopFields, order)
+    }
+
+    /// Asks for the release from `profile`, for the endpoint `text` picks, as the Mac's handoff
+    /// does, and ends the run by its answer. `withdraws`: the run ends two seconds in instead, which withdraws the ask.
+    nonisolated private static func release(_ run: LinkDesk.Run, text: String, compartment: Compartment, profile: UUID, withdraws: Bool,
                                             draw: Footprint.Draw) async {
         guard let choice = compartment.choice(profile) else {
             await run.update(.failed, detail: "the fixture's profile isn't in the context", reason: .handoffFailed)
             return
         }
-        let fields = shopFields.filter(choice.answerable.contains)
+        let endpoint = endpoint(for: text)
+        let fields = endpoint.fields.filter(choice.answerable.contains)
         guard let fromDefault = choice.split(fields) else {
             await run.update(.failed, detail: "the fixture's fields can't be answered", reason: .formRefused)
             return
         }
-        let ask = { try await run.ask(endpoint: "http://shop.threshold.test", fields: fields, choice: choice, fromDefault: fromDefault, order: order) }
+        let ask = { try await run.ask(endpoint: endpoint.url, fields: fields, choice: choice, fromDefault: fromDefault, commitment: endpoint.commitment) }
         if withdraws {
             // Not awaited: the runner returns, and the desk withdraws what it left open.
             Task { _ = try? await ask() }
@@ -255,7 +274,7 @@ final class Fixture {
             try? await Task.sleep(for: .milliseconds(300))
             await run.cleared(answer.ask.request, held: .milliseconds(300))
             let release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.fields,
-                                            fromDefault: answer.fromDefault, order: answer.ask.order, approvedAt: answer.approvedAt, faceID: true)
+                                            fromDefault: answer.fromDefault, commitment: answer.ask.commitment, approvedAt: answer.approvedAt, faceID: true)
             await run.update(footprint: footprint(draw: draw, releases: [release], checksPassed: true))
             await run.update(.completed, result: "1000")
         } catch is CancellationError {

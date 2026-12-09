@@ -150,16 +150,16 @@ public final class Filler {
         case outsideFulfilment([AutofillField])
         /// Controls the filler would fill that the page doesn't show: their tokens.
         case notShown([AutofillField])
-        /// The endpoint's cart, held after the approval, isn't the order approved (2026-12-08):
-        /// its order. Nothing was filled.
-        case orderChanged(CheckoutOrder)
+        /// The endpoint's commitment, held after the approval, isn't the one approved
+        /// (2026-12-08): the endpoint's. Nothing was filled.
+        case commitmentChanged(Commitment)
 
         /// Why the task stopped, in the person's terms (milestone 6): the cart's change, the
         /// release's own reason, or else a form Threshold won't fill.
         public var stop: StopReason {
             switch self {
             case .notAuthorized(_, let stop): stop
-            case .orderChanged: .cartChanged
+            case .commitmentChanged: .cartChanged
             default: .formRefused
             }
         }
@@ -180,49 +180,52 @@ public final class Filler {
             case .password: "the form asks for a password"
             case .outsideFulfilment(let fields): "required controls ask for more than delivery and payment: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .notShown(let fields): "controls to fill aren't shown on the page: \(fields.map(\.rawValue).joined(separator: ", "))"
-            case .orderChanged(let order): "the shop's cart isn't the order approved: it holds \(order.lines.isEmpty ? "nothing" : order.description)"
+            case .commitmentChanged(let held) where held.kind == .order:
+                "the shop's cart isn't the order approved: it holds \(held.lines.isEmpty ? "nothing" : held.description)"
+            case .commitmentChanged(let held): "the endpoint's \(held.kind.rawValue) isn't the one approved: it holds \(held.description)"
             }
         }
     }
 
     /// The origin that sent the checkout signal, such as `http://shop.threshold.test`.
     public let endpoint: String
-    /// The order at the checkout signal, which the ask shows the person (2026-12-08). Nil only
-    /// for the stub's checks, which ask no phone.
-    public let order: CheckoutOrder?
+    /// The commitment at the threshold signal, which the ask shows the person (2026-12-08). Nil
+    /// only for the stub's checks, which ask no phone.
+    public let commitment: Commitment?
     private let authorizer: any Authorizer
     private let log: HandoffLog
     private let answerTimeout: Duration
     private let now: () -> Date
     private let localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)?
-    private let holdOrder: (@MainActor () async throws -> CheckoutOrder)?
+    private let hold: (@MainActor () async throws -> Commitment)?
     /// The release, once one is approved.
     private var release: Release?
 
-    /// `holdOrder`, if given, runs once, right after the approval and before anything is
-    /// filled: the endpoint's cart as it is now, read where the room can't reach, which the
-    /// endpoint then keeps from changing until the order (2026-12-08). It's logged as the `held`
-    /// stage, and unless it's the order approved the filler refuses, filling nothing.
+    /// `hold`, if given, runs once, right after the approval and before anything is filled: the
+    /// endpoint's commitment as it is now (for an order, its cart), read where the room can't
+    /// reach, which the endpoint then keeps from changing until the act (2026-12-08). It's
+    /// logged as the `held` stage, and unless it's the commitment approved the filler refuses,
+    /// filling nothing.
     /// `localFrame`, if given, runs once the form is filled and checked, before the submit,
     /// with the fields filled. What it returns is logged as the `frame` stage. The submit
     /// goes ahead whatever it saw: judging that is the caller's.
     public init(
         endpoint: String,
-        order: CheckoutOrder? = nil,
+        commitment: Commitment? = nil,
         authorizer: any Authorizer,
         log: HandoffLog,
         answerTimeout: Duration = .seconds(30),
         now: @escaping () -> Date = Date.init,
-        holdOrder: (@MainActor () async throws -> CheckoutOrder)? = nil,
+        hold: (@MainActor () async throws -> Commitment)? = nil,
         localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)? = nil
     ) {
         self.endpoint = endpoint
-        self.order = order
+        self.commitment = commitment
         self.authorizer = authorizer
         self.log = log
         self.answerTimeout = answerTimeout
         self.now = now
-        self.holdOrder = holdOrder
+        self.hold = hold
         self.localFrame = localFrame
     }
 
@@ -341,18 +344,18 @@ public final class Filler {
         if let refusal = Self.check(form, plan) { return .refused(refusal) }
 
         do {
-            return try await authorizer.withRelease(plan.request(endpoint: endpoint, order: order)) { release in
+            return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: commitment)) { release in
                 self.release = release
                 var approved = entry(.authorization)
                 approved.fields = release.authorization.fields
                 approved.method = release.authorization.method
                 approved.profile = release.authorization.profile
                 approved.fromDefault = release.authorization.fromDefault
-                approved.order = release.authorization.order
+                approved.commitment = release.authorization.commitment
                 approved.approvedAt = release.authorization.approvedAt
                 approved.proof = release.authorization.proof
                 log.append(approved)
-                if let refusal = try await hold(release) { return .refused(refusal) }
+                if let refusal = try await held(release) { return .refused(refusal) }
                 return try await fillAndSubmit(page, form, plan, release)
             }
         } catch let error where release == nil && !(error is CancellationError) {
@@ -361,15 +364,15 @@ public final class Filler {
         }
     }
 
-    /// 3½. The endpoint's cart, held, against the order the person approved: why not to go on,
-    /// or nil. Without `holdOrder` (the stub's checks), nothing is held.
-    private func hold(_ release: Release) async throws -> Refusal? {
-        guard let holdOrder else { return nil }
-        let shop = try await holdOrder()
+    /// 3½. The endpoint's commitment, held, against the one the person approved: why not to go
+    /// on, or nil. Without `hold` (the stub's checks), nothing is held.
+    private func held(_ release: Release) async throws -> Refusal? {
+        guard let hold else { return nil }
+        let endpoint = try await hold()
         var held = entry(.held)
-        held.order = shop
+        held.commitment = endpoint
         log.append(held)
-        guard let approved = release.authorization.order, approved.mismatch(shop) == nil else { return .orderChanged(shop) }
+        guard let approved = release.authorization.commitment, approved.mismatch(endpoint) == nil else { return .commitmentChanged(endpoint) }
         return nil
     }
 

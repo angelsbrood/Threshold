@@ -118,7 +118,7 @@ struct OrchestratorTests {
         #expect(RunEnd.loop(.modelEnded("done")).stop == .providerStopped && RunEnd.loop(.stepLimit).stop == .stepLimit)
         #expect(RunEnd.loop(.readyForAuthorization).stop == .stoppedAtCheckout)
         #expect(RunEnd.handoffFailed("the endpoint answered 500").stop == .handoffFailed)
-        #expect(RunEnd.handoff(.noForm).stop == .formRefused && RunEnd.handoff(.orderChanged(CheckoutOrder(lines: []))).stop == .cartChanged)
+        #expect(RunEnd.handoff(.noForm).stop == .formRefused && RunEnd.handoff(.commitmentChanged(.order([]))).stop == .cartChanged)
         #expect(RunEnd.handoff(.notAuthorized("x", stop: AuthorizationError.expired.stop)).stop == .noFaceID)
         #expect(RunEnd.handoff(.noForm) == .handoffRefused(Filler.Refusal.noForm.description))
         #expect(AuthorizationError.declined("no").stop == .declined && AuthorizationError.unverified("x").stop == .releaseCheckFailed)
@@ -221,20 +221,27 @@ struct OrchestratorTests {
 
     static let cart = [(name: "Plain white t-shirt", size: "M", quantity: 1, cents: 1800), (name: "Plain black t-shirt", size: "L", quantity: 2, cents: 1800)]
 
+    /// The shop's checkout signal is the threshold: its sequence, time and session, and its
+    /// cart as an order (milestone 6 breadth), with the same values as the order before it.
     @Test func theOrderAtTheSignalIsTheShops() throws {
-        let order = CheckoutOrder(signal: try Self.signal(try Self.lines(Self.cart), totalCents: 5400))
-        #expect(order == CheckoutOrder(lines: [.init(name: "Plain white t-shirt", size: "M", quantity: 1, unitMinor: 1800),
-                                               .init(name: "Plain black t-shirt", size: "L", quantity: 2, unitMinor: 1800)],
-                                       total: .init(minorUnits: 5400, currency: "USD")))
-        #expect(order.isShowable && order.description == "Plain white t-shirt M ×1, Plain black t-shirt L ×2, total $54.00")
+        let shop = try Self.signal(try Self.lines(Self.cart), totalCents: 5400)
+        let signal = ThresholdSignal(shop: shop)
+        #expect(signal.sequence == shop.sequence && signal.time == shop.time && signal.session == shop.session)
+        let order = signal.commitment
+        #expect(order == Commitment.order([.init(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800),
+                                           .init(what: "Plain black t-shirt", detail: "L", quantity: 2, unitMinor: 1800)],
+                                          total: .init(minorUnits: 5400, currency: "USD")))
+        #expect(order.isShowable && order.count == 3 && order.description == "Plain white t-shirt M ×1, Plain black t-shirt L ×2, total $54.00")
+        // A line with no size has no detail, as the order had no size.
+        #expect(Commitment(cart: try Self.lines([(name: "Canvas tote bag", size: "", quantity: 1, cents: 1800)])).lines[0].detail == nil)
         // A signal with nothing in it gives an order the phone can't show, so the run doesn't ask.
-        #expect(!CheckoutOrder(signal: try Self.signal([], totalCents: 0)).isShowable)
+        #expect(!ThresholdSignal(shop: try Self.signal([], totalCents: 0)).commitment.isShowable)
     }
 
     /// The report's check that the shop took the order approved: each part of a line, the
     /// lines' order and count, and the total each fail it alone.
     @Test func theShopsOrderIsTheOneApprovedOnlyIfEveryPartMatches() throws {
-        let approved = CheckoutOrder(signal: try Self.signal(try Self.lines(Self.cart), totalCents: 5400))
+        let approved = ThresholdSignal(shop: try Self.signal(try Self.lines(Self.cart), totalCents: 5400)).commitment
         #expect(approved.mismatch(taken: try Self.lines(Self.cart)) == nil)
         var otherSize = Self.cart
         otherSize[1].size = "XL"

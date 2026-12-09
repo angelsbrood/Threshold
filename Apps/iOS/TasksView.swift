@@ -308,13 +308,23 @@ struct CardRow: View {
         guard let card = entry.card else { return nil }
         switch card.state {
         case .completed:
-            if let release = card.footprint?.releases.last, let order = release.order {
+            if let release = card.footprint?.releases.last, let commitment = release.commitment {
                 let label = link.vault.labels[release.profile] ?? String(localized: "a profile not on this iPhone")
-                return LocalizedStringResource("Ordered \(order.summary), to \(label).",
-                                               comment: "A finished card's line. The first variable is the order, such as 2 × Canvas tote bag, $36.00; the second a profile's label.")
+                switch commitment.kind {
+                case .order:
+                    return LocalizedStringResource("Ordered \(commitment.summary), to \(label).",
+                                                   comment: "A finished card's line. The first variable is the order, such as 2 × Canvas tote bag, $36.00; the second a profile's label.")
+                case .booking:
+                    return LocalizedStringResource("Booked \(commitment.summary), as \(label).",
+                                                   comment: "A finished card's line. The first variable is the booking, such as Haircut, Dec 10, 9:00 – 9:30 AM, at Studio Fennick, $40.00; the second a profile's label.")
+                case .message:
+                    return LocalizedStringResource("Sent a message \(commitment.summary).",
+                                                   comment: "A finished card's line. The variable is the recipient, such as to Ash.")
+                }
             }
             if let reason = card.reason { return reason.line }
-            return card.result.map { LocalizedStringResource("Order \($0)", comment: "A finished card's line. The variable is the shop's order number.") }
+            // The confirmation's reference, such as an order's number (milestone 6 breadth).
+            return card.result.map { LocalizedStringResource("Order \($0)", comment: "A finished card's line. The variable is the endpoint's confirmation reference, such as an order's number.") }
         case .refused, .failed:
             return card.reason?.line ?? card.detail.map { LocalizedStringResource(stringLiteral: $0) }
         case .cancelled:

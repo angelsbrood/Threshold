@@ -338,18 +338,19 @@ enum AuthSim {
         check(link.task(of: review.ask) != nil, "the sheet names the task, from its card")
         // The order, before Face ID (2026-12-08): read off the screen itself, so it's the sheet
         // that shows it. The task's words name neither item, nor a size, nor the total.
-        let order = review.ask.order
-        check(order.isShowable && order.lines.count == 2 && order.total != nil, "the ask names the order: \(order.lines.count) lines and a total")
+        let order = review.ask.commitment
+        check(order.kind == .order && order.isShowable && order.lines.count == 2 && order.total != nil,
+              "the ask names the order: \(order.lines.count) lines and a total")
         let screen = await screenText()
         func squashed(_ text: String) -> String { text.lowercased().filter { !$0.isWhitespace } }
-        let names = order.lines.filter { screen.contains(squashed($0.name)) }.count
-        let sizes = order.lines.filter { screen.contains(squashed("Size \($0.size)")) }.count
+        let names = order.lines.filter { screen.contains(squashed($0.what)) }.count
+        let sizes = order.lines.filter { line in line.detail.map { screen.contains(squashed("Size \($0)")) } ?? false }.count
         let total = order.total.map { screen.contains(squashed($0.shown())) } ?? false
         // Each line's price too (`threshold-release/4`): the shown price of the line, its unit
         // price times its quantity.
         let prices = order.lines.filter { line in
-            guard let unit = line.unitMinor, let currency = order.total?.currency else { return false }
-            return screen.contains(squashed(CheckoutOrder.Total(minorUnits: unit * line.quantity, currency: currency).shown()))
+            guard let unit = line.unitMinor, let quantity = line.quantity, let currency = order.total?.currency else { return false }
+            return screen.contains(squashed(Commitment.Total(minorUnits: unit * quantity, currency: currency).shown()))
         }.count
         check(review.stage == .waiting && names == order.lines.count && sizes == order.lines.count && prices == order.lines.count && total,
               "before Face ID, the screen shows the order: OCR read \(names) of \(order.lines.count) items, \(sizes) of their sizes, \(prices) of their prices, and \(total ? "the" : "no") total")

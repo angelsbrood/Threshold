@@ -132,7 +132,7 @@ final class IteratorBox: @unchecked Sendable {
         let fixture = try await LinkFixture()
         let session = try await fixture.open()
         defer { session.close() }
-        #expect(session.ack == LinkWire.HelloAck(version: 1, cluster: fixture.hash, roads: LinkFixture.roads))
+        #expect(session.ack == LinkWire.HelloAck(version: 2, cluster: fixture.hash, roads: LinkFixture.roads))
         try await session.ping()
         try await session.ping()
 
@@ -218,7 +218,7 @@ final class IteratorBox: @unchecked Sendable {
         let fixture = try await LinkFixture()
         let stream = try await fixture.rawStream()
         defer { stream.cancel() }
-        try await stream.send(LinkWire.Hello(versions: [0, 2], client: "tests"))
+        try await stream.send(LinkWire.Hello(versions: [0, 3], client: "tests"))
         var frames = stream.frames.makeAsyncIterator()
         guard case .frame(let raw)? = await next(&frames) else { Issue.record("no answer"); return }
         #expect(try raw.decode(LinkWire.ErrorFrame.self).code == "wire-version")
@@ -347,7 +347,7 @@ final class IteratorBox: @unchecked Sendable {
                 for await stream in tunnel.streams {
                     var frames = stream.frames.makeAsyncIterator()
                     guard case .frame(let hello)? = await next(&frames), hello.type == .hello else { continue }
-                    _ = try await stream.send(LinkWire.HelloAck(version: 1, cluster: fixture.hash, roads: []))
+                    _ = try await stream.send(LinkWire.HelloAck(version: LinkWire.dialects[0], cluster: fixture.hash, roads: []))
                     while case .frame? = await next(&frames, within: 30) {}
                 }
             }

@@ -398,7 +398,7 @@ func outcome<T>(_ body: () async throws -> T) async -> Result<T, Error> {
         let fixture = try await PairingFixture()
         let stream = try await fixture.rawStream()
         defer { stream.cancel() }
-        _ = try await stream.send(LinkWire.EnrollBegin(token: fixture.tokens.mint().token, deviceName: "iPhone", versions: [0, 2]))
+        _ = try await stream.send(LinkWire.EnrollBegin(token: fixture.tokens.mint().token, deviceName: "iPhone", versions: [0, 3]))
         var frames = stream.frames.makeAsyncIterator()
         guard case .frame(let raw)? = await next(&frames) else { Issue.record("no answer"); return }
         #expect(try raw.decode(LinkWire.ErrorFrame.self).code == "wire-version")

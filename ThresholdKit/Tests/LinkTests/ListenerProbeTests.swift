@@ -28,7 +28,7 @@ struct ListenerProbeTests {
         let server = Task {
             for try await tunnel in listener.tunnels {
                 for await stream in tunnel.streams {
-                    _ = try? await stream.send(LinkWire.HelloAck(version: 1, cluster: "test", roads: []))
+                    _ = try? await stream.send(LinkWire.HelloAck(version: LinkWire.dialects[0], cluster: "test", roads: []))
                 }
             }
         }

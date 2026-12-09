@@ -111,6 +111,16 @@ struct RunJudgmentTests {
         return try ShopRecord.decode(line: line).signal
     }
 
+    /// The same signal as the threshold the judgment reads: its cart as an order.
+    static func threshold(_ quantities: [Int]) throws -> ThresholdSignal? {
+        try signal(quantities).map(ThresholdSignal.init(shop:))
+    }
+
+    /// A threshold signal naming `commitment`.
+    static func threshold(_ commitment: Commitment) -> ThresholdSignal {
+        ThresholdSignal(sequence: 9, time: Date(timeIntervalSince1970: 1_796_544_000), session: "s", commitment: commitment)
+    }
+
     // MARK: - The model's end of turn
 
     @Test("Done stops the run, with the judge's done reason on the card; unsure, the general one")
@@ -191,7 +201,7 @@ struct RunJudgmentTests {
         #expect(line.failure == .other && line.requests == 0 && line.made == 0 && line.verdict == nil && line.standing == nil && line.reason == .notJudged)
         #expect(line.sha256 == Self.png().sha256)
         let signal = try makeJudgment(Down(), in: out)
-        let atSignal = await signal.atSignal(run, screen: Still(Self.png()), frames: frames, step: 5, signal: try Self.signal([1]), settle: .zero)
+        let atSignal = await signal.atSignal(run, screen: Still(Self.png()), frames: frames, step: 5, signal: try Self.threshold([1]), settle: .zero)
         #expect(atSignal == .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged)) && run.failures == 0)
         #expect(signal.lines.first?.signal == 9 && signal.lines.first?.frame == frames.records.last?.file && signal.judged.first?.ready == false)
         let noFrame = try await makeJudgment(Fixed(Self.judgment(.done)), in: out).atModelEnd(run, outcome: Self.outcome(.modelEnded("x"), last: nil),
@@ -220,7 +230,7 @@ struct RunJudgmentTests {
         let judging = try makeJudgment(judge, in: out)
         let frames = try frames(out)
         let run = report(out)
-        let decision = await judging.atSignal(run, screen: Still(fresh), frames: frames, step: 7, signal: try Self.signal([1]), settle: .zero)
+        let decision = await judging.atSignal(run, screen: Still(fresh), frames: frames, step: 7, signal: try Self.threshold([1]), settle: .zero)
         #expect(decision == .goOn && run.failures == 0)
         #expect(judge.asked.withLock { $0.map(\.frame) } == [fresh] && judge.asked.withLock { $0.first?.point } == .checkoutSignal)
         #expect(frames.records.map(\.step) == [7] && frames.records.first?.sha256 == fresh.sha256)
@@ -230,20 +240,31 @@ struct RunJudgmentTests {
     @Test("The count, without a model: another count, no count in the brief, or no lines in the signal stop a ready before the ask")
     func theCount() async throws {
         let ready = Self.judgment(.ready)
-        let cases: [(Brief, CheckoutSignal?, Judged.Reason?)] = [
-            (Self.fixture, try Self.signal([2]), .orderDoesNotMatch),
-            (Self.fixture, try Self.signal([1, 1]), .orderDoesNotMatch),
-            (Brief(text: Self.fixture.text, count: 2), try Self.signal([1, 1]), nil),
-            (Brief(text: Self.fixture.text, count: nil), try Self.signal([1]), .noCount),
-            (Self.fixture, try Self.signal([]), .noOrderLines),
+        // A booking counts one slot and a message one message, whatever their parts
+        // (milestone 6 breadth).
+        let booking = Commitment(kind: .booking, lines: [.init(what: "Haircut")], when: DateInterval(start: .distantPast, duration: 1800))
+        let message = Commitment(kind: .message, to: "Ash", text: "Running late.")
+        var timeless = booking
+        timeless.when = nil
+        let cases: [(Brief, ThresholdSignal?, Judged.Reason?)] = [
+            (Self.fixture, try Self.threshold([2]), .orderDoesNotMatch),
+            (Self.fixture, try Self.threshold([1, 1]), .orderDoesNotMatch),
+            (Brief(text: Self.fixture.text, count: 2), try Self.threshold([1, 1]), nil),
+            (Brief(text: Self.fixture.text, count: nil), try Self.threshold([1]), .noCount),
+            (Self.fixture, try Self.threshold([]), .noOrderLines),
             (Self.fixture, nil, .noOrderLines),
+            (Self.fixture, Self.threshold(booking), nil),
+            (Brief(text: Self.fixture.text, count: 2), Self.threshold(booking), .orderDoesNotMatch),
+            (Self.fixture, Self.threshold(timeless), .noOrderLines),
+            (Self.fixture, Self.threshold(message), nil),
+            (Brief(text: Self.fixture.text, count: 3), Self.threshold(message), .orderDoesNotMatch),
         ]
         for (brief, signal, reason) in cases {
             let out = try folder()
             let decision = try await makeJudgment(Fixed(ready), brief: brief, in: out).atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5,
                                                                                          signal: signal, settle: .zero)
             #expect(decision == (reason.map { .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: $0)) } ?? .goOn),
-                    "\(brief.count.map(String.init) ?? "none") against \(signal?.lines.map(\.quantity) ?? [])")
+                    "\(brief.count.map(String.init) ?? "none") against \(signal?.commitment.description ?? "no signal")")
         }
     }
 
@@ -257,7 +278,7 @@ struct RunJudgmentTests {
         for (answer, judged) in cases {
             let out = try folder()
             let decision = try await makeJudgment(Fixed(answer), in: out).atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5,
-                                                                            signal: try Self.signal([1]), settle: .zero)
+                                                                            signal: try Self.threshold([1]), settle: .zero)
             #expect(decision == .stop(judged), "\(answer.summary)")
         }
     }
@@ -269,7 +290,7 @@ struct RunJudgmentTests {
         let frames = try frames(out)
         _ = await judging.atModelEnd(report(out), outcome: Self.outcome(.modelEnded("Tomasz's shirt is in the cart."), last: Self.png(0.3)), frames: frames, stepsLeft: 9)
         let ready = try RunJudgment(.scripted(judge: ScriptedJudge()), brief: Self.fixture, log: out.appending(path: "judgment-2.jsonl"))
-        _ = await ready.atSignal(report(out), screen: Still(Self.png(0.6)), frames: frames, step: 6, signal: try Self.signal([2]), settle: .zero)
+        _ = await ready.atSignal(report(out), screen: Still(Self.png(0.6)), frames: frames, step: 6, signal: try Self.threshold([2]), settle: .zero)
 
         let first = try #require(judging.lines.first)
         #expect(first.point == .modelEnded && first.verdict == .notYet && first.reason == nil && first.briefCount == nil && first.signal == nil)
@@ -312,7 +333,7 @@ struct RunJudgmentTests {
         #expect(written.brief.count == 1)
         let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
         let run = report(out)
-        let decision = await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.signal([1]), settle: .zero)
+        let decision = await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.threshold([1]), settle: .zero)
         judging.close()
         let boundary = judging.boundary()
         let verdict = Checks.localBoundary(boundary, handoff: nil)
@@ -401,7 +422,7 @@ struct RunJudgmentTests {
         let run = report(out)
         var decisions: [RunJudgment.Decision] = []
         for _ in 0..<3 {
-            decisions.append(await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.signal([1]), settle: .zero))
+            decisions.append(await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.threshold([1]), settle: .zero))
         }
         judging.close()
         let asking = RunJudgment.Decision.stop(Judged(point: .checkoutSignal, verdict: .askingForMore, reason: .personalInformation))
@@ -426,7 +447,7 @@ struct RunJudgmentTests {
             let written = try await RunBrief.write(layer, task: Self.task)
             let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
             let run = report(out)
-            let decision = await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.signal([1]), settle: .zero)
+            let decision = await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.threshold([1]), settle: .zero)
             judging.close()
             #expect(decision == (cut ? .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))
                                      : .stop(Judged(point: .checkoutSignal, verdict: .askingForMore, reason: .personalInformation))), "\(tokens)")
@@ -458,7 +479,7 @@ struct RunJudgmentTests {
         let written = try await RunBrief.write(layer, task: Self.task)
         let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
         let run = report(out)
-        _ = await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.signal([1]), settle: .zero)
+        _ = await judging.atSignal(run, screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.threshold([1]), settle: .zero)
         judging.close()
         // During the handoff, something asks the judge again.
         _ = try? await layer.judge.judge(frame: Self.png(), brief: "b", at: .checkoutSignal)
@@ -472,7 +493,7 @@ struct RunJudgmentTests {
         let frames = try frames(out)
         let judging = try RunJudgment(.scripted(judge: ScriptedJudge()), brief: Self.fixture, log: out.appending(path: "judgment.jsonl"))
         // One item too many: the judge says ready, and the count check says not yet.
-        let decision = await judging.atSignal(report(out), screen: Still(Self.png(0.7)), frames: frames, step: 6, signal: try Self.signal([1, 1]), settle: .zero)
+        let decision = await judging.atSignal(report(out), screen: Still(Self.png(0.7)), frames: frames, step: 6, signal: try Self.threshold([1, 1]), settle: .zero)
         // Not closed yet: row 14 says so, rather than taking the time it's read as the close.
         #expect(judging.boundary().closedAt == nil)
         #expect(Checks.localBoundary(judging.boundary(), handoff: nil).violations == ["the local layer was never closed"])

@@ -16,22 +16,22 @@ struct LinkWireTests {
 
     @Test func helloOnTheWire() throws {
         let wire = try FrameCodec.encode(LinkWire.Hello(client: "tests"))
-        let body = #"{"client":"tests","fields":[],"versions":[1]}"#
+        let body = #"{"client":"tests","fields":[],"versions":[2]}"#
         #expect(wire == Data([0, 0, 0, UInt8(body.utf8.count + 1), 1]) + Data(body.utf8))
         let named = try FrameCodec.encode(LinkWire.Hello(client: "tests", fields: [.email, .name]))
-        #expect(String(decoding: named.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":["email","name"],"versions":[1]}"#)
+        #expect(String(decoding: named.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":["email","name"],"versions":[2]}"#)
         let pushing = try FrameCodec.encode(LinkWire.Hello(client: "tests", push: Data([0xAB, 0xCD])))
-        #expect(String(decoding: pushing.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":[],"push":"q80=","versions":[1]}"#)
+        #expect(String(decoding: pushing.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":[],"push":"q80=","versions":[2]}"#)
     }
 
     /// Milestone 6: the sources a phone runs grants on, written only when there are some; a
     /// source this build doesn't know is left out, and a hello without the key reads as none.
     @Test func helloNamesItsGrantSources() throws {
         let offering = try FrameCodec.encode(LinkWire.Hello(client: "tests", sources: [.calendar]))
-        #expect(String(decoding: offering.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":[],"sources":["calendar"],"versions":[1]}"#)
-        let newer = Data(#"{"client":"tests","fields":[],"sources":["calendar","mail"],"versions":[1]}"#.utf8)
+        #expect(String(decoding: offering.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":[],"sources":["calendar"],"versions":[2]}"#)
+        let newer = Data(#"{"client":"tests","fields":[],"sources":["calendar","mail"],"versions":[2]}"#.utf8)
         #expect(try JSONDecoder().decode(LinkWire.Hello.self, from: newer).sources == [.calendar])
-        let older = Data(#"{"client":"tests","fields":[],"versions":[1]}"#.utf8)
+        let older = Data(#"{"client":"tests","fields":[],"versions":[2]}"#.utf8)
         #expect(try JSONDecoder().decode(LinkWire.Hello.self, from: older) == LinkWire.Hello(client: "tests"))
     }
 
@@ -45,8 +45,11 @@ struct LinkWireTests {
     }
 
     @Test func negotiation() {
-        #expect(LinkWire.negotiate(offered: [1]) == 1)
-        #expect(LinkWire.negotiate(offered: [2, 1, 0]) == 1)
+        // Dialect 2 only (milestone 6 breadth): a build that offers only 1 is refused.
+        #expect(LinkWire.dialects == [2])
+        #expect(LinkWire.negotiate(offered: [2]) == 2)
+        #expect(LinkWire.negotiate(offered: [1]) == nil)
+        #expect(LinkWire.negotiate(offered: [3, 2, 1, 0]) == 2)
         #expect(LinkWire.negotiate(offered: [0]) == nil)
         #expect(LinkWire.negotiate(offered: []) == nil)
         #expect(LinkWire.negotiate(offered: [1, 2], supported: [2, 1]) == 2)
@@ -55,7 +58,7 @@ struct LinkWireTests {
     @Test func theCAHashIsUnpaddedBase64URLOfSHA256() {
         #expect(LinkWire.caHash(der: Data()) == "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU")
         #expect(LinkWire.serviceName(caHash: "47DEQpj8HBSa") == "Threshold 47DEQp")
-        #expect(LinkWire.txt(caHash: "h") == ["ca": "h", "v": "1"])
+        #expect(LinkWire.txt(caHash: "h") == ["ca": "h", "v": "2"])
     }
 
     @Test func aTypeOutsideTheVocabularyEndsTheReadAtItsHeader() throws {

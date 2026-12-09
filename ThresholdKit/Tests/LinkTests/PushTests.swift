@@ -10,7 +10,7 @@ import Testing
 struct PushTests {
     static func ask(_ fields: [AutofillField] = DemoFields.asked, label: String = SyntheticProfile.label) -> LinkWire.AuthorizationAsk {
         LinkWire.AuthorizationAsk(request: UUID(), task: UUID(), endpoint: "http://shop.threshold.test", fields: fields, profile: SyntheticProfile.id,
-                                  label: label, fromDefault: [], order: .shirt, nonce: Data(repeating: 1, count: 32),
+                                  label: label, fromDefault: [], commitment: .shirt, nonce: Data(repeating: 1, count: 32),
                                   expires: Date(timeIntervalSince1970: 1_800_000_300))
     }
 
