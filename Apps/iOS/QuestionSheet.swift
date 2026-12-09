@@ -52,12 +52,24 @@ struct QuestionSheet: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var size
     let prompt: QuestionPrompt
+    /// The sheet's height: medium for a profile or a missing size alone, full for a note, which
+    /// needs the room for why it's asked and who sees it, and for several parts. At the
+    /// accessibility text sizes it opens full height. The choice is made once, as the sheet
+    /// opens: the audit's Dynamic Type check varies the text size as it runs, and detents that
+    /// followed the size shrank the sheet under it, so it called the text clipped (2026-12-09).
+    @State private var detent: PresentationDetent
     @State private var profile: UUID?
     /// Each note's answer, once given: true to use it.
     @State private var choices: [UUID: Bool] = [:]
     /// Send was tapped before each part had an answer: the bar says what's left. Send stays on,
     /// so a tap says why instead of a greyed-out button that says nothing.
     @State private var earlyTaps = 0
+
+    /// `fullHeight`: the presenter's text size is an accessibility one.
+    init(prompt: QuestionPrompt, fullHeight: Bool) {
+        self.prompt = prompt
+        self.detent = fullHeight || !prompt.question.sensitive.isEmpty ? .large : .medium
+    }
 
     private var question: LinkWire.DrawQuestion { prompt.question }
     /// The parts that need an answer: the profile, and the notes. A missing detail alone needs
@@ -75,7 +87,7 @@ struct QuestionSheet: View {
                     if needs.notes { notes }
                     if question.missing { missing }
                 }
-                if size.isAccessibilitySize {
+                if actionsInline {
                     Section { actions }
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
@@ -83,15 +95,13 @@ struct QuestionSheet: View {
             }
             .contentMargins(.top, 8, for: .scrollContent)
             .safeAreaInset(edge: .bottom) {
-                // At the accessibility sizes a pinned bar would cover most of the sheet: the
-                // buttons come after the question instead.
-                if !size.isAccessibilitySize { actions.pinnedBar() }
+                if !actionsInline { actions.pinnedBar() }
             }
             .navigationBarTitleDisplayMode(.inline)
         }
         // Medium for a profile or a missing size alone; a note, with why it's asked and who sees
         // it, needs the height, as several parts do.
-        .presentationDetents(size.isAccessibilitySize || needs.notes ? [.large] : [.medium, .large])
+        .presentationDetents(needs.notes ? [.large] : [.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         // Opaque at the medium height too, where a sheet is glass by default: the question's
         // words read against the form's own background, not whatever is behind it.
@@ -104,6 +114,11 @@ struct QuestionSheet: View {
             link.drop(question)
         }
     }
+
+    /// At the accessibility sizes a pinned bar of buttons would cover most of the sheet, so they
+    /// come after the question instead. Done alone, once the question has ended, stays pinned: in
+    /// a form row of its own the row became the button, and the audit called it clipped.
+    private var actionsInline: Bool { size.isAccessibilitySize && !prompt.isEnded }
 
     /// The question itself, or how it ended.
     private var title: LocalizedStringResource {

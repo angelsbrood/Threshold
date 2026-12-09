@@ -25,7 +25,8 @@ struct PairingSheet: View {
                     }
                 case .paired:
                     Section {
-                        Label("Paired with \(link.mac?.name ?? "your Mac").", systemImage: "checkmark.circle.fill")
+                        Label("Paired with \(link.mac?.name ?? String(localized: "your Mac", comment: "Stands in for the Mac's name, mid-sentence, when it has none.")).",
+                              systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                     }
                     ChecksSection(lines: link.checks)

@@ -110,6 +110,7 @@ extension AppDelegate: @MainActor UNUserNotificationCenterDelegate {
 
 struct HomeView: View {
     @Environment(PhoneLink.self) private var link
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         NavigationStack {
@@ -148,7 +149,7 @@ struct HomeView: View {
         })) { prompt in
             switch prompt {
             case .release(let review): ReleaseSheet(review: review)
-            case .question(let question): QuestionSheet(prompt: question)
+            case .question(let question): QuestionSheet(prompt: question, fullHeight: size.isAccessibilitySize)
             }
         }
     }

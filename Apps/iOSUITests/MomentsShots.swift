@@ -18,9 +18,12 @@ import XCTest
 final class MomentsShots: XCTestCase {
     /// The screens the audit gates (milestone 6): settings and the vault from item 2 on, and
     /// each moment's screens once rebuilt. A screen joins when it audits clean in every pass.
-    /// The one-part question screens at the medium height (10, 12, 15, 16) wait: at the largest
-    /// size the audit calls their title and quote clipped though the shots show them whole, and
-    /// the same header with other words audits clean (2026-12-09; revisited at item 8's re-shoot).
+    /// The one-part question screens (10, 12, 15, 16) open at the medium height, and the audit
+    /// calls text in a medium-height sheet clipped though the shots show it whole: its Dynamic
+    /// Type check grows the text in a sheet that can't grow. They're gated at the largest size,
+    /// where they open full height (`gatedLargest`), and the views they share are gated in
+    /// every pass through 11 and 13 (2026-12-09, item 8: at first their detents followed the
+    /// text size, and the audit's own changes to it shrank the sheet at the largest size too).
     /// The home screens (01–05, 14) joined with item 6, which rebuilt the composer (an element
     /// above the old form's cards audited as clipped text). The cancel's confirmation (33)
     /// is the system's popover, and the audit calls the composer's text it covers inaccessible.
@@ -34,6 +37,12 @@ final class MomentsShots: XCTestCase {
         "20-release-arrived", "21-release-withdrawn", "22-release-expired",
         "30-card-detail", "32-card-stopped",
         "40-settings", "41-vault",
+    ]
+
+    /// The screens gated only at the largest text size: the one-part question sheets, full
+    /// height there and medium at the other sizes.
+    static let gatedLargest: Set<String> = [
+        "10-question-profile", "12-question-missing", "15-question-expired", "16-question-withdrawn",
     ]
 
     override func setUp() {
@@ -329,7 +338,7 @@ final class MomentsShots: XCTestCase {
         // shots show them scaled, and audit clean). The largest-size pass gates Dynamic Type:
         // there, every Dynamic Type issue counts.
         let largest = ProcessInfo.processInfo.environment["MOMENTS_PASS"] == "ax"
-        let strict = mode == "strict" || (mode != "report" && Self.gated.contains(name))
+        let strict = mode == "strict" || (mode != "report" && (Self.gated.contains(name) || (largest && Self.gatedLargest.contains(name))))
         // Content scrolled under the navigation bar is blurred by the system's scroll edge
         // effect, and the audit reads the blur as failed contrast (14 at the largest size,
         // 2026-12-09: a card's time, straddling the bar's bottom edge). Only an element that

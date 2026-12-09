@@ -25,6 +25,7 @@
       }
     },
     "%lld of %lld" : {
+      "comment" : "Under a vault entry's text as it's typed: characters written so far, of the most allowed, such as 120 of 500.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -35,7 +36,7 @@
       }
     },
     "^[%lld field](inflect: true) set" : {
-
+      "comment" : "A delivery profile's row in the vault: how many of its fields hold a value."
     },
     "× %lld" : {
       "comment" : "An order line's quantity."
@@ -47,28 +48,28 @@
       "comment" : "How this works: the room."
     },
     "A note no longer in your vault" : {
-
+      "comment" : "The question sheet: a note marked to ask first that has since been deleted from the vault."
     },
     "A note that's no longer on this iPhone." : {
       "comment" : "Your Mac's block: a used note the vault no longer has."
     },
     "a profile not on this iPhone" : {
-
+      "comment" : "Stands in for a profile's label, mid-sentence, when the profile is no longer on this iPhone."
     },
     "A profile not on this iPhone" : {
-
+      "comment" : "A choice on the question sheet, for a profile that is no longer on this iPhone."
     },
     "A profile's values are kept behind Face ID. A checkout uses the default profile unless you choose another for the task, and the default fills in what that one lacks." : {
-
+      "comment" : "Under the vault's delivery profiles."
     },
     "About a Profile" : {
-
+      "comment" : "A picker on a vault entry: which delivery profile the entry is about, if any."
     },
     "Add a Profile" : {
-
+      "comment" : "A button in the vault that adds a delivery profile."
     },
     "Add an Entry" : {
-
+      "comment" : "A button in the vault that adds an entry, a fact about the person such as a size or a preference."
     },
     "Address line 1" : {
       "comment" : "A vault field."
@@ -94,22 +95,22 @@
       "comment" : "After Send is tapped too early: several notes have no answer."
     },
     "Answer each question first" : {
-
+      "comment" : "VoiceOver hint on the question sheet's Send button while a question is unanswered."
     },
     "Answer the note, then send." : {
       "comment" : "After Send is tapped too early: one note has no answer."
     },
     "Apple" : {
-
+      "comment" : "The task's detail: the heading of the block saying what Apple carried (push notifications)."
     },
     "Ask Me Before It's Used" : {
-
+      "comment" : "A switch on a vault entry: Threshold asks before using it for a task."
     },
     "Asks first" : {
-
+      "comment" : "A vault entry's badge: it is marked to ask before it's used."
     },
     "Avoid" : {
-
+      "comment" : "A kind of vault entry: something the person avoids."
     },
     "birthday" : {
       "comment" : "A vault field, mid-sentence."
@@ -124,16 +125,16 @@
       "comment" : "The question sheet's title when it asks about one note marked to ask first."
     },
     "Can't reach your Mac" : {
-
+      "comment" : "Settings: the link's status when the Mac can't be reached."
     },
     "Cancel" : {
-
+      "comment" : "A button that closes a profile field's editor without changing the field."
     },
     "Cancel Task" : {
-
+      "comment" : "A card's swipe action, and the confirming button, that stop a running task."
     },
     "Cancel this task?" : {
-
+      "comment" : "The title of the confirmation before a running task is stopped."
     },
     "card number" : {
       "comment" : "A vault field, mid-sentence."
@@ -145,13 +146,13 @@
       "comment" : "A vault field."
     },
     "Changed" : {
-
+      "comment" : "A profile field's row: a new value will be saved."
     },
     "Checking Face ID…" : {
-
+      "comment" : "The release sheet, while Face ID is checked."
     },
     "Checks (Debug builds)" : {
-
+      "comment" : "Settings: the heading of the self-checks shown only in development builds."
     },
     "Choose where it goes and answer each note, then send." : {
       "comment" : "After Send is tapped too early: neither the profile nor the notes are answered."
@@ -160,25 +161,25 @@
       "comment" : "After Send is tapped too early: the profile isn't chosen."
     },
     "Circumstance" : {
-
+      "comment" : "A kind of vault entry: something about the person's situation."
     },
     "Claude" : {
       "comment" : "The agent's name, in who sees the details or a note.\nThe agent's name."
     },
     "Clear" : {
-
+      "comment" : "A button that empties a profile field."
     },
     "Cleared" : {
-
+      "comment" : "A profile field's row: its value will be removed when saved."
     },
     "Connecting to your Mac…" : {
-
+      "comment" : "Under the task field while the link to the Mac is starting."
     },
     "Connecting…" : {
-
+      "comment" : "Settings: the link's status while it's starting."
     },
     "Context" : {
-
+      "comment" : "The vault: the heading of the entries, facts about the person such as sizes and preferences."
     },
     "country" : {
       "comment" : "A vault field, mid-sentence."
@@ -190,19 +191,19 @@
       "comment" : "A vault field."
     },
     "Default" : {
-
+      "comment" : "A badge on the default delivery profile."
     },
     "Delete" : {
-
+      "comment" : "A finished card's swipe action that removes it from the list."
     },
     "Delivery" : {
-
+      "comment" : "A kind of vault entry: something about deliveries."
     },
     "Delivery profiles" : {
-
+      "comment" : "The vault: the heading of the delivery profiles (name, address and so on, kept behind Face ID)."
     },
     "Didn't finish" : {
-
+      "comment" : "A card's phase: the task ended with a problem."
     },
     "Didn't finish: sending your details to the shop failed." : {
       "comment" : "A card's line: the handoff to the shop failed."
@@ -214,19 +215,19 @@
       "comment" : "A card's line: the run ended with no end state."
     },
     "Don't Send" : {
-
+      "comment" : "A button on the release sheet: nothing is read or sent to the shop."
     },
     "Don't Use It" : {
-
+      "comment" : "An answer to the question sheet's note: the task goes on without that note."
     },
     "Done" : {
-
+      "comment" : "A button that closes a sheet or confirms a field's value; also a card's phase when its task has finished."
     },
     "Done." : {
       "comment" : "A task's detail: its end, with no order number."
     },
     "Each task you send appears here as a card." : {
-
+      "comment" : "The task list when it's empty, under \"No tasks yet\"."
     },
     "email" : {
       "comment" : "A vault field, mid-sentence."
@@ -235,7 +236,7 @@
       "comment" : "A vault field."
     },
     "Entry" : {
-
+      "comment" : "The title of the screen editing a vault entry."
     },
     "Every check on the task passed." : {
       "comment" : "How this works: the run's checks."
@@ -253,28 +254,28 @@
       "comment" : "A vault field."
     },
     "Face ID changed: check its values" : {
-
+      "comment" : "A delivery profile's row, when Face ID was reset after its values were saved."
     },
     "Face ID didn't recognize you." : {
-
+      "comment" : "A profile's editor, when Face ID didn't match."
     },
     "Face ID didn't recognize you. Try again." : {
-
+      "comment" : "The release sheet, when Face ID didn't match."
     },
     "Face ID didn't work (%lld). Try again." : {
       "comment" : "The variable is the system's error code."
     },
     "Face ID has changed since these values were saved. If Show Values can't read them, enter them again." : {
-
+      "comment" : "A profile's editor, when Face ID was reset after its values were saved. Show Values is the button of that name."
     },
     "Face ID is locked. Unlock your iPhone with its passcode, then try again." : {
-
+      "comment" : "The release sheet, when Face ID is locked after too many tries."
     },
     "Face ID isn't available." : {
-
+      "comment" : "The release sheet, when Face ID can't be used."
     },
     "Face ID isn't set up on this iPhone." : {
-
+      "comment" : "The release sheet, when no face is enrolled."
     },
     "first name" : {
       "comment" : "A vault field, mid-sentence."
@@ -289,25 +290,25 @@
       "comment" : "A section of details from the default profile."
     },
     "Go On Without a Size" : {
-
+      "comment" : "An answer on the question sheet: the task goes on although the vault has no size for it."
     },
     "Go on without a size?" : {
       "comment" : "The question sheet's title when the vault lacks a detail, such as a size."
     },
     "Goes to your Mac. Claude sees a brief, never your details." : {
-
+      "comment" : "Under the task field: where a task goes, and what the agent (Claude) is told."
     },
     "Health" : {
-
+      "comment" : "A kind of vault entry: something about the person's health."
     },
     "Hidden" : {
-
+      "comment" : "Stands in for words kept out of sight while Threshold isn't in front: a value, a note's words or the task's."
     },
     "Holds a particular now: edit it" : {
-
+      "comment" : "A vault entry's badge: its text now holds something like an address or a number, which belongs in a profile."
     },
     "How this works" : {
-
+      "comment" : "The task's detail: the heading of how the task was run."
     },
     "It couldn't see %lld, which you keep off this Mac." : {
       "comment" : "Your Mac's block: entries the vault holds back from the Mac. The variable is a count."
@@ -316,6 +317,7 @@
       "comment" : "The agent's block: the local layer wrote the brief."
     },
     "It got your %@, from %@, your default." : {
+      "comment" : "The task's detail: what the default profile filled in. The first variable lists fields, such as \"name and phone\"; the second is the default profile's label.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -372,19 +374,19 @@
       "comment" : "Apple's block: the Live Activity's updates."
     },
     "Its values are deleted from this iPhone. Entries about it are kept." : {
-
+      "comment" : "The confirmation before a delivery profile is removed."
     },
     "Keep It Running" : {
-
+      "comment" : "A button that dismisses the confirmation and lets the task go on."
     },
     "Kind" : {
-
+      "comment" : "A picker on a vault entry: what sort of fact it is, such as a size or a preference."
     },
     "Label" : {
-
+      "comment" : "A profile's editor: the heading of the profile's name, such as Home or Studio."
     },
     "Label, like Home or Studio" : {
-
+      "comment" : "The placeholder of a profile's name field."
     },
     "last name" : {
       "comment" : "A vault field, mid-sentence."
@@ -393,16 +395,16 @@
       "comment" : "A vault field."
     },
     "Link" : {
-
+      "comment" : "Settings: the row showing the link's status with the Mac."
     },
     "Linked" : {
-
+      "comment" : "Settings: the link's status when it's up."
     },
     "Mac" : {
-
+      "comment" : "Settings: the row naming the paired Mac."
     },
     "Month" : {
-
+      "comment" : "A picker for a payment card's expiry month."
     },
     "name" : {
       "comment" : "A vault field, mid-sentence: \"Your name is in this task.\""
@@ -417,67 +419,67 @@
       "comment" : "A vault field."
     },
     "Needs an answer" : {
-
+      "comment" : "A card's phase: Threshold has a question the person put off."
     },
     "New Entry" : {
-
+      "comment" : "The title of the screen adding a vault entry."
     },
     "No answer came in time, so the task stopped before it began." : {
       "comment" : "A card's line: the draw's question expired."
     },
     "No camera to scan with" : {
-
+      "comment" : "The pairing sheet on a device without a camera."
     },
     "No Face ID came in time, so nothing was sent." : {
       "comment" : "A card's line: the release's ask expired."
     },
     "No tasks yet" : {
-
+      "comment" : "The task list when it's empty."
     },
     "None" : {
-
+      "comment" : "The vault entry's profile picker: the entry is about no profile."
     },
     "Not every check on the task passed. Your Mac's report says which." : {
       "comment" : "How this works: a check failed."
     },
     "Not Now" : {
-
+      "comment" : "A button on the question sheet that puts the question off; the card keeps it."
     },
     "Not paired" : {
-
+      "comment" : "Settings: no Mac is paired."
     },
     "Not Saved" : {
-
+      "comment" : "The title of an alert when a profile or an entry couldn't be saved."
     },
     "Not sent. The shop got nothing." : {
       "comment" : "The release sheet, after Don't Send."
     },
     "Not set" : {
-
+      "comment" : "A profile field's row: it holds no value."
     },
     "Note" : {
-
+      "comment" : "A kind of vault entry: anything else."
     },
     "Notes to ask about" : {
-
+      "comment" : "The question sheet: the heading of the notes marked to ask first."
     },
     "Nothing was sent to the shop." : {
-
+      "comment" : "The release sheet after the person declined."
     },
     "Nothing was sent. Try again." : {
-
+      "comment" : "When sending failed for a reason with no message of its own."
     },
     "Occasion" : {
-
+      "comment" : "A kind of vault entry: an event, such as a birthday."
     },
     "OK" : {
-
+      "comment" : "Dismisses an alert."
     },
     "On your Mac, open Threshold to show its pairing code, then point the camera at the code. Pairing replaces the Mac paired before." : {
-
+      "comment" : "The pairing sheet, above the camera."
     },
     "Open Threshold on your Mac to show its pairing code, then scan it here." : {
-
+      "comment" : "Settings, under Pairing, before a Mac is paired."
     },
     "Open Threshold to answer. The task waits up to 5 minutes." : {
       "comment" : "The notification's body when a task has a question for the person. The Mac sends this English as the key.",
@@ -488,10 +490,10 @@
       "extractionState" : "manual"
     },
     "Opens the question" : {
-
+      "comment" : "VoiceOver hint on a card that has a question waiting."
     },
     "Order" : {
-
+      "comment" : "The release sheet: the heading of the order, its items and total."
     },
     "Order %@" : {
       "comment" : "A finished card's line. The variable is the shop's order number."
@@ -511,37 +513,37 @@
       "comment" : "A card's line: the order went through and a check failed."
     },
     "Pair" : {
-
+      "comment" : "A link in the task list's toolbar to pairing."
     },
     "Pair Again" : {
-
+      "comment" : "Settings: a button that pairs with a Mac again."
     },
     "Pair with your Mac" : {
-
+      "comment" : "The pairing sheet's title, and the button that opens it."
     },
     "Pair with your Mac first, in Threshold's settings." : {
-
+      "comment" : "Under the task field, when a task can't be sent before pairing."
     },
     "Pair with your Mac to send tasks." : {
-
+      "comment" : "The task list before pairing."
     },
     "Paired with %@." : {
-
+      "comment" : "The pairing sheet once paired. The variable is the Mac's name, or \"your Mac\"."
     },
     "Pairing" : {
-
+      "comment" : "Settings: the heading of the pairing section."
     },
     "Pairing again replaces this Mac's pairing, and this iPhone's old certificate stops working." : {
-
+      "comment" : "Settings, under Pairing, once a Mac is paired."
     },
     "Pairing failed: %@. Make a new code on your Mac and scan it." : {
-
+      "comment" : "The pairing sheet when pairing failed. The variable is the reason."
     },
     "Pairing with your Mac…" : {
-
+      "comment" : "The pairing sheet while pairing runs."
     },
     "Person" : {
-
+      "comment" : "A kind of vault entry: someone the person knows."
     },
     "Phone" : {
       "comment" : "A vault field: the phone number with its country code."
@@ -556,7 +558,7 @@
       "comment" : "A vault field: the phone number without its country code."
     },
     "Place" : {
-
+      "comment" : "A kind of vault entry: a place."
     },
     "postal code" : {
       "comment" : "A vault field, mid-sentence."
@@ -565,29 +567,29 @@
       "comment" : "A vault field."
     },
     "Preference" : {
-
+      "comment" : "A kind of vault entry: something the person likes."
     },
     "Reading your notes" : {
-
+      "comment" : "A card's phase: the Mac is reading the vault for the task."
     },
     "Ready for Face ID" : {
-
+      "comment" : "A card's phase: the order is ready for the person to check and send with Face ID."
     },
     "Ready to send your order" : {
       "comment" : "The notification's title when an order is ready for Face ID. The Mac sends this English as the key.",
       "extractionState" : "manual"
     },
     "Remove" : {
-
+      "comment" : "The button confirming that a delivery profile is removed."
     },
     "Remove %@?" : {
-
+      "comment" : "The title of the confirmation before a delivery profile is removed. The variable is the profile's label, such as Studio."
     },
     "Remove Profile" : {
-
+      "comment" : "A button in a profile's editor that removes the profile."
     },
     "Save" : {
-
+      "comment" : "Saves a profile or a vault entry."
     },
     "security code" : {
       "comment" : "A vault field, mid-sentence."
@@ -596,13 +598,13 @@
       "comment" : "A vault field: the card's security code."
     },
     "Send" : {
-
+      "comment" : "The question sheet's button that sends the answers; also the VoiceOver label of the task field's send button."
     },
     "Send a Task" : {
-
+      "comment" : "The Shortcuts action's name."
     },
     "Send with Face ID" : {
-
+      "comment" : "The release sheet's button: Face ID, then the details are sent to the shop."
     },
     "Send your details to %@" : {
       "comment" : "Face ID's reason, when sending the details needs Face ID again. The variable is the shop's address."
@@ -611,16 +613,16 @@
       "comment" : "The release sheet's title. The variable is the shop's address."
     },
     "Sending" : {
-
+      "comment" : "A card's phase: the task is on its way to the Mac."
     },
     "Sending to your Mac…" : {
-
+      "comment" : "Under the task field while a task is sent."
     },
     "Sending…" : {
-
+      "comment" : "A sheet's button while the answer or the details are sent."
     },
     "Sends a task to Threshold on your Mac. Nothing of yours leaves your iPhone without your Face ID." : {
-
+      "comment" : "The Shortcuts action's description."
     },
     "Sent to %@" : {
       "comment" : "The release sheet, a moment after sending. The variable is the shop's address."
@@ -632,37 +634,37 @@
       "comment" : "Siri's reply when a task reached the Mac."
     },
     "Set" : {
-
+      "comment" : "A profile field's row: it holds a value, not yet shown."
     },
     "Settings" : {
-
+      "comment" : "The settings screen's title, and the button that opens it."
     },
     "Show All" : {
-
+      "comment" : "Unfolds the brief the agent was told, on the task's detail."
     },
     "Show Details with Face ID" : {
-
+      "comment" : "The release sheet's first button: Face ID shows the details that would be sent."
     },
     "Show Less" : {
-
+      "comment" : "Folds the brief the agent was told back to its beginning."
     },
     "Show the details %@ asks for" : {
       "comment" : "Face ID's reason, before the details are shown. The variable is the shop's address."
     },
     "Show Values" : {
-
+      "comment" : "A profile's editor: Face ID shows the profile's values."
     },
     "Siri and Shortcuts" : {
-
+      "comment" : "Settings: the heading of the Siri section."
     },
     "Size" : {
-
+      "comment" : "A kind of vault entry: a clothing or other size."
     },
     "Size %@" : {
       "comment" : "An order line's size. The variable is the shop's own word for it, such as M."
     },
     "Sizes, preferences, people and places: what Threshold may use to understand a task. Keep particulars, like addresses and numbers, in a profile." : {
-
+      "comment" : "Under the vault's entries."
     },
     "Something from your vault is in this task. Take it out: Threshold fills it in when a shop asks, after your Face ID." : {
       "comment" : "Why a task wasn't sent, when the field can't be named."
@@ -671,10 +673,10 @@
       "comment" : "A vault field."
     },
     "Stop This Task" : {
-
+      "comment" : "An answer on the question sheet: the task stops."
     },
     "Stopped" : {
-
+      "comment" : "A card's phase: the task was stopped or declined."
     },
     "Stopped at checkout, before sending your details." : {
       "comment" : "A card's line: the run stopped at the shop's checkout."
@@ -695,7 +697,7 @@
       "comment" : "A vault field, mid-sentence."
     },
     "Task" : {
-
+      "comment" : "The Shortcuts action's parameter: the words of the task."
     },
     "The agent" : {
       "comment" : "An agent the phone doesn't name.\nThe agent, when the card doesn't name it, in who sees the details or a note."
@@ -734,43 +736,43 @@
       "comment" : "How long the question stays open. The variable is a countdown, such as 4:52."
     },
     "The task's text was withheld." : {
-
+      "comment" : "Stands in for a task's words when the phone kept them off the card."
     },
     "these notes" : {
-
+      "comment" : "Mid-sentence, for several vault notes: \"Threshold thinks these notes may matter…\"."
     },
     "These values can't be read with Face ID as it is now. Enter them again." : {
-
+      "comment" : "A profile's editor, when Face ID was reset and the values can't be read."
     },
     "This device can't scan the pairing code." : {
-
+      "comment" : "The pairing sheet on a device without a camera, under \"No camera to scan with\"."
     },
     "This has your %@ in it. Take it out: Threshold fills it in from your vault when a shop asks, after your Face ID." : {
       "comment" : "Under the composer, as a task is typed. The variable is a vault field's name, mid-sentence, such as \"street address\"."
     },
     "This iPhone needs a passcode." : {
-
+      "comment" : "The release sheet, when the iPhone has no passcode, which Face ID needs."
     },
     "This is its beginning." : {
       "comment" : "The agent's block: the brief was longer than the card carries."
     },
     "this note" : {
-
+      "comment" : "Mid-sentence, for one vault note: \"Threshold thinks this note may matter…\"."
     },
     "This question timed out, and the task stopped." : {
       "comment" : "The question sheet, past its expiry."
     },
     "This task isn't here anymore" : {
-
+      "comment" : "The task's detail after its card was deleted."
     },
     "Threshold" : {
-
+      "comment" : "The app's name, the task list's title. Usually not translated."
     },
     "Threshold asks you before it uses an entry marked to ask, such as one about health or money." : {
-
+      "comment" : "Under the vault entry's ask-first switch."
     },
     "Threshold can't read your vault's check, so nothing was sent. Open Settings to see why." : {
-
+      "comment" : "Under the task field when the vault can't be checked."
     },
     "Threshold chose %@ from your notes." : {
       "comment" : "A task's detail: the draw chose the profile. The variable is its label."
@@ -791,10 +793,10 @@
       }
     },
     "To send a task with Siri, find Threshold in the Shortcuts app and turn on its Siri switch, then say “Give Threshold a task”. Tasks are sent only while your iPhone is on your home network." : {
-
+      "comment" : "Settings, under Siri and Shortcuts. The quoted phrase is the Siri phrase in this language."
     },
     "Total" : {
-
+      "comment" : "The release sheet: the order's total."
     },
     "town" : {
       "comment" : "A vault field, mid-sentence."
@@ -803,49 +805,49 @@
       "comment" : "A vault field."
     },
     "Use It" : {
-
+      "comment" : "An answer to the question sheet's note, in a picker: the task may use it."
     },
     "Use It for This Task" : {
-
+      "comment" : "An answer to the question sheet's note: the task may use it, this time only."
     },
     "Use this note" : {
-
+      "comment" : "The VoiceOver name of the picker answering whether a note may be used."
     },
     "Values show after Face ID, and hide whenever Threshold isn't in front." : {
-
+      "comment" : "Under a profile's fields."
     },
     "Vault" : {
-
+      "comment" : "Settings: the heading of the vault's section."
     },
     "What happened" : {
-
+      "comment" : "The task's detail: the heading of what happened, in order."
     },
     "What it was told" : {
       "comment" : "The agent's block: the brief's label."
     },
     "What should Threshold do?" : {
-
+      "comment" : "The task field's placeholder, and Siri's question for the task."
     },
     "What should Threshold know?" : {
-
+      "comment" : "The placeholder of a vault entry's text."
     },
     "What Threshold knows about you, and your delivery profiles. Pairing again keeps what you wrote." : {
-
+      "comment" : "Settings, under Vault."
     },
     "What you asked" : {
-
+      "comment" : "The task's detail: the heading of the task's words."
     },
     "Where should this go?" : {
       "comment" : "The question sheet's title when it asks which delivery profile to use."
     },
     "Where to" : {
-
+      "comment" : "The question sheet: the heading of the delivery profiles to choose from."
     },
     "Working" : {
-
+      "comment" : "A card's phase: the agent is working on the task."
     },
     "Year" : {
-
+      "comment" : "A picker for a payment card's expiry year."
     },
     "You allowed this one." : {
       "comment" : "Your Mac's block: an ask-first note the person allowed."
@@ -891,16 +893,16 @@
       }
     },
     "your default" : {
-
+      "comment" : "Stands in for the default profile's label, mid-sentence, when it can't be read."
     },
     "your default profile" : {
-
+      "comment" : "Stands in for the default profile's label, mid-sentence, when it can't be read."
     },
     "Your default profile" : {
-
+      "comment" : "Stands in for the default profile's label at the start of a sentence, when it can't be read."
     },
     "Your details" : {
-
+      "comment" : "The release sheet: the heading of the details that would be sent."
     },
     "Your details were sent." : {
       "comment" : "A task's detail: a release without Face ID (a test stub)."
@@ -908,11 +910,14 @@
     "Your iPhone couldn't share your notes, so the task stopped before it began." : {
       "comment" : "A card's line: the vault's notes couldn't be granted."
     },
+    "your Mac" : {
+      "comment" : "Stands in for the Mac's name, mid-sentence, when it has none."
+    },
     "Your Mac" : {
-
+      "comment" : "The task's detail: the heading of the block saying what the Mac learned."
     },
     "Your Mac can't be reached, so nothing was sent. Threshold sends tasks only on your home network." : {
-
+      "comment" : "Under the task field when the Mac can't be reached."
     },
     "Your Mac couldn't start the task." : {
       "comment" : "A card's line: the run couldn't start."
@@ -927,16 +932,16 @@
       "comment" : "A card's line: the Mac has no paired iPhone."
     },
     "Your Mac isn't reachable, so nothing was sent." : {
-
+      "comment" : "A sheet, when the answer or the details couldn't reach the Mac."
     },
     "Your Mac isn't reachable. Nothing has been read or sent." : {
-
+      "comment" : "The release sheet while the Mac can't be reached."
     },
     "Your Mac isn't reachable. Nothing is sent until it is." : {
-
+      "comment" : "The question sheet while the Mac can't be reached."
     },
     "Your Mac isn't reachable. Tasks send on your home network." : {
-
+      "comment" : "Under the task field while the Mac can't be reached."
     },
     "Your Mac read your notes and used %lld." : {
       "comment" : "A task's detail: how many notes the draw used. The variable is a count."
@@ -963,10 +968,10 @@
       "comment" : "Under the delivery profiles. The variable is the default profile's label."
     },
     "Your notes don't have a size for this, so the task goes on without one." : {
-
+      "comment" : "The question sheet, when the vault has no size for the task and nothing else is asked."
     },
     "Your notes don't have a size for this." : {
-
+      "comment" : "The question sheet, when the vault has no size for the task."
     },
     "Your order is ready to check and send." : {
       "comment" : "A card whose release waits for Face ID."
@@ -975,7 +980,7 @@
       "comment" : "A task's detail: the ask disagreed with a note, and the ask was followed."
     },
     "Your Vault" : {
-
+      "comment" : "The vault screen's title, and the row that opens it."
     }
   },
   "version" : "1.0"
