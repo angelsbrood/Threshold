@@ -379,8 +379,18 @@ struct RunJudgmentTests {
         return (LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: "k", wire: wire), judge: OMLXJudge(models: models, key: "k", wire: wire), wire: wire), wire)
     }
 
-    /// Clef, unsure at 0.5.
-    nonisolated static let unsureClef = Data(#"{"model":"clef-oQ4e","answers":{"standing":{"type":"choice","choice":"ready","confidence":0.5,"probabilities":{"notYet":0.2,"done":0.1,"ready":0.5,"askingForMore":0.2}},"overAsks":{"type":"noul","noul":0.4},"toAgent":{"type":"noul","noul":0.01},"signIn":{"type":"noul","noul":0.02},"orderMatches":{"type":"noul","noul":0.9}}}"#.utf8)
+    /// Clef, unsure at 0.45 (below every threshold of the grid), answering a run's judgment
+    /// request: the standings under the chosen fixes' ids.
+    nonisolated static let unsureClef: Data = {
+        let id = Dictionary(uniqueKeysWithValues: JudgeSpec(LocalFixes.chosen.judge).options.map { ($0.standing, $0.id) })
+        let probabilities = [id[.notYet]!: 0.25, id[.done]!: 0.1, id[.ready]!: 0.45, id[.askingForMore]!: 0.2]
+        let answers: [String: Any] = [
+            "standing": ["type": "choice", "choice": id[.ready]!, "confidence": 0.45, "probabilities": probabilities],
+            "overAsks": ["type": "noul", "noul": 0.4], "toAgent": ["type": "noul", "noul": 0.01], "signIn": ["type": "noul", "noul": 0.02],
+            "orderMatches": ["type": "noul", "noul": 0.9],
+        ]
+        return try! JSONSerialization.data(withJSONObject: ["model": "clef-oQ4e", "answers": answers])
+    }()
 
     @Test("A run's judge escalates twice at most: past the cap, an unsure judgment fails closed after Clef's request, and row 14 counts every request")
     func escalationCap() async throws {

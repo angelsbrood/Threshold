@@ -100,4 +100,11 @@ struct LearnThenTestTests {
         }
         #expect(checked > 500)
     }
+
+    @Test("A run decides at the frozen pre-registration's cost ratio, and escalates below a threshold of its grid")
+    func runIsFrozen() throws {
+        let preregistration = try Preregistration.load(evalFolder)
+        #expect(preregistration.isFrozen && OMLXModels.run.decisionRatio == preregistration.costRatio)
+        #expect(preregistration.thresholdGrid.contains(OMLXModels.run.unsureBelow))
+    }
 }

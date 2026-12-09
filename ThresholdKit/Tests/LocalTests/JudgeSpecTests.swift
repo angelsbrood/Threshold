@@ -197,7 +197,7 @@ struct JudgeSpecTests {
     @Test("Fixes by name; every combination of them builds a schema")
     func names() throws {
         #expect(try LocalFixes("stock") == .stock && LocalFixes("chosen") == .chosen)
-        #expect(LocalFixes.chosen == .stock && LocalFixes.stock.name == "stock" && "\(LocalFixes.stock)" == "stock")
+        #expect(LocalFixes.chosen != .stock && LocalFixes.stock.name == "stock" && "\(LocalFixes.stock)" == "stock")
         #expect(try LocalFixes("ids, state").name == "state,ids")
         #expect(try LocalFixes("blocked").judge == [.blocked])
         #expect(throws: LocalFixes.UnknownFix.self) { try LocalFixes("sharper") }

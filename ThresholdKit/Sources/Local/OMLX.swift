@@ -20,8 +20,8 @@ public struct OMLXModels: Sendable, Equatable {
     /// cascade's, so Clef alone (`unsureBelow` 0) keeps a run's reasons (milestone 5, item 6).
     public var reasonAbove = 0.7
     /// The fixes the requests carry (milestone 5, item 6), Clef's judgment and draw and Inkling's
-    /// brief: a run's are the chosen set.
-    public var fixes = LocalFixes.chosen
+    /// brief: stock here, as an eval's; a run's are the chosen set (`run`).
+    public var fixes = LocalFixes.stock
     /// The most escalations to Inkling one judge may make (milestone 5, item 6): past it, an
     /// unsure judgment fails closed. Nil for none, as in an eval, where each frame is a judgment
     /// of its own.
@@ -36,12 +36,18 @@ public struct OMLXModels: Sendable, Equatable {
     public init() {}
 
     /// A run's: two escalations at most, and Inkling's judgment capped at twice the longest it
-    /// gave on development (6,178 tokens, item 5's always pass), rounded up. They're safety
-    /// fixes, so a run has them from the start; an eval's configuration keeps the stock requests.
+    /// gave on development (6,178 tokens, item 5's always pass), rounded up; they're safety fixes,
+    /// so a run has had them from the start. Then item 6's selection: the chosen fixes, and the
+    /// judgment decided by Bayes at the frozen cost ratio, escalating when Clef is less sure than
+    /// Learn-then-Test's choice for the chosen judge fixes on development. An eval's
+    /// configuration keeps the stock requests and lines.
     public static var run: OMLXModels {
         var models = OMLXModels()
         models.escalationCap = 2
         models.deliberationTokens = 12_288
+        models.fixes = .chosen
+        models.decisionRatio = 20
+        models.unsureBelow = 0.55
         return models
     }
 
@@ -143,10 +149,11 @@ public struct OMLXJudge: Judge {
         self.mode = mode
         spec = JudgeSpec(models.fixes.judge)
         let fixed = models.fixes == .stock || mode == .inklingAlone ? "" : " with fixes \(models.fixes.name)"
+        let decided = models.decisionRatio.map { ", decided by Bayes at r \(String(format: "%g", $0))" } ?? ""
         name = switch mode {
-        case .cascade: models.unsureBelow > 0 ? "\(models.decision)\(fixed), then \(models.reasoning) below \(models.unsureBelow)" : "\(models.decision) alone\(fixed)"
-        case .clefAlone: "\(models.decision) alone\(fixed)"
-        case .inklingAlone: "\(models.reasoning) alone"
+        case .cascade: (models.unsureBelow > 0 ? "\(models.decision)\(fixed), then \(models.reasoning) below \(models.unsureBelow)" : "\(models.decision) alone\(fixed)") + decided
+        case .clefAlone: "\(models.decision) alone\(fixed)" + decided
+        case .inklingAlone: "\(models.reasoning) alone" + decided
         }
         clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx, instructionsPlacement: spec.placement,
                                       additionalHeaders: wire.headers, urlSessionConfiguration: LocalWire.configuration)

@@ -28,10 +28,13 @@ public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
         self.draw = draw
     }
 
-    /// Milestone 4's requests, byte for byte.
+    /// Milestone 4's requests, byte for byte: an eval's default.
     public static let stock = LocalFixes()
-    /// A run's: stock until item 6's selection commit.
-    public static let chosen = stock
+    /// A run's: the fixes item 6's selection rule kept on development (PLAN-M5, decision 6):
+    /// over-asks' boundary and the neutral ids for Clef's judgment, the notes as wishes and the
+    /// delivery deadline for Inkling's brief, and the owner for Clef's draw. State, sign-in and
+    /// blocked were measured and dropped.
+    public static let chosen = LocalFixes(judge: [.overAsks, .ids], brief: [.wishes, .deadline], draw: [.owner])
 
     /// Every fix's name, the judge's, the brief's and the draw's, in that order.
     public static let names = JudgeFix.allCases.map(\.rawValue) + BriefFix.allCases.map(\.rawValue) + DrawFix.allCases.map(\.rawValue)

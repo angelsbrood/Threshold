@@ -232,6 +232,8 @@ struct LocalWireTests {
         var alone = OMLXModels()
         alone.unsureBelow = 0
         #expect(OMLXJudge(models: OMLXModels(), key: "k", wire: wire).name == "clef-oQ4e, then Inkling-2-Mini-oQ4e-mtp below 0.7")
+        #expect(OMLXJudge(models: .run, key: "k", wire: wire).name
+            == "clef-oQ4e with fixes over-asks,ids,wishes,deadline,owner, then Inkling-2-Mini-oQ4e-mtp below 0.55, decided by Bayes at r 20")
         #expect(OMLXJudge(models: alone, key: "k", wire: wire).name == "clef-oQ4e alone")
     }
 

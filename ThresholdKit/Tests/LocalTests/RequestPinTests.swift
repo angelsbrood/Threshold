@@ -71,13 +71,19 @@ struct RequestPinTests {
         }
     }
 
-    @Test("A run's settings change Inkling's judgment alone, by its token cap; the identity names the escalation cap; a run's setup has them")
+    @Test("A run's settings: the chosen fixes' requests, Inkling's judgment stock but for its token cap; the identity names the cap, the threshold, the ratio and the fixes; a run's setup has them")
     func runSettings() async throws {
         let run = OMLXModels.run
         #expect(run.escalationCap == 2 && run.deliberationTokens == 12_288 && OMLXModels().escalationCap == nil && OMLXModels().deliberationTokens == nil)
-        #expect(run.identity == OMLXModels().identity.merging(["escalationCap": "2"]) { $1 })
+        // Learn-then-Test's choice for the chosen judge fixes on development (item 6's selection).
+        #expect(run.unsureBelow == 0.55 && run.decisionRatio == 20)
+        #expect(OMLXModels().decisionRatio == nil && OMLXModels().unsureBelow == 0.7 && OMLXModels().fixes == .stock)
+        #expect(run.identity == OMLXModels().identity.merging(["escalationCap": "2", "decisionRatio": "20.0", "unsureBelow": "\(run.unsureBelow)",
+                                                               "fixes": LocalFixes.chosen.name]) { $1 })
+        var chosen = OMLXModels()
+        chosen.fixes = .chosen
         for kind in RequestSkeleton.Kind.allCases where kind != .judgmentInkling {
-            #expect(try await RequestSkeleton.pin(kind, models: run) == Self.pins[kind], "\(kind.rawValue)")
+            #expect(try await RequestSkeleton.pin(kind, models: run) == RequestSkeleton.pin(kind, models: chosen), "\(kind.rawValue)")
         }
         var body = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.judgmentInkling, models: run)) as? [String: Any])
         #expect(body.removeValue(forKey: "max_completion_tokens") as? Int == 12_288)
