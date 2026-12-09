@@ -149,12 +149,12 @@ struct FixesTests {
     @Test("A run carries the chosen fixes, the selection's; an eval's default is stock")
     func runs() async throws {
         #expect(OMLXModels().fixes == .stock && OMLXModels.run.fixes == .chosen)
-        #expect(LocalFixes.chosen.name == "over-asks,ids,wishes,deadline,owner")
+        #expect(LocalFixes.chosen.name == "over-asks,ids,wishes,deadline,unshown,owner")
         var chosen = OMLXModels()
         chosen.fixes = .chosen
         // Each fixed request is the chosen fixes' own; the rest are stock.
         let fixed: [RequestSkeleton.Kind: Bool] = [.judgmentClef: true, .draw: true, .brief: LocalFixes.chosen.brief.contains(.deadline),
-                                                   .briefNotes: !LocalFixes.chosen.brief.isEmpty]
+                                                   .briefNotes: LocalFixes.chosen.brief.contains(where: \.changesTheWriter)]
         for kind in RequestSkeleton.Kind.allCases where kind != .judgmentInkling {
             #expect(try await RequestSkeleton.pin(kind, models: .run) == RequestSkeleton.pin(kind, models: chosen), "\(kind.rawValue)")
             #expect((try await RequestSkeleton.pin(kind, models: .run) != RequestPinTests.pins[kind]) == (fixed[kind] ?? false), "\(kind.rawValue)")
