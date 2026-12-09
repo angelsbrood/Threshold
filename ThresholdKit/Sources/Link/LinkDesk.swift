@@ -189,13 +189,14 @@ public actor LinkDesk {
         let expires: Date
         let waiter: Waiter
         let expiry: Task<Void, Never>
-        /// The notification's notice, until it goes or isn't needed (`noticeIfAway`).
+        /// The notification's notice, until it goes or isn't needed (`noticeWhenAway`).
         var notice: Notice?
     }
 
     private let runner: Runner
     private let window: Duration
     private let contextWindow: Duration
+    private let awayGrace: Duration
     private let tripwire: LinkTripwire
     private let notify: @Sendable (Notice) -> Void
     private let known: Mutex<[AutofillField]>
@@ -205,6 +206,8 @@ public actor LinkDesk {
     /// The sessions attached, oldest first. The last is current.
     private var attached: [(id: Int, send: LinkSend)] = []
     private var sessions = 0
+    /// Since when no session has been up; nil while one is.
+    private var away: ContinuousClock.Instant? = .now
 
     private var current: (id: Int, send: LinkSend)? {
         attached.last
@@ -214,10 +217,13 @@ public actor LinkDesk {
     /// `contextWindow`, an ask for the context, which the phone answers on its own. A card
     /// whose text trips `tripwire` goes out with its text withheld. `fields` are the vault's,
     /// as last known (the Mac keeps them with its record of the phone), until a `Hello` says.
-    public init(window: Duration = .seconds(300), contextWindow: Duration = .seconds(30), tripwire: LinkTripwire = .profile,
-                fields: [AutofillField] = [], notify: @escaping @Sendable (Notice) -> Void = { _ in }, runner: @escaping Runner) {
+    /// `awayGrace` is how long no session must be up before a request's notification goes.
+    public init(window: Duration = .seconds(300), contextWindow: Duration = .seconds(30), awayGrace: Duration = .seconds(5),
+                tripwire: LinkTripwire = .profile, fields: [AutofillField] = [], notify: @escaping @Sendable (Notice) -> Void = { _ in },
+                runner: @escaping Runner) {
         self.window = window
         self.contextWindow = contextWindow
+        self.awayGrace = awayGrace
         self.tripwire = tripwire
         self.notify = notify
         self.known = Mutex(fields)
@@ -237,6 +243,7 @@ public actor LinkDesk {
     public func attach(_ send: @escaping LinkSend, fields: [AutofillField], push: Data? = nil) -> Int {
         sessions += 1
         attached.append((sessions, send))
+        away = nil
         known.withLock { $0 = fields }
         notify(.greeted(fields: fields, push: push))
         for request in requests.values.sorted(by: { $0.expires < $1.expires }) {
@@ -246,24 +253,41 @@ public actor LinkDesk {
     }
 
     /// Session `id` ended. If it was current, the newest session still open takes over. If it
-    /// was the last, each request still open gets the notification it held back.
+    /// was the last, each request still open gets the notification it held back, unless a
+    /// session is up again within `awayGrace`.
     public func detach(_ id: Int) {
         let wasCurrent = current?.id == id
         attached.removeAll { $0.id == id }
         if wasCurrent { catchUp(cards: true) }
         if attached.isEmpty {
-            for (request, _) in requests.sorted(by: { $0.value.expires < $1.value.expires }) { noticeIfAway(request) }
+            away = .now
+            noticeWhenAway()
         }
     }
 
     /// One alert per request (2026-12-09): the Live Activity's, when the task has one
-    /// (`ActivityPush`), else the notification's notice. The notice goes only while no session
-    /// is up: a linked iPhone shows the request itself, in the sheet or in Siri, so it waits
-    /// until the last session ends with the request still open (milestone 6, item 10). Once.
-    private func noticeIfAway(_ request: UUID) {
-        guard let open = requests[request], let notice = open.notice else { return }
-        requests[request]?.notice = nil
-        if tasks[open.task]?.activity == nil { notify(notice) }
+    /// (`ActivityPush`), else the notification's notice. The notice goes only once no session
+    /// has been up for `awayGrace`: a linked iPhone shows the request itself, in the sheet or in
+    /// Siri (milestone 6, item 10), and a phone that only connects again is back within it. At
+    /// the Siri sitting, the notification went in the moment between the old session and the
+    /// one Siri's answer came on. Once.
+    private func noticeWhenAway() {
+        guard let away else { return }
+        let left = awayGrace - (.now - away)
+        guard left > .zero else { return noticeAway() }
+        Task {
+            try? await Task.sleep(for: left)
+            await self.noticeAway()
+        }
+    }
+
+    private func noticeAway() {
+        guard let away, ContinuousClock.now - away >= awayGrace else { return }
+        for (request, open) in requests.sorted(by: { $0.value.expires < $1.value.expires }) {
+            guard let notice = open.notice else { continue }
+            requests[request]?.notice = nil
+            if tasks[open.task]?.activity == nil { notify(notice) }
+        }
     }
 
     /// The phone spoke on session `id`, so that's the one it kept: it becomes current.
@@ -491,7 +515,7 @@ public actor LinkDesk {
                                                 notice: notice)
                 if waits { update(task) { $0.state = .waitingForYou } }
                 send(frame)
-                if current == nil { noticeIfAway(request) }
+                noticeWhenAway()
             }
         } onCancel: {
             Task { await self.close(request, because: .cancelled) }

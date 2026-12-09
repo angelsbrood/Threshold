@@ -401,7 +401,7 @@ struct LinkDeskTests {
     /// no session to show it on (milestone 6, item 10): when the last session ends with it open.
     @Test func eachHelloIsNoticedAndAnAskOnceTheIPhoneIsAway() async throws {
         let notices = Collected<LinkDesk.Notice>()
-        let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.asking(into: Collected<String>()))
+        let desk = LinkDesk(awayGrace: .zero, notify: { notices.add($0) }, runner: Self.asking(into: Collected<String>()))
         let push = Data([1, 2, 3])
         let session = await desk.attach(Wire().send, fields: [.name], push: push)
         _ = await desk.receive(try raw(Self.submit("buy oat milk")))
@@ -416,7 +416,7 @@ struct LinkDeskTests {
     @Test func anAskAnsweredWhileLinkedIsNeverNoticed() async throws {
         let notices = Collected<LinkDesk.Notice>()
         let outcomes = Collected<String>()
-        let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.asking(into: outcomes))
+        let desk = LinkDesk(awayGrace: .zero, notify: { notices.add($0) }, runner: Self.asking(into: outcomes))
         let session = await desk.attach(Wire().send, fields: [.name])
         _ = await desk.receive(try raw(Self.submit("buy oat milk")), session: session)
         #expect(await until { await desk.openAsks.count == 1 })
@@ -431,7 +431,7 @@ struct LinkDeskTests {
     /// and goes once: a session that comes and goes after doesn't send it again.
     @Test func theNoticeWaitsForTheLastSessionAndGoesOnce() async throws {
         let notices = Collected<LinkDesk.Notice>()
-        let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.asking(into: Collected<String>()))
+        let desk = LinkDesk(awayGrace: .zero, notify: { notices.add($0) }, runner: Self.asking(into: Collected<String>()))
         let first = await desk.attach(Wire().send, fields: [.name])
         let second = await desk.attach(Wire().send, fields: [.name])
         _ = await desk.receive(try raw(Self.submit("buy oat milk")), session: second)
@@ -443,6 +443,25 @@ struct LinkDeskTests {
         #expect(asked() == 1)
         await desk.detach(await desk.attach(Wire().send, fields: [.name]))
         #expect(asked() == 1)
+    }
+
+    /// A phone that only connects again, as Siri's answer does, is back within the grace, and
+    /// its ask isn't noticed. One that stays away is noticed once the grace has passed, not before.
+    @Test func theNoticeWaitsOutAShortAbsence() async throws {
+        let notices = Collected<LinkDesk.Notice>()
+        let desk = LinkDesk(awayGrace: .milliseconds(300), notify: { notices.add($0) }, runner: Self.asking(into: Collected<String>()))
+        let first = await desk.attach(Wire().send, fields: [.name])
+        _ = await desk.receive(try raw(Self.submit("buy oat milk")), session: first)
+        #expect(await until { await desk.openAsks.count == 1 })
+        let asked = { notices.all.filter { if case .asked = $0 { true } else { false } }.count }
+        await desk.detach(first)
+        let second = await desk.attach(Wire().send, fields: [.name])
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(asked() == 0, "connected again within the grace")
+        await desk.detach(second)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(asked() == 0, "away, but not yet for the grace")
+        #expect(await until { asked() == 1 })
     }
 
     // MARK: - A task the Mac started

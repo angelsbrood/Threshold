@@ -66,7 +66,7 @@ struct ActivityTests {
     @Test func eachPhaseIsNoticedOnceTheActivityHasAToken() async throws {
         let notices = Collected<LinkDesk.Notice>()
         let gate = Gate()
-        let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.asking(after: gate))
+        let desk = LinkDesk(awayGrace: .zero, notify: { notices.add($0) }, runner: Self.asking(after: gate))
         let wire = Wire()
         _ = await desk.attach(wire.send, fields: [.name])
         let submit = LinkDeskTests.submit()
@@ -105,7 +105,7 @@ struct ActivityTests {
     @Test func aTaskWithoutAnActivityGetsTheNotification() async throws {
         let notices = Collected<LinkDesk.Notice>()
         let gate = Gate()
-        let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.asking(after: gate))
+        let desk = LinkDesk(awayGrace: .zero, notify: { notices.add($0) }, runner: Self.asking(after: gate))
         let wire = Wire()
         let session = await desk.attach(wire.send, fields: [.name])
         let submit = LinkDeskTests.submit()
@@ -140,7 +140,7 @@ struct ActivityTests {
     /// the desk doesn't hold; and a task with no token is never noticed.
     @Test func aPhaseGoesOnlyToATokenTheDeskHolds() async throws {
         let notices = Collected<LinkDesk.Notice>()
-        let desk = LinkDesk(notify: { notices.add($0) }) { run in
+        let desk = LinkDesk(awayGrace: .zero, notify: { notices.add($0) }) { run in
             await run.update(.working, provider: "scripted")
         }
         _ = await desk.attach(Wire().send, fields: [])

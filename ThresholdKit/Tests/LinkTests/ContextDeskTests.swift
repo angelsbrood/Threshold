@@ -175,7 +175,7 @@ struct ContextDeskTests {
     @Test func aQuestionWaitsForThePerson() async throws {
         let outcomes = Collected<String>()
         let notices = Collected<LinkDesk.Notice>()
-        let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.questioning(into: outcomes))
+        let desk = LinkDesk(awayGrace: .zero, notify: { notices.add($0) }, runner: Self.questioning(into: outcomes))
         let wire = Wire()
         _ = await desk.attach(wire.send, fields: [])
         let submit = Self.submit()
