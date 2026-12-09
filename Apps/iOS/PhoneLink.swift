@@ -71,6 +71,9 @@ final class PhoneLink {
     /// The questions put off with Not Now: their cards say they need an answer, and a tap
     /// opens them again (`reopen(_:)`).
     private(set) var putOff: Set<UUID> = []
+    /// The questions whose task the person stopped here, on the sheet or in Siri: the
+    /// withdrawal that follows closes the sheet unsaid, not with "stopped on your Mac".
+    private var stopped: Set<UUID> = []
 
     /// What the sheet shows: an ask's review first, else a question; of each, the one a tapped
     /// push was for, else the soonest to expire.
@@ -428,6 +431,18 @@ final class PhoneLink {
         await within(limit) { self.tasks.first { $0.id == id }?.contextRead != nil }
     }
 
+    /// Waits up to `limit` for task `id`'s draw to end, for the App Intent (milestone 6, item
+    /// 10): its question, if one comes, for Siri to ask. Nil once the draw's line is on the card
+    /// (it went on without a question), once the task has ended, or after `limit`.
+    func question(of id: UUID, within limit: Duration) async -> LinkWire.DrawQuestion? {
+        _ = await within(limit) {
+            guard !self.questions.contains(where: { $0.task == id }) else { return true }
+            guard let card = self.tasks.first(where: { $0.id == id })?.card else { return false }
+            return card.draw != nil || card.state.isFinal
+        }
+        return questions.first { $0.task == id }
+    }
+
     /// Answers a draw question.
     func answer(_ question: LinkWire.DrawQuestion, _ answer: DrawAnswer) async throws {
         try await desk.answer(question.request, answer)
@@ -445,16 +460,25 @@ final class PhoneLink {
         }
     }
 
-    /// Stops the question's task: the Mac cancels it and withdraws the question, which then
-    /// closes the sheet unsaid.
-    func stop(_ prompt: QuestionPrompt) async {
-        prompt.stopping = true
-        prompt.stage = .sending
+    /// Stops `question`'s task, from the sheet or Siri: the Mac cancels it and withdraws the
+    /// question, which then closes its sheet unsaid. Throws if the Mac wasn't told.
+    func stop(_ question: LinkWire.DrawQuestion) async throws {
+        stopped.insert(question.request)
         do {
-            try await desk.cancel(prompt.question.task)
+            try await desk.cancel(question.task)
             log.notice("question: the task's stop asked")
         } catch {
-            prompt.stopping = false
+            stopped.remove(question.request)
+            throw error
+        }
+    }
+
+    /// The sheet's Stop This Task; if the Mac can't be told, the sheet says so and stays.
+    func stop(_ prompt: QuestionPrompt) async {
+        prompt.stage = .sending
+        do {
+            try await stop(prompt.question)
+        } catch {
             prompt.stage = .failed(Self.notSent(error))
         }
     }
@@ -494,8 +518,9 @@ final class PhoneLink {
     /// or stopped here, the sheet goes on to the next; else it says how it ended.
     private func endQuestion(_ request: UUID, _ ending: QuestionPrompt.Ending?) {
         questions.removeAll { $0.request == request }
+        let stoppedHere = stopped.remove(request) != nil
         guard let asking, asking.id == request, !asking.isEnded else { return }
-        if let ending, !asking.stopping {
+        if let ending, !stoppedHere {
             asking.stage = .ended(ending)
         } else {
             self.asking = nextQuestion.map(QuestionPrompt.init)

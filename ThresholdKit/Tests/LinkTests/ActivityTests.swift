@@ -99,34 +99,41 @@ struct ActivityTests {
     }
 
     /// A task with no activity (Siri's, Live Activities off, or the token not yet come) gets the
-    /// notification's notice for its question and its ask, and no phase.
+    /// notification's notice for its question and its ask, and no phase: the question's once
+    /// the iPhone's session ends with it still open (item 10), the ask's at once, since it opens
+    /// with no session up.
     @Test func aTaskWithoutAnActivityGetsTheNotification() async throws {
         let notices = Collected<LinkDesk.Notice>()
         let gate = Gate()
         let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.asking(after: gate))
         let wire = Wire()
-        _ = await desk.attach(wire.send, fields: [.name])
+        let session = await desk.attach(wire.send, fields: [.name])
         let submit = LinkDeskTests.submit()
         _ = await desk.receive(try raw(submit))
         gate.lift()
 
         #expect(await until { !wire.of(LinkWire.DrawQuestion.self).isEmpty })
         let question = try #require(wire.of(LinkWire.DrawQuestion.self).first)
+        #expect(kinds(notices, question: question.request).isEmpty, "linked: the iPhone shows the question itself")
+        await desk.detach(session)
+        #expect(kinds(notices, question: question.request) == ["question"])
         _ = await desk.receive(try raw(ContextDeskTests.answer(question.request)))
-        #expect(await until { !wire.of(LinkWire.AuthorizationAsk.self).isEmpty })
-        let ask = try #require(wire.of(LinkWire.AuthorizationAsk.self).first)
+        #expect(await until { await !desk.openAsks.isEmpty })
+        let ask = try #require(await desk.openAsks.first)
         _ = await desk.receive(try raw(LinkWire.AuthorizationDecline(request: ask.request, reason: "the person tapped Don't Send")))
         #expect(await until { await desk.card(submit.id)?.state == .refused })
+        #expect(kinds(notices, question: question.request, ask: ask.request) == ["question", "ask"])
+    }
 
-        let kinds = notices.all.compactMap { notice -> String? in
+    private func kinds(_ notices: Collected<LinkDesk.Notice>, question: UUID, ask: UUID? = nil) -> [String] {
+        notices.all.compactMap { notice -> String? in
             switch notice {
-            case .questioned(let asked): asked.request == question.request ? "question" : "another question"
-            case .asked(let asked): asked.request == ask.request ? "ask" : "another ask"
+            case .questioned(let asked): asked.request == question ? "question" : "another question"
+            case .asked(let asked): asked.request == ask ? "ask" : "another ask"
             case .phase: "phase"
             case .greeted: nil
             }
         }
-        #expect(kinds == ["question", "ask"])
     }
 
     /// A new token gets the phase again; the same token twice doesn't, nor a token for a task

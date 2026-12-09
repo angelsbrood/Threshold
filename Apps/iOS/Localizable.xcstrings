@@ -290,13 +290,16 @@
       "comment" : "A section of details from the default profile."
     },
     "Go On Without a Size" : {
-      "comment" : "An answer on the question sheet: the task goes on although the vault has no size for it."
+      "comment" : "An answer to the question, on the sheet or in Siri: the task goes on although the vault has no size for it."
     },
     "Go on without a size?" : {
       "comment" : "The question sheet's title when the vault lacks a detail, such as a size."
     },
     "Goes to your Mac. Claude sees a brief, never your details." : {
       "comment" : "Under the task field: where a task goes, and what the agent (Claude) is told."
+    },
+    "Got it. Threshold may still ask you something before it orders." : {
+      "comment" : "Siri's reply after the person answers the question in Siri."
     },
     "Health" : {
       "comment" : "A kind of vault entry: something about the person's health."
@@ -474,6 +477,12 @@
     },
     "OK" : {
       "comment" : "Dismisses an alert."
+    },
+    "Okay. The question waits in Threshold." : {
+      "comment" : "Siri's reply when the person doesn't answer the question in Siri."
+    },
+    "Okay. The task stops, and nothing is ordered." : {
+      "comment" : "Siri's reply after the person stops the task."
     },
     "On your Mac, open Threshold to show its pairing code, then point the camera at the code. Pairing replaces the Mac paired before." : {
       "comment" : "The pairing sheet, above the camera."
@@ -673,7 +682,7 @@
       "comment" : "A vault field."
     },
     "Stop This Task" : {
-      "comment" : "An answer on the question sheet: the task stops."
+      "comment" : "An answer to the question, on the sheet or in Siri: the task stops."
     },
     "Stopped" : {
       "comment" : "A card's phase: the task was stopped or declined."
@@ -838,7 +847,10 @@
       "comment" : "The task's detail: the heading of the task's words."
     },
     "Where should this go?" : {
-      "comment" : "The question sheet's title when it asks which delivery profile to use."
+      "comment" : "Siri's question for the delivery profile.\nThe question sheet's title when it asks which delivery profile to use."
+    },
+    "Where should this go? Your notes don't have a size, so it goes on without one." : {
+      "comment" : "Siri's question for the delivery profile, when the vault also lacks a detail, such as a size."
     },
     "Where to" : {
       "comment" : "The question sheet: the heading of the delivery profiles to choose from."
@@ -925,6 +937,9 @@
     "Your Mac couldn't verify what your iPhone sent, so none of it was used." : {
       "comment" : "A card's line: the release failed the Mac's check."
     },
+    "Your Mac didn't get that. Open Threshold to answer." : {
+      "comment" : "Siri's reply when the answer to the question didn't reach the Mac."
+    },
     "Your Mac found one of your details in what it sent. The task's checks failed." : {
       "comment" : "The agent's block: the request log's scan found a vault value."
     },
@@ -972,6 +987,9 @@
     },
     "Your notes don't have a size for this." : {
       "comment" : "The question sheet, when the vault has no size for the task."
+    },
+    "Your notes don't have a size for this. Go on without one?" : {
+      "comment" : "Siri's question when the vault lacks a detail, such as a size."
     },
     "Your order is ready to check and send." : {
       "comment" : "A card whose release waits for Face ID."

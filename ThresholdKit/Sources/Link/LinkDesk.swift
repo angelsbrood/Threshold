@@ -137,8 +137,9 @@ public actor LinkDesk {
     public enum Notice: Sendable, Equatable {
         /// A session's `Hello`: the fields the vault answers, and the phone's push token.
         case greeted(fields: [AutofillField], push: Data?)
-        /// An ask is open, for a task with no Live Activity: for the notification, which names
-        /// nothing of it (2026-12-09). A task with one hears of it on the activity (`phase`).
+        /// An ask is open, for a task with no Live Activity, and no session is up to show it: for
+        /// the notification, which names nothing of it (2026-12-09). A task with one hears of it
+        /// on the activity (`phase`); a linked iPhone, in the sheet or in Siri (item 10).
         case asked(LinkWire.AuthorizationAsk)
         /// A draw question is open, likewise.
         case questioned(LinkWire.DrawQuestion)
@@ -188,6 +189,8 @@ public actor LinkDesk {
         let expires: Date
         let waiter: Waiter
         let expiry: Task<Void, Never>
+        /// The notification's notice, until it goes or isn't needed (`noticeIfAway`).
+        var notice: Notice?
     }
 
     private let runner: Runner
@@ -242,11 +245,25 @@ public actor LinkDesk {
         return sessions
     }
 
-    /// Session `id` ended. If it was current, the newest session still open takes over.
+    /// Session `id` ended. If it was current, the newest session still open takes over. If it
+    /// was the last, each request still open gets the notification it held back.
     public func detach(_ id: Int) {
         let wasCurrent = current?.id == id
         attached.removeAll { $0.id == id }
         if wasCurrent { catchUp(cards: true) }
+        if attached.isEmpty {
+            for (request, _) in requests.sorted(by: { $0.value.expires < $1.value.expires }) { noticeIfAway(request) }
+        }
+    }
+
+    /// One alert per request (2026-12-09): the Live Activity's, when the task has one
+    /// (`ActivityPush`), else the notification's notice. The notice goes only while no session
+    /// is up: a linked iPhone shows the request itself, in the sheet or in Siri, so it waits
+    /// until the last session ends with the request still open (milestone 6, item 10). Once.
+    private func noticeIfAway(_ request: UUID) {
+        guard let open = requests[request], let notice = open.notice else { return }
+        requests[request]?.notice = nil
+        if tasks[open.task]?.activity == nil { notify(notice) }
     }
 
     /// The phone spoke on session `id`, so that's the one it kept: it becomes current.
@@ -470,11 +487,11 @@ public actor LinkDesk {
                     guard !Task.isCancelled else { return }
                     self.close(request, because: .expired)
                 }
-                requests[request] = OpenRequest(frame: frame, task: task, expires: expires, waiter: waiter(continuation), expiry: expiry)
+                requests[request] = OpenRequest(frame: frame, task: task, expires: expires, waiter: waiter(continuation), expiry: expiry,
+                                                notice: notice)
                 if waits { update(task) { $0.state = .waitingForYou } }
                 send(frame)
-                // One alert: the activity's, when the task has one (`ActivityPush`), else this.
-                if let notice, tasks[task]?.activity == nil { notify(notice) }
+                if current == nil { noticeIfAway(request) }
             }
         } onCancel: {
             Task { await self.close(request, because: .cancelled) }

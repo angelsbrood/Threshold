@@ -24,8 +24,6 @@ final class QuestionPrompt: Identifiable {
     nonisolated let id: UUID
     let question: LinkWire.DrawQuestion
     var stage: Stage = .open
-    /// The person tapped Stop This Task: the withdrawal that follows closes the sheet unsaid.
-    var stopping = false
 
     var isEnded: Bool {
         if case .ended = stage { true } else { false }

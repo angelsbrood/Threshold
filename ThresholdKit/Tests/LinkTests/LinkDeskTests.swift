@@ -397,15 +397,52 @@ struct LinkDeskTests {
         #expect(desk.vaultFields == [.email, .name])
     }
 
-    @Test func eachHelloAndEachAskIsNoticed() async throws {
+    /// Each `Hello` is noticed. An ask is noticed for the notification only once the iPhone has
+    /// no session to show it on (milestone 6, item 10): when the last session ends with it open.
+    @Test func eachHelloIsNoticedAndAnAskOnceTheIPhoneIsAway() async throws {
         let notices = Collected<LinkDesk.Notice>()
         let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.asking(into: Collected<String>()))
         let push = Data([1, 2, 3])
-        _ = await desk.attach(Wire().send, fields: [.name], push: push)
+        let session = await desk.attach(Wire().send, fields: [.name], push: push)
         _ = await desk.receive(try raw(Self.submit("buy oat milk")))
-        #expect(await until { notices.all.count == 2 })
+        #expect(await until { await desk.openAsks.count == 1 })
         let ask = try #require(await desk.openAsks.first)
+        #expect(notices.all == [.greeted(fields: [.name], push: push)])
+        await desk.detach(session)
         #expect(notices.all == [.greeted(fields: [.name], push: push), .asked(ask)])
+    }
+
+    /// Answered while the iPhone is linked, an ask is never noticed, even once the session ends.
+    @Test func anAskAnsweredWhileLinkedIsNeverNoticed() async throws {
+        let notices = Collected<LinkDesk.Notice>()
+        let outcomes = Collected<String>()
+        let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.asking(into: outcomes))
+        let session = await desk.attach(Wire().send, fields: [.name])
+        _ = await desk.receive(try raw(Self.submit("buy oat milk")), session: session)
+        #expect(await until { await desk.openAsks.count == 1 })
+        let ask = try #require(await desk.openAsks.first)
+        _ = await desk.receive(try raw(Desks.release(ask.request)), session: session)
+        #expect(await until { outcomes.all == ["released name"] })
+        await desk.detach(session)
+        #expect(!notices.all.contains { if case .asked = $0 { true } else { false } })
+    }
+
+    /// With two sessions up (the phone races its routes), the notice waits for the last to end,
+    /// and goes once: a session that comes and goes after doesn't send it again.
+    @Test func theNoticeWaitsForTheLastSessionAndGoesOnce() async throws {
+        let notices = Collected<LinkDesk.Notice>()
+        let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.asking(into: Collected<String>()))
+        let first = await desk.attach(Wire().send, fields: [.name])
+        let second = await desk.attach(Wire().send, fields: [.name])
+        _ = await desk.receive(try raw(Self.submit("buy oat milk")), session: second)
+        #expect(await until { await desk.openAsks.count == 1 })
+        let asked = { notices.all.filter { if case .asked = $0 { true } else { false } }.count }
+        await desk.detach(first)
+        #expect(asked() == 0)
+        await desk.detach(second)
+        #expect(asked() == 1)
+        await desk.detach(await desk.attach(Wire().send, fields: [.name]))
+        #expect(asked() == 1)
     }
 
     // MARK: - A task the Mac started

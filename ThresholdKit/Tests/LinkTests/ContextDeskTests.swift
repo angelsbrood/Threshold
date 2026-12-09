@@ -172,7 +172,7 @@ struct ContextDeskTests {
 
     // MARK: - The Mac's desk: the question
 
-    @Test func aQuestionWaitsForThePersonAndIsNoticedByItsLabels() async throws {
+    @Test func aQuestionWaitsForThePerson() async throws {
         let outcomes = Collected<String>()
         let notices = Collected<LinkDesk.Notice>()
         let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.questioning(into: outcomes))
@@ -185,7 +185,7 @@ struct ContextDeskTests {
         #expect(question.task == submit.id && question.question == Self.question)
         #expect(question.expires.timeIntervalSinceNow > 290 && question.expires.timeIntervalSinceNow <= 300)
         #expect(await desk.card(submit.id)?.state == .waitingForYou)
-        #expect(notices.all.contains(.questioned(question)))
+        #expect(!notices.all.contains(.questioned(question)), "linked: the iPhone shows it itself (item 10)")
 
         #expect(await desk.receive(try raw(Self.answer(question.request, allowed: [Self.sensitive]))) == .handled)
         #expect(await until { outcomes.all == ["answered Studio, 1 allowed"] })
