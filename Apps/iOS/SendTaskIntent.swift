@@ -68,6 +68,9 @@ struct SendTaskIntent: AppIntent, ProgressReportingIntent {
         let options = Self.options(asked)
         guard let index = options.firstIndex(of: chosen) else { return Self.waits }
         Self.log.notice("siri: picked option \(index + 1) of \(options.count)")
+        // The app was suspended while Siri waited, so the session the question came on may be
+        // gone, or only look up: the answer goes on a new one.
+        guard await link.relink(within: .seconds(10)) else { return Self.notTold }
         let answer: DrawAnswer
         if asked.choices.isEmpty {
             guard index == 0 else {

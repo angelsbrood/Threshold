@@ -191,6 +191,22 @@ struct PhoneDeskTests {
         #expect(await phone.openAsks.isEmpty)
     }
 
+    /// Siri's answer waits for a session that started after its wait (`PhoneLink.relink`):
+    /// numbers grow, and the old session's late detach leaves the new one attached.
+    @Test func eachSessionsNumberIsAboveTheOnesBefore() async throws {
+        let phone = PhoneDesk()
+        #expect(await phone.session == nil)
+        let first = await phone.attach(Wire().send)
+        #expect(await phone.session == first)
+        let second = await phone.attach(Wire().send)
+        #expect(second > first)
+        await phone.detach(first)
+        #expect(await phone.session == second)
+        await phone.detach(second)
+        #expect(await phone.session == nil)
+        #expect(await phone.attach(Wire().send) > second)
+    }
+
     @Test func noAnswerGoesWithoutASessionAndTheAskStaysOpen() async throws {
         let clock = HandClock()
         let phone = PhoneDesk(now: { clock.now })

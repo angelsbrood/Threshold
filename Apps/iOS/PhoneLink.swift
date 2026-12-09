@@ -443,6 +443,19 @@ final class PhoneLink {
         return questions.first { $0.task == id }
     }
 
+    /// Connects again and waits up to `limit` for the new session, for an answer given in
+    /// Siri. iOS suspends the app while Siri waits for the person, so the pings stop: at the
+    /// first iPhone sitting with Siri (2026-12-09), the Mac ended the session 30 s on, and the
+    /// answer found none. A session that only looks up after the wait isn't trusted either.
+    /// The question stays open across sessions, here and on the Mac.
+    func relink(within limit: Duration) async -> Bool {
+        let before = await desk.session ?? 0
+        connect()
+        let linked = await within(limit) { (await self.desk.session ?? 0) > before }
+        log.notice("link: \(linked ? "a new session" : "no new session", privacy: .public) for Siri's answer")
+        return linked
+    }
+
     /// Answers a draw question.
     func answer(_ question: LinkWire.DrawQuestion, _ answer: DrawAnswer) async throws {
         try await desk.answer(question.request, answer)

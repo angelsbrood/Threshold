@@ -138,6 +138,13 @@ public actor PhoneDesk {
         current != nil
     }
 
+    /// The attached session's number, nil while none is. Each session's number is above every
+    /// one before it, and an older session's detach leaves a newer one attached, so a number
+    /// above one read earlier is a session that started since.
+    public var session: Int? {
+        current?.id
+    }
+
     // MARK: - From the Mac
 
     /// One frame from the Mac, after the session's checks (the wire's rules, the tripwire).
