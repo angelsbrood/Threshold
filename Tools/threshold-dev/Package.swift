@@ -24,6 +24,7 @@ let package = Package(
                 .product(name: "Loop", package: "ThresholdKit"),
                 .product(name: "Handoff", package: "ThresholdKit"),
                 .product(name: "Fields", package: "ThresholdKit"),
+                .product(name: "Grants", package: "ThresholdKit"),
                 .product(name: "Household", package: "ThresholdKit"),
                 .product(name: "Invariants", package: "ThresholdKit"),
                 .product(name: "Scanning", package: "ThresholdKit"),
