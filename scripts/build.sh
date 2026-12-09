@@ -33,12 +33,24 @@
 #
 # Products live under ~/Library/Caches/threshold-spm. Synced folders get extended
 # attributes stamped onto their files, and codesign rejects binaries that carry them.
+#
+# THRESHOLD_CACHE moves all of it under one root, so a second worktree can build beside this
+# one without overwriting its products or apps (milestone 6): <root>/spm for the products,
+# <root>/xcode/Apps and <root>/xcode/ThresholdKit for the derived data. Unset, the paths
+# above stay as they are.
 set -euo pipefail
 
 repo=${0:A:h:h}
-cache=$HOME/Library/Caches/threshold-spm
+if [[ -n ${THRESHOLD_CACHE:-} ]]; then
+  cache=${THRESHOLD_CACHE:a}/spm
+  xcode_data=${THRESHOLD_CACHE:a}/xcode
+else
+  cache=$HOME/Library/Caches/threshold-spm
+  xcode_data=$HOME/Library/Caches/threshold-xcode
+fi
 guest_swift=6.4.3   # must match the installed Static Linux SDK
-apps_data=$HOME/Library/Caches/threshold-xcode/Apps
+apps_data=$xcode_data/Apps
+kit_data=$xcode_data/ThresholdKit
 
 # An iPhone simulator: THRESHOLD_SIMULATOR, or the first on the newest iOS runtime. With
 # "unfolded", the first that doesn't fold: XCTest's swipes didn't scroll a list on the iPhone
@@ -95,7 +107,7 @@ case ${1:-} in
     device=$(simulator)
     cd "$repo/ThresholdKit"
     xcodebuild test -scheme ThresholdKit-iOS -destination "platform=iOS Simulator,id=$device" \
-      -derivedDataPath "$HOME/Library/Caches/threshold-xcode/ThresholdKit" >&2
+      -derivedDataPath "$kit_data" >&2
     ;;
   link-sim)
     # The Simulator shares this Mac's network, so it finds the test listener by Bonjour. The
@@ -115,7 +127,7 @@ case ${1:-} in
     export TEST_RUNNER_LINK_FOREIGN=$(base64 -i "$material/foreign.p12")
     cd "$repo/ThresholdKit"
     xcodebuild test -scheme ThresholdKit-iOS -destination "platform=iOS Simulator,id=$device" \
-      -only-testing:LinkSimulatorTests -derivedDataPath "$HOME/Library/Caches/threshold-xcode/ThresholdKit" >&2
+      -only-testing:LinkSimulatorTests -derivedDataPath "$kit_data" >&2
     ;;
   pair-sim)
     # Threshold for iPhone (Debug, Simulator) pairs with the test server, pairs again, then

@@ -46,6 +46,8 @@ Select the toolchain by its bundle identifier, as above. `xcrun --toolchain swif
 
 Build products are kept out of the source tree, under `~/Library/Caches/threshold-spm/`. File-syncing services stamp extended attributes onto files in synced folders, and `codesign` rejects binaries that carry them.
 
+A second worktree builds beside the first under its own root: with `THRESHOLD_CACHE` set, `scripts/build.sh` puts the products in `$THRESHOLD_CACHE/spm` and the apps' and the iOS tests' derived data in `$THRESHOLD_CACHE/xcode`, so it never overwrites the first worktree's apps. Unset, the paths here stay as they are.
+
 ```bash
 scripts/build.sh host
 ```
