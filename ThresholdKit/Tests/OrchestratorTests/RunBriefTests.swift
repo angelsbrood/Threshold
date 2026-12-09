@@ -52,6 +52,30 @@ struct RunBriefTests {
         Checks.briefOnly(requests.records, trips: requests.trips, screenSize: requests.screenSize, brief: brief.screening(requests))
     }
 
+    @Test("Under unshown, with a preference or an avoid drawn, the provider's brief and the sharper one end with the fixed sentence; the judge's is the brief alone")
+    func unshown() async throws {
+        func written(_ fixes: Set<BriefFix>, notes: [String]) async throws -> RunBrief {
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(fixtures: [Self.task: Self.fixture]), judge: ScriptedJudge(), wire: nil,
+                                   fixes: LocalFixes(brief: fixes))
+            return try await RunBrief.write(layer, task: Self.task, notes: notes)
+        }
+        let told = try await written([.unshown], notes: ["[size] My tops are size M.", "[avoid] No nylon."])
+        let sentence = Spec.BriefFixWords.unshown
+        #expect(told.unshown && told.providerText == Self.fixture.text + "\n\n" + sentence && told.brief == Self.fixture)
+        #expect(told.requestBrief(startURL: Self.startURL).contains(sentence))
+        #expect(told.sharperText == Self.fixture.text + "\n\n" + sentence + "\n\n" + RunJudgment.goOnSentence)
+        let run = RoomCheck(out: try folder(), tag: "run", host: DemoShop.host)
+        told.report(run)
+        #expect(Self.lines(run).contains("the provider's brief adds the fixed sentence on details a page doesn't show"))
+        for quiet in [try await written([.unshown], notes: ["[size] My tops are size M."]), try await written([], notes: ["[avoid] No nylon."]),
+                      try await written([.unshown], notes: [])] {
+            #expect(!quiet.unshown && quiet.providerText == Self.fixture.text && !quiet.requestBrief(startURL: Self.startURL).contains(sentence))
+            let quietRun = RoomCheck(out: try folder(), tag: "run", host: DemoShop.host)
+            quiet.report(quietRun)
+            #expect(!Self.lines(quietRun).contains("the fixed sentence on details"))
+        }
+    }
+
     @Test("A brief the run can use: the screen holds what it left out, every request carries it, and the report names no left-out detail")
     func cleanBrief() async throws {
         let out = try folder()

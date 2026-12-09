@@ -26,6 +26,8 @@ struct RunBrief {
     /// brief must hold none of them.
     var notes = 0
     var names: [String] = []
+    /// Whether the provider's brief carries `unshown`'s sentence (item 6's open issues).
+    var unshown = false
 
     /// Why a brief can't be used. None of them names a detail or a value.
     enum Refusal: Error, Equatable, CustomStringConvertible {
@@ -50,7 +52,7 @@ struct RunBrief {
         let started = ContinuousClock.now
         let brief = try await layer.briefs.brief(for: task, notes: notes)
         let written = RunBrief(brief: brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task,
-                               notes: notes.count, names: names)
+                               notes: notes.count, names: names, unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief))
         if let refusal = written.refusal { throw refusal }
         return written
     }
@@ -72,10 +74,22 @@ struct RunBrief {
     /// Of those, the ones that quote the task word for word: what the screen can hold of it.
     var quoted: Int { screen.filter { Phrase.words($0, in: task) }.count }
 
-    /// The brief every request must carry: this one, and where the browser starts, as the loop
-    /// composes it.
+    /// What the provider is told: the brief, then `unshown`'s sentence when it goes. The judge
+    /// reads the brief alone.
+    var providerText: String {
+        unshown ? brief.text + "\n\n" + Spec.BriefFixWords.unshown : brief.text
+    }
+
+    /// What the provider is told when the loop goes back (milestone 4, item 4): its brief, then
+    /// the fixed sentence.
+    var sharperText: String {
+        RunJudgment.sharper(providerText)
+    }
+
+    /// The brief every request must carry: the provider's, and where the browser starts, as the
+    /// loop composes it.
     func requestBrief(startURL: String?) -> String {
-        TaskLoop.Settings(task: brief.text, startURL: startURL).brief
+        TaskLoop.Settings(task: providerText, startURL: startURL).brief
     }
 
     /// Before the loop: the brief, by its shape, and that it holds nothing it shouldn't.
@@ -84,6 +98,7 @@ struct RunBrief {
         let kept = brief.kept.isEmpty ? "none named" : brief.kept.map { "\"\($0)\"" }.joined(separator: ", ")
         run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(notes > 0 ? " and the draw's \(notes) note\(notes == 1 ? "" : "s")" : ""): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
                  + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count, so the run can't pass the checkout signal"))
+        if unshown { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
         run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names") + ", and no value of the profile's")
     }
 

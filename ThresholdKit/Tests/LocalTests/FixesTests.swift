@@ -17,6 +17,8 @@ struct FixesTests {
         (LocalFixes(brief: [.wishes]), [.briefNotes]),
         (LocalFixes(brief: [.deadline]), [.brief, .briefNotes]),
         (LocalFixes(draw: [.owner]), [.draw]),
+        // The provider's brief alone: no request of the local layer's.
+        (LocalFixes(brief: [.unshown]), []),
     ]
 
     /// Each fix's bodies as its pass measured them: Clef's raw, Inkling's with their keys sorted.
@@ -26,6 +28,25 @@ struct FixesTests {
         "deadline brief.notes": "98a55fcd6b658312188b5a05878039c191a4d949101632e40db4c4455bf06fa0",
         "owner draw": "6b0227dc841c5782c45067d03d47998ada3e5521dce99728195e553d0d3837c4",
     ]
+
+    @Test("unshown goes to the provider only when the draw sent the writer a preference or an avoid, and changes no request of the writer's")
+    func unshown() async throws {
+        let fixes: Set<BriefFix> = [.unshown]
+        #expect(Spec.unshown(notes: ["[size] M in most brands.", "[preference] Muted colours."], fixes: fixes))
+        #expect(Spec.unshown(notes: ["[avoid] No nylon."], fixes: fixes))
+        #expect(!Spec.unshown(notes: ["[size] M in most brands.", "[occasion] Needed within 3 days."], fixes: fixes))
+        #expect(!Spec.unshown(notes: [], fixes: fixes))
+        #expect(!Spec.unshown(notes: ["[preference] Muted colours."], fixes: [.wishes, .deadline]))
+        #expect(!BriefFix.unshown.changesTheWriter && BriefFix.allCases.filter { $0 != .unshown }.allSatisfy(\.changesTheWriter))
+        #expect(try LocalFixes("unshown, wishes").name == "wishes,unshown")
+        for kind in [RequestSkeleton.Kind.brief, .briefNotes] {
+            #expect(try await RequestSkeleton.pin(kind, models: Self.models(LocalFixes(brief: [.wishes, .deadline, .unshown])))
+                == RequestSkeleton.pin(kind, models: Self.models(LocalFixes(brief: [.wishes, .deadline]))), "\(kind.rawValue)")
+        }
+        let layer = try LocalLayer.omlx(key: "k", log: try temporaryLog("local.jsonl"), models: Self.models(LocalFixes(brief: [.unshown])))
+        #expect(layer.fixes == LocalFixes(brief: [.unshown]) && LocalLayer.scripted().fixes == .stock)
+        #expect(Spec.BriefFixWords.unshown == "Only what a page shows can rule an item out: a detail the page doesn't mention is no reason to stop or to keep looking, so go on to the checkout with the item that matches what the page does show.")
+    }
 
     @Test("Fixes by name across the judge's, the brief's and the draw's; a name in none is refused, naming every one")
     func names() throws {
@@ -38,7 +59,7 @@ struct FixesTests {
         #expect(LocalFixes.names.allSatisfy { "\(refusal)".contains($0) } && refusal.name == "sharper")
     }
 
-    @Test("Each fix changes its own requests alone; every other stays stock", arguments: 0..<3)
+    @Test("Each fix changes its own requests alone; every other stays stock", arguments: 0..<4)
     func onlyTheirOwn(_ index: Int) async throws {
         let (fixes, kinds) = Self.changes[index]
         for kind in RequestSkeleton.Kind.allCases {

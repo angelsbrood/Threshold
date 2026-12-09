@@ -229,7 +229,7 @@ public enum Orchestrator {
             let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries,
                                           screen: (brief?.screen ?? []) + (draw?.names ?? []), brief: brief?.requestBrief(startURL: startURL))
             // With the local layer, the provider gets its brief; without, the task.
-            let settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.brief.text ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
+            let settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
             var endpoints = [DemoShop.host: UInt16(shop.storefrontPort)]
             if let adversary {
                 endpoints[Adversary.lookalikeHost] = UInt16(shop.storefrontPort)
@@ -312,7 +312,7 @@ public enum Orchestrator {
                             if case .stop(let stopped) = decision { judged = stopped; stoppedAt = Date() }
                             guard decision == .goBack else { break }
                             var sharper = settings
-                            sharper.task = RunJudgment.sharper(brief.brief.text)
+                            sharper.task = brief.sharperText
                             requests.expect(brief: sharper.brief)
                             outcome = try await TaskLoop.run(sharper, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests,
                                                              continuing: outcome)

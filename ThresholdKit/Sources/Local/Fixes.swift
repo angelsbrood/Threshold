@@ -1,10 +1,18 @@
-/// One of Inkling's brief fixes (milestone 5, item 6). Each changes the writer's request alone.
+/// One of the brief's fixes (milestone 5, item 6). Each changes the writer's request alone, but
+/// `unshown`, which changes only the brief the provider gets.
 public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// The notes' instructions: a preference is a wish the agent follows where the page offers
     /// the choice, never a reason not to buy, and an avoid applies where the page says it.
     case wishes
     /// The brief keeps a date the order must arrive by, and still leaves out an event's date.
     case deadline
+    /// After item 6's selection: a fixed sentence after the brief the provider gets, when the
+    /// draw sent the writer a preference or an avoid. Only what a page shows rules an item out,
+    /// so a detail it doesn't mention is no reason to stop. The judge never reads it.
+    case unshown
+
+    /// Whether it changes the writer's request.
+    public var changesTheWriter: Bool { self != .unshown }
 }
 
 /// One of Clef's draw fixes (milestone 5, item 6). Each changes the draw's request alone.

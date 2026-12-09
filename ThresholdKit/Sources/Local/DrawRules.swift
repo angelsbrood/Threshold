@@ -199,6 +199,11 @@ public enum DrawRules {
         "[\(entry.kind.rawValue)] \(entry.text)"
     }
 
+    /// Whether a note, in `note`'s form, is a preference's or an avoid's.
+    static func isWish(_ note: String) -> Bool {
+        [ContextEntry.Kind.preference, .avoid].contains { note.hasPrefix("[\($0.rawValue)]") }
+    }
+
     /// An occasion as its window: "[occasion] Needed within 38 days."
     static func window(_ days: Int) -> String {
         days == 0 ? "[occasion] Needed today." : "[occasion] Needed within \(days) day\(days == 1 ? "" : "s")."

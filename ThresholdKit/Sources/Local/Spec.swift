@@ -196,6 +196,14 @@ extension Spec {
         public static let wishes = """
         A [preference] note is a wish: write it as one the agent follows where the shop offers a choice, as in "if there's a choice, prefer short sleeves", never as a requirement and never as a reason not to buy. An [avoid] note rules out only an item the page shows it on, as in "skip any item the page lists as nylon": the agent needn't look further to be sure.
         """
+        /// `unshown`: the provider's, after the brief; never the writer's or the judge's.
+        public static let unshown = "Only what a page shows can rule an item out: a detail the page doesn't mention is no reason to stop or to keep looking, so go on to the checkout with the item that matches what the page does show."
+    }
+
+    /// Whether the brief the provider gets carries `unshown`'s sentence: under the fix, when the
+    /// writer got a preference or an avoid among the draw's notes (`DrawRules.note`'s form).
+    public static func unshown(notes: [String], fixes: Set<BriefFix>) -> Bool {
+        fixes.contains(.unshown) && notes.contains(where: DrawRules.isWish)
     }
 
     public enum DrawFixWords {

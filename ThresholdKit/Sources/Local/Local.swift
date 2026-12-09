@@ -197,13 +197,17 @@ public struct LocalLayer: Sendable {
     public let drawer: any Drawer
     /// oMLX's wire, whose log the report reads. Nil for the stand-ins.
     public let wire: LocalWire?
+    /// The fixes its models were made with (milestone 5, item 6): stock for the stand-ins. The
+    /// run reads `unshown` from them.
+    public let fixes: LocalFixes
 
-    public init(mode: Mode, briefs: any BriefWriter, judge: any Judge, drawer: any Drawer = ScriptedDrawer(), wire: LocalWire?) {
+    public init(mode: Mode, briefs: any BriefWriter, judge: any Judge, drawer: any Drawer = ScriptedDrawer(), wire: LocalWire?, fixes: LocalFixes = .stock) {
         self.mode = mode
         self.briefs = briefs
         self.judge = judge
         self.drawer = drawer
         self.wire = wire
+        self.fixes = fixes
     }
 
     /// The stand-ins.
@@ -216,7 +220,8 @@ public struct LocalLayer: Sendable {
     public static func omlx(key: String, log: URL, models: OMLXModels = OMLXModels()) throws -> LocalLayer {
         let wire = try LocalWire(endpoint: models.endpoint, log: log)
         return LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: key, wire: wire),
-                          judge: OMLXJudge(models: models, key: key, wire: wire), drawer: OMLXDrawer(models: models, key: key, wire: wire), wire: wire)
+                          judge: OMLXJudge(models: models, key: key, wire: wire), drawer: OMLXDrawer(models: models, key: key, wire: wire), wire: wire,
+                          fixes: models.fixes)
     }
 
     /// From the handoff on, nothing reaches the local models: the wire refuses, and logs, any

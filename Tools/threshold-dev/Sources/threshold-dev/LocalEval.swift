@@ -46,7 +46,7 @@ extension LocalCommand {
             var sample: Int?
             @Option(help: "The most Claude requests this pass may make: needed with Claude. The pass won't start unless the milestone's ledger (claude-use.jsonl in Application Support/Threshold) has as many left.")
             var claudeCap: Int?
-            @Option(help: "With oMLX: the fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked (Clef's judgment: judgments, framing, success), wishes, deadline (Inkling's brief: briefs, draws --briefs, success) and owner (Clef's draw: draws, success), comma-separated. Inkling's judgment stays stock; the configuration names the fixes.",
+            @Option(help: "With oMLX: the fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked (Clef's judgment: judgments, framing, success), wishes, deadline (Inkling's brief: briefs, draws --briefs, success), unshown (the provider's brief: success) and owner (Clef's draw: draws, success), comma-separated. Inkling's judgment stays stock; the configuration names the fixes.",
                     transform: { try LocalFixes($0) })
             var fixes: LocalFixes = .stock
             @Option(help: "With oMLX, judgments only: Inkling's judgment capped at this many tokens, as a run's is (12288); an answer that reaches it fails closed. Default: none, the stock request.")
@@ -71,7 +71,9 @@ extension LocalCommand {
             /// which it sends.
             func fixesCarried(judge: Bool = false, brief: Bool = false, draw: Bool = false) throws {
                 var refused = judge ? [] : JudgeFix.allCases.filter(fixes.judge.contains).map(\.rawValue)
-                if !brief { refused += BriefFix.allCases.filter(fixes.brief.contains).map(\.rawValue) }
+                if !brief { refused += BriefFix.allCases.filter { $0.changesTheWriter && fixes.brief.contains($0) }.map(\.rawValue) }
+                // `unshown` changes only the brief a provider gets: success alone runs one.
+                if fixes.brief.contains(.unshown) { refused.append(BriefFix.unshown.rawValue) }
                 if !draw { refused += DrawFix.allCases.filter(fixes.draw.contains).map(\.rawValue) }
                 if !refused.isEmpty { throw ValidationError("--fixes \(refused.joined(separator: ",")): this pass sends no request it changes") }
             }
