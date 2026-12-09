@@ -128,7 +128,7 @@ let package = Package(
         // b36e9e2): its frames, QUIC with mutual TLS pinned to Threshold's own CA, Bonjour,
         // the roads, the session host and client, and the link log. Apple's frameworks only,
         // so the iPhone app gains no package dependency.
-        .target(name: "Link", dependencies: ["Envelope", "Fields", "Household", "Phases"]),
+        .target(name: "Link", dependencies: ["Envelope", "Fields", "Household", "Phases", "Grants"]),
 
         // The Mac's certificate authority for the link: its key in the Secure Enclave, the
         // listener's leaf and the phone's. macOS only (the iPhone never issues).
@@ -178,7 +178,7 @@ let package = Package(
                                                        .product(name: "MockShop", package: "MockShop"),
                                                        .product(name: "DecisionFoundationModels", package: "DecisionFoundationModels")]),
         .testTarget(name: "BaselineTests", dependencies: ["Baseline", "Local", "Providers", .product(name: "MCP", package: "swift-sdk")]),
-        .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", "Household", "Phases", .product(name: "X509", package: "swift-certificates")]),
+        .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", "Household", "Phases", "Grants", .product(name: "X509", package: "swift-certificates")]),
         // Run in the iOS Simulator by `scripts/build.sh link-sim`, against `threshold-dev link
         // serve --test` on the Mac. Without its material (TEST_RUNNER_LINK_*), every test skips.
         .testTarget(name: "LinkSimulatorTests", dependencies: ["Link"]),

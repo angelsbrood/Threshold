@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Grants
 import Household
 import LocalAuthentication
 import Link
@@ -364,6 +365,12 @@ final class PhoneLink {
             log.notice("ask: the Mac asks for \(ask.fields.count) field(s)")
         case .contextAsk(let ask):
             grant(ask)
+        case .grant(let grant):
+            // This iPhone offers no source yet, so the Mac doesn't ask; if it does, the answer
+            // is that nothing here may be read.
+            log.notice("grant: the Mac asks, and no source is offered")
+            let desk = desk
+            Task { try? await desk.answer(grant.request, grant: .unavailable(.notPermitted)) }
         case .question(let question):
             questions.removeAll { $0.request == question.request }
             questions.append(question)

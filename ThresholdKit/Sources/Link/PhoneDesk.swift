@@ -1,6 +1,7 @@
 import Envelope
 import Fields
 import Foundation
+import Grants
 import Household
 
 /// The phone's side of the session protocol (work item 5). It builds for macOS too, so
@@ -10,7 +11,7 @@ import Household
 ///   on each new session. The id is the phone's, so that never runs it twice.
 /// - Cards are held by revision: a higher one replaces a lower, and anything else is
 ///   ignored. Each new session starts with `CardsSubscribe`, naming what's held.
-/// - A request (an ask for authorization or for the context, or a draw question) is kept by
+/// - A request (an ask for authorization or for the context, a draw question or a grant) is kept by
 ///   its id (one sent again is the same request) until it's answered, withdrawn or past its
 ///   expiry. One sent again after it was answered is a new request to the phone: the answer
 ///   may not have arrived, and the Mac drops a second one.
@@ -23,6 +24,8 @@ public actor PhoneDesk {
         case contextAsk(LinkWire.ContextAsk)
         /// A draw question for the person.
         case question(LinkWire.DrawQuestion)
+        /// A grant for the person to allow or not (milestone 6).
+        case grant(LinkWire.GrantAsk)
         case withdrawn(UUID, LinkWire.WithdrawnBecause)
         case cleared(LinkWire.ReleaseCleared)
     }
@@ -32,12 +35,14 @@ public actor PhoneDesk {
         case ask(LinkWire.AuthorizationAsk)
         case context(LinkWire.ContextAsk)
         case question(LinkWire.DrawQuestion)
+        case grant(LinkWire.GrantAsk)
 
         var expires: Date {
             switch self {
             case .ask(let ask): ask.expires
             case .context(let ask): ask.expires
             case .question(let question): question.expires
+            case .grant(let ask): ask.expires
             }
         }
     }
@@ -171,6 +176,9 @@ public actor PhoneDesk {
             case .drawQuestion:
                 let question = try raw.decode(LinkWire.DrawQuestion.self)
                 if hold(question.request, .question(question)) { continuation.yield(.question(question)) }
+            case .grantAsk:
+                let ask = try raw.decode(LinkWire.GrantAsk.self)
+                if hold(ask.request, .grant(ask)) { continuation.yield(.grant(ask)) }
             case .authorizationWithdrawn:
                 let withdrawn = try raw.decode(LinkWire.AuthorizationWithdrawn.self)
                 guard requests.removeValue(forKey: withdrawn.request) != nil else { break }
@@ -300,6 +308,20 @@ public actor PhoneDesk {
         current.send(frame)
     }
 
+    /// Answers an open grant with how it ended. The outcome holds no text, and the tripwire
+    /// checks it all the same.
+    public func answer(_ request: UUID, grant outcome: GrantOutcome) throws {
+        let frame = LinkWire.GrantAnswer(request: request, outcome: outcome)
+        try tripwire.check(frame)
+        let current = try answering(request)
+        current.send(frame)
+    }
+
+    /// True while `request` is open here: held, not answered, withdrawn or past its expiry.
+    public func isOpen(_ request: UUID) -> Bool {
+        requests[request].map { $0.expires > now() } ?? false
+    }
+
     /// Closes request `request` for an answer, if it's open and there's a session to send
     /// the answer on. A request past its expiry is dropped.
     private func answering(_ request: UUID) throws -> (id: Int, send: LinkSend) {
@@ -326,6 +348,12 @@ public actor PhoneDesk {
         let now = now()
         return requests.values.compactMap { if case .question(let question) = $0, question.expires > now { question } else { nil } }
             .sorted { $0.expires < $1.expires }
+    }
+
+    /// The open grants, soonest to expire first.
+    public var openGrants: [LinkWire.GrantAsk] {
+        let now = now()
+        return requests.values.compactMap { if case .grant(let ask) = $0, ask.expires > now { ask } else { nil } }.sorted { $0.expires < $1.expires }
     }
 
     /// The cards held.

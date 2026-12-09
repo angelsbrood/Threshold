@@ -1,6 +1,7 @@
 import Envelope
 import Fields
 import Foundation
+import Grants
 import Network
 import Security
 import Synchronization
@@ -95,7 +96,8 @@ public final class LinkSession: Sendable {
     }
 
     /// Opens a stream to `endpoint` and does `Hello`/`HelloAck`. `fields` are the ones the
-    /// phone's vault answers, and `push` its APNs device token, for `Hello`. Every frame after
+    /// phone's vault answers, `push` its APNs device token, and `sources` the ones it runs
+    /// grants on, for `Hello`. Every frame after
     /// is checked against `tripwire`.
     public static func open(
         _ endpoint: NWEndpoint,
@@ -103,13 +105,14 @@ public final class LinkSession: Sendable {
         client: String,
         fields: [AutofillField] = [],
         push: Data? = nil,
+        sources: [GrantSource] = [],
         tripwire: LinkTripwire = .profile,
         timeout: Double = 10
     ) async throws -> LinkSession {
         let stream = try await LinkDialer(endpoint: endpoint, parameters: parameters).openStream(timeout: timeout)
         do {
             return try await withTaskCancellationHandler {
-                try await stream.send(LinkWire.Hello(client: client, fields: fields, push: push))
+                try await stream.send(LinkWire.Hello(client: client, fields: fields, push: push, sources: sources))
                 let (ack, frames) = try await within(timeout, or: LinkSessionError.noAnswer("HelloAck")) {
                     var frames = stream.frames.makeAsyncIterator()
                     switch await FrameEnding.next(from: &frames) {
@@ -144,6 +147,7 @@ public final class LinkSession: Sendable {
         client: String,
         fields: [AutofillField] = [],
         push: Data? = nil,
+        sources: [GrantSource] = [],
         tripwire: LinkTripwire = .profile,
         timeout: Double = 10
     ) async throws -> LinkSession {
@@ -151,7 +155,7 @@ public final class LinkSession: Sendable {
         let attempts = candidates.map { candidate in
             let parameters = parameters()
             return { @Sendable in
-                try await open(candidate, parameters: parameters, client: client, fields: fields, push: push, tripwire: tripwire, timeout: timeout)
+                try await open(candidate, parameters: parameters, client: client, fields: fields, push: push, sources: sources, tripwire: tripwire, timeout: timeout)
             }
         }
         return try await first(of: attempts, discard: { $0.close() })

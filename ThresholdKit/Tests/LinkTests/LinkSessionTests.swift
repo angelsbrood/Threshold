@@ -2,6 +2,7 @@ import CryptoKit
 import Envelope
 import Fields
 import Foundation
+import Grants
 @testable import Link
 import Synchronization
 import LinkCA
@@ -49,10 +50,10 @@ final class LinkFixture: Sendable {
         LinkTLS.parameters(LinkTLS.clientOptions(identity: identity, serverAnchors: anchors ?? [anchor]))
     }
 
-    func open(identity: SecIdentity? = nil, client: String = "tests", fields: [AutofillField] = [], tripwire: LinkTripwire = .profile,
-              timeout: Double = 5) async throws -> LinkSession {
+    func open(identity: SecIdentity? = nil, client: String = "tests", fields: [AutofillField] = [], sources: [GrantSource] = [],
+              tripwire: LinkTripwire = .profile, timeout: Double = 5) async throws -> LinkSession {
         try await LinkSession.open(endpoint, parameters: parameters(identity: identity ?? self.client), client: client, fields: fields,
-                                   tripwire: tripwire, timeout: timeout)
+                                   sources: sources, tripwire: tripwire, timeout: timeout)
     }
 
     /// A raw stream, past TLS, with nothing sent.

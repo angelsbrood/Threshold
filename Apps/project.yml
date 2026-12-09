@@ -70,9 +70,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: moon.Threshold.mac
         ENABLE_HARDENED_RUNTIME: YES
   # The person's surface. It links only ThresholdKit's iOS targets: the link's framing
-  # (Envelope), the field vocabulary (Fields), the vault's compartments (Household), the link
-  # (Link), a task's phase (Phases), and the byte scan (Scanning) for Debug builds' pairing
-  # checks. It embeds its Live Activity's extension.
+  # (Envelope), the field vocabulary (Fields), the vault's compartments (Household), a grant's
+  # shape and answer (Grants), the link (Link), a task's phase (Phases), and the byte scan
+  # (Scanning) for Debug builds' pairing checks. It embeds its Live Activity's extension.
   Threshold-iOS:
     type: application
     platform: iOS
@@ -88,6 +88,9 @@ targets:
       # The vault's compartments (milestone 5, item 1).
       - package: ThresholdKit
         product: Household
+      # A grant's shape and its typed answer (milestone 6 grants, item 2).
+      - package: ThresholdKit
+        product: Grants
       - package: ThresholdKit
         product: Link
       # Debug builds' pairing checks scan the container for the token (work item 4).

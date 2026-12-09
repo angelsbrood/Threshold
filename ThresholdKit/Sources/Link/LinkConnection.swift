@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Grants
 import Network
 import Synchronization
 
@@ -21,6 +22,7 @@ public final class LinkConnection: Sendable {
     private let client: String
     private let fields: [AutofillField]
     private let push: Data?
+    private let sources: [GrantSource]
     private let tripwire: LinkTripwire
     private let keepEvery: Double
     private let pongTimeout: Double
@@ -42,6 +44,7 @@ public final class LinkConnection: Sendable {
         client: String,
         fields: [AutofillField] = [],
         push: Data? = nil,
+        sources: [GrantSource] = [],
         tripwire: LinkTripwire = .profile,
         keepEvery: Double = 10,
         pongTimeout: Double = 5,
@@ -55,6 +58,7 @@ public final class LinkConnection: Sendable {
         self.client = client
         self.fields = fields
         self.push = push
+        self.sources = sources
         self.tripwire = tripwire
         self.keepEvery = keepEvery
         self.pongTimeout = pongTimeout
@@ -73,7 +77,7 @@ public final class LinkConnection: Sendable {
                 do {
                     // A road that no longer answers holds a failing race for its whole timeout.
                     session = try await LinkSession.race(all, parameters: parameters, client: client, fields: fields, push: push,
-                                                         tripwire: tripwire, timeout: dialTimeout)
+                                                         sources: sources, tripwire: tripwire, timeout: dialTimeout)
                 } catch {
                     continuation.yield(.failed("\(error)"))
                     try? await Task.sleep(for: .seconds(retry))

@@ -133,7 +133,7 @@ public final class LinkHost: Sendable {
                 }
             }
         }
-        let attached = await desk?.attach({ post.yield($0) }, fields: hello.fields, push: hello.push)
+        let attached = await desk?.attach({ post.yield($0) }, fields: hello.fields, push: hello.push, sources: hello.sources)
         await converse(&frames, version: version, post: post, attached: attached, session, stream, tunnel)
         if let attached { await desk?.detach(attached) }
         post.finish()

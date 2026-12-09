@@ -29,11 +29,17 @@ public enum PushSummary {
         payload(title: questionTitle, body: questionBody, key: "question", request: question.request, tripwire: tripwire)
     }
 
+    /// The APNs payload for a grant (milestone 6): a question's words, since a grant asks the
+    /// person something, and no word of the grant's; the tap opens the app on `"grant"`.
+    public static func payload(for grant: LinkWire.GrantAsk, tripwire: LinkTripwire = .profile) -> Data? {
+        payload(title: questionTitle, body: questionBody, key: "grant", request: grant.request, tripwire: tripwire)
+    }
+
     /// The request a push was for, read from its payload as the phone gets it (a
     /// notification's `userInfo`): the ask's or the question's. The tap opens the app on it, and
     /// the phone takes the notification down once the request has ended.
     public static func request(in info: [AnyHashable: Any]) -> UUID? {
-        guard let id = (info["request"] ?? info["question"]) as? String else { return nil }
+        guard let id = (info["request"] ?? info["question"] ?? info["grant"]) as? String else { return nil }
         return UUID(uuidString: id)
     }
 

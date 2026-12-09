@@ -130,6 +130,7 @@ struct ActivityTests {
             switch notice {
             case .questioned(let asked): asked.request == question ? "question" : "another question"
             case .asked(let asked): asked.request == ask ? "ask" : "another ask"
+            case .granting: "grant"
             case .phase: "phase"
             case .greeted: nil
             }

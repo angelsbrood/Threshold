@@ -1,12 +1,13 @@
 import Envelope
 import Foundation
+import Grants
 import Link
 import Testing
 
 /// The link's vocabulary, its frames' bytes, negotiation, and the roads.
 struct LinkWireTests {
     @Test func theVocabularyIsReachsNumbers() {
-        #expect(LinkWire.FrameType.allCases.map(\.rawValue) == [1, 2, 10, 11, 12, 30, 31, 32, 33, 34, 35, 50, 51, 52, 55, 56, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69])
+        #expect(LinkWire.FrameType.allCases.map(\.rawValue) == [1, 2, 10, 11, 12, 30, 31, 32, 33, 34, 35, 50, 51, 52, 55, 56, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71])
         #expect(LinkWire.FrameType.channel == "the link")
         #expect(LinkWire.alpn == "threshold/0")
         #expect(LinkWire.port == 47390)
@@ -21,6 +22,17 @@ struct LinkWireTests {
         #expect(String(decoding: named.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":["email","name"],"versions":[1]}"#)
         let pushing = try FrameCodec.encode(LinkWire.Hello(client: "tests", push: Data([0xAB, 0xCD])))
         #expect(String(decoding: pushing.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":[],"push":"q80=","versions":[1]}"#)
+    }
+
+    /// Milestone 6: the sources a phone runs grants on, written only when there are some; a
+    /// source this build doesn't know is left out, and a hello without the key reads as none.
+    @Test func helloNamesItsGrantSources() throws {
+        let offering = try FrameCodec.encode(LinkWire.Hello(client: "tests", sources: [.calendar]))
+        #expect(String(decoding: offering.dropFirst(5), as: UTF8.self) == #"{"client":"tests","fields":[],"sources":["calendar"],"versions":[1]}"#)
+        let newer = Data(#"{"client":"tests","fields":[],"sources":["calendar","mail"],"versions":[1]}"#.utf8)
+        #expect(try JSONDecoder().decode(LinkWire.Hello.self, from: newer).sources == [.calendar])
+        let older = Data(#"{"client":"tests","fields":[],"versions":[1]}"#.utf8)
+        #expect(try JSONDecoder().decode(LinkWire.Hello.self, from: older) == LinkWire.Hello(client: "tests"))
     }
 
     @Test func helloAckOnTheWire() throws {

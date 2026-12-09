@@ -8,14 +8,15 @@ import CryptoKit
 import Envelope
 import Fields
 import Foundation
+import Grants
 
 public enum LinkWire {
     /// The link's vocabulary, at Reach's numbers where Reach has them: the session's frames,
     /// the pairing ceremony's band (30–35, `LinkPairing.swift`), which runs on its own ALPN
     /// and listener, and Threshold's own bands for tasks (50–52), cards (55–56),
     /// authorization (60–64, `LinkFrames.swift`), the person's context (65–68,
-    /// `ContextFrames.swift`) and a task's Live Activity (69, milestone 6). Bands leave gaps
-    /// so each can grow. Each
+    /// `ContextFrames.swift`), a task's Live Activity (69, milestone 6) and grants (70–71,
+    /// `GrantFrames.swift`, milestone 6). Bands leave gaps so each can grow. Each
     /// type names the dialect that may send it, the side that sends it, and its channel
     /// (`introducedIn`, `sender`, `channels`), and both ends check all three. Any other type
     /// byte ends the connection at its header.
@@ -46,6 +47,8 @@ public enum LinkWire {
         case drawQuestion = 67
         case drawAnswer = 68
         case activityToken = 69
+        case grantAsk = 70
+        case grantAnswer = 71
 
         public static let channel = "the link"
 
@@ -57,7 +60,7 @@ public enum LinkWire {
                  .enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed,
                  .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
                  .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
-                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken:
+                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken, .grantAsk, .grantAnswer:
                 1
             }
         }
@@ -66,10 +69,10 @@ public enum LinkWire {
         public var sender: Sender {
             switch self {
             case .hello, .enrollBegin, .enrollCertRequest, .enrollComplete, .taskSubmit, .taskCancel, .cardsSubscribe,
-                 .authorizationDecline, .release, .contextGrant, .drawAnswer, .activityToken:
+                 .authorizationDecline, .release, .contextGrant, .drawAnswer, .activityToken, .grantAnswer:
                 .phone
             case .helloAck, .enrollChallenge, .enrollGrant, .enrollConfirmed, .taskAccepted, .card,
-                 .authorizationAsk, .releaseCleared, .authorizationWithdrawn, .contextAsk, .drawQuestion:
+                 .authorizationAsk, .releaseCleared, .authorizationWithdrawn, .contextAsk, .drawQuestion, .grantAsk:
                 .mac
             case .ping, .pong, .errorFrame:
                 .either
@@ -85,7 +88,7 @@ public enum LinkWire {
                 [.ceremony]
             case .hello, .helloAck, .ping, .pong, .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
                  .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
-                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken:
+                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken, .grantAsk, .grantAnswer:
                 [.session]
             }
         }
@@ -231,12 +234,37 @@ public enum LinkWire {
         /// The phone's APNs device token, once it has one (work item 6): the Mac's way to
         /// tell the phone an ask is waiting while the app is closed. An address, not a value.
         public var push: Data?
+        /// The sources the phone can run grants on (milestone 6): written only when there are
+        /// some, and a source this build doesn't know is left out.
+        public var sources: [GrantSource]
 
-        public init(versions: [UInt8] = LinkWire.dialects, client: String, fields: [AutofillField] = [], push: Data? = nil) {
+        public init(versions: [UInt8] = LinkWire.dialects, client: String, fields: [AutofillField] = [], push: Data? = nil,
+                    sources: [GrantSource] = []) {
             self.versions = versions
             self.client = client
             self.fields = fields
             self.push = push
+            self.sources = sources
+        }
+
+        private enum CodingKeys: String, CodingKey { case versions, client, fields, push, sources }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            versions = try container.decode([UInt8].self, forKey: .versions)
+            client = try container.decode(String.self, forKey: .client)
+            fields = try container.decode([AutofillField].self, forKey: .fields)
+            push = try container.decodeIfPresent(Data.self, forKey: .push)
+            sources = try (container.decodeIfPresent([String].self, forKey: .sources) ?? []).compactMap(GrantSource.init(rawValue:))
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(versions, forKey: .versions)
+            try container.encode(client, forKey: .client)
+            try container.encode(fields, forKey: .fields)
+            try container.encodeIfPresent(push, forKey: .push)
+            if !sources.isEmpty { try container.encode(sources, forKey: .sources) }
         }
     }
 

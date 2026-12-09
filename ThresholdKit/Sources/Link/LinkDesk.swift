@@ -2,6 +2,7 @@ import CryptoKit
 import Envelope
 import Fields
 import Foundation
+import Grants
 import Household
 import Phases
 import Synchronization
@@ -25,7 +26,7 @@ public enum LinkDeskOutcome: Sendable, Equatable {
 ///   again, and runs nothing.
 /// - A card is a whole snapshot with a revision. Each change goes to the current session;
 ///   `CardsSubscribe` gets every card newer than the phone holds. Nothing is replayed.
-/// - An open request (an ask for authorization, for the context, or a draw question) is
+/// - An open request (an ask for authorization, for the context, a draw question or a grant) is
 ///   sent again on every new session until it's answered, withdrawn or expired.
 /// - The phone races its routes, so two sessions can open at once, and the one it drops
 ///   ends a moment later (2026-12-05: the desk was left with none, and a task's
@@ -33,7 +34,8 @@ public enum LinkDeskOutcome: Sendable, Equatable {
 ///   or else the newest still open. A session that becomes current any other way than by
 ///   opening gets every card and open ask again; the phone keeps only what's newer.
 /// - A `Release` for a request that isn't open is refused, and its values are never decoded.
-///   A grant or an answer for one is dropped, and a grant's entries are never decoded.
+///   A context grant or an answer for one is dropped, and a grant's entries are never decoded.
+///   So is a grant's answer (milestone 6), whose outcome is decoded only for an open grant.
 public actor LinkDesk {
     /// One task's run, as the runner sees it.
     public struct Run: Sendable {
@@ -87,6 +89,17 @@ public actor LinkDesk {
         /// question's expiry.
         public func question(_ question: Household.DrawQuestion) async throws -> Household.DrawAnswer {
             try await desk.question(task: task.id, question)
+        }
+
+        /// The sources the phone runs grants on, from its latest `Hello` (milestone 6).
+        public var sources: [GrantSource] {
+            desk.grantSources
+        }
+
+        /// Asks the phone to run `grant`, which must be for this task, and waits for an outcome
+        /// the grant admits, or the ask's expiry (5 minutes: the person answers on the sheet).
+        public func grant(_ grant: Grant) async throws -> GrantReply {
+            try await desk.grant(task: task.id, grant)
         }
 
         /// The release's values are gone from the Mac, after `held`.
@@ -143,6 +156,8 @@ public actor LinkDesk {
         case asked(LinkWire.AuthorizationAsk)
         /// A draw question is open, likewise.
         case questioned(LinkWire.DrawQuestion)
+        /// A grant waits for the person, likewise (milestone 6).
+        case granting(LinkWire.GrantAsk)
         /// Task `task`'s phase changed, and its Live Activity has `token` (milestone 6, item 7):
         /// for the activity's push, which carries the phase alone.
         case phase(task: UUID, token: Data, state: TaskActivityState)
@@ -162,6 +177,7 @@ public actor LinkDesk {
         case authorization(CheckedContinuation<Answer, Error>, LinkWire.AuthorizationAsk)
         case context(CheckedContinuation<Compartment, Error>)
         case question(CheckedContinuation<Household.DrawAnswer, Error>, Household.DrawQuestion)
+        case grant(CheckedContinuation<GrantReply, Error>, Grant)
 
         /// Ends the wait unanswered, with the error its kind throws for `because`.
         func fail(_ because: LinkWire.WithdrawnBecause) {
@@ -179,6 +195,7 @@ public actor LinkDesk {
             case .authorization(let waiter, _): waiter.resume(throwing: error)
             case .context(let waiter): waiter.resume(throwing: error)
             case .question(let waiter, _): waiter.resume(throwing: error)
+            case .grant(let waiter, _): waiter.resume(throwing: error)
             }
         }
     }
@@ -200,6 +217,7 @@ public actor LinkDesk {
     private let tripwire: LinkTripwire
     private let notify: @Sendable (Notice) -> Void
     private let known: Mutex<[AutofillField]>
+    private let offered = Mutex<[GrantSource]>([])
     private var tasks: [UUID: Entry] = [:]
     private var order: [UUID] = []
     private var requests: [UUID: OpenRequest] = [:]
@@ -235,16 +253,22 @@ public actor LinkDesk {
         known.withLock { $0 }
     }
 
+    /// The sources the phone runs grants on, from its latest `Hello`; none before one.
+    public nonisolated var grantSources: [GrantSource] {
+        offered.withLock { $0 }
+    }
+
     // MARK: - Sessions
 
     /// Makes `send` the desk's way to the phone, ahead of any session before, and sends
-    /// every open request on it. `fields` and `push` are the session's `Hello`'s. Returns the
-    /// session's id, for `receive` and `detach`.
-    public func attach(_ send: @escaping LinkSend, fields: [AutofillField], push: Data? = nil) -> Int {
+    /// every open request on it. `fields`, `push` and `sources` are the session's `Hello`'s.
+    /// Returns the session's id, for `receive` and `detach`.
+    public func attach(_ send: @escaping LinkSend, fields: [AutofillField], push: Data? = nil, sources: [GrantSource] = []) -> Int {
         sessions += 1
         attached.append((sessions, send))
         away = nil
         known.withLock { $0 = fields }
+        offered.withLock { $0 = sources }
         notify(.greeted(fields: fields, push: push))
         for request in requests.values.sorted(by: { $0.expires < $1.expires }) {
             send(request.frame)
@@ -337,6 +361,8 @@ public actor LinkDesk {
                 return grant(raw.body)
             case .drawAnswer:
                 return answer(raw.body)
+            case .grantAnswer:
+                return answerGrant(raw.body)
             case .activityToken:
                 activity(try raw.decode(LinkWire.ActivityToken.self))
             default:
@@ -459,9 +485,13 @@ public actor LinkDesk {
     /// Task `id`'s phase, for its Live Activity's push, when it changed since the last.
     private func showPhase(_ id: UUID) {
         guard let entry = tasks[id], let token = entry.activity else { return }
+        // A grant waits for the person as a question does: the notes' step, needing them.
         let asking = requests.values.contains { open in
-            guard open.task == id, case .question = open.waiter else { return false }
-            return true
+            guard open.task == id else { return false }
+            switch open.waiter {
+            case .question, .grant: return true
+            default: return false
+            }
         }
         let phase = TaskPhase(entry.card.state, asking: asking)
         guard phase != entry.shown else { return }
@@ -496,6 +526,14 @@ public actor LinkDesk {
         let frame = LinkWire.DrawQuestion(request: UUID(), task: task, question: question, expires: Date().addingTimeInterval(window / .seconds(1)))
         return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: window, waits: true,
                               notice: .questioned(frame)) { .question($0, question) }
+    }
+
+    fileprivate func grant(task: UUID, _ grant: Grant) async throws -> GrantReply {
+        guard grant.task == task else { throw ContextError.malformed("the grant is for another task") }
+        if let breach = grant.breach { throw ContextError.malformed("the grant \(breach)") }
+        let frame = LinkWire.GrantAsk(grant: grant, expires: Date().addingTimeInterval(window / .seconds(1)))
+        return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: window, waits: true,
+                              notice: .granting(frame)) { .grant($0, grant) }
     }
 
     /// Opens a request, sends `frame`, and waits for its answer, its expiry after `window`, or
@@ -604,6 +642,28 @@ public actor LinkDesk {
               case .question(let waiter, let question) = open.waiter else { return .handled }
         if question.admits(frame.answer) {
             waiter.resume(returning: frame.answer)
+        } else {
+            waiter.resume(throwing: ContextError.answerOutOfRange)
+        }
+        return .handled
+    }
+
+    /// The phone's answer to an open grant: the request id alone first, and the outcome only if
+    /// that grant is open. One for a grant that isn't open is dropped; an outcome the grant
+    /// doesn't admit (a date outside its window, more free times than it gives back) fails the
+    /// wait, whatever the phone did.
+    private func answerGrant(_ body: Data) -> LinkDeskOutcome {
+        guard let header = try? JSONDecoder().decode(LinkWire.RequestHeader.self, from: body) else {
+            return .refuse(code: LinkWire.Code.unexpectedFrame, message: "a grantAnswer frame didn't decode")
+        }
+        guard let open = take(header.request, if: { if case .grant = $0 { true } else { false } }),
+              case .grant(let waiter, let grant) = open.waiter else { return .handled }
+        guard let frame = try? JSONDecoder().decode(LinkWire.GrantAnswer.self, from: body) else {
+            waiter.resume(throwing: ContextError.malformed("the grant's answer didn't decode"))
+            return .refuse(code: LinkWire.Code.unexpectedFrame, message: "a grantAnswer frame didn't decode")
+        }
+        if grant.admits(frame.outcome) {
+            waiter.resume(returning: GrantReply(outcome: frame.outcome, wire: body))
         } else {
             waiter.resume(throwing: ContextError.answerOutOfRange)
         }

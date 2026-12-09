@@ -47,15 +47,16 @@
 		CD013C49BA15E2969F956863 /* Vault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BB557011966E935CBEDA577 /* Vault.swift */; };
 		CE363D9AFA35660E4A14EEDA /* VaultViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70C614258F6463A0806C9192 /* VaultViews.swift */; };
 		D2934FEE54CB062EBF7B8A00 /* Local in Frameworks */ = {isa = PBXBuildFile; productRef = DC16180C7893AAD241B59CC9 /* Local */; };
-		D9C2A2EA986A99AF6C3F245D /* Link in Frameworks */ = {isa = PBXBuildFile; productRef = C3D71912D1A0FC7760BCE123 /* Link */; };
+		D9C2A2EA986A99AF6C3F245D /* Grants in Frameworks */ = {isa = PBXBuildFile; productRef = 63E9A9FF6432449B34F417CA /* Grants */; };
 		DB68A54C97E463CB22B7F5AB /* VaultUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6569CB79E63E6E4104FBC388 /* VaultUITests.swift */; };
+		DCD04E5A4AB01C2CA4575481 /* Scanning in Frameworks */ = {isa = PBXBuildFile; productRef = BDDF85613BD08F57D2EF129D /* Scanning */; };
 		E28BEC1278B68D2326F95B35 /* CleanRoom in Frameworks */ = {isa = PBXBuildFile; productRef = 236B970D97BE75107B8AF231 /* CleanRoom */; };
 		E527134F789FFB10CD6DF748 /* Phases in Frameworks */ = {isa = PBXBuildFile; productRef = 9BD3B1EC68BCB2530CEBB159 /* Phases */; };
 		E72D71083172E8A4F43CDE90 /* PairingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38D674401D155283A7242D3C /* PairingSheet.swift */; };
 		EA3C4D76A661C9883E23ED01 /* PairingWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE6A9C28E7B660C16FD1EDA /* PairingWindow.swift */; };
 		EB1A9B57869CDB6EED751272 /* Phases in Frameworks */ = {isa = PBXBuildFile; productRef = D83C07271BFB6FC489FA7613 /* Phases */; };
 		F0323874FB6218FABDFF19B9 /* TaskActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4781DFC2912D0844FCE69FD5 /* TaskActivity.swift */; };
-		FE6F09B71F1D93373449F3ED /* Scanning in Frameworks */ = {isa = PBXBuildFile; productRef = BDDF85613BD08F57D2EF129D /* Scanning */; };
+		FE6F09B71F1D93373449F3ED /* Link in Frameworks */ = {isa = PBXBuildFile; productRef = C3D71912D1A0FC7760BCE123 /* Link */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -166,8 +167,9 @@
 				219D87854BDDEE618C0C1A5C /* Envelope in Frameworks */,
 				0C8171927D6CF4E848988589 /* Fields in Frameworks */,
 				85C4CA68A09A411C0C1DC25C /* Household in Frameworks */,
-				D9C2A2EA986A99AF6C3F245D /* Link in Frameworks */,
-				FE6F09B71F1D93373449F3ED /* Scanning in Frameworks */,
+				D9C2A2EA986A99AF6C3F245D /* Grants in Frameworks */,
+				FE6F09B71F1D93373449F3ED /* Link in Frameworks */,
+				DCD04E5A4AB01C2CA4575481 /* Scanning in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -299,6 +301,7 @@
 				242979B6933655C10EA669B3 /* Envelope */,
 				93FA1C4C2D6266C571AA545D /* Fields */,
 				A11FBB2918062AFF3CED4E45 /* Household */,
+				63E9A9FF6432449B34F417CA /* Grants */,
 				C3D71912D1A0FC7760BCE123 /* Link */,
 				BDDF85613BD08F57D2EF129D /* Scanning */,
 			);
@@ -870,6 +873,10 @@
 		42667B5734C3C0DF1F51BA15 /* Fields */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Fields;
+		};
+		63E9A9FF6432449B34F417CA /* Grants */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Grants;
 		};
 		93FA1C4C2D6266C571AA545D /* Fields */ = {
 			isa = XCSwiftPackageProductDependency;

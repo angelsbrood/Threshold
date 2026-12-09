@@ -138,6 +138,9 @@ final class LinkService {
         case .questioned(let question):
             send(PushSummary.payload(for: question), for: "a question", request: question.request, expires: question.expires,
                  task: question.task, kind: .question)
+        case .granting(let grant):
+            // A grant asks the person something: its alert is a question's (milestone 6).
+            send(PushSummary.payload(for: grant), for: "a grant", request: grant.request, expires: grant.expires, task: grant.task, kind: .question)
         case .phase(let task, let token, let state):
             show(state, on: token, task: task)
         }

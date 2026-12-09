@@ -1,6 +1,7 @@
 import Envelope
 import Fields
 import Foundation
+import Grants
 import Household
 @testable import Link
 import Testing
@@ -137,6 +138,10 @@ struct LinkFramesTests {
             LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(missing: true), expires: Date(timeIntervalSinceReferenceDate: 300)),
             LinkWire.DrawAnswer(request: Self.one, answer: .init(profile: nil, allowed: [Self.four])),
             LinkWire.ActivityToken(task: Self.one, token: Data([1, 2, 3])),
+            LinkWire.GrantAsk(grant: GrantDeskTests.find(task: Self.two, id: Self.one), expires: Date(timeIntervalSinceReferenceDate: 300)),
+            LinkWire.GrantAsk(grant: GrantDeskTests.free(task: Self.two, id: Self.one), expires: Date(timeIntervalSinceReferenceDate: 300)),
+            LinkWire.GrantAnswer(request: Self.one, outcome: .found(GrantDeskTests.dinner)),
+            LinkWire.GrantAnswer(request: Self.one, outcome: .unavailable(.noModel)),
         ]
         for frame in frames {
             func roundTrip<T: WireFrame<LinkWire.FrameType> & Equatable>(_ frame: T) throws -> Bool {
@@ -151,6 +156,8 @@ struct LinkFramesTests {
             case let frame as LinkWire.DrawQuestion: #expect(try roundTrip(frame))
             case let frame as LinkWire.DrawAnswer: #expect(try roundTrip(frame))
             case let frame as LinkWire.ActivityToken: #expect(try roundTrip(frame))
+            case let frame as LinkWire.GrantAsk: #expect(try roundTrip(frame))
+            case let frame as LinkWire.GrantAnswer: #expect(try roundTrip(frame))
             default: Issue.record("no case for \(frame)")
             }
         }
@@ -159,9 +166,9 @@ struct LinkFramesTests {
     // MARK: - Who sends what, where
 
     static let fromPhone: Set<LinkWire.FrameType> = [.hello, .enrollBegin, .enrollCertRequest, .enrollComplete, .taskSubmit, .taskCancel, .cardsSubscribe, .authorizationDecline, .release,
-                                                     .contextGrant, .drawAnswer, .activityToken]
+                                                     .contextGrant, .drawAnswer, .activityToken, .grantAnswer]
     static let fromMac: Set<LinkWire.FrameType> = [.helloAck, .enrollChallenge, .enrollGrant, .enrollConfirmed, .taskAccepted, .card, .authorizationAsk, .releaseCleared, .authorizationWithdrawn,
-                                                   .contextAsk, .drawQuestion]
+                                                   .contextAsk, .drawQuestion, .grantAsk]
     static let ceremony: Set<LinkWire.FrameType> = [.enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed]
 
     @Test(arguments: LinkWire.FrameType.allCases)
