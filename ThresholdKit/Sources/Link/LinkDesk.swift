@@ -137,9 +137,10 @@ public actor LinkDesk {
     public enum Notice: Sendable, Equatable {
         /// A session's `Hello`: the fields the vault answers, and the phone's push token.
         case greeted(fields: [AutofillField], push: Data?)
-        /// An ask is open (for the push, which names nothing of it: 2026-12-09).
+        /// An ask is open, for a task with no Live Activity: for the notification, which names
+        /// nothing of it (2026-12-09). A task with one hears of it on the activity (`phase`).
         case asked(LinkWire.AuthorizationAsk)
-        /// A draw question is open (for the push, likewise).
+        /// A draw question is open, likewise.
         case questioned(LinkWire.DrawQuestion)
         /// Task `task`'s phase changed, and its Live Activity has `token` (milestone 6, item 7):
         /// for the activity's push, which carries the phase alone.
@@ -472,7 +473,8 @@ public actor LinkDesk {
                 requests[request] = OpenRequest(frame: frame, task: task, expires: expires, waiter: waiter(continuation), expiry: expiry)
                 if waits { update(task) { $0.state = .waitingForYou } }
                 send(frame)
-                if let notice { notify(notice) }
+                // One alert: the activity's, when the task has one (`ActivityPush`), else this.
+                if let notice, tasks[task]?.activity == nil { notify(notice) }
             }
         } onCancel: {
             Task { await self.close(request, because: .cancelled) }

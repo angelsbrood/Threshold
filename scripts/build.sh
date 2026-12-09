@@ -179,10 +179,12 @@ print(paired, spent, peers)' "$material/link.jsonl")
     print -u2 "[pair-sim] all checks passed"
     ;;
   auth-sim)
-    # Three rounds against threshold-dev link serve --test --enroll --ask, each pairing anew,
+    # Five rounds against threshold-dev link serve --test --enroll --ask, each pairing anew,
     # the household seeded: the app grants the context, answers the draw's question (Studio,
-    # Don't for the entry), and answers the server's ask through the release sheet's review with approve,
-    # decline and a Face ID non-match, printing AUTHSIM lines, never a value. Face ID is
+    # Don't for the entry), and answers the server's ask through the release sheet's review:
+    # approve (Show Details, then Send inside the 30 s), send (one tap, one Face ID), late (Send
+    # past the 30 s, so Face ID asks again), decline and a Face ID non-match, printing AUTHSIM
+    # lines, never a value. Face ID is
     # enrolled and its matches posted with notifyutil (probe 3): the app prints "AWAIT match"
     # or "AWAIT nomatch", and "SHOT <stage>" when the sheet is at that stage (arrived, reviewing
     # with the values, sent), for a screenshot, sheet-<stage>.png. The
@@ -204,7 +206,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     server=$!
     trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
     failures=0
-    for mode in approve decline nomatch; do
+    for mode in approve send late decline nomatch; do
       read -r -t 30 -p payload || { print -u2 "No pairing code came from threshold-dev link serve --test --enroll --ask."; exit 1; }
       print -u2 "[auth-sim] $mode"
       asks_before=$(grep -c '^\[link\] ASK ' "$material/server.txt" || true)
@@ -249,7 +251,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
       ask=$(grep '^\[link\] ASK ' "$material/server.txt" | tail -n +$((asks_before + 1)) | head -1)
       print -u2 -r -- "[auth-sim] the server: ${ask:-no ASK line}"
       case $mode in
-        approve) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key, for the order it asked about (2 lines and the total)" ;;
+        approve|send|late) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key, for the order it asked about (2 lines and the total)" ;;
         *)       wanted="ASK no release: declined on the iPhone (the person tapped Don't Send)" ;;
       esac
       [[ $ask == *"$wanted"* ]] || { print -u2 "[auth-sim] FAIL $mode: the server's ASK line isn't \"$wanted\""; failures=$((failures + 1)); }

@@ -43,6 +43,11 @@ extension TaskPhase {
 /// The Live Activity's APNs payload (milestone 6, item 7): the phase as the activity's content
 /// state, an update while the task runs and its end once it's over, the activity staying on the
 /// Lock Screen 15 minutes after. It passes the tripwire, as every push does.
+///
+/// When the task needs the person (Face ID or a question), the update carries the alert, in the
+/// push's fixed words (`PushSummary`): the iPhone lights up and shows the activity expanded, and
+/// a paired Watch shows the words. For a task with an activity that's the only alert; the
+/// notification goes only to a task without one (the person, 2026-12-09: "one or the other").
 public enum ActivityPush {
     /// How long a finished task's activity stays: 15 minutes.
     public static let lingers: TimeInterval = 15 * 60
@@ -54,7 +59,19 @@ public enum ActivityPush {
         let seconds = Int(now.timeIntervalSince1970)
         var aps: [String: Any] = ["timestamp": seconds, "event": state.phase.isFinal ? "end" : "update", "content-state": content]
         if state.phase.isFinal { aps["dismissal-date"] = seconds + Int(lingers) }
+        if let (title, body) = alert(for: state.phase) {
+            aps["alert"] = ["title": ["loc-key": title], "body": ["loc-key": body], "sound": "default"]
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: ["aps": aps], options: [.sortedKeys]), tripwire.admits(data) else { return nil }
         return data
+    }
+
+    /// The alert a phase carries: the push's words for the request that waits, or none.
+    public static func alert(for phase: TaskPhase) -> (title: String, body: String)? {
+        switch phase {
+        case .faceID: (PushSummary.title, PushSummary.body)
+        case .question: (PushSummary.questionTitle, PushSummary.questionBody)
+        default: nil
+        }
     }
 }

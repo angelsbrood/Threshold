@@ -598,16 +598,16 @@
       "comment" : "A vault field: the card's security code."
     },
     "Send" : {
-      "comment" : "The question sheet's button that sends the answers; also the VoiceOver label of the task field's send button."
+      "comment" : "A button that sends: the question sheet's answers; the release sheet's details, within the 30 seconds Show Details' Face ID still covers. Also the VoiceOver label of the task field's send button."
     },
     "Send a Task" : {
       "comment" : "The Shortcuts action's name."
     },
     "Send with Face ID" : {
-      "comment" : "The release sheet's button: Face ID, then the details are sent to the shop."
+      "comment" : "The release sheet's button: Face ID, then the details are sent to the shop, unseen; after Show Details, once its 30 seconds have passed."
     },
     "Send your details to %@" : {
-      "comment" : "Face ID's reason, when sending the details needs Face ID again. The variable is the shop's address."
+      "comment" : "Face ID's reason, when sending the details. The variable is the shop's address."
     },
     "Send your details to %@?" : {
       "comment" : "The release sheet's title. The variable is the shop's address."
@@ -643,7 +643,7 @@
       "comment" : "Unfolds the brief the agent was told, on the task's detail."
     },
     "Show Details with Face ID" : {
-      "comment" : "The release sheet's first button: Face ID shows the details that would be sent."
+      "comment" : "The release sheet's smaller button, under the sentence naming the details: Face ID shows them before they're sent."
     },
     "Show Less" : {
       "comment" : "Folds the brief the agent was told back to its beginning."

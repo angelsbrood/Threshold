@@ -89,6 +89,44 @@ struct ActivityTests {
             return state.phase
         }
         #expect(phases == [.reading, .question, .working, .faceID, .stopped])
+        // One alert: the activity's. The question and the ask raise no notification's notice.
+        #expect(!notices.all.contains { notice in
+            switch notice {
+            case .asked, .questioned: true
+            default: false
+            }
+        })
+    }
+
+    /// A task with no activity (Siri's, Live Activities off, or the token not yet come) gets the
+    /// notification's notice for its question and its ask, and no phase.
+    @Test func aTaskWithoutAnActivityGetsTheNotification() async throws {
+        let notices = Collected<LinkDesk.Notice>()
+        let gate = Gate()
+        let desk = LinkDesk(notify: { notices.add($0) }, runner: Self.asking(after: gate))
+        let wire = Wire()
+        _ = await desk.attach(wire.send, fields: [.name])
+        let submit = LinkDeskTests.submit()
+        _ = await desk.receive(try raw(submit))
+        gate.lift()
+
+        #expect(await until { !wire.of(LinkWire.DrawQuestion.self).isEmpty })
+        let question = try #require(wire.of(LinkWire.DrawQuestion.self).first)
+        _ = await desk.receive(try raw(ContextDeskTests.answer(question.request)))
+        #expect(await until { !wire.of(LinkWire.AuthorizationAsk.self).isEmpty })
+        let ask = try #require(wire.of(LinkWire.AuthorizationAsk.self).first)
+        _ = await desk.receive(try raw(LinkWire.AuthorizationDecline(request: ask.request, reason: "the person tapped Don't Send")))
+        #expect(await until { await desk.card(submit.id)?.state == .refused })
+
+        let kinds = notices.all.compactMap { notice -> String? in
+            switch notice {
+            case .questioned(let asked): asked.request == question.request ? "question" : "another question"
+            case .asked(let asked): asked.request == ask.request ? "ask" : "another ask"
+            case .phase: "phase"
+            case .greeted: nil
+            }
+        }
+        #expect(kinds == ["question", "ask"])
     }
 
     /// A new token gets the phase again; the same token twice doesn't, nor a token for a task
@@ -157,6 +195,23 @@ struct ActivityTests {
         let end = try #require(ActivityPush.payload(TaskActivityState(phase: .done), now: now))
         #expect(String(decoding: end, as: UTF8.self)
             == #"{"aps":{"content-state":{"phase":"done"},"dismissal-date":1800000900,"event":"end","timestamp":1800000000}}"#)
+    }
+
+    /// When the person is needed, the update carries the alert in the push's fixed words, by
+    /// loc-key, with sound; no other phase alerts. Still nothing of the task.
+    @Test func theNeedsYouPhasesCarryThePushsAlert() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let faceID = try #require(ActivityPush.payload(TaskActivityState(phase: .faceID), now: now))
+        #expect(String(decoding: faceID, as: UTF8.self)
+            == #"{"aps":{"alert":{"body":{"loc-key":"Open Threshold to check it and send with Face ID."},"sound":"default","title":{"loc-key":"Ready to send your order"}},"content-state":{"phase":"face-id"},"event":"update","timestamp":1800000000}}"#)
+        let question = try #require(ActivityPush.payload(TaskActivityState(phase: .question), now: now))
+        #expect(String(decoding: question, as: UTF8.self)
+            == #"{"aps":{"alert":{"body":{"loc-key":"Open Threshold to answer. The task waits up to 5 minutes."},"sound":"default","title":{"loc-key":"Threshold has a question"}},"content-state":{"phase":"question"},"event":"update","timestamp":1800000000}}"#)
+        for phase in TaskPhase.allCases {
+            let payload = try #require(ActivityPush.payload(TaskActivityState(phase: phase), now: now))
+            let aps = try #require((try JSONSerialization.jsonObject(with: payload) as? [String: Any])?["aps"] as? [String: Any])
+            #expect((aps["alert"] != nil) == phase.needsYou, "\(phase)")
+        }
     }
 
     /// The system decodes the content state into the activity's type: each phase's does.

@@ -145,7 +145,8 @@ final class LinkService {
 
     /// Task `task`'s phase, on its Live Activity (milestone 6, item 7): the phase alone
     /// (`ActivityPush`), at once when the person is needed or the task ended, else when the
-    /// phone's power allows.
+    /// phone's power allows. When the person is needed, it carries the alert, and the footprint
+    /// records Apple's notice of it beside the progress.
     private func show(_ state: TaskActivityState, on token: Data, task: UUID) {
         guard let push else { return }
         let stamp = max(Int(Date().timeIntervalSince1970), (stamps[token] ?? 0) + 1)
@@ -155,12 +156,20 @@ final class LinkService {
             return
         }
         let urgent = state.phase.needsYou || state.phase.isFinal
+        let alert: Footprint.Push? = switch state.phase {
+        case .faceID: .authorization
+        case .question: .question
+        default: nil
+        }
         let log = log
         Task {
             do {
                 try await push.send(payload, to: token, as: .liveActivity(urgent: urgent), expires: Date().addingTimeInterval(3600))
-                log.notice("push: the Live Activity shows \(state.phase.rawValue, privacy: .public)")
-                await MainActor.run { TaskRuns.pushed(.progress, for: task) }
+                log.notice("push: the Live Activity shows \(state.phase.rawValue, privacy: .public)\(alert == nil ? "" : ", with its alert", privacy: .public)")
+                await MainActor.run {
+                    TaskRuns.pushed(.progress, for: task)
+                    if let alert { TaskRuns.pushed(alert, for: task) }
+                }
             } catch {
                 log.error("push: no Live Activity update: \(String(describing: error), privacy: .public)")
             }

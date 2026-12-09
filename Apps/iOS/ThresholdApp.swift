@@ -291,7 +291,12 @@ enum AuthSim {
     static let argument = "-ThresholdAuthSim"
 
     enum Mode: String {
+        /// Show Details, then Send inside the 30 s: one Face ID.
         case approve
+        /// Send with Face ID straight away: one tap, one Face ID, nothing shown.
+        case send
+        /// Show Details, then Send past the 30 s: Face ID asks again.
+        case late
         case decline
         case nomatch
     }
@@ -379,7 +384,33 @@ enum AuthSim {
             try? await Task.sleep(for: .seconds(3))
             await review.release()
             if review.stage == .ended(.sent) { say("SHOT sent") }
-            check(review.stage == .ended(.sent), "Send with Face ID signed and sent the values, within the Face ID's \(Int(ReleaseWindow.reuse)) seconds")
+            check(review.stage == .ended(.sent) && review.prompts == 1,
+                  "Send signed and sent the values within the Face ID's \(Int(ReleaseWindow.reuse)) seconds, with \(review.prompts) Face ID in all")
+            let cleared = await wait(seconds: 20, for: { link.cleared?.request == review.id ? link.cleared : nil })
+            check(cleared != nil, "the Mac checked the release and cleared it\(cleared.map { " after \($0.heldMilliseconds) ms" } ?? "")")
+        case .send:
+            say("AWAIT match")
+            await review.release()
+            check(review.stage == .ended(.sent) && review.prompts == 1,
+                  "Send with Face ID, one tap: \(review.prompts) Face ID, and the values were read, signed and sent without being shown")
+            let cleared = await wait(seconds: 20, for: { link.cleared?.request == review.id ? link.cleared : nil })
+            check(cleared != nil, "the Mac checked the release and cleared it\(cleared.map { " after \($0.heldMilliseconds) ms" } ?? "")")
+        case .late:
+            say("AWAIT match")
+            await review.review()
+            guard case .reviewing = review.stage else {
+                say("FAIL Face ID didn't show the values: \(review.stage)")
+                return
+            }
+            let inside = await screenText()
+            check(!inside.contains("sendwithfaceid"), "inside the \(Int(ReleaseWindow.reuse)) seconds, the button says Send, without Face ID")
+            try? await Task.sleep(for: .seconds(ReleaseWindow.reuse + 1))
+            let past = await screenText()
+            check(past.contains("sendwithfaceid"), "past them, it says Send with Face ID")
+            say("AWAIT match")
+            await review.release()
+            check(review.stage == .ended(.sent) && review.prompts == 2,
+                  "past the \(Int(ReleaseWindow.reuse)) seconds, Send asked for Face ID again (\(review.prompts) in all), then signed and sent")
             let cleared = await wait(seconds: 20, for: { link.cleared?.request == review.id ? link.cleared : nil })
             check(cleared != nil, "the Mac checked the release and cleared it\(cleared.map { " after \($0.heldMilliseconds) ms" } ?? "")")
         case .decline:
