@@ -61,8 +61,9 @@ enum TaskRuns {
     /// the meantime is the one asked. The person's context is asked for at once, before the
     /// task waits its turn (milestone 5, item 2): a phone that sent it from Siri leaves the
     /// link soon after, and the run reads the grant when it starts.
+    /// `changeCart` is the development switch's `--change-cart`; the iPhone's own tasks have none.
     static func onPhone(_ run: LinkDesk.Run, plan: @MainActor () -> (provider: Orchestrator.Provider, out: URL), notes: [String],
-                        releaseKey: @MainActor () -> Data?, log: Logger) async -> Ending {
+                        changeCart: CartChange? = nil, releaseKey: @MainActor () -> Data?, log: Logger) async -> Ending {
         let context = PhoneContext(run: run)
         do {
             try await queue.acquire()
@@ -86,6 +87,7 @@ enum TaskRuns {
         await run.update(.working, provider: provider.rawValue)
         var options = options(task: run.task.text, provider: provider, out: out, notes: notes, local: local)
         options.context = context
+        options.changeCart = changeCart
         let result = await Self.run(options, authorizer: PhoneAuthorizer(run: run, releaseKey: releaseKey), log: log)
         await run.update(result.state, result: result.order, detail: result.detail)
         return result.ending
@@ -93,7 +95,7 @@ enum TaskRuns {
 
     /// Runs a task approved by the stub, with no card (the development switch's stub runs),
     /// when its turn comes.
-    static func withStub(task: String, out: URL, notes: [String], log: Logger) async -> Ending {
+    static func withStub(task: String, out: URL, notes: [String], changeCart: CartChange? = nil, log: Logger) async -> Ending {
         do {
             try await queue.acquire()
         } catch {
@@ -107,7 +109,9 @@ enum TaskRuns {
             log.error("run couldn't start: \(String(describing: error), privacy: .public)")
             return Ending(passed: false, end: "not started: \(error)")
         }
-        return await run(options(task: task, provider: .scripted, out: out, notes: notes, local: local), authorizer: StubAuthorizer(), log: log).ending
+        var options = options(task: task, provider: .scripted, out: out, notes: notes, local: local)
+        options.changeCart = changeCart
+        return await run(options, authorizer: StubAuthorizer(), log: log).ending
     }
 
     /// A run's folder in `Application Support/Threshold/runs/`: `<stamp>-<tag>-<provider>`.

@@ -248,8 +248,8 @@ struct Run: AsyncParsableCommand {
         }
         if authorizer == .phone {
             guard provider == .scripted else { throw ValidationError("--authorizer phone runs in Threshold for macOS, with --provider scripted") }
-            guard repeats == 1, maxSteps == nil, !stopAtCheckout, !keepLocalFrames, !interruptBeforeSubmit, changeCart == nil, !adversary, local == .off, evalTask == nil else {
-                throw ValidationError("--authorizer phone takes --task and --out only")
+            guard repeats == 1, maxSteps == nil, !stopAtCheckout, !keepLocalFrames, !interruptBeforeSubmit, !adversary, local == .off, evalTask == nil else {
+                throw ValidationError("--authorizer phone takes --task, --out and --change-cart only")
             }
         }
     }
@@ -257,7 +257,7 @@ struct Run: AsyncParsableCommand {
     func run() async throws {
         let options = self
         if authorizer == .phone {
-            try await PhoneRun.handOff(task: try resolvedTask().task, out: out.map { URL(filePath: $0) })
+            try await PhoneRun.handOff(task: try resolvedTask().task, out: out.map { URL(filePath: $0) }, changeCart: changeCart?.change)
             return
         }
         try await Interrupt.cancelling(tag: "run") { try await runTasks(options) }
@@ -269,7 +269,7 @@ struct Run: AsyncParsableCommand {
 enum PhoneRun {
     static let bundle = "moon.Threshold.mac"
 
-    static func handOff(task: String, out: URL?) async throws {
+    static func handOff(task: String, out: URL?, changeCart: CartChange?) async throws {
         let out = out ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-scripted-phone")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let ending = out.appending(path: "app-run.json")
@@ -278,6 +278,8 @@ enum PhoneRun {
         defaults.set(task, forKey: "DevelopmentTask")
         defaults.set("phone", forKey: "DevelopmentAuthorizer")
         defaults.set(out.path, forKey: "DevelopmentOut")
+        // Set or cleared each time, so a switch left from an earlier run never carries over.
+        if let changeCart { defaults.set(changeCart.rawValue, forKey: "DevelopmentChangeCart") } else { defaults.removeObject(forKey: "DevelopmentChangeCart") }
         defaults.synchronize()
         let running = !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty
         try open()

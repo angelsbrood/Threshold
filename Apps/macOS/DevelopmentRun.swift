@@ -11,7 +11,8 @@ import os
 ///     defaults write moon.Threshold.mac DevelopmentAuthorizer -string phone
 ///
 /// or `-DevelopmentTask "…"` as a launch argument. `threshold-dev run --authorizer phone` sets
-/// it, with `DevelopmentOut` naming the run's folder, and opens the app: it takes the switch
+/// it, with `DevelopmentOut` naming the run's folder (and `DevelopmentChangeCart` for
+/// `--change-cart`, the held cart's test switch), and opens the app: it takes the switch
 /// at launch, or when it's opened again while it runs. The switch is taken once: its keys are
 /// removed as the run starts. The run goes in Application Support/Threshold/runs, as
 /// threshold-dev's do, its report's lines go to the unified log too (subsystem
@@ -20,6 +21,7 @@ enum DevelopmentRun {
     static let taskKey = "DevelopmentTask"
     static let authorizerKey = "DevelopmentAuthorizer"
     static let outKey = "DevelopmentOut"
+    static let changeCartKey = "DevelopmentChangeCart"
 
     enum Approver: String, Sendable {
         case stub
@@ -30,6 +32,8 @@ enum DevelopmentRun {
         let task: String
         let approver: Approver
         let out: URL
+        /// `--change-cart`: the shop's page changes the cart once the person has approved.
+        let changeCart: CartChange?
     }
 
     /// The switch, if it holds a task, which it no longer holds afterwards.
@@ -40,10 +44,11 @@ enum DevelopmentRun {
         let approver = defaults.string(forKey: authorizerKey).flatMap(Approver.init(rawValue:)) ?? .stub
         let out = defaults.string(forKey: outKey).map { URL(filePath: $0, directoryHint: .isDirectory) }
             ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-app-scripted\(approver == .phone ? "-phone" : "")")
-        for key in [taskKey, authorizerKey, outKey] {
+        let changeCart = defaults.string(forKey: changeCartKey).flatMap(CartChange.init(rawValue:))
+        for key in [taskKey, authorizerKey, outKey, changeCartKey] {
             defaults.removeObject(forKey: key)
         }
-        return Switch(task: task, approver: approver, out: out)
+        return Switch(task: task, approver: approver, out: out, changeCart: changeCart)
     }
 
     /// The link's "away" switch (work item 8): `threshold-dev link away --seconds N` sets it and
@@ -74,11 +79,11 @@ enum DevelopmentRun {
             "started by: Threshold for macOS, from its development switch (pid \(getpid()))",
             "launched as a login item: \(launchedAtLogin ? "yes" : "no"), by the open event",
             "authorizer: \(order.approver == .phone ? "the paired iPhone (Face ID)" : "the stub (doesn't count as Face ID's)")",
-        ]
+        ] + (order.changeCart.map { ["--change-cart \($0.rawValue): the shop's page changes the cart once the person has approved"] } ?? [])
         let ending: Ending
         switch order.approver {
         case .stub:
-            ending = await TaskRuns.withStub(task: order.task, out: order.out, notes: notes, log: log)
+            ending = await TaskRuns.withStub(task: order.task, out: order.out, notes: notes, changeCart: order.changeCart, log: log)
         case .phone:
             guard let desk = link.desk, link.paired != nil else {
                 log.error("development run couldn't start: no iPhone is paired")
@@ -87,7 +92,7 @@ enum DevelopmentRun {
             }
             let ended = OSAllocatedUnfairLock<Ending?>(initialState: nil)
             await desk.perform(order.task) { run in
-                let ending = await TaskRuns.onPhone(run, plan: { (.scripted, order.out) }, notes: notes,
+                let ending = await TaskRuns.onPhone(run, plan: { (.scripted, order.out) }, notes: notes, changeCart: order.changeCart,
                                                     releaseKey: { link.paired?.releasePub }, log: log)
                 ended.withLock { $0 = ending }
             }
