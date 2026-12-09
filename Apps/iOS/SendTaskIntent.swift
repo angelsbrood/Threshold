@@ -28,6 +28,9 @@ struct SendTaskIntent: AppIntent, ProgressReportingIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let link = PhoneLink.shared
+        // The link stays up while this runs, though the app's scene goes to the background.
+        link.intentBegins()
+        defer { link.intentEnds() }
         // Sent, the context read, the draw: progress at each keeps Siri from giving up while
         // the Mac draws (about 30 seconds without it).
         progress.totalUnitCount = 3
@@ -36,9 +39,8 @@ struct SendTaskIntent: AppIntent, ProgressReportingIntent {
         guard UIApplication.shared.applicationState != .active else {
             return .result(dialog: IntentDialog(sent.words))
         }
-        // In the background the link doesn't stay up: once Siri is done, a question or an ask
-        // comes by push.
-        defer { link.pause() }
+        // In the background, the link ends with the intent (`intentEnds`): once Siri is done, a
+        // question or an ask comes by push.
         guard case .sent(let id) = sent else { return .result(dialog: IntentDialog(sent.words)) }
         // The Mac asks for the context as it accepts the task, and the phone grants it with no
         // prompt: up to 10 seconds for that, while the link is still up (milestone 5, item 2).

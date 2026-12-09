@@ -29,6 +29,14 @@ public enum PushSummary {
         payload(title: questionTitle, body: questionBody, key: "question", request: question.request, tripwire: tripwire)
     }
 
+    /// The request a push was for, read from its payload as the phone gets it (a
+    /// notification's `userInfo`): the ask's or the question's. The tap opens the app on it, and
+    /// the phone takes the notification down once the request has ended.
+    public static func request(in info: [AnyHashable: Any]) -> UUID? {
+        guard let id = (info["request"] ?? info["question"]) as? String else { return nil }
+        return UUID(uuidString: id)
+    }
+
     private static func payload(title: String, body: String, key: String, request: UUID, tripwire: LinkTripwire) -> Data? {
         let payload: [String: Any] = [
             "aps": ["alert": ["title": title, "body": body, "title-loc-key": title, "loc-key": body], "sound": "default",

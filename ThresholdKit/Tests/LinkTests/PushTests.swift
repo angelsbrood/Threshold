@@ -66,6 +66,20 @@ struct PushTests {
         #expect(alert["title-loc-key"] == title && alert["loc-key"] == body)
     }
 
+    /// The phone reads each push's request back from the payload as it gets it: the tap opens
+    /// that request, and its notification goes once the request ends (the Siri sitting,
+    /// 2026-12-09).
+    @Test func thePhoneReadsEachPushsRequest() throws {
+        let ask = Self.ask(), question = Self.question()
+        for (payload, request) in [(PushSummary.payload(for: ask), ask.request), (PushSummary.payload(for: question), question.request)] {
+            let data = try #require(payload)
+            let info = try #require(JSONSerialization.jsonObject(with: data) as? [AnyHashable: Any])
+            #expect(PushSummary.request(in: info) == request)
+        }
+        #expect(PushSummary.request(in: ["aps": ["alert": "x"]]) == nil)
+        #expect(PushSummary.request(in: ["question": "not an id"]) == nil)
+    }
+
     /// Every ask's push is the same but for its request id, whatever the ask names.
     @Test func everyAsksPushIsTheSameButItsRequest() throws {
         let one = try Self.decode(PushSummary.payload(for: Self.ask()))

@@ -39,7 +39,7 @@ struct ThresholdApp: App {
         .onChange(of: phase, initial: true) { _, phase in
             switch phase {
             case .active: link.resume()
-            case .background: link.pause()
+            case .background: link.background()
             default: break
             }
         }
@@ -100,8 +100,7 @@ extension AppDelegate: @MainActor UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         // The tap opened the app: the link connects, and the Mac sends its open asks and
         // questions again. The sheet shows the one the push was for first (milestone 6).
-        let info = response.notification.request.content.userInfo
-        if let id = (info["request"] ?? info["question"]) as? String, let request = UUID(uuidString: id) {
+        if let request = PushSummary.request(in: response.notification.request.content.userInfo) {
             link.prefer(request)
         }
         link.resume()

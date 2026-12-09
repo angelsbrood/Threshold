@@ -9,6 +9,7 @@ import os
 import Phases
 @preconcurrency import Security
 import UIKit
+import UserNotifications
 
 /// The phone's link to its Mac: pairing (work item 4) and, while the app is open, the
 /// standing connection (item 3's `LinkConnection`), with the identity the Mac granted. Each
@@ -209,6 +210,31 @@ final class PhoneLink {
     func resume() {
         guard connection == nil else { return }
         connect()
+    }
+
+    /// The App Intents running now. While one runs, the app's scene going to the background
+    /// leaves the connection up. At the Siri sitting (2026-12-09), the scene came up in the
+    /// background mid-intent and its pause ended the link while Siri asked. The Mac took the
+    /// iPhone for away and sent the question's notification. The last intent to end pauses the
+    /// link, unless the app is open.
+    @ObservationIgnored private var intents = 0
+
+    func intentBegins() {
+        intents += 1
+    }
+
+    func intentEnds() {
+        intents -= 1
+        if intents == 0, UIApplication.shared.applicationState != .active { pause() }
+    }
+
+    /// The app's scene went to the background: the connection ends, unless an intent runs.
+    func background() {
+        guard intents == 0 else {
+            log.notice("link: kept up in the background for an intent")
+            return
+        }
+        pause()
     }
 
     /// The app is in the background: end the connection until it's open again.
@@ -530,6 +556,7 @@ final class PhoneLink {
     /// `request`'s question is no longer open: answered (nil), or ended unanswered. Answered
     /// or stopped here, the sheet goes on to the next; else it says how it ended.
     private func endQuestion(_ request: UUID, _ ending: QuestionPrompt.Ending?) {
+        clearNotification(for: request)
         questions.removeAll { $0.request == request }
         let stoppedHere = stopped.remove(request) != nil
         guard let asking, asking.id == request, !asking.isEnded else { return }
@@ -725,8 +752,24 @@ final class PhoneLink {
 
     /// `request`'s ask is no longer open: its review, if the sheet shows it, ends as `ending`.
     private func remove(_ request: UUID, _ ending: ReleaseReview.Ending) {
+        clearNotification(for: request)
         if let review, review.id == request, !review.isEnded { review.end(ending) }
         asks.removeAll { $0.request == request }
+    }
+
+    /// Removes the notification delivered for `request`, if one was. Once the request has ended
+    /// here, a notification still standing asks again: at the Siri sitting (2026-12-09), one
+    /// asked "Go on without a size?" after the person had said so to Siri.
+    private func clearNotification(for request: UUID) {
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let stale = await center.deliveredNotifications().filter {
+                PushSummary.request(in: $0.request.content.userInfo) == request
+            }.map(\.request.identifier)
+            guard !stale.isEmpty else { return }
+            center.removeDeliveredNotifications(withIdentifiers: stale)
+            log.notice("push: \(stale.count) notification(s) removed, their request ended")
+        }
     }
 
     /// Answers `question` with no: the run stops before its room.
