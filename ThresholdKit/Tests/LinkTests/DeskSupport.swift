@@ -87,19 +87,25 @@ enum Desks {
     }
 }
 
-// Milestone 3's tests, written before profiles: their asks and releases name the synthetic
-// profile alone, as every one did then.
+// Milestone 3's tests, written before profiles and orders: their asks and releases name the
+// synthetic profile alone, as every one did then, and the one shirt the mock shop's walk buys.
+
+extension CheckoutOrder {
+    /// The scripted walk's order: one plain white t-shirt in M, $18.00.
+    static let shirt = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "M", quantity: 1)],
+                                     total: Total(minorUnits: 1800, currency: "USD"))
+}
 
 extension LinkDesk.Run {
     func ask(endpoint: String, fields: [AutofillField]) async throws -> LinkDesk.Answer {
-        try await ask(endpoint: endpoint, fields: fields, choice: .synthetic, fromDefault: [])
+        try await ask(endpoint: endpoint, fields: fields, choice: .synthetic, fromDefault: [], order: .shirt)
     }
 }
 
 extension LinkWire.AuthorizationAsk {
     init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], nonce: Data, expires: Date) {
         self.init(request: request, task: task, endpoint: endpoint, fields: fields, profile: SyntheticProfile.id, label: SyntheticProfile.label,
-                  fromDefault: [], nonce: nonce, expires: expires)
+                  fromDefault: [], order: .shirt, nonce: nonce, expires: expires)
     }
 }
 

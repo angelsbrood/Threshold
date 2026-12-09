@@ -275,13 +275,14 @@ final class ShopState: Sendable {
         }
     }
 
-    /// Empties the cart and returns the order number, or nil if the cart was empty.
-    func placeOrder(for session: String) -> Int? {
+    /// Empties the cart and returns the order number and the lines it was placed for, or nil
+    /// if the cart was empty.
+    func placeOrder(for session: String) -> (number: Int, lines: [CartLine])? {
         state.withLock { inner in
             guard let lines = inner.carts[session], !lines.isEmpty else { return nil }
             inner.carts[session] = nil
             defer { inner.nextOrder += 1 }
-            return inner.nextOrder
+            return (inner.nextOrder, lines)
         }
     }
 
@@ -441,10 +442,10 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
         guard controls.allSatisfy({ !$0.required || !(fields[$0.key] ?? "").isEmpty }) else {
             throw HTTPError(.badRequest)
         }
-        guard let number = state.placeOrder(for: context.session) else {
+        guard let (number, lines) = state.placeOrder(for: context.session) else {
             return redirect("/cart")
         }
-        state.prepareOrder(sequence: context.sequence, OrderRecord(number: number, layout: layout, fields: fields))
+        state.prepareOrder(sequence: context.sequence, OrderRecord(number: number, layout: layout, fields: fields, lines: lines))
         return html(Pages.order(number: number, frame(context)))
     }
     if state.options.checkPages {

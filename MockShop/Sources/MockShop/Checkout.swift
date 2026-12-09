@@ -157,4 +157,7 @@ public struct OrderRecord: Sendable, Codable, Equatable {
     public var number: Int
     public var layout: CheckoutLayout
     public var fields: [String: String]
+    /// The cart the order was placed for: what the shop will fulfil. Nil in logs written
+    /// before 2026-12-08.
+    public var lines: [CartLine]? = nil
 }

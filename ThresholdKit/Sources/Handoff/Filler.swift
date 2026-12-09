@@ -173,6 +173,9 @@ public final class Filler {
 
     /// The origin that sent the checkout signal, such as `http://shop.threshold.test`.
     public let endpoint: String
+    /// The order at the checkout signal, which the ask shows the person (2026-12-08). Nil only
+    /// for the stub's checks, which ask no phone.
+    public let order: CheckoutOrder?
     private let authorizer: any Authorizer
     private let log: HandoffLog
     private let answerTimeout: Duration
@@ -186,6 +189,7 @@ public final class Filler {
     /// goes ahead whatever it saw: judging that is the caller's.
     public init(
         endpoint: String,
+        order: CheckoutOrder? = nil,
         authorizer: any Authorizer,
         log: HandoffLog,
         answerTimeout: Duration = .seconds(30),
@@ -193,6 +197,7 @@ public final class Filler {
         localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)? = nil
     ) {
         self.endpoint = endpoint
+        self.order = order
         self.authorizer = authorizer
         self.log = log
         self.answerTimeout = answerTimeout
@@ -315,13 +320,14 @@ public final class Filler {
         if let refusal = Self.check(form, plan) { return .refused(refusal) }
 
         do {
-            return try await authorizer.withRelease(plan.request(endpoint: endpoint)) { release in
+            return try await authorizer.withRelease(plan.request(endpoint: endpoint, order: order)) { release in
                 self.release = release
                 var approved = entry(.authorization)
                 approved.fields = release.authorization.fields
                 approved.method = release.authorization.method
                 approved.profile = release.authorization.profile
                 approved.fromDefault = release.authorization.fromDefault
+                approved.order = release.authorization.order
                 approved.approvedAt = release.authorization.approvedAt
                 approved.proof = release.authorization.proof
                 log.append(approved)

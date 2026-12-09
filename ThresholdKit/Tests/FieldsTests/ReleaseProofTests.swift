@@ -4,17 +4,19 @@ import Foundation
 import Testing
 
 /// What the phone's release key signs (work item 6; the profile and the split since milestone
-/// 5, item 2): the bytes, and the check.
+/// 5, item 2; the order since 2026-12-08): the bytes, and the check.
 struct ReleaseProofTests {
     static let request = UUID(uuidString: "00112233-4455-6677-8899-AABBCCDDEEFF")!
     static let profile = UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!
     static let nonce = Data([0xA1, 0xB2, 0xC3])
     static let approvedAt = Date(timeIntervalSince1970: 1_800_000_000.123)
+    static let order = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Tee", size: "M", quantity: 2)],
+                                     total: CheckoutOrder.Total(minorUnits: 3600, currency: "USD"))
 
     @Test func theMessageIsTheAskAndTheTimeAndNoValue() {
         let message = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "http://a.test",
-                                           fields: [.name, .ccCSC], fromDefault: [.ccCSC], approvedAt: Self.approvedAt)
-        var expected = Data("threshold-release/2".utf8) + [0]
+                                           fields: [.name, .ccCSC], fromDefault: [.ccCSC], order: Self.order, approvedAt: Self.approvedAt)
+        var expected = Data("threshold-release/3".utf8) + [0]
         expected += [0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF]
         expected += [0x5E, 0xED, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02]
         expected += [0, 0, 0, 3, 0xA1, 0xB2, 0xC3]
@@ -26,6 +28,13 @@ struct ReleaseProofTests {
         // The fields from the default.
         expected += [0, 0, 0, 1]
         expected += [0, 0, 0, 6] + Data("cc-csc".utf8)
+        // The order: one line ("Tee", "M", 2), then a total of 3600 USD.
+        expected += [0, 0, 0, 1]
+        expected += [0, 0, 0, 3] + Data("Tee".utf8)
+        expected += [0, 0, 0, 1] + Data("M".utf8)
+        expected += [0, 0, 0, 0, 0, 0, 0, 2]
+        expected += [1, 0, 0, 0, 0, 0, 0, 0x0E, 0x10]
+        expected += [0, 0, 0, 3] + Data("USD".utf8)
         // 1_800_000_000_123 ms = 0x0000_01A3_185C_507B.
         expected += [0x00, 0x00, 0x01, 0xA3, 0x18, 0x5C, 0x50, 0x7B]
         #expect(message == expected)
@@ -34,27 +43,27 @@ struct ReleaseProofTests {
 
     @Test func theFieldsOrderDoesntMatter() {
         let one = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name, .email],
-                                       fromDefault: [.email, .tel], approvedAt: Self.approvedAt)
+                                       fromDefault: [.email, .tel], order: Self.order, approvedAt: Self.approvedAt)
         let two = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.email, .name],
-                                       fromDefault: [.tel, .email], approvedAt: Self.approvedAt)
+                                       fromDefault: [.tel, .email], order: Self.order, approvedAt: Self.approvedAt)
         #expect(one == two)
     }
 
     /// The two lists keep apart: a field moved from the fields to the default's changes it.
     @Test func theListsKeepApart() {
         let one = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name, .email],
-                                       fromDefault: [], approvedAt: Self.approvedAt)
+                                       fromDefault: [], order: Self.order, approvedAt: Self.approvedAt)
         let two = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name],
-                                       fromDefault: [.email], approvedAt: Self.approvedAt)
+                                       fromDefault: [.email], order: Self.order, approvedAt: Self.approvedAt)
         #expect(one != two)
     }
 
     /// Lengths keep the parts apart: moving a byte from the endpoint to the nonce changes it.
     @Test func lengthsKeepThePartsApart() {
         let one = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Data("ab".utf8), endpoint: "c", fields: [],
-                                       fromDefault: [], approvedAt: Self.approvedAt)
+                                       fromDefault: [], order: Self.order, approvedAt: Self.approvedAt)
         let two = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Data("a".utf8), endpoint: "bc", fields: [],
-                                       fromDefault: [], approvedAt: Self.approvedAt)
+                                       fromDefault: [], order: Self.order, approvedAt: Self.approvedAt)
         #expect(one != two)
     }
 
@@ -84,16 +93,20 @@ struct ReleaseProofTests {
         let key = P256.Signing.PrivateKey()
         let pub = key.publicKey.x963Representation
         let message = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name, .email],
-                                           fromDefault: [.email], approvedAt: Self.approvedAt)
+                                           fromDefault: [.email], order: Self.order, approvedAt: Self.approvedAt)
         let signature = try key.signature(for: message).derRepresentation
         func verify(_ signature: Data, key: Data = pub, profile: UUID = Self.profile, nonce: Data = Self.nonce, endpoint: String = "e",
-                    fields: [AutofillField] = [.name, .email], fromDefault: [AutofillField] = [.email], at time: Date = Self.approvedAt) -> Bool {
+                    fields: [AutofillField] = [.name, .email], fromDefault: [AutofillField] = [.email], order: CheckoutOrder = Self.order,
+                    at time: Date = Self.approvedAt) -> Bool {
             ReleaseProof.verify(signature: signature, releaseKey: key, request: Self.request, profile: profile, nonce: nonce, endpoint: endpoint,
-                                fields: fields, fromDefault: fromDefault, approvedAt: time)
+                                fields: fields, fromDefault: fromDefault, order: order, approvedAt: time)
         }
         #expect(verify(signature))
         #expect(!verify(signature, profile: SyntheticProfile.id), "another profile")
         #expect(!verify(signature, fromDefault: []), "another split")
+        var more = Self.order
+        more.lines[0].quantity = 3
+        #expect(!verify(signature, order: more), "another order")
         #expect(!verify(signature, key: P256.Signing.PrivateKey().publicKey.x963Representation))
         #expect(!verify(signature, nonce: Data([0xA1, 0xB2, 0xC4])))
         #expect(!verify(signature, endpoint: "f"))
@@ -101,5 +114,52 @@ struct ReleaseProofTests {
         #expect(!verify(signature, at: Self.approvedAt.addingTimeInterval(0.001)))
         #expect(!verify(Data()))
         #expect(!verify(signature, key: Data([4, 1, 2])))
+    }
+
+    /// Each part of the order is signed: a line's name, size and quantity, the lines' order, and
+    /// the total's presence, amount and currency. A test per part, each changing that part alone.
+    @Test func everyPartOfTheOrderIsSigned() {
+        func message(_ order: CheckoutOrder) -> Data {
+            ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name],
+                                 fromDefault: [], order: order, approvedAt: Self.approvedAt)
+        }
+        let two = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Tee", size: "M", quantity: 1), CheckoutOrder.Line(name: "Cap", size: "", quantity: 1)],
+                                total: CheckoutOrder.Total(minorUnits: 3000, currency: "USD"))
+        let base = message(two)
+        var changed: [(String, CheckoutOrder)] = []
+        var order = two; order.lines[0].name = "Top"; changed.append(("a name", order))
+        order = two; order.lines[0].size = "L"; changed.append(("a size", order))
+        order = two; order.lines[0].quantity = 2; changed.append(("a quantity", order))
+        order = two; order.lines.reverse(); changed.append(("the lines' order", order))
+        order = two; order.lines.removeLast(); changed.append(("a line fewer", order))
+        order = two; order.total = nil; changed.append(("no total", order))
+        order = two; order.total?.minorUnits = 3001; changed.append(("the total's amount", order))
+        order = two; order.total?.currency = "EUR"; changed.append(("the total's currency", order))
+        for (what, order) in changed {
+            #expect(message(order) != base, "\(what) changes the bytes")
+        }
+        // Lengths keep a line's parts apart: a byte moved from the name to the size changes it.
+        let one = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Tee", size: "M", quantity: 1)])
+        let shifted = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Te", size: "eM", quantity: 1)])
+        #expect(message(one) != message(shifted))
+    }
+
+    /// An old phone signs `/2`, which named no order: the Mac's check, at `/3`, refuses it.
+    @Test func aSignatureOverTheOldMessageDoesntVerify() throws {
+        let key = P256.Signing.PrivateKey()
+        let current = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name],
+                                           fromDefault: [], order: Self.order, approvedAt: Self.approvedAt)
+        // `/2`'s bytes: the same up to the fields from the default, then the time, with its own context.
+        let head = Data("threshold-release/3".utf8).count
+        var old = Data("threshold-release/2".utf8) + current[head..<(current.count - 8)]
+        let orderBytes = 4 + (4 + 3 + 4 + 1 + 8) + (1 + 8 + 4 + 3)
+        old.removeLast(orderBytes)
+        old += current.suffix(8)
+        let signature = try key.signature(for: old).derRepresentation
+        #expect(!ReleaseProof.verify(signature: signature, releaseKey: key.publicKey.x963Representation, request: Self.request, profile: Self.profile,
+                                     nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [], order: Self.order, approvedAt: Self.approvedAt))
+        #expect(ReleaseProof.verify(signature: try key.signature(for: current).derRepresentation, releaseKey: key.publicKey.x963Representation,
+                                    request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [],
+                                    order: Self.order, approvedAt: Self.approvedAt), "the control: the same key over /3 verifies")
     }
 }

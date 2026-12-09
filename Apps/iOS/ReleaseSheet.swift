@@ -152,9 +152,9 @@ final class ReleaseReview: Identifiable {
     }
 }
 
-/// The Mac's ask: the endpoint, the task, the profile it ships to and the fields by the profile
-/// each comes from, then the values once Face ID matches. Away from the Mac it says so, and
-/// reads and signs nothing.
+/// The Mac's ask: the endpoint, the task, the profile it ships to, the order it's for, and the
+/// fields by the profile each comes from, then the values once Face ID matches. Away from the
+/// Mac it says so, and reads and signs nothing.
 struct ReleaseSheet: View {
     @Environment(PhoneLink.self) private var link
     let review: ReleaseReview
@@ -163,6 +163,7 @@ struct ReleaseSheet: View {
         NavigationStack {
             Form {
                 AskSummary(ask: review.ask, task: link.task(of: review.ask), shipTo: sources.named)
+                AskedOrder(order: review.ask.order)
                 AskedFields(ask: review.ask, stage: review.stage, sources: sources)
                 actions
             }
@@ -246,6 +247,34 @@ private struct AskSummary: View {
             LabeledContent("Ship to") { Text(shipTo) }
                 .accessibilityIdentifier("release.shipTo")
             LabeledContent("Expires") { Text(ask.expires, style: .relative) }
+        }
+    }
+}
+
+/// What the release is for, as the endpoint's checkout signal named it: each item's name, size
+/// and quantity, and the total when the checkout shows one (2026-12-08). Shown before Face ID,
+/// since none of it is a value of the person's, and signed with the release.
+struct AskedOrder: View {
+    let order: CheckoutOrder
+
+    var body: some View {
+        Section("Order") {
+            ForEach(Array(order.lines.enumerated()), id: \.offset) { _, line in
+                LabeledContent {
+                    Text("× \(line.quantity)")
+                } label: {
+                    Text(verbatim: line.name)
+                    if !line.size.isEmpty {
+                        Text("Size \(line.size)")
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("release.order.line")
+            }
+            if let total = order.total {
+                LabeledContent("Total") { Text(verbatim: total.shown()) }
+                    .accessibilityIdentifier("release.order.total")
+            }
         }
     }
 }

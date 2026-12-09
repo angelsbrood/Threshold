@@ -9,8 +9,9 @@ import Providers
 
 /// A run's handoff, from the checkout signal to the endpoint's answer: the provider sealed
 /// at the signal and its processes confirmed gone, the DevTools lockdown lifted, the filler
-/// run with the run's authorizer, one look at the filled form in memory, and the order number
-/// read through DevTools. `handoff.jsonl` records every stage, never a value.
+/// run with the run's authorizer and the order the signal named, one look at the filled form
+/// in memory, and the order number read through DevTools. `handoff.jsonl` records every
+/// stage, never a value.
 @MainActor
 struct RunHandoff {
     static let endpoint = DemoShop.endpoint
@@ -32,6 +33,9 @@ struct RunHandoff {
     let room: Room
     let gate: ProviderGate
     let checkout: CheckoutWatch
+    /// The order the shop's checkout signal named: what the phone shows before Face ID, and its
+    /// release signs. Without a showable one, nothing is filled or asked.
+    let order: CheckoutOrder?
     /// Claude's adapter, whose processes must be gone before anything is released.
     let claude: ClaudeProvider?
     let options: Options
@@ -41,11 +45,13 @@ struct RunHandoff {
     private let witness: Witness
     let log: HandoffLog
 
-    init(run: RoomCheck, room: Room, gate: ProviderGate, checkout: CheckoutWatch, claude: ClaudeProvider?, authorizer: any Authorizer, options: Options, textRecognition: Task<Duration, Never>) throws {
+    init(run: RoomCheck, room: Room, gate: ProviderGate, checkout: CheckoutWatch, order: CheckoutOrder?, claude: ClaudeProvider?, authorizer: any Authorizer,
+         options: Options, textRecognition: Task<Duration, Never>) throws {
         self.run = run
         self.room = room
         self.gate = gate
         self.checkout = checkout
+        self.order = order
         self.claude = claude
         self.options = options
         self.textRecognition = textRecognition
@@ -90,6 +96,8 @@ struct RunHandoff {
         guard options.skipNarrowing || room.egressNarrowing?.endpoint == EgressPolicy.normalized(DemoShop.host) else {
             return failBeforeFilling("the room's egress wasn't narrowed to \(DemoShop.host) at the signal")
         }
+        // Nothing is asked of the person without the order it's for.
+        guard let order, order.isShowable else { return failBeforeFilling("the checkout signal named no order to show the person") }
 
         let left = try await providerProcesses()
         var gone = HandoffLog.Entry(stage: .providerGone, time: Date())
@@ -117,7 +125,7 @@ struct RunHandoff {
         attached.milliseconds = Int((opened.duration(to: .now) / .milliseconds(1)).rounded())
         log.append(attached)
 
-        let filler = Filler(endpoint: Self.endpoint, authorizer: witness, log: log, localFrame: { fields in try await localFrame(fields, cdp) })
+        let filler = Filler(endpoint: Self.endpoint, order: order, authorizer: witness, log: log, localFrame: { fields in try await localFrame(fields, cdp) })
         switch try await filler.run(DevToolsBrowser(cdp)) {
         case .refused(let refusal):
             return .handoffRefused(refusal.description)
@@ -241,6 +249,11 @@ struct RunHandoff {
         run.check(order?.layout == .standard && wrong.isEmpty,
                   "the shop's order holds exactly the profile's values for the \(DemoShop.expected.count) fields the form asked for" + (wrong.isEmpty ? "" : "; wrong: \(wrong)"))
         run.check(order.map { String($0.number) } == number, "the order number read through DevTools from the page, \(number), is the shop's")
+        // What the person approved is what the shop took (2026-12-08).
+        let approved = approvals.first?.order
+        let mismatch = approved.map { $0.mismatch(taken: order?.lines) } ?? "no approval named an order"
+        run.check(approvals.count == 1 && mismatch == nil,
+                  "the shop's order is the order approved: \(approved?.description ?? "none")" + (mismatch.map { "; \($0)" } ?? ""))
         // Each approval's method is the authorizer's own: the stub's until Face ID's (item 6).
         let methods = Set(approvals.map(\.method.rawValue)).sorted().joined(separator: " and ")
         run.check(approvals.count == 1 && approvals.allSatisfy { $0.fields == DemoShop.asked && $0.endpoint == Self.endpoint },

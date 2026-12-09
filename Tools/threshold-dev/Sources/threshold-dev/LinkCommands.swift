@@ -268,9 +268,16 @@ enum AskOnce {
         var device: PairedDevice?
     }
 
-    static let task = "Buy a plain white t-shirt, size M"
+    /// Its words name no item, size or total, so `auth-sim`'s read of the sheet finds the order
+    /// only where the sheet shows it.
+    static let task = "Buy three t-shirts, one white in M and two black in L"
     static let endpoint = "http://shop.threshold.test"
     static let fields: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
+    /// The order the ask names, as the shop's signal would: two lines of the catalog's, so the
+    /// sheet shows more than one, and the checkout's total.
+    static let order = CheckoutOrder(lines: [CheckoutOrder.Line(name: "Plain white t-shirt", size: "M", quantity: 1),
+                                             CheckoutOrder.Line(name: "Plain black t-shirt", size: "L", quantity: 2)],
+                                     total: CheckoutOrder.Total(minorUnits: 5400, currency: "USD"))
 
     static func ask(_ run: LinkDesk.Run, releaseKey: Data, tell: @Sendable (String) -> Void) async {
         await run.update(.working, provider: "test host")
@@ -299,7 +306,7 @@ enum AskOnce {
             return
         }
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
-        let request = AuthorizationRequest(endpoint: endpoint, fields: fields)
+        let request = AuthorizationRequest(endpoint: endpoint, fields: fields, order: order)
         do {
             try authorizer.choose(choice)
             let line = try await authorizer.withRelease(request) { release in
@@ -307,7 +314,8 @@ enum AskOnce {
                 let proof = authorization.proof.map { _ in "with its proof" } ?? "WITHOUT a proof"
                 // PhoneAuthorizer took it only if its values are exactly these fields, from the
                 // profile and split the ask named.
-                return "ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key"
+                let signed = authorization.order == order ? "for the order it asked about (\(order.lines.count) lines and the total)" : "for ANOTHER order"
+                return "ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key, \(signed)"
             }
             await run.update(.completed, result: "released and checked")
             tell(line)

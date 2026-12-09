@@ -304,10 +304,13 @@ final class PhoneLink {
         tasks.first { $0.id == id }?.text
     }
 
-    /// Why this iPhone declines `ask` before it's shown, or nil: a profile it doesn't hold, or
-    /// fields split between that profile and the default otherwise than it would split them
-    /// (an address is never put together from two profiles).
+    /// Why this iPhone declines `ask` before it's shown, or nil: an order it can't show, a
+    /// profile it doesn't hold, or fields split between that profile and the default otherwise
+    /// than it would split them (an address is never put together from two profiles).
     func refusal(of ask: LinkWire.AuthorizationAsk) -> String? {
+        // The sheet shows the order before Face ID, and the release signs it: never review one
+        // it can't show (2026-12-08).
+        guard ask.order.isShowable else { return "the ask names no order this iPhone can show" }
         guard let directory = vault.state?.directory else { return "this iPhone's vault can't be read" }
         guard let choice = directory.choice(ask.profile) else { return "this iPhone holds no such profile" }
         guard choice.admits(ask.fields, fromDefault: ask.fromDefault) else {
@@ -509,12 +512,13 @@ final class PhoneLink {
 
     /// Signs the release of `values` for `ask` with the release key, through `context`
     /// (evaluated by Face ID), and sends it. The signature covers the ask, the profile it
-    /// names and the split, and the approval's time, never a value (`ReleaseProof`).
+    /// names and the split, the order the sheet showed, and the approval's time, never a value
+    /// (`ReleaseProof`).
     func release(_ ask: LinkWire.AuthorizationAsk, values: [LinkWire.ReleasedValue], context: LAContext) async throws {
         guard let mac, status == .linked else { throw PhoneDesk.DeskError.notConnected }
         let approvedAt = ReleaseProof.truncated(Date())
         let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                           fromDefault: ask.fromDefault, approvedAt: approvedAt)
+                                           fromDefault: ask.fromDefault, order: ask.order, approvedAt: approvedAt)
         let signature = try keychain.signRelease(message, pairing: mac.pairing, context: context)
         try await desk.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt, signature: signature, values: values)
         asks.removeAll { $0.request == ask.request }

@@ -134,14 +134,15 @@ struct FillerTests {
 
     nonisolated static let search = PageForm(handle: "form-search", controls: [FormControl(id: "s-q", type: "search", autocomplete: nil)])
 
-    /// A filler with a stub, logging to a file of its own, on a fixed clock.
+    /// A filler with a stub, logging to a file of its own, on a fixed clock, for the shirt's
+    /// order.
     private func filler(
         _ authorizer: any Authorizer = StubAuthorizer(),
         localFrame: (@MainActor ([AutofillField]) async throws -> LocalFrames)? = nil
     ) throws -> (Filler, HandoffLog) {
         let url = FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl")
         let log = try HandoffLog(url: url)
-        return (Filler(endpoint: Self.endpoint, authorizer: authorizer, log: log, now: { Self.clock }, localFrame: localFrame), log)
+        return (Filler(endpoint: Self.endpoint, order: .shirt, authorizer: authorizer, log: log, now: { Self.clock }, localFrame: localFrame), log)
     }
 
     private func shop(_ page: FakePage = FakePage()) -> FakeBrowser {
@@ -432,7 +433,8 @@ struct FillerTests {
         #expect(!log.entries.contains { $0.stage == .authorization })
     }
 
-    /// A Face ID approval's line in the handoff log carries its proof, and no value.
+    /// A Face ID approval's line in the handoff log carries its proof and the order it covers,
+    /// and no value.
     @Test func theAuthorizationLineCarriesTheProof() async throws {
         let phone = await FakePhone(answer: .release)
         let (filler, log) = try filler(try await phone.authorizer())
@@ -442,9 +444,46 @@ struct FillerTests {
         #expect(line.method == .faceID)
         #expect(line.proof?.request == ask.request && line.proof?.nonce == ask.nonce && line.proof?.signature.isEmpty == false)
         #expect(line.profile == SyntheticProfile.id && line.fromDefault == [])
+        #expect(ask.order == .shirt && line.order == .shirt)
         #expect(ReleaseProof.verify(signature: line.proof?.signature ?? Data(), releaseKey: phone.releasePub, request: ask.request,
                                     profile: try #require(line.profile), nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                    fromDefault: try #require(line.fromDefault), approvedAt: try #require(line.approvedAt)))
+                                    fromDefault: try #require(line.fromDefault), order: try #require(line.order),
+                                    approvedAt: try #require(line.approvedAt)))
+    }
+
+    /// A phone that signed over another order than the one asked (one that showed another) is
+    /// refused through the filler: nothing is filled.
+    @Test func refusesAReleaseSignedOverAnotherOrder() async throws {
+        let phone = await FakePhone(answer: .over(.shirtInL))
+        let (filler, log) = try filler(try await phone.authorizer())
+        let page = FakePage()
+        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (its signature isn't the paired release key's over this ask)")))
+        #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
+        #expect(!log.entries.contains { $0.stage == .authorization })
+    }
+
+    /// An older phone build's release, signed over `/2` without the order, is refused: nothing
+    /// is filled.
+    @Test func refusesAnOlderPhonesRelease() async throws {
+        let phone = await FakePhone(answer: .older)
+        let (filler, log) = try filler(try await phone.authorizer())
+        let page = FakePage()
+        #expect(try await filler.run(shop(page)) == .refused(.notAuthorized("the release failed its check (its signature isn't the paired release key's over this ask)")))
+        #expect(page.filled.isEmpty && page.submitted.isEmpty && page.closed)
+        #expect(phone.sent(LinkWire.AuthorizationAsk.self).count == 1)
+    }
+
+    /// A filler with no order at the signal never asks the phone: nothing is filled.
+    @Test func neverAsksThePhoneWithoutAnOrder() async throws {
+        let phone = await FakePhone(answer: .release)
+        let url = FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl")
+        let log = try HandoffLog(url: url)
+        let filler = Filler(endpoint: Self.endpoint, authorizer: try await phone.authorizer(), log: log, now: { Self.clock })
+        let page = FakePage()
+        #expect(try await filler.run(shop(page))
+            == .refused(.notAuthorized("the checkout named no order to show on the iPhone, so it wasn't asked")))
+        #expect(page.filled.isEmpty && page.submitted.isEmpty)
+        #expect(phone.sent(LinkWire.AuthorizationAsk.self).isEmpty)
     }
 
     /// The wrong-profile control, through the filler: a phone that released from another

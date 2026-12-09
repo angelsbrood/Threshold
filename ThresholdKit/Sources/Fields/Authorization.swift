@@ -1,16 +1,21 @@
 import Foundation
 
-/// What the filler asks to have released: the endpoint, and exactly the fields its form
-/// needs. A request never holds a value.
+/// What the filler asks to have released: the endpoint, exactly the fields its form needs, and
+/// the order they're for. A request never holds a value.
 public struct AuthorizationRequest: Sendable, Equatable {
     /// The origin that sent the checkout signal, such as `http://shop.threshold.test`.
     public let endpoint: String
     /// Sorted, without repeats.
     public let fields: [AutofillField]
+    /// The order at the checkout signal, which the phone shows and its release signs. Nil only
+    /// where no phone is asked (the stub's checks); the phone's authorizer refuses a request
+    /// without a showable one.
+    public let order: CheckoutOrder?
 
-    public init(endpoint: String, fields: some Sequence<AutofillField>) {
+    public init(endpoint: String, fields: some Sequence<AutofillField>, order: CheckoutOrder? = nil) {
         self.endpoint = endpoint
         self.fields = Set(fields).sorted()
+        self.order = order
     }
 }
 
@@ -47,14 +52,18 @@ public struct Authorization: Sendable, Equatable, Codable {
         /// The delivery profile the ask names, and the fields the default profile fills.
         public let profile: UUID
         public let fromDefault: [AutofillField]
+        /// The order the ask showed the person.
+        public let order: CheckoutOrder
 
-        public init(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField]) {
+        public init(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField],
+                    order: CheckoutOrder) {
             self.request = request
             self.nonce = nonce
             self.endpoint = endpoint
             self.fields = fields
             self.profile = profile
             self.fromDefault = fromDefault
+            self.order = order
         }
     }
 
@@ -64,17 +73,21 @@ public struct Authorization: Sendable, Equatable, Codable {
     /// default profile filled (`ReleaseChoice`). An id and field names: never a label.
     public let profile: UUID
     public let fromDefault: [AutofillField]
+    /// The order approved: for `.faceID`, the one the phone showed and signed; for the stub, the
+    /// request's, if it named one.
+    public let order: CheckoutOrder?
     public let approvedAt: Date
     public let method: Method
     /// Set for `.faceID`; nil for the stub.
     public let proof: Proof?
 
-    public init(endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField] = [], approvedAt: Date,
-                method: Method, proof: Proof? = nil) {
+    public init(endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField] = [], order: CheckoutOrder? = nil,
+                approvedAt: Date, method: Method, proof: Proof? = nil) {
         self.endpoint = endpoint
         self.fields = fields
         self.profile = profile
         self.fromDefault = fromDefault
+        self.order = order
         self.approvedAt = approvedAt
         self.method = method
         self.proof = proof

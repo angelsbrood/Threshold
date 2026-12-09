@@ -55,7 +55,7 @@ struct ContextExchangeTests {
             guard let choice = answer.profile.flatMap(compartment.choice) else { return "no choice" }
             let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
             try authorizer.choose(choice)
-            let release = try await authorizer.authorize(AuthorizationRequest(endpoint: endpoint, fields: checkout))
+            let release = try await authorizer.authorize(AuthorizationRequest(endpoint: endpoint, fields: checkout, order: .shirt))
             defer { release.clear() }
             let authorization = release.authorization
             await run.update(.completed, result: "1000")
@@ -88,7 +88,7 @@ struct ContextExchangeTests {
         let (profile, fromDefault) = signs(ask)
         let approvedAt = Date(timeIntervalSince1970: 1_800_000_000)
         let message = ReleaseProof.message(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                           fromDefault: fromDefault, approvedAt: approvedAt)
+                                           fromDefault: fromDefault, order: ask.order, approvedAt: approvedAt)
         let values = ask.fields.compactMap { field in
             (fromDefault.contains(field) || profile != studio ? SyntheticProfile.values : SyntheticHousehold.studioValues)[field]
                 .map { LinkWire.ReleasedValue(field: field, value: $0) }

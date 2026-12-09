@@ -129,11 +129,15 @@ final class FakeMac: Sendable {
                     outcomes.add("no choice")
                     return
                 }
-                let released = try await run.ask(endpoint: Desks.endpoint, fields: PushTests.DemoFields.asked, choice: choice, fromDefault: fromDefault)
-                let verified = ReleaseProof.verify(signature: released.signature, releaseKey: key.publicKey.x963Representation, request: released.ask.request,
-                                                   profile: released.profile, nonce: released.ask.nonce, endpoint: released.ask.endpoint,
-                                                   fields: released.ask.fields, fromDefault: released.fromDefault, approvedAt: released.approvedAt)
-                outcomes.add("released \(released.values.count) from \(released.profile == studio ? "Studio" : "another"), \(released.fromDefault.count) from the default, verified: \(verified)")
+                let released = try await run.ask(endpoint: Desks.endpoint, fields: PushTests.DemoFields.asked, choice: choice, fromDefault: fromDefault,
+                                                  order: .shirt)
+                func verified(_ order: CheckoutOrder) -> Bool {
+                    ReleaseProof.verify(signature: released.signature, releaseKey: key.publicKey.x963Representation, request: released.ask.request,
+                                        profile: released.profile, nonce: released.ask.nonce, endpoint: released.ask.endpoint,
+                                        fields: released.ask.fields, fromDefault: released.fromDefault, order: order, approvedAt: released.approvedAt)
+                }
+                let another = CheckoutOrder(lines: [.init(name: "Plain white t-shirt", size: "L", quantity: 1)], total: CheckoutOrder.shirt.total)
+                outcomes.add("released \(released.values.count) from \(released.profile == studio ? "Studio" : "another"), \(released.fromDefault.count) from the default, verified: \(verified(released.ask.order)), over another order: \(verified(another))")
                 await run.update(.completed, result: "1000")
             } catch {
                 outcomes.add("\(error)")
@@ -156,17 +160,18 @@ final class FakeMac: Sendable {
         let ask = try #require(await events.first(5, Self.asks))
         #expect(ask.profile == studio && ask.label == "Studio")
         #expect(ask.fromDefault == [.ccCSC, .ccExp, .ccName, .ccNumber, .email])
+        #expect(ask.order == .shirt, "the phone receives the order the Mac asked about")
         #expect(try #require(household.choice(studio)).admits(ask.fields, fromDefault: ask.fromDefault), "the phone's check of the split")
         let approvedAt = Date(timeIntervalSince1970: 1_800_000_000)
         let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                           fromDefault: ask.fromDefault, approvedAt: approvedAt)
+                                           fromDefault: ask.fromDefault, order: ask.order, approvedAt: approvedAt)
         let values = ask.fields.compactMap { field in
             (ask.fromDefault.contains(field) ? SyntheticProfile.values : SyntheticHousehold.studioValues)[field].map { LinkWire.ReleasedValue(field: field, value: $0) }
         }
         try await phone.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt,
                                 signature: try key.signature(for: message).derRepresentation, values: values)
 
-        #expect(await until { outcomes.all == ["released 10 from Studio, 5 from the default, verified: true"] })
+        #expect(await until { outcomes.all == ["released 10 from Studio, 5 from the default, verified: true, over another order: false"] })
         #expect(await until { await phone.heldCards.first?.state == .completed })
         #expect(await phone.heldCards.first?.draw == DrawLine(drawn: [], profile: studio, stayed: 13))
         session.close()

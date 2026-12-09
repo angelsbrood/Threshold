@@ -138,7 +138,10 @@ extension LinkWire {
     /// Mac → phone: the fields a task's endpoint asks for, until `expires`. Sent again on
     /// each new session while it's open. It names the delivery profile they come from, and
     /// the fields the default profile fills (`ReleaseChoice`, milestone 5, item 2). The phone
-    /// shows its own label for `profile`; `label` is for the notification.
+    /// shows its own label for `profile`; `label` is for the notification. `order` is what the
+    /// release is for, as the endpoint's checkout signal named it: the sheet shows it before
+    /// Face ID, and the release's signature covers it (2026-12-08). An ask without one doesn't
+    /// decode, so the phone never reviews an order it can't show.
     public struct AuthorizationAsk: WireFrame, Equatable {
         public static let frameType = FrameType.authorizationAsk
         public var request: UUID
@@ -148,12 +151,13 @@ extension LinkWire {
         public var profile: UUID
         public var label: String
         public var fromDefault: [AutofillField]
+        public var order: CheckoutOrder
         /// 32 random bytes, which the release's signature covers (item 6).
         public var nonce: Data
         public var expires: Date
 
         public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], profile: UUID, label: String,
-                    fromDefault: [AutofillField], nonce: Data, expires: Date) {
+                    fromDefault: [AutofillField], order: CheckoutOrder, nonce: Data, expires: Date) {
             self.request = request
             self.task = task
             self.endpoint = endpoint
@@ -161,6 +165,7 @@ extension LinkWire {
             self.profile = profile
             self.label = label
             self.fromDefault = fromDefault
+            self.order = order
             self.nonce = nonce
             self.expires = expires
         }
@@ -201,8 +206,9 @@ extension LinkWire {
         public var fromDefault: [AutofillField]
         public var approvedAt: Date
         /// The release key's signature over the request id, the profile, the nonce, the
-        /// endpoint, the fields, the default's fields and the approval time, never the values
-        /// (`ReleaseProof`).
+        /// endpoint, the fields, the default's fields, the ask's order and the approval time,
+        /// never the values (`ReleaseProof`). The order isn't repeated here: the Mac checks the
+        /// signature against its own copy of the ask.
         public var signature: Data
         public var values: [ReleasedValue]
 

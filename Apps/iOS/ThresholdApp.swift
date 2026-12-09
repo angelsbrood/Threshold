@@ -307,6 +307,17 @@ enum AuthSim {
         }
         check(true, "the ask came, for \(review.ask.fields.count) field(s), and the sheet shows it")
         check(link.task(of: review.ask) != nil, "the sheet names the task, from its card")
+        // The order, before Face ID (2026-12-08): read off the screen itself, so it's the sheet
+        // that shows it. The task's words name neither item, nor a size, nor the total.
+        let order = review.ask.order
+        check(order.isShowable && order.lines.count == 2 && order.total != nil, "the ask names the order: \(order.lines.count) lines and a total")
+        let screen = await screenText()
+        func squashed(_ text: String) -> String { text.lowercased().filter { !$0.isWhitespace } }
+        let names = order.lines.filter { screen.contains(squashed($0.name)) }.count
+        let sizes = order.lines.filter { screen.contains(squashed("Size \($0.size)")) }.count
+        let total = order.total.map { screen.contains(squashed($0.shown())) } ?? false
+        check(review.stage == .waiting && names == order.lines.count && sizes == order.lines.count && total,
+              "before Face ID, the screen shows the order: OCR read \(names) of \(order.lines.count) items, \(sizes) of their sizes, and \(total ? "the" : "no") total")
         check(review.ask.profile == studio && review.ask.label == "Studio" && review.ask.fromDefault.count == 5 && link.refusal(of: review.ask) == nil,
               "the ask names Studio, with \(review.ask.fromDefault.count) field(s) from the default, and this iPhone's check of the split passes")
         let entry = link.tasks.first { $0.id == review.ask.task }
@@ -351,6 +362,26 @@ enum AuthSim {
             check(review.stage == .answered(released: false), "Decline sent no after the failed Face ID")
         }
         try? await Task.sleep(for: .seconds(1))
+    }
+
+    /// The text OCR reads on every window of the app's, as drawn now: the presented sheet among
+    /// them. In memory only; nothing is written.
+    private static func screenText() async -> String {
+        try? await Task.sleep(for: .seconds(1.5))
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden }
+        var lines: [String] = []
+        for window in windows {
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            guard let cgImage = image.cgImage else { continue }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            try? VNImageRequestHandler(cgImage: cgImage).perform([request])
+            lines += (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        }
+        return lines.joined(separator: " ").lowercased().filter { !$0.isWhitespace }
     }
 
     /// How many of the values OCR reads in the sheet's fields rendered in front, and in the

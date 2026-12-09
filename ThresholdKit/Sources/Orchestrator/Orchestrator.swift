@@ -331,11 +331,13 @@ public enum Orchestrator {
                     RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: gate.name,
                               passesTheSignal: expectation.passesTheSignal).write()
                     claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count, cancelledAtSignal: outcome.droppedReply).write() }
+                    // The shop's signal, read once: its lines are what the judgment counts and what
+                    // the phone shows the person before Face ID (2026-12-08).
+                    let atSignal = outcome.endState == .readyForAuthorization ? shop.records.last(where: { $0.kind == .checkoutSignal })?.signal : nil
                     // At the signal, after the seal and before the ask: a fresh frame of the
                     // checkout judged, and the order's count checked against the brief's.
                     if outcome.endState == .readyForAuthorization, let judgment {
-                        let signal = shop.records.last { $0.kind == .checkoutSignal }?.signal
-                        if case .stop(let stopped) = await judgment.atSignal(run, screen: room, frames: frames, step: outcome.lastStep + 1, signal: signal) {
+                        if case .stop(let stopped) = await judgment.atSignal(run, screen: room, frames: frames, step: outcome.lastStep + 1, signal: atSignal) {
                             judged = stopped
                         }
                     }
@@ -345,7 +347,8 @@ public enum Orchestrator {
                         record.endState = .judged(judged)
                         run.note("the run stopped before any ask: nothing was asked of the phone, and nothing released")
                     } else if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
-                        let started = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, claude: claude, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
+                        let started = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, order: atSignal.map(CheckoutOrder.init(signal:)),
+                                                     claude: claude, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
                         handoff = started
                         let end = try await started.perform()
                         record.endState = end

@@ -240,7 +240,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
       ask=$(grep '^\[link\] ASK ' "$material/server.txt" | tail -n +$((asks_before + 1)) | head -1)
       print -u2 -r -- "[auth-sim] the server: ${ask:-no ASK line}"
       case $mode in
-        approve) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key" ;;
+        approve) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key, for the order it asked about (2 lines and the total)" ;;
         *)       wanted="ASK no release: declined on the iPhone (the person tapped Decline)" ;;
       esac
       [[ $ask == *"$wanted"* ]] || { print -u2 "[auth-sim] FAIL $mode: the server's ASK line isn't \"$wanted\""; failures=$((failures + 1)); }

@@ -20,6 +20,8 @@ public enum DemoShop {
     ]
     /// The fields the standard checkout asks for, sorted as an `AuthorizationRequest` sorts them.
     public static let asked: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
+    /// The currency the shop's prices are in. Its signal gives amounts in cents and names none.
+    public static let currency = "USD"
 
     /// A value as it is, and as a form body or a URL would encode it.
     public static func encodings(_ value: String) -> [String] {
@@ -31,6 +33,30 @@ public enum DemoShop {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "*-._ ")
         return (value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value).replacingOccurrences(of: " ", with: "+")
+    }
+}
+
+extension CheckoutOrder {
+    /// The order the shop's checkout signal names: each line's name, size and quantity, and the
+    /// total the checkout shows (2026-12-08). What the phone shows before Face ID.
+    public init(signal: CheckoutSignal) {
+        self.init(lines: signal.lines.map { Line(name: $0.name, size: $0.size, quantity: $0.quantity) },
+                  total: Total(minorUnits: signal.totalCents, currency: DemoShop.currency))
+    }
+
+    /// Why the shop's order, placed for `lines`, isn't this order, or nil when it is: the same
+    /// names, sizes and quantities in the same order, and the same total in the shop's currency.
+    public func mismatch(taken lines: [CartLine]?) -> String? {
+        guard let lines else { return "the shop's order names no lines" }
+        let taken = lines.map { Line(name: $0.name, size: $0.size, quantity: $0.quantity) }
+        guard taken == self.lines else {
+            return "the shop's was \(CheckoutOrder(lines: taken).description)"
+        }
+        let cents = lines.reduce(0) { $0 + $1.unitPriceCents * $1.quantity }
+        if let total, total != Total(minorUnits: cents, currency: DemoShop.currency) {
+            return "the shop's total was \(Total(minorUnits: cents, currency: DemoShop.currency).shown(locale: Locale(identifier: "en_US")))"
+        }
+        return nil
     }
 }
 

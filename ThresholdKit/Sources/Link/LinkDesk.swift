@@ -62,9 +62,11 @@ public actor LinkDesk {
         }
 
         /// Asks the phone to authorize `fields` for `endpoint`, from `choice`'s profile with
-        /// `fromDefault` from the default's, and waits for its answer, or the ask's expiry.
-        public func ask(endpoint: String, fields: [AutofillField], choice: ReleaseChoice, fromDefault: [AutofillField]) async throws -> Answer {
-            try await desk.ask(task: task.id, endpoint: endpoint, fields: fields, choice: choice, fromDefault: fromDefault)
+        /// `fromDefault` from the default's, for `order`, and waits for its answer, or the ask's
+        /// expiry.
+        public func ask(endpoint: String, fields: [AutofillField], choice: ReleaseChoice, fromDefault: [AutofillField],
+                        order: CheckoutOrder) async throws -> Answer {
+            try await desk.ask(task: task.id, endpoint: endpoint, fields: fields, choice: choice, fromDefault: fromDefault, order: order)
         }
 
         /// Asks the phone for the context compartment, and waits for it, or the ask's expiry
@@ -391,10 +393,11 @@ public actor LinkDesk {
 
     // MARK: - Requests
 
-    fileprivate func ask(task: UUID, endpoint: String, fields: [AutofillField], choice: ReleaseChoice, fromDefault: [AutofillField]) async throws -> Answer {
+    fileprivate func ask(task: UUID, endpoint: String, fields: [AutofillField], choice: ReleaseChoice, fromDefault: [AutofillField],
+                         order: CheckoutOrder) async throws -> Answer {
         let nonce = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
         let frame = LinkWire.AuthorizationAsk(request: UUID(), task: task, endpoint: endpoint, fields: fields.sorted(),
-                                              profile: choice.profile, label: choice.label, fromDefault: fromDefault.sorted(),
+                                              profile: choice.profile, label: choice.label, fromDefault: fromDefault.sorted(), order: order,
                                               nonce: nonce, expires: Date().addingTimeInterval(window / .seconds(1)))
         let text = tasks[task]?.card.text ?? ""
         return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: window, waits: true,

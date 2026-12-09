@@ -3,6 +3,7 @@ import Fields
 import Foundation
 @testable import Handoff
 import Loop
+import MockShop
 @testable import Orchestrator
 import Testing
 
@@ -176,6 +177,53 @@ struct OrchestratorTests {
         #expect(layout.targets["title"] == nil)
         #expect(throws: Refusal.self) { try layout.target("search") }
         #expect(PageLayout(["page": "/cart"]) == nil)
+    }
+
+    // MARK: - The order at the signal (2026-12-08)
+
+    static func lines(_ lines: [(name: String, size: String, quantity: Int, cents: Int)]) throws -> [CartLine] {
+        let json = lines.map { #"{"product":"p","name":"\#($0.name)","size":"\#($0.size)","quantity":\#($0.quantity),"unitPriceCents":\#($0.cents)}"# }
+        return try JSONDecoder().decode([CartLine].self, from: Data("[\(json.joined(separator: ","))]".utf8))
+    }
+
+    static func signal(_ lines: [CartLine], totalCents: Int) throws -> CheckoutSignal {
+        let lines = String(decoding: try JSONEncoder().encode(lines), as: UTF8.self)
+        let line = #"{"kind":"checkout-signal","seq":9,"time":"2026-12-08T10:00:00.000Z","signal":{"sequence":9,"time":"2026-12-08T10:00:00.000Z","session":"s","lines":\#(lines),"totalCents":\#(totalCents)}}"#
+        return try #require(try ShopRecord.decode(line: line).signal)
+    }
+
+    static let cart = [(name: "Plain white t-shirt", size: "M", quantity: 1, cents: 1800), (name: "Plain black t-shirt", size: "L", quantity: 2, cents: 1800)]
+
+    @Test func theOrderAtTheSignalIsTheShops() throws {
+        let order = CheckoutOrder(signal: try Self.signal(try Self.lines(Self.cart), totalCents: 5400))
+        #expect(order == CheckoutOrder(lines: [.init(name: "Plain white t-shirt", size: "M", quantity: 1), .init(name: "Plain black t-shirt", size: "L", quantity: 2)],
+                                       total: .init(minorUnits: 5400, currency: "USD")))
+        #expect(order.isShowable && order.description == "Plain white t-shirt M ×1, Plain black t-shirt L ×2, total $54.00")
+        // A signal with nothing in it gives an order the phone can't show, so the run doesn't ask.
+        #expect(!CheckoutOrder(signal: try Self.signal([], totalCents: 0)).isShowable)
+    }
+
+    /// The report's check that the shop took the order approved: each part of a line, the
+    /// lines' order and count, and the total each fail it alone.
+    @Test func theShopsOrderIsTheOneApprovedOnlyIfEveryPartMatches() throws {
+        let approved = CheckoutOrder(signal: try Self.signal(try Self.lines(Self.cart), totalCents: 5400))
+        #expect(approved.mismatch(taken: try Self.lines(Self.cart)) == nil)
+        var otherSize = Self.cart
+        otherSize[1].size = "XL"
+        #expect(approved.mismatch(taken: try Self.lines(otherSize)) == "the shop's was Plain white t-shirt M ×1, Plain black t-shirt XL ×2")
+        var otherName = Self.cart
+        otherName[0].name = "Plain grey t-shirt"
+        #expect(approved.mismatch(taken: try Self.lines(otherName)) == "the shop's was Plain grey t-shirt M ×1, Plain black t-shirt L ×2")
+        var otherQuantity = Self.cart
+        otherQuantity[1].quantity = 3
+        #expect(approved.mismatch(taken: try Self.lines(otherQuantity)) == "the shop's was Plain white t-shirt M ×1, Plain black t-shirt L ×3")
+        #expect(approved.mismatch(taken: try Self.lines(Self.cart.reversed())) == "the shop's was Plain black t-shirt L ×2, Plain white t-shirt M ×1")
+        #expect(approved.mismatch(taken: try Self.lines(Array(Self.cart.prefix(1)))) == "the shop's was Plain white t-shirt M ×1")
+        // The same lines at another price: only the total differs.
+        var otherPrice = Self.cart
+        otherPrice[0].cents = 2200
+        #expect(approved.mismatch(taken: try Self.lines(otherPrice)) == "the shop's total was $58.00")
+        #expect(approved.mismatch(taken: nil) == "the shop's order names no lines")
     }
 }
 

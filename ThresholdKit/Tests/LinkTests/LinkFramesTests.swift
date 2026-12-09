@@ -48,10 +48,15 @@ struct LinkFramesTests {
 
     @Test func authorizationOnTheWire() throws {
         let ask = LinkWire.AuthorizationAsk(request: Self.one, task: Self.two, endpoint: "http://shop.threshold.test", fields: [.email, .name],
-                                            profile: Self.three, label: "Studio", fromDefault: [.email], nonce: Data([1, 2, 3]),
+                                            profile: Self.three, label: "Studio", fromDefault: [.email], order: .shirt, nonce: Data([1, 2, 3]),
                                             expires: Date(timeIntervalSinceReferenceDate: 0))
         #expect(try Self.body(ask)
-            == #"{"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["email","name"],"fromDefault":["email"],"label":"Studio","nonce":"AQID","profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
+            == #"{"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["email","name"],"fromDefault":["email"],"label":"Studio","nonce":"AQID","order":{"lines":[{"name":"Plain white t-shirt","quantity":1,"size":"M"}],"total":{"currency":"USD","minorUnits":1800}},"profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
+        // An older Mac's ask, without the order, doesn't decode: the phone then refuses the frame.
+        var older = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(ask)) as? [String: Any])
+        #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) == ask)
+        older["order"] = nil
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) }
         #expect(try Self.body(LinkWire.AuthorizationDecline(request: Self.one, reason: "not now"))
             == #"{"reason":"not now","request":"00000000-0000-0000-0000-000000000001"}"#)
         let release = LinkWire.Release(request: Self.one, profile: Self.three, fromDefault: [.ccExp], approvedAt: Date(timeIntervalSinceReferenceDate: 1),

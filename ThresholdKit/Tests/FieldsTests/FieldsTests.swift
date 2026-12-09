@@ -8,7 +8,9 @@ struct FieldsTests {
     @Test func aRequestListsEachFieldOnceAndNeverAValue() {
         let request = AuthorizationRequest(endpoint: "http://shop.threshold.test", fields: [.tel, .name, .tel, .email])
         #expect(request.fields == [.email, .name, .tel])
-        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields"])
+        // The order is the checkout's, never the vault's: names, sizes, quantities and a total.
+        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "order"])
+        #expect(request.order == nil)
     }
 
     @Test func theProfilesCanaries() {

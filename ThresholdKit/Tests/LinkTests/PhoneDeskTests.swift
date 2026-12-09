@@ -231,4 +231,19 @@ struct PhoneDeskTests {
         #expect(await phone.receive(try raw(LinkWire.TaskSubmit(id: UUID(), text: "x", source: .typed))) == .refuse(code: "unexpected-frame", message: "the phone's desk doesn't take taskSubmit"))
         #expect(await phone.receive(RawFrame(type: .card, body: Data("{}".utf8))) == .refuse(code: "unexpected-frame", message: "a card frame didn't decode"))
     }
+
+    /// An older Mac's ask, without the order (2026-12-08), is refused: nothing is held for the
+    /// person to review or sign. The same ask with the order is held.
+    @Test func anAskWithoutTheOrderIsRefused() async throws {
+        let phone = PhoneDesk()
+        let events = Next(phone.events)
+        let ask = Self.ask(expires: Date().addingTimeInterval(300))
+        var older = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(ask)) as? [String: Any])
+        older["order"] = nil
+        let frame = RawFrame<LinkWire.FrameType>(type: .authorizationAsk, body: try JSONSerialization.data(withJSONObject: older))
+        #expect(await phone.receive(frame) == .refuse(code: "unexpected-frame", message: "a authorizationAsk frame didn't decode"))
+        #expect(await phone.openAsks.isEmpty)
+        #expect(await phone.receive(try raw(ask)) == .handled)
+        #expect(await events() == .ask(ask))
+    }
 }

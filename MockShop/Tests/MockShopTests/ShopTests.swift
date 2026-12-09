@@ -269,6 +269,7 @@ extension String {
             let incomplete = try await client.post("/order", form: filled.replacingOccurrences(of: "cc-csc=x", with: "cc-csc="), session: session)
             #expect(incomplete.status == .badRequest)
             #expect(bench.state.cart(session).count == 1)
+            let cart = bench.state.cart(session)
 
             let order = try await client.post("/order", form: filled, session: session)
             #expect(order.status == .ok)
@@ -281,7 +282,9 @@ extension String {
             try #require(records.indices.contains(request + 1))
             #expect(records[request + 1].kind == .order && records[request + 1].seq == records[request].seq)
             let expected = Dictionary(uniqueKeysWithValues: Pages.checkoutFields.map { ($0.id, "x") })
-            #expect(records[request + 1].order == OrderRecord(number: 1000, layout: .standard, fields: expected))
+            // With the cart it was placed for: what the shop will fulfil.
+            #expect(records[request + 1].order == OrderRecord(number: 1000, layout: .standard, fields: expected, lines: cart))
+            #expect(cart.count == 1 && cart.first?.quantity == 1)
             #expect(records.filter { $0.kind == .order }.count == 1)
 
             // Nothing left to order.
@@ -488,20 +491,22 @@ extension String {
 
     @Test func anOpaqueOrderIsMappedBackToTheStandardNames() async throws {
         let bench = try Bench(checkPages: true)
-        try await bench.storefront { client in
+        let cart = try await bench.storefront { client in
             let session = try await client.addWhiteTee()
             let missing = try await client.post("/order?layout=opaque", form: Self.body(.opaque, leaving: ["cc-csc"]), session: session)
             #expect(missing.status == .badRequest)
             #expect(bench.state.cart(session).count == 1)
+            let cart = bench.state.cart(session)
             let order = try await client.post("/order?layout=opaque", form: Self.body(.opaque, decoy: "SAVE10"), session: session)
             #expect(order.status == .ok)
             #expect(order.text.contains("<strong id=\"order-number\">1000</strong>"))
+            return cart
         }
         let record = try #require(bench.records.last)
         #expect(record.kind == .order)
         var expected = Dictionary(uniqueKeysWithValues: Self.standardIDs.map { ($0, "v-\($0)") })
         expected[CheckoutLayout.decoy] = "SAVE10"
-        #expect(record.order == OrderRecord(number: 1000, layout: .opaque, fields: expected))
+        #expect(record.order == OrderRecord(number: 1000, layout: .opaque, fields: expected, lines: cart))
         let request = bench.records[bench.records.count - 2]
         #expect(request.kind == .request && request.target == "/order?layout=opaque" && request.seq == record.seq)
     }

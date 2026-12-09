@@ -17,6 +17,10 @@ final class FakePhone: Sendable {
         /// A release from `profile`, whatever the ask named, signed over what it says: the
         /// wrong-profile control.
         case from(UUID)
+        /// A release signed over `order`, whatever the ask named: a phone that showed another order.
+        case over(CheckoutOrder)
+        /// An older phone build's release: it doesn't read the ask's order and signs `/2`.
+        case older
         case decline(String)
     }
 
@@ -72,6 +76,10 @@ final class FakePhone: Sendable {
             Self.release(for: ask, signedBy: P256.Signing.PrivateKey())
         case .from(let profile):
             Self.release(for: ask, signedBy: releaseKey, profile: profile)
+        case .over(let order):
+            Self.release(for: ask, signedBy: releaseKey, order: order)
+        case .older:
+            Self.release(for: ask, signedBy: releaseKey, older: true)
         case .decline(let reason):
             LinkWire.AuthorizationDecline(request: ask.request, reason: reason)
         }
@@ -80,21 +88,42 @@ final class FakePhone: Sendable {
     }
 
     /// A release answering `ask` with the profile's values, signed by `key` as the phone signs,
-    /// naming the ask's profile and split unless `profile` or `fromDefault` says otherwise (a
-    /// phone that released from another profile, the wrong-profile control).
+    /// naming the ask's profile, split and order unless `profile`, `fromDefault` or `order` says
+    /// otherwise (a phone that released from another profile, the wrong-profile control), and
+    /// over `/2` if `older`.
     static func release(for ask: LinkWire.AuthorizationAsk, signedBy key: P256.Signing.PrivateKey,
-                        profile: UUID? = nil, fromDefault: [AutofillField]? = nil,
+                        profile: UUID? = nil, fromDefault: [AutofillField]? = nil, order: CheckoutOrder? = nil, older: Bool = false,
                         approvedAt: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> LinkWire.Release {
         let profile = profile ?? ask.profile, fromDefault = fromDefault ?? ask.fromDefault
-        let message = ReleaseProof.message(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                           fromDefault: fromDefault, approvedAt: approvedAt)
+        let message = older
+            ? olderMessage(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+                           fromDefault: fromDefault, approvedAt: approvedAt)
+            : ReleaseProof.message(request: ask.request, profile: profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
+                                   fromDefault: fromDefault, order: order ?? ask.order, approvedAt: approvedAt)
         return LinkWire.Release(request: ask.request, profile: profile, fromDefault: fromDefault, approvedAt: approvedAt,
                                 signature: (try? key.signature(for: message).derRepresentation) ?? Data(),
                                 values: ask.fields.compactMap { field in SyntheticProfile.values[field].map { .init(field: field, value: $0) } })
+    }
+
+    /// The `/2` message an older phone build signs: `/3`'s bytes without the order (an empty
+    /// order is its count's four bytes and the total's presence byte), under `/2`'s context.
+    static func olderMessage(request: UUID, profile: UUID, nonce: Data, endpoint: String, fields: [AutofillField],
+                             fromDefault: [AutofillField], approvedAt: Date) -> Data {
+        let current = ReleaseProof.message(request: request, profile: profile, nonce: nonce, endpoint: endpoint, fields: fields,
+                                           fromDefault: fromDefault, order: CheckoutOrder(lines: []), approvedAt: approvedAt)
+        let head = Data(ReleaseProof.context.utf8).count
+        return Data("threshold-release/2".utf8) + current[head..<(current.count - 8 - 5)] + current.suffix(8)
     }
 
     static func raw(_ frame: some WireFrame<LinkWire.FrameType>) throws -> RawFrame<LinkWire.FrameType> {
         var reader = FrameReassembler<LinkWire.FrameType>()
         return try reader.feed(FrameCodec.encode(frame))[0]
     }
+}
+
+extension CheckoutOrder {
+    /// The mock shop's white t-shirt in M, one of it, as its checkout signal names it.
+    static let shirt = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "M", quantity: 1)], total: Total(minorUnits: 1800, currency: "USD"))
+    /// The same shirt in L: an order that differs from `shirt` only in its size.
+    static let shirtInL = CheckoutOrder(lines: [Line(name: "Plain white t-shirt", size: "L", quantity: 1)], total: shirt.total)
 }
