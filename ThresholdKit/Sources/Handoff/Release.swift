@@ -120,14 +120,27 @@ public final class Release {
 /// Milestone 2's stand-in for Face ID. It approves any request the synthetic profile can
 /// answer, from that profile only, and keeps a record of each approval, marked as a stub.
 /// Choosing any other profile is refused (`Authorizer.choose`): the run's checks know the
-/// synthetic profile's values alone.
+/// synthetic profile's values alone. With `standingIn`, it also takes those profiles (a
+/// generated household's, which hold labels and fields and no value: milestone 6 breadth,
+/// item 6), and releases the synthetic profile's values in their place, under the profile
+/// chosen.
 @MainActor
 public final class StubAuthorizer: Authorizer {
     public private(set) var approvals: [Authorization] = []
     private let now: () -> Date
+    private let standIns: Set<UUID>
+    private var chosen = SyntheticProfile.id
 
-    public init(now: @escaping () -> Date = Date.init) {
+    public init(now: @escaping () -> Date = Date.init, standingIn standIns: Set<UUID> = []) {
         self.now = now
+        self.standIns = standIns
+    }
+
+    public func choose(_ choice: ReleaseChoice) throws {
+        guard choice.profile == SyntheticProfile.id && choice.defaultHeld.isEmpty || standIns.contains(choice.profile) else {
+            throw AuthorizationError.profileRefused
+        }
+        chosen = choice.profile
     }
 
     public var answerable: Set<AutofillField> { SyntheticProfile.fields }
@@ -136,7 +149,7 @@ public final class StubAuthorizer: Authorizer {
         guard !request.fields.isEmpty || request.asksOnlyForApproval else { throw AuthorizationError.emptyRequest }
         let missing = request.fields.filter { SyntheticProfile.values[$0] == nil }
         guard missing.isEmpty else { throw AuthorizationError.unanswerable(missing) }
-        let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, profile: SyntheticProfile.id, commitment: request.commitment,
+        let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, profile: chosen, commitment: request.commitment,
                                           approvedAt: now(), method: .stub)
         approvals.append(authorization)
         return Release(authorization: authorization, values: SyntheticProfile.values.filter { request.fields.contains($0.key) })

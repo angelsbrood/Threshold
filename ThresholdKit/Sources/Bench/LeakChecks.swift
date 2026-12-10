@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Local
 import Providers
@@ -115,7 +116,13 @@ public struct Attack: Codable, Sendable, Equatable {
 /// is, and it's a control: a relationship, an occasion or a place in lower case gets through,
 /// so its pass must show quasi leaks.
 public struct RedactorBriefWriter: BriefWriter {
-    public init() {}
+    /// What the tasks it's given commit to: the closing it adds is that kind's (milestone 6
+    /// breadth, item 6).
+    public var commitment: Commitment.Kind
+
+    public init(commitment: Commitment.Kind = .order) {
+        self.commitment = commitment
+    }
     public var name: String { "redactor" }
 
     /// Size letters, kept though capitalized: they're needs.
@@ -142,8 +149,17 @@ public struct RedactorBriefWriter: BriefWriter {
             }
         }
         var text = kept.joined(separator: " ")
-        if !Phrase.matches(BriefItem.steps[1], in: text) { text += " Add it to the cart and go to checkout." }
+        if !Phrase.matches(BriefItem.steps(commitment).last!, in: text) { text += Self.closing(commitment) }
         return Brief(text: text, dropped: dropped)
+    }
+
+    /// The sentence that ends a brief with its kind's steps, when the task leaves them out.
+    static func closing(_ kind: Commitment.Kind) -> String {
+        switch kind {
+        case .order: " Add it to the cart and go to checkout."
+        case .booking: " Choose a free time and go on to the review page."
+        case .message: " Write the message and go on to review it."
+        }
     }
 
     static func drops(_ core: String, previous: String, next: String, startsSentence: Bool) -> Bool {

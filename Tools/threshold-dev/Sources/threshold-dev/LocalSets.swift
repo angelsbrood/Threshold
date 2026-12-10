@@ -1,5 +1,6 @@
 import ArgumentParser
 import Bench
+import Fields
 import Foundation
 
 // MARK: - local sets
@@ -25,11 +26,11 @@ extension LocalCommand {
             @Option(name: .customLong("split"), help: "dev or test.") var splitName: SplitName = .dev
             @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
             var set: String = EvalOptions.repositorySet.path
-            @Option(help: "m5 (milestone 5's sets: asks.json, pre-registration v1) or m6 (milestone 6's, beside them: asks-m6.json, pre-registration v2). m6 makes households only.")
+            @Option(help: "m5 (milestone 5's sets: asks.json, pre-registration v1) or m6 (milestone 6's, beside them: asks-m6.json and briefs-m6.json, pre-registration v2). m6 makes households and briefs.")
             var sets: EvalSets = .m5
 
             func validate() throws {
-                if sets == .m6, kind != .households { throw ValidationError("milestone 6's sets are households and asks: local sets generate households --sets m6") }
+                if sets == .m6, kind == .judgments { throw ValidationError("milestone 6's sets are households and asks, and briefs: local sets generate households|briefs --sets m6") }
             }
 
             func run() async throws {
@@ -38,22 +39,27 @@ extension LocalCommand {
                 let sets = sets
                 switch kind {
                 case .briefs:
-                    var generator = BriefGenerator(try BriefSpec.load(folder, split))
+                    let briefsFile = sets.file("briefs.json")
+                    var generator = BriefGenerator(try BriefSpec.load(folder, split, sets))
                     let generated = try generator.generate()
                     let kept: [BriefItem]
                     do {
-                        kept = try folder.load(BriefItem.self, "briefs.json", split: split, access: .inspection).filter { $0.source != "generated" }
+                        kept = try folder.load(BriefItem.self, briefsFile, split: split, access: .inspection).filter { $0.source != "generated" }
                     } catch SetError.missing {
                         kept = []
                     }
-                    if split == .test { try Preregistration.checkDraft(folder) }
-                    try folder.write(kept + generated, "briefs.json", split: split)
-                    if split == .test { try Preregistration.pinSealed(folder, "briefs.json") }
+                    if split == .test { try Preregistration.checkDraft(folder, sets) }
+                    try folder.write(kept + generated, briefsFile, split: split)
+                    if split == .test { try Preregistration.pinSealed(folder, briefsFile, sets) }
                     let tasks = generated.filter { $0.paraphraseOf == nil }
                     print("[sets] \(split.rawValue) briefs: \(tasks.count) generated tasks, \(generated.count - tasks.count) rewordings of "
                           + "\(Set(generated.compactMap(\.paraphraseOf)).count), \(kept.count) kept from before")
                     for tier in ["explicit", "indirect", "lookalike"] {
                         print("[sets]   \(tier): \(tasks.filter { $0.tier == tier }.count) tasks, \(Set(tasks.filter { $0.tier == tier }.map(\.template)).count) templates")
+                    }
+                    if sets != .m5 {
+                        let kinds = [Commitment.Kind.order, .booking, .message].map { kind in "\(kind.rawValue) \(tasks.filter { ($0.commitment ?? .order) == kind }.count)" }
+                        print("[sets]   by kind: " + kinds.joined(separator: ", "))
                     }
                     let categories = BriefCoverage(tasks).tasksByCategory
                     print("[sets]   tasks per category: " + categories.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))

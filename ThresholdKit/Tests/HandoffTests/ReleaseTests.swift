@@ -48,6 +48,25 @@ struct ReleaseTests {
         }
     }
 
+    /// Milestone 6's runs over generated households: the stub takes the profiles it stands in
+    /// for, releases the synthetic values under the one chosen, and still refuses any other.
+    @Test func theStubStandsInForAHouseholdsProfiles() async throws {
+        let nana = UUID(), other = UUID(), when = Date(timeIntervalSince1970: 2_000_000_000)
+        let stub = StubAuthorizer(now: { when }, standingIn: [nana])
+        #expect(throws: AuthorizationError.profileRefused) {
+            try stub.choose(ReleaseChoice(profile: other, label: "Studio", held: SyntheticProfile.fields))
+        }
+        try stub.choose(ReleaseChoice(profile: nana, label: "Nana's", held: [.name, .addressLine1], defaultHeld: [.email]))
+        let release = try await stub.authorize(AuthorizationRequest(endpoint: endpoint, fields: [.name, .email]))
+        #expect(release.authorization == Authorization(endpoint: endpoint, fields: [.email, .name], profile: nana, approvedAt: when, method: .stub))
+        #expect(release.value(for: .name) == SyntheticProfile.values[.name])
+        #expect(release.value(for: .email) == SyntheticProfile.values[.email])
+        // Home is taken as before, and becomes the profile approvals name.
+        try stub.choose(.synthetic)
+        _ = try await stub.authorize(AuthorizationRequest(endpoint: endpoint, fields: [.email]))
+        #expect(stub.approvals.map(\.profile) == [nana, SyntheticProfile.id])
+    }
+
     @Test func theStubRefusesWhatTheProfileCantAnswer() async {
         let stub = StubAuthorizer()
         await #expect(throws: AuthorizationError.unanswerable([.addressLine2, .username])) {

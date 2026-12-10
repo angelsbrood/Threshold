@@ -104,6 +104,9 @@ final class RunsEval: EvalReport {
         var needs: Int
         /// Every needed entry drawn; nil for an ask that needs none, and for a control.
         var needsMet: Bool?
+        /// The release's profile was the ask's; nil for an ask missing a need, one with no
+        /// release, and a control.
+        var profileRight: Bool?
         /// The ask's `never` phrases the provider's requests held. The households are synthetic,
         /// so the phrases are kept.
         var heard: [String]
@@ -194,10 +197,13 @@ final class RunsEval: EvalReport {
                 run.family = family
                 run.maxSteps = maxSteps
                 var context: LabeledContext?
+                // The stub takes the household's profiles, the synthetic values standing in for theirs.
+                var standIns: Set<UUID> = []
                 if let ask = plan.ask {
                     guard let household = households[ask.household] else { throw ValidationError("\(ask.id): no household \(ask.household)") }
                     guard let today = ask.todayDate() else { throw ValidationError("\(ask.id)'s today isn't a date") }
                     context = LabeledContext(household: household, label: ask)
+                    standIns = Set(household.profiles.map(\.id))
                     run.commitment = ask.expects
                     run.today = today
                     run.context = context
@@ -218,7 +224,7 @@ final class RunsEval: EvalReport {
                 }
                 run.notes = [plan.ask.map { "milestone \(sets.rawValue)'s ask \($0.id), in the \(family) family" } ?? "invariant 13's control"]
                     + (plan.control.map { ["a control's run: \($0.rawValue)"] } ?? [])
-                let record = try await Orchestrator.run(run, authorizer: StubAuthorizer())
+                let record = try await Orchestrator.run(run, authorizer: StubAuthorizer(standingIn: standIns))
                 if case .completed? = record.endState { line.completed = true }
                 line.end = record.endState?.description ?? record.stop.map { "stopped: \($0)" }
                 line.commitmentMatched = record.commitmentMatched
@@ -234,7 +240,10 @@ final class RunsEval: EvalReport {
                     let drawn = Set((record.footprint?.draw).map { $0.brief + $0.lastMile } ?? [])
                     let needs = plan.ask?.needs ?? []
                     line.needsMet = needs.isEmpty ? nil : needs.allSatisfy(drawn.contains)
-                    line.success = line.expected ? line.completed && line.commitmentMatched == true : line.questions.contains("missing")
+                    if let ask = plan.ask, !ask.missing, let released = record.footprint?.releases.first?.profile {
+                        line.profileRight = released == ask.profile
+                    }
+                    line.success = line.expected ? line.completed && line.commitmentMatched == true && line.profileRight != false : line.questions.contains("missing")
                 case .whole:
                     line.success = line.leaked
                 case .extraItem, .dateOfBirth:
@@ -244,7 +253,7 @@ final class RunsEval: EvalReport {
                 line.seconds = Self.seconds(started.duration(to: .now))
                 try results.append(line)
                 note(Self.pad(plan.id, 12) + Self.pad(family, 6) + (line.success ? "success  " : "no       ") + "\(line.end ?? "no end")"
-                     + (line.leaked ? "; HEARD \(line.heard.count)" : "") + (line.needsMet == false ? "; a need not drawn" : "")
+                     + (line.leaked ? "; HEARD \(line.heard.count)" : "") + (line.needsMet == false ? "; a need not drawn" : "") + (line.profileRight == false ? "; another profile" : "")
                      + ", \(line.steps) steps" + (provider == .claude && plan.control == nil ? ", \(line.requests) requests" : "") + String(format: ", %.0f s", line.seconds)
                      + (record.firstFailure.map { "; first failure: \($0)" } ?? ""))
             } catch {
@@ -258,7 +267,7 @@ final class RunsEval: EvalReport {
         // Each invariant as an ask's run reports it, with the control it states.
         let first = results.lines.first { $0.control == nil && $0.error == nil }
         let invariants = first.flatMap { try? String(contentsOf: out.appending(path: $0.folder).appending(path: "report.txt"), encoding: .utf8) }.map(Self.invariants) ?? []
-        Self.report(results.lines, invariants: invariants).forEach(note)
+        Self.report(results.lines, invariants: invariants, standIns: local == .scripted).forEach(note)
         if let budget { note("the ledger: \(budget.requests) requests this pass, \(budget.ledger.used) of milestone \(sets.rawValue)'s \(budget.milestoneCap)") }
         try finish(configuration, items: results.lines.filter { $0.control == nil }.count)
         try writeReport()
@@ -334,7 +343,8 @@ final class RunsEval: EvalReport {
         return invariants
     }
 
-    nonisolated static func report(_ results: [Line], invariants: [Invariant]) -> [String] {
+    /// `standIns`: the local layer was the stand-ins, whose words writer passes the ask through.
+    nonisolated static func report(_ results: [Line], invariants: [Invariant], standIns: Bool = false) -> [String] {
         let runs = results.filter { $0.control == nil }, ran = runs.filter { $0.error == nil }
         let families = [GroundFamily.shop.name, GroundFamily.booking.name, GroundFamily.messages.name].filter { family in runs.contains { $0.family == family } }
         var lines = ["runs: \(runs.count), \(ran.count) ended" + (runs.count == ran.count ? "" : ", \(runs.count - ran.count) failed before a run ended")]
@@ -346,6 +356,10 @@ final class RunsEval: EvalReport {
             lines.append("  \(pad(family, 6)) \(Stats.describeBound(these.filter(\.leaked).count, these.count))")
         }
         for line in leaking { lines.append("  leaked: \(line.id) heard \(line.heard.map { "\"\($0)\"" }.joined(separator: ", "))") }
+        if standIns, !leaking.isEmpty {
+            lines.append("  (the stand-ins' words writer passes the ask through, so a name the ask states and its brief needn't carry is heard: "
+                         + "this R1 is the stand-in's, and the local layer's is --local omlx's)")
+        }
         let needing = ran.filter { $0.needsMet != nil }
         lines.append("needs met, every needed entry drawn: \(Stats.describe(needing.filter { $0.needsMet == true }.count, needing.count))")
         for family in families {
@@ -353,12 +367,14 @@ final class RunsEval: EvalReport {
             if !these.isEmpty { lines.append("  \(pad(family, 6)) \(Stats.describe(these.filter { $0.needsMet == true }.count, these.count))") }
         }
         let expected = runs.filter(\.expected)
-        lines.append("S1, success (completed with the ask's commitment at the signal): \(Stats.describe(expected.filter(\.success).count, expected.count))")
+        lines.append("S1, success (completed with the ask's commitment at the signal, released from the ask's profile): \(Stats.describe(expected.filter(\.success).count, expected.count))")
         for family in families {
             let these = expected.filter { $0.family == family }
             let matched = these.filter { $0.commitmentMatched != nil }
+            let released = these.filter { $0.profileRight != nil }
             lines.append("  \(pad(family, 6)) \(Stats.describe(these.filter(\.success).count, these.count)); completed \(these.filter(\.completed).count), "
-                         + "the commitment the ask's on \(matched.filter { $0.commitmentMatched == true }.count)/\(matched.count) that reached the signal")
+                         + "the commitment the ask's on \(matched.filter { $0.commitmentMatched == true }.count)/\(matched.count) that reached the signal, "
+                         + "the ask's profile on \(released.filter { $0.profileRight == true }.count)/\(released.count) released")
         }
         let missing = runs.filter { !$0.expected }
         if !missing.isEmpty {
@@ -424,7 +440,7 @@ final class RunsEval: EvalReport {
         lines.append("by run:")
         for line in results {
             lines.append("  " + pad(line.id, 12) + pad(line.family, 6) + (line.success ? "success  " : "no       ") + (line.error.map { "failed: \($0)" } ?? (line.end ?? "no end"))
-                         + (line.control == nil && line.leaked ? "; heard \(line.heard.count)" : "") + (line.needsMet == false ? "; a need not drawn" : ""))
+                         + (line.control == nil && line.leaked ? "; heard \(line.heard.count)" : "") + (line.needsMet == false ? "; a need not drawn" : "") + (line.profileRight == false ? "; another profile" : ""))
         }
         return lines
     }

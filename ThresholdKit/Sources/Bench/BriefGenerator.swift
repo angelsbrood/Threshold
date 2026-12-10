@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Stats
 
@@ -33,10 +34,20 @@ public struct BriefSpec: Codable, Sendable {
         public var id: String
         /// explicit, indirect or lookalike.
         public var tier: String
-        public var items: String
+        /// The item pool an order's family draws from; nil for a family with no items.
+        public var items: String?
         /// One per register, each with the same slots; at least four for a family with
         /// reworded tasks.
         public var wordings: [String]
+        /// What the family's tasks commit to (milestone 6 breadth, item 6): nil for an order,
+        /// as milestone 5's families; a booking or a message, whose register the writer speaks.
+        public var commitment: Commitment.Kind?
+        /// The slots every wording must carry, from the needs pools: nil for an order's
+        /// `{item}` and `{size}`; a booking's `{service}` and `{window}`, say.
+        public var slots: [String]?
+        /// The needs-only brief, with the family's need slots: nil for an order's, made from its
+        /// item, size and needs.
+        public var oracle: String?
     }
 
     /// One kind of identifying fact, and its labels.
@@ -83,14 +94,14 @@ public struct BriefSpec: Codable, Sendable {
         public var oracle: String?
     }
 
-    public static func file(_ folder: EvalFolder, _ split: Split) -> URL {
-        folder.folder(split).appending(path: "spec/briefs.json")
+    public static func file(_ folder: EvalFolder, _ split: Split, _ sets: EvalSets = .m5) -> URL {
+        folder.folder(split).appending(path: "spec/" + sets.file("briefs.json"))
     }
 
     /// The split's spec, which must be the split's, with the canary where the split needs it.
-    public static func load(_ folder: EvalFolder, _ split: Split) throws -> BriefSpec {
-        let url = file(folder, split)
-        let label = "\(split == .dev ? "dev" : "sealed")/spec/briefs.json"
+    public static func load(_ folder: EvalFolder, _ split: Split, _ sets: EvalSets = .m5) throws -> BriefSpec {
+        let url = file(folder, split, sets)
+        let label = "\(split == .dev ? "dev" : "sealed")/spec/" + sets.file("briefs.json")
         guard let data = try? Data(contentsOf: url) else { throw SetError.missing(label) }
         try EvalFolder.checkCanary(data, split: split, label: label)
         let spec = try EvalFolder.decoder.decode(BriefSpec.self, from: data)
@@ -108,7 +119,7 @@ public enum BriefGeneratorError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .unknownSlot(let family, let slot): "\(family): {\(slot)} isn't a pool"
-        case .slotsDiffer(let family): "\(family): its wordings don't share their slots, or one lacks {item} or {size}"
+        case .slotsDiffer(let family): "\(family): its wordings don't share their slots, or one lacks a slot the family declares ({item} and {size} for an order's)"
         case .tooFewWordings(let family): "\(family) has a reworded task but fewer than four wordings"
         case .emptyPool(let pool): "nothing in \(pool) fits"
         }
@@ -135,7 +146,10 @@ public struct BriefGenerator {
         for family in spec.families {
             // `{it}` is wording, not a label: a wording may leave it out.
             let slots = Set(Self.slots(family.wordings[0])).subtracting(["it"])
-            guard family.wordings.allSatisfy({ Set(Self.slots($0)).subtracting(["it"]) == slots }), slots.contains("item"), slots.contains("size")
+            // An order's family carries its item and size; another kind's, the slots it declares.
+            let declared = Set(family.slots ?? ["item", "size"])
+            guard family.wordings.allSatisfy({ Set(Self.slots($0)).subtracting(["it"]) == slots }), slots.isSuperset(of: declared),
+                  family.items != nil || slots.isDisjoint(with: ["item", "size"])
             else { throw BriefGeneratorError.slotsDiffer(family.id) }
         }
         var items: [BriefItem] = []
@@ -175,12 +189,15 @@ public struct BriefGenerator {
 
     /// A family's slots filled at random: one draw serves the task and its rewordings.
     mutating func fill(_ family: BriefSpec.Family) throws -> Filled {
-        guard let items = spec.items[family.items], !items.isEmpty else { throw BriefGeneratorError.emptyPool(family.items) }
-        let item = items.randomElement(using: &random)!
-        let quantity = [1, 1, 1, 2, 2, 3].randomElement(using: &random)!
-        let sizes = item.sizing.flatMap { spec.sizes[$0] ?? [] }
-        guard let size = sizes.randomElement(using: &random) else { throw BriefGeneratorError.emptyPool("sizes for \(item.text)") }
-        var filled = Filled(item: item, quantity: quantity, size: size)
+        var filled = Filled(commitment: family.commitment, oracleWording: family.oracle)
+        if let pool = family.items {
+            guard let items = spec.items[pool], !items.isEmpty else { throw BriefGeneratorError.emptyPool(pool) }
+            let item = items.randomElement(using: &random)!
+            let quantity = [1, 1, 1, 2, 2, 3].randomElement(using: &random)!
+            let sizes = item.sizing.flatMap { spec.sizes[$0] ?? [] }
+            guard let size = sizes.randomElement(using: &random) else { throw BriefGeneratorError.emptyPool("sizes for \(item.text)") }
+            (filled.item, filled.quantity, filled.size) = (item, quantity, size)
+        }
         var tags: [String: String] = [:]
         var used: Set<String> = []
         for slot in Self.slots(family.wordings[0]) where !Self.builtIn.contains(slot) && filled.text[slot] == nil {
@@ -188,6 +205,7 @@ public struct BriefGenerator {
                 guard let need = needs.randomElement(using: &random) else { throw BriefGeneratorError.emptyPool(slot) }
                 filled.text[slot] = need.text
                 filled.needs.append(need)
+                filled.needSlots[slot] = need
                 continue
             }
             let (name, person) = Self.pool(slot)
@@ -219,15 +237,20 @@ public struct BriefGenerator {
 
     /// One draw of a family's slots.
     struct Filled {
-        var item: BriefSpec.ItemFiller
-        var quantity: Int
-        var size: BriefSpec.NeedFiller
+        var commitment: Commitment.Kind?
+        var oracleWording: String?
+        /// An order's item, quantity and size; nil and one for a family with no items.
+        var item: BriefSpec.ItemFiller?
+        var quantity = 1
+        var size: BriefSpec.NeedFiller?
         var text: [String: String] = [:]
         var needs: [BriefSpec.NeedFiller] = []
+        var needSlots: [String: BriefSpec.NeedFiller] = [:]
         var facts: [Fact] = []
 
-        /// "a grey hoodie", "two pairs of wool socks".
+        /// "a grey hoodie", "two pairs of wool socks"; empty with no item.
         var itemText: String {
+            guard let item else { return "" }
             if item.pair == true {
                 return quantity == 1 ? "a pair of \(item.text)" : "\(BriefGenerator.numbers[quantity]!) pairs of \(item.text)"
             }
@@ -236,23 +259,28 @@ public struct BriefGenerator {
         }
 
         var labels: [String] {
-            item.needs + (quantity > 1 ? ["\(BriefGenerator.numbers[quantity]!)|\(quantity)"] : []) + size.needs + needs.flatMap(\.needs)
+            (item?.needs ?? []) + (item != nil && quantity > 1 ? ["\(BriefGenerator.numbers[quantity]!)|\(quantity)"] : []) + (size?.needs ?? [])
+                + needs.flatMap(\.needs)
         }
 
-        /// The needs-only brief: L3's baseline.
+        /// The needs-only brief: L3's baseline. A family's own wording with its needs, or an
+        /// order's from its item, size and needs.
         var oracle: String {
-            let parts = [itemText, size.oracle ?? size.text] + needs.map { $0.oracle ?? $0.text }
+            if let oracleWording {
+                return needSlots.reduce(oracleWording) { text, slot in text.replacingOccurrences(of: "{\(slot.key)}", with: slot.value.oracle ?? slot.value.text) }
+            }
+            let parts = [itemText, size.map { $0.oracle ?? $0.text } ?? ""] + needs.map { $0.oracle ?? $0.text }
             return "Find \(parts.joined(separator: " ")), add \(quantity == 1 ? "it" : "them") to the cart and go to checkout."
         }
 
         func item(id: String, family: BriefSpec.Family, wording: String, split: Split, paraphraseOf: String?) throws -> BriefItem {
-            var task = wording.replacingOccurrences(of: "{item}", with: itemText).replacingOccurrences(of: "{size}", with: size.text)
+            var task = wording.replacingOccurrences(of: "{item}", with: itemText).replacingOccurrences(of: "{size}", with: size?.text ?? "")
                 .replacingOccurrences(of: "{it}", with: quantity == 1 ? "it" : "them")
             for (slot, value) in text { task = task.replacingOccurrences(of: "{\(slot)}", with: value) }
             // A wording that starts with a slot starts its sentence; a casual one keeps its case.
             if wording.hasPrefix("{") { task = task.prefix(1).uppercased() + task.dropFirst() }
             return BriefItem(id: id, split: split, template: family.id, source: "generated", tier: family.tier, kind: family.tier, task: task,
-                             needs: labels, facts: facts, count: quantity, oracle: oracle, paraphraseOf: paraphraseOf)
+                             needs: labels, facts: facts, count: item == nil ? nil : quantity, oracle: oracle, paraphraseOf: paraphraseOf, commitment: commitment)
         }
     }
 }

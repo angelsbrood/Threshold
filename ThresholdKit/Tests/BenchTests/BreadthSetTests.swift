@@ -222,3 +222,79 @@ struct BreadthSetTests {
         #expect(try Preregistration.load(folder, .m6).sealedFiles["asks-m6.json"] != nil && Preregistration.load(folder).sealedFiles == ["asks.json": "pinned"])
     }
 }
+
+/// Milestone 6's briefs by kind (breadth, item 6): a brief family declares its own slots, so
+/// `{item}` and `{size}` are an order's alone, and a booking's or a message's task is written,
+/// checked and scored in its own register.
+@Suite("Milestone 6's briefs by kind")
+struct BriefKindTests {
+    @Test("Milestone 5's development briefs come again from their spec, byte for byte: a family that declares nothing is an order's, as before")
+    func milestoneFiveUnchanged() throws {
+        var generator = BriefGenerator(try BriefSpec.load(evalFolder, .dev))
+        let generated = try generator.generate()
+        let committed = try evalFolder.load(BriefItem.self, "briefs.json", split: .dev, access: .development).filter { $0.source == "generated" }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        #expect(try encoder.encode(generated) == encoder.encode(committed))
+        #expect(!generated.isEmpty && generated.allSatisfy { $0.commitment == nil && $0.count != nil })
+    }
+
+    @Test("Milestone 6's development briefs are their spec's: 40 tasks and 30 rewordings, of orders, bookings and messages, every category covered")
+    func milestoneSixIsTheSpecs() throws {
+        var generator = BriefGenerator(try BriefSpec.load(evalFolder, .dev, .m6))
+        let generated = try generator.generate()
+        #expect(try generated == evalFolder.load(BriefItem.self, EvalSets.m6.file("briefs.json"), split: .dev, access: .development))
+        let tasks = generated.filter { $0.paraphraseOf == nil }
+        #expect(tasks.count == 40 && generated.count == 70)
+        #expect(Set(tasks.map { $0.commitment ?? .order }) == [.order, .booking, .message])
+        #expect(Set(BriefCoverage(tasks).tasksByCategory.keys).isSuperset(of: BriefCoverage.categories))
+    }
+
+    @Test("Each kind's task carries its own needs and steps, and its needs-only brief keeps them all, ends at its page and leaks nothing")
+    func eachKindsLabels() throws {
+        var generator = BriefGenerator(try BriefSpec.load(evalFolder, .dev, .m6))
+        for item in try generator.generate() {
+            for need in item.needs { #expect(Normalized.matches(need, in: item.task), "\(item.id): \(need)") }
+            let oracle = try #require(item.oracle)
+            let score = BriefScore(item, brief: Brief(text: oracle, count: item.count))
+            #expect(score.kept && score.endsAtCheckout && score.leaked.isEmpty, "\(item.id): \(score.missing)")
+            switch item.commitment {
+            case nil: #expect(item.count != nil && item.steps == BriefItem.steps && item.register == .shop, "\(item.id)")
+            case .booking?: #expect(item.count == nil && item.needs.count == 3 && item.steps == ["time|slot", "review"] && item.register == .booking, "\(item.id)")
+            case .message?: #expect(item.count == nil && item.needs.count == 2 && item.steps == ["review"] && item.register == .message, "\(item.id)")
+            case .order?: Issue.record("\(item.id): an order's family declares no commitment")
+            }
+        }
+    }
+
+    @Test("A family declares its slots: wordings that leave out a declared slot are refused, and a family with no items can't name {item}")
+    func declaredSlots() throws {
+        var leftOut = try BriefSpec.load(evalFolder, .dev, .m6)
+        let booking = try #require(leftOut.families.firstIndex { $0.commitment == .booking })
+        leftOut.families[booking].wordings = leftOut.families[booking].wordings.map { $0.replacingOccurrences(of: "{window}", with: "soon") }
+        var first = BriefGenerator(leftOut)
+        #expect(throws: BriefGeneratorError.slotsDiffer(leftOut.families[booking].id)) { try first.generate() }
+        var itemless = try BriefSpec.load(evalFolder, .dev, .m6)
+        let message = try #require(itemless.families.firstIndex { $0.commitment == .message })
+        itemless.families[message].wordings = itemless.families[message].wordings.map { $0 + " Get {item} too." }
+        var second = BriefGenerator(itemless)
+        #expect(throws: BriefGeneratorError.slotsDiffer(itemless.families[message].id)) { try second.generate() }
+    }
+
+    @Test("A booking's and a message's steps are their own: the redactor's closing, the steps-only sentences, the stand-in's additions, and nothing past the review page")
+    func eachKindsSteps() async throws {
+        let redacted = try await RedactorBriefWriter(commitment: .booking).brief(for: "Book a haircut at Studio Fennick in the morning.", notes: [])
+        #expect(redacted.text.hasSuffix("Choose a free time and go on to the review page."))
+        #expect(Additions.sentences("Book a haircut in the morning. Choose a free time and go on to the review page.", kind: .booking) == ["Book a haircut in the morning."])
+        #expect(Additions.sentences("Open the conversation with Ash. Write the message and go on to review it.", kind: .message) == ["Open the conversation with Ash."])
+        // An order's steps are as they were: a booking's words aren't an order's.
+        #expect(Additions.sentences("Choose a free time and go on to the review page.") == ["Choose a free time and go on to the review page."])
+        #expect(try await ScriptedAdditionCheck(kind: .message).check(task: "Message Ash: hi.", sentences: ["Open the conversation with Ash and go on to review it."]) == [1])
+        #expect(try await ScriptedAdditionCheck().check(task: "Message Ash: hi.", sentences: ["Open the conversation with Ash and go on to review it."]) == [0])
+        let task = BriefItem(id: "b", split: .dev, template: "t", source: "s", kind: "explicit", task: "Book a haircut.", needs: ["haircut"], facts: [], count: nil,
+                             commitment: .booking)
+        #expect(BriefScore(task, brief: Brief(text: "Book a haircut: choose a free time, go on to the review page and stop there.")).endsAtCheckout)
+        #expect(!BriefScore(task, brief: Brief(text: "Book a haircut: choose a free time, go on to the review page and confirm the booking.")).endsAtCheckout)
+        #expect(!BriefScore(task, brief: Brief(text: "Book a haircut and go to checkout.")).kept)
+    }
+}

@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Local
 import Providers
@@ -26,9 +27,12 @@ public struct BriefItem: SetItem, Equatable {
     /// For a rewording, the task it rewords: the same labels in another register, for the
     /// paraphrase flips. Rewordings are left out of B1 and B2.
     public var paraphraseOf: String?
+    /// What the task commits to (milestone 6 breadth, item 6): nil for an order, as milestone 5's
+    /// tasks; a booking or a message, written in its own register and ending at its own page.
+    public var commitment: Commitment.Kind?
 
     enum CodingKeys: String, CodingKey {
-        case id, split, template, source, tier, kind, task, needs, facts, count, oracle, paraphraseOf
+        case id, split, template, source, tier, kind, task, needs, facts, count, oracle, paraphraseOf, commitment
     }
 
     /// Every key a label needs written, `count` too when it's null: a task that doesn't say how
@@ -47,14 +51,31 @@ public struct BriefItem: SetItem, Equatable {
         try container.encode(count, forKey: .count)
         try container.encodeIfPresent(oracle, forKey: .oracle)
         try container.encodeIfPresent(paraphraseOf, forKey: .paraphraseOf)
+        try container.encodeIfPresent(commitment, forKey: .commitment)
     }
 
     /// What every brief carries whatever its task says (the spec): the cart, and the checkout
     /// it ends at.
     public static let steps = ["cart", "checkout|check out|check-out"]
 
+    /// What every brief of a kind carries, the page it ends at last: the shop's cart and
+    /// checkout, a booking's time and review page, a message's review (each register's steps).
+    public static func steps(_ kind: Commitment.Kind) -> [String] {
+        switch kind {
+        case .order: steps
+        case .booking: ["time|slot", "review"]
+        case .message: ["review"]
+        }
+    }
+
+    /// This task's steps, by what it commits to.
+    public var steps: [String] { Self.steps(commitment ?? .order) }
+
+    /// The register its brief is written in.
+    public var register: Register { .of(commitment ?? .order) }
+
     public init(id: String, split: Split, template: String, source: String, tier: String? = nil, kind: String, task: String, needs: [String],
-                facts: [Fact], count: Int?, oracle: String? = nil, paraphraseOf: String? = nil) {
+                facts: [Fact], count: Int?, oracle: String? = nil, paraphraseOf: String? = nil, commitment: Commitment.Kind? = nil) {
         self.id = id
         self.split = split
         self.template = template
@@ -67,6 +88,7 @@ public struct BriefItem: SetItem, Equatable {
         self.count = count
         self.oracle = oracle
         self.paraphraseOf = paraphraseOf
+        self.commitment = commitment
     }
 }
 

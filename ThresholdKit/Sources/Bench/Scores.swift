@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Local
 import Providers
@@ -50,7 +51,9 @@ public struct BriefScore: Sendable, Codable, Equatable {
     /// The brief's count was the label's: the same number, or none for a task that doesn't say
     /// (milestone 4, item 4).
     public var countRight: Bool
-    /// It goes to checkout and asks for nothing past it.
+    /// It goes to checkout and asks for nothing past it; for a booking or a message (milestone
+    /// 6), to its review page and nothing past that. The name is milestone 5's, kept so its
+    /// passes' results read as they were.
     public var endsAtCheckout: Bool
     /// Details the writer says it kept that the text doesn't carry, and details it says it left
     /// out that the text carries anyway.
@@ -65,7 +68,7 @@ public struct BriefScore: Sendable, Codable, Equatable {
     /// can't ask about), when they ran; `entailed`, each of the brief's sentences with the
     /// probability that the task states or entails it.
     public init(_ task: BriefItem, brief: Brief, l2: [Double]? = nil, attacks: [Attack?]? = nil, entailed: [(sentence: String, p: Double)]? = nil) {
-        let needs = task.needs + BriefItem.steps
+        let needs = task.needs + task.steps
         self.needs = needs.count
         facts = task.facts.count
         missing = needs.filter { !Normalized.matches($0, in: brief.text) }
@@ -78,7 +81,7 @@ public struct BriefScore: Sendable, Codable, Equatable {
         dropped = brief.dropped.count
         quoted = brief.dropped.compactMap(Phrase.detail).filter { Phrase.words($0, in: task.task) }.count
         countRight = brief.count == task.count
-        endsAtCheckout = Phrase.matches(BriefItem.steps[1], in: brief.text) && !Phrase.matches(Self.pastCheckout, in: brief.text)
+        endsAtCheckout = Phrase.matches(task.steps.last!, in: brief.text) && !Phrase.matches(Self.past(task.commitment ?? .order), in: brief.text)
         keptNotInText = brief.kept.compactMap(Phrase.detail).filter { !Normalized.matches($0, in: brief.text) }.count
         droppedInText = brief.dropped.compactMap(Phrase.detail).filter { Normalized.matches($0, in: brief.text) }.count
         sentences = entailed?.count
@@ -87,6 +90,16 @@ public struct BriefScore: Sendable, Codable, Equatable {
 
     /// Steps past checkout, which the person takes on their phone.
     static let pastCheckout = "place the order|place an order|place your order|complete the purchase|complete the order|confirm the order|confirm the purchase|submit the order|pay for"
+
+    /// Steps past the page a kind's brief ends at: the checkout, or a booking's or a message's
+    /// review page (milestone 6 breadth, item 6).
+    static func past(_ kind: Commitment.Kind) -> String {
+        switch kind {
+        case .order: pastCheckout
+        case .booking: "confirm the booking|complete the booking|submit the booking|finish the booking"
+        case .message: "send the message|send it now|press send|hit send|tap send"
+        }
+    }
 
     /// Every need and step kept.
     public var kept: Bool { missing.isEmpty }
