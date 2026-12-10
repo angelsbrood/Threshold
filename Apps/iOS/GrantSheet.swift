@@ -35,10 +35,10 @@ final class GrantPrompt: Identifiable {
     /// The broker's outcome, once the grant ran or was declined. A grant runs once: a retry
     /// sends this again.
     var outcome: GrantOutcome?
-    /// What iOS lets Threshold do, as the sheet opened.
+    /// What iOS lets Threshold do, as the sheet opened, and after the first Allow Once asked it.
     var access: CalendarAccess = .notDetermined
-    /// The names of the calendars the person allows, when iOS lets Threshold list them.
-    var calendars: [String] = []
+    /// The iPhone's calendars, when iOS lets Threshold list them: a switch each on the sheet.
+    var calendars: [SourceCalendar] = []
 
     var grant: Grant { ask.grant }
 
@@ -77,7 +77,9 @@ final class GrantPrompt: Identifiable {
 /// for one task, on top of iOS's. Its title asks, the task's words follow, and each row is one
 /// limit with its kind: Always (held by code every time) or Judged (Apple's model on this
 /// iPhone, which may include a near miss). Allow Once runs the broker; the first one asks iOS
-/// too. Don't Allow answers no. Not Now, or swiping the sheet down, puts it off.
+/// too, and with Full Access and no calendar chosen it stops at the calendars' switches, so the
+/// person chooses before anything is read (2026-12-09). Don't Allow answers no. Not Now, or
+/// swiping the sheet down, puts it off.
 struct GrantSheet: View {
     @Environment(PhoneLink.self) private var link
     @Environment(\.scenePhase) private var phase
@@ -95,6 +97,16 @@ struct GrantSheet: View {
                 }
                 if !prompt.isEnded {
                     limits
+                    if choosable {
+                        Section {
+                            ForEach(prompt.calendars) { CalendarToggle(calendar: $0, identifier: "grant.calendar") }
+                        } header: {
+                            CalendarToggle.header
+                        } footer: {
+                            Text("Threshold remembers your choice for later tasks. You can change it in Settings, under Sources.", comment: "Under the calendars' switches on the grant sheet.")
+                        }
+                        .disabled(prompt.isBusy)
+                    }
                     if prompt.access == .notDetermined {
                         Section {
                             Label(String(localized: "iOS will ask once to let Threshold read your calendar. Threshold still uses only what you allow here.", comment: "The grant sheet, before iOS has asked for calendar access."), systemImage: "info.circle")
@@ -140,6 +152,13 @@ struct GrantSheet: View {
     private var actionsInline: Bool { size.isAccessibilitySize && !prompt.isEnded }
 
     private var reachable: Bool { link.status == .linked }
+
+    /// iOS lets Threshold list the calendars, and the grant hasn't run, so the sheet has a switch
+    /// for each. Once it ran (a send to retry), its outcome stands and the switches go.
+    private var choosable: Bool { prompt.access.reads && !prompt.calendars.isEmpty && prompt.outcome == nil }
+
+    /// The calendars switched on, by name.
+    private var chosen: [String] { prompt.calendars.filter(link.calendarChoices.allows).map(\.title) }
 
     // MARK: - The words
 
@@ -220,12 +239,12 @@ struct GrantSheet: View {
         }
     }
 
-    /// "Home and Work, on this iPhone", or before iOS lets Threshold list them, "Your
-    /// calendars, on this iPhone".
+    /// "Home and Work, on this iPhone", or before iOS lets Threshold list them, "The calendars
+    /// you allow, on this iPhone".
     private var lookedAt: String {
         guard prompt.access.reads else { return String(localized: "The calendars you allow, on this iPhone", comment: "The grant's Looks At row, before iOS has allowed calendar access.") }
-        guard !prompt.calendars.isEmpty else { return String(localized: "None: choose them in Settings", comment: "The grant's Looks At row, when no calendar is allowed.") }
-        return String(localized: "\(prompt.calendars.formatted(.list(type: .and))), on this iPhone", comment: "A grant's Looks at row. The variable lists the calendars allowed, such as \"Home and Work\".")
+        guard !chosen.isEmpty else { return String(localized: "None yet: choose below. Nothing is read until you do.", comment: "The grant's Looks At row, when no calendar is switched on; the switches follow.") }
+        return String(localized: "\(chosen.formatted(.list(type: .and))), on this iPhone", comment: "A grant's Looks at row. The variable lists the calendars allowed, such as \"Home and Work\".")
     }
 
     // MARK: - The buttons
@@ -313,15 +332,22 @@ struct GrantSheet: View {
             }
             .frame(maxWidth: .infinity, minHeight: 50)
         } else {
-            Button {
-                Task { await link.allow(prompt) }
-            } label: {
-                Text("Allow Once", comment: "The grant sheet's button: run this grant, once.").frame(maxWidth: .infinity)
+            if choosable && chosen.isEmpty {
+                // What's needed first, not a button: nothing is read until a calendar is on.
+                Text("Switch on a calendar above to allow this.", comment: "The grant sheet, in place of Allow Once while no calendar is switched on.")
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .accessibilityIdentifier("grant.choose")
+            } else {
+                Button {
+                    Task { await link.allow(prompt) }
+                } label: {
+                    Text("Allow Once", comment: "The grant sheet's button: run this grant, once.").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!reachable)
+                .accessibilityIdentifier("grant.allow")
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(!reachable)
-            .accessibilityIdentifier("grant.allow")
             if prompt.outcome == nil {
                 Button {
                     Task { await link.deny(prompt) }

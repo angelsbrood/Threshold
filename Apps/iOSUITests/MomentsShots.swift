@@ -38,7 +38,7 @@ final class MomentsShots: XCTestCase {
         "30-card-detail", "32-card-stopped",
         "40-settings", "41-vault",
         "60-grant-find", "61-grant-free", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
-        "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar",
+        "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar", "71-grant-choose",
     ]
 
     /// The screens gated only at the largest text size: the one-part question sheets, full
@@ -47,8 +47,19 @@ final class MomentsShots: XCTestCase {
         "10-question-profile", "12-question-missing", "15-question-expired", "16-question-withdrawn", "17-question-date",
     ]
 
+    private static var warmed = false
+
     override func setUp() {
         continueAfterFailure = false
+        // The first launch after xcodebuild installed the app came up without its launch
+        // arguments, so without the fixture, while SpringBoard was still taking in the install:
+        // each pass's first test failed at Send (2026-12-10). A launch of its own takes that.
+        if !Self.warmed {
+            Self.warmed = true
+            let app = XCUIApplication()
+            app.launch()
+            app.terminate()
+        }
     }
 
     /// With the household seeded and nothing else in the vault: 13 entries, 3 profiles.
@@ -386,6 +397,86 @@ final class MomentsShots: XCTestCase {
         let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "matched 1")).firstMatch
         XCTAssert(reveal(line, in: app, seconds: 30), "the broker's counts")
         shoot("70-card-calendar", app)
+    }
+
+    /// Full Access with no calendar switched on (2026-12-09): Looks At says none yet, a switch
+    /// for each calendar follows the limits, and in place of Allow Once a line asks for one. One
+    /// switched on brings Allow Once back, and the grant runs.
+    func test71GrantChoose() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureCalendarsChosen", "none"])
+        send("Buy a gift card before the dinner, check my calendar", in: app)
+        XCTAssert(grant(in: app))
+        let none = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "None yet")).firstMatch
+        XCTAssert(none.waitForExistence(timeout: 10), "Looks At says none is chosen")
+        // At the sheet's top, as the person first sees it.
+        shoot("71-grant-choose", app)
+        let choose = app.descendants(matching: .any)["grant.choose"].firstMatch
+        XCTAssert(place(choose, in: app), "in place of Allow Once, a line asks for a calendar")
+        let waits = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "for your answer")).firstMatch
+        let calendars = app.switches.matching(identifier: "grant.calendar")
+        let last = calendars.matching(NSPredicate(format: "label CONTAINS %@", "Holidays")).firstMatch
+        XCTAssert(place(last, above: waits, in: app), "the calendars, a switch each")
+        // Not gated: scrolled, rows straddle the sheet's top edge or the pinned buttons', where
+        // the audit read the scroll edge effect's blur as failed contrast and clipped text
+        // (2026-12-09), wherever the drags stopped. The shot is for the eye.
+        shoot("71-grant-choose-switches", app)
+        switchOn("Home", among: calendars, above: waits, in: app)
+        allow(in: app)
+        XCTAssert(wait(until: app.descendants(matching: .any)["grant.title"].firstMatch.label.contains("Sent")), "it runs once a calendar is on")
+    }
+
+    /// iOS's first Full Access with no calendar switched on: the first Allow Once asks iOS, and
+    /// the sheet stays open on the switches with nothing read; one switched on, the next Allow
+    /// Once runs the grant.
+    func test72GrantChooseAfterIOS() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureCalendarAccess", "not-determined", "-ThresholdFixtureCalendarsChosen", "none"])
+        send("Buy a gift card before the dinner, check my calendar", in: app)
+        XCTAssert(grant(in: app))
+        allow(in: app)
+        let choose = app.descendants(matching: .any)["grant.choose"].firstMatch
+        // At the largest text size the switches come in above the buttons and push it off screen.
+        XCTAssert(place(choose, in: app), "it asks for a calendar before reading")
+        let waits = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "for your answer")).firstMatch
+        switchOn("Home", among: app.switches.matching(identifier: "grant.calendar"), above: waits, in: app)
+        allow(in: app)
+        XCTAssert(wait(until: app.descendants(matching: .any)["grant.title"].firstMatch.label.contains("Sent")), "it runs once a calendar is on")
+    }
+
+    /// Brings the calendar's switch above the pinned buttons and switches it on.
+    private func switchOn(_ title: String, among calendars: XCUIElementQuery, above bar: XCUIElement, in app: XCUIApplication) {
+        let calendar = calendars.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        XCTAssert(place(calendar, above: bar, in: app), "\(title) in view")
+        calendar.switches.firstMatch.tap()
+        XCTAssert(wait(until: calendar.value as? String == "1"), "\(title) switched on")
+    }
+
+    /// Scrolls by short drags that stop where they end, until `element` is whole on screen and
+    /// above `bar`'s top. A swipe's momentum carried the switches off screen at the largest text
+    /// size, and under the pinned buttons XCTest counted a switch hittable while a tap landed on
+    /// the buttons. Not in the tree, it looks below (an audit puts the list back at its top),
+    /// then above.
+    private func place(_ element: XCUIElement, above bar: XCUIElement? = nil, in app: XCUIApplication, seconds: Double = 60) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        var blind = 0
+        while Date() < deadline {
+            let screen = app.frame
+            let bottom = bar.map { $0.exists ? min($0.frame.minY, screen.maxY) : screen.maxY } ?? screen.maxY
+            if element.exists {
+                let frame = element.frame
+                if frame.minY >= screen.minY + 100, frame.maxY <= bottom { return true }
+                drag(app, by: frame.maxY > bottom ? -150 : 150)
+            } else {
+                drag(app, by: blind < 16 ? -250 : 250)
+                blind += 1
+            }
+        }
+        return false
+    }
+
+    /// Drags the screen's content by `dy` points, holding at the end so nothing coasts on.
+    private func drag(_ app: XCUIApplication, by dy: CGFloat) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy < 0 ? 0.55 : 0.3))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.3)
     }
 
     /// Waits for the grant sheet's title.

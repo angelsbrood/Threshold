@@ -28,7 +28,8 @@ import Link
 ///   synthetic household's, scripted (`SyntheticCalendar`), unless the Simulator's own was
 ///   seeded (`-ThresholdSeedCalendar`). `-ThresholdFixtureCalendarAccess <access>` sets what
 ///   iOS allows (`not-determined`, `full`, `denied`); with `hold`, the first Allow Once waits
-///   at iOS's prompt. `-ThresholdFixtureNoModel`: Apple Intelligence is off. Not found, or no
+///   at iOS's prompt. Home and Work are switched on, as a person who chose them, unless
+///   `-ThresholdFixtureCalendarsChosen none`. `-ThresholdFixtureNoModel`: Apple Intelligence is off. Not found, or no
 ///   model, then asks whether to go on without a date, as the Mac's `RunGrants` does.
 /// - "hold": works until it's cancelled.
 /// - "refuse": refused, as when the person declines.
@@ -56,6 +57,7 @@ final class Fixture {
     static let windowSeconds = "-ThresholdFixtureWindow"
     static let calendarAccess = "-ThresholdFixtureCalendarAccess"
     static let noModel = "-ThresholdFixtureNoModel"
+    static let calendarsChosen = "-ThresholdFixtureCalendarsChosen"
 
     /// The fixture the app was launched with, if any.
     static let launched: Fixture? = {
@@ -79,6 +81,9 @@ final class Fixture {
     /// The synthetic household's calendar, scripted; nil when the Simulator's own calendar was
     /// seeded, which the app then reads through EventKit.
     let calendar: (any EventSource)?
+    /// The calendars switched on, with the scripted calendar; nil with the seeded one, which
+    /// chooses its own (`CalendarSeed`).
+    let calendarChoices: CalendarChoices?
     /// The scripted judge, or one with no model.
     let judge: any AboutJudge
     /// The task the input starts with, holding a vault value, if the test asked.
@@ -111,6 +116,13 @@ final class Fixture {
             ? nil
             : FixtureCalendar(SyntheticCalendar.source(access: access == "hold" ? .notDetermined : CalendarAccess(rawValue: access) ?? .full),
                               holds: access == "hold")
+        if calendar == nil {
+            calendarChoices = nil
+        } else if named(Self.calendarsChosen) == "none" {
+            calendarChoices = CalendarChoices()
+        } else {
+            calendarChoices = CalendarChoices(overrides: [SyntheticCalendar.home.id: true, SyntheticCalendar.work.id: true])
+        }
         judge = arguments.contains(Self.noModel) ? ScriptedJudge(available: .unavailable("the fixture has no model")) : ScriptedJudge()
     }
 

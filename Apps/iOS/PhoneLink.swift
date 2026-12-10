@@ -212,6 +212,7 @@ final class PhoneLink {
         #if DEBUG && targetEnvironment(simulator)
         if let fixture {
             calendar = fixture.calendar ?? calendar
+            if let choices = fixture.calendarChoices { calendarChoices = choices }
             judge = fixture.judge
             ledger = GrantLedger(url: Fixture.grantLog)
         }
@@ -679,23 +680,34 @@ final class PhoneLink {
     }
 
     /// What the sheet shows before it's answered: whether iOS lets Threshold read the calendar,
-    /// and the calendars the person allows, by name.
+    /// and the calendars, a switch each.
     func prepare(_ prompt: GrantPrompt) async {
         prompt.access = await calendarSource.access()
         guard prompt.access.reads else { return }
-        let choices = calendarChoices
-        prompt.calendars = await calendarSource.calendars().filter(choices.allows).map(\.title)
+        prompt.calendars = await calendarSource.calendars()
     }
 
-    /// Allow Once: the broker runs the grant (asking iOS the first time), and the outcome goes
-    /// to the Mac. A grant runs once: if the answer didn't reach the Mac, Allow Once sends the
-    /// same outcome again.
+    /// Allow Once: the broker runs the grant, and the outcome goes to the Mac. The first one asks
+    /// iOS: with Full Access and no calendar switched on, the sheet stays open on the switches,
+    /// nothing read, until the person chooses and allows again. A grant runs once: if the answer
+    /// didn't reach the Mac, Allow Once sends the same outcome again.
     func allow(_ prompt: GrantPrompt) async {
         guard !prompt.isBusy, !prompt.isEnded else { return }
         let outcome: GrantOutcome
         if let kept = prompt.outcome {
             outcome = kept
         } else {
+            if prompt.access == .notDetermined {
+                prompt.stage = .askingIOS
+                prompt.access = await calendarSource.requestAccess()
+                if prompt.access.reads {
+                    prompt.calendars = await calendarSource.calendars()
+                    if !prompt.calendars.isEmpty, !prompt.calendars.contains(where: calendarChoices.allows) {
+                        prompt.stage = .open
+                        return
+                    }
+                }
+            }
             prompt.stage = .looking
             outcome = await broker.run(prompt.grant) { step in
                 Task { @MainActor in

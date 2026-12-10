@@ -34,7 +34,8 @@ final class EventKitSource: EventSource, @unchecked Sendable {
         guard await access().reads else { return [] }
         return store.calendars(for: .event)
             .map { SourceCalendar(id: $0.calendarIdentifier, title: $0.title, kind: Self.kind(of: $0)) }
-            .sorted { ($0.kind.allowedByDefault ? 0 : 1, $0.title) < ($1.kind.allowedByDefault ? 0 : 1, $1.title) }
+            // The person's own first, then by name.
+            .sorted { ($0.kind == .own ? 0 : 1, $0.title) < ($1.kind == .own ? 0 : 1, $1.title) }
     }
 
     func slots(in calendars: Set<String>, overlapping window: DateInterval) async throws -> [Slot] {

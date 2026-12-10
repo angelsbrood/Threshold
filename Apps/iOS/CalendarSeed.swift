@@ -8,7 +8,9 @@ import Grants
 /// grant runs through EventKit as on an iPhone. Events seeded before are replaced, by the
 /// seed's own link on each. Birthdays and subscribed calendars can't be made by an app, so the
 /// unit tests hold those. The harness allows full access first (`simctl privacy grant`); the
-/// lines say what was written, never a title. Simulator Debug builds only.
+/// lines say what was written, never a title. It switches the two calendars on, as a person
+/// who chose them (every calendar starts off). Simulator Debug builds only.
+@MainActor
 enum CalendarSeed {
     static let argument = "-ThresholdSeedCalendar"
     static let scheme = "threshold-seed"
@@ -26,6 +28,7 @@ enum CalendarSeed {
         }
         var written = 0
         var removed = 0
+        var seeded: [EKCalendar] = []
         let first = Calendar.current.startOfDay(for: Date())
         for synthetic in [SyntheticCalendar.home, SyntheticCalendar.work] {
             let calendar = store.calendars(for: .event).first { $0.title == synthetic.title && $0.source == source } ?? {
@@ -35,6 +38,7 @@ enum CalendarSeed {
                 try? store.saveCalendar(made, commit: true)
                 return made
             }()
+            seeded.append(calendar)
             let span = store.predicateForEvents(withStart: first.addingTimeInterval(-30 * 86_400), end: first.addingTimeInterval(45 * 86_400), calendars: [calendar])
             for event in store.events(matching: span) where event.url?.scheme == scheme {
                 try? store.remove(event, span: .thisEvent, commit: false)
@@ -60,7 +64,10 @@ enum CalendarSeed {
         }
         do {
             try store.commit()
-            print("CALENDARSEED passed: \(written) events written in 2 calendars, \(removed) seeded before removed")
+            for calendar in seeded {
+                PhoneLink.shared.calendarChoices.set(SourceCalendar(id: calendar.calendarIdentifier, title: calendar.title, kind: .own), on: true)
+            }
+            print("CALENDARSEED passed: \(written) events written in 2 calendars, switched on, \(removed) seeded before removed")
         } catch {
             print("CALENDARSEED FAIL the calendar wasn't saved: \(error)")
         }

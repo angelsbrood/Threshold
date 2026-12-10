@@ -165,11 +165,8 @@
     "Birthday" : {
       "comment" : "A vault field."
     },
-    "Birthdays and subscribed calendars are off until you turn them on." : {
-      "comment" : "Under the calendars Threshold may use."
-    },
     "Birthdays from Contacts" : {
-      "comment" : "Settings, Sources: the Birthdays calendar's kind."
+      "comment" : "The Birthdays calendar's kind, under its switch in Settings and on the grant sheet."
     },
     "Book at %@?" : {
       "comment" : "The release sheet's title for a booking. The variable is the endpoint's address."
@@ -192,7 +189,7 @@
       "comment" : "Settings, Sources: the calendar as a source Threshold can ask."
     },
     "Calendars Threshold may use" : {
-      "comment" : "Settings: the header over a toggle for each calendar."
+      "comment" : "The header over a switch for each calendar, in Settings and on the grant sheet."
     },
     "Can Threshold use these notes?" : {
       "comment" : "The question sheet's title when it asks about several notes marked to ask first."
@@ -316,6 +313,9 @@
     },
     "Done." : {
       "comment" : "A task's detail: its end, with no order number."
+    },
+    "Each calendar is off until you turn it on. A task's calendar request shows the same switches." : {
+      "comment" : "Under the calendars Threshold may use, in Settings."
     },
     "Each task you send appears here as a card." : {
       "comment" : "The task list when it's empty, under \"No tasks yet\"."
@@ -578,8 +578,8 @@
     "None" : {
       "comment" : "The vault entry's profile picker: the entry is about no profile."
     },
-    "None: choose them in Settings" : {
-      "comment" : "The grant's Looks At row, when no calendar is allowed."
+    "None yet: choose below. Nothing is read until you do." : {
+      "comment" : "The grant's Looks At row, when no calendar is switched on; the switches follow."
     },
     "Not allowed" : {
       "comment" : "Settings, Sources: calendar access is off in iOS Settings.\nThe grant sheet, after Don't Allow."
@@ -893,7 +893,10 @@
       "comment" : "A vault field, mid-sentence."
     },
     "Subscribed" : {
-      "comment" : "Settings, Sources: a subscribed calendar's kind, such as holidays."
+      "comment" : "A subscribed calendar's kind, such as holidays, under its switch in Settings and on the grant sheet."
+    },
+    "Switch on a calendar above to allow this." : {
+      "comment" : "The grant sheet, in place of Allow Once while no calendar is switched on."
     },
     "Task" : {
       "comment" : "The Shortcuts action's parameter: the words of the task."
@@ -1062,6 +1065,9 @@
     },
     "Threshold needs Apple's on-device model to tell which event this is, and doesn't guess without it. Nothing was read, and your Mac will ask whether to go on without a date." : {
       "comment" : "The grant sheet, when Apple Intelligence is off."
+    },
+    "Threshold remembers your choice for later tasks. You can change it in Settings, under Sources." : {
+      "comment" : "Under the calendars' switches on the grant sheet."
     },
     "Threshold thinks %@ may matter for this task. Your Mac reads what you let it use. %@ is told only what the task needs, never the note itself. A note you don't use plays no part in the task, as if it weren't in your vault." : {
       "comment" : "Under the notes marked to ask first. The first variable is \"this note\" or \"these notes\"; the second names the agent, such as Claude. The last sentence says what Don't Use It means: the task goes ahead without the note, as if the person had never written it.",

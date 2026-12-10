@@ -4,8 +4,8 @@ import UIKit
 
 /// Settings' Sources (milestone 6 grants, item 5; DESIGN-Moments 7): Calendar, with what iOS
 /// allows, and the calendars Threshold may use, a toggle each. iOS gives an app every calendar or
-/// none; the toggles are Threshold's own narrowing. Birthdays and subscribed calendars are off
-/// until the person turns them on.
+/// none; the toggles are Threshold's own narrowing, the same as the grant sheet's. Every calendar
+/// is off until the person turns it on (2026-12-09).
 struct SourcesSection: View {
     @Environment(PhoneLink.self) private var link
     @Environment(\.scenePhase) private var phase
@@ -38,23 +38,11 @@ struct SourcesSection: View {
         }
         if access?.reads == true {
             Section {
-                ForEach(calendars) { calendar in
-                    Toggle(isOn: allowed(calendar)) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: calendar.title)
-                            if let kind = kind(calendar) {
-                                Text(kind)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .accessibilityIdentifier("sources.toggle")
-                }
+                ForEach(calendars) { CalendarToggle(calendar: $0, identifier: "sources.toggle") }
             } header: {
-                Text("Calendars Threshold may use", comment: "Settings: the header over a toggle for each calendar.")
+                CalendarToggle.header
             } footer: {
-                Text("Birthdays and subscribed calendars are off until you turn them on.", comment: "Under the calendars Threshold may use.")
+                Text("Each calendar is off until you turn it on. A task's calendar request shows the same switches.", comment: "Under the calendars Threshold may use, in Settings.")
             }
         }
     }
@@ -63,24 +51,6 @@ struct SourcesSection: View {
         let access = await link.calendarSource.access()
         self.access = access
         calendars = access.reads ? await link.calendarSource.calendars() : []
-    }
-
-    private func allowed(_ calendar: SourceCalendar) -> Binding<Bool> {
-        Binding {
-            link.calendarChoices.allows(calendar)
-        } set: { on in
-            var choices = link.calendarChoices
-            choices.overrides[calendar.id] = on == calendar.kind.allowedByDefault ? nil : on
-            link.calendarChoices = choices
-        }
-    }
-
-    private func kind(_ calendar: SourceCalendar) -> LocalizedStringResource? {
-        switch calendar.kind {
-        case .own: nil
-        case .birthdays: LocalizedStringResource("Birthdays from Contacts", comment: "Settings, Sources: the Birthdays calendar's kind.")
-        case .subscribed: LocalizedStringResource("Subscribed", comment: "Settings, Sources: a subscribed calendar's kind, such as holidays.")
-        }
     }
 
     private var status: LocalizedStringResource {
@@ -102,6 +72,45 @@ struct SourcesSection: View {
         default:
             LocalizedStringResource("When a task needs a date, Threshold asks you first, each time. iOS lets an app read every calendar or none; Threshold looks only at the calendars below, in the task's dates.",
                                     comment: "Settings, Sources' footer.")
+        }
+    }
+}
+
+/// One calendar's switch: in Settings > Sources and on the grant sheet, the same choice
+/// (`PhoneLink.calendarChoices`). Off until the person turns it on.
+struct CalendarToggle: View {
+    @Environment(PhoneLink.self) private var link
+    let calendar: SourceCalendar
+    let identifier: String
+
+    /// The header over the switches, in both places.
+    static var header: Text {
+        Text("Calendars Threshold may use", comment: "The header over a switch for each calendar, in Settings and on the grant sheet.")
+    }
+
+    var body: some View {
+        Toggle(isOn: Binding {
+            link.calendarChoices.allows(calendar)
+        } set: { on in
+            link.calendarChoices.set(calendar, on: on)
+        }) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: calendar.title)
+                if let kind {
+                    Text(kind)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var kind: LocalizedStringResource? {
+        switch calendar.kind {
+        case .own: nil
+        case .birthdays: LocalizedStringResource("Birthdays from Contacts", comment: "The Birthdays calendar's kind, under its switch in Settings and on the grant sheet.")
+        case .subscribed: LocalizedStringResource("Subscribed", comment: "A subscribed calendar's kind, such as holidays, under its switch in Settings and on the grant sheet.")
         }
     }
 }

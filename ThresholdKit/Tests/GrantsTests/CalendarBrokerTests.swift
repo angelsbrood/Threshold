@@ -55,7 +55,10 @@ struct CalendarBrokerTests {
         let broker: CalendarBroker
     }
 
-    static func rig(_ source: ScriptedEventSource = source(), judge: ScriptedJudge = ScriptedJudge(), choices: CalendarChoices = CalendarChoices(),
+    /// Home and Work switched on, as a person who has chosen them: every calendar starts off.
+    static let chosen = CalendarChoices(overrides: ["home": true, "work": true])
+
+    static func rig(_ source: ScriptedEventSource = source(), judge: ScriptedJudge = ScriptedJudge(), choices: CalendarChoices = chosen,
                     now: Date = day0) -> Rig {
         let ledger = GrantLedger()
         let broker = CalendarBroker(source: source, judge: judge, ledger: ledger, choices: { choices }, calendar: utc, now: { now })
@@ -90,28 +93,32 @@ struct CalendarBrokerTests {
         #expect(rig.source.handedOut == 6, "the source handed out all six of Home and Work's")
     }
 
-    /// Mutation caught: the broker asking the source for every calendar, or for the person's
-    /// choices without the kinds' defaults.
-    @Test("A calendar the person doesn't allow, Birthdays by default, is never read")
+    /// Mutation caught: the broker asking the source for every calendar, not the person's choices.
+    @Test("A calendar the person hasn't switched on, Birthdays here, is never read")
     func anExcludedCalendarIsNeverRead() async {
         let rig = Self.rig()
         _ = await rig.broker.run(Self.find("Wren's birthday"))
         #expect(rig.source.asked == [["home", "work"]])
         #expect(!rig.judge.shown.flatMap { $0 }.contains { $0.title == Self.birthday.title })
 
-        // The control: switched on in Settings, it's read, and the same words find it.
-        let allowing = Self.rig(choices: CalendarChoices(overrides: ["birthdays": true, "work": false]))
+        // The control: switched on, it's read, and the same words find it.
+        let allowing = Self.rig(choices: CalendarChoices(overrides: ["home": true, "birthdays": true]))
         let outcome = await allowing.broker.run(Self.find("Wren's birthday"))
         #expect(allowing.source.asked == [["home", "birthdays"]])
         #expect(outcome == .found(Self.birthday.interval))
     }
 
-    @Test("Each kind of calendar has its default, and the person's toggle wins")
-    func calendarDefaults() {
-        let choices = CalendarChoices()
-        #expect(choices.allowed(of: [Self.home, Self.work, Self.birthdays, Self.holidays]) == ["home", "work"])
-        #expect(CalendarChoices(overrides: ["home": false, "holidays": true]).allowed(of: [Self.home, Self.holidays]) == ["holidays"])
-        #expect(SourceCalendar.Kind.allCases.filter(\.allowedByDefault) == [.own])
+    /// Mutation caught: a kind's default back (own calendars on), or `set` keeping an off.
+    @Test("Every calendar is off until the person switches it on, and a saved off stays off")
+    func calendarsStartOff() {
+        var choices = CalendarChoices()
+        #expect(choices.allowed(of: [Self.home, Self.work, Self.birthdays, Self.holidays]).isEmpty)
+        choices.set(Self.work, on: true)
+        #expect(choices.allowed(of: [Self.home, Self.work, Self.birthdays, Self.holidays]) == ["work"])
+        choices.set(Self.work, on: false)
+        #expect(choices == CalendarChoices(), "off is no entry, as at first")
+        // Choices saved when own calendars started on: their offs and ons read the same.
+        #expect(CalendarChoices(overrides: ["home": false, "holidays": true]).allowed(of: [Self.home, Self.work, Self.holidays]) == ["holidays"])
     }
 
     // MARK: - The answer
@@ -144,7 +151,7 @@ struct CalendarBrokerTests {
             func pick(about: String, among candidates: [JudgeCandidate]) async throws -> Int? { candidates.count + 1 }
         }
         let ledger = GrantLedger()
-        let broker = CalendarBroker(source: Self.source(), judge: Wild(), ledger: ledger, calendar: Self.utc, now: { Self.day0 })
+        let broker = CalendarBroker(source: Self.source(), judge: Wild(), ledger: ledger, choices: { Self.chosen }, calendar: Self.utc, now: { Self.day0 })
         let grant = Self.find()
         #expect(await broker.run(grant) == .notFound)
         #expect(await ledger.record(for: grant.id)?.counts.matched == 0)
@@ -180,7 +187,7 @@ struct CalendarBrokerTests {
     func aSecondUseWhileTheFirstWaits() async throws {
         let gate = Gate()
         let source = GatedSource(Self.source(access: .notDetermined), gate: gate)
-        let broker = CalendarBroker(source: source, judge: ScriptedJudge(), ledger: GrantLedger(), calendar: Self.utc, now: { Self.day0 })
+        let broker = CalendarBroker(source: source, judge: ScriptedJudge(), ledger: GrantLedger(), choices: { Self.chosen }, calendar: Self.utc, now: { Self.day0 })
         let grant = Self.find()
         let first = Task { await broker.run(grant) }
         // The first is at iOS's prompt.
@@ -262,9 +269,12 @@ struct CalendarBrokerTests {
 
     @Test("No calendar allowed, a grant out of its limits, or a source that fails: each reads nothing more")
     func otherReasons() async {
-        let none = Self.rig(choices: CalendarChoices(overrides: ["home": false, "work": false]))
-        #expect(await none.broker.run(Self.find()) == .unavailable(.noCalendars))
-        #expect(none.source.asked.isEmpty)
+        // Nothing chosen yet, as every calendar starts; and every one switched off.
+        for choices in [CalendarChoices(), CalendarChoices(overrides: ["home": false, "work": false])] {
+            let none = Self.rig(choices: choices)
+            #expect(await none.broker.run(Self.find()) == .unavailable(.noCalendars))
+            #expect(none.source.asked.isEmpty)
+        }
 
         let rig = Self.rig()
         var wide = Self.find()
@@ -279,7 +289,7 @@ struct CalendarBrokerTests {
             func calendars() async -> [SourceCalendar] { [CalendarBrokerTests.home] }
             func slots(in calendars: Set<String>, overlapping window: DateInterval) async throws -> [Slot] { throw CocoaError(.fileReadUnknown) }
         }
-        let broker = CalendarBroker(source: Failing(), judge: ScriptedJudge(), ledger: GrantLedger(), calendar: Self.utc)
+        let broker = CalendarBroker(source: Failing(), judge: ScriptedJudge(), ledger: GrantLedger(), choices: { Self.chosen }, calendar: Self.utc)
         #expect(await broker.run(Self.find()) == .unavailable(.unreadable))
     }
 

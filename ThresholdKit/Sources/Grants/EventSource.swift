@@ -20,8 +20,8 @@ public struct Slot: Sendable, Equatable, Hashable {
     }
 }
 
-/// One of the iPhone's calendars: its identifier, its name for Settings, and its kind, which sets
-/// whether Threshold may use it until the person says otherwise.
+/// One of the iPhone's calendars: its identifier, its name for Settings and the grant sheet, and
+/// its kind, which Settings names.
 public struct SourceCalendar: Sendable, Equatable, Hashable, Identifiable, Codable {
     public enum Kind: String, Sendable, Codable, CaseIterable {
         /// On this iPhone, or synced through iCloud, CalDAV or Exchange: the person's own.
@@ -30,10 +30,6 @@ public struct SourceCalendar: Sendable, Equatable, Hashable, Identifiable, Codab
         case subscribed
         /// Contacts' birthdays.
         case birthdays
-
-        /// Whether Threshold may use a calendar of this kind until the person says otherwise:
-        /// the person's own calendars, not birthdays or subscribed ones.
-        public var allowedByDefault: Bool { self == .own }
     }
 
     public var id: String
@@ -79,10 +75,13 @@ public protocol EventSource: Sendable {
     func slots(in calendars: Set<String>, overlapping window: DateInterval) async throws -> [Slot]
 }
 
-/// The person's choice of calendars Threshold may use: a toggle per calendar in Settings, over
-/// each kind's default.
+/// The person's choice of calendars Threshold may use: a switch per calendar, in Settings and on
+/// the grant sheet. Every calendar is off until the person switches it on (the person,
+/// 2026-12-09: iOS gives every calendar or none, so a Full Access tapped by mistake reads nothing
+/// until a calendar is chosen).
 public struct CalendarChoices: Sendable, Equatable, Codable {
-    /// The calendars the person switched from their kind's default, by identifier.
+    /// The person's switches, by identifier. An entry that's false is off, as a missing one is:
+    /// choices saved when own calendars started on kept their offs that way.
     public var overrides: [String: Bool]
 
     public init(overrides: [String: Bool] = [:]) {
@@ -90,7 +89,12 @@ public struct CalendarChoices: Sendable, Equatable, Codable {
     }
 
     public func allows(_ calendar: SourceCalendar) -> Bool {
-        overrides[calendar.id] ?? calendar.kind.allowedByDefault
+        overrides[calendar.id] ?? false
+    }
+
+    /// Switches `calendar` on or off.
+    public mutating func set(_ calendar: SourceCalendar, on: Bool) {
+        overrides[calendar.id] = on ? true : nil
     }
 
     /// The identifiers of the calendars in `calendars` the person allows.
