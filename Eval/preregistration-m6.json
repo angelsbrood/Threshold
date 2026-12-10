@@ -1,12 +1,12 @@
 {
   "claudeCap" : 700,
   "costMatrix" : "Milestone 5's, unchanged: milestone 6's sets measure draws, briefs and runs, not judgments, which stay under v1.",
-  "costRatio" : null,
-  "frozen" : null,
+  "costRatio" : 20,
+  "frozen" : "2026-12-10T14:31:54Z",
   "gates" : [
 
   ],
-  "j2Tolerance" : null,
+  "j2Tolerance" : 0.05,
   "l3Margin" : 0.08,
   "metrics" : [
     "draws by family: D1–D4, ambiguous, conflicting and missing caught, questions the labels didn't need, L1 and additions of the briefs, time per draw and brief",
