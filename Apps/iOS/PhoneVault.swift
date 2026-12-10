@@ -33,6 +33,8 @@ final class PhoneVault {
     #if DEBUG
     /// Seeds the synthetic household after the vault opens.
     static let seedHousehold = "-ThresholdSeedHousehold"
+    /// Adds two entries that disagree about the time of day (`SyntheticHousehold.times`).
+    static let seedTimes = "-ThresholdSeedTimes"
     #endif
 
     /// Opens the vault: at first launch, or from the vault before milestone 5, it's seeded with
@@ -46,6 +48,9 @@ final class PhoneVault {
         open()
         #if DEBUG
         if arguments.contains(Self.seedHousehold) { seedHousehold() }
+        if arguments.contains(Self.seedTimes) {
+            for entry in SyntheticHousehold.times where state?.context.contains(where: { $0.id == entry.id }) == false { try? save(entry) }
+        }
         #endif
     }
 

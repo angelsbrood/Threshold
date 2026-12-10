@@ -2,10 +2,10 @@ import Foundation
 
 /// The part of a draw question Siri may ask, for a task sent by Siri (milestone 6; the person,
 /// 2026-12-09: Siri may show and say the profiles' labels). Which profile, with or without a
-/// missing detail beside it, or a missing detail alone. Never a note marked to ask first:
-/// Siri would say its words aloud. Nil for a question Siri leaves to the app: one with a note,
-/// one with a profile this iPhone holds no label for, or two profiles with the same label,
-/// which a spoken answer couldn't tell apart.
+/// missing detail beside it, or a missing detail alone. Never a note marked to ask first, or
+/// notes that disagree about the time of day: Siri would say their words aloud. Nil for a
+/// question Siri leaves to the app: one with a note, one with a profile this iPhone holds no
+/// label for, or two profiles with the same label, which a spoken answer couldn't tell apart.
 public struct SiriQuestion: Sendable, Equatable {
     /// A profile Siri offers: its id, and the label it shows and says.
     public struct Choice: Sendable, Equatable {
@@ -22,7 +22,7 @@ public struct SiriQuestion: Sendable, Equatable {
 
     /// `labels` are this iPhone's, by profile id.
     public init?(_ question: DrawQuestion, labels: [UUID: String]) {
-        guard question.sensitive.isEmpty, !question.isEmpty else { return nil }
+        guard question.sensitive.isEmpty, question.contradictions.isEmpty, !question.isEmpty else { return nil }
         var choices: [Choice] = []
         for id in question.profiles {
             let label = labels[id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

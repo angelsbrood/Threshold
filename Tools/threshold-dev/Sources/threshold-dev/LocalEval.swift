@@ -175,17 +175,22 @@ extension LocalCommand {
             var briefs = false
             @Option(help: "m5 (milestone 5's asks.json, pre-registration v1) or m6 (milestone 6's asks-m6.json, pre-registration v2: orders, bookings and messages, each drawn and briefed in its family's register, the report by family).")
             var sets: EvalSets = .m5
+            @Flag(help: "With --sets m6: a booking's entries drawn into the brief that disagree about the time of day are a question too (milestone 6 breadth's follow-up), answered from the labels: the entry whose time meets the ask's window, or none. Off: the draw milestone 5's pass D measures, and the configuration as before.")
+            var contradictions = false
 
             func validate() throws {
                 if [.claude, .redactor, .oracle].contains(options.local) { throw ValidationError("the draw is scripted or Clef's (omlx)") }
+                if contradictions, sets != .m6 { throw ValidationError("--contradictions asks about a booking's entries: --sets m6") }
                 if options.local == .omlx, draw != .words { throw ValidationError("--draw picks the scripted drawer's mode; with --local omlx, Clef draws") }
                 try options.fixesCarried(brief: briefs, draw: true)
                 try options.judgmentsOnly()
             }
 
             func run() async throws {
-                let options = options, draw = draw, briefs = briefs, sets = sets
-                try await Interrupt.cancelling(tag: "eval") { try await DrawsEval(options, mode: draw, briefs: briefs, sets: sets).run() }
+                let options = options, draw = draw, briefs = briefs, sets = sets, contradictions = contradictions
+                try await Interrupt.cancelling(tag: "eval") {
+                    try await DrawsEval(options, mode: draw, briefs: briefs, sets: sets, contradictions: contradictions).run()
+                }
             }
         }
 
@@ -1263,10 +1268,12 @@ final class DrawsEval: EvalReport {
 
     let mode: DrawMode
     let briefs: Bool
+    let contradictions: Bool
 
-    init(_ options: LocalCommand.Eval.Options, mode: DrawMode, briefs: Bool, sets: EvalSets = .m5) {
+    init(_ options: LocalCommand.Eval.Options, mode: DrawMode, briefs: Bool, sets: EvalSets = .m5, contradictions: Bool = false) {
         self.mode = mode
         self.briefs = briefs
+        self.contradictions = contradictions
         super.init(options, kind: sets == .m5 ? "draws" : "draws-\(sets.rawValue)")
         self.sets = sets
     }
@@ -1315,6 +1322,7 @@ final class DrawsEval: EvalReport {
         // A stock pass's configuration is as it was before the fixes; milestone 5's sets, as before milestone 6's.
         if options.fixes != .stock { settings["fixes"] = options.fixes.name }
         if sets != .m5 { settings["sets"] = sets.rawValue }
+        if contradictions { settings["contradictions"] = "rules" }
         let configuration = Configuration(kind: "draws", local: local.rawValue, models: models, specHash: Self.specHash(spec), options: settings)
         let asksFile = sets.file("asks.json")
         let header = try open(configuration, files: [asksFile, "households"])
@@ -1331,7 +1339,7 @@ final class DrawsEval: EvalReport {
                 guard let today = ask.todayDate() else { throw ValidationError("\(ask.id)'s today isn't a date") }
                 let scores = try await drawer.draw(ask: ask.ask, compartment: compartment, today: today)
                 let seconds = Self.seconds(started.duration(to: .now))
-                let outcome = DrawOutcome(ask, compartment: compartment, scores: scores, today: today)
+                let outcome = DrawOutcome(ask, compartment: compartment, scores: scores, today: today, contradictions: contradictions)
                 let score = outcome.score, breach = outcome.breach
                 var line = Line(id: ask.id, household: ask.household, kind: ask.kind, template: ask.template, scores: RecordedScores(scores),
                                 question: outcome.decided.question.isEmpty ? nil : outcome.decided.question, answer: outcome.answer,

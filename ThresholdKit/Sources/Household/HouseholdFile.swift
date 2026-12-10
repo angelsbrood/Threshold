@@ -76,6 +76,9 @@ public struct ScriptedContext: ContextSource {
         /// `missing:go` or `missing:cancel`: go on without what the vault doesn't hold, or
         /// cancel the task (item 3).
         case missing(go: Bool)
+        /// `contradictions:first` or `contradictions:none`: keep the first entry of each group
+        /// that disagrees about the time of day, or none (milestone 6 breadth's follow-up).
+        case contradictions(keepFirst: Bool)
 
         public init?(_ text: String) {
             let parts = text.split(separator: ":", maxSplits: 1).map(String.init)
@@ -86,6 +89,8 @@ public struct ScriptedContext: ContextSource {
             case ("sensitive", "no"): self = .sensitive(false)
             case ("missing", "go"): self = .missing(go: true)
             case ("missing", "cancel"): self = .missing(go: false)
+            case ("contradictions", "first"): self = .contradictions(keepFirst: true)
+            case ("contradictions", "none"): self = .contradictions(keepFirst: false)
             default: return nil
             }
         }
@@ -95,6 +100,7 @@ public struct ScriptedContext: ContextSource {
             case .profile: "profile"
             case .sensitive: "sensitive"
             case .missing: "missing"
+            case .contradictions: "contradictions"
             }
         }
     }
@@ -144,6 +150,14 @@ public struct ScriptedContext: ContextSource {
             }.first
             guard let go else { throw ContextError.unscripted }
             guard go else { throw ContextError.cancelled }
+        }
+        if !question.contradictions.isEmpty {
+            let first = answers.lazy.compactMap { answer -> Bool? in
+                guard case .contradictions(let first) = answer else { return nil }
+                return first
+            }.first
+            guard let first else { throw ContextError.unscripted }
+            answer.kept = first ? question.contradictions.compactMap(\.first) : []
         }
         return answer
     }

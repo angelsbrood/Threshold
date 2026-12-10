@@ -51,6 +51,9 @@ extension LocalCommand.Eval {
         @Option(help: "The leak measure's positive control: this many asks a family, run with the whole context. 0 leaves out every control.")
         var controls = 2
 
+        @Flag(help: "A booking's entries drawn into the brief that disagree about the time of day are a question before the room (milestone 6 breadth's follow-up), answered from the labels: the entry whose time meets the ask's window, or none. Off: the draw milestone 5's pass D measures, and the configuration as before.")
+        var contradictions = false
+
         @OptionGroup var room: VM.RoomOptions
 
         func validate() throws {
@@ -64,8 +67,10 @@ extension LocalCommand.Eval {
 
         func run() async throws {
             let options = options, sets = sets, provider = provider, maxSteps = maxSteps, controls = controls, room = room.settings
+            let contradictions = contradictions
             try await Interrupt.cancelling(tag: "eval") {
-                try await RunsEval(options, sets: sets, provider: provider, maxSteps: maxSteps, controls: controls, room: room).run()
+                try await RunsEval(options, sets: sets, provider: provider, maxSteps: maxSteps, controls: controls, room: room,
+                                   contradictions: contradictions).run()
             }
         }
     }
@@ -144,12 +149,15 @@ final class RunsEval: EvalReport {
     let maxSteps: Int
     let controls: Int
     let room: RoomManager.Settings
+    let contradictions: Bool
 
-    init(_ options: LocalCommand.Eval.Options, sets: EvalSets, provider: Orchestrator.Provider, maxSteps: Int, controls: Int, room: RoomManager.Settings) {
+    init(_ options: LocalCommand.Eval.Options, sets: EvalSets, provider: Orchestrator.Provider, maxSteps: Int, controls: Int, room: RoomManager.Settings,
+         contradictions: Bool = false) {
         self.provider = provider
         self.maxSteps = maxSteps
         self.controls = controls
         self.room = room
+        self.contradictions = contradictions
         super.init(options, kind: "runs-\(sets.rawValue)")
         self.sets = sets
     }
@@ -158,6 +166,7 @@ final class RunsEval: EvalReport {
         try await provider.check()
         let setup: LocalLayer.Setup = local == .omlx ? .omlx(key: try LocalKey.login(), models: omlxModels) : .scripted
         var spec: [String] = [], settings = ["sets": sets.rawValue, "provider": provider.rawValue, "maxSteps": "\(maxSteps)", "controls": "\(controls)"]
+        if contradictions { settings["contradictions"] = "rules" }
         if local == .omlx {
             spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer + RequestSkeleton.writer + RequestSkeleton.judge, models: omlxModels)]
             // The skeleton is the shop's: a booking's and a message's instructions are hashed beside it.
@@ -206,6 +215,7 @@ final class RunsEval: EvalReport {
                                                out: out.appending(path: plan.id), room: room)
                 run.family = family
                 run.maxSteps = maxSteps
+                run.contradictions = contradictions
                 var context: LabeledContext?
                 // The stub takes the household's profiles, the synthetic values standing in for theirs.
                 var standIns: Set<UUID> = []

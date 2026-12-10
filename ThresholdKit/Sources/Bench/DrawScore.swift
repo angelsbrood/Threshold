@@ -269,11 +269,14 @@ public struct DrawOutcome: Sendable {
     /// What would stop a run before the room (`Draw.breach`), or nil.
     public var breach: String?
 
-    public init(_ ask: AskItem, compartment: Compartment, scores: DrawScores, today: Date) {
-        decided = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: ask.register.lastMile != nil)
+    /// With `contradictions`, a booking's entries that disagree about the time of day are asked
+    /// about too (milestone 6 breadth's follow-up).
+    public init(_ ask: AskItem, compartment: Compartment, scores: DrawScores, today: Date, contradictions: Bool = false) {
+        decided = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: ask.register.lastMile != nil,
+                                   contradictions: contradictions && ask.register.kind == .booking)
         answered = decided
         if !decided.question.isEmpty {
-            let answer = ask.answer(decided.question)
+            let answer = ask.answer(decided.question, compartment: compartment)
             self.answer = answer
             answered = decided.applying(answer)
         }

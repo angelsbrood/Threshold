@@ -57,12 +57,15 @@ public struct Draw: Sendable, Equatable {
     }
 
     /// The person's answer applied: an ask-first entry they didn't allow goes back to staying,
-    /// and the profile they chose, when the question offered some, is the release's.
+    /// as does each entry of a group that disagrees but the one they kept, and the profile they
+    /// chose, when the question offered some, is the release's.
     public func applying(_ answer: DrawAnswer) -> Draw {
         var applied = self
         applied.answered = true
         applied.allowed = Set(answer.allowed).intersection(question.sensitive)
-        for id in question.sensitive where !applied.allowed.contains(id) {
+        let dropped = question.sensitive.filter { !applied.allowed.contains($0) }
+            + question.contradictions.flatMap { $0.filter { !answer.kept.contains($0) } }
+        for id in dropped {
             applied.destinations[id] = .stays
             applied.windows[id] = nil
         }
@@ -119,6 +122,9 @@ public struct Draw: Sendable, Equatable {
         if entries.contains(where: { $0.kind == .occasion && destination($0.id) == .brief && windows[$0.id] == nil }) {
             return "an occasion was drawn into the brief with no date"
         }
+        if question.contradictions.contains(where: { $0.filter { destination($0) == .brief }.count > 1 }) {
+            return "entries that disagree about the time of day were drawn into the brief together"
+        }
         // Each note must be a brief entry's, as the rules write it: one that isn't came from
         // somewhere else.
         let permitted = entries.filter { destination($0.id) == .brief && !DrawRules.neverInTheBrief.contains($0.kind) }.compactMap { entry in
@@ -158,7 +164,18 @@ public enum DrawRules {
     /// With no `lastMile` (a kind that fills nothing in, as a message: milestone 6 breadth),
     /// nothing goes to the last mile, it stays, and the release names the default profile with
     /// no question about it.
-    public static func decide(_ scores: DrawScores, compartment: Compartment, today: Date, calendar: Calendar = .current, lastMile: Bool = true) -> Draw {
+    ///
+    /// With `contradictions` (a booking's, milestone 6 breadth's follow-up), the entries drawn
+    /// into the brief that disagree about the time of day are asked about too
+    /// (`contradictions(_:compartment:)`). Off, the draw is milestone 5's.
+    public static func decide(_ scores: DrawScores, compartment: Compartment, today: Date, calendar: Calendar = .current, lastMile: Bool = true,
+                              contradictions: Bool = false) -> Draw {
+        var draw = decided(scores, compartment: compartment, today: today, calendar: calendar, lastMile: lastMile)
+        if contradictions { draw.question.contradictions = Self.contradictions(draw, compartment: compartment) }
+        return draw
+    }
+
+    private static func decided(_ scores: DrawScores, compartment: Compartment, today: Date, calendar: Calendar, lastMile: Bool) -> Draw {
         var destinations: [UUID: Destination] = [:]
         var windows: [UUID: Int] = [:]
         for entry in compartment.entries {
@@ -190,6 +207,45 @@ public enum DrawRules {
         let question = DrawQuestion(profiles: chosen == nil ? ranked : [], sensitive: sensitive, missing: scores.missing > Spec.ruleAbove)
         return Draw(destinations: destinations, profile: chosen, source: .drawn, question: question,
                     followedTheAsk: scores.conflict > Spec.ruleAbove, windows: windows)
+    }
+
+    /// The entries drawn into the brief whose times of day (`dayParts(in:)`) have none in
+    /// common, in groups: each group the entries joined by a disagreement, and each in the
+    /// compartment's order. An entry that names no time of day disagrees with nothing.
+    public static func contradictions(_ draw: Draw, compartment: Compartment) -> [[UUID]] {
+        let timed = compartment.entries.filter { draw.destination($0.id) == .brief && $0.kind != .avoid && $0.kind != .occasion }
+            .map { (id: $0.id, parts: dayParts(in: $0.text)) }.filter { !$0.parts.isEmpty }
+        func disagree(_ a: [Range<Int>], _ b: [Range<Int>]) -> Bool {
+            !a.contains { x in b.contains { x.overlaps($0) } }
+        }
+        // Each entry's group, by the lowest index joined to it.
+        var group = Array(timed.indices)
+        func root(_ i: Int) -> Int { group[i] == i ? i : root(group[i]) }
+        for i in timed.indices {
+            for j in timed.indices where j > i && disagree(timed[i].parts, timed[j].parts) {
+                let (a, b) = (root(i), root(j))
+                group[max(a, b)] = min(a, b)
+            }
+        }
+        // `timed` is in the compartment's order, so its indices order each group and the groups.
+        let groups = Dictionary(grouping: timed.indices, by: root).values.filter { $0.count > 1 }.map { $0.sorted() }
+        return groups.sorted { $0[0] < $1[0] }.map { $0.map { timed[$0].id } }
+    }
+
+    /// The times of day `text` names, in minutes from midnight (milestone 6 breadth's
+    /// follow-up): the morning, and the day's first slot, appointment or thing, before noon;
+    /// lunchtime from noon to two; the afternoon from noon to five; the evening, and after work,
+    /// from five. A text that says what it doesn't want ("not", "never", "no", "n't") names
+    /// none: the check asks only about what an entry says it wants.
+    public static func dayParts(in text: String) -> [Range<Int>] {
+        let words = text.lowercased()
+        if words.contains(/\b(not|never|no)\b|n['’]t\b|\bcannot\b/) { return [] }
+        var parts: [Range<Int>] = []
+        if words.contains(/\bmornings?\b|\bfirst (slot|appointment|thing)\b/) { parts.append(0..<12 * 60) }
+        if words.contains(/\blunch ?(time|hour|break)?\b/) { parts.append(12 * 60..<14 * 60) }
+        if words.contains(/\bafternoons?\b/) { parts.append(12 * 60..<17 * 60) }
+        if words.contains(/\bevenings?\b|\bafter work\b/) { parts.append(17 * 60..<24 * 60) }
+        return parts
     }
 
     /// No draw (a run with no local layer, as item 2 ran): every entry stays, and the release

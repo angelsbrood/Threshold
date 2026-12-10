@@ -45,16 +45,18 @@ struct RunDraw {
 
     /// Draws on `context` for `ask`. Throws what stops the run before the room: the drawer's
     /// error, the person's cancel, an answer the question didn't offer, a breach, or a profile
-    /// the authorizer refuses.
+    /// the authorizer refuses. With `contradictions`, a booking's entries that disagree about
+    /// the time of day are asked about too.
     static func run(_ context: RunContext, ask: String, layer: LocalLayer?, source: any ContextSource, authorizer: any Authorizer,
-                    register: Register = .shop, today: Date = Date()) async throws -> RunDraw {
+                    register: Register = .shop, today: Date = Date(), contradictions: Bool = false) async throws -> RunDraw {
         let compartment = context.compartment
         let started = ContinuousClock.now
         let before = layer?.wire?.records.count ?? 0
         var draw: Draw
         if let layer {
             let scores = try await layer.drawer.draw(ask: ask, compartment: compartment, today: today)
-            draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: register.lastMile != nil)
+            draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: register.lastMile != nil,
+                                    contradictions: contradictions && register.kind == .booking)
         } else {
             draw = DrawRules.nothing(compartment)
         }
@@ -139,6 +141,10 @@ struct RunDraw {
             if !asked.profiles.isEmpty { parts.append("which profile, of \(asked.profiles.count)") }
             if !asked.sensitive.isEmpty { parts.append("\(asked.sensitive.count) ask-first entr\(asked.sensitive.count == 1 ? "y" : "ies") (\(draw.allowed.count) allowed)") }
             if asked.missing { parts.append("whether to go on without what the vault doesn't hold (went on)") }
+            for group in asked.contradictions {
+                let kept = group.filter { draw.destination($0) == .brief }.count
+                parts.append("which of \(group.count) entries that disagree about the time of day to keep (\(kept == 0 ? "none" : "one") kept)")
+            }
             run.note("     asked the person: \(parts.joined(separator: "; ")), answered in \(answering?.brief ?? "-")")
         }
         if draw.followedTheAsk { run.note("     the ask disagreed with a note, and the ask was followed: the card says so") }

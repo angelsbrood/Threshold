@@ -59,6 +59,9 @@ extension LinkWire {
         /// With `missing`: a date the calendar couldn't give (milestone 6 grants, item 6).
         /// Written only when true.
         public var missingDate: Bool
+        /// Entries that disagree about the time of day, in groups (milestone 6 breadth's
+        /// follow-up). Written only when there are some.
+        public var contradictions: [[UUID]]
         public var expires: Date
 
         public init(request: UUID, task: UUID, question: Household.DrawQuestion, expires: Date) {
@@ -68,14 +71,15 @@ extension LinkWire {
             sensitive = question.sensitive
             missing = question.missing
             missingDate = question.missingDate
+            contradictions = question.contradictions
             self.expires = expires
         }
 
         public var question: Household.DrawQuestion {
-            Household.DrawQuestion(profiles: profiles, sensitive: sensitive, missing: missing, missingDate: missingDate)
+            Household.DrawQuestion(profiles: profiles, sensitive: sensitive, missing: missing, missingDate: missingDate, contradictions: contradictions)
         }
 
-        private enum CodingKeys: String, CodingKey { case request, task, profiles, sensitive, missing, date, expires }
+        private enum CodingKeys: String, CodingKey { case request, task, profiles, sensitive, missing, date, contradictions, expires }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -85,6 +89,7 @@ extension LinkWire {
             sensitive = try container.decode([UUID].self, forKey: .sensitive)
             missingDate = try container.decodeIfPresent(Bool.self, forKey: .date) ?? false
             missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? missingDate
+            contradictions = try container.decodeIfPresent([[UUID]].self, forKey: .contradictions) ?? []
             expires = try container.decode(Date.self, forKey: .expires)
         }
 
@@ -96,6 +101,7 @@ extension LinkWire {
             try container.encode(sensitive, forKey: .sensitive)
             if missing { try container.encode(true, forKey: .missing) }
             if missingDate { try container.encode(true, forKey: .date) }
+            if !contradictions.isEmpty { try container.encode(contradictions, forKey: .contradictions) }
             try container.encode(expires, forKey: .expires)
         }
     }
@@ -106,15 +112,37 @@ extension LinkWire {
         public var request: UUID
         public var profile: UUID?
         public var allowed: [UUID]
+        /// The entry kept of each group that disagrees (milestone 6 breadth's follow-up).
+        /// Written only when there are some.
+        public var kept: [UUID]
 
         public init(request: UUID, answer: Household.DrawAnswer) {
             self.request = request
             profile = answer.profile
             allowed = answer.allowed
+            kept = answer.kept
         }
 
         public var answer: Household.DrawAnswer {
-            Household.DrawAnswer(profile: profile, allowed: allowed)
+            Household.DrawAnswer(profile: profile, allowed: allowed, kept: kept)
+        }
+
+        private enum CodingKeys: String, CodingKey { case request, profile, allowed, kept }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            request = try container.decode(UUID.self, forKey: .request)
+            profile = try container.decodeIfPresent(UUID.self, forKey: .profile)
+            allowed = try container.decode([UUID].self, forKey: .allowed)
+            kept = try container.decodeIfPresent([UUID].self, forKey: .kept) ?? []
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(request, forKey: .request)
+            try container.encodeIfPresent(profile, forKey: .profile)
+            try container.encode(allowed, forKey: .allowed)
+            if !kept.isEmpty { try container.encode(kept, forKey: .kept) }
         }
     }
 

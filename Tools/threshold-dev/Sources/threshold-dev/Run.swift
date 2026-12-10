@@ -35,8 +35,9 @@ struct Run: AsyncParsableCommand {
             and Threshold's rules decide after it: entries for the brief go to the writer as notes, and the rest \
             stay. With no local layer nothing is drawn, and the release names the default profile. The report gives \
             the draw by counts, and section 6's row 15 checks it. --answer scripts the person's answers to the \
-            draw's question: profile:<label>, sensitive:yes or sensitive:no, and missing:go or missing:cancel. A \
-            question they don't cover stops the run before the room. The stub releases from the synthetic profile \
+            draw's question: profile:<label>, sensitive:yes or sensitive:no, missing:go or missing:cancel, and \
+            contradictions:first or contradictions:none (with --contradictions). A question they don't cover stops \
+            the run before the room. The stub releases from the synthetic profile \
             only, so a run that draws another profile stops before the room.
 
             --authorizer phone hands the run to Threshold for macOS, which owns the link to the paired iPhone: \
@@ -166,8 +167,11 @@ struct Run: AsyncParsableCommand {
     @Option(help: "A household file: the run reads the person's context from it before the brief, as the app reads the iPhone's. With --authorizer stub.")
     var household: String?
 
-    @Option(name: .customLong("answer"), help: "With --household: a scripted answer to the draw's question, profile:<label>, sensitive:yes|no or missing:go|cancel. Give it once for each kind.")
+    @Option(name: .customLong("answer"), help: "With --household: a scripted answer to the draw's question, profile:<label>, sensitive:yes|no, missing:go|cancel or contradictions:first|none. Give it once for each kind.")
     var answers: [String] = []
+
+    @Flag(help: "With --household and --local, a booking's: entries drawn into the brief that disagree about the time of day are a question before the room, which keeps one or none (milestone 6 breadth's follow-up). Off: the draw milestone 5's pass D measures.")
+    var contradictions = false
 
     @Option(help: "With --household and --local scripted: how the stand-in draws. words, the entries sharing a word with the task and the profile its label names (the default); everything, every entry to the brief; or nothing.")
     var draw: DrawName?
@@ -190,7 +194,9 @@ struct Run: AsyncParsableCommand {
     func context() throws -> ScriptedContext? {
         guard let household else { return nil }
         let answers = try self.answers.map { text in
-            guard let answer = ScriptedContext.Answer(text) else { throw ValidationError("--answer \(text): give profile:<label>, sensitive:yes|no or missing:go|cancel") }
+            guard let answer = ScriptedContext.Answer(text) else {
+                throw ValidationError("--answer \(text): give profile:<label>, sensitive:yes|no, missing:go|cancel or contradictions:first|none")
+            }
             return answer
         }
         return try ScriptedContext(household: HouseholdFile.read(URL(filePath: household)), answers: answers)
@@ -224,6 +230,7 @@ struct Run: AsyncParsableCommand {
         options.family = family
         options.context = try context()
         options.draw = draw?.mode ?? .words
+        options.contradictions = contradictions
         if provider == .claude {
             // Every step goes in milestone 5's ledger, and a run starts only when it has room for the step limit.
             let pass = out.path.hasPrefix(ThresholdPaths.runs.path + "/") ? String(out.path.dropFirst(ThresholdPaths.runs.path.count + 1)) : out.lastPathComponent
@@ -259,6 +266,7 @@ struct Run: AsyncParsableCommand {
         }
         guard !adversary || (variant == .standard && !extraItem) else { throw ValidationError("--adversary runs against the standard shop only") }
         guard household != nil || answers.isEmpty else { throw ValidationError("--answer needs --household") }
+        guard !contradictions || (household != nil && local != .off) else { throw ValidationError("--contradictions needs --household and --local: the draw asks it") }
         guard draw == nil || (household != nil && local == .scripted) else { throw ValidationError("--draw needs --household and --local scripted: Clef draws for --local omlx") }
         if household != nil {
             guard authorizer == .stub else { throw ValidationError("--household is for --authorizer stub: the phone's runs read the iPhone's context") }

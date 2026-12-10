@@ -204,6 +204,33 @@ final class TasksUITests: XCTestCase {
         XCTAssert(detail(of: gift, in: app, says: "Wren is allergic to wool.", "You allowed this one."), "the detail shows the note used")
     }
 
+    /// Notes that disagree about the time of day (milestone 6 breadth's follow-up), alone: a tap
+    /// keeps one, and the card shows it used; Neither keeps both back.
+    func testNotesThatDisagreeAreOneTap() {
+        let app = launch(.linked, fresh: true, extra: household + ["-ThresholdSeedTimes"])
+        for keep in [true, false] {
+            let task = keep ? "Book a haircut, times disagree" : "Book a trim, times disagree"
+            send(task, in: app)
+            let times = app.buttons.matching(identifier: "question.time")
+            let morning = times.matching(NSPredicate(format: "label CONTAINS %@", "in the morning")).firstMatch
+            let neither = app.buttons["question.timeNeither"]
+            XCTAssert(morning.waitForExistence(timeout: 8) && neither.exists, "the sheet offers both notes, and Neither")
+            XCTAssertEqual(times.count, 2)
+            XCTAssert(times.matching(NSPredicate(format: "label CONTAINS %@", "at lunchtime")).firstMatch.exists)
+            XCTAssertFalse(app.buttons["question.send"].exists, "one group alone has no Send")
+            (keep ? morning : neither).tap()
+            XCTAssert(wait(until: !neither.isHittable), "one tap answered it, and the sheet went")
+            let card = card(String(task.prefix(11)), in: app)
+            XCTAssert(wait(for: card, toSay: "Done"), "\(card.label)")
+            if keep {
+                XCTAssert(detail(of: card, in: app, says: "Your Mac read your notes and used 1.", "I only book appointments in the morning.",
+                                 absent: "I can only get away from work at lunchtime."), "kept, the detail shows the note used")
+            } else {
+                XCTAssert(detail(of: card, in: app, says: "Your Mac read your notes and used none."), "neither: none used")
+            }
+        }
+    }
+
     /// Not Now puts the question on its card, which says it needs an answer; a tap on the card
     /// opens it again (milestone 6).
     func testNotNowPutsTheQuestionOnItsCard() {

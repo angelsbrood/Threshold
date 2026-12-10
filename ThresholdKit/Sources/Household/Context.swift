@@ -162,22 +162,27 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
     /// With `missing`: the detail is a date the calendar couldn't give (milestone 6 grants, item
     /// 6: no on-device model to judge which event), not one the vault lacks.
     public var missingDate: Bool
+    /// Entries drawn into a booking's brief that disagree about the time of day (milestone 6
+    /// breadth's follow-up, `DrawRules.contradictions`), in groups: the person keeps one entry
+    /// of each group, or none, and the rest play no part in the task.
+    public var contradictions: [[UUID]]
 
-    public init(profiles: [UUID] = [], sensitive: [UUID] = [], missing: Bool = false, missingDate: Bool = false) {
+    public init(profiles: [UUID] = [], sensitive: [UUID] = [], missing: Bool = false, missingDate: Bool = false, contradictions: [[UUID]] = []) {
         self.profiles = profiles
         self.sensitive = sensitive
         self.missing = missing || missingDate
         self.missingDate = missingDate
+        self.contradictions = contradictions
     }
 
     /// True if there's nothing to ask.
     public var isEmpty: Bool {
-        profiles.isEmpty && sensitive.isEmpty && !missing
+        profiles.isEmpty && sensitive.isEmpty && !missing && contradictions.isEmpty
     }
 
-    // `missing` and `date` are written only when true, so item 2's questions read and write as
-    // they did.
-    private enum CodingKeys: String, CodingKey { case profiles, sensitive, missing, date }
+    // `missing`, `date` and `contradictions` are written only when there are some, so item 2's
+    // questions read and write as they did.
+    private enum CodingKeys: String, CodingKey { case profiles, sensitive, missing, date, contradictions }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -185,6 +190,7 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
         sensitive = try container.decode([UUID].self, forKey: .sensitive)
         missingDate = try container.decodeIfPresent(Bool.self, forKey: .date) ?? false
         missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? missingDate
+        contradictions = try container.decodeIfPresent([[UUID]].self, forKey: .contradictions) ?? []
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -193,25 +199,51 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
         try container.encode(sensitive, forKey: .sensitive)
         if missing { try container.encode(true, forKey: .missing) }
         if missingDate { try container.encode(true, forKey: .date) }
+        if !contradictions.isEmpty { try container.encode(contradictions, forKey: .contradictions) }
     }
 
-    /// True if `answer` answers it: a profile it offered (none if it offered none), and only
-    /// entries it asked about, each once.
+    /// True if `answer` answers it: a profile it offered (none if it offered none), only
+    /// entries it asked about, each once, and at most one kept of each group that disagrees.
     public func admits(_ answer: DrawAnswer) -> Bool {
         let profileFits = profiles.isEmpty ? answer.profile == nil : answer.profile.map(profiles.contains) == true
-        return profileFits && Set(answer.allowed).count == answer.allowed.count && Set(answer.allowed).isSubset(of: sensitive)
+        let keptFits = Set(answer.kept).count == answer.kept.count
+            && answer.kept.allSatisfy { id in contradictions.contains { $0.contains(id) } }
+            && contradictions.allSatisfy { group in group.filter(answer.kept.contains).count <= 1 }
+        return profileFits && keptFits && Set(answer.allowed).count == answer.allowed.count && Set(answer.allowed).isSubset(of: sensitive)
     }
 }
 
-/// The person's answer: the profile chosen, if one was asked, and the entries they said may
-/// be used. An entry asked about and not allowed stays.
+/// The person's answer: the profile chosen, if one was asked, the entries they said may be
+/// used, and the entry kept of each group that disagrees. An entry asked about and not allowed
+/// stays, as does every entry of a group but the one kept.
 public struct DrawAnswer: Sendable, Equatable, Codable {
     public var profile: UUID?
     public var allowed: [UUID]
+    /// The entry kept of each group of `DrawQuestion.contradictions`: a group with none here
+    /// keeps none (milestone 6 breadth's follow-up).
+    public var kept: [UUID]
 
-    public init(profile: UUID? = nil, allowed: [UUID] = []) {
+    public init(profile: UUID? = nil, allowed: [UUID] = [], kept: [UUID] = []) {
         self.profile = profile
         self.allowed = allowed
+        self.kept = kept
+    }
+
+    // `kept` is written only when there are some, so an answer reads and writes as it did.
+    private enum CodingKeys: String, CodingKey { case profile, allowed, kept }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        profile = try container.decodeIfPresent(UUID.self, forKey: .profile)
+        allowed = try container.decode([UUID].self, forKey: .allowed)
+        kept = try container.decodeIfPresent([UUID].self, forKey: .kept) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(profile, forKey: .profile)
+        try container.encode(allowed, forKey: .allowed)
+        if !kept.isEmpty { try container.encode(kept, forKey: .kept) }
     }
 }
 

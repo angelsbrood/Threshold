@@ -135,6 +135,10 @@ public enum Orchestrator {
         public var commitment: EvalSet.Commitment?
         /// The task's today: the draw's, and the booking site's week's. Nil for now.
         public var today: Date?
+        /// A booking's entries drawn into the brief that disagree about the time of day are a
+        /// question for the person before the room, who keeps one or none (milestone 6
+        /// breadth's follow-up). Off: the draw milestone 5's pass D measures.
+        public var contradictions = false
         /// The estimated delivery date the mock shop's checkout shows (milestone 6 grants), for a
         /// judge to hold against a brief's deadline. Nil: none, the checkout milestone 5 measured.
         public var delivery: Date?
@@ -237,7 +241,7 @@ public enum Orchestrator {
             do {
                 draw = options.wholeContext ? try await RunDraw.whole(context, ask: options.task, source: source, authorizer: authorizer)
                     : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer, register: register,
-                                            today: options.today ?? Date())
+                                            today: options.today ?? Date(), contradictions: options.contradictions)
             } catch { return stopped(error, otherwise: .drawFailed) }
         } else {
             draw = nil

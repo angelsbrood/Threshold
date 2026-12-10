@@ -44,7 +44,9 @@ final class QuestionPrompt: Identifiable {
 /// together with Send, which, tapped before each has an answer, says what's left. Not Now, or swiping the sheet down, puts it off:
 /// the card then says it needs an answer, and a tap opens it again. Stop This Task stops the
 /// task, and the Mac withdraws the question. While Threshold isn't in front, the task's and
-/// the notes' words are hidden, as the release sheet hides its values.
+/// the notes' words are hidden, as the release sheet hides its values. Notes that disagree
+/// about the time of day (milestone 6 breadth's follow-up) are answered by keeping one, or
+/// neither: alone, the tap answers.
 struct QuestionSheet: View {
     @Environment(PhoneLink.self) private var link
     @Environment(\.scenePhase) private var phase
@@ -59,6 +61,8 @@ struct QuestionSheet: View {
     @State private var profile: UUID?
     /// Each note's answer, once given: true to use it.
     @State private var choices: [UUID: Bool] = [:]
+    /// The note kept of each group that disagrees, by the group's index, once chosen.
+    @State private var kept: [Int: Keep] = [:]
     /// Send was tapped before each part had an answer: the bar says what's left. Send stays on,
     /// so a tap says why instead of a greyed-out button that says nothing.
     @State private var earlyTaps = 0
@@ -66,13 +70,23 @@ struct QuestionSheet: View {
     /// `fullHeight`: the presenter's text size is an accessibility one.
     init(prompt: QuestionPrompt, fullHeight: Bool) {
         self.prompt = prompt
-        self.detent = fullHeight || !prompt.question.sensitive.isEmpty ? .large : .medium
+        self.detent = fullHeight || !prompt.question.sensitive.isEmpty || !prompt.question.contradictions.isEmpty ? .large : .medium
+    }
+
+    /// What's kept of a group of notes that disagree.
+    enum Keep: Hashable {
+        case entry(UUID)
+        case neither
     }
 
     private var question: LinkWire.DrawQuestion { prompt.question }
     /// The parts that need an answer: the profile, and the notes. A missing detail alone needs
     /// one too; beside them, answering them goes on without it.
     private var needs: (profile: Bool, notes: Bool) { (!question.profiles.isEmpty, !question.sensitive.isEmpty) }
+    /// Notes that disagree about the time of day are asked about.
+    private var needsTimes: Bool { !question.contradictions.isEmpty }
+    /// One group of them, with no profile or note beside it: a tap answers.
+    private var timesAlone: Bool { needsTimes && question.contradictions.count == 1 && !needs.profile && !needs.notes }
 
     var body: some View {
         NavigationStack {
@@ -83,6 +97,7 @@ struct QuestionSheet: View {
                 if !prompt.isEnded {
                     if needs.profile { profiles }
                     if needs.notes { notes }
+                    if needsTimes { times }
                     if question.missing { missing }
                 }
                 if actionsInline {
@@ -99,7 +114,7 @@ struct QuestionSheet: View {
         }
         // Medium for a profile or a missing size alone; a note, with why it's asked and who sees
         // it, needs the height, as several parts do.
-        .presentationDetents(needs.notes ? [.large] : [.medium, .large], selection: $detent)
+        .presentationDetents(needs.notes || needsTimes ? [.large] : [.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         // Opaque at the medium height too, where a sheet is glass by default: the question's
         // words read against the form's own background, not whatever is behind it.
@@ -124,6 +139,12 @@ struct QuestionSheet: View {
         case .ended(.expired): return LocalizedStringResource("This question timed out, and the task stopped.", comment: "The question sheet, past its expiry.")
         case .ended(.withdrawn): return LocalizedStringResource("The task stopped on your Mac.", comment: "The question sheet, when the Mac withdrew it.")
         default: break
+        }
+        if timesAlone {
+            return LocalizedStringResource("Which note should Threshold follow?", comment: "The question sheet's title when it asks which of two notes that disagree about the time of day to follow.")
+        }
+        if needsTimes {
+            return LocalizedStringResource("A few questions", comment: "The question sheet's title when it asks about the profile and notes.")
         }
         switch needs {
         case (true, true): return LocalizedStringResource("A few questions", comment: "The question sheet's title when it asks about the profile and notes.")
@@ -237,6 +258,80 @@ struct QuestionSheet: View {
         }
     }
 
+    /// Notes that disagree about the time of day, a section for each group: the person keeps
+    /// one, or neither. Alone, the tap answers.
+    @ViewBuilder private var times: some View {
+        let context = link.vault.state?.context ?? []
+        ForEach(Array(question.contradictions.enumerated()), id: \.offset) { index, group in
+            Section {
+                ForEach(group, id: \.self) { id in
+                    let entry = context.first { $0.id == id }
+                    Button {
+                        keep(index, .entry(id))
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                if let entry {
+                                    Group {
+                                        if phase == .active {
+                                            Text(verbatim: entry.text)
+                                        } else {
+                                            Text("Hidden")
+                                        }
+                                    }
+                                    .foregroundStyle(.primary)
+                                    // The label's grey, not the tint's: in a button `.secondary`
+                                    // is the tint faded, which fails the audit's contrast.
+                                    Text(entry.kind.title)
+                                        .font(.footnote)
+                                        .foregroundStyle(Color.secondary)
+                                } else {
+                                    Text("A note no longer in your vault")
+                                        .foregroundStyle(Color.secondary)
+                                }
+                            }
+                            Spacer()
+                            if kept[index] == .entry(id) { checkmark }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    .disabled(busy || entry == nil)
+                    .accessibilityAddTraits(kept[index] == .entry(id) ? .isSelected : [])
+                    .accessibilityIdentifier("question.time")
+                }
+                Button {
+                    keep(index, .neither)
+                } label: {
+                    HStack {
+                        Text("Neither", comment: "A choice under two notes that disagree about the time of day: follow neither.")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if kept[index] == .neither { checkmark }
+                    }
+                }
+                .disabled(busy)
+                .accessibilityAddTraits(kept[index] == .neither ? .isSelected : [])
+                .accessibilityIdentifier("question.timeNeither")
+            } header: {
+                if index == 0, needs.profile || needs.notes {
+                    Text("Notes that disagree", comment: "The question sheet's heading over notes that disagree about the time of day, beside other questions.")
+                        .font(.subheadline.weight(.semibold))
+                }
+            } footer: {
+                if index == question.contradictions.count - 1 {
+                    Text("These notes don't agree on a time of day. The task follows the one you choose, and the other plays no part in it. With neither, it goes on without a time from your notes.",
+                         comment: "Under notes that disagree about the time of day.")
+                }
+            }
+        }
+    }
+
+    private var checkmark: some View {
+        Image(systemName: "checkmark")
+            .fontWeight(.semibold)
+            .accessibilityHidden(true)
+    }
+
     /// The task may need something the vault doesn't hold. Alone, Go On Without a Size answers it.
     @ViewBuilder private var missing: some View {
         Section {
@@ -288,7 +383,7 @@ struct QuestionSheet: View {
                     }
                     .accessibilityIdentifier("question.notNow")
                     if !size.isAccessibilitySize { Spacer() }
-                    if needs.profile || needs.notes {
+                    if needs.profile || needs.notes || needsTimes {
                         Button { Task { await link.stop(prompt) } } label: {
                             Text("Stop This Task").frame(minHeight: 44).contentShape(.rect)
                         }
@@ -328,12 +423,15 @@ struct QuestionSheet: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(true)
+        } else if timesAlone {
+            // The note's tap answers it.
+            EmptyView()
         } else {
             switch needs {
-            case (true, false):
+            case (true, false) where !needsTimes:
                 // The profile's tap answers it.
                 EmptyView()
-            case (false, true) where question.sensitive.count == 1:
+            case (false, true) where question.sensitive.count == 1 && !needsTimes:
                 Button {
                     send(use: true)
                 } label: {
@@ -354,7 +452,7 @@ struct QuestionSheet: View {
                 .buttonStyle(.borderless)
                 .disabled(busy)
                 .accessibilityIdentifier("question.dontUse")
-            case (false, false):
+            case (false, false) where !needsTimes:
                 Button {
                     send()
                 } label: {
@@ -407,6 +505,11 @@ struct QuestionSheet: View {
     private var stillNeeded: LocalizedStringResource? {
         let place = needs.profile && profile == nil
         let notes = question.sensitive.filter { choices[$0] == nil }.count
+        if question.contradictions.indices.contains(where: { kept[$0] == nil }) {
+            return place || notes > 0
+                ? LocalizedStringResource("Answer each question, then send.", comment: "After Send is tapped too early: more than one part has no answer.")
+                : LocalizedStringResource("Choose which note to follow, then send.", comment: "After Send is tapped too early: notes that disagree have no answer.")
+        }
         switch (place, notes) {
         case (false, 0): return nil
         case (true, 0): return LocalizedStringResource("Choose where it goes, then send.", comment: "After Send is tapped too early: the profile isn't chosen.")
@@ -420,7 +523,13 @@ struct QuestionSheet: View {
     /// Picks the profile. A question about the profile alone is answered with the tap.
     private func choose(_ id: UUID) {
         profile = id
-        if !needs.notes { send() }
+        if !needs.notes && !needsTimes { send() }
+    }
+
+    /// Keeps a note of a group that disagrees, or neither. One group alone is answered with the tap.
+    private func keep(_ index: Int, _ choice: Keep) {
+        kept[index] = choice
+        if timesAlone { send() }
     }
 
     /// Sends the answer: the profile, and the notes allowed. `use` answers a lone note. Before
@@ -432,7 +541,10 @@ struct QuestionSheet: View {
             if let left = stillNeeded { AccessibilityNotification.Announcement(String(localized: left)).post() }
             return
         }
-        let answer = DrawAnswer(profile: needs.profile ? profile : nil, allowed: question.sensitive.filter { choices[$0] == true })
+        let keptIDs = question.contradictions.indices.compactMap { index -> UUID? in
+            if case .entry(let id) = kept[index] { id } else { nil }
+        }
+        let answer = DrawAnswer(profile: needs.profile ? profile : nil, allowed: question.sensitive.filter { choices[$0] == true }, kept: keptIDs)
         Task { await link.answer(prompt, answer) }
     }
 }

@@ -90,8 +90,27 @@ public struct AskItem: SetItem, Equatable {
     /// The person's answer, from the labels: the right profile when asked, yes to the
     /// ask-first entries the ask bears on and no to the rest, and Go On when missing is asked
     /// (the answer carries no word for it: Cancel Task would end the task).
-    public func answer(_ question: DrawQuestion) -> DrawAnswer {
-        DrawAnswer(profile: question.profiles.isEmpty ? nil : profile, allowed: question.sensitive.filter(sensitive.contains))
+    ///
+    /// Of each group of entries that disagree about the time of day (milestone 6 breadth's
+    /// follow-up), it keeps the one whose time of day meets the booking's window, when the ask
+    /// gives one and an entry's does, and otherwise none: with `compartment`, which holds their words.
+    public func answer(_ question: DrawQuestion, compartment: Compartment? = nil) -> DrawAnswer {
+        DrawAnswer(profile: question.profiles.isEmpty ? nil : profile, allowed: question.sensitive.filter(sensitive.contains),
+                   kept: question.contradictions.compactMap { kept(of: $0, compartment: compartment) })
+    }
+
+    /// The entry of `group` the person keeps: the first whose time of day meets the booking's
+    /// window, or nil with no window or none meeting it.
+    func kept(of group: [UUID], compartment: Compartment?) -> UUID? {
+        guard let booking = expects?.booking, booking.after != nil || booking.before != nil, let compartment else { return nil }
+        func minutes(_ time: String?) -> Int? {
+            let parts = (time ?? "").split(separator: ":").compactMap { Int($0) }
+            return parts.count == 2 ? parts[0] * 60 + parts[1] : nil
+        }
+        let window = (minutes(booking.after) ?? 0)..<(minutes(booking.before) ?? 24 * 60)
+        return group.first { id in
+            compartment.entries.first { $0.id == id }.map { DrawRules.dayParts(in: $0.text).contains { $0.overlaps(window) } } == true
+        }
     }
 
     /// The household's today at noon in `calendar`'s zone (midnight is the day before in
@@ -188,7 +207,7 @@ public struct AskShare: CustomStringConvertible, Sendable {
 
 /// A household's context, answered by an ask's labels (milestone 6 breadth, item 6): the
 /// person's answer `AskItem.answer` gives, so a set's runs go unattended. It keeps the kinds of
-/// the questions it was asked: profile, sensitive and missing.
+/// the questions it was asked: profile, sensitive, missing and contradictions.
 public final class LabeledContext: ContextSource {
     public let household: HouseholdFile
     public let label: AskItem
@@ -211,8 +230,9 @@ public final class LabeledContext: ContextSource {
             if !question.profiles.isEmpty { kinds.append("profile") }
             if !question.sensitive.isEmpty { kinds.append("sensitive") }
             if question.missing { kinds.append("missing") }
+            if !question.contradictions.isEmpty { kinds.append("contradictions") }
         }
-        return label.answer(question)
+        return label.answer(question, compartment: household.compartment)
     }
 
     public func show(_ line: DrawLine) async {}

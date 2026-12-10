@@ -134,6 +134,9 @@ enum TaskRuns {
         var options = Orchestrator.Options(task: task, provider: provider, out: out, room: room)
         options.notes = notes
         options.local = local
+        // A booking's notes that disagree about the time of day are the person's to choose
+        // between, on the iPhone (milestone 6 breadth's follow-up).
+        options.contradictions = true
         // This process serves the link: each run's report requires its listener's refusal.
         options.servesTheLink = true
         return options

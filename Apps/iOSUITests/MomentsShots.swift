@@ -33,7 +33,7 @@ final class MomentsShots: XCTestCase {
     /// size, which gates Dynamic Type, audits it clean.
     static let gated: Set<String> = [
         "01-home-empty", "02-home-typed", "03-home-cards", "04-not-sent", "05-unreachable",
-        "11-question-entry", "13-question-note", "14-question-put-off",
+        "11-question-entry", "13-question-note", "14-question-put-off", "18-question-times",
         "20-release-arrived", "21-release-withdrawn", "22-release-expired",
         "30-card-detail", "32-card-stopped",
         "40-settings", "41-vault",
@@ -130,6 +130,15 @@ final class MomentsShots: XCTestCase {
         send("Buy wool socks, missing", in: app)
         XCTAssert(question(in: app))
         shoot("12-question-missing", app)
+    }
+
+    /// Two notes that disagree about the time of day (milestone 6 breadth's follow-up): full
+    /// height, as a note is.
+    func test18QuestionTimes() {
+        let app = launch(.linked, extra: household + ["-ThresholdSeedTimes"])
+        send("Book a haircut, times disagree", in: app)
+        XCTAssert(question(in: app))
+        shoot("18-question-times", app)
     }
 
     func test13QuestionNote() {

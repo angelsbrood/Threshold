@@ -132,6 +132,9 @@
     "Answer each question first" : {
       "comment" : "VoiceOver hint on the question sheet's Send button while a question is unanswered."
     },
+    "Answer each question, then send." : {
+      "comment" : "After Send is tapped too early: more than one part has no answer."
+    },
     "Answer the note, then send." : {
       "comment" : "After Send is tapped too early: one note has no answer."
     },
@@ -238,6 +241,9 @@
     },
     "Choose where it goes, then send." : {
       "comment" : "After Send is tapped too early: the profile isn't chosen."
+    },
+    "Choose which note to follow, then send." : {
+      "comment" : "After Send is tapped too early: notes that disagree have no answer."
     },
     "Circumstance" : {
       "comment" : "A kind of vault entry: something about the person's situation."
@@ -551,6 +557,9 @@
     "Needs an answer" : {
       "comment" : "A card's phase: Threshold has a question the person put off."
     },
+    "Neither" : {
+      "comment" : "A choice under two notes that disagree about the time of day: follow neither."
+    },
     "New Entry" : {
       "comment" : "The title of the screen adding a vault entry."
     },
@@ -610,6 +619,9 @@
     },
     "Note" : {
       "comment" : "A kind of vault entry: anything else."
+    },
+    "Notes that disagree" : {
+      "comment" : "The question sheet's heading over notes that disagree about the time of day, beside other questions."
     },
     "Notes to ask about" : {
       "comment" : "The question sheet: the heading of the notes marked to ask first."
@@ -972,6 +984,9 @@
     "these notes" : {
       "comment" : "Mid-sentence, for several vault notes: \"Threshold thinks these notes may matter…\"."
     },
+    "These notes don't agree on a time of day. The task follows the one you choose, and the other plays no part in it. With neither, it goes on without a time from your notes." : {
+      "comment" : "Under notes that disagree about the time of day."
+    },
     "These values can't be read with Face ID as it is now. Enter them again." : {
       "comment" : "A profile's editor, when Face ID was reset and the values can't be read."
     },
@@ -1157,6 +1172,9 @@
     },
     "Where to" : {
       "comment" : "The question sheet: the heading of the delivery profiles to choose from."
+    },
+    "Which note should Threshold follow?" : {
+      "comment" : "The question sheet's title when it asks which of two notes that disagree about the time of day to follow."
     },
     "Working" : {
       "comment" : "A card's phase: the agent is working on the task."

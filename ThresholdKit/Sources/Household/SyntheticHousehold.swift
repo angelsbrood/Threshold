@@ -66,6 +66,14 @@ public enum SyntheticHousehold {
                      sensitive: sensitive, written: Date(timeIntervalSince1970: 1_796_601_600 + Double(n)), profile: profile, origin: .seed)
     }
 
+    /// Two entries that disagree about the time of day, for the question that asks which to
+    /// keep (milestone 6 breadth's follow-up): no seed set writes them, and the phone's UI tests
+    /// add them (`-ThresholdSeedTimes`).
+    public static let times: [ContextEntry] = [
+        entry(20, "I only book appointments in the morning.", .preference),
+        entry(21, "I can only get away from work at lunchtime.", .circumstance),
+    ]
+
     private static let household: [ContextEntry] = [
         entry(1, "My shirt and jumper size is M in most brands.", .size),
         entry(2, "My trousers are W30 L32.", .size),

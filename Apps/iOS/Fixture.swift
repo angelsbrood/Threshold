@@ -16,7 +16,8 @@ import Link
 ///
 /// - "question": asks which profile, and with "entry" also about the first entry marked to ask
 ///   first, before the rest of the words decide (with the household seeded:
-///   `-ThresholdSeedHousehold`).
+///   `-ThresholdSeedHousehold`). "disagree" asks which of two entries that disagree about the
+///   time of day to keep (with them added: `-ThresholdSeedTimes`; milestone 6 breadth's follow-up).
 /// - "checkout": asks for the release (an `AuthorizationAsk` for the shop's checkout, from the
 ///   draw's profile, for a two-line order), and completes when it's released; with
 ///   "withdraw" the run ends two seconds in, and the ask is withdrawn with it. With "booking"
@@ -195,9 +196,11 @@ final class Fixture {
         // in, while the question waits.
         let asks = text.contains("question")
         let note = text.contains("note")
+        let times = SyntheticHousehold.times.map(\.id).filter { id in compartment.entries.contains { $0.id == id } }
         let question = DrawQuestion(profiles: asks && compartment.profiles.count > 1 ? compartment.profiles.map(\.id) : [],
                                     sensitive: (asks && text.contains("entry")) || note ? compartment.entries.filter(\.sensitive).prefix(1).map(\.id) : [],
-                                    missing: text.contains("missing"))
+                                    missing: text.contains("missing"),
+                                    contradictions: text.contains("disagree") && times.count > 1 ? [times] : [])
         if !question.isEmpty, text.contains("withdraw"), !text.contains("checkout") {
             Task { _ = try? await context.ask(question) }
             try? await Task.sleep(for: .seconds(2))
@@ -213,8 +216,8 @@ final class Fixture {
             }
         }
         // "conflict": the ask disagreed with the vault, and was followed.
-        await context.show(DrawLine(drawn: answer.allowed, profile: answer.profile ?? compartment.defaultProfile,
-                                    stayed: compartment.entries.count - answer.allowed.count, heldBack: compartment.heldBack,
+        await context.show(DrawLine(drawn: answer.allowed + answer.kept, profile: answer.profile ?? compartment.defaultProfile,
+                                    stayed: compartment.entries.count - answer.allowed.count - answer.kept.count, heldBack: compartment.heldBack,
                                     followedTheAsk: text.contains("conflict"), wentOnWithout: question.missing))
         // "calendar" and "free": a grant, after the draw, as the Mac's run asks one; with no
         // date the person has gone without, the draw's missing-detail question for a date.
@@ -278,7 +281,7 @@ final class Fixture {
     /// The fixture's draw, as the Mac's `RunDraw.footprint` words it: the allowed notes to the
     /// brief, nothing to the last mile.
     nonisolated private static func draw(_ compartment: Compartment, answer: DrawAnswer, question: DrawQuestion) -> Footprint.Draw {
-        Footprint.Draw(brief: answer.allowed, lastMile: [], allowed: answer.allowed,
+        Footprint.Draw(brief: answer.allowed + answer.kept, lastMile: [], allowed: answer.allowed,
                        keptBack: question.sensitive.filter { !answer.allowed.contains($0) },
                        profileSource: question.profiles.isEmpty ? "default" : "answered")
     }

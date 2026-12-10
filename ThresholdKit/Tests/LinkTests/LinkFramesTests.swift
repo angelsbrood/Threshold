@@ -111,6 +111,13 @@ struct LinkFramesTests {
             == #"{"expires":300,"missing":true,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#)
         #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .working, draw: DrawLine(drawn: [], profile: nil, stayed: 13, followedTheAsk: true)))
             == #"{"draw":{"drawn":[],"followedTheAsk":true,"heldBack":0,"stayed":13},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)
+        // Milestone 6 breadth's follow-up: notes that disagree, and the one kept, written only
+        // when there are some (the bytes above don't change).
+        #expect(try Self.body(LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: Household.DrawQuestion(contradictions: [[Self.three, Self.four]]),
+                                                    expires: Date(timeIntervalSinceReferenceDate: 300)))
+            == #"{"contradictions":[["00000000-0000-0000-0000-000000000003","00000000-0000-0000-0000-000000000004"]],"expires":300,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#)
+        #expect(try Self.body(LinkWire.DrawAnswer(request: Self.one, answer: Household.DrawAnswer(kept: [Self.four])))
+            == #"{"allowed":[],"kept":["00000000-0000-0000-0000-000000000004"],"request":"00000000-0000-0000-0000-000000000001"}"#)
         // Milestone 6's, written only when true.
         #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .working, draw: DrawLine(drawn: [], profile: nil, stayed: 13, wentOnWithout: true)))
             == #"{"draw":{"drawn":[],"heldBack":0,"stayed":13,"wentOnWithout":true},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)
@@ -140,6 +147,8 @@ struct LinkFramesTests {
             LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(profiles: [Self.three], sensitive: []), expires: Date(timeIntervalSinceReferenceDate: 300)),
             LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(missing: true), expires: Date(timeIntervalSinceReferenceDate: 300)),
             LinkWire.DrawAnswer(request: Self.one, answer: .init(profile: nil, allowed: [Self.four])),
+            LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: .init(contradictions: [[Self.three, Self.four]]), expires: Date(timeIntervalSinceReferenceDate: 300)),
+            LinkWire.DrawAnswer(request: Self.one, answer: .init(kept: [Self.three])),
             LinkWire.ActivityToken(task: Self.one, token: Data([1, 2, 3])),
             LinkWire.GrantAsk(grant: GrantDeskTests.find(task: Self.two, id: Self.one), expires: Date(timeIntervalSinceReferenceDate: 300)),
             LinkWire.GrantAsk(grant: GrantDeskTests.free(task: Self.two, id: Self.one), expires: Date(timeIntervalSinceReferenceDate: 300)),
