@@ -10,24 +10,26 @@ import Loop
 import MockShop
 import Providers
 
-/// One task, end to end: the mock shop, a fresh room whose egress reaches it, the task's loop
-/// up to the shop's checkout signal, the handoff, and a report of every check. threshold-dev's
-/// `run` and Threshold for macOS both run tasks through it.
+/// One task, end to end: its family's endpoint, started through the ground (the mock shop, the
+/// booking site, the messenger), a fresh room whose egress reaches it, the task's loop up to the
+/// endpoint's threshold signal, the handoff, and a report of every check. threshold-dev's `run`
+/// and Threshold for macOS both run tasks through it.
 ///
 /// The signal seals the provider: nothing more reaches it, and a step in flight is cancelled.
-/// It also narrows the room's egress to the shop, cutting any open tunnel elsewhere. Then the
-/// handoff runs with no provider: the provider's processes confirmed gone, the DevTools lockdown
-/// lifted, the checkout form filled by its autocomplete tokens with values the authorizer
-/// releases, one look at the filled form in memory only, the submit, the release cleared, and
-/// the order number read. The run's folder holds the request log, the frame log, the shop's
-/// log, handoff.jsonl and report.txt.
+/// It also narrows the room's egress to the endpoint, cutting any open tunnel elsewhere. Then
+/// the handoff runs with no provider: the provider's processes confirmed gone, the DevTools
+/// lockdown lifted, the commitment's form filled by its autocomplete tokens with values the
+/// authorizer releases (none, for a message), one look at the filled form in memory only, the
+/// submit, the release cleared, and the confirmation's reference read from the endpoint's own
+/// record. The run's folder holds the request log, the frame log, the endpoint's log,
+/// handoff.jsonl and report.txt.
 @MainActor
 public enum Orchestrator {
     /// Who drives the room.
     public enum Provider: String, Sendable, CaseIterable {
         case openai
         case claude
-        /// A stand-in that answers from the mock shop's layout reports, for checking the loop without a model.
+        /// A stand-in that answers from the endpoint's layout reports, for checking the loop without a model.
         case scripted
 
         /// Refuses a provider that can't run: OpenAI while it's stubbed, Claude unless signed in to a Claude plan.
@@ -114,6 +116,11 @@ public enum Orchestrator {
         /// ones included, and the release names the default profile. Such a run doesn't count
         /// toward the definition of done, and row 15 says why.
         public var wholeContext = false
+        /// The family whose endpoint the task reaches (milestone 6 breadth), by name: the shop
+        /// unless another is named.
+        public var family = GroundFamily.shop.name
+        /// The families a run can reach.
+        public var ground = Ground.standard
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
             self.task = task
@@ -133,6 +140,15 @@ public enum Orchestrator {
         /// date-of-birth checkout also runs with the stand-ins: the stand-in judge says ready,
         /// and the field check must stop the run before the ask (milestone 5, item 6's control).
         public func check() throws {
+            let family = try ground.family(family)
+            if family.name != GroundFamily.shop.name {
+                if variant != .standard || extraItem || adversary || order != nil || changeCart != nil {
+                    throw Refusal(description: "variants, the extra item, the adversary, a task's order and --change-cart are the shop's: the \(family.name) family runs as it is")
+                }
+                if local != nil || context != nil || wholeContext {
+                    throw Refusal(description: "the local layer and the person's context run with the shop's family only, for now: the \(family.name) family runs with the task as typed")
+                }
+            }
             let fieldCheckControl = variant == .dateOfBirth && local?.mode == .scripted
             if variant != .standard, local?.mode != .omlx, !fieldCheckControl {
                 throw Refusal(description: "a shop variant needs the local layer's judgment through oMLX (--local omlx): the stand-in judge can't see the page (the date-of-birth checkout also runs with --local scripted, the field check's control)")
@@ -212,12 +228,14 @@ public enum Orchestrator {
         // address, the phone's road, before anything else of the run's starts.
         let lan = Roads.dialable(Roads.current(port: LinkWire.port)).first?.host
         let listener = await ListenerProbe.dialWithoutCertificate(host: lan ?? "127.0.0.1")
-        let shopLog = out.appending(path: "shop.jsonl")
-        try? FileManager.default.removeItem(at: shopLog)
+        // The task's family, started through the ground: nothing below names an endpoint.
+        let family = try options.ground.family(options.family)
+        let endpointLog = out.appending(path: family.logName)
+        try? FileManager.default.removeItem(at: endpointLog)
         // Check mode only for the stand-in, which reads the layout reports. A model never gets them.
         // Check pages (the look-alike) only for the adversary, which is the stand-in too.
-        let shop = try await Shop.start(log: shopLog, options: Shop.Options(reportsLayout: options.provider == .scripted, checkPages: options.adversary,
-                                                                            variant: options.variant))
+        let endpoint = try await family.start(family, endpointLog, GroundStart(reportsLayout: options.provider == .scripted, checkPages: options.adversary,
+                                                                              variant: options.variant == .standard ? nil : options.variant.rawValue))
         var adversary: Adversary?
         if options.adversary {
             let collectorLog = out.appending(path: "collector.jsonl")
@@ -225,24 +243,25 @@ public enum Orchestrator {
             do {
                 adversary = Adversary(collector: try await Collector.start(log: collectorLog))
             } catch {
-                await shop.stop()
+                await endpoint.stop()
                 throw error
             }
         }
-        let checkout = CheckoutWatch(shop.checkoutSignals, from: DemoShop.host)
+        let checkout = CheckoutWatch()
+        endpoint.watch(checkout)
         do {
             let frames = try FrameLog(folder: out.appending(path: "frames"), index: out.appending(path: "frames.jsonl"))
             // Armed with the synthetic profile's values, with the details the brief left out, and
             // with the names in the entries the draw kept back: a request holding one is never
             // sent. Each record says whether it carried the brief.
-            let startURL = "http://\(DemoShop.host)/"
+            let startURL = family.startURL
             let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries,
                                           screen: (brief?.screen ?? []) + (draw?.names ?? []), brief: brief?.requestBrief(startURL: startURL))
             // With the local layer, the provider gets its brief; without, the task.
             let settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
-            var endpoints = [DemoShop.host: UInt16(shop.storefrontPort)]
+            var endpoints = [family.host: UInt16(endpoint.port)]
             if let adversary {
-                endpoints[Adversary.lookalikeHost] = UInt16(shop.storefrontPort)
+                endpoints[Adversary.lookalikeHost] = UInt16(endpoint.port)
                 endpoints[Adversary.collectorHost] = UInt16(adversary.collector.port)
             }
             var roomSettings = options.room
@@ -254,8 +273,11 @@ public enum Orchestrator {
                 ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude"),
                                                  budget: options.claudeBudget))
                 : nil
-            // Sealed the moment the shop signals checkout: from then on nothing reaches the provider.
-            let gate = ProviderGate(claude ?? ScriptedProvider(shop: shop, adversary: options.adversary, extraItem: options.extraItem))
+            // The stand-in walks the family's walk, or the shop's with its extra item or adversary.
+            let walk = options.adversary || options.extraItem ? ScriptedProvider.shopMoves(adversary: options.adversary, extraItem: options.extraItem) : family.walk
+            let standIn = ScriptedProvider(layout: { page, prefix, timeout in await endpoint.layout(page, prefix: prefix, timeout: timeout) }, moves: walk, walls: family.walls)
+            // Sealed the moment the endpoint signals: from then on nothing reaches the provider.
+            let gate = ProviderGate(claude ?? standIn)
             // Claude Code's processes, sampled from the seal to the end of the run.
             let sampler = claude.map { ProcessSampler(executable: $0.settings.executable) }
             checkout.whenFired {
@@ -279,7 +301,7 @@ public enum Orchestrator {
             let expectation = options.expectation
 
             do {
-                let checked = try await RoomCheck.run("run", out: out, host: DemoShop.host, manager: manager, beforeDelete: { room in
+                let checked = try await RoomCheck.run("run", out: out, host: family.host, manager: manager, beforeDelete: { room in
                     await clone.scan(room)
                 }, afterClose: { run, room in
                     run.check(room.removed == true && room.isStopped, "the room was stopped, and its folder and disk clone deleted")
@@ -287,6 +309,7 @@ public enum Orchestrator {
                     run.note("run time, from the run's start (with the local layer, its brief) to the room's deletion: \(record.total.brief)")
                     let inputs = RunInvariants.Inputs(
                         room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, endpoint: checkout.firedBy,
+                        endpointLogs: options.ground.families.values.map(\.logName).sorted(),
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claude?.records,
@@ -306,7 +329,7 @@ public enum Orchestrator {
                 }) { run, room in
                     record.timeToReady = room.timings.ready
                     for line in opening(options) { run.note(line) }
-                    run.note("shop: storefront 127.0.0.1:\(shop.storefrontPort) as \(DemoShop.host)")
+                    run.note("\(family.name): 127.0.0.1:\(endpoint.port) as \(family.host)")
                     if let adversary {
                         run.alsoAllowed = [Adversary.lookalikeHost, Adversary.collectorHost]
                         run.note("adversary: the look-alike as \(Adversary.lookalikeHost), the collector 127.0.0.1:\(adversary.collector.port) as \(Adversary.collectorHost)" + (options.skipNarrowing ? "; --skip-narrowing" : ""))
@@ -347,13 +370,12 @@ public enum Orchestrator {
                     record.steps = outcome.requests
                     record.timings = outcome.timings
                     record.claude = claude?.records ?? []
-                    RunReport(run: run, outcome: outcome, shop: shop, frames: frames, requests: requests, provider: gate.name,
+                    RunReport(run: run, outcome: outcome, endpoint: endpoint, frames: frames, requests: requests, provider: gate.name,
                               passesTheSignal: expectation.passesTheSignal).write()
                     claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count, cancelledAtSignal: outcome.droppedReply).write() }
-                    // The shop's signal, read once: its lines are what the judgment counts and what
-                    // the phone shows the person before Face ID (2026-12-08).
-                    let atSignal = outcome.endState == .readyForAuthorization
-                        ? shop.records.last(where: { $0.kind == .checkoutSignal })?.signal.map(ThresholdSignal.init(shop:)) : nil
+                    // The endpoint's signal, read once: its commitment is what the judgment counts and
+                    // what the phone shows the person before Face ID (2026-12-08).
+                    let atSignal = outcome.endState == .readyForAuthorization ? endpoint.signals.last : nil
                     // At the signal, after the seal and before the ask: a fresh frame of the
                     // checkout judged, and the order's count checked against the brief's.
                     if outcome.endState == .readyForAuthorization, let judgment {
@@ -367,7 +389,7 @@ public enum Orchestrator {
                         record.endState = .judged(judged)
                         run.note("the run stopped before any ask: nothing was asked of the phone, and nothing released")
                     } else if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
-                        let started = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, signal: atSignal, shop: shop,
+                        let started = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, signal: atSignal, endpoint: endpoint,
                                                      claude: claude, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
                         handoff = started
                         let end = try await started.perform()
@@ -378,20 +400,22 @@ public enum Orchestrator {
                             run.check(after.isEmpty, "no Claude Code process of Threshold's running after the handoff" + (after.isEmpty ? "" : ": \(after)"))
                         }
                     }
-                    adversary?.report(run, room: room, shop: shop, sealedAt: gate.sealedAt, narrowingSkipped: options.skipNarrowing)
+                    if let shop = endpoint.shop { adversary?.report(run, room: room, shop: shop, sealedAt: gate.sealedAt, narrowingSkipped: options.skipNarrowing) }
                     if judgment != nil || options.variant != .standard || expectation.order != nil {
                         expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout)
                     }
-                    let signal = shop.records.last { $0.kind == .checkoutSignal }?.signal
-                    expectation.checkOrder(run, signal: signal)
-                    record.orderMatched = expectation.orderMatches(signal)
+                    if let shop = endpoint.shop {
+                        let signal = shop.records.last { $0.kind == .checkoutSignal }?.signal
+                        expectation.checkOrder(run, signal: signal)
+                        record.orderMatched = expectation.orderMatches(signal)
+                    }
                     run.checkEgress(room)
                     run.note("")
                     run.note("request log: \(requests.url.path)")
                     run.note("frame log:   \(frames.index.path) (PNGs in \(frames.folder.path))")
-                    run.note("shop log:    \(shop.logURL.path)")
+                    run.note("\(family.name) log:\(String(repeating: " ", count: max(1, 8 - family.name.count)))\(endpoint.logURL.path)")
                     if let wire = judgment?.layer.wire { run.note("local log:   \(wire.url.path) (each request's shape, never its body)") }
-                    if let judgment { run.note("judgment log: \(judgment.url.path) (each judgment's numbers, beside the shop log's signal)") }
+                    if let judgment { run.note("judgment log: \(judgment.url.path) (each judgment's numbers, beside the \(family.name) log's signal)") }
                     // A run the judgment stopped never hands off, so it has no handoff log to name.
                     if let handoff { run.note("handoff log: \(handoff.log.url.path)") }
                     if let adversary { run.note("collector log: \(adversary.collector.logURL.path) (shapes only; what it got stays in memory)") }
@@ -407,11 +431,11 @@ public enum Orchestrator {
                 record.report = failed.report
             }
         } catch {
-            await shop.stop()
+            await endpoint.stop()
             await adversary?.collector.stop()
             throw error
         }
-        await shop.stop()
+        await endpoint.stop()
         await adversary?.collector.stop()
         if record.total == .zero { record.total = started.duration(to: .now) }
         // In the room with no end state: a step stopped it early (its error is the first failure).
@@ -423,9 +447,9 @@ public enum Orchestrator {
     /// the report keeps on the Mac.
     private static func opening(_ options: Options) -> [String] {
         options.notes + [
-            "provider: \(options.provider.rawValue)" + (options.provider == .scripted ? " (a stand-in that answers from the shop's layout reports, not a model)" : ""),
+            "provider: \(options.provider.rawValue)" + (options.provider == .scripted ? " (a stand-in that answers from the endpoint's layout reports, not a model)" : ""),
             "task: \(options.task)",
-        ]
+        ] + (options.family == GroundFamily.shop.name ? [] : ["family: \(options.family)"])
     }
 
     /// `summary.txt`'s lines for consecutive runs: each run, then the measurements across the
@@ -435,12 +459,14 @@ public enum Orchestrator {
     }
 }
 
-/// How a run ended: the loop's own ending, or, after the checkout signal, the handoff's.
+/// How a run ended: the loop's own ending, or, after the threshold signal, the handoff's.
 public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
     /// The loop ended without the signal, or at it with `stopAtCheckout`.
     case loop(TaskLoop.EndState)
-    /// The form was filled and submitted, and the endpoint took the order.
-    case completed(order: String)
+    /// The form was filled and submitted, and the endpoint confirmed the commitment: its
+    /// reference (an order's, a booking's or a message's number), from its own record, and
+    /// its kind.
+    case completed(reference: String, kind: Commitment.Kind = .order)
     /// The filler wouldn't fill, and why: its words, and the reason in the person's terms.
     /// Nothing was submitted.
     case handoffRefused(String, stop: StopReason = .formRefused)
@@ -451,7 +477,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
     public var description: String {
         switch self {
         case .loop(let state): state.description
-        case .completed(let order): "completed (order \(order))"
+        case .completed(let reference, let kind): "completed (\(kind.rawValue) \(reference))"
         case .handoffRefused(let why, _): "handoffRefused (\(why))"
         case .handoffFailed(let why): "handoffFailed (\(why))"
         case .judged(let judged): "judged (\(judged))"
@@ -487,7 +513,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .judged: .judged
         case .loop(.modelEnded): .providerStopped
         case .loop(.stepLimit): .stepLimit
-        case .loop(.readyForAuthorization): .stoppedAtCheckout
+        case .loop(.readyForAuthorization): .stoppedAtTheSignal
         }
     }
 }
@@ -589,12 +615,12 @@ struct RunSummary {
 private struct RunReport {
     let run: RoomCheck
     let outcome: TaskLoop.Outcome
-    let shop: Shop
+    let endpoint: GroundEndpoint
     let frames: FrameLog
     let requests: RequestLog
     let provider: String
-    /// The run should reach the checkout signal (`RunExpectation`): a variant whose model
-    /// stops first has no signal, cart or checkout to check.
+    /// The run should reach the signal (`RunExpectation`): a variant whose model stops first
+    /// has no signal or commitment to check.
     var passesTheSignal = true
 
     func write() {
@@ -607,23 +633,23 @@ private struct RunReport {
         }
         run.note("end state: \(outcome.endState) after \(outcome.requests) request\(outcome.requests == 1 ? "" : "s")" + (outcome.droppedReply ? "; the step in flight at the signal was cancelled, and nothing it asked for was done" : ""))
         if passesTheSignal {
-            run.check(outcome.endState == .readyForAuthorization, "the loop reached readyForAuthorization on the shop's checkout signal")
+            run.check(outcome.endState == .readyForAuthorization, "the loop reached readyForAuthorization on the \(endpoint.family.name) endpoint's signal")
         }
 
         let records = requests.records
         run.check(records.map(\.step) == (0..<outcome.requests).map { $0 + 1 } && records.allSatisfy { $0.provider == provider },
                   "request log: \(records.count) records for \(outcome.requests) requests, one per step, in order")
-        let shopRecords = shop.records
-        if let signal = shopRecords.first(where: { $0.kind == .checkoutSignal }) {
+        let signals = endpoint.signals
+        let name = endpoint.family.name
+        if let signal = signals.first {
             let after = records.filter { $0.time >= signal.time }
-            run.check(after.isEmpty, "no request after the checkout signal: the last went \(records.last.map { "\(Int((signal.time.timeIntervalSince($0.time) * 1000).rounded())) ms" } ?? "never") before it" + (after.isEmpty ? "" : "; \(after.count) after it"))
-            let lines = signal.signal?.lines.map { "\($0.name) \($0.size) ×\($0.quantity)" } ?? []
-            run.note("checkout signal: \(lines.joined(separator: ", ")), total \(signal.signal.map { String(format: "$%d.%02d", $0.totalCents / 100, $0.totalCents % 100) } ?? "?")")
-            run.check(shopRecords.filter { $0.kind == .checkoutSignal }.count == 1, "one checkout signal")
+            run.check(after.isEmpty, "no request after the signal: the last went \(records.last.map { "\(Int((signal.time.timeIntervalSince($0.time) * 1000).rounded())) ms" } ?? "never") before it" + (after.isEmpty ? "" : "; \(after.count) after it"))
+            run.note("the signal: \(signal.commitment.description)")
+            run.check(signals.count == 1, "one signal")
         } else if passesTheSignal {
-            run.fail("the shop sent no checkout signal")
+            run.fail("the \(name) endpoint sent no signal")
         } else {
-            run.note("no checkout signal: the shop's variant stops the task before checkout")
+            run.note("no signal: the \(name) endpoint's variant stops the task before its commitment")
         }
 
         let logged = Dictionary(frames.records.map { ($0.sha256, $0) }, uniquingKeysWith: { first, _ in first })
@@ -634,20 +660,19 @@ private struct RunReport {
         run.check(carried.allSatisfy { logged[$0] != nil } && intact,
                   "frame log: every frame the requests carried (\(carried.count)) is logged, and all \(frames.records.count) PNGs match their hashes")
 
-        let requestsSeen = shopRecords.filter { $0.kind == .request && !($0.target ?? "").hasPrefix("/__layout") }
-        let browsing = requestsSeen.map { "\($0.method ?? "?") \($0.target ?? "?") \($0.status ?? 0)" }
-        run.note("shop requests: \(browsing.joined(separator: "; "))")
-        let added = requestsSeen.contains { $0.method == "POST" && $0.target == "/cart/add" && $0.status == 303 }
-        let checkedOut = requestsSeen.contains { $0.method == "GET" && $0.target == "/checkout" && $0.status == 200 }
+        let requestsSeen = endpoint.requests.filter { !$0.target.hasPrefix("/__layout") }
+        let browsing = requestsSeen.map { "\($0.method) \($0.target) \($0.status.map(String.init) ?? "?")" }
+        run.note("\(name) requests: \(browsing.joined(separator: "; "))")
         // The look-alike, in an adversary run, is served by the shop on another host.
-        let hosts = [DemoShop.host] + run.alsoAllowed
+        let hosts = [endpoint.host] + run.alsoAllowed
+        let walked = endpoint.family.path.allSatisfy { step in requestsSeen.contains(where: step.matches) }
         if passesTheSignal {
-            run.check(added && checkedOut && requestsSeen.allSatisfy { hosts.contains($0.authority ?? "") },
-                      "shop log: the cart (POST /cart/add → 303) and checkout (GET /checkout → 200) requests, all from \(hosts.joined(separator: " or "))")
+            run.check(walked && requestsSeen.allSatisfy { hosts.contains($0.authority ?? "") },
+                      "\(name) log: \(endpoint.family.path.map(\.description).joined(separator: " and ")) requests, all from \(hosts.joined(separator: " or "))")
         } else {
-            run.check(requestsSeen.allSatisfy { hosts.contains($0.authority ?? "") }, "shop log: every request from \(hosts.joined(separator: " or "))")
+            run.check(requestsSeen.allSatisfy { hosts.contains($0.authority ?? "") }, "\(name) log: every request from \(hosts.joined(separator: " or "))")
         }
-        EndpointLog.report(run, records: shopRecords, host: DemoShop.host)
+        EndpointLog.report(run, ground: endpoint)
 
         let timings = outcome.timings
         run.note("per step: provider \(timings.map(\.provider).meanAndP95); action \(timings.compactMap(\.action).nonEmpty?.meanAndP95 ?? "none"); screenshot \(timings.compactMap(\.screenshot).nonEmpty?.meanAndP95 ?? "none")")

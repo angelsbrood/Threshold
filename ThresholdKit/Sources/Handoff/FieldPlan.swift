@@ -86,8 +86,9 @@ public struct FieldPlan: Sendable, Equatable {
     public let entries: [Entry]
     public let skipped: [Skip]
 
-    /// Builds the plan for `controls`, given the fields a release could hold.
-    public init(controls: [FormControl], answerable: Set<AutofillField>) {
+    /// Builds the plan for `controls`, given the fields a release could hold and the fields
+    /// the commitment may be filled with (an order's, unless another kind's are given).
+    public init(controls: [FormControl], answerable: Set<AutofillField>, fulfilment: Set<AutofillField> = FieldCheck.fulfilment) {
         var entries: [Entry] = []
         var skipped: [Skip] = []
         for control in controls {
@@ -103,7 +104,7 @@ public struct FieldPlan: Sendable, Equatable {
             case .on:
                 skipped.append(Skip(control: control, reason: .on))
             case .detail(let detail):
-                if !FieldCheck.fulfilment.contains(detail.field) {
+                if !fulfilment.contains(detail.field) {
                     skipped.append(Skip(control: control, reason: .outsideFulfilment(detail.field)))
                 } else if !Shaper.holdsValues(control.type) {
                     skipped.append(Skip(control: control, reason: .holdsNoValue(type: control.type)))

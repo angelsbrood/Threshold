@@ -49,7 +49,7 @@ public final class PhoneAuthorizer: Authorizer {
 
     public func authorize(_ request: AuthorizationRequest) async throws -> Release {
         guard let choice else { throw AuthorizationError.unchosen }
-        guard !request.fields.isEmpty else { throw AuthorizationError.emptyRequest }
+        guard !request.fields.isEmpty || request.asksOnlyForApproval else { throw AuthorizationError.emptyRequest }
         guard let commitment = request.commitment, commitment.isShowable else { throw AuthorizationError.noCommitment }
         guard let fromDefault = choice.split(request.fields) else {
             throw AuthorizationError.unanswerable(request.fields.filter { !choice.answerable.contains($0) })

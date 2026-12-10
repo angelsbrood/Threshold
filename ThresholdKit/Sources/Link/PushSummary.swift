@@ -12,7 +12,7 @@ import Foundation
 /// which is what the level is for. The payload still passes the tripwire, as every frame and
 /// push does.
 public enum PushSummary {
-    public static let title = "Ready to send your order"
+    public static let title = "Ready for your approval"
     public static let body = "Open Threshold to check it and send with Face ID."
     /// A draw question's (milestone 5, item 2).
     public static let questionTitle = "Threshold has a question"

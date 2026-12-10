@@ -21,6 +21,7 @@ extension Shop: MockEndpoint {
     public var signals: AsyncStream<CheckoutSignal> { checkoutSignals }
     public var requests: [LoggedRequest] { records.compactMap(\.loggedRequest) }
     public var firstSignal: Int? { records.first { $0.kind == .checkoutSignal }?.seq }
+    public var loggedSignals: [CheckoutSignal] { records.compactMap { $0.kind == .checkoutSignal ? $0.signal : nil } }
 
     /// The session's cart, held as `holdCart(session:)` holds it, in the signal's shape: the
     /// hold record's sequence number, its time, and the lines. Nil when the cart is empty.

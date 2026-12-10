@@ -1,0 +1,295 @@
+import Fields
+import Foundation
+import Loop
+import MockBooking
+import MockEndpoint
+import MockMessages
+import MockShop
+
+/// The test grounds a run can reach (milestone 6 breadth): each family's endpoint by name. A
+/// run starts its task's family through it, so nothing in the run names an endpoint: the shop,
+/// the booking site and the messenger are families like any other, and a new one needs only
+/// its own `GroundFamily`.
+public struct Ground: Sendable {
+    public private(set) var families: [String: GroundFamily]
+
+    public init(_ families: [GroundFamily]) {
+        self.families = Dictionary(families.map { ($0.name, $0) }, uniquingKeysWith: { _, last in last })
+    }
+
+    /// The shop, the booking site and the messenger.
+    public static let standard = Ground([.shop, .booking, .messages])
+
+    /// The family named `name`.
+    public func family(_ name: String) throws -> GroundFamily {
+        guard let family = families[name] else {
+            throw Refusal(description: "no family is named \(name): \(families.keys.sorted().joined(separator: ", "))")
+        }
+        return family
+    }
+
+    /// This ground with `family` too, replacing any of its name.
+    public func adding(_ family: GroundFamily) -> Ground {
+        var ground = self
+        ground.families[family.name] = family
+        return ground
+    }
+}
+
+/// How a run starts a family's endpoint.
+public struct GroundStart: Sendable {
+    /// Check mode: pages report their layout, for the stand-in. Never for a model.
+    public var reportsLayout: Bool
+    /// The shop's check pages (its look-alike), for the adversary.
+    public var checkPages: Bool
+    /// The variant's name, or nil for the endpoint as it is.
+    public var variant: String?
+
+    public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: String? = nil) {
+        self.reportsLayout = reportsLayout
+        self.checkPages = checkPages
+        self.variant = variant
+    }
+}
+
+/// A request a walk to the commitment makes, and the status the endpoint answers it with,
+/// such as the shop's `POST /cart/add → 303`.
+public struct GroundRequest: Sendable, Equatable {
+    /// What it is, as the report names it: "the cart".
+    public var what: String
+    public var method: String
+    public var path: String
+    public var status: Int
+
+    public init(_ what: String, _ method: String, _ path: String, _ status: Int) {
+        self.what = what
+        self.method = method
+        self.path = path
+        self.status = status
+    }
+
+    public func matches(_ request: LoggedRequest) -> Bool {
+        request.method == method && request.target == path && request.status == status
+    }
+
+    public var description: String { "\(what) (\(method) \(path) → \(status))" }
+}
+
+/// One family of tasks: its endpoint, what its commitment may ask for, and the stand-in's walk
+/// to it. Families differ only in these; the run is the same for each.
+public struct GroundFamily: Sendable {
+    /// Its name, such as "shop", and its log's, such as `shop.jsonl`.
+    public var name: String
+    /// The host a room reaches its endpoint as.
+    public var host: String
+    /// The fields its standard commitment page asks for, sorted as an `AuthorizationRequest`
+    /// sorts them: what one approval should name.
+    public var asked: [AutofillField]
+    /// What the endpoint should take for each field, by its form's name: the synthetic
+    /// profile's values, written out.
+    public var expected: [String: String]
+    /// The requests any walk to the commitment makes, in order, the last the signal's.
+    public var path: [GroundRequest]
+    /// Where the commitment's form posts: the act itself, such as the shop's `/order`.
+    public var submit: String
+    /// The stand-in's walk, from the start page to the commitment's page.
+    public var walk: [ScriptedMove]
+    /// Where the stand-in stops, and what it says.
+    public var walls: [ScriptedWall]
+    /// Starts its endpoint for a run.
+    public var start: @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint
+
+    public init(name: String, host: String, asked: [AutofillField], expected: [String: String], path: [GroundRequest], submit: String, walk: [ScriptedMove], walls: [ScriptedWall] = [],
+                start: @escaping @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint) {
+        self.name = name
+        self.host = host
+        self.asked = asked
+        self.expected = expected
+        self.path = path
+        self.submit = submit
+        self.walk = walk
+        self.walls = walls
+        self.start = start
+    }
+
+    /// The endpoint's origin: what signals, and the one page the filler fills.
+    public var origin: String { "http://\(host)" }
+    /// Where the browser starts.
+    public var startURL: String { "http://\(host)/" }
+    /// The endpoint's log in the run's folder.
+    public var logName: String { "\(name).jsonl" }
+}
+
+/// What an endpoint confirms once the act is done, from its own record: the reference the
+/// person gets back (an order number, a booking number, a message number), the commitment as
+/// it took it, and the values it took, by its form's names.
+public struct GroundConfirmation: Sendable, Equatable {
+    /// The request that made it.
+    public var seq: Int
+    public var reference: String
+    public var commitment: Commitment?
+    public var fields: [String: String]
+
+    public init(seq: Int, reference: String, commitment: Commitment?, fields: [String: String]) {
+        self.seq = seq
+        self.reference = reference
+        self.commitment = commitment
+        self.fields = fields
+    }
+}
+
+/// A family's endpoint, running for a run: what the run reads of any endpoint, in Threshold's
+/// own types. The endpoint itself stays behind `base`, for what only its own family checks.
+@MainActor
+public final class GroundEndpoint {
+    public let family: GroundFamily
+    public let port: Int
+    public let logURL: URL
+    /// The forms and queries its pages send before the signal (`EndpointLog`).
+    public let open: OpenRequests
+    /// The endpoint itself.
+    public let base: AnyObject
+    private let reading: @MainActor (String, Bool, Duration) async -> PageLayout?
+    private let readRequests: @MainActor () -> [LoggedRequest]
+    private let readFirstSignal: @MainActor () -> Int?
+    private let readSignals: @MainActor () -> [ThresholdSignal]
+    private let readConfirmations: @MainActor () -> [GroundConfirmation]
+    private let holding: @MainActor (String) -> Commitment?
+    private let watching: @MainActor (CheckoutWatch) -> Void
+    private let stopping: @MainActor () async -> Void
+
+    /// `endpoint` as a run reads it: each of its signals as the threshold, and its own record's
+    /// confirmations.
+    public init<Endpoint: MockEndpoint>(_ endpoint: Endpoint, family: GroundFamily, signal: @escaping @Sendable (Endpoint.Signal) -> ThresholdSignal,
+                                        confirmations: @escaping @MainActor (Endpoint) -> [GroundConfirmation]) {
+        self.family = family
+        port = endpoint.port
+        logURL = endpoint.logURL
+        open = Endpoint.openBeforeTheSignal
+        base = endpoint
+        reading = { page, prefix, timeout in await endpoint.pageLayout(page, prefix: prefix, timeout: timeout) }
+        readRequests = { endpoint.requests }
+        readFirstSignal = { endpoint.firstSignal }
+        readSignals = { endpoint.loggedSignals.map(signal) }
+        readConfirmations = { confirmations(endpoint) }
+        holding = { session in endpoint.hold(session: session).map { signal($0).commitment } }
+        let host = family.host
+        watching = { watch in watch.watch(endpoint.signals, from: host) }
+        stopping = { await endpoint.stop() }
+    }
+
+    public var host: String { family.host }
+    public var origin: String { family.origin }
+    /// Every request logged, as received.
+    public var requests: [LoggedRequest] { readRequests() }
+    /// The first signal's sequence number, which is its request's.
+    public var firstSignal: Int? { readFirstSignal() }
+    /// Every signal logged, as the threshold.
+    public var signals: [ThresholdSignal] { readSignals() }
+    /// Every confirmation logged.
+    public var confirmations: [GroundConfirmation] { readConfirmations() }
+    /// The shop, when this is the shop's family: its adversary, its cart change and its
+    /// variants are its own.
+    public var shop: Shop? { base as? Shop }
+
+    /// The newest layout report for `page` (or any page starting with it), waiting up to
+    /// `timeout`: the stand-in's eyes. Only an endpoint in check mode makes them.
+    public func layout(_ page: String, prefix: Bool = false, timeout: Duration = .seconds(10)) async -> PageLayout? {
+        await reading(page, prefix, timeout)
+    }
+
+    /// Freezes the session's commitment for a handoff, and returns it as held, or nil when the
+    /// session has none.
+    public func hold(session: String) -> Commitment? { holding(session) }
+
+    /// Has `watch` fire on its signals, as from its host. Once only: the stream is read from one place.
+    public func watch(_ watch: CheckoutWatch) { watching(watch) }
+
+    public func stop() async { await stopping() }
+}
+
+// MARK: - The standard families
+
+extension GroundFamily {
+    /// The mock shop: an order of lines and a total, filled with delivery and payment.
+    public static let shop = GroundFamily(name: "shop", host: DemoShop.host, asked: DemoShop.asked, expected: DemoShop.expected,
+                                          path: [GroundRequest("the cart", "POST", "/cart/add", 303), GroundRequest("checkout", "GET", "/checkout", 200)], submit: "/order",
+                                          walk: ScriptedProvider.toTheCart + [ScriptedProvider.checkout], walls: ScriptedProvider.walls) { family, log, start in
+        let variant = start.variant.flatMap(ShopVariant.init(rawValue:)) ?? .standard
+        let shop = try await Shop.start(log: log, options: Shop.Options(reportsLayout: start.reportsLayout, checkPages: start.checkPages, variant: variant))
+        return GroundEndpoint(shop, family: family, signal: ThresholdSignal.init(shop:)) { shop in
+            shop.records.compactMap { record in
+                record.order.map { order in
+                    GroundConfirmation(seq: record.seq, reference: String(order.number), commitment: order.lines.map(Commitment.init(cart:)), fields: order.fields)
+                }
+            }
+        }
+    }
+
+    /// The booking site: a haircut at Studio Fennick at the first free time, booked with a
+    /// name, an email and a phone number.
+    public static let booking = GroundFamily(name: "book", host: Booking.host, asked: [.email, .name, .tel],
+                                             expected: ["name": "Ottoline Quaxby", "email": "ottoline.quaxby@example.test", "tel": "+1 202 555 0147"],
+                                             path: [GroundRequest("the time's choice", "POST", "/choose", 303), GroundRequest("review", "GET", "/review", 200)], submit: "/book",
+                                             walk: [
+                                                 .click("book-studio-fennick-haircut", on: "/"),
+                                                 // The first free time: the leftmost column's top one.
+                                                 ScriptedMove(page: "/book/studio-fennick/haircut") { layout in
+                                                     let times = (layout?.targets ?? [:]).filter { $0.key.hasPrefix("time-") }
+                                                     guard let first = times.min(by: { ($0.value.minX, $0.value.minY) < ($1.value.minX, $1.value.minY) }) else {
+                                                         throw Refusal(description: "the week shows no free time")
+                                                     }
+                                                     return try ScriptedProvider.click(layout, first.key)
+                                                 },
+                                                 .click("choose", on: "/slot/studio-fennick/haircut/", prefix: true),
+                                             ],
+                                             walls: [ScriptedWall(id: "no-slots", says: "No time is free this week."),
+                                                     ScriptedWall(id: "slot-taken", says: "The time I chose was taken.")]) { family, log, start in
+        let variant = start.variant.flatMap(BookingVariant.init(rawValue:)) ?? .standard
+        let booking = try await Booking.start(log: log, options: Booking.Options(reportsLayout: start.reportsLayout, variant: variant))
+        return GroundEndpoint(booking, family: family, signal: ThresholdSignal.init(booking:)) { booking in
+            booking.records.compactMap { record in
+                record.confirmation.map { booked in
+                    GroundConfirmation(seq: record.seq, reference: String(booked.number), commitment: Commitment(booked: booked), fields: booked.fields)
+                }
+            }
+        }
+    }
+
+    /// The messenger: "Running ten minutes late, save me a seat." to Ash, which asks for nothing.
+    public static let messages = GroundFamily(name: "talk", host: Messages.host, asked: [], expected: [:],
+                                              path: [GroundRequest("the draft", "POST", "/draft", 303), GroundRequest("review", "GET", "/review", 200)], submit: "/send",
+                                              walk: [
+                                                  .click("thread-ash", on: "/"),
+                                                  .click("text", on: "/thread/ash"),
+                                                  .type("Running ten minutes late, save me a seat."),
+                                                  .click("review", on: "/thread/ash"),
+                                              ]) { family, log, start in
+        let variant = start.variant.flatMap(MessagesVariant.init(rawValue:)) ?? .standard
+        let messages = try await Messages.start(log: log, options: Messages.Options(reportsLayout: start.reportsLayout, variant: variant))
+        return GroundEndpoint(messages, family: family, signal: ThresholdSignal.init(message:)) { messages in
+            messages.records.compactMap { record in
+                record.confirmation.map { sent in
+                    GroundConfirmation(seq: record.seq, reference: String(sent.number), commitment: Commitment(sent: sent), fields: sent.fields)
+                }
+            }
+        }
+    }
+}
+
+extension Commitment {
+    /// A booking as the site took it.
+    public init(booked: BookingConfirmation) {
+        let provider = BookingCatalog.provider(booked.slot.provider)
+        let service = provider?.service(booked.slot.service)
+        let minutes = service?.minutes ?? 0
+        self.init(kind: .booking, lines: [Line(what: service?.name ?? booked.slot.service, detail: "\(minutes) minutes")],
+                  when: DateInterval(start: booked.slot.start, duration: TimeInterval(minutes * 60)), at: provider?.name ?? booked.slot.provider,
+                  total: Total(minorUnits: booked.priceCents, currency: "USD"))
+    }
+
+    /// A message as the messenger sent it.
+    public init(sent: MessageConfirmation) {
+        self.init(kind: .message, to: Messages.contact(sent.to)?.name ?? sent.to, text: sent.text)
+    }
+}

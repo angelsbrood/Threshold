@@ -266,7 +266,7 @@ final class Fixture {
             // Not awaited: the runner returns, and the desk withdraws what it left open.
             Task { _ = try? await ask() }
             try? await Task.sleep(for: .seconds(2))
-            await run.update(.failed, detail: "the run stopped at checkout, before the handoff", reason: .stoppedAtCheckout)
+            await run.update(.failed, detail: "the run stopped at checkout, before the handoff", reason: .stoppedAtTheSignal)
             return
         }
         do {

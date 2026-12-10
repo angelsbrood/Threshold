@@ -40,6 +40,8 @@ public protocol MockEndpoint: AnyObject, Sendable {
     var firstSignal: Int? { get }
     /// The threshold signals, in order. Read it from one place.
     var signals: AsyncStream<Signal> { get }
+    /// Every signal logged so far, in order, read from the log.
+    var loggedSignals: [Signal] { get }
     /// The variant it serves now.
     var variant: Variant { get }
 

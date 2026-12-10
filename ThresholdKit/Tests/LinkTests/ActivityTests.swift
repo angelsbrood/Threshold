@@ -211,7 +211,7 @@ struct ActivityTests {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let faceID = try #require(ActivityPush.payload(TaskActivityState(phase: .faceID), now: now))
         #expect(String(decoding: faceID, as: UTF8.self)
-            == #"{"aps":{"alert":{"body":{"loc-key":"Open Threshold to check it and send with Face ID."},"sound":"default","title":{"loc-key":"Ready to send your order"}},"content-state":{"phase":"face-id"},"event":"update","timestamp":1800000000}}"#)
+            == #"{"aps":{"alert":{"body":{"loc-key":"Open Threshold to check it and send with Face ID."},"sound":"default","title":{"loc-key":"Ready for your approval"}},"content-state":{"phase":"face-id"},"event":"update","timestamp":1800000000}}"#)
         let question = try #require(ActivityPush.payload(TaskActivityState(phase: .question), now: now))
         #expect(String(decoding: question, as: UTF8.self)
             == #"{"aps":{"alert":{"body":{"loc-key":"Open Threshold to answer. The task waits up to 5 minutes."},"sound":"default","title":{"loc-key":"Threshold has a question"}},"content-state":{"phase":"question"},"event":"update","timestamp":1800000000}}"#)

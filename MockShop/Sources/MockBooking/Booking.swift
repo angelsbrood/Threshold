@@ -152,6 +152,7 @@ public final class Booking: MockEndpoint, Sendable {
     public var records: [BookingRecord] { state.core.records }
     public var requests: [LoggedRequest] { records.compactMap(\.loggedRequest) }
     public var firstSignal: Int? { records.first { $0.kind == .signal }?.seq }
+    public var loggedSignals: [BookingSignal] { records.compactMap { $0.kind == .signal ? $0.signal : nil } }
     public var signals: AsyncStream<BookingSignal> { state.core.signals }
     public var variant: BookingVariant { state.options.variant }
 

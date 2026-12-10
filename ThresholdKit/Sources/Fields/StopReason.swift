@@ -23,23 +23,25 @@ public enum StopReason: String, Sendable, Codable, CaseIterable {
     case drawFailed = "draw-failed"
     /// The local layer judged the page and stopped the run.
     case judged
-    /// The provider stopped before checkout.
+    /// The provider stopped before the threshold signal: before any commitment was ready.
     case providerStopped = "provider-stopped"
-    /// The provider reached its step limit before checkout.
+    /// The provider reached its step limit before the threshold signal.
     case stepLimit = "step-limit"
-    /// The run stopped at checkout, before the handoff.
-    case stoppedAtCheckout = "stopped-at-checkout"
+    /// The run stopped at the threshold signal, before the handoff (`--stop-at-checkout`). Its
+    /// wire value is milestone 1's.
+    case stoppedAtTheSignal = "stopped-at-checkout"
     /// A step of the provider's failed.
     case providerFailed = "provider-failed"
-    /// The shop's form couldn't be filled safely, so nothing was filled.
+    /// The endpoint's form couldn't be filled safely, so nothing was filled.
     case formRefused = "form-refused"
     /// A release came, and failed the Mac's check: nothing of it was used.
     case releaseCheckFailed = "release-check-failed"
-    /// The shop's cart wasn't the order approved, so nothing was filled.
-    case cartChanged = "cart-changed"
-    /// The handoff to the shop failed.
+    /// The endpoint's commitment, held after the approval, wasn't the one approved (for an
+    /// order, its cart), so nothing was filled or sent. Its wire value is the order's.
+    case commitmentChanged = "cart-changed"
+    /// The handoff to the endpoint failed.
     case handoffFailed = "handoff-failed"
-    /// The order went through, and a check after it failed.
+    /// The commitment went through, and a check after it failed.
     case checkFailed = "check-failed"
     /// No iPhone is paired with the Mac.
     case notPaired = "not-paired"

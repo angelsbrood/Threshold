@@ -44,7 +44,7 @@ struct PushTests {
         let ask = Self.ask([.name, .ccNumber], label: "Studio")
         let payload = try #require(PushSummary.payload(for: ask))
         let (title, body, request, alert) = try Self.decode(payload)
-        #expect(title == "Ready to send your order")
+        #expect(title == "Ready for your approval")
         #expect(body == "Open Threshold to check it and send with Face ID.")
         #expect(request == ask.request.uuidString)
         // The phone words it: the English is the key its String Catalog looks up.

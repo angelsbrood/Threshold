@@ -21,6 +21,18 @@ public enum FieldCheck {
         .ccName, .ccGivenName, .ccAdditionalName, .ccFamilyName, .ccNumber, .ccExp, .ccExpMonth, .ccExpYear, .ccCSC, .ccType,
     ]
 
+    /// What a commitment of `kind` may be filled with (milestone 6 breadth): an order's
+    /// delivery and payment (`fulfilment`), a booking's name and contact, a message's nothing
+    /// (sending it is the act, and the person's approval is all it needs).
+    public static func fulfilment(for kind: Commitment.Kind) -> Set<AutofillField> {
+        switch kind {
+        case .order: fulfilment
+        case .booking: [.name, .givenName, .additionalName, .familyName,
+                        .email, .tel, .telCountryCode, .telNational, .telAreaCode, .telLocal, .telLocalPrefix, .telLocalSuffix, .telExtension]
+        case .message: []
+        }
+    }
+
     /// The shortest side, in CSS pixels, of a control the filler fills (probe 5's rule A).
     public static let shortestSide = 4.0
 
@@ -53,5 +65,14 @@ extension FormControl {
     /// written before the read. The browser's own read always gives all four.
     public var isShown: Bool {
         shown != false && (width ?? .infinity) >= FieldCheck.shortestSide && (height ?? .infinity) >= FieldCheck.shortestSide && inPage != false
+    }
+}
+
+extension AuthorizationRequest {
+    /// A request for no field, for a showable commitment whose kind fills nothing (a message):
+    /// the person approves the act itself, and nothing is released.
+    public var asksOnlyForApproval: Bool {
+        guard fields.isEmpty, let commitment, commitment.isShowable else { return false }
+        return FieldCheck.fulfilment(for: commitment.kind).isEmpty
     }
 }

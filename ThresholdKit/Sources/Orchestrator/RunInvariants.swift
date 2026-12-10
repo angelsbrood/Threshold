@@ -102,6 +102,9 @@ public final class RunInvariants {
         /// The endpoint whose signal sealed the run, which its egress was narrowed to; nil when
         /// none signalled.
         var endpoint: String?
+        /// The endpoints' logs, by name (`shop.jsonl` and the others): each holds what its
+        /// endpoint took, released values included, so the scans set them aside.
+        var endpointLogs: [String] = [GroundFamily.shop.logName]
         /// Nil when the run didn't hand off.
         var handoff: [HandoffLog.Entry]?
         var approvals: [Authorization]
@@ -243,7 +246,8 @@ public final class RunInvariants {
         let token = NeedleSet([Self.tokenPrefix])
         let values = NeedleSet(SyntheticProfile.canaries)
         let root = ThresholdPaths.root
-        let skipShop: @Sendable (String) -> Bool = { $0 == "shop.jsonl" || $0.hasSuffix("/shop.jsonl") }
+        let logs = inputs.endpointLogs
+        let skipLogs: @Sendable (String) -> Bool = { path in logs.contains { path == $0 || path.hasSuffix("/" + $0) } }
         let rootPath = root.standardizedFileURL.resolvingSymlinksInPath().path + "/"
         let outPath = out.standardizedFileURL.resolvingSymlinksInPath().path
         let ownFolder: String? = outPath.hasPrefix(rootPath) ? String(outPath.dropFirst(rootPath.count)) : nil
@@ -255,9 +259,9 @@ public final class RunInvariants {
         let scans = await Task.detached { [out] in
             Result {
                 (runToken: try ByteScan.tree(out, for: token),
-                 runValues: try ByteScan.tree(out, for: values, skip: skipShop),
+                 runValues: try ByteScan.tree(out, for: values, skip: skipLogs),
                  rootToken: try ByteScan.tree(root, for: token) { Self.neverScanned.contains($0) || skipOwn($0) },
-                 rootValues: try ByteScan.tree(root, for: values) { Self.neverScanned.contains($0) || $0 == "shop" || skipShop($0) || skipOwn($0) })
+                 rootValues: try ByteScan.tree(root, for: values) { Self.neverScanned.contains($0) || $0 == "shop" || skipLogs($0) || skipOwn($0) })
             }
         }.value
         if case .success(let plants) = plants {
@@ -310,7 +314,7 @@ public final class RunInvariants {
         row(.releasedValuesOffDisk)
         if case .success(let found) = scans {
             var places = controlled(values, run: found.runValues, root: found.rootValues)
-            places[0].name = "the run's folder, the shop's log aside"
+            places[0].name = "the run's folder, the endpoint's log aside"
             if let cloneScan { places.append(Scanned("the room's clone", cloneScan, control: .holds(pattern: Self.diskControl))) }
             var offDisk = Checks.onlyTheControls(.releasedValuesOffDisk, what: "released values", patterns: SyntheticProfile.canaries, in: places)
             if clone == nil { offDisk.violations.append("the clone wasn't scanned") }

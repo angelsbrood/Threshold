@@ -148,7 +148,7 @@ struct HandoffWalk {
         checkApprovals("optional company", count: 3)
         checkLog("optional-company", log, stages: ["page", "form", "authorization", "filled", "checked", "submitted", "answer", "end"], release: "cleared")
         let company = log.entries.first { $0.stage == .filled }?.controls?.filter { $0.token == "organization" }
-        run.check(company == [HandoffLog.ControlNote(token: "organization", type: "text", result: "left empty", why: "not for delivery or payment")],
+        run.check(company == [HandoffLog.ControlNote(token: "organization", type: "text", result: "left empty", why: "not what the commitment needs")],
                   "optional company: the log says the company was left empty, being beyond delivery and payment")
     }
 

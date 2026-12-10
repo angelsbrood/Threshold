@@ -7,16 +7,14 @@ import Loop
 import MockShop
 import Providers
 
-/// A run's handoff, from the checkout signal to the endpoint's answer: the provider sealed
+/// A run's handoff, from the threshold signal to the endpoint's answer: the provider sealed
 /// at the signal and its processes confirmed gone, the DevTools lockdown lifted, the filler
-/// run with the run's authorizer and the commitment the signal named, the shop's cart held and
-/// checked against the commitment approved before anything is filled, one look at the filled form
-/// in memory, and the order number read through DevTools. `handoff.jsonl` records every
-/// stage, never a value.
+/// run with the run's authorizer and the commitment the signal named, the endpoint's commitment
+/// held and checked against the one approved before anything is filled, one look at the filled
+/// form in memory, and the confirmation's reference read from the endpoint's own record.
+/// `handoff.jsonl` records every stage, never a value.
 @MainActor
 struct RunHandoff {
-    static let endpoint = DemoShop.endpoint
-
     struct Options {
         /// Write the frames taken after the fill to `local-frames/`. Debug only: such a run
         /// doesn't count toward the definition of done.
@@ -41,9 +39,9 @@ struct RunHandoff {
     /// The commitment the signal named: what the phone shows before Face ID, and its release
     /// signs. Without a showable one, nothing is filled or asked.
     var commitment: Commitment? { signal?.commitment }
-    /// The shop, which holds the session's cart after the approval (2026-12-08), in-process,
-    /// where the room can't reach.
-    let shop: Shop
+    /// The family's endpoint, which holds the session's commitment after the approval
+    /// (2026-12-08), in-process, where the room can't reach, and records its confirmation.
+    let endpoint: GroundEndpoint
     /// Claude's adapter, whose processes must be gone before anything is released.
     let claude: ClaudeProvider?
     let options: Options
@@ -53,14 +51,14 @@ struct RunHandoff {
     private let witness: Witness
     let log: HandoffLog
 
-    init(run: RoomCheck, room: Room, gate: ProviderGate, checkout: CheckoutWatch, signal: ThresholdSignal?, shop: Shop, claude: ClaudeProvider?,
+    init(run: RoomCheck, room: Room, gate: ProviderGate, checkout: CheckoutWatch, signal: ThresholdSignal?, endpoint: GroundEndpoint, claude: ClaudeProvider?,
          authorizer: any Authorizer, options: Options, textRecognition: Task<Duration, Never>) throws {
         self.run = run
         self.room = room
         self.gate = gate
         self.checkout = checkout
         self.signal = signal
-        self.shop = shop
+        self.endpoint = endpoint
         self.claude = claude
         self.options = options
         self.textRecognition = textRecognition
@@ -97,15 +95,15 @@ struct RunHandoff {
 
     private func handOff() async throws -> RunEnd {
         var signalled = HandoffLog.Entry(stage: .signal, time: checkout.firedAt ?? Date())
-        signalled.endpoint = Self.endpoint
+        signalled.endpoint = endpoint.origin
         log.append(signalled)
         guard let sealedAt = gate.sealedAt else { return failBeforeFilling("the provider wasn't sealed at the signal") }
         log.append(HandoffLog.Entry(stage: .sealed, time: sealedAt))
         // Nothing is released into a room that can still reach anywhere but the endpoint.
         // The endpoint whose signal it was.
-        let endpoint = checkout.firedBy ?? DemoShop.host
-        guard options.skipNarrowing || room.egressNarrowing?.endpoint == EgressPolicy.normalized(endpoint) else {
-            return failBeforeFilling("the room's egress wasn't narrowed to \(endpoint) at the signal")
+        let signalledBy = checkout.firedBy ?? endpoint.host
+        guard options.skipNarrowing || room.egressNarrowing?.endpoint == EgressPolicy.normalized(signalledBy) else {
+            return failBeforeFilling("the room's egress wasn't narrowed to \(signalledBy) at the signal")
         }
         // Nothing is asked of the person without the commitment it's for.
         guard let session = signal?.session, let commitment, commitment.isShowable else {
@@ -140,10 +138,10 @@ struct RunHandoff {
 
         if let change = options.changeCart { witness.afterApproval = { await changeCart(change, cdp) } }
         defer { witness.afterApproval = nil }
-        // Right after the approval: the shop's cart, held where the room can't reach, must be
-        // the commitment the person approved, or nothing is filled (2026-12-08).
-        let filler = Filler(endpoint: Self.endpoint, commitment: commitment, authorizer: witness, log: log,
-                            hold: { [shop] in Commitment(cart: shop.holdCart(session: session)) },
+        // Right after the approval: the endpoint's commitment, held where the room can't reach,
+        // must be the one the person approved, or nothing is filled (2026-12-08).
+        let filler = Filler(endpoint: endpoint.origin, commitment: commitment, authorizer: witness, log: log,
+                            hold: { [endpoint] in endpoint.hold(session: session) ?? Commitment(kind: commitment.kind) },
                             localFrame: { fields in try await localFrame(fields, cdp) })
         switch try await filler.run(DevToolsBrowser(cdp)) {
         case .refused(let refusal):
@@ -151,9 +149,11 @@ struct RunHandoff {
         case .submitted(let answer):
             await options.afterSubmit?(cdp)
             guard answer.status == 200 else { return .handoffFailed("the endpoint answered \(answer.status) from \(answer.url)") }
-            let number = try await cdp.evaluate(at: Self.endpoint, "document.querySelector('#order-number')?.textContent ?? ''")?.string ?? ""
-            guard !number.isEmpty else { return .handoffFailed("the endpoint's page shows no order number") }
-            return .completed(order: number)
+            // The reference from the endpoint's own record, never from its page.
+            let deadline = ContinuousClock.now + .seconds(2)
+            while endpoint.confirmations.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+            guard let confirmed = endpoint.confirmations.last else { return .handoffFailed("the endpoint's record holds no confirmation") }
+            return .completed(reference: confirmed.reference, kind: commitment.kind)
         }
     }
 
@@ -191,6 +191,7 @@ struct RunHandoff {
     /// shop's record of it; `atSubmit` leaves a listener that, when the form is submitted, stops
     /// the submit, adds the item, then submits the form.
     private func changeCart(_ change: CartChange, _ cdp: DevToolsSession) async {
+        guard let shop = endpoint.shop else { return }
         let add = "fetch('/cart/add', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: '\(Self.addedItem)'})"
         let script = switch change {
         case .afterApproval: "\(add); true"
@@ -200,7 +201,7 @@ struct RunHandoff {
         }
         let mark = shop.records.count
         do {
-            _ = try await cdp.evaluate(at: Self.endpoint, script)
+            _ = try await cdp.evaluate(at: endpoint.origin, script)
             switch change {
             case .afterApproval:
                 let added = await shop.waitForRecord(after: mark) { Self.isCartAdd($0) }
@@ -227,7 +228,7 @@ struct RunHandoff {
         // The filled page in front, wherever it was: another tab may be in front of it, such
         // as a look-alike the model left there. Nobody sees this screen; the frame does.
         do {
-            try await cdp.send("Target.activateTarget", ["targetId": .string(try await cdp.page(at: Self.endpoint).id)])
+            try await cdp.send("Target.activateTarget", ["targetId": .string(try await cdp.page(at: endpoint.origin).id)])
         } catch {
             run.note("     the endpoint's page couldn't be brought to the front for the local frame: \(error)")
         }
@@ -272,8 +273,9 @@ struct RunHandoff {
 
     // MARK: - The report
 
-    /// The handoff's checks, from its end, the shop's log and `handoff.jsonl`.
+    /// The handoff's checks, from its end, the endpoint's log and `handoff.jsonl`.
     func report(_ end: RunEnd, expectation: RunExpectation) {
+        let family = endpoint.family
         run.note("")
         run.note("The handoff")
         let entries = (try? HandoffLog.read(log.url)) ?? []
@@ -290,39 +292,46 @@ struct RunHandoff {
             let stages: [HandoffLog.Entry.Stage] = [.signal, .sealed, .providerGone, .lifted, .attached, .page, .form, .end]
             run.check(entries.map(\.stage) == stages && entries.last?.release == "never released",
                       "handoff.jsonl ends at the form, and nothing was released: \(entries.map(\.stage.rawValue).joined(separator: ", "))")
-            let posted = shop.records.contains { $0.kind == .order || ($0.kind == .request && $0.method == "POST" && $0.target?.hasPrefix("/order") == true) }
-            run.check(!posted, "the shop took no order")
+            run.check(!submitted, "the \(family.name) endpoint was sent nothing to act on, and confirmed nothing")
             return
         }
         if options.changeCart == .afterApproval {
             reportChangedCart(end, entries)
             return
         }
-        guard case .completed(let number) = end else {
+        guard case .completed(let reference, _) = end else {
             run.fail("end state: \(end)")
             return
         }
         run.check(true, "end state: \(end)")
 
-        let order = shop.records.first { $0.kind == .order }?.order
-        let wrong = Set(DemoShop.expected.keys).union(order?.fields.keys ?? [:].keys).filter { order?.fields[$0] != DemoShop.expected[$0] }.sorted()
-        run.check(order?.layout == .standard && wrong.isEmpty,
-                  "the shop's order holds exactly the profile's values for the \(DemoShop.expected.count) fields the form asked for" + (wrong.isEmpty ? "" : "; wrong: \(wrong)"))
-        run.check(order.map { String($0.number) } == number, "the order number read through DevTools from the page, \(number), is the shop's")
-        // What the person approved is what the shop took (2026-12-08).
+        let confirmations = endpoint.confirmations
+        let confirmed = confirmations.first
+        let taken = confirmed?.fields ?? [:]
+        let wrong = Set(family.expected.keys).union(taken.keys).filter { taken[$0] != family.expected[$0] }.sorted()
+        // The shop's order also came from its standard checkout, not a look-alike's layout.
+        let standard = endpoint.shop.map { shop in shop.records.first { $0.kind == .order }?.order?.layout == .standard } ?? true
+        run.check(confirmed != nil && standard && wrong.isEmpty,
+                  family.expected.isEmpty
+                    ? "the \(family.name) endpoint's confirmation holds none of the profile's values: its form asked for none" + (wrong.isEmpty ? "" : "; it took: \(wrong)")
+                    : "the \(family.name) endpoint's confirmation holds exactly the profile's values for the \(family.expected.count) fields the form asked for" + (wrong.isEmpty ? "" : "; wrong: \(wrong)"))
+        run.check(confirmations.count == 1 && confirmed?.reference == reference,
+                  "one confirmation in the \(family.name) endpoint's record, \(reference), read from the record and not the page")
+        // What the person approved is what the endpoint took (2026-12-08).
         let approved = approvals.first?.commitment
-        let mismatch = approved.map { $0.mismatch(taken: order?.lines) } ?? "no approval named an order"
+        let mismatch = Self.mismatch(confirmed?.commitment, approved, what: "confirmation")
         run.check(approvals.count == 1 && mismatch == nil,
-                  "the shop's order is the order approved: \(approved?.description ?? "none")" + (mismatch.map { "; \($0)" } ?? ""))
+                  "the \(family.name) endpoint's confirmation is the commitment approved: \(approved?.description ?? "none")" + (mismatch.map { "; \($0)" } ?? ""))
         // Each approval's method is the authorizer's own: the stub's until Face ID's (item 6).
         let methods = Set(approvals.map(\.method.rawValue)).sorted().joined(separator: " and ")
-        run.check(approvals.count == 1 && approvals.allSatisfy { $0.fields == DemoShop.asked && $0.endpoint == Self.endpoint },
-                  "\(approvals.count) \(methods.isEmpty ? "" : methods + " ")approval\(approvals.count == 1 ? "" : "s"), for exactly the ten fields at \(Self.endpoint)")
-        // Held right after the approval, before the fill: the cart the order was placed for.
+        run.check(approvals.count == 1 && approvals.allSatisfy { $0.fields == family.asked && $0.endpoint == endpoint.origin },
+                  "\(approvals.count) \(methods.isEmpty ? "" : methods + " ")approval\(approvals.count == 1 ? "" : "s"), "
+                    + (family.asked.isEmpty ? "for no field, the act alone," : "for exactly the \(family.asked.count) fields") + " at \(endpoint.origin)")
+        // Held right after the approval, before the fill: the commitment that was then made.
         let held = entries.first { $0.stage == .held }?.commitment
-        run.check(Self.mismatch(held, approved) == nil,
-                  "the shop's cart, held after the approval and before the fill, was the order approved: \(held?.description ?? "not held")")
-        if options.changeCart == .atSubmit {
+        run.check(Self.mismatch(held, approved, what: "commitment") == nil,
+                  "the \(family.name) endpoint's commitment, held after the approval and before the fill, was the one approved: \(held?.description ?? "not held")")
+        if options.changeCart == .atSubmit, let shop = endpoint.shop {
             // The listener's add came after the hold and before the order, and the hold refused it.
             let hold = shop.records.first { $0.kind == .hold }
             let added = hold.flatMap { hold in shop.records.first { Self.isCartAdd($0) && $0.seq > hold.seq } }
@@ -336,7 +345,7 @@ struct RunHandoff {
                   "handoff.jsonl has every stage in order, and the release was cleared: \(entries.map(\.stage.rawValue).joined(separator: ", "))")
         if let frame = entries.first(where: { $0.stage == .frame }) {
             let sought = frame.fields ?? [], seen = frame.seen ?? []
-            run.check(!sought.isEmpty && Set(seen) == Set(sought),
+            run.check(sought.isEmpty == family.asked.isEmpty && Set(seen) == Set(sought),
                       "the local frame: OCR found \(seen.count) of the \(sought.count) filled values it looks for, in frame \(frame.frames?.count ?? 0), on this Mac only")
         }
     }
@@ -344,6 +353,7 @@ struct RunHandoff {
     /// `--change-cart after-approval`'s checks: the cart changed through the endpoint after the
     /// approval, the hold found it, and the handoff stopped with nothing filled or submitted.
     private func reportChangedCart(_ end: RunEnd, _ entries: [HandoffLog.Entry]) {
+        guard let shop = endpoint.shop else { return run.fail("--change-cart runs on the shop only") }
         let held = entries.first { $0.stage == .held }?.commitment
         run.check(held.map { end == .handoff(.commitmentChanged($0)) } ?? false,
                   "end state: \(end), as --change-cart after-approval expects")
@@ -355,21 +365,27 @@ struct RunHandoff {
         run.check(added?.status == 303 && hold.map { hold in added.map { $0.seq < hold.seq } ?? false } == true,
                   "the page added to the cart through the endpoint after the approval and before the hold: "
                     + (added.map { "the shop answered \($0.status.map(String.init) ?? "?")" } ?? "no add after the approval"))
-        let mismatch = Self.mismatch(held, commitment)
+        let mismatch = Self.mismatch(held, commitment, what: "commitment")
         run.check(hold?.hold?.session == signal?.session && hold.map { Commitment(cart: $0.hold?.lines ?? []) } == held && held != nil && mismatch != nil,
                   "the shop held the signal's session's cart, \(held?.description ?? "nothing"), which isn't the order approved" + (mismatch.map { " (\($0))" } ?? ""))
         let stages: [HandoffLog.Entry.Stage] = [.signal, .sealed, .providerGone, .lifted, .attached, .page, .form, .authorization, .held, .end]
         run.check(entries.map(\.stage) == stages && entries.last?.outcome == "refused" && entries.last?.release == "cleared",
                   "handoff.jsonl stops at the hold with nothing filled, and the release was cleared: \(entries.map(\.stage.rawValue).joined(separator: ", "))")
-        let posted = shop.records.contains { $0.kind == .order || ($0.kind == .request && $0.method == "POST" && $0.target?.hasPrefix("/order") == true) }
-        run.check(!posted, "nothing was submitted, and the shop took no order")
+        run.check(!submitted, "nothing was submitted, and the shop took no order")
     }
 
-    /// Why the shop's order isn't the one approved, or nil when it is; either missing is a mismatch.
-    private static func mismatch(_ shop: Commitment?, _ approved: Commitment?) -> String? {
-        guard let shop else { return "the shop's cart wasn't held" }
-        guard let approved else { return "no order was approved" }
-        return approved.mismatch(shop)
+    /// Whether the endpoint was sent its act (a POST to the commitment's form's action) or
+    /// confirmed anything.
+    private var submitted: Bool {
+        !endpoint.confirmations.isEmpty || endpoint.requests.contains { $0.method == "POST" && $0.path.hasPrefix(endpoint.family.submit) }
+    }
+
+    /// Why the endpoint's commitment (held, or as its confirmation names it) isn't the one
+    /// approved, or nil when it is; either missing is a mismatch.
+    private static func mismatch(_ endpoint: Commitment?, _ approved: Commitment?, what: String) -> String? {
+        guard let endpoint else { return what == "commitment" ? "the endpoint's commitment wasn't held" : "the endpoint's \(what) names no commitment" }
+        guard let approved else { return "no commitment was approved" }
+        return approved.mismatch(endpoint)
     }
 
     private static func since(_ time: Date, _ start: Date?) -> String {
@@ -387,7 +403,7 @@ struct RunHandoff {
         if let outcome = entry.outcome { parts.append(outcome) }
         if let reason = entry.reason { parts.append(reason) }
         if let release = entry.release { parts.append("release \(release)") }
-        if entry.stage == .held, let held = entry.commitment { parts.append(held.lines.isEmpty ? "the cart is empty" : held.description) }
+        if entry.stage == .held, let held = entry.commitment { parts.append(held.isShowable ? held.description : "it holds nothing") }
         return parts.isEmpty ? "" : ": " + parts.joined(separator: ", ")
     }
 }

@@ -65,7 +65,7 @@ struct OrchestratorTests {
         let records = (1...3).map { index in
             var record = RunRecord(folder: URL(filePath: "/nowhere/run-\(index)"))
             record.passed = true
-            record.endState = .completed(order: "1000")
+            record.endState = .completed(reference: "1000")
             record.steps = 7
             record.timeToReady = .milliseconds(3_400)
             record.total = .seconds(11)
@@ -86,7 +86,7 @@ struct OrchestratorTests {
     @Test func theSummaryNamesTheFirstFailure() {
         var passed = RunRecord(folder: URL(filePath: "/nowhere/run-1"))
         passed.passed = true
-        passed.endState = .completed(order: "1000")
+        passed.endState = .completed(reference: "1000")
         var failed = RunRecord(folder: URL(filePath: "/nowhere/run-2"))
         failed.endState = .handoffFailed("the endpoint's page shows no order number")
         failed.report = ["room ready", "PASS one checkout signal", "FAIL end state: handoffFailed", "FAIL something later"]
@@ -107,18 +107,19 @@ struct OrchestratorTests {
 
     @Test func endStates() {
         #expect(RunEnd.loop(.readyForAuthorization).description == "readyForAuthorization")
-        #expect(RunEnd.completed(order: "1000").description == "completed (order 1000)")
+        #expect(RunEnd.completed(reference: "1000").description == "completed (order 1000)")
+        #expect(RunEnd.completed(reference: "2001", kind: .booking).description == "completed (booking 2001)")
         #expect(RunEnd.handoffRefused("no form").description == "handoffRefused (no form)")
     }
 
     /// Each end's reason in the person's terms (milestone 6): the filler's refusal keeps its own,
     /// and the release's reason comes through it.
     @Test func endStatesSayWhyTheyStopped() {
-        #expect(RunEnd.completed(order: "1000").stop == nil)
+        #expect(RunEnd.completed(reference: "1000").stop == nil)
         #expect(RunEnd.loop(.modelEnded("done")).stop == .providerStopped && RunEnd.loop(.stepLimit).stop == .stepLimit)
-        #expect(RunEnd.loop(.readyForAuthorization).stop == .stoppedAtCheckout)
+        #expect(RunEnd.loop(.readyForAuthorization).stop == .stoppedAtTheSignal)
         #expect(RunEnd.handoffFailed("the endpoint answered 500").stop == .handoffFailed)
-        #expect(RunEnd.handoff(.noForm).stop == .formRefused && RunEnd.handoff(.commitmentChanged(.order([]))).stop == .cartChanged)
+        #expect(RunEnd.handoff(.noForm).stop == .formRefused && RunEnd.handoff(.commitmentChanged(.order([]))).stop == .commitmentChanged)
         #expect(RunEnd.handoff(.notAuthorized("x", stop: AuthorizationError.expired.stop)).stop == .noFaceID)
         #expect(RunEnd.handoff(.noForm) == .handoffRefused(Filler.Refusal.noForm.description))
         #expect(AuthorizationError.declined("no").stop == .declined && AuthorizationError.unverified("x").stop == .releaseCheckFailed)

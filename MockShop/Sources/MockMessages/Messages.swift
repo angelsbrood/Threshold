@@ -163,6 +163,7 @@ public final class Messages: MockEndpoint, Sendable {
     public var records: [MessageRecord] { state.core.records }
     public var requests: [LoggedRequest] { records.compactMap(\.loggedRequest) }
     public var firstSignal: Int? { records.first { $0.kind == .signal }?.seq }
+    public var loggedSignals: [MessageSignal] { records.compactMap { $0.kind == .signal ? $0.signal : nil } }
     public var signals: AsyncStream<MessageSignal> { state.core.signals }
     public var variant: MessagesVariant { state.options.variant }
     /// A thread as it is now.

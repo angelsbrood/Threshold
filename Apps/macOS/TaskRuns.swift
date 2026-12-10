@@ -160,7 +160,7 @@ enum TaskRuns {
             let ending = Ending(passed: record.passed, end: end, firstFailure: record.firstFailure)
             let failing = record.passed ? nil : "a check failed: \(record.firstFailure ?? "see the run's report")"
             switch record.endState {
-            case .completed(let order)?: return (ending, .completed, order, failing, record.passed ? nil : .checkFailed, record.footprint)
+            case .completed(let reference, _)?: return (ending, .completed, reference, failing, record.passed ? nil : .checkFailed, record.footprint)
             case let end?:
                 // A judged stop is Refused with a fixed reason; the model's words stay in the report.
                 let card = end.card

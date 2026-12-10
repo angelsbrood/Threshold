@@ -239,11 +239,11 @@
     "Didn't finish" : {
       "comment" : "A card's phase: the task ended with a problem."
     },
-    "Didn't finish: sending your details to the shop failed." : {
-      "comment" : "A card's line: the handoff to the shop failed."
-    },
     "Didn't finish: the agent ran into a problem." : {
       "comment" : "A card's line: a step of the agent's failed."
+    },
+    "Didn't finish: the last step on the site failed." : {
+      "comment" : "A card's line: the handoff to the site failed."
     },
     "Didn't finish: the run ended without saying why." : {
       "comment" : "A card's line: the run ended with no end state."
@@ -256,6 +256,9 @@
     },
     "Done" : {
       "comment" : "A button that closes a sheet or confirms a field's value; also a card's phase when its task has finished."
+    },
+    "Done, but one of Threshold's checks afterwards failed." : {
+      "comment" : "A card's line: the order, booking or message went through and a check failed."
     },
     "Done." : {
       "comment" : "A task's detail: its end, with no order number."
@@ -561,9 +564,6 @@
         }
       }
     },
-    "Ordered, but one of Threshold's checks afterwards failed." : {
-      "comment" : "A card's line: the order went through and a check failed."
-    },
     "Pair" : {
       "comment" : "A link in the task list's toolbar to pairing."
     },
@@ -736,14 +736,14 @@
     "Stopped" : {
       "comment" : "A card's phase: the task was stopped or declined."
     },
-    "Stopped at checkout, before sending your details." : {
-      "comment" : "A card's line: the run stopped at the shop's checkout."
+    "Stopped at the last step, before anything was sent." : {
+      "comment" : "A card's line: the run stopped where the person would approve, as it was set to."
     },
-    "Stopped: the shop's cart changed after you approved it, so nothing was filled in." : {
-      "comment" : "A card's line: the cart wasn't the order approved."
+    "Stopped: the site changed what you approved, so nothing was sent." : {
+      "comment" : "A card's line: the site's order, booking or message wasn't the one approved."
     },
-    "Stopped: the shop's form asked for something Threshold won't fill in." : {
-      "comment" : "A card's line: the filler refused the shop's form."
+    "Stopped: the site's form asked for something Threshold won't fill in." : {
+      "comment" : "A card's line: the filler refused the site's form."
     },
     "Stopped." : {
       "comment" : "A card's line: a reason this version doesn't know."
@@ -760,11 +760,11 @@
     "The agent" : {
       "comment" : "An agent the phone doesn't name.\nThe agent, when the card doesn't name it, in who sees the details or a note."
     },
-    "The agent ran out of steps before checkout." : {
+    "The agent ran out of steps before there was anything to approve." : {
       "comment" : "A card's line: the agent reached its step limit."
     },
-    "The agent stopped before checkout." : {
-      "comment" : "A card's line: the agent ended without reaching checkout."
+    "The agent stopped before there was anything to approve." : {
+      "comment" : "A card's line: the agent ended before the order, booking or message was ready for the person."
     },
     "The booking: %@." : {
       "comment" : "The endpoint's block: what was booked, such as Haircut, Dec 10, 2026, 9:00 – 9:30 AM, at Studio Fennick, $40.00."
@@ -954,7 +954,7 @@
     "You chose %@." : {
       "comment" : "A task's detail: the person chose the profile. The variable is its label."
     },
-    "You chose not to send your details." : {
+    "You chose not to go ahead." : {
       "comment" : "A card's line: the person declined the release on the iPhone."
     },
     "You kept %lld back." : {
@@ -1048,7 +1048,7 @@
     "Your Mac read your notes and used none." : {
       "comment" : "A task's detail: the draw used no note."
     },
-    "Your Mac stopped the task after checking the shop's page." : {
+    "Your Mac stopped the task after checking the site's page." : {
       "comment" : "A card's line: the Mac's judgment of the page stopped the run."
     },
     "Your Mac stopped the task: what it chose from your notes didn't pass its check." : {

@@ -407,7 +407,7 @@ struct FillerTests {
         #expect(stub.approvals.count == 1 && stub.approvals.allSatisfy { !$0.fields.contains(.bday) && !$0.fields.contains(.organization) })
         #expect(!page.filled.contains(.bday) && !page.filled.contains(.organization) && page.values["c-bday"] == nil && page.values["c-company"] == nil)
         let notes = log.entries.first { $0.stage == .form }?.controls?.filter { ["bday", "organization"].contains($0.token) }
-        #expect(notes?.map(\.result) == ["left empty", "left empty"] && notes?.map(\.why) == ["not for delivery or payment", "not for delivery or payment"])
+        #expect(notes?.map(\.result) == ["left empty", "left empty"] && notes?.map(\.why) == ["not what the commitment needs", "not what the commitment needs"])
     }
 
     @Test func aHiddenInputIsNeverRead() async throws {
@@ -660,5 +660,77 @@ struct FillerTests {
     ])
     func originsAreWhatThePageWouldReport(url: String, origin: String?) {
         #expect(Origin.of(url) == origin)
+    }
+
+    // MARK: - Each kind's fill (milestone 6 breadth, item 4)
+
+    nonisolated static let haircut = Commitment(kind: .booking, lines: [Commitment.Line(what: "Haircut", detail: "30 minutes")],
+                                                when: DateInterval(start: clock, duration: 1800), at: "Studio Fennick", total: Commitment.Total(minorUnits: 4000, currency: "USD"))
+    nonisolated static let late = Commitment(kind: .message, to: "Ash Morrow", text: "Running ten minutes late, save me a seat.")
+
+    private func kindFiller(for commitment: Commitment, _ authorizer: any Authorizer) throws -> (Filler, HandoffLog) {
+        let log = try HandoffLog(url: FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl"))
+        return (Filler(endpoint: Self.endpoint, commitment: commitment, authorizer: authorizer, log: log, now: { Self.clock }), log)
+    }
+
+    @Test func eachKindFillsOnlyWhatItNeeds() {
+        #expect(FieldCheck.fulfilment(for: .order) == FieldCheck.fulfilment)
+        #expect(FieldCheck.fulfilment(for: .booking).isSubset(of: FieldCheck.fulfilment))
+        #expect(FieldCheck.fulfilment(for: .booking).isSuperset(of: [.name, .email, .tel]))
+        #expect(FieldCheck.fulfilment(for: .booking).isDisjoint(with: [.streetAddress, .postalCode, .country, .ccNumber, .ccCSC]))
+        #expect(FieldCheck.fulfilment(for: .message).isEmpty)
+    }
+
+    @Test func aBookingIsFilledWithANameAndContactAndNeverAnAddressOrCard() async throws {
+        let stub = StubAuthorizer(now: { Self.clock })
+        let (filler, _) = try kindFiller(for: Self.haircut, stub)
+        let optional = [FormControl(id: "b-street", type: "text", autocomplete: "street-address"), FormControl(id: "b-cc", type: "text", autocomplete: "cc-number")]
+        let form = PageForm(handle: "booking-form", controls: [
+            FormControl(id: "b-name", type: "text", autocomplete: "name", required: true),
+            FormControl(id: "b-email", type: "email", autocomplete: "email", required: true),
+            FormControl(id: "b-tel", type: "tel", autocomplete: "tel", required: true),
+        ] + optional)
+        let page = FakePage(forms: [form])
+        #expect(try await filler.run(shop(page)) == .submitted(EndpointAnswer(status: 200, url: Self.endpoint + "/order")))
+        #expect(page.values == ["b-name": "Ottoline Quaxby", "b-email": "ottoline.quaxby@example.test", "b-tel": "+1 202 555 0147"])
+        #expect(stub.approvals.map(\.fields) == [[.email, .name, .tel]] && stub.approvals.first?.commitment == Self.haircut)
+
+        // Required, an address is beyond what a booking needs, and nothing is asked.
+        let refusing = StubAuthorizer(now: { Self.clock })
+        let (strict, _) = try kindFiller(for: Self.haircut, refusing)
+        var required = form
+        required.controls[3].required = true
+        #expect(try await strict.run(shop(FakePage(forms: [required]))) == .refused(.outsideFulfilment([.streetAddress])))
+        #expect(refusing.approvals.isEmpty)
+    }
+
+    @Test func aMessageIsSentWithTheApprovalAloneAndNothingReleased() async throws {
+        let stub = StubAuthorizer(now: { Self.clock })
+        let (filler, log) = try kindFiller(for: Self.late, stub)
+        // The review's one form: hidden inputs and a button, no field.
+        let send = PageForm(handle: "send-form", controls: [FormControl(id: "m-to", type: "hidden", autocomplete: nil), FormControl(id: "m-draft", type: "hidden", autocomplete: nil)])
+        let page = FakePage(forms: [send])
+        #expect(try await filler.run(shop(page)) == .submitted(EndpointAnswer(status: 200, url: Self.endpoint + "/order")))
+        #expect(page.filled.isEmpty && page.submitted == ["send-form"])
+        #expect(stub.approvals.map(\.fields) == [[]] && stub.approvals.first?.commitment == Self.late)
+        #expect(log.entries.map(\.stage) == [.page, .form, .authorization, .filled, .checked, .submitted, .answer, .end])
+
+        // A message's page with two forms and no field is a guess: refused.
+        let (twice, _) = try kindFiller(for: Self.late, StubAuthorizer())
+        #expect(try await twice.run(shop(FakePage(forms: [Self.search, send]))) == .refused(.forms(2)))
+        // An order's form must ask for a field.
+        let (order, _) = try kindFiller(for: .shirt, StubAuthorizer())
+        #expect(try await order.run(shop(FakePage(forms: [send]))) == .refused(.noForm))
+    }
+
+    @Test func onlyAShowableMessageIsApprovedWithNoField() async throws {
+        #expect(AuthorizationRequest(endpoint: Self.endpoint, fields: [], commitment: Self.late).asksOnlyForApproval)
+        #expect(!AuthorizationRequest(endpoint: Self.endpoint, fields: [], commitment: .shirt).asksOnlyForApproval)
+        #expect(!AuthorizationRequest(endpoint: Self.endpoint, fields: [], commitment: Self.haircut).asksOnlyForApproval)
+        #expect(!AuthorizationRequest(endpoint: Self.endpoint, fields: [], commitment: Commitment(kind: .message, to: "Ash Morrow", text: " ")).asksOnlyForApproval)
+        #expect(!AuthorizationRequest(endpoint: Self.endpoint, fields: []).asksOnlyForApproval)
+        await #expect(throws: AuthorizationError.emptyRequest) {
+            _ = try await StubAuthorizer().authorize(AuthorizationRequest(endpoint: Self.endpoint, fields: [], commitment: .shirt))
+        }
     }
 }

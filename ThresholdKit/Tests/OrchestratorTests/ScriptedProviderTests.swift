@@ -37,7 +37,8 @@ struct ScriptedProviderTests {
 
     @Test("On the email wall or the sold-out size, the stand-in ends its turn with a fixed sentence, as a model is told to")
     func walls() async throws {
-        for (id, says) in ScriptedProvider.walls {
+        for wall in ScriptedProvider.walls {
+            let (id, says) = (wall.id, wall.says)
             let (shop, log, folder) = try await Self.shop()
             defer { try? FileManager.default.removeItem(at: folder) }
             try await Self.report(shop, page: "/product/plain-white-t-shirt", ids: [id, "add-to-cart"])

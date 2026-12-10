@@ -143,10 +143,10 @@ public final class Filler {
         /// The form's own validation fails once it's filled.
         case invalid
         /// The field check (milestone 5, item 6), before anything is asked: the form asks for a
-        /// password, which a checkout never needs.
+        /// password, which no commitment needs.
         case password
-        /// Required controls ask for fields beyond what delivering and paying need: their
-        /// tokens.
+        /// Required controls ask for fields beyond what the commitment needs (an order's
+        /// delivery and payment, a booking's name and contact, a message's nothing): their tokens.
         case outsideFulfilment([AutofillField])
         /// Controls the filler would fill that the page doesn't show: their tokens.
         case notShown([AutofillField])
@@ -159,7 +159,7 @@ public final class Filler {
         public var stop: StopReason {
             switch self {
             case .notAuthorized(_, let stop): stop
-            case .commitmentChanged: .cartChanged
+            case .commitmentChanged: .commitmentChanged
             default: .formRefused
             }
         }
@@ -178,7 +178,7 @@ public final class Filler {
             case .didNotHold(let fields): "values didn't hold once filled: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .invalid: "the form's own validation fails once it's filled"
             case .password: "the form asks for a password"
-            case .outsideFulfilment(let fields): "required controls ask for more than delivery and payment: \(fields.map(\.rawValue).joined(separator: ", "))"
+            case .outsideFulfilment(let fields): "required controls ask for more than the commitment needs: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .notShown(let fields): "controls to fill aren't shown on the page: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .commitmentChanged(let held) where held.kind == .order:
                 "the shop's cart isn't the order approved: it holds \(held.lines.isEmpty ? "nothing" : held.description)"
@@ -187,7 +187,7 @@ public final class Filler {
         }
     }
 
-    /// The origin that sent the checkout signal, such as `http://shop.threshold.test`.
+    /// The origin that sent the threshold signal, such as `http://shop.threshold.test`.
     public let endpoint: String
     /// The commitment at the threshold signal, which the ask shows the person (2026-12-08). Nil
     /// only for the stub's checks, which ask no phone.
@@ -200,6 +200,9 @@ public final class Filler {
     private let hold: (@MainActor () async throws -> Commitment)?
     /// The release, once one is approved.
     private var release: Release?
+
+    /// What the commitment may be filled with: its kind's fields (an order's without one).
+    private var fulfilment: Set<AutofillField> { FieldCheck.fulfilment(for: commitment?.kind ?? .order) }
 
     /// `hold`, if given, runs once, right after the approval and before anything is filled: the
     /// endpoint's commitment as it is now (for an order, its cart), read where the room can't
@@ -295,9 +298,9 @@ public final class Filler {
             let forms = try await page.forms()
             await page.close()
             guard origin == endpoint else { return .pageMoved(origin: origin) }
-            let asking = Self.asking(forms)
+            let asking = committing(forms)
             guard asking.count == 1, let form = asking.first else { return asking.isEmpty ? .noForm : .forms(asking.count) }
-            return Self.check(form, FieldPlan(controls: form.controls, answerable: authorizer.answerable))
+            return check(form, FieldPlan(controls: form.controls, answerable: authorizer.answerable, fulfilment: fulfilment))
         } catch {
             await page.close()
             throw error
@@ -311,12 +314,21 @@ public final class Filler {
         }
     }
 
+    /// The forms that make the commitment: those that ask for a field, or, for a commitment
+    /// that may be filled with nothing (a message), the page's forms when none asks, since its
+    /// one form is the act itself and the person's approval all it needs.
+    private func committing(_ forms: [PageForm]) -> [PageForm] {
+        let asking = Self.asking(forms)
+        return asking.isEmpty && fulfilment.isEmpty ? forms : asking
+    }
+
     /// The checks on the form's plan before anything is asked: the field check, then whether
-    /// it can be submitted, then whether there's anything to fill.
-    private static func check(_ form: PageForm, _ plan: FieldPlan) -> Refusal? {
+    /// it can be submitted, then whether there's anything to fill, unless the commitment may be
+    /// filled with nothing.
+    private func check(_ form: PageForm, _ plan: FieldPlan) -> Refusal? {
         if let refusal = FieldCheck.refusal(form.controls, plan: plan) { return refusal }
         guard plan.canSubmit else { return .cannotSubmit(plan.blocking.map(Self.describe)) }
-        guard !plan.entries.isEmpty else { return .nothingToFill }
+        guard !plan.entries.isEmpty || fulfilment.isEmpty else { return .nothingToFill }
         return nil
     }
 
@@ -325,7 +337,7 @@ public final class Filler {
         let origin = try await page.origin()
         guard origin == endpoint else { return .refused(.pageMoved(origin: origin)) }
         let forms = try await page.forms()
-        let asking = Self.asking(forms)
+        let asking = committing(forms)
         guard asking.count == 1, let form = asking.first else {
             var noted = entry(.form)
             noted.forms = forms.count
@@ -333,7 +345,7 @@ public final class Filler {
             return .refused(asking.isEmpty ? .noForm : .forms(asking.count))
         }
 
-        let plan = FieldPlan(controls: form.controls, answerable: authorizer.answerable)
+        let plan = FieldPlan(controls: form.controls, answerable: authorizer.answerable, fulfilment: fulfilment)
         var planned = entry(.form)
         planned.forms = forms.count
         planned.controls = notes(form, plan, filled: false)
@@ -341,7 +353,7 @@ public final class Filler {
         planned.unanswered = plan.unanswered
         log.append(planned)
         // The field check, before anything is asked or released.
-        if let refusal = Self.check(form, plan) { return .refused(refusal) }
+        if let refusal = check(form, plan) { return .refused(refusal) }
 
         do {
             return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: commitment)) { release in
@@ -457,7 +469,7 @@ public final class Filler {
         case .on: "autocomplete on"
         case .holdsNoValue(let type): "a \(type) holds no value to fill"
         case .noProfileValue(let field): "the profile has no \(field.rawValue)"
-        case .outsideFulfilment: "not for delivery or payment"
+        case .outsideFulfilment: "not what the commitment needs"
         }
     }
 }

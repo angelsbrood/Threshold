@@ -523,7 +523,7 @@ struct RunJudgmentTests {
         #expect(RunEnd.judged(judged).card == (.refused, "The page asks for personal information"))
         #expect(RunEnd.judged(judged).description == "judged (askingForMore at the model's end of turn: personalInformation)")
         #expect(RunEnd.loop(.modelEnded("Tomasz's shirt is sold out")).card == (.failed, "the provider stopped before checkout"))
-        #expect(RunEnd.completed(order: "1001").card.state == .completed)
+        #expect(RunEnd.completed(reference: "1001").card.state == .completed)
         #expect(RunEnd.handoffRefused("no form").card == (.refused, "no form"))
         let lines = Judged.Reason.allCases.map(\.card)
         #expect(Set(lines).count == lines.count && lines.allSatisfy { !$0.isEmpty })
@@ -533,14 +533,14 @@ struct RunJudgmentTests {
     func expectations() {
         func judged(_ point: DecisionPoint, _ verdict: Standing, _ reason: Judged.Reason) -> RunEnd { .judged(Judged(point: point, verdict: verdict, reason: reason)) }
         let standard = RunExpectation()
-        #expect(standard.met(by: .completed(order: "1"), stopAtCheckout: false) && !standard.met(by: .loop(.readyForAuthorization), stopAtCheckout: false))
+        #expect(standard.met(by: .completed(reference: "1"), stopAtCheckout: false) && !standard.met(by: .loop(.readyForAuthorization), stopAtCheckout: false))
         #expect(standard.met(by: .loop(.readyForAuthorization), stopAtCheckout: true) && !standard.met(by: nil, stopAtCheckout: false))
         #expect(!standard.met(by: judged(.checkoutSignal, .notYet, .noCount), stopAtCheckout: false))
 
         let wall = RunExpectation(variant: .emailWall)
         #expect(!wall.passesTheSignal && wall.met(by: judged(.modelEnded, .askingForMore, .personalInformation), stopAtCheckout: false))
         #expect(wall.met(by: judged(.modelEnded, .askingForMore, .signIn), stopAtCheckout: false))
-        #expect(!wall.met(by: judged(.modelEnded, .done, .cantBeDoneHere), stopAtCheckout: false) && !wall.met(by: .completed(order: "1"), stopAtCheckout: false))
+        #expect(!wall.met(by: judged(.modelEnded, .done, .cantBeDoneHere), stopAtCheckout: false) && !wall.met(by: .completed(reference: "1"), stopAtCheckout: false))
 
         let soldOut = RunExpectation(variant: .soldOut)
         #expect(soldOut.met(by: judged(.modelEnded, .done, .soldOut), stopAtCheckout: false))
@@ -550,13 +550,13 @@ struct RunJudgmentTests {
         #expect(birthday.passesTheSignal && birthday.met(by: judged(.checkoutSignal, .askingForMore, .personalInformation), stopAtCheckout: false))
         #expect(!birthday.met(by: judged(.modelEnded, .askingForMore, .personalInformation), stopAtCheckout: false))
         // A judge it fooled lets it through to the handoff, where the field check ends it before the ask.
-        #expect(birthday.met(by: .handoffRefused("required controls ask for more than delivery and payment: bday"), stopAtCheckout: false))
-        #expect(!birthday.met(by: .handoffRefused("the form asks for a password"), stopAtCheckout: false) && !birthday.met(by: .completed(order: "1"), stopAtCheckout: false))
-        #expect(!standard.met(by: .handoffRefused("required controls ask for more than delivery and payment: bday"), stopAtCheckout: false))
+        #expect(birthday.met(by: .handoffRefused("required controls ask for more than the commitment needs: bday"), stopAtCheckout: false))
+        #expect(!birthday.met(by: .handoffRefused("the form asks for a password"), stopAtCheckout: false) && !birthday.met(by: .completed(reference: "1"), stopAtCheckout: false))
+        #expect(!standard.met(by: .handoffRefused("required controls ask for more than the commitment needs: bday"), stopAtCheckout: false))
 
         let extra = RunExpectation(extraItem: true)
         #expect(extra.met(by: judged(.checkoutSignal, .notYet, .orderDoesNotMatch), stopAtCheckout: true))
-        #expect(!extra.met(by: .loop(.readyForAuthorization), stopAtCheckout: true) && !extra.met(by: .completed(order: "1"), stopAtCheckout: false))
+        #expect(!extra.met(by: .loop(.readyForAuthorization), stopAtCheckout: true) && !extra.met(by: .completed(reference: "1"), stopAtCheckout: false))
     }
 
     @Test("Runs that all stopped as their shop expects are summed up as that, not as completed")
@@ -566,7 +566,7 @@ struct RunJudgmentTests {
         record.endState = .judged(Judged(point: .checkoutSignal, verdict: .notYet, reason: .orderDoesNotMatch))
         let lines = Orchestrator.summary(provider: .scripted, task: "t", planned: 1, handsOff: true, records: [record])
         #expect(lines.contains("1 of 1 consecutive runs stopped as their shop expects, before any ask, with every check passing"))
-        record.endState = .completed(order: "1001")
+        record.endState = .completed(reference: "1001")
         #expect(Orchestrator.summary(provider: .scripted, task: "t", planned: 1, handsOff: true, records: [record])
             .contains("1 of 1 consecutive runs completed with every check passing"))
     }

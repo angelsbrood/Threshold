@@ -2,7 +2,7 @@ import Fields
 import Foundation
 
 public enum AuthorizationError: Error, Sendable, Equatable, CustomStringConvertible {
-    /// A request for nothing.
+    /// A request for nothing, for a commitment that needs something (or none).
     case emptyRequest
     /// The request named fields the profile can't answer.
     case unanswerable([AutofillField])
@@ -133,7 +133,7 @@ public final class StubAuthorizer: Authorizer {
     public var answerable: Set<AutofillField> { SyntheticProfile.fields }
 
     public func authorize(_ request: AuthorizationRequest) async throws -> Release {
-        guard !request.fields.isEmpty else { throw AuthorizationError.emptyRequest }
+        guard !request.fields.isEmpty || request.asksOnlyForApproval else { throw AuthorizationError.emptyRequest }
         let missing = request.fields.filter { SyntheticProfile.values[$0] == nil }
         guard missing.isEmpty else { throw AuthorizationError.unanswerable(missing) }
         let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, profile: SyntheticProfile.id, commitment: request.commitment,
