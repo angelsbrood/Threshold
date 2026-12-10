@@ -193,7 +193,7 @@ final class MomentsShots: XCTestCase {
         let rug = card("rug", in: app)
         XCTAssert(wait(until: rug.label.contains("Working")))
         rug.swipeLeft()
-        let cancel = app.buttons["Cancel Task"]
+        let cancel = app.buttons["card.cancel"]
         XCTAssert(cancel.waitForExistence(timeout: 3))
         cancel.tap()
         XCTAssert(app.buttons["card.cancel.confirm"].waitForExistence(timeout: 3))

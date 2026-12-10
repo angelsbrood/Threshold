@@ -200,6 +200,14 @@ private struct CardItem: View {
     let entry: TaskEntry
     @State private var cancelling: TaskEntry?
 
+    /// What a swipe offers: Delete once the task is over, Cancel Task while the Mac runs it,
+    /// nothing before the Mac has taken it or while it can't be reached.
+    private enum Swipe { case delete, cancel }
+
+    private var swipe: Swipe? {
+        if entry.isFinal { .delete } else if entry.card != nil, link.status == .linked { .cancel } else { nil }
+    }
+
     var body: some View {
         Group {
             if let waiting = link.putOffRequest(for: entry.id), !entry.isFinal {
@@ -221,17 +229,26 @@ private struct CardItem: View {
         }
         .buttonStyle(CardStyle())
         .swipeActions {
-            if entry.isFinal {
+            switch swipe {
+            case .delete:
                 Button("Delete", systemImage: "trash", role: .destructive) {
                     Task { await link.delete(entry.id) }
                 }
-            } else if entry.card != nil, link.status == .linked {
+                .accessibilityIdentifier("card.delete")
+            case .cancel:
                 Button("Cancel Task", systemImage: "xmark") {
                     cancelling = entry
                 }
                 .tint(.red)
+                .accessibilityIdentifier("card.cancel")
+            case nil:
+                EmptyView()
             }
         }
+        // iOS 27.0's container keeps the actions a row had when it first appeared, so a card
+        // that finished on screen still offered none, or Cancel Task. A new identity for each
+        // set of actions makes it read them again.
+        .id(swipe)
         // On an iPhone the dialog hides its cancel button: a tap outside keeps the task.
         .confirmationDialog("Cancel this task?", item: $cancelling, titleVisibility: .visible) { entry in
             Button("Cancel Task", role: .destructive) {

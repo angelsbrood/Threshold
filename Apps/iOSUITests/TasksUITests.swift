@@ -61,11 +61,11 @@ final class TasksUITests: XCTestCase {
         // another row's would prove nothing. Finished, it can be deleted, not cancelled.
         XCTAssert(finished.isHittable, "the finished card is on screen, not under the keyboard")
         finished.swipeLeft()
-        let cancel = app.buttons["Cancel Task"]
-        XCTAssert(app.buttons["Delete"].waitForExistence(timeout: 3), "a finished card can be deleted")
+        let cancel = app.buttons["card.cancel"]
+        XCTAssert(app.buttons["card.delete"].waitForExistence(timeout: 3), "a finished card can be deleted")
         XCTAssertFalse(cancel.exists, "and not cancelled")
         finished.swipeRight()
-        XCTAssert(wait(until: !app.buttons["Delete"].exists))
+        XCTAssert(wait(until: !app.buttons["card.delete"].exists))
 
         // A running task's Cancel asks first: a tap outside the question keeps it (an iPhone
         // hides the dialog's cancel button), and Cancel Task stops it.
@@ -98,7 +98,7 @@ final class TasksUITests: XCTestCase {
         XCTAssert(wait(for: knife, toSay: "Done"))
         XCTAssert(wait(for: card("tea towel", in: app), toSay: "Done"))
         knife.swipeLeft()
-        let delete = app.buttons["Delete"]
+        let delete = app.buttons["card.delete"]
         XCTAssert(delete.waitForExistence(timeout: 3))
         delete.tap()
         XCTAssert(wait(until: !knife.exists), "the card is gone")
