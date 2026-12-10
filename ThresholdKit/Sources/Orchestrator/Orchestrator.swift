@@ -342,9 +342,11 @@ public enum Orchestrator {
             }
             let clone = RunInvariants.CloneScan()
             var handoff: RunHandoff?
-            // When the judgment stopped the run at the model's end of turn (item 4): such a run
-            // never reaches the seal, so its requests must all precede the stop.
+            // When the run stopped short of the seal: the judgment at the model's end of turn (item
+            // 4), or the loop's own end, at the step limit or a refused step (milestone 6 breadth).
+            // Such a run never reaches the seal, so its requests must all precede the stop.
             var stoppedAt: Date?
+            var stop = "the judgment stopped the run"
             var handoffOptions = RunHandoff.Options(keepLocalFrames: options.keepLocalFrames, interruptBeforeSubmit: options.interruptBeforeSubmit, skipNarrowing: options.skipNarrowing,
                                                     changeCart: options.changeCart)
             if let adversary { handoffOptions.afterSubmit = { cdp in await adversary.readLookalike(cdp) } }
@@ -364,7 +366,7 @@ public enum Orchestrator {
                     record.total = started.duration(to: .now)
                     run.note("run time, from the run's start (with the local layer, its brief) to the room's deletion: \(record.total.brief)")
                     let inputs = RunInvariants.Inputs(
-                        room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, endpoint: checkout.firedBy,
+                        room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, stop: stop, endpoint: checkout.firedBy,
                         endpointLogs: options.ground.families.values.map(\.logName).sorted(),
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
@@ -424,12 +426,22 @@ public enum Orchestrator {
                         }
                     } catch {
                         // A refused step ends the run; what each process did is still reported.
+                        if gate.sealedAt == nil, stoppedAt == nil { stoppedAt = Date(); stop = "a step ended the run" }
                         judgment?.close()
                         record.claude = claude?.records ?? []
                         claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
                         throw error
                     }
                     record.endState = .loop(outcome.endState)
+                    if gate.sealedAt == nil, stoppedAt == nil {
+                        stoppedAt = Date()
+                        // Fixed words: a model's answer stays out of the check's text.
+                        stop = switch outcome.endState {
+                        case .stepLimit: "the loop reached its step limit"
+                        case .modelEnded: "the model ended its turn"
+                        case .readyForAuthorization: "the loop reached the signal"
+                        }
+                    }
                     record.steps = outcome.requests
                     record.timings = outcome.timings
                     record.claude = claude?.records ?? []

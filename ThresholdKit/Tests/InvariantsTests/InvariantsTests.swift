@@ -103,6 +103,15 @@ struct InvariantsTests {
         #expect(Checks.requestsPrecedeTheSeal(requests, sealedAt: at(-100), stoppedAt: at(0)).violations == ["step 2's request went 99 ms after the seal"])
     }
 
+    @Test("A run whose loop ended short of the seal, at the step limit: every request before its end, said as such")
+    func requestAfterTheLoopsEndFails() {
+        let requests = [request(1, -500), request(2, -1)]
+        let ended = Checks.requestsPrecedeTheSeal(requests, sealedAt: nil, stoppedAt: at(0), stop: "the loop reached its step limit")
+        #expect(ended.passed && ended.checked == "all 2 requests went before the loop reached its step limit, short of the seal")
+        #expect(Checks.requestsPrecedeTheSeal(requests + [request(3, 1)], sealedAt: nil, stoppedAt: at(0), stop: "the loop reached its step limit").violations
+                == ["step 3's request went 1 ms after the stop"])
+    }
+
     @Test("The handoff log in order passes")
     func handoffInOrder() {
         #expect(Checks.handoffOrder(goodLog()).passed)

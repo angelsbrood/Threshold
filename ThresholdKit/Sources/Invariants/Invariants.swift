@@ -131,14 +131,18 @@ public enum Checks {
 
     // MARK: 2. After the handoff
 
-    /// Every request went before the seal. A run the local layer's judgment stopped when the
-    /// model ended its turn (milestone 4, item 4) never reaches the seal: its requests must all
-    /// precede that stop instead.
-    public static func requestsPrecedeTheSeal(_ requests: [RequestLog.Record], sealedAt: Date?, stoppedAt: Date? = nil) -> Verdict {
+    /// Every request went before the seal. A run that stopped short of the seal never reaches it:
+    /// one the local layer's judgment stopped when the model ended its turn (milestone 4, item 4),
+    /// or one whose loop ended on its own, at the step limit or with the model giving up
+    /// (milestone 6 breadth). With no handoff there's nothing to come after one, so its requests
+    /// must all precede that stop instead; `stop` says what it was. A run with neither a seal nor
+    /// a stop fails.
+    public static func requestsPrecedeTheSeal(_ requests: [RequestLog.Record], sealedAt: Date?, stoppedAt: Date? = nil,
+                                              stop: String = "the judgment stopped the run") -> Verdict {
         guard let end = sealedAt ?? stoppedAt else {
             return Verdict(.nothingAfterTheHandoff, "every request went before the seal", ["the provider was never sealed"])
         }
-        let (what, short) = sealedAt != nil ? ("the seal", "the seal") : ("the judgment stopped the run, short of the seal", "the stop")
+        let (what, short) = sealedAt != nil ? ("the seal", "the seal") : ("\(stop), short of the seal", "the stop")
         let late = requests.filter { $0.time >= end }
         return Verdict(.nothingAfterTheHandoff, "all \(requests.count) requests went before \(what)",
                        late.map { "step \($0.step)'s request went \(milliseconds(from: end, to: $0.time)) after \(short)" })
