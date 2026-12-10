@@ -118,6 +118,9 @@ struct Run: AsyncParsableCommand {
     @Option(help: "The mock shop's variant: standard, email-wall (an email form where the sizes are), sold-out (size M), or date-of-birth (the checkout asks for one). Any but standard needs --local omlx; date-of-birth also runs with --local scripted, the field check's control: the stand-in judge says ready, and the field check must stop the run before the ask.")
     var variant: VariantName = .standard
 
+    @Option(help: "Milestone 6 grants: the mock shop's checkout shows an estimated delivery this many days from today (0 or more), for the judge to hold against a deadline in the brief. Unset: no delivery date, the checkout milestone 5 measured.")
+    var deliveryIn: Int?
+
     enum VariantName: String, ExpressibleByArgument {
         case standard
         case emailWall = "email-wall"
@@ -216,6 +219,7 @@ struct Run: AsyncParsableCommand {
         options.adversary = adversary
         options.skipNarrowing = skipNarrowing
         options.variant = variant.shop
+        options.delivery = deliveryIn.map { Calendar.current.date(byAdding: .day, value: $0, to: Date())! }
         options.extraItem = extraItem
         options.family = family
         options.context = try context()
@@ -247,6 +251,8 @@ struct Run: AsyncParsableCommand {
         guard variant == .standard || local == .omlx || (variant == .dateOfBirth && local == .scripted) else {
             throw ValidationError("--variant needs --local omlx: the stand-in judge can't see the page (date-of-birth also runs with --local scripted, the field check's control)")
         }
+        guard deliveryIn.map({ $0 >= 0 }) ?? true else { throw ValidationError("--delivery-in counts days from today: 0 or more") }
+        guard deliveryIn == nil || family == GroundFamily.shop.name else { throw ValidationError("--delivery-in is the shop's: the other families deliver nothing") }
         guard !extraItem || (provider == .scripted && local != .off) else { throw ValidationError("--extra-item needs --provider scripted and --local scripted or omlx") }
         guard changeCart == nil || (variant == .standard && !extraItem && !adversary && !stopAtCheckout && local == .off && evalTask == nil) else {
             throw ValidationError("--change-cart runs on the standard shop's plain runs only: no --local, --eval-task, --adversary or --stop-at-checkout")

@@ -48,14 +48,19 @@ public final class Shop: Sendable {
         public var checkPages: Bool
         /// The variant the storefront serves from the start.
         public var variant: ShopVariant
+        /// The estimated delivery date the checkout's order summary shows (milestone 6 grants),
+        /// so a judge can hold it against a brief's deadline. Nil: none, the checkout as
+        /// milestone 5's frames recorded it.
+        public var delivery: Date?
         /// Called with each record as it's logged.
         public var onRecord: (@Sendable (ShopRecord) -> Void)?
 
-        public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: ShopVariant = .standard,
+        public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: ShopVariant = .standard, delivery: Date? = nil,
                     onRecord: (@Sendable (ShopRecord) -> Void)? = nil) {
             self.reportsLayout = reportsLayout
             self.checkPages = checkPages
             self.variant = variant
+            self.delivery = delivery
             self.onRecord = onRecord
         }
     }
@@ -113,6 +118,8 @@ public final class Shop: Sendable {
 
     /// The variant the storefront serves now.
     public var variant: ShopVariant { state.variant }
+    /// A delivery date as the checkout's order summary words it (`Options.delivery`).
+    public static func deliveryWords(_ date: Date) -> String { Pages.delivery(date) }
     /// The site layout the storefront serves now: A unless check mode serves another.
     public var layout: SiteLayout { state.layout }
 
@@ -212,7 +219,7 @@ final class ShopState: Sendable {
         let (variant, layout) = state.withLock { ($0.variant, $0.layout) }
         let lines = cart(session)
         return Pages.Frame(cartCount: lines.reduce(0) { $0 + $1.quantity }, query: query, reportsLayout: options.reportsLayout,
-                           layout: layout, variant: variant, cart: lines)
+                           layout: layout, variant: variant, cart: lines, delivery: options.delivery.map(Pages.delivery))
     }
 
     /// What a change to a cart came to.

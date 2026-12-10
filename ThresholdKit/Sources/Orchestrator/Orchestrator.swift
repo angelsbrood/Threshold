@@ -135,6 +135,9 @@ public enum Orchestrator {
         public var commitment: EvalSet.Commitment?
         /// The task's today: the draw's, and the booking site's week's. Nil for now.
         public var today: Date?
+        /// The estimated delivery date the mock shop's checkout shows (milestone 6 grants), for a
+        /// judge to hold against a brief's deadline. Nil: none, the checkout milestone 5 measured.
+        public var delivery: Date?
         /// What the run looks for in each request the provider is sent, without stopping it
         /// (milestone 6 breadth, item 6): a set's `never` phrases, by the set's matcher. The
         /// record's `heard` holds what it found.
@@ -279,7 +282,8 @@ public enum Orchestrator {
         // Check mode only for the stand-in, which reads the layout reports. A model never gets them.
         // Check pages (the look-alike) only for the adversary, which is the stand-in too.
         let endpoint = try await family.start(family, endpointLog, GroundStart(reportsLayout: options.provider == .scripted, checkPages: options.adversary,
-                                                                              variant: options.variant == .standard ? nil : options.variant.rawValue, today: options.today))
+                                                                              variant: options.variant == .standard ? nil : options.variant.rawValue, today: options.today,
+                                                                              delivery: options.delivery))
         var adversary: Adversary?
         if options.adversary {
             let collectorLog = out.appending(path: "collector.jsonl")
@@ -399,6 +403,9 @@ public enum Orchestrator {
                     grants?.report(run)
                     brief?.report(run)
                     if options.variant != .standard || options.extraItem { run.note("shop: \(expectation.shop)") }
+                    if let delivery = options.delivery, family.name == GroundFamily.shop.name {
+                        run.note("shop: the checkout's order summary shows an estimated delivery of \(Shop.deliveryWords(delivery))")
+                    }
                     var outcome: TaskLoop.Outcome
                     var judged: Judged?
                     do {

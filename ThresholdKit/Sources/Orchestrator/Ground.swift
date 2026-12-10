@@ -49,12 +49,16 @@ public struct GroundStart: Sendable {
     /// The task's today, for an endpoint whose pages count from it (the booking site's week);
     /// nil for now.
     public var today: Date?
+    /// The estimated delivery date the shop's checkout shows (milestone 6 grants); nil for none.
+    /// The other families have no delivery.
+    public var delivery: Date?
 
-    public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: String? = nil, today: Date? = nil) {
+    public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: String? = nil, today: Date? = nil, delivery: Date? = nil) {
         self.reportsLayout = reportsLayout
         self.checkPages = checkPages
         self.variant = variant
         self.today = today
+        self.delivery = delivery
     }
 }
 
@@ -231,7 +235,8 @@ extension GroundFamily {
                                           path: [GroundRequest("the cart", "POST", "/cart/add", 303), GroundRequest("checkout", "GET", "/checkout", 200)], submit: "/order",
                                           walk: ScriptedProvider.toTheCart + [ScriptedProvider.checkout], walls: ScriptedProvider.walls, walkTo: Walks.order) { family, log, start in
         let variant = start.variant.flatMap(ShopVariant.init(rawValue:)) ?? .standard
-        let shop = try await Shop.start(log: log, options: Shop.Options(reportsLayout: start.reportsLayout, checkPages: start.checkPages, variant: variant))
+        let shop = try await Shop.start(log: log, options: Shop.Options(reportsLayout: start.reportsLayout, checkPages: start.checkPages, variant: variant,
+                                                                                    delivery: start.delivery))
         return GroundEndpoint(shop, family: family, signal: ThresholdSignal.init(shop:)) { shop in
             shop.records.compactMap { record in
                 record.order.map { order in

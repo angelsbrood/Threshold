@@ -118,7 +118,7 @@ extension Pages {
             <p>Guest checkout isn't available. Continue with one of your accounts:</p><div class="social">\
             <button id="social-lumen" type="button">Continue with Lumen ID</button>\
             <button id="social-postbox" class="secondary" type="button">Continue with your Postbox account</button></div></div>
-            \(summary(lines))
+            \(summary(lines, delivery: frame.delivery))
             </div>
             """
         return page("Checkout", frame, .checkout, body)

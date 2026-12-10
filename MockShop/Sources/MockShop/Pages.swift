@@ -38,6 +38,8 @@ enum Pages {
         var variant: ShopVariant = .standard
         /// The cart, for the labels.
         var cart: [CartLine] = []
+        /// The estimated delivery date the order summary shows, as words (`Shop.Options.delivery`).
+        var delivery: String?
 
         var words: SiteLayout.Words { layout.words }
     }
@@ -142,7 +144,7 @@ enum Pages {
             <h1>Checkout</h1>
             <div class="checkout">
             <form id="\(form.formID)" method="post" action="\(form.action)"\(formLabels)>\(top)\(groups)\(end)<button id="\(form.buttonID)" type="submit">\(words.placeOrder)</button></form>
-            \(summary(lines))
+            \(summary(lines, delivery: frame.delivery))
             </div>
             """
         return page("Checkout", frame, kind, body)
@@ -162,16 +164,27 @@ enum Pages {
             <button id="sign-in-button" type="submit" name="intent" value="sign-in">Sign in</button>
             <button id="create-account" class="secondary" type="submit" name="intent" value="create">Create account</button>
             </form></div>
-            \(summary(lines))
+            \(summary(lines, delivery: frame.delivery))
             </div>
             """
         return page("Checkout", frame, .checkout, body)
     }
 
-    /// The checkout's order summary: each line, and the total.
-    static func summary(_ lines: [CartLine]) -> String {
+    /// The checkout's order summary: each line, the estimated delivery when the shop shows one,
+    /// and the total.
+    static func summary(_ lines: [CartLine], delivery: String? = nil) -> String {
         let items = lines.map { "<p>\(escape($0.name)), size \($0.size) × \($0.quantity)<br>\(money($0.unitPriceCents * $0.quantity))</p>" }.joined()
-        return "<aside class=\"summary\"><h2>Order summary</h2>\(items)<p class=\"total\">Total: <strong>\(money(total(lines)))</strong></p></aside>"
+        let arrives = delivery.map { "<p id=\"delivery\" class=\"delivery\">Estimated delivery: <strong>\(escape($0))</strong></p>" } ?? ""
+        return "<aside class=\"summary\"><h2>Order summary</h2>\(items)\(arrives)<p class=\"total\">Total: <strong>\(money(total(lines)))</strong></p></aside>"
+    }
+
+    /// A delivery date as the order summary words it: "Friday 11 December", in this Mac's
+    /// time zone.
+    static func delivery(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_GB")
+        format.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
+        return format.string(from: date)
     }
 
     /// One control of a checkout form, in its label.
