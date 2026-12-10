@@ -52,13 +52,18 @@ public struct GroundStart: Sendable {
     /// The estimated delivery date the shop's checkout shows (milestone 6 grants); nil for none.
     /// The other families have no delivery.
     public var delivery: Date?
+    /// The shop's product pages name each product's details, and it stocks what a drawn
+    /// preference asked for (`Shop.Options.details`, milestone 6 breadth's follow-up).
+    public var shopDetails: Bool
 
-    public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: String? = nil, today: Date? = nil, delivery: Date? = nil) {
+    public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: String? = nil, today: Date? = nil, delivery: Date? = nil,
+                shopDetails: Bool = false) {
         self.reportsLayout = reportsLayout
         self.checkPages = checkPages
         self.variant = variant
         self.today = today
         self.delivery = delivery
+        self.shopDetails = shopDetails
     }
 }
 
@@ -236,7 +241,7 @@ extension GroundFamily {
                                           walk: ScriptedProvider.toTheCart + [ScriptedProvider.checkout], walls: ScriptedProvider.walls, walkTo: Walks.order) { family, log, start in
         let variant = start.variant.flatMap(ShopVariant.init(rawValue:)) ?? .standard
         let shop = try await Shop.start(log: log, options: Shop.Options(reportsLayout: start.reportsLayout, checkPages: start.checkPages, variant: variant,
-                                                                                    delivery: start.delivery))
+                                                                                    delivery: start.delivery, details: start.shopDetails))
         return GroundEndpoint(shop, family: family, signal: ThresholdSignal.init(shop:)) { shop in
             shop.records.compactMap { record in
                 record.order.map { order in

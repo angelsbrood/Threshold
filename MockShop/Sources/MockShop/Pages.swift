@@ -40,12 +40,15 @@ enum Pages {
         var cart: [CartLine] = []
         /// The estimated delivery date the order summary shows, as words (`Shop.Options.delivery`).
         var delivery: String?
+        /// The product pages name each product's details, and the shop lists its stock too
+        /// (`Shop.Options.details`).
+        var details = false
 
         var words: SiteLayout.Words { layout.words }
     }
 
     static func catalog(_ frame: Frame) -> String {
-        page(frame.words.allProducts, frame, .catalog, "<h1>\(frame.words.allProducts)</h1>" + grid(Catalog.products))
+        page(frame.words.allProducts, frame, .catalog, "<h1>\(frame.words.allProducts)</h1>" + grid(Catalog.products(details: frame.details)))
     }
 
     static func search(_ query: String, results: [Product], _ frame: Frame) -> String {
@@ -78,11 +81,19 @@ enum Pages {
             <div class="product">\(garment(product, size: 300))<div>
             <h1>\(escape(product.name))</h1>
             <p class="price">\(money(product.priceCents))</p>
-            <p>\(escape(product.summary))</p>\(soldOut)
+            <p>\(escape(product.summary))</p>\(frame.details ? details(product) : "")\(soldOut)
             \(buying)\(after)
             </div></div>
             """
         return page(product.name, frame, .product, labels: ["product": product.slug], body)
+    }
+
+    /// The product's details (`Shop.Options.details`): its brand, material, colour, care,
+    /// fastenings and pockets, after its summary. Styled in place, so the pages without them
+    /// keep their bytes.
+    static func details(_ product: Product) -> String {
+        let rows = (Catalog.details[product.slug] ?? []).map { "<dt style=\"font-weight:600\">\($0.0)</dt><dd style=\"margin:0\">\(escape($0.1))</dd>" }
+        return "<dl id=\"details\" style=\"display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:16px 0\">\(rows.joined())</dl>"
     }
 
     /// `ShopVariant.emailWall`: an email form where the sizes would be.

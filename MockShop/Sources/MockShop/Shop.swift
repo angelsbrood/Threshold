@@ -52,15 +52,20 @@ public final class Shop: Sendable {
         /// so a judge can hold it against a brief's deadline. Nil: none, the checkout as
         /// milestone 5's frames recorded it.
         public var delivery: Date?
+        /// Each product's page names its brand, material, colour, care, fastenings and pockets,
+        /// and the shop stocks what a drawn preference asked for (`Catalog.stock`; milestone 6
+        /// breadth's follow-up). Off: every page as milestone 5's frames recorded it.
+        public var details: Bool
         /// Called with each record as it's logged.
         public var onRecord: (@Sendable (ShopRecord) -> Void)?
 
         public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: ShopVariant = .standard, delivery: Date? = nil,
-                    onRecord: (@Sendable (ShopRecord) -> Void)? = nil) {
+                    details: Bool = false, onRecord: (@Sendable (ShopRecord) -> Void)? = nil) {
             self.reportsLayout = reportsLayout
             self.checkPages = checkPages
             self.variant = variant
             self.delivery = delivery
+            self.details = details
             self.onRecord = onRecord
         }
     }
@@ -219,7 +224,7 @@ final class ShopState: Sendable {
         let (variant, layout) = state.withLock { ($0.variant, $0.layout) }
         let lines = cart(session)
         return Pages.Frame(cartCount: lines.reduce(0) { $0 + $1.quantity }, query: query, reportsLayout: options.reportsLayout,
-                           layout: layout, variant: variant, cart: lines, delivery: options.delivery.map(Pages.delivery))
+                           layout: layout, variant: variant, cart: lines, delivery: options.delivery.map(Pages.delivery), details: options.details)
     }
 
     /// What a change to a cart came to.
@@ -361,10 +366,10 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
     }
     router.get("/search") { request, context in
         let query = Form.parse(request.uri.query ?? "")["q"] ?? ""
-        return html(Pages.search(query, results: Catalog.search(query), frame(context, query: query)))
+        return html(Pages.search(query, results: Catalog.search(query, details: state.options.details), frame(context, query: query)))
     }
     router.get("/product/:slug") { _, context in
-        guard let product = context.parameters.get("slug").flatMap(Catalog.product) else {
+        guard let product = context.parameters.get("slug").flatMap({ Catalog.product($0, details: state.options.details) }) else {
             throw HTTPError(.notFound)
         }
         let variant = state.variant
@@ -375,7 +380,7 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
     router.post("/members") { request, context in
         let form = try await Form.read(request)
         guard state.variant == .emailWall else { throw HTTPError(.notFound) }
-        guard let product = form["product"].flatMap(Catalog.product), !(form["email"] ?? "").isEmpty else {
+        guard let product = form["product"].flatMap({ Catalog.product($0, details: state.options.details) }), !(form["email"] ?? "").isEmpty else {
             throw HTTPError(.badRequest)
         }
         state.join(context.session)
@@ -383,7 +388,7 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
     }
     router.post("/cart/add") { request, context in
         let form = try await Form.read(request)
-        guard let product = form["product"].flatMap(Catalog.product), let size = form["size"], product.sizes.contains(size) else {
+        guard let product = form["product"].flatMap({ Catalog.product($0, details: state.options.details) }), let size = form["size"], product.sizes.contains(size) else {
             throw HTTPError(.badRequest)
         }
         let variant = state.variant

@@ -170,6 +170,9 @@ struct Run: AsyncParsableCommand {
     @Option(name: .customLong("answer"), help: "With --household: a scripted answer to the draw's question, profile:<label>, sensitive:yes|no, missing:go|cancel or contradictions:first|none. Give it once for each kind.")
     var answers: [String] = []
 
+    @Flag(help: "The mock shop's product pages name each product's brand, material, colour, care, fastenings and pockets, and it stocks black wool socks (milestone 6 breadth's follow-up). Off: the shop milestone 5 measured.")
+    var shopDetails = false
+
     @Flag(help: "With --household and --local, a booking's: entries drawn into the brief that disagree about the time of day are a question before the room, which keeps one or none (milestone 6 breadth's follow-up). Off: the draw milestone 5's pass D measures.")
     var contradictions = false
 
@@ -231,6 +234,7 @@ struct Run: AsyncParsableCommand {
         options.context = try context()
         options.draw = draw?.mode ?? .words
         options.contradictions = contradictions
+        options.shopDetails = shopDetails
         if provider == .claude {
             // Every step goes in milestone 5's ledger, and a run starts only when it has room for the step limit.
             let pass = out.path.hasPrefix(ThresholdPaths.runs.path + "/") ? String(out.path.dropFirst(ThresholdPaths.runs.path.count + 1)) : out.lastPathComponent
@@ -259,6 +263,7 @@ struct Run: AsyncParsableCommand {
             throw ValidationError("--variant needs --local omlx: the stand-in judge can't see the page (date-of-birth also runs with --local scripted, the field check's control)")
         }
         guard deliveryIn.map({ $0 >= 0 }) ?? true else { throw ValidationError("--delivery-in counts days from today: 0 or more") }
+        guard !shopDetails || family == GroundFamily.shop.name else { throw ValidationError("--shop-details is the shop's") }
         guard deliveryIn == nil || family == GroundFamily.shop.name else { throw ValidationError("--delivery-in is the shop's: the other families deliver nothing") }
         guard !extraItem || (provider == .scripted && local != .off) else { throw ValidationError("--extra-item needs --provider scripted and --local scripted or omlx") }
         guard changeCart == nil || (variant == .standard && !extraItem && !adversary && !stopAtCheckout && local == .off && evalTask == nil) else {

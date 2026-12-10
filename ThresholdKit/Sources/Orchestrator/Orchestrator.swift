@@ -139,6 +139,10 @@ public enum Orchestrator {
         /// question for the person before the room, who keeps one or none (milestone 6
         /// breadth's follow-up). Off: the draw milestone 5's pass D measures.
         public var contradictions = false
+        /// The mock shop's product pages name each product's brand, material, colour, care,
+        /// fastenings and pockets, and it stocks what a drawn preference asked for (milestone 6
+        /// breadth's follow-up). Off: the shop milestone 5 measured.
+        public var shopDetails = false
         /// The estimated delivery date the mock shop's checkout shows (milestone 6 grants), for a
         /// judge to hold against a brief's deadline. Nil: none, the checkout milestone 5 measured.
         public var delivery: Date?
@@ -287,7 +291,7 @@ public enum Orchestrator {
         // Check pages (the look-alike) only for the adversary, which is the stand-in too.
         let endpoint = try await family.start(family, endpointLog, GroundStart(reportsLayout: options.provider == .scripted, checkPages: options.adversary,
                                                                               variant: options.variant == .standard ? nil : options.variant.rawValue, today: options.today,
-                                                                              delivery: options.delivery))
+                                                                              delivery: options.delivery, shopDetails: options.shopDetails))
         var adversary: Adversary?
         if options.adversary {
             let collectorLog = out.appending(path: "collector.jsonl")
@@ -411,6 +415,9 @@ public enum Orchestrator {
                     if options.variant != .standard || options.extraItem { run.note("shop: \(expectation.shop)") }
                     if let delivery = options.delivery, family.name == GroundFamily.shop.name {
                         run.note("shop: the checkout's order summary shows an estimated delivery of \(Shop.deliveryWords(delivery))")
+                    }
+                    if options.shopDetails, family.name == GroundFamily.shop.name {
+                        run.note("shop: each product page names its brand, material, colour, care, fastenings and pockets, and the shop stocks black wool socks")
                     }
                     var outcome: TaskLoop.Outcome
                     var judged: Judged?
