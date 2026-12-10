@@ -17,6 +17,55 @@ struct ListenerProbeTests {
         #expect(fixture.entries(.opened).isEmpty)
     }
 
+    @Test("Once the handshake is done the receive decides: a drop that reaches the state handler first is still a refusal (item 9's order), and bytes before a drop still an answer")
+    func theReceiveDecidesAfterTheHandshake() {
+        let dropped = NWConnection.State.failed(.posix(.ENOTCONN))
+        var ending = ListenerProbe.DialEnding()
+        #expect(ending.state(.preparing) == nil && ending.state(.ready) == nil)
+        #expect(ending.state(dropped) == nil && ending.state(.waiting(.posix(.ENOTCONN))) == nil)
+        #expect(ListenerProbe.DialEnding.received(nil) == .refusedAfterHandshake)
+        #expect(ListenerProbe.DialEnding.received(Data()) == .refusedAfterHandshake)
+        #expect(ListenerProbe.DialEnding.received(Data([1, 2, 3])) == .answered(bytes: 3))
+
+        // Before the handshake, the state settles it.
+        var early = ListenerProbe.DialEnding()
+        #expect(early.state(.failed(.posix(.ECONNREFUSED))) == .notListening)
+        #expect(early.state(dropped) == .failed("\(NWError.posix(.ENOTCONN))"))
+        #expect(early.state(.waiting(.posix(.ENETUNREACH))) == .failed("\(NWError.posix(.ENETUNREACH))"))
+        guard case .refusedInHandshake? = early.state(.failed(.tls(errSSLBadCert))) else {
+            Issue.record("a TLS failure before the handshake is done is a refusal in the handshake")
+            return
+        }
+    }
+
+    @Test("A listener that sends bytes and then drops the connection answered, on every one of 10 dials")
+    func bytesThenADropIsAnAnswer() async throws {
+        let test = try TestCA()
+        let options = NWProtocolQUIC.Options(alpn: [LinkWire.alpn])
+        sec_protocol_options_set_local_identity(options.securityProtocolOptions, sec_identity_create(try test.identity(.server))!)
+        let listener = try LinkListener(port: 0, parameters: NWParameters(quic: options))
+        try await listener.waitUntilReady()
+        let port = try #require(listener.port)
+        let server = Task {
+            for try await tunnel in listener.tunnels {
+                for await stream in tunnel.streams {
+                    _ = try? await stream.send(LinkWire.ErrorFrame(code: LinkWire.Code.tripwire, message: "refused"))
+                    // Long enough for the bytes to leave: a drop at once can discard them, and
+                    // then no client could see them (`DialEnding`).
+                    try? await Task.sleep(for: .milliseconds(50))
+                    tunnel.cancel()
+                }
+            }
+        }
+        defer {
+            server.cancel()
+            listener.cancel()
+        }
+        var answers: [ListenerProbe.Answer] = []
+        for _ in 1...10 { answers.append(await ListenerProbe.dialWithoutCertificate(host: "127.0.0.1", port: port)) }
+        #expect(answers.allSatisfy { if case .answered = $0 { true } else { false } }, "\(answers.filter { if case .answered = $0 { false } else { true } })")
+    }
+
     @Test("A listener that takes a client with no certificate answers, and the probe says so")
     func aListenerWithoutClientAuthenticationAnswers() async throws {
         let test = try TestCA()

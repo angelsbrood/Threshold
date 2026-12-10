@@ -1,6 +1,7 @@
 import Envelope
 import Foundation
 import Network
+import Synchronization
 
 /// The listener's positive control in every run (work item 8): a client with no certificate
 /// dials the Mac's listener, as the phone would, and must be refused at TLS.
@@ -59,30 +60,53 @@ public enum ListenerProbe {
             let finish: @Sendable (Answer) -> Void = { answer in
                 if once.resume(.success(answer)) { connection.cancel() }
             }
+            let ending = Mutex(DialEnding())
             connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
+                if case .ready = state {
                     connection.send(content: hello, completion: .contentProcessed { _ in })
                     connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { data, _, _, _ in
-                        if let data, !data.isEmpty {
-                            finish(.answered(bytes: data.count))
-                        } else {
-                            finish(.refusedAfterHandshake)
-                        }
+                        finish(DialEnding.received(data))
                     }
-                case .waiting(let error), .failed(let error):
-                    switch error {
-                    case .posix(.ECONNREFUSED): finish(.notListening)
-                    case .tls: finish(.refusedInHandshake("\(error)"))
-                    default: finish(.failed("\(error)"))
-                    }
-                default:
-                    break
                 }
+                if let answer = ending.withLock({ $0.state(state) }) { finish(answer) }
             }
             connection.start(queue: linkQueue)
             linkQueue.asyncAfter(deadline: .now() + timeout) { finish(.silent) }
         }
         return answer ?? .failed("the dial ended without an answer")
+    }
+
+    /// How a dial ends, from its connection's states in the order they come. Before the
+    /// handshake is done, a failed or waiting state settles it. After, the receive does:
+    /// the listener's drop can reach the state handler as a failure before the receive
+    /// completes (item 9, 2026-12-09: "Socket is not connected" on 3 of 40 dials of the
+    /// Mac's listener), and only the receive can tell a drop with nothing sent back from
+    /// bytes followed by a drop. What the client sees is all it can judge: bytes a listener
+    /// dropped before they left it read as a refusal, as they always could.
+    struct DialEnding: Sendable {
+        private(set) var ready = false
+
+        /// The answer `state` settles, or nil while the dial is still open.
+        mutating func state(_ state: NWConnection.State) -> Answer? {
+            switch state {
+            case .ready:
+                ready = true
+                return nil
+            case .waiting(let error), .failed(let error):
+                guard !ready else { return nil }
+                switch error {
+                case .posix(.ECONNREFUSED): return .notListening
+                case .tls: return .refusedInHandshake("\(error)")
+                default: return .failed("\(error)")
+                }
+            default:
+                return nil
+            }
+        }
+
+        /// The answer the receive after the handshake settles: bytes back, or a drop with none.
+        static func received(_ data: Data?) -> Answer {
+            if let data, !data.isEmpty { .answered(bytes: data.count) } else { .refusedAfterHandshake }
+        }
     }
 }
