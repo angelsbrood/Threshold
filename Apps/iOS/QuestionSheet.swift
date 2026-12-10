@@ -227,9 +227,11 @@ struct QuestionSheet: View {
                 }
             } footer: {
                 if index == question.sensitive.count - 1 {
-                    // Why, then who sees it (decision 4: the plainer line, true by the brief's checks).
-                    Text("Threshold thinks \(question.sensitive.count == 1 ? String(localized: "this note") : String(localized: "these notes")) may matter for this task. Your Mac reads what you let it use. \(Text(link.agent(for: question.task))) is told only what the task needs, never the note itself.",
-                         comment: "Under the notes marked to ask first. The first variable is \"this note\" or \"these notes\"; the second names the agent, such as Claude.")
+                    // Why, then who sees it (decision 4: the plainer line, true by the brief's checks),
+                    // then what Don't Use It means: a note left out has no effect at all, so a
+                    // declined allergy doesn't keep its material out of the task (`Draw.applying`).
+                    Text("Threshold thinks \(question.sensitive.count == 1 ? String(localized: "this note") : String(localized: "these notes")) may matter for this task. Your Mac reads what you let it use. \(Text(link.agent(for: question.task))) is told only what the task needs, never the note itself. A note you don't use plays no part in the task, as if it weren't in your vault.",
+                         comment: "Under the notes marked to ask first. The first variable is \"this note\" or \"these notes\"; the second names the agent, such as Claude. The last sentence says what Don't Use It means: the task goes ahead without the note, as if the person had never written it.")
                 }
             }
         }

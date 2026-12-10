@@ -1063,13 +1063,13 @@
     "Threshold needs Apple's on-device model to tell which event this is, and doesn't guess without it. Nothing was read, and your Mac will ask whether to go on without a date." : {
       "comment" : "The grant sheet, when Apple Intelligence is off."
     },
-    "Threshold thinks %@ may matter for this task. Your Mac reads what you let it use. %@ is told only what the task needs, never the note itself." : {
-      "comment" : "Under the notes marked to ask first. The first variable is \"this note\" or \"these notes\"; the second names the agent, such as Claude.",
+    "Threshold thinks %@ may matter for this task. Your Mac reads what you let it use. %@ is told only what the task needs, never the note itself. A note you don't use plays no part in the task, as if it weren't in your vault." : {
+      "comment" : "Under the notes marked to ask first. The first variable is \"this note\" or \"these notes\"; the second names the agent, such as Claude. The last sentence says what Don't Use It means: the task goes ahead without the note, as if the person had never written it.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Threshold thinks %1$@ may matter for this task. Your Mac reads what you let it use. %2$@ is told only what the task needs, never the note itself."
+            "value" : "Threshold thinks %1$@ may matter for this task. Your Mac reads what you let it use. %2$@ is told only what the task needs, never the note itself. A note you don't use plays no part in the task, as if it weren't in your vault."
           }
         }
       }
