@@ -195,16 +195,27 @@ final class VaultUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@", containing)).firstMatch
     }
 
-    /// Scrolls the list or form until `identifier` is on screen: down it first, then back up.
-    /// The list is swiped, not the app: a swipe on the app as a whole didn't scroll a form
-    /// with the keyboard up. Slowly, so a fling never carries the row past the screen.
+    /// Scrolls the list or form until `identifier` is wholly on screen: down it first, then back
+    /// up. The keyboard goes first, with Return, which ends a one-line field's editing: left up,
+    /// it covers the form's foot, where a swipe up starts on its keys and scrolls nothing
+    /// (iPhone 17e), and where a row under it still counts as hittable (iPhone 18 Pro Max). The
+    /// list is swiped, not the app, and slowly, so a fling never carries the row past the screen.
     private func scrolledTo(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            app.typeText("\n")
+            XCTAssert(wait(until: !keyboard.exists), "Return put the keyboard away")
+        }
         let found = element(identifier, in: app)
         let list = app.collectionViews.firstMatch
-        for _ in 0..<12 where !(found.exists && found.isHittable) {
+        // Hittable alone isn't enough: a row with only a sliver on screen counts as hittable.
+        let onScreen = { found.exists && found.isHittable && app.frame.contains(found.frame) }
+        for _ in 0..<12 {
+            if onScreen() { return found }
             list.swipeUp(velocity: .slow)
         }
-        for _ in 0..<24 where !(found.exists && found.isHittable) {
+        for _ in 0..<24 {
+            if onScreen() { return found }
             list.swipeDown(velocity: .slow)
         }
         return found
