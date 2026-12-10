@@ -235,6 +235,7 @@ extension LocalCommand {
                 case "framing": FramingEval.report(try ResultsLog<FramingEval.Line>.read(folder).1)
                 case "success": SuccessEval.report(try ResultsLog<SuccessEval.Line>.read(folder).1, context: header.configuration.options["context"] ?? "")
                 case "ready": ReadyEval.report(try ResultsLog<ReadyEval.Line>.read(folder).1)
+                case "runs": RunsEval.rebuilt(try ResultsLog<RunsEval.Line>.read(folder).1, header: header, folder: folder)
                 default: throw ValidationError("no report for \(header.configuration.kind) results")
                 }
                 let text = (EvalReport.describe(header) + [""] + lines).joined(separator: "\n") + "\n"

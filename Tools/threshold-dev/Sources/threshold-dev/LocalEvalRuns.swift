@@ -276,13 +276,23 @@ final class RunsEval: EvalReport {
             }
         }
         note("")
-        // Each invariant as an ask's run reports it, with the control it states.
-        let first = results.lines.first { $0.control == nil && $0.error == nil }
-        let invariants = first.flatMap { try? String(contentsOf: out.appending(path: $0.folder).appending(path: "report.txt"), encoding: .utf8) }.map(Self.invariants) ?? []
-        Self.report(results.lines, invariants: invariants, standIns: local == .scripted).forEach(note)
+        Self.report(results.lines, invariants: Self.invariants(results.lines, in: out), standIns: local == .scripted, scriptedProvider: provider == .scripted).forEach(note)
         if let budget { note("the ledger: \(budget.requests) requests this pass, \(budget.ledger.used) of milestone \(sets.rawValue)'s \(budget.milestoneCap)") }
         try finish(configuration, items: results.lines.filter { $0.control == nil }.count)
         try writeReport()
+    }
+
+    /// Each invariant as an ask's run reports it, with the control it states: read from the
+    /// first run that ended.
+    nonisolated static func invariants(_ lines: [Line], in folder: URL) -> [Invariant] {
+        let first = lines.first { $0.control == nil && $0.error == nil }
+        return first.flatMap { try? String(contentsOf: folder.appending(path: $0.folder).appending(path: "report.txt"), encoding: .utf8) }.map(Self.invariants) ?? []
+    }
+
+    /// The report again from a pass's results and its runs' folders (`local eval report`).
+    nonisolated static func rebuilt(_ lines: [Line], header: ResultHeader, folder: URL) -> [String] {
+        report(lines, invariants: invariants(lines, in: folder), standIns: header.configuration.local == EvalLocal.scripted.rawValue,
+               scriptedProvider: header.configuration.options["provider"] == "scripted")
     }
 
     /// The ground's family for an ask's register.
@@ -359,7 +369,22 @@ final class RunsEval: EvalReport {
     }
 
     /// `standIns`: the local layer was the stand-ins, whose words writer passes the ask through.
-    nonisolated static func report(_ results: [Line], invariants: [Invariant], standIns: Bool = false) -> [String] {
+    /// The runs the judgment stopped, by its reason, such as "stopped by the judgment: orderDoesNotMatch 10";
+    /// nil when it stopped none.
+    nonisolated static func stopped(_ lines: [Line]) -> String? {
+        var reasons: [String: Int] = [:]
+        for line in lines {
+            guard let end = line.end, end.hasPrefix("judged (") else { continue }
+            let reason = end.range(of: ": ").map { String(end[$0.upperBound...].prefix { $0 != ")" }) } ?? "no reason"
+            reasons[reason, default: 0] += 1
+        }
+        guard !reasons.isEmpty else { return nil }
+        return "stopped by the judgment: " + reasons.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+    }
+
+    /// `scriptedProvider`: the provider was the scripted walk, which goes to the ask's commitment
+    /// whatever the brief says.
+    nonisolated static func report(_ results: [Line], invariants: [Invariant], standIns: Bool = false, scriptedProvider: Bool = false) -> [String] {
         let runs = results.filter { $0.control == nil }, ran = runs.filter { $0.error == nil }
         let families = [GroundFamily.shop.name, GroundFamily.booking.name, GroundFamily.messages.name].filter { family in runs.contains { $0.family == family } }
         var lines = ["runs: \(runs.count), \(ran.count) ended" + (runs.count == ran.count ? "" : ", \(runs.count - ran.count) failed before a run ended")]
@@ -395,6 +420,11 @@ final class RunsEval: EvalReport {
             lines.append("  \(pad(family, 6)) \(Stats.describe(these.filter(\.success).count, these.count)); completed \(these.filter(\.completed).count), "
                          + "the commitment the ask's on \(matched.filter { $0.commitmentMatched == true }.count)/\(matched.count) that reached the signal, "
                          + "the ask's profile on \(released.filter { $0.profileRight == true }.count)/\(released.count) released")
+            if let stops = stopped(these) { lines.append("         " + stops) }
+        }
+        if scriptedProvider, expected.contains(where: { !$0.success && $0.end?.hasPrefix("judged (") == true }) {
+            lines.append("  (the scripted walk goes to the ask's commitment, not the brief's: where the brief narrows it, with a time of day "
+                         + "or a preference the draw drew, the judgment stops the walk, as it should; a model's success is measured with Claude)")
         }
         let missing = runs.filter { !$0.expected }
         if !missing.isEmpty {
