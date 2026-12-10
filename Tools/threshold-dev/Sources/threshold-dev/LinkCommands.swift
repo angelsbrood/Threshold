@@ -260,7 +260,7 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: Grant
             if let grant {
                 tell("the phone's vault answers \(fields.count) field(s); running the calendar task once")
                 Task {
-                    await desk.perform(GrantOnce.task(for: grant.provider)) { run in
+                    await desk.perform(GrantOnce.task) { run in
                         await GrantOnce.run(run, releaseKey: device.releasePub, setup: grant, out: out, tell: tell)
                     }
                 }

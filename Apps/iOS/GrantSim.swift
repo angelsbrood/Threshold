@@ -70,14 +70,20 @@ enum GrantSim {
                 answeredDate = true
                 say("went on without a date")
             }
-            if let entry = link.tasks.first(where: { $0.id == task }), entry.isFinal, entry.card?.footprint != nil {
+            // The Mac sends the footprint before the final state, so a final card without one is
+            // a run that wrote none: it stopped before its room, as a brief the run can't use does.
+            if let entry = link.tasks.first(where: { $0.id == task }), entry.isFinal {
                 card = entry.card
                 break
             }
             try? await Task.sleep(for: .milliseconds(250))
         }
-        guard let card, let footprint = card.footprint else {
-            say("FAIL the task's card didn't end with a footprint within 15 minutes")
+        guard let card else {
+            say("FAIL the task's card didn't end within 15 minutes")
+            return
+        }
+        guard let footprint = card.footprint else {
+            say("FAIL the task's card ended \(card.state.rawValue) without a footprint: \(card.detail ?? "no detail")")
             return
         }
         let records = link.grantRecords(for: task)

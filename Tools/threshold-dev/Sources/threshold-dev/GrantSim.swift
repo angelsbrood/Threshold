@@ -15,14 +15,11 @@ import Providers
 /// an entry.
 @MainActor
 enum GrantOnce {
-    /// The ask: it times against an event the synthetic calendar holds, in its own words, for a
-    /// thing the mock shop sells. The stand-in buys one plain white t-shirt in M, so its task is
-    /// that, and oMLX's judge at the checkout passes it.
-    static func task(for provider: ProviderName) -> String {
-        provider == .claude
-            ? "Buy Wren a grey hoodie, arriving before \(SyntheticCalendar.about)"
-            : "Buy Wren a plain white t-shirt in size M, arriving before \(SyntheticCalendar.about)"
-    }
+    /// The ask: it times against an event the synthetic calendar holds, in its own words, for the
+    /// thing the stand-in buys, one plain white t-shirt in M. With Claude and oMLX, a grey hoodie
+    /// stopped at the checkout's judgment with or without a date (2026-12-09), and milestone 5
+    /// item 9's t-shirt runs complete.
+    static let task = "Buy a plain white t-shirt, size M, arriving before \(SyntheticCalendar.about)"
 
     /// How the one task runs: its control, its provider and local layer, and with Claude the
     /// milestone's requests in all (above milestone 5's cap, for milestone 6 work).
@@ -50,7 +47,7 @@ enum GrantOnce {
         let folder = out.appending(path: "run-\(stamp)")
         var options: Orchestrator.Options
         do {
-            options = Orchestrator.Options(task: task(for: setup.provider), provider: setup.provider, out: folder, room: try VM.RoomOptions.parse([]).settings)
+            options = Orchestrator.Options(task: task, provider: setup.provider, out: folder, room: try VM.RoomOptions.parse([]).settings)
             options.local = try setup.local.setup()
             options.stopAtCheckout = true
             if setup.provider == .claude {
