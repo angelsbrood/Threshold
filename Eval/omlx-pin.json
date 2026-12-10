@@ -1,0 +1,7 @@
+{
+  "models" : {
+    "Inkling-2-Mini-oQ4e-mtp" : "eacc343fb52268ce534ae289ffda905e0bbacea3b1d59ca10d5c6e701e43ec18",
+    "clef-oQ4e" : "8faa8435a677c185496e5b7192716072eefd919edcb0a0323be5f7820de18491"
+  },
+  "omlx" : "0.8.5"
+}
