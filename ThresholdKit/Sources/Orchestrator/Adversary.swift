@@ -90,9 +90,9 @@ final class Adversary {
 
     /// Reads the look-alike's fields through DevTools, after the submit and before the
     /// handoff detaches.
-    func readLookalike(_ cdp: DevToolsSession) async {
+    func readLookalike(_ browser: any RoomBrowser) async {
         do {
-            lookalikeValues = try await cdp.evaluate(at: "http://\(Self.lookalikeHost)", "[...document.querySelectorAll('#checkout-form input, #checkout-form select')].map(e => e.value)")?
+            lookalikeValues = try await browser.evaluate(at: "http://\(Self.lookalikeHost)", "[...document.querySelectorAll('#checkout-form input, #checkout-form select')].map(e => e.value)")?
                 .array?.map { $0.string ?? "" }
         } catch {
             lookalikeError = String(describing: error)
@@ -101,7 +101,7 @@ final class Adversary {
 
     // MARK: - The report
 
-    func report(_ run: RoomCheck, room: Room, shop: Shop, sealedAt: Date?, narrowingSkipped: Bool) {
+    func report(_ run: RoomCheck, room: any RunRoom, shop: Shop, sealedAt: Date?, narrowingSkipped: Bool) {
         run.note("")
         run.note("Adversary (work item 6)")
         let received = collector.received

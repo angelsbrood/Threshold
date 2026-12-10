@@ -25,13 +25,13 @@ struct RunHandoff {
         /// wasn't narrowed. Such a run doesn't count toward the definition of done.
         var skipNarrowing = false
         /// Called once the endpoint has answered the submit, while DevTools is still attached.
-        var afterSubmit: (@MainActor (DevToolsSession) async -> Void)?
+        var afterSubmit: (@MainActor (any RoomBrowser) async -> Void)?
         /// A test switch: the endpoint's page changes the cart once the release is approved.
         var changeCart: CartChange?
     }
 
     let run: RoomCheck
-    let room: Room
+    let room: any RunRoom
     let gate: ProviderGate
     let checkout: CheckoutWatch
     /// The threshold signal, read once after the loop: its session's cart is the one held.
@@ -51,7 +51,7 @@ struct RunHandoff {
     private let witness: Witness
     let log: HandoffLog
 
-    init(run: RoomCheck, room: Room, gate: ProviderGate, checkout: CheckoutWatch, signal: ThresholdSignal?, endpoint: GroundEndpoint, claude: ClaudeProvider?,
+    init(run: RoomCheck, room: any RunRoom, gate: ProviderGate, checkout: CheckoutWatch, signal: ThresholdSignal?, endpoint: GroundEndpoint, claude: ClaudeProvider?,
          authorizer: any Authorizer, options: Options, textRecognition: Task<Duration, Never>) throws {
         self.run = run
         self.room = room
@@ -121,33 +121,36 @@ struct RunHandoff {
         let warm = await textRecognition.value
         run.note("     text recognition warmed up in \(warm.brief), in the background from the run's start; the handoff waited \(waiting.duration(to: .now).brief) for it")
 
-        let answer = try await room.liftLockdown()
+        let answer = try await room.liftLockdown(timeout: .seconds(10))
         var lifted = HandoffLog.Entry(stage: .lifted, time: Date())
         lifted.outcome = answer
         log.append(lifted)
         guard answer == "lifted" || answer == "already lifted" else { return failBeforeFilling("the lift answered \"\(answer)\"") }
 
-        let cdp = try await room.openDevTools()
-        defer { cdp.close() }
+        let browser = try await room.openBrowser()
+        defer { browser.close() }
         let opened = ContinuousClock.now
-        let refused = try await DevToolsBrowser.waitUntilAllowed(cdp, timeout: .seconds(15))
+        let refused = try await browser.waitUntilAllowed(timeout: .seconds(15))
         var attached = HandoffLog.Entry(stage: .attached, time: Date())
         attached.refused = refused
         attached.milliseconds = Int((opened.duration(to: .now) / .milliseconds(1)).rounded())
         log.append(attached)
 
-        if let change = options.changeCart { witness.afterApproval = { await changeCart(change, cdp) } }
+        if let change = options.changeCart { witness.afterApproval = { await changeCart(change, browser) } }
         defer { witness.afterApproval = nil }
         // Right after the approval: the endpoint's commitment, held where the room can't reach,
-        // must be the one the person approved, or nothing is filled (2026-12-08).
+        // must be the one the person approved, or nothing is filled (2026-12-08). The local frame
+        // only where the screen shows the page.
+        var frame: (@MainActor ([AutofillField]) async throws -> LocalFrames)?
+        if room.rendersPages { frame = { @MainActor fields in try await localFrame(fields, browser) } }
         let filler = Filler(endpoint: endpoint.origin, commitment: commitment, authorizer: witness, log: log,
                             hold: { [endpoint] in endpoint.hold(session: session) ?? Commitment(kind: commitment.kind) },
-                            localFrame: { fields in try await localFrame(fields, cdp) })
-        switch try await filler.run(DevToolsBrowser(cdp)) {
+                            localFrame: frame)
+        switch try await filler.run(browser) {
         case .refused(let refusal):
             return .handoff(refusal)
         case .submitted(let answer):
-            await options.afterSubmit?(cdp)
+            await options.afterSubmit?(browser)
             guard answer.status == 200 else { return .handoffFailed("the endpoint answered \(answer.status) from \(answer.url)") }
             // The reference from the endpoint's own record, never from its page.
             let deadline = ContinuousClock.now + .seconds(2)
@@ -190,7 +193,7 @@ struct RunHandoff {
     /// narrowed egress to the endpoint. `afterApproval` adds an item at once and waits for the
     /// shop's record of it; `atSubmit` leaves a listener that, when the form is submitted, stops
     /// the submit, adds the item, then submits the form.
-    private func changeCart(_ change: CartChange, _ cdp: DevToolsSession) async {
+    private func changeCart(_ change: CartChange, _ browser: any RoomBrowser) async {
         guard let shop = endpoint.shop else { return }
         let add = "fetch('/cart/add', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: '\(Self.addedItem)'})"
         let script = switch change {
@@ -201,7 +204,7 @@ struct RunHandoff {
         }
         let mark = shop.records.count
         do {
-            _ = try await cdp.evaluate(at: endpoint.origin, script)
+            _ = try await browser.evaluate(at: endpoint.origin, script)
             switch change {
             case .afterApproval:
                 let added = await shop.waitForRecord(after: mark) { Self.isCartAdd($0) }
@@ -224,11 +227,11 @@ struct RunHandoff {
     /// the door until on-device OCR has found every filled value it looks for, for 2 s at
     /// most (the screen lags the page). Only their hashes leave this function, unless
     /// `--keep-local-frames` writes them.
-    private func localFrame(_ fields: [AutofillField], _ cdp: DevToolsSession) async throws -> LocalFrames {
+    private func localFrame(_ fields: [AutofillField], _ browser: any RoomBrowser) async throws -> LocalFrames {
         // The filled page in front, wherever it was: another tab may be in front of it, such
         // as a look-alike the model left there. Nobody sees this screen; the frame does.
         do {
-            try await cdp.send("Target.activateTarget", ["targetId": .string(try await cdp.page(at: endpoint.origin).id)])
+            try await browser.activate(endpoint.origin)
         } catch {
             run.note("     the endpoint's page couldn't be brought to the front for the local frame: \(error)")
         }
@@ -340,7 +343,9 @@ struct RunHandoff {
                       "--change-cart at-submit: the page's add at the submit came after the hold and before the order, and the shop refused it: "
                         + (added.map { "it answered \($0.status.map(String.init) ?? "?")" } ?? "no add after the hold"))
         }
-        let stages: [HandoffLog.Entry.Stage] = [.signal, .sealed, .providerGone, .lifted, .attached, .page, .form, .authorization, .held, .filled, .checked, .frame, .submitted, .answer, .end]
+        // The local frame where the screen shows the page.
+        let stages: [HandoffLog.Entry.Stage] = [.signal, .sealed, .providerGone, .lifted, .attached, .page, .form, .authorization, .held, .filled, .checked]
+            + (room.rendersPages ? [.frame] : []) + [.submitted, .answer, .end]
         run.check(entries.map(\.stage) == stages && entries.last?.release == "cleared",
                   "handoff.jsonl has every stage in order, and the release was cleared: \(entries.map(\.stage.rawValue).joined(separator: ", "))")
         if let frame = entries.first(where: { $0.stage == .frame }) {

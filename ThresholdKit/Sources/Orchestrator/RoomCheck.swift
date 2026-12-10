@@ -61,14 +61,46 @@ public final class RoomCheck {
         afterClose: (@MainActor (RoomCheck, Room) async -> Void)? = nil,
         _ body: @MainActor (RoomCheck, Room) async throws -> Void
     ) async throws -> RoomCheck {
+        try await run(tag, out: out, host: host, open: { scan, use in try await manager.withRoom(beforeDelete: scan, use) }, room: { $0 },
+                      beforeDelete: beforeDelete, afterClose: afterClose, body)
+    }
+
+    /// As above, in a room from `rooms`: a clean room's, or the tests' fake's.
+    @discardableResult
+    public static func run(
+        _ tag: String,
+        out: URL,
+        host: String,
+        rooms: any RoomOpener,
+        beforeDelete: (@MainActor (any RunRoom) async -> Void)? = nil,
+        afterClose: (@MainActor (RoomCheck, any RunRoom) async -> Void)? = nil,
+        _ body: @MainActor (RoomCheck, any RunRoom) async throws -> Void
+    ) async throws -> RoomCheck {
+        try await run(tag, out: out, host: host, open: { scan, use in try await rooms.withRunRoom(beforeDelete: scan, use) }, room: { $0 },
+                      beforeDelete: beforeDelete, afterClose: afterClose, body)
+    }
+
+    private static func run<Opened>(
+        _ tag: String,
+        out: URL,
+        host: String,
+        open: @MainActor ((@MainActor (Opened) async -> Void)?, @MainActor (Opened) async throws -> Void) async throws -> Void,
+        room asRunRoom: @escaping @MainActor (Opened) -> any RunRoom,
+        beforeDelete: (@MainActor (Opened) async -> Void)?,
+        afterClose: (@MainActor (RoomCheck, Opened) async -> Void)?,
+        _ body: @MainActor (RoomCheck, Opened) async throws -> Void
+    ) async throws -> RoomCheck {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let run = RoomCheck(out: out, tag: tag, host: host)
-        var opened: Room?
+        var opened: Opened?
         do {
-            try await manager.withRoom(beforeDelete: beforeDelete) { room in
-                opened = room
-                run.note("room \(room.id) ready in \(room.timings.ready.brief): Chromium window \(room.ready.window), screen \(room.ready.width)×\(room.ready.height)")
-                try await body(run, room)
+            try await withoutActuallyEscaping(body) { body in
+                try await open(beforeDelete) { room in
+                    opened = room
+                    let ready = asRunRoom(room)
+                    run.note("room \(ready.id) ready in \(ready.timings.ready.brief): Chromium window \(ready.ready.window), screen \(ready.ready.width)×\(ready.ready.height)")
+                    try await body(run, room)
+                }
             }
         } catch {
             run.fail("stopped early: \(error is CancellationError ? "interrupted" : "\(error)")")
@@ -101,7 +133,7 @@ public final class RoomCheck {
 
     /// Performs an action and notes its round trip.
     @discardableResult
-    public func act(_ room: Room, _ name: String, _ action: Door.Action) async throws -> Door.ActResult {
+    public func act(_ room: any RunRoom, _ name: String, _ action: Door.Action) async throws -> Door.ActResult {
         let started = ContinuousClock.now
         let result = try await room.act(action)
         let took = started.duration(to: .now)
@@ -114,21 +146,21 @@ public final class RoomCheck {
     /// before the first screenshot or after it, as startup's timing falls. So let it settle,
     /// then give the page the focus, and the address-bar steps always start from the same
     /// state. The click is at the screen's centre, where the pointer starts.
-    public func focusThePage(_ room: Room) async throws {
+    public func focusThePage(_ room: any RunRoom) async throws {
         try await act(room, "settle", .wait(milliseconds: 1000))
         try await act(room, "focus-the-page", .click(x: 640, y: 400, button: .left, count: 1))
         previous = try await shoot(room, "page-focused")
     }
 
     /// An action on the browser's own controls: it passes when the screen changes.
-    public func chromeStep(_ room: Room, _ name: String, _ action: Door.Action) async throws {
+    public func chromeStep(_ room: any RunRoom, _ name: String, _ action: Door.Action) async throws {
         try await act(room, name, action)
         let change = try await screenChange(room, name, region: nil)
         check(change.pixels > 0, "\(name): \(change.summary)")
     }
 
     /// Takes a screenshot, writes it as the next numbered PNG, and decodes it.
-    public func shoot(_ room: Room, _ name: String) async throws -> Bitmap {
+    public func shoot(_ room: any RunRoom, _ name: String) async throws -> Bitmap {
         let started = ContinuousClock.now
         let image = try await room.screenshot()
         screenshotTimes.append(started.duration(to: .now))
@@ -144,7 +176,7 @@ public final class RoomCheck {
 
     /// The screen now, compared with the last screenshot. Any egress since the last step
     /// that isn't to `host` is named with this step, so the report says what caused it.
-    public func screenChange(_ room: Room, _ name: String, region: Rect?) async throws -> Bitmap.Change {
+    public func screenChange(_ room: any RunRoom, _ name: String, region: Rect?) async throws -> Bitmap.Change {
         let after = try await shoot(room, name)
         let egress = room.egressLog
         for line in egress.dropFirst(egressSeen) where !allowed(line) {
@@ -161,7 +193,7 @@ public final class RoomCheck {
     }
 
     /// The room's egress went to `host` (and `alsoAllowed`) and nowhere else.
-    public func checkEgress(_ room: Room) {
+    public func checkEgress(_ room: any RunRoom) {
         let egress = room.egressLog
         let elsewhere = egress.filter { !allowed($0) }
         let hosts = ([host] + alsoAllowed).joined(separator: " and ")

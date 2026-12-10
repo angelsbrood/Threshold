@@ -121,6 +121,9 @@ public enum Orchestrator {
         public var family = GroundFamily.shop.name
         /// The families a run can reach.
         public var ground = Ground.standard
+        /// Where the run's room comes from, given its settings (egress included): nil for a
+        /// clean room (`RoomManager`), a fake in the tests (milestone 6 breadth, item 4).
+        public var rooms: (@MainActor (RoomManager.Settings) -> any RoomOpener)?
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
             self.task = task
@@ -267,8 +270,14 @@ public enum Orchestrator {
             var roomSettings = options.room
             roomSettings.egress = EgressPolicy(demoEndpoints: endpoints)
             roomSettings.outboundPatterns = [RunInvariants.tokenPrefix]
-            let manager = RoomManager(settings: roomSettings)
-            if !manager.swept.isEmpty { RoomCheck.echo("[run] swept rooms whose owners had gone: \(manager.swept.joined(separator: ", "))") }
+            let rooms: any RoomOpener
+            if let opener = options.rooms {
+                rooms = opener(roomSettings)
+            } else {
+                let manager = RoomManager(settings: roomSettings)
+                if !manager.swept.isEmpty { RoomCheck.echo("[run] swept rooms whose owners had gone: \(manager.swept.joined(separator: ", "))") }
+                rooms = manager
+            }
             let claude = options.provider == .claude
                 ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude"),
                                                  budget: options.claudeBudget))
@@ -301,7 +310,7 @@ public enum Orchestrator {
             let expectation = options.expectation
 
             do {
-                let checked = try await RoomCheck.run("run", out: out, host: family.host, manager: manager, beforeDelete: { room in
+                let checked = try await RoomCheck.run("run", out: out, host: family.host, rooms: rooms, beforeDelete: { room in
                     await clone.scan(room)
                 }, afterClose: { run, room in
                     run.check(room.removed == true && room.isStopped, "the room was stopped, and its folder and disk clone deleted")

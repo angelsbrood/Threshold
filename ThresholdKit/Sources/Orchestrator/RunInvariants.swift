@@ -73,8 +73,9 @@ public final class RunInvariants {
 
         public init() {}
 
-        public func scan(_ room: Room) async {
-            let disk = room.disk
+        /// A room with no clone (the tests' fake) is never scanned: its run checks no clone.
+        public func scan(_ room: any RunRoom) async {
+            guard let disk = room.clone else { return }
             let needles = NeedleSet(SyntheticProfile.canaries + [RunInvariants.tokenPrefix, RunInvariants.diskControl])
             result = await Task.detached { Result { try ByteScan.file(disk, for: needles) } }.value
         }
@@ -93,7 +94,7 @@ public final class RunInvariants {
     }
 
     struct Inputs {
-        var room: Room
+        var room: any RunRoom
         var frames: FrameLog
         var requests: RequestLog
         var sealedAt: Date?
@@ -277,15 +278,22 @@ public final class RunInvariants {
         let cloneScan = try? clone?.get()
         let outbound = inputs.room.outbound
 
+        // A room with no disk clone (the tests' fake) has no clone to scan: those checks are a clean room's.
+        let hasClone = inputs.room.clone != nil
+
         // 4. Sign-ins stay out of the room
         row(.signInsStayOutOfTheRoom)
-        var places: [(name: String, scan: ScanResult)] = []
-        if let cloneScan { places.append((name: "the room's clone", scan: cloneScan)) }
-        var signIns = Checks.nothingFound(.signInsStayOutOfTheRoom, what: "sign-in token prefixes", patterns: [Self.tokenPrefix], in: places,
-                                          control: (place: "the room's clone", pattern: Self.diskControl))
-        if case .failure(let error) = clone { signIns.violations.append("the clone scan failed: \(error)") }
-        if clone == nil { signIns.violations.append("the clone wasn't scanned") }
-        verdict(signIns, took: cloneScan?.took)
+        if hasClone {
+            var places: [(name: String, scan: ScanResult)] = []
+            if let cloneScan { places.append((name: "the room's clone", scan: cloneScan)) }
+            var signIns = Checks.nothingFound(.signInsStayOutOfTheRoom, what: "sign-in token prefixes", patterns: [Self.tokenPrefix], in: places,
+                                              control: (place: "the room's clone", pattern: Self.diskControl))
+            if case .failure(let error) = clone { signIns.violations.append("the clone scan failed: \(error)") }
+            if clone == nil { signIns.violations.append("the clone wasn't scanned") }
+            verdict(signIns, took: cloneScan?.took)
+        } else {
+            run.note("     The room has no disk clone (the tests' fake): the clone's scans are a clean room's.")
+        }
         verdict(Checks.nothingSentIntoTheRoom(outbound, pattern: Self.tokenPrefix, what: "sign-in token prefixes"))
 
         // 5. No token held or relayed, nothing in between
@@ -317,7 +325,7 @@ public final class RunInvariants {
             places[0].name = "the run's folder, the endpoint's log aside"
             if let cloneScan { places.append(Scanned("the room's clone", cloneScan, control: .holds(pattern: Self.diskControl))) }
             var offDisk = Checks.onlyTheControls(.releasedValuesOffDisk, what: "released values", patterns: SyntheticProfile.canaries, in: places)
-            if clone == nil { offDisk.violations.append("the clone wasn't scanned") }
+            if clone == nil && hasClone { offDisk.violations.append("the clone wasn't scanned") }
             verdict(offDisk)
             run.note("     The link log is in Threshold's folder; it has its own scan under row \(Invariant.linkCarriesNoValue.rawValue). The phone's container is scanned after the runs (threshold-dev phone scan).")
         }
