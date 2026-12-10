@@ -287,7 +287,12 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # in nothing of the Mac's: the run's folder, the link log or the server's lines.
     # GRANT_SIM_CONTROL=paste-canary or misreport runs one round of a row's positive control,
     # which must fail that row. GRANT_SIM_JUDGE=scripted uses the scripted judge, for a
-    # Simulator without Apple's on-device model.
+    # Simulator without Apple's on-device model. GRANT_SIM_LOCAL=omlx runs the draw, the brief's
+    # writer and the judge on oMLX, and the server prints the brief as a "GRANT BRIEF" line. The
+    # stand-in agent doesn't read the brief, so the judge may stop its order when the draw adds the
+    # person's preferences; the round's rows and brief are what it checks.
+    # GRANT_SIM_PROVIDER=claude runs the agent for real, and GRANT_SIM_CLAUDE_CAP raises the
+    # milestone's Claude requests in all above milestone 5's 400, for milestone 6 work.
     device=$(simulator)
     bin=$("$0" host)
     app=$("$0" ios-app simulator)
@@ -300,11 +305,17 @@ print(paired, spent, peers)' "$material/link.jsonl")
     judge=()
     [[ ${GRANT_SIM_JUDGE:-model} == scripted ]] && judge=(-ThresholdScriptedJudge)
     canary="Orchid Room 7Q4X"  # SyntheticCalendar.canary: the title the server never prints
+    provider=${GRANT_SIM_PROVIDER:-scripted}
+    serve=(--grant-control "$control" --grant-provider "$provider" --grant-local "${GRANT_SIM_LOCAL:-scripted}")
+    [[ -n ${GRANT_SIM_CLAUDE_CAP:-} ]] && serve+=(--claude-milestone-cap "$GRANT_SIM_CLAUDE_CAP")
+    # A real agent's run takes minutes; the stand-in's, seconds.
+    wait_for=600
+    [[ $provider == scripted ]] || wait_for=1200
     xcrun simctl boot "$device" 2>/dev/null || true
     xcrun simctl bootstatus "$device" -b >&2
     xcrun simctl install "$device" "$app" >&2
     xcrun simctl privacy "$device" grant calendar moon.Threshold >&2
-    coproc "$bin" link serve --test --enroll --grant --grant-control "$control" --out "$material" 2>"$material/server.txt"
+    coproc "$bin" link serve --test --enroll --grant "${serve[@]}" --out "$material" 2>"$material/server.txt"
     server=$!
     trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
     failures=0
@@ -312,7 +323,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
       read -r -t 30 -p payload || { print -u2 "No pairing code came from threshold-dev link serve --test --enroll --grant."; exit 1; }
       print -u2 "[grant-sim] round $round ($control)"
       grants_before=$(grep -c '^\[link\] GRANT [pf]' "$material/server.txt" || true)
-      ( sleep 600; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
+      ( sleep $wait_for; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
       watchdog=$!
       : > "$material/round-$round.txt"
       xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
@@ -337,6 +348,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
       canary_row=$(print -r -- "$rows" | grep 'grant canary' | sed 's/^.*GRANT ROW //' || true)
       shape_row=$(print -r -- "$rows" | grep 'grant answer' | sed 's/^.*GRANT ROW //' || true)
       leaked=$({ grep -rlF "$canary" "$material" --exclude='round-*.txt' 2>/dev/null || true; } | wc -l | tr -d ' ')
+      brief=$(awk -v n=$grants_before '/^\[link\] GRANT (passed|failed)/ { c++; next } c == n && /^\[link\] GRANT BRIEF/' "$material/server.txt" | sed 's/^.*GRANT BRIEF //')
+      [[ -n $brief ]] && print -u2 -r -- "[grant-sim] the brief: $brief"
       print -u2 -r -- "[grant-sim] rows: ${shape_row:-no answer-shape row}"
       print -u2 -r -- "[grant-sim]       ${canary_row:-no canary row}"
       print -u2 "[grant-sim]       card agrees: $card; the canary in $leaked of the Mac's files (the run, the link log, the server's lines)"

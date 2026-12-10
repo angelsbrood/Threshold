@@ -7,6 +7,7 @@ import Household
 import Link
 import LinkCA
 import Network
+import Providers
 @preconcurrency import Security
 
 // MARK: - link
@@ -73,7 +74,9 @@ struct LinkCommand: AsyncParsableCommand {
                 grant asked over the link, the local layer's stand-ins, and the synthetic calendar's canary for \
                 the report's grant rows, ending at the checkout signal. It prints a "GRANT" line with how the run \
                 ended, and the report's grant rows. --grant-control paste-canary or misreport runs a row's positive \
-                control. scripts/build.sh grant-sim runs it (milestone 6 grants, item 7).
+                control. --grant-provider claude and --grant-local omlx run the agent and the brief's writer for real, \
+                every Claude request in the ledger (--claude-milestone-cap raises the milestone's requests in all, for \
+                milestone 6 work). scripts/build.sh grant-sim runs it (milestone 6 grants, item 7).
                 """
         )
         @Flag(help: "Required: this serves a test CA, never the app's.") var test = false
@@ -84,13 +87,21 @@ struct LinkCommand: AsyncParsableCommand {
         @Flag(help: "With --enroll: run the calendar task for each phone that pairs, and print how it ended.") var grant = false
         @Option(help: "With --grant: none, paste-canary (the note carries the calendar's canary) or misreport (the card is told another outcome).")
         var grantControl: String = "none"
+        @Option(help: "With --grant: the provider, scripted (the default) or claude.") var grantProvider: ProviderName = .scripted
+        @Option(help: "With --grant: the local layer, scripted (the default) or omlx.") var grantLocal: Run.LocalName = .scripted
+        @Option(help: "With --grant-provider claude: the milestone's Claude requests in all, above milestone 5's \(ClaudeBudget.milestoneCap).")
+        var claudeMilestoneCap: Int?
 
         func run() async throws {
             guard test else { throw ValidationError("only --test is served here; Threshold for macOS serves the real link") }
             guard !ask || enroll else { throw ValidationError("--ask needs --enroll: it asks the phone that pairs") }
             guard !grant || (enroll && !ask) else { throw ValidationError("--grant needs --enroll, and not --ask: it runs the phone's calendar task") }
             guard let control = GrantOnce.Control(rawValue: grantControl) else { throw ValidationError("--grant-control is none, paste-canary or misreport") }
-            let grant = grant ? control : nil
+            guard grantProvider == .scripted || grantProvider == .claude else { throw ValidationError("--grant-provider is scripted or claude") }
+            guard grantLocal != .off else { throw ValidationError("--grant-local is scripted or omlx: the grant's note goes to the brief's writer") }
+            guard claudeMilestoneCap == nil || grantProvider == .claude else { throw ValidationError("--claude-milestone-cap is for --grant-provider claude") }
+            guard (claudeMilestoneCap ?? .max) > ClaudeBudget.milestoneCap else { throw ValidationError("--claude-milestone-cap only raises milestone 5's \(ClaudeBudget.milestoneCap)") }
+            let grant = grant ? GrantOnce.Setup(control: control, provider: grantProvider, local: grantLocal, claudeMilestoneCap: claudeMilestoneCap) : nil
             let out = URL(filePath: out, directoryHint: .isDirectory)
             let port = port
             let enroll = enroll
@@ -166,7 +177,7 @@ private func sayOnStderr(_ line: String) {
 }
 
 @MainActor
-private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: GrantOnce.Control? = nil) async throws {
+private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: GrantOnce.Setup? = nil) async throws {
     let tell: @Sendable (String) -> Void = { line in if enroll { sayOnStderr(line) } else { say(line) } }
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     let test = try TestCA()
@@ -249,8 +260,8 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: Grant
             if let grant {
                 tell("the phone's vault answers \(fields.count) field(s); running the calendar task once")
                 Task {
-                    await desk.perform(GrantOnce.task) { run in
-                        await GrantOnce.run(run, releaseKey: device.releasePub, control: grant, out: out, tell: tell)
+                    await desk.perform(GrantOnce.task(for: grant.provider)) { run in
+                        await GrantOnce.run(run, releaseKey: device.releasePub, setup: grant, out: out, tell: tell)
                     }
                 }
                 continue

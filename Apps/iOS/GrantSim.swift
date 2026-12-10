@@ -62,7 +62,8 @@ enum GrantSim {
         let task = prompt.ask.task
         var answeredDate = false
         var card: LinkWire.Card?
-        for _ in 0..<(300 * 4) {
+        // Up to 15 minutes: a real agent's run takes minutes (GRANT_SIM_PROVIDER=claude).
+        for _ in 0..<(900 * 4) {
             if !answeredDate, let question = link.questions.first(where: { $0.task == task && $0.missingDate }) {
                 if case .grant(let shown)? = link.prompt { link.close(shown) }
                 try? await link.answer(question, DrawAnswer())
@@ -76,7 +77,7 @@ enum GrantSim {
             try? await Task.sleep(for: .milliseconds(250))
         }
         guard let card, let footprint = card.footprint else {
-            say("FAIL the task's card didn't end with a footprint within 5 minutes")
+            say("FAIL the task's card didn't end with a footprint within 15 minutes")
             return
         }
         let records = link.grantRecords(for: task)
