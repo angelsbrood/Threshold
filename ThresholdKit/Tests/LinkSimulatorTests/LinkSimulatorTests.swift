@@ -47,7 +47,8 @@ struct LinkSimulatorTests {
         let session = try await LinkSession.open(service.endpoint, parameters: material.parameters(material.client), client: "Threshold link-sim")
         defer { session.close() }
         #expect(session.ack.cluster == material.hash)
-        #expect(session.ack.version == 1)
+        // The dialect both sides speak: this build's first (`LinkWire.dialects`).
+        #expect(session.ack.version == LinkWire.dialects[0])
         for _ in 0..<3 {
             try await session.ping()
         }
