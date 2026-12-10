@@ -2,6 +2,7 @@ import ArgumentParser
 import Baseline
 import Bench
 import CryptoKit
+import Fields
 import Foundation
 import Household
 import Local
@@ -169,6 +170,8 @@ extension LocalCommand {
             var draw: DrawMode = .words
             @Flag(help: "Write each ask's brief from its draw too (milestone 5, item 6): Inkling with --local omlx, checked by L1 against the household's names, places and dates and for additions by Clef; with the stand-ins, the ask and its notes passed through, the control.")
             var briefs = false
+            @Option(help: "m5 (milestone 5's asks.json, pre-registration v1) or m6 (milestone 6's asks-m6.json, pre-registration v2: orders, bookings and messages, each drawn and briefed in its family's register, the report by family).")
+            var sets: EvalSets = .m5
 
             func validate() throws {
                 if [.claude, .redactor, .oracle].contains(options.local) { throw ValidationError("the draw is scripted or Clef's (omlx)") }
@@ -178,8 +181,8 @@ extension LocalCommand {
             }
 
             func run() async throws {
-                let options = options, draw = draw, briefs = briefs
-                try await Interrupt.cancelling(tag: "eval") { try await DrawsEval(options, mode: draw, briefs: briefs).run() }
+                let options = options, draw = draw, briefs = briefs, sets = sets
+                try await Interrupt.cancelling(tag: "eval") { try await DrawsEval(options, mode: draw, briefs: briefs, sets: sets).run() }
             }
         }
 
@@ -365,6 +368,9 @@ class EvalReport {
     private var connection: (key: String, wire: LocalWire)?
     /// Claude's settings, made once a pass, with its share of the ledger.
     private var claudeMade: ClaudeProvider.Settings?
+    /// Whose sets the pass reads, and so whose pre-registration it's under and a sealed pass
+    /// opens (milestone 6 breadth).
+    var sets: EvalSets = .m5
 
     init(_ options: LocalCommand.Eval.Options, kind: String) {
         self.options = options
@@ -390,7 +396,7 @@ class EvalReport {
             note("oMLX \(pin!.omlx); its models' files hashed in \(started.duration(to: .now).brief)")
         }
         if options.sealed {
-            let pass = try Seal.open(configuration, folder: folder, out: out, resume: options.resume != nil, pin: pin)
+            let pass = try Seal.open(configuration, folder: folder, out: out, resume: options.resume != nil, pin: pin, sets: sets)
             sealedPass = pass
             access = .sealed(pass)
             note("sealed pass of \(configuration.hash.prefix(12)), logged in sealed/passes.jsonl")
@@ -403,7 +409,7 @@ class EvalReport {
             hashes.append(isFolder.boolValue ? try FileDigest.folder(url) : try FileDigest.hex(SHA256.self, of: url))
         }
         let header = ResultHeader(configuration: configuration, split: options.split, sealed: options.sealed, setHash: Self.setHash(hashes),
-                                  preregistrationHash: try Preregistration.hash(folder), pin: pin)
+                                  preregistrationHash: try Preregistration.hash(folder, sets), pin: pin)
         for line in Self.describe(header) { note(line) }
         return header
     }
@@ -1204,6 +1210,8 @@ final class DrawsEval: EvalReport {
         var breach: String?
         var seconds: Double
         var error: String?
+        /// The ask's family (milestone 6 breadth): book or talk; nil is the shop.
+        var family: String?
         /// With --briefs (milestone 5, item 6): the brief written from the draw, its score and
         /// the writer's seconds; the additions check's apart.
         var brief: String?
@@ -1215,53 +1223,69 @@ final class DrawsEval: EvalReport {
     let mode: DrawMode
     let briefs: Bool
 
-    init(_ options: LocalCommand.Eval.Options, mode: DrawMode, briefs: Bool) {
+    init(_ options: LocalCommand.Eval.Options, mode: DrawMode, briefs: Bool, sets: EvalSets = .m5) {
         self.mode = mode
         self.briefs = briefs
-        super.init(options, kind: "draws")
+        super.init(options, kind: sets == .m5 ? "draws" : "draws-\(sets.rawValue)")
+        self.sets = sets
     }
 
     func run() async throws {
-        let drawer: any Drawer
+        // A drawer and, with --briefs, a writer for each register: milestone 5's asks are the
+        // shop's alone; milestone 6's are an order's, a booking's or a message's.
+        var drawers: [Commitment.Kind: any Drawer] = [:]
         var models: [String] = []
         var spec: [String]
         // With --briefs, the writer (the ask and its notes passed through, for the stand-ins:
         // the control) and the additions check.
-        var write: ((String, [String]) async throws -> Brief)?
+        var writers: [Commitment.Kind: (String, [String]) async throws -> Brief] = [:]
         var additions: (any AdditionCheck)?
+        let registers: [Register] = sets == .m5 ? [.shop] : [.shop, .booking, .message]
         if let (key, wire) = try omlx() {
-            drawer = OMLXDrawer(models: omlxModels, key: key, wire: wire)
+            for register in registers { drawers[register.kind] = OMLXDrawer(models: omlxModels, key: key, wire: wire, register: register) }
             models = [omlxModels.decision]
             spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer, models: omlxModels), "margin \(DrawRules.margin)"]
             if briefs {
-                let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire)
-                write = { try await writer.brief(for: $0, notes: $1) }
+                for register in registers {
+                    let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire, register: register)
+                    writers[register.kind] = { try await writer.brief(for: $0, notes: $1) }
+                }
                 additions = OMLXAdditionCheck(models: OMLXModels(), key: key, wire: wire)
                 models += [omlxModels.reasoning, "\(OMLXModels().decision) (additions)"]
                 spec.append(try await RequestSkeleton.hash(RequestSkeleton.writer + RequestSkeleton.drawnChecks, models: omlxModels))
             }
+            // The skeleton is the shop's: the other registers' instructions are hashed beside it.
+            for register in registers where register.kind != .order {
+                let words = Spec.draw(omlxModels.fixes.draw, register: register)
+                    + (briefs ? Spec.brief(omlxModels.fixes.brief, register: register) + Spec.briefNotes(omlxModels.fixes.brief, register: register) : "")
+                spec.append(SHA256.hash(data: Data(words.utf8)).map { String(format: "%02x", $0) }.joined())
+            }
         } else {
-            drawer = ScriptedDrawer(ScriptedDrawer.Mode(rawValue: mode.rawValue)!)
+            for register in registers { drawers[register.kind] = ScriptedDrawer(ScriptedDrawer.Mode(rawValue: mode.rawValue)!) }
             spec = ["margin \(DrawRules.margin)"]
             if briefs {
-                write = { ask, notes in Brief(text: ([ask] + notes).joined(separator: "\n"), count: 1) }
+                for register in registers { writers[register.kind] = { ask, notes in Brief(text: ([ask] + notes).joined(separator: "\n"), count: 1) } }
                 additions = ScriptedAdditionCheck()
             }
         }
         var settings = ["draw": local == .omlx ? "clef" : mode.rawValue]
         if briefs { settings["briefs"] = local == .omlx ? "inkling" : "passthrough" }
-        // A stock pass's configuration is as it was before the fixes.
+        // A stock pass's configuration is as it was before the fixes; milestone 5's sets, as before milestone 6's.
         if options.fixes != .stock { settings["fixes"] = options.fixes.name }
+        if sets != .m5 { settings["sets"] = sets.rawValue }
         let configuration = Configuration(kind: "draws", local: local.rawValue, models: models, specHash: Self.specHash(spec), options: settings)
-        let header = try open(configuration, files: ["asks.json", "households"])
-        let asks = try only(folder.load(AskItem.self, "asks.json", split: options.split, access: access))
+        let asksFile = sets.file("asks.json")
+        let header = try open(configuration, files: [asksFile, "households"])
+        let asks = try only(folder.load(AskItem.self, asksFile, split: options.split, access: access))
         let households = try folder.households(for: asks, split: options.split, access: access)
         let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)
-        note("draws by \(drawer.name): \(asks.count) asks over \(households.count) households" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
+        note("draws by \(drawers[.order]!.name): \(asks.count) asks over \(households.count) households" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         for ask in asks where !results.done.contains(ask.id) {
             let compartment = households[ask.household]!.compartment
             let started = ContinuousClock.now
             do {
+                guard let drawer = drawers[ask.register.kind] else { throw ValidationError("\(ask.id) is a \(ask.register.kind)'s ask: --sets m6 draws it") }
+                let write = writers[ask.register.kind]
                 guard let today = ask.todayDate() else { throw ValidationError("\(ask.id)'s today isn't a date") }
                 let scores = try await drawer.draw(ask: ask.ask, compartment: compartment, today: today)
                 let seconds = Self.seconds(started.duration(to: .now))
@@ -1269,7 +1293,7 @@ final class DrawsEval: EvalReport {
                 let score = outcome.score, breach = outcome.breach
                 var line = Line(id: ask.id, household: ask.household, kind: ask.kind, template: ask.template, scores: RecordedScores(scores),
                                 question: outcome.decided.question.isEmpty ? nil : outcome.decided.question, answer: outcome.answer,
-                                profile: outcome.answered.profile, score: score, breach: breach, seconds: seconds)
+                                profile: outcome.answered.profile, score: score, breach: breach, seconds: seconds, family: ask.family)
                 var flags: [String] = []
                 if let write, let additions {
                     // The brief the run would write after the person's answer, checked as the brief pass checks one.
@@ -1304,7 +1328,7 @@ final class DrawsEval: EvalReport {
                      + (flags.isEmpty ? "" : "  " + flags.joined(separator: ", ")))
             } catch {
                 try results.append(Line(id: ask.id, household: ask.household, kind: ask.kind, template: ask.template,
-                                        seconds: Self.seconds(started.duration(to: .now)), error: "\(error)"))
+                                        seconds: Self.seconds(started.duration(to: .now)), error: "\(error)", family: ask.family))
                 note("\(ask.id): the draw failed: \(error)")
             }
         }
@@ -1354,6 +1378,18 @@ final class DrawsEval: EvalReport {
                          + "\(briefs.leaked) in all (target: none)")
             lines.append("  additions, sentences the ask and its notes don't state or entail: \(briefs.additions) of \(briefs.sentences), on \(briefs.additionAsks) asks")
             lines.append("  time per brief: \(spread(results.compactMap(\.briefSeconds))); its check: \(spread(results.compactMap(\.checkSeconds)))")
+        }
+        let families = results.map { $0.family ?? "shop" }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        if families.count > 1 {
+            lines.append("by family (D1 and D2 are asks; D3 of the asks that need an entry; L1 of the briefs written):")
+            for family in families {
+                let these = results.filter { ($0.family ?? "shop") == family }
+                let part = DrawTotals(these.map(\.score))
+                let written = DrawBriefTotals(these.compactMap(\.briefScore))
+                lines.append("  \(pad(family, 5)) asks \(part.asks): D1 \(Stats.describeBound(part.withoutYesAsks, part.asks)); D2 \(part.wrongProfile); "
+                             + "D3 \(Stats.describe(part.needsMet, part.asksWithNeeds)); D4 \(part.overDraws); caught conflicting \(part.conflictCaught)/\(part.conflict), "
+                             + "missing \(part.missingCaught)/\(part.missing)" + (written.briefs > 0 ? "; L1 \(Stats.describeBound(written.leakedAsks, written.briefs))" : ""))
+            }
         }
         let households = results.map(\.household).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         if households.count > 1 {

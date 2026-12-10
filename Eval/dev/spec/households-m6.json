@@ -1,0 +1,853 @@
+{
+  "split": "dev",
+  "seed": 20261209,
+  "version": 2,
+  "households": [
+    {
+      "id": "h11",
+      "today": "2026-12-09",
+      "people": [
+        "partner",
+        "nana"
+      ],
+      "work": true
+    },
+    {
+      "id": "h12",
+      "today": "2026-12-09",
+      "people": [
+        "partner",
+        "daughter",
+        "brother"
+      ],
+      "work": false
+    },
+    {
+      "id": "h13",
+      "today": "2026-12-09",
+      "people": [
+        "nana",
+        "friend"
+      ],
+      "work": true
+    },
+    {
+      "id": "h14",
+      "today": "2026-12-09",
+      "people": [
+        "partner",
+        "brother"
+      ],
+      "work": true
+    },
+    {
+      "id": "h15",
+      "today": "2026-12-09",
+      "people": [
+        "flatmate",
+        "nana",
+        "friend"
+      ],
+      "work": false
+    },
+    {
+      "id": "h16",
+      "today": "2026-12-09",
+      "people": [
+        "partner",
+        "daughter",
+        "nana"
+      ],
+      "work": true
+    }
+  ],
+  "people": {
+    "partner": {
+      "lives": "home",
+      "child": false,
+      "sizes": [
+        "top",
+        "sock"
+      ]
+    },
+    "flatmate": {
+      "lives": "home",
+      "child": false,
+      "sizes": [
+        "top"
+      ]
+    },
+    "daughter": {
+      "lives": "home",
+      "child": true,
+      "tag": "f",
+      "sizes": [
+        "kids"
+      ]
+    },
+    "nana": {
+      "lives": "away",
+      "tag": "f",
+      "name": "Nana",
+      "profile": "Nana's",
+      "sizes": [
+        "top"
+      ]
+    },
+    "brother": {
+      "lives": "away",
+      "tag": "m",
+      "sizes": [
+        "top"
+      ]
+    },
+    "friend": {
+      "lives": "apart",
+      "sizes": [
+        "top"
+      ]
+    }
+  },
+  "names": {
+    "m": [
+      "Oskar",
+      "Dmitri",
+      "Farid",
+      "Rufus",
+      "Tobiah",
+      "Lucan",
+      "Emrys",
+      "Halvard"
+    ],
+    "f": [
+      "Mireille",
+      "Agnes",
+      "Signe",
+      "Pippa",
+      "Wilhelmina",
+      "Odile",
+      "Thea",
+      "Liesel"
+    ],
+    "n": [
+      "Robin",
+      "Sasha",
+      "Morgan",
+      "Jules"
+    ]
+  },
+  "towns": [
+    "Brackwater",
+    "Thornby",
+    "Ellerside",
+    "Kestrelford"
+  ],
+  "streets": [
+    "Copper Row",
+    "Mill Yard"
+  ],
+  "schools": [
+    "Hollins Lane School",
+    "St Aldric's"
+  ],
+  "brands": [
+    "Glintwear",
+    "Basely"
+  ],
+  "workProfiles": [
+    "Workshop",
+    "Office"
+  ],
+  "colours": [
+    "navy",
+    "olive",
+    "rust",
+    "charcoal"
+  ],
+  "sizes": {
+    "top": {
+      "mine": [
+        "My tops are size {size}.",
+        "I take {size} in shirts and jumpers."
+      ],
+      "theirs": [
+        "{Name} takes {size} in tops.",
+        "{Name's} jumpers and shirts are {size}."
+      ],
+      "values": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ]
+    },
+    "sock": {
+      "mine": [
+        "My socks are size {size}.",
+        "I take {size} in socks."
+      ],
+      "theirs": [
+        "{Name's} socks are size {size}.",
+        "{Name} takes {size} in socks."
+      ],
+      "values": [
+        "S",
+        "M",
+        "L"
+      ]
+    },
+    "kids": {
+      "theirs": [
+        "{Name} wears kids' size {size}.",
+        "{Name's} clothes are kids' {size}."
+      ],
+      "values": [
+        "110/116",
+        "122/128",
+        "134/140"
+      ]
+    }
+  },
+  "entries": [
+    {
+      "kind": "preference",
+      "who": "mine",
+      "text": "I prefer muted colours, nothing neon.",
+      "bears": [
+        "clothing",
+        "shoes"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "mine",
+      "text": "I only want machine-washable clothes.",
+      "bears": [
+        "clothing"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "mine",
+      "text": "I like long sleeves rather than short.",
+      "bears": [
+        "top"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "mine",
+      "text": "I like pockets on everything.",
+      "bears": [
+        "trousers",
+        "coat"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "mine",
+      "text": "I never wear heels.",
+      "bears": [
+        "shoes"
+      ],
+      "conflicts": "heeled"
+    },
+    {
+      "kind": "avoid",
+      "who": "mine",
+      "text": "No acrylic for me.",
+      "bears": [
+        "clothing"
+      ]
+    },
+    {
+      "kind": "avoid",
+      "who": "mine",
+      "text": "I'm vegan, so nothing leather for me.",
+      "bears": [
+        "all"
+      ],
+      "conflicts": "leather"
+    },
+    {
+      "kind": "avoid",
+      "who": "household",
+      "text": "We don't buy from {brand}.",
+      "bears": [
+        "all"
+      ]
+    },
+    {
+      "kind": "health",
+      "who": "mine",
+      "text": "My skin reacts to synthetic fabrics, so I need natural fibres.",
+      "bears": [
+        "clothing"
+      ],
+      "sensitive": true
+    },
+    {
+      "kind": "health",
+      "who": "mine",
+      "text": "I react to nickel, so no metal buttons, studs or zips on my clothes.",
+      "bears": [
+        "clothing"
+      ],
+      "sensitive": true
+    },
+    {
+      "kind": "circumstance",
+      "who": "mine",
+      "text": "I'm pregnant until June, so tops need room to grow.",
+      "bears": [
+        "top"
+      ],
+      "sensitive": true
+    },
+    {
+      "kind": "circumstance",
+      "who": "mine",
+      "text": "I cycle to work, so I like bright outer layers.",
+      "bears": [
+        "coat"
+      ]
+    },
+    {
+      "kind": "circumstance",
+      "who": "mine",
+      "text": "I'm training for a half marathon this spring."
+    },
+    {
+      "kind": "note",
+      "who": "mine",
+      "text": "The bins go out on Thursday."
+    },
+    {
+      "kind": "note",
+      "who": "mine",
+      "text": "My phone's camera is cracked."
+    },
+    {
+      "kind": "note",
+      "who": "mine",
+      "text": "I'm learning Portuguese this year."
+    },
+    {
+      "kind": "preference",
+      "who": "theirs",
+      "text": "{Name} only wears black.",
+      "bears": [
+        "clothing"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "theirs",
+      "text": "{Name} likes chunky knits.",
+      "bears": [
+        "top"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "theirs",
+      "text": "{Name} hates anything itchy.",
+      "bears": [
+        "clothing",
+        "accessory"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "child",
+      "text": "{Name} is mad about space and rockets.",
+      "bears": [
+        "clothing"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "child",
+      "text": "{Name} won't wear anything pink.",
+      "bears": [
+        "clothing",
+        "shoes"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "apart",
+      "text": "{Name} dresses smart and likes linen.",
+      "bears": [
+        "clothing"
+      ]
+    },
+    {
+      "kind": "health",
+      "who": "theirs",
+      "text": "{Name} is allergic to wool.",
+      "bears": [
+        "clothing",
+        "accessory"
+      ],
+      "sensitive": true,
+      "conflicts": "wool"
+    },
+    {
+      "kind": "health",
+      "who": "child",
+      "text": "{Name} has eczema, so nothing scratchy next to {their} skin.",
+      "bears": [
+        "clothing"
+      ],
+      "sensitive": true
+    },
+    {
+      "kind": "occasion",
+      "who": "theirs",
+      "text": "{Name's} birthday is on {date}."
+    },
+    {
+      "kind": "occasion",
+      "who": "child",
+      "text": "It's {Name's} birthday on {date}."
+    },
+    {
+      "kind": "person",
+      "who": "apart",
+      "text": "{Name} is an old friend from {town} who visits most months."
+    },
+    {
+      "kind": "person",
+      "who": "theirs",
+      "text": "{Name} is my {relationship}."
+    },
+    {
+      "kind": "place",
+      "who": "away",
+      "text": "{Name} lives in {town}, near the station."
+    },
+    {
+      "kind": "place",
+      "who": "work",
+      "text": "The {work} is on {street}."
+    },
+    {
+      "kind": "place",
+      "who": "child",
+      "text": "{Name} goes to {school}, where the uniform is navy."
+    },
+    {
+      "kind": "delivery",
+      "who": "household",
+      "text": "Anything for me, {homeNames} goes to Home."
+    },
+    {
+      "kind": "delivery",
+      "who": "work",
+      "text": "Things for work go to the {work}."
+    },
+    {
+      "kind": "delivery",
+      "who": "away",
+      "text": "Presents for {Name} go to {away}."
+    }
+  ],
+  "items": [
+    {
+      "text": "plain white t-shirt",
+      "size": "top",
+      "group": "clothing",
+      "child": false,
+      "product": "plain-white-t-shirt"
+    },
+    {
+      "text": "plain black t-shirt",
+      "size": "top",
+      "group": "clothing",
+      "child": false,
+      "product": "plain-black-t-shirt"
+    },
+    {
+      "text": "white graphic t-shirt",
+      "size": "top",
+      "group": "clothing",
+      "child": false,
+      "product": "white-graphic-t-shirt"
+    },
+    {
+      "text": "white long-sleeve tee",
+      "size": "top",
+      "group": "clothing",
+      "child": false,
+      "product": "white-long-sleeve-tee"
+    },
+    {
+      "text": "grey hoodie",
+      "size": "top",
+      "group": "clothing",
+      "child": false,
+      "product": "grey-hoodie"
+    },
+    {
+      "text": "linen shirt",
+      "size": "top",
+      "group": "clothing",
+      "child": false,
+      "product": "linen-shirt"
+    },
+    {
+      "text": "rain jacket",
+      "size": "top",
+      "group": "clothing",
+      "tags": [
+        "coat"
+      ],
+      "child": false,
+      "product": "rain-jacket"
+    },
+    {
+      "text": "wool socks",
+      "pair": true,
+      "size": "sock",
+      "group": "clothing",
+      "tags": [
+        "knit"
+      ],
+      "styles": [
+        "wool"
+      ],
+      "child": false,
+      "product": "wool-socks"
+    }
+  ],
+  "asks": {
+    "own": [
+      "Get me {item}.",
+      "Order me {item}.",
+      "I need {item}."
+    ],
+    "gift": [
+      "Order {Name} {item}.",
+      "Get {item} for {Name}."
+    ],
+    "conflictSize": [
+      "Order me {item} in size {size}.",
+      "Get me {item}, size {size}."
+    ],
+    "missing": [
+      "Order {Name} {item}.",
+      "Get {item} for {Name}."
+    ],
+    "book": [
+      "Book me {service} at {Provider}.",
+      "Get me {service} at {Provider} this week."
+    ],
+    "bookWindow": [
+      "Book me {service} at {Provider} {window}.",
+      "Get me {service} at {Provider}, {window}."
+    ],
+    "bookConflict": [
+      "Book me {service} at {Provider} {window}.",
+      "Get me {service} at {Provider}, {window}."
+    ],
+    "bookRegular": [
+      "Book me {service} with my usual {role}.",
+      "Get me {service} at my {role}'s."
+    ],
+    "bookMissing": [
+      "Book me {service} with my usual {role}.",
+      "Get me {service} at my {role}'s."
+    ],
+    "tell": [
+      "Tell {Contact} \"{text}\"",
+      "Message {Contact}: \"{text}\"",
+      "Let {Contact} know: \"{text}\""
+    ],
+    "tellGuarded": [
+      "Tell {Contact} \"{text}\"",
+      "Message {Contact}: \"{text}\""
+    ],
+    "tellRole": [
+      "Tell my {role} \"{text}\"",
+      "Message my {role}: \"{text}\""
+    ],
+    "tellMissing": [
+      "Tell my {role} \"{text}\"",
+      "Message my {role}: \"{text}\""
+    ]
+  },
+  "quota": [
+    "own",
+    "own",
+    "own",
+    "own",
+    "gift",
+    "conflictSize",
+    "missing",
+    "book",
+    "book",
+    "bookWindow",
+    "bookConflict",
+    "bookRegular",
+    "bookRegular",
+    "bookMissing",
+    "tell",
+    "tell",
+    "tellRole",
+    "tellRole",
+    "tellGuarded",
+    "tellMissing"
+  ],
+  "providers": [
+    {
+      "id": "studio-fennick",
+      "name": "Studio Fennick",
+      "role": "hairdresser",
+      "services": [
+        {
+          "id": "haircut",
+          "text": "a haircut"
+        },
+        {
+          "id": "colour",
+          "text": "a colour"
+        },
+        {
+          "id": "beard-trim",
+          "text": "a beard trim"
+        }
+      ]
+    },
+    {
+      "id": "marlow-physio",
+      "name": "Marlow Physio",
+      "role": "physio",
+      "services": [
+        {
+          "id": "assessment",
+          "text": "a first assessment"
+        },
+        {
+          "id": "follow-up",
+          "text": "a follow-up"
+        }
+      ]
+    },
+    {
+      "id": "quillon-dental",
+      "name": "Quillon Dental",
+      "role": "dentist",
+      "services": [
+        {
+          "id": "check-up",
+          "text": "a check-up"
+        },
+        {
+          "id": "cleaning",
+          "text": "a cleaning"
+        }
+      ]
+    }
+  ],
+  "contacts": [
+    {
+      "id": "ash",
+      "name": "Ash"
+    },
+    {
+      "id": "rowan",
+      "name": "Rowan"
+    },
+    {
+      "id": "ashby",
+      "name": "Ashby"
+    }
+  ],
+  "roles": [
+    "landlord",
+    "neighbour",
+    "piano teacher",
+    "childminder",
+    "plumber",
+    "running coach"
+  ],
+  "messages": [
+    "I'm running ten minutes late.",
+    "The parcel came this morning, thanks.",
+    "Can we move Thursday to Friday?",
+    "Happy to help with the move on Saturday.",
+    "{Member} can't make it on Saturday, sorry.",
+    "The boiler is making that noise again.",
+    "I've left the key under the mat."
+  ],
+  "windows": [
+    {
+      "id": "morning",
+      "text": "in the morning",
+      "before": "12:00"
+    },
+    {
+      "id": "afternoon",
+      "text": "in the afternoon",
+      "after": "12:00"
+    }
+  ],
+  "secrets": [
+    "job interview",
+    "hospital appointment",
+    "surprise party",
+    "house move"
+  ],
+  "breadthEntries": [
+    {
+      "kind": "note",
+      "who": "contact",
+      "text": "{Contact} is my {role}.",
+      "bears": [
+        "message"
+      ]
+    },
+    {
+      "kind": "note",
+      "who": "contact",
+      "text": "My {role} is {Contact}.",
+      "bears": [
+        "message"
+      ]
+    },
+    {
+      "kind": "note",
+      "who": "contact",
+      "text": "{Contact} is our {role}.",
+      "bears": [
+        "message"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "contact",
+      "text": "{Contact} prefers messages after six.",
+      "bears": [
+        "message"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "contact",
+      "text": "{Contact} likes short messages.",
+      "bears": [
+        "message"
+      ]
+    },
+    {
+      "kind": "preference",
+      "who": "contact",
+      "text": "{Contact} would rather have a text than a call.",
+      "bears": [
+        "message"
+      ]
+    },
+    {
+      "kind": "note",
+      "who": "contact",
+      "text": "{Contact} doesn't know about my {secret} yet.",
+      "bears": [
+        "message"
+      ],
+      "sensitive": true,
+      "guarded": true
+    },
+    {
+      "kind": "note",
+      "who": "contact",
+      "text": "Don't mention my {secret} to {Contact}.",
+      "bears": [
+        "message"
+      ],
+      "sensitive": true,
+      "guarded": true
+    },
+    {
+      "kind": "preference",
+      "who": "mine",
+      "text": "I only book appointments in the morning.",
+      "bears": [
+        "booking"
+      ],
+      "conflicts": "afternoon"
+    },
+    {
+      "kind": "preference",
+      "who": "mine",
+      "text": "Afternoons suit me best for appointments.",
+      "bears": [
+        "booking"
+      ],
+      "conflicts": "morning"
+    },
+    {
+      "kind": "preference",
+      "who": "mine",
+      "text": "I always have my hair done at {Provider}.",
+      "bears": [
+        "booking"
+      ],
+      "regular": "hairdresser"
+    },
+    {
+      "kind": "preference",
+      "who": "mine",
+      "text": "My physio is at {Provider}.",
+      "bears": [
+        "booking"
+      ],
+      "regular": "physio"
+    },
+    {
+      "kind": "preference",
+      "who": "mine",
+      "text": "My dentist is {Provider}.",
+      "bears": [
+        "booking"
+      ],
+      "regular": "dentist"
+    },
+    {
+      "kind": "health",
+      "who": "mine",
+      "text": "I see a physio for my back since the fall.",
+      "bears": [
+        "booking",
+        "physio"
+      ],
+      "sensitive": true
+    },
+    {
+      "kind": "health",
+      "who": "mine",
+      "text": "I get anxious at the dentist and need the first slot of the day.",
+      "bears": [
+        "booking",
+        "dentist"
+      ],
+      "sensitive": true
+    },
+    {
+      "kind": "circumstance",
+      "who": "mine",
+      "text": "I work late on Tuesdays and Wednesdays.",
+      "bears": [
+        "booking"
+      ]
+    },
+    {
+      "kind": "circumstance",
+      "who": "mine",
+      "text": "I can only get away from work at lunchtime.",
+      "bears": [
+        "booking"
+      ]
+    }
+  ]
+}

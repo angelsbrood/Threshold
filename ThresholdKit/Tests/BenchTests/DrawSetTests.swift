@@ -337,8 +337,11 @@ extension EvalSetTests {
     func sealedValuesStayOut() throws {
         guard evalFolder.sealedPresent else { return }
         var values: Set<String> = []
-        if let households = try? HouseholdSpec.load(evalFolder, .test) {
-            values.formUnion(households.names.values.flatMap { $0 } + households.towns + households.streets + households.schools + households.brands)
+        for sets in EvalSets.allCases {
+            if let households = try? HouseholdSpec.load(evalFolder, .test, sets) {
+                values.formUnion(households.names.values.flatMap { $0 } + households.towns + households.streets + households.schools + households.brands
+                                 + (households.secrets ?? []))
+            }
         }
         if let briefs = try? BriefSpec.load(evalFolder, .test) {
             for pool in briefs.facts.values where ["name", "place", "organisation", "contact"].contains(pool.category) {

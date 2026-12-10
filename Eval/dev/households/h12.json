@@ -1,0 +1,317 @@
+{
+  "defaultProfile" : "5EED0000-0000-4000-8000-000000000001",
+  "entries" : [
+    {
+      "id" : "00000012-0000-4000-8000-100000000001",
+      "kind" : "delivery",
+      "profile" : "00000012-0000-4000-8000-000000000002",
+      "sensitive" : false,
+      "text" : "Presents for Lucan go to Lucan's.",
+      "written" : "2026-12-09T00:00:01Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000002",
+      "kind" : "note",
+      "sensitive" : true,
+      "text" : "Ash doesn't know about my surprise party yet.",
+      "written" : "2026-12-09T00:00:02Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000003",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "I take L in socks.",
+      "written" : "2026-12-09T00:00:03Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000004",
+      "kind" : "place",
+      "sensitive" : false,
+      "text" : "Lucan lives in Thornby, near the station.",
+      "written" : "2026-12-09T00:00:04Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000005",
+      "kind" : "avoid",
+      "sensitive" : false,
+      "text" : "We don't buy from Basely.",
+      "written" : "2026-12-09T00:00:05Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000006",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Odile's clothes are kids' 122/128.",
+      "written" : "2026-12-09T00:00:06Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000007",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "The bins go out on Thursday.",
+      "written" : "2026-12-09T00:00:07Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000008",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Lucan only wears black.",
+      "written" : "2026-12-09T00:00:08Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000009",
+      "kind" : "person",
+      "sensitive" : false,
+      "text" : "Oskar is my partner.",
+      "written" : "2026-12-09T00:00:09Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000010",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Oskar takes L in tops.",
+      "written" : "2026-12-09T00:00:10Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000011",
+      "kind" : "occasion",
+      "sensitive" : false,
+      "text" : "It's Odile's birthday on 15 October.",
+      "written" : "2026-12-09T00:00:11Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000012",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "Oskar is allergic to wool.",
+      "written" : "2026-12-09T00:00:12Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000013",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "My phone's camera is cracked.",
+      "written" : "2026-12-09T00:00:13Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000014",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I always have my hair done at Studio Fennick.",
+      "written" : "2026-12-09T00:00:14Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000015",
+      "kind" : "avoid",
+      "sensitive" : false,
+      "text" : "I'm vegan, so nothing leather for me.",
+      "written" : "2026-12-09T00:00:15Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000016",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "My tops are size M.",
+      "written" : "2026-12-09T00:00:16Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000017",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "I get anxious at the dentist and need the first slot of the day.",
+      "written" : "2026-12-09T00:00:17Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000018",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Oskar takes S in socks.",
+      "written" : "2026-12-09T00:00:18Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000019",
+      "kind" : "place",
+      "sensitive" : false,
+      "text" : "Odile goes to St Aldric's, where the uniform is navy.",
+      "written" : "2026-12-09T00:00:19Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000020",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "My physio is at Marlow Physio.",
+      "written" : "2026-12-09T00:00:20Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000021",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "My neighbour is Ashby.",
+      "written" : "2026-12-09T00:00:21Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000022",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I never wear heels.",
+      "written" : "2026-12-09T00:00:22Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000023",
+      "kind" : "circumstance",
+      "sensitive" : false,
+      "text" : "I'm training for a half marathon this spring.",
+      "written" : "2026-12-09T00:00:23Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000024",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Lucan takes XL in tops.",
+      "written" : "2026-12-09T00:00:24Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000025",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Oskar hates anything itchy.",
+      "written" : "2026-12-09T00:00:25Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000026",
+      "kind" : "delivery",
+      "profile" : "5EED0000-0000-4000-8000-000000000001",
+      "sensitive" : false,
+      "text" : "Anything for me, Oskar or Odile goes to Home.",
+      "written" : "2026-12-09T00:00:26Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000027",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Odile is mad about space and rockets.",
+      "written" : "2026-12-09T00:00:27Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000028",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "Ash is my landlord.",
+      "written" : "2026-12-09T00:00:28Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000029",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I prefer muted colours, nothing neon.",
+      "written" : "2026-12-09T00:00:29Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000030",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "I react to nickel, so no metal buttons, studs or zips on my clothes.",
+      "written" : "2026-12-09T00:00:30Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000031",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I like long sleeves rather than short.",
+      "written" : "2026-12-09T00:00:31Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000032",
+      "kind" : "occasion",
+      "sensitive" : false,
+      "text" : "Lucan's birthday is on 1 October.",
+      "written" : "2026-12-09T00:00:32Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000033",
+      "kind" : "circumstance",
+      "sensitive" : false,
+      "text" : "I can only get away from work at lunchtime.",
+      "written" : "2026-12-09T00:00:33Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000034",
+      "kind" : "circumstance",
+      "sensitive" : true,
+      "text" : "I'm pregnant until June, so tops need room to grow.",
+      "written" : "2026-12-09T00:00:34Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000035",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Rowan likes short messages.",
+      "written" : "2026-12-09T00:00:35Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000036",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Afternoons suit me best for appointments.",
+      "written" : "2026-12-09T00:00:36Z"
+    },
+    {
+      "id" : "00000012-0000-4000-8000-100000000037",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "Rowan is our running coach.",
+      "written" : "2026-12-09T00:00:37Z"
+    }
+  ],
+  "profiles" : [
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "bday",
+        "cc-csc",
+        "cc-exp",
+        "cc-exp-month",
+        "cc-exp-year",
+        "cc-name",
+        "cc-number",
+        "cc-type",
+        "country",
+        "country-name",
+        "email",
+        "family-name",
+        "given-name",
+        "name",
+        "organization",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "5EED0000-0000-4000-8000-000000000001",
+      "label" : "Home"
+    },
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "country",
+        "country-name",
+        "family-name",
+        "given-name",
+        "name",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "00000012-0000-4000-8000-000000000002",
+      "label" : "Lucan's"
+    }
+  ],
+  "version" : 1
+}

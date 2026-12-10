@@ -66,27 +66,35 @@ public struct Preregistration: Codable, Sendable, Equatable {
         try container.encode(sealedFiles, forKey: .sealedFiles)
     }
 
-    public static func file(_ folder: EvalFolder) -> URL { folder.root.appending(path: "preregistration.json") }
+    /// Milestone 5's is `preregistration.json` (v1); milestone 6's sets have their own beside
+    /// it, `preregistration-m6.json` (v2), so v1 stays as it was frozen.
+    public static func file(_ folder: EvalFolder, _ sets: EvalSets = .m5) -> URL { folder.root.appending(path: sets.file("preregistration.json")) }
 
-    public static func load(_ folder: EvalFolder) throws -> Preregistration {
-        try EvalFolder.decoder.decode(Preregistration.self, from: Data(contentsOf: file(folder)))
+    public static func load(_ folder: EvalFolder, _ sets: EvalSets = .m5) throws -> Preregistration {
+        try EvalFolder.decoder.decode(Preregistration.self, from: Data(contentsOf: file(folder, sets)))
     }
 
-    public static func hash(_ folder: EvalFolder) throws -> String {
-        Digest.sha256(try Data(contentsOf: file(folder)))
+    public static func hash(_ folder: EvalFolder, _ sets: EvalSets = .m5) throws -> String {
+        Digest.sha256(try Data(contentsOf: file(folder, sets)))
     }
 
     /// Refuses once frozen: the sealed sets are fixed from then on.
-    public static func checkDraft(_ folder: EvalFolder) throws {
-        if try load(folder).frozen != nil { throw PreregistrationError.frozen }
+    public static func checkDraft(_ folder: EvalFolder, _ sets: EvalSets = .m5) throws {
+        if try load(folder, sets).frozen != nil { throw PreregistrationError.frozen }
     }
 
-    /// Pins sealed `name`'s hash as it is now, while the pre-registration is a draft.
-    public static func pinSealed(_ folder: EvalFolder, _ name: String) throws {
-        var preregistration = try load(folder)
+    /// Pins sealed `name`'s hash as it is now, while the pre-registration is a draft. A file
+    /// the other milestone's pins is refused: each sealed file is one pre-registration's.
+    public static func pinSealed(_ folder: EvalFolder, _ name: String, _ sets: EvalSets = .m5) throws {
+        var preregistration = try load(folder, sets)
         guard preregistration.frozen == nil else { throw PreregistrationError.frozen }
+        for other in EvalSets.allCases where other != sets {
+            if let pinned = try? load(folder, other), pinned.sealedFiles[name] != nil {
+                throw PreregistrationError.invalid("sealed \(name) is pinned by \(other.rawValue)'s pre-registration")
+            }
+        }
         preregistration.sealedFiles[name] = Digest.sha256(try Data(contentsOf: folder.folder(.test).appending(path: name)))
-        try (EvalFolder.encoder.encode(preregistration) + Data("\n".utf8)).write(to: file(folder), options: .atomic)
+        try (EvalFolder.encoder.encode(preregistration) + Data("\n".utf8)).write(to: file(folder, sets), options: .atomic)
     }
 
     /// Frozen: a date, the cost ratio and J2's tolerance, and the sealed files pinned.
@@ -95,8 +103,8 @@ public struct Preregistration: Codable, Sendable, Equatable {
     /// Freezes the draft with the person's cost ratio and J2's tolerance (decision 6), once
     /// every sealed file is still the one pinned, and returns the new hash. Refuses a second
     /// freeze, a ratio under 1, a tolerance that isn't a rate, and a split that isn't here.
-    public static func freeze(_ folder: EvalFolder, costRatio: Double, j2Tolerance: Double, at date: Date = Date()) throws -> String {
-        var preregistration = try load(folder)
+    public static func freeze(_ folder: EvalFolder, _ sets: EvalSets = .m5, costRatio: Double, j2Tolerance: Double, at date: Date = Date()) throws -> String {
+        var preregistration = try load(folder, sets)
         guard preregistration.frozen == nil else { throw PreregistrationError.frozen }
         guard costRatio >= 1 else { throw PreregistrationError.invalid("the cost ratio is at least 1: a false ready costs no less than any other error") }
         guard (0...1).contains(j2Tolerance) else { throw PreregistrationError.invalid("J2's tolerance is a rate, from 0 to 1") }
@@ -109,8 +117,8 @@ public struct Preregistration: Codable, Sendable, Equatable {
         preregistration.costRatio = costRatio
         preregistration.j2Tolerance = j2Tolerance
         preregistration.frozen = date
-        try (EvalFolder.encoder.encode(preregistration) + Data("\n".utf8)).write(to: file(folder), options: .atomic)
-        return try hash(folder)
+        try (EvalFolder.encoder.encode(preregistration) + Data("\n".utf8)).write(to: file(folder, sets), options: .atomic)
+        return try hash(folder, sets)
     }
 
     /// The minimum of `what` for `set` in `split`, or 0 when none is set.

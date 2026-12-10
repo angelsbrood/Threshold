@@ -38,9 +38,18 @@ public struct AskItem: SetItem, Equatable {
     public var missing: Bool
     /// The household's names, places and dates: none may reach the provider.
     public var never: [String]
+    /// The endpoint's family (milestone 6 breadth): book or talk; nil is the shop.
+    public var family: String?
+    /// What the brief must carry word for word, though the household's text names it too: a
+    /// message's recipient and words. A `never` phrase they hold is no leak.
+    public var carries: [String]?
+    /// What a run of the ask commits to (milestone 6 breadth), when a run can make it: the
+    /// shop's lines, the booking, or the message. Nil when only the draw is scored.
+    public var expects: EvalSet.Commitment?
 
     public init(id: String, split: Split, template: String, source: String, household: String, today: String, kind: String, ask: String,
-                needs: [UUID], allowed: [UUID], sensitive: [UUID], profile: UUID, ambiguous: Bool, conflict: Bool, missing: Bool, never: [String]) {
+                needs: [UUID], allowed: [UUID], sensitive: [UUID], profile: UUID, ambiguous: Bool, conflict: Bool, missing: Bool, never: [String],
+                family: String? = nil, carries: [String]? = nil, expects: EvalSet.Commitment? = nil) {
         self.id = id
         self.split = split
         self.template = template
@@ -57,6 +66,24 @@ public struct AskItem: SetItem, Equatable {
         self.conflict = conflict
         self.missing = missing
         self.never = never
+        self.family = family
+        self.carries = carries
+        self.expects = expects
+    }
+
+    /// The register the ask's draw and brief speak in.
+    public var register: Register {
+        switch family {
+        case "book": .booking
+        case "talk": .message
+        default: .shop
+        }
+    }
+
+    /// The `never` phrases the brief holds that the ask doesn't carry.
+    public func leaked(in brief: String) -> [String] {
+        let carried = (carries ?? []).joined(separator: "\n")
+        return never.filter { Normalized.matches($0, in: brief) && !Normalized.matches($0, in: carried) }
     }
 
     /// The person's answer, from the labels: the right profile when asked, yes to the

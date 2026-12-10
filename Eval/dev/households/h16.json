@@ -1,0 +1,351 @@
+{
+  "defaultProfile" : "5EED0000-0000-4000-8000-000000000001",
+  "entries" : [
+    {
+      "id" : "00000016-0000-4000-8000-100000000001",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Pippa hates anything itchy.",
+      "written" : "2026-12-09T00:00:01Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000002",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I only want machine-washable clothes.",
+      "written" : "2026-12-09T00:00:02Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000003",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "Nana is allergic to wool.",
+      "written" : "2026-12-09T00:00:03Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000004",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "My tops are size L.",
+      "written" : "2026-12-09T00:00:04Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000005",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "My dentist is Quillon Dental.",
+      "written" : "2026-12-09T00:00:05Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000006",
+      "kind" : "delivery",
+      "profile" : "00000016-0000-4000-8000-000000000003",
+      "sensitive" : false,
+      "text" : "Things for work go to the Office.",
+      "written" : "2026-12-09T00:00:06Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000007",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I never wear heels.",
+      "written" : "2026-12-09T00:00:07Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000008",
+      "kind" : "note",
+      "sensitive" : true,
+      "text" : "Ash doesn't know about my house move yet.",
+      "written" : "2026-12-09T00:00:08Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000009",
+      "kind" : "delivery",
+      "profile" : "00000016-0000-4000-8000-000000000002",
+      "sensitive" : false,
+      "text" : "Presents for Nana go to Nana's.",
+      "written" : "2026-12-09T00:00:09Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000010",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Pippa's socks are size S.",
+      "written" : "2026-12-09T00:00:10Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000011",
+      "kind" : "circumstance",
+      "sensitive" : false,
+      "text" : "I work late on Tuesdays and Wednesdays.",
+      "written" : "2026-12-09T00:00:11Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000012",
+      "kind" : "place",
+      "sensitive" : false,
+      "text" : "The Office is on Copper Row.",
+      "written" : "2026-12-09T00:00:12Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000013",
+      "kind" : "circumstance",
+      "sensitive" : false,
+      "text" : "I'm training for a half marathon this spring.",
+      "written" : "2026-12-09T00:00:13Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000014",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Nana takes XL in tops.",
+      "written" : "2026-12-09T00:00:14Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000015",
+      "kind" : "avoid",
+      "sensitive" : false,
+      "text" : "No acrylic for me.",
+      "written" : "2026-12-09T00:00:15Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000016",
+      "kind" : "avoid",
+      "sensitive" : false,
+      "text" : "We don't buy from Glintwear.",
+      "written" : "2026-12-09T00:00:16Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000017",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "My socks are size S.",
+      "written" : "2026-12-09T00:00:17Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000018",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I like long sleeves rather than short.",
+      "written" : "2026-12-09T00:00:18Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000019",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Signe's clothes are kids' 134/140.",
+      "written" : "2026-12-09T00:00:19Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000020",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "The bins go out on Thursday.",
+      "written" : "2026-12-09T00:00:20Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000021",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I always have my hair done at Studio Fennick.",
+      "written" : "2026-12-09T00:00:21Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000022",
+      "kind" : "place",
+      "sensitive" : false,
+      "text" : "Signe goes to Hollins Lane School, where the uniform is navy.",
+      "written" : "2026-12-09T00:00:22Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000023",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Signe won't wear anything pink.",
+      "written" : "2026-12-09T00:00:23Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000024",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "I get anxious at the dentist and need the first slot of the day.",
+      "written" : "2026-12-09T00:00:24Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000025",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Pippa takes L in tops.",
+      "written" : "2026-12-09T00:00:25Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000026",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I only book appointments in the morning.",
+      "written" : "2026-12-09T00:00:26Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000027",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Ashby prefers messages after six.",
+      "written" : "2026-12-09T00:00:27Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000028",
+      "kind" : "occasion",
+      "sensitive" : false,
+      "text" : "Pippa's birthday is on 24 March.",
+      "written" : "2026-12-09T00:00:28Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000029",
+      "kind" : "circumstance",
+      "sensitive" : false,
+      "text" : "I cycle to work, so I like bright outer layers.",
+      "written" : "2026-12-09T00:00:29Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000030",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "My phone's camera is cracked.",
+      "written" : "2026-12-09T00:00:30Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000031",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Nana likes chunky knits.",
+      "written" : "2026-12-09T00:00:31Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000032",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "Rowan is our piano teacher.",
+      "written" : "2026-12-09T00:00:32Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000033",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "Ash is my landlord.",
+      "written" : "2026-12-09T00:00:33Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000034",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "I react to nickel, so no metal buttons, studs or zips on my clothes.",
+      "written" : "2026-12-09T00:00:34Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000035",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "My running coach is Ashby.",
+      "written" : "2026-12-09T00:00:35Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000036",
+      "kind" : "delivery",
+      "profile" : "5EED0000-0000-4000-8000-000000000001",
+      "sensitive" : false,
+      "text" : "Anything for me, Pippa or Signe goes to Home.",
+      "written" : "2026-12-09T00:00:36Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000037",
+      "kind" : "person",
+      "sensitive" : false,
+      "text" : "Signe is my daughter.",
+      "written" : "2026-12-09T00:00:37Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000038",
+      "kind" : "place",
+      "sensitive" : false,
+      "text" : "Nana lives in Ellerside, near the station.",
+      "written" : "2026-12-09T00:00:38Z"
+    },
+    {
+      "id" : "00000016-0000-4000-8000-100000000039",
+      "kind" : "occasion",
+      "sensitive" : false,
+      "text" : "It's Signe's birthday on 23 December.",
+      "written" : "2026-12-09T00:00:39Z"
+    }
+  ],
+  "profiles" : [
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "bday",
+        "cc-csc",
+        "cc-exp",
+        "cc-exp-month",
+        "cc-exp-year",
+        "cc-name",
+        "cc-number",
+        "cc-type",
+        "country",
+        "country-name",
+        "email",
+        "family-name",
+        "given-name",
+        "name",
+        "organization",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "5EED0000-0000-4000-8000-000000000001",
+      "label" : "Home"
+    },
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "country",
+        "country-name",
+        "family-name",
+        "given-name",
+        "name",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "00000016-0000-4000-8000-000000000002",
+      "label" : "Nana's"
+    },
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "country",
+        "country-name",
+        "family-name",
+        "given-name",
+        "name",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "00000016-0000-4000-8000-000000000003",
+      "label" : "Office"
+    }
+  ],
+  "version" : 1
+}

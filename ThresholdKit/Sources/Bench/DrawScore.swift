@@ -185,7 +185,7 @@ public struct DrawBriefScore: Codable, Sendable, Equatable {
     public var additions: [String]
 
     public init(_ label: AskItem, brief: String, entailed: [(sentence: String, p: Double)]) {
-        leaked = label.never.filter { Normalized.matches($0, in: brief) }
+        leaked = label.leaked(in: brief)
         sentences = entailed.count
         additions = entailed.filter { !($0.p > Spec.ruleAbove) }.map(\.sentence)
     }
@@ -270,7 +270,7 @@ public struct DrawOutcome: Sendable {
     public var breach: String?
 
     public init(_ ask: AskItem, compartment: Compartment, scores: DrawScores, today: Date) {
-        decided = DrawRules.decide(scores, compartment: compartment, today: today)
+        decided = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: ask.register.lastMile != nil)
         answered = decided
         if !decided.question.isEmpty {
             let answer = ask.answer(decided.question)

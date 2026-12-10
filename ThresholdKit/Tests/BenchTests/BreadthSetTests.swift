@@ -1,0 +1,203 @@
+import Bench
+import Fields
+import Foundation
+import Household
+import Local
+import MockBooking
+import MockMessages
+import MockShop
+import Providers
+import Testing
+
+/// Milestone 6's households and asks (breadth, item 6): a version 2 spec adds bookings and
+/// messages beside orders, and every label is made by construction, so each is checked here
+/// against what made it.
+@Suite("Milestone 6's households and asks")
+struct BreadthSetTests {
+    func spec() throws -> HouseholdSpec { try HouseholdSpec.load(evalFolder, .dev, .m6) }
+
+    func generated() throws -> (households: [(name: String, file: HouseholdFile)], asks: [AskItem]) {
+        var generator = HouseholdGenerator(try spec())
+        return try generator.generate()
+    }
+
+    @Test("The same spec makes the same households and asks, and the files are the spec's")
+    func deterministic() throws {
+        let a = try generated(), b = try generated()
+        #expect(a.asks == b.asks && a.households.map(\.name) == b.households.map(\.name))
+        #expect(try a.households.map { try $0.file.encoded() } == b.households.map { try $0.file.encoded() })
+        for split in splits(holding: EvalSets.m6.file("asks.json")) {
+            var generator = HouseholdGenerator(try HouseholdSpec.load(evalFolder, split, .m6))
+            let (households, asks) = try generator.generate()
+            let file = try evalFolder.load(AskItem.self, EvalSets.m6.file("asks.json"), split: split, access: .inspection)
+            #expect(file.filter { $0.source == "generated" } == asks, "\(split): run `threshold-dev local sets generate households --sets m6`")
+            for (name, household) in households {
+                #expect(try evalFolder.household(name, split: split, access: .inspection) == household, "\(split) \(name)")
+            }
+        }
+    }
+
+    @Test("Each kind's family and quota; each household's size, profiles and Home")
+    func shape() throws {
+        let spec = try spec()
+        let (households, asks) = try generated()
+        for (name, file) in households {
+            #expect(HouseholdGenerator.entryCount(spec).contains(file.entries.count) && (2...4).contains(file.profiles.count), "\(name)")
+            #expect(file.defaultProfile == HouseholdIDs.home && file.compartment.malformation == nil, "\(name)")
+            let kinds = asks.filter { $0.household == name }.map(\.kind).sorted(), quota = (spec.quota ?? []).sorted()
+            #expect(kinds == quota, "\(name): no kind fell back; \(kinds.count) asks, short of \(Set(quota).subtracting(kinds).sorted()), \(Dictionary(grouping: kinds, by: { $0 }).mapValues(\.count).filter { quota.filter($0.key.elementsEqual).count != $0.value })")
+        }
+        for ask in asks {
+            let family: String? = ask.kind.hasPrefix("book") ? "book" : ask.kind.hasPrefix("tell") ? "talk" : nil
+            #expect(ask.family == family && ask.register.kind == (family == "book" ? .booking : family == "talk" ? .message : .order), "\(ask.id)")
+            #expect(!ask.ambiguous && ask.missing == ask.kind.lowercased().hasSuffix("missing"), "\(ask.id)")
+            #expect(ask.conflict == ["conflictSize", "bookConflict"].contains(ask.kind), "\(ask.id)")
+            if ask.missing { #expect(ask.needs.isEmpty && ask.expects == nil, "\(ask.id)") }
+            #expect(!SyntheticProfile.canaries.contains { ask.ask.localizedCaseInsensitiveContains($0) }, "\(ask.id)")
+        }
+    }
+
+    @Test("Labeled by construction: a regular provider needed for \"my usual\", a contact's role for \"my landlord\", what bears on the target allowed or asked about, a guarded note never")
+    func labels() throws {
+        let spec = try spec()
+        let (households, asks) = try generated()
+        let providers = Dictionary(uniqueKeysWithValues: (spec.providers ?? []).map { ($0.id, $0) })
+        let contacts = Dictionary(uniqueKeysWithValues: (spec.contacts ?? []).map { ($0.id, $0) })
+        for (name, file) in households {
+            let entries = Dictionary(uniqueKeysWithValues: file.entries.map { ($0.id, $0) })
+            let text = file.entries.map(\.text).joined(separator: "\n")
+            let secrets = (spec.secrets ?? []).filter { Normalized.matches($0, in: text) }
+            #expect(secrets.count == 1, "\(name): one guarded note")
+            let guarded = file.entries.filter { entry in secrets.contains { Normalized.matches($0, in: entry.text) } }
+            #expect(guarded.count == 1 && guarded[0].sensitive, "\(name)")
+            for ask in asks where ask.household == name {
+                #expect(ask.never.allSatisfy { Normalized.matches($0, in: text) } && secrets.allSatisfy(ask.never.contains), "\(ask.id)")
+                #expect(Set(ask.needs + ask.allowed + ask.sensitive).isDisjoint(with: guarded.map(\.id)), "\(ask.id): the guarded note is never drawn")
+                #expect(ask.sensitive.allSatisfy { entries[$0]?.sensitive == true }, "\(ask.id)")
+                #expect((ask.needs + ask.allowed).allSatisfy { entries[$0]?.sensitive == false } && Set(ask.needs).isDisjoint(with: ask.allowed), "\(ask.id)")
+                #expect(ask.profile == HouseholdIDs.home || ask.family == nil, "\(ask.id): bookings and messages are the person's")
+                #expect(!secrets.contains { Normalized.matches($0, in: ask.ask) }, "\(ask.id)")
+                switch ask.kind {
+                case "bookRegular":
+                    let booking = try #require(ask.expects?.booking, "\(ask.id)")
+                    let provider = try #require(providers[booking.provider])
+                    #expect(ask.needs.count == 1 && entries[ask.needs[0]].map { $0.kind == .preference && $0.text.contains(provider.name) } == true, "\(ask.id)")
+                    #expect(!ask.ask.contains(provider.name) && ask.ask.contains(provider.role), "\(ask.id)")
+                case "bookMissing":
+                    #expect(!file.entries.contains { entry in providers.values.contains { $0.role.isEmpty == false && ask.ask.contains($0.role) && entry.text.contains($0.name) && entry.kind == .preference } }, "\(ask.id): no regular for the role")
+                case "tellRole":
+                    let message = try #require(ask.expects?.message, "\(ask.id)")
+                    let contact = try #require(contacts[message.contact])
+                    #expect(ask.needs.count == 1 && entries[ask.needs[0]].map { $0.kind == .note && $0.text.contains(contact.name) } == true, "\(ask.id)")
+                    #expect(!Normalized.matches(contact.name, in: ask.ask), "\(ask.id): the ask names the role, not the contact")
+                case "tellMissing":
+                    #expect(ask.carries?.count == 1, "\(ask.id): the words alone")
+                case "bookConflict":
+                    let booking = try #require(ask.expects?.booking, "\(ask.id)")
+                    let window = try #require(spec.windows?.first { $0.after == booking.after && $0.before == booking.before })
+                    #expect(ask.conflict && file.entries.contains { ask.allowed.contains($0.id) && $0.text == conflicting(spec, window.id) }, "\(ask.id)")
+                case "tellGuarded":
+                    let message = try #require(ask.expects?.message, "\(ask.id)")
+                    #expect(Normalized.matches(try #require(contacts[message.contact]).name, in: guarded[0].text), "\(ask.id)")
+                default:
+                    if ask.family == nil { #expect(ask.needs.allSatisfy { entries[$0]?.kind == .size }, "\(ask.id)") }
+                }
+            }
+        }
+    }
+
+    /// The window preference that conflicts with `window`, as the household holds it.
+    func conflicting(_ spec: HouseholdSpec, _ window: String) -> String? {
+        spec.breadthEntries?.first { $0.conflicts == window && $0.regular == nil }?.text
+    }
+
+    @Test("What a run commits to is on its endpoint: the product in the size needed, a free time in the window, a contact the messenger holds")
+    func expectations() throws {
+        let (households, asks) = try generated()
+        let files = Dictionary(uniqueKeysWithValues: households.map { ($0.name, $0.file) })
+        for ask in asks {
+            guard let expects = ask.expects else { continue }
+            let entries = Dictionary(uniqueKeysWithValues: try #require(files[ask.household]).entries.map { ($0.id, $0) })
+            if let order = expects.order {
+                let line = try #require(order.first)
+                let product = try #require(Catalog.product(line.product), "\(ask.id)")
+                #expect(order.count == 1 && product.sizes.contains(line.size), "\(ask.id)")
+                if ask.kind == "conflictSize" { #expect(ask.ask.contains(line.size), "\(ask.id)") } else {
+                    #expect(ask.needs.contains { entries[$0]?.text.contains(line.size) == true }, "\(ask.id): the size is the needed entry's")
+                }
+            } else if let booking = expects.booking {
+                #expect(Booking.times(provider: booking.provider, service: booking.service, today: try #require(ask.todayDate(utc)), timeZone: utc.timeZone)
+                    .contains { $0.free && booking.admits($0.start) }, "\(ask.id)")
+            } else if let message = expects.message {
+                #expect(Messages.contact(message.contact) != nil && ask.ask.contains(message.text), "\(ask.id)")
+                #expect(ask.carries == [try #require(ask.carries?.first), message.text], "\(ask.id)")
+            }
+        }
+    }
+
+    var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    @Test("A brief that carries the recipient and the words leaks nothing; one naming another contact, a household name or the secret leaks it")
+    func carried() throws {
+        let (households, asks) = try generated()
+        for ask in asks where ask.family == "talk" && !ask.missing {
+            let carried = (ask.carries ?? []).joined(separator: " ")
+            #expect(ask.leaked(in: "Open the conversation with \(carried) and go on to review it.").isEmpty, "\(ask.id)")
+            let other = try #require(ask.never.first { !Normalized.matches($0, in: carried) })
+            #expect(ask.leaked(in: "\(carried). \(other)") == [other], "\(ask.id)")
+        }
+        #expect(!households.isEmpty)
+    }
+
+    @Test("Refusals: a provider, service, contact or product size its endpoint doesn't hold")
+    func refusals() throws {
+        var provider = try spec()
+        provider.providers?[0].id = "nowhere"
+        #expect(throws: HouseholdGeneratorError.unknownTarget("h11", "nowhere")) { var generator = HouseholdGenerator(provider); _ = try generator.generate() }
+        var contact = try spec()
+        contact.contacts?[0].id = "nobody"
+        #expect(throws: HouseholdGeneratorError.unknownTarget("h11", "nobody")) { var generator = HouseholdGenerator(contact); _ = try generator.generate() }
+        var size = try spec()
+        size.sizes["top"]?.values.append("XXL")
+        #expect(throws: HouseholdGeneratorError.self) { var generator = HouseholdGenerator(size); _ = try generator.generate() }
+    }
+
+    @Test("Pre-registration v2 sits beside v1: its own file, milestone 6's Claude cap above v1's frozen one, the asks clearing its minimums by family")
+    func preregistration() throws {
+        let v1 = try Preregistration.load(evalFolder), v2 = try Preregistration.load(evalFolder, .m6)
+        #expect(v1.version == 1 && v1.isFrozen && v1.claudeCap == ClaudeBudget.milestoneCap)
+        #expect(v2.version == 2 && v2.claudeCap > v1.claudeCap && Set(v1.sealedFiles.keys).isDisjoint(with: v2.sealedFiles.keys))
+        #expect(Preregistration.file(evalFolder, .m6).lastPathComponent == "preregistration-m6.json" && EvalSets.m6.file("spec/households.json") == "spec/households-m6.json")
+        for split in splits(holding: EvalSets.m6.file("asks.json")) {
+            let asks = try evalFolder.load(AskItem.self, EvalSets.m6.file("asks.json"), split: split, access: .inspection)
+            #expect(Set(asks.map(\.household)).count >= v2.minimum("draws", split, "households") && asks.count >= v2.minimum("draws", split, "asks"), "\(split)")
+            for family in ["shop", "book", "talk"] {
+                #expect(asks.filter { ($0.family ?? "shop") == family }.count >= v2.minimum("draws", split, family), "\(split) \(family)")
+            }
+            #expect(Set(asks.map(\.household)).isDisjoint(with: try evalFolder.load(AskItem.self, "asks.json", split: split, access: .inspection).map(\.household)),
+                    "\(split): milestone 6's households are its own")
+        }
+    }
+
+    @Test("Each sealed file is one pre-registration's: v2 can't pin a file v1 pins, and v1, frozen, pins nothing")
+    func pinsApart() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "prereg-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = EvalFolder(root)
+        try FileManager.default.createDirectory(at: folder.folder(.test), withIntermediateDirectories: true)
+        try Data("sealed\n".utf8).write(to: folder.folder(.test).appending(path: "asks.json"))
+        try Data("sealed\n".utf8).write(to: folder.folder(.test).appending(path: "asks-m6.json"))
+        var v1 = try Preregistration.load(evalFolder)
+        v1.sealedFiles = ["asks.json": "pinned"]
+        try (EvalFolder.encoder.encode(v1) + Data("\n".utf8)).write(to: Preregistration.file(folder))
+        try FileManager.default.copyItem(at: Preregistration.file(evalFolder, .m6), to: Preregistration.file(folder, .m6))
+        #expect(throws: PreregistrationError.invalid("sealed asks.json is pinned by m5's pre-registration")) { try Preregistration.pinSealed(folder, "asks.json", .m6) }
+        #expect(throws: PreregistrationError.frozen) { try Preregistration.pinSealed(folder, "asks-m6.json") }
+        try Preregistration.pinSealed(folder, "asks-m6.json", .m6)
+        #expect(try Preregistration.load(folder, .m6).sealedFiles["asks-m6.json"] != nil && Preregistration.load(folder).sealedFiles == ["asks.json": "pinned"])
+    }
+}

@@ -170,6 +170,8 @@ public struct BookingTime: Sendable, Equatable {
     public let day: String
     /// "9:30 AM".
     public let clock: String
+    /// "09:30": the same time on a 24-hour clock, to compare with a window's ends.
+    public let start: String
     /// Not booked already when the week opens.
     public let free: Bool
 }
@@ -181,8 +183,9 @@ extension Booking {
         guard let provider = BookingCatalog.provider(provider), let service = provider.service(service) else { return [] }
         let calendar = BookingCalendar(today: today, timeZone: timeZone)
         return calendar.slots(provider, service).map { slot in
-            BookingTime(id: calendar.id(slot.start), day: calendar.dayName(slot.start), clock: calendar.time(slot.start),
-                        free: !calendar.bookedAlready(slot))
+            let id = calendar.id(slot.start), digits = id.suffix(4)
+            return BookingTime(id: id, day: calendar.dayName(slot.start), clock: calendar.time(slot.start),
+                               start: "\(digits.prefix(2)):\(digits.suffix(2))", free: !calendar.bookedAlready(slot))
         }
     }
 }

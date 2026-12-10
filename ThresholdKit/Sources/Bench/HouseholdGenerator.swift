@@ -1,5 +1,6 @@
 import Foundation
 import Household
+import Local
 import Stats
 
 /// What the household generator makes one split's households and asks from (PLAN-M5 item 4):
@@ -32,6 +33,63 @@ public struct HouseholdSpec: Codable, Sendable {
     public var items: [ItemFiller]
     /// The asks' wordings, by kind (`HouseholdGenerator.quota`'s).
     public var asks: [String: [String]]
+
+    // Milestone 6 breadth: a version 2 spec adds the booking site's and the messenger's asks.
+    // Each is nil in a version 1 spec, which makes the same households and asks as before.
+
+    /// 2 for milestone 6's; nil is 1.
+    public var version: Int?
+    /// Each household's asks, by kind; nil is `HouseholdGenerator.quota`.
+    public var quota: [String]?
+    /// The booking site's providers and services (MockBooking's catalogue).
+    public var providers: [Provider]?
+    /// The messenger's contacts (MockMessages's): the people a household writes to.
+    public var contacts: [Contact]?
+    /// What a contact is to the person: "landlord". A household gives each contact one, and
+    /// keeps one unused for an ask that names a role no one has.
+    public var roles: [String]?
+    /// A message's words, with {Member} for someone at home.
+    public var messages: [String]?
+    /// Times of day an ask names.
+    public var windows: [Window]?
+    /// What a guarded note keeps from a contact: "job interview".
+    public var secrets: [String]?
+    /// The bookings' and contacts' entry wordings, kept apart from `entries` so a version 1
+    /// household's draws are untouched.
+    public var breadthEntries: [EntryFiller]?
+
+    public struct Provider: Codable, Sendable {
+        /// The booking site's slug.
+        public var id: String
+        public var name: String
+        /// What the person calls the one they go to: "hairdresser".
+        public var role: String
+        public var services: [Service]
+    }
+
+    public struct Service: Codable, Sendable {
+        /// The booking site's slug.
+        public var id: String
+        /// "a haircut".
+        public var text: String
+    }
+
+    public struct Contact: Codable, Sendable {
+        /// The messenger's handle.
+        public var id: String
+        /// The name the person uses: "Ash".
+        public var name: String
+    }
+
+    public struct Window: Codable, Sendable {
+        /// "afternoon".
+        public var id: String
+        /// "in the afternoon".
+        public var text: String
+        /// "HH:mm", either end open.
+        public var after: String?
+        public var before: String?
+    }
 
     public struct Plan: Codable, Sendable {
         /// "h2": the household's file and its number.
@@ -88,6 +146,9 @@ public struct HouseholdSpec: Codable, Sendable {
             case work
             /// The household's: no one's in particular (a brand to avoid, Home's delivery note).
             case household
+            /// A contact's ({Contact}, {role}): who they are to the person, a wish of theirs, a
+            /// guarded note (version 2).
+            case contact
         }
 
         /// Not size: sizes come from `sizes`.
@@ -100,8 +161,14 @@ public struct HouseholdSpec: Codable, Sendable {
         /// tags, or "all". Nil for nothing.
         public var bears: [String]?
         public var sensitive: Bool?
-        /// A material or style an ask can ask for against it: "wool", "heeled".
+        /// A material or style an ask can ask for against it: "wool", "heeled"; or a window
+        /// ("afternoon") a booking can ask for against it.
         public var conflicts: String?
+        /// The provider role it names the person's regular for, filling {Provider}: needed by
+        /// an ask for "my usual" of that role (version 2).
+        public var regular: String?
+        /// A note that keeps a {secret} from its contact: it must never reach a message (version 2).
+        public var guarded: Bool?
     }
 
     public struct ItemFiller: Codable, Sendable {
@@ -120,16 +187,18 @@ public struct HouseholdSpec: Codable, Sendable {
         public var styles: [String]?
         /// For a child (true), an adult (false), or either (nil).
         public var child: Bool?
+        /// The mock shop's product it is, so a run can buy it (version 2).
+        public var product: String?
     }
 
-    public static func file(_ folder: EvalFolder, _ split: Split) -> URL {
-        folder.folder(split).appending(path: "spec/households.json")
+    public static func file(_ folder: EvalFolder, _ split: Split, _ sets: EvalSets = .m5) -> URL {
+        folder.folder(split).appending(path: sets.file("spec/households.json"))
     }
 
     /// The split's spec, which must be the split's, with the canary where the split needs it.
-    public static func load(_ folder: EvalFolder, _ split: Split) throws -> HouseholdSpec {
-        let label = "\(split == .dev ? "dev" : "sealed")/spec/households.json"
-        guard let data = try? Data(contentsOf: file(folder, split)) else { throw SetError.missing(label) }
+    public static func load(_ folder: EvalFolder, _ split: Split, _ sets: EvalSets = .m5) throws -> HouseholdSpec {
+        let label = "\(split == .dev ? "dev" : "sealed")/\(sets.file("spec/households.json"))"
+        guard let data = try? Data(contentsOf: file(folder, split, sets)) else { throw SetError.missing(label) }
         try EvalFolder.checkCanary(data, split: split, label: label)
         let spec = try EvalFolder.decoder.decode(HouseholdSpec.self, from: data)
         guard spec.split == split else { throw SetError.wrongSplit(label, split) }
@@ -142,13 +211,15 @@ public enum HouseholdGeneratorError: Error, Equatable, CustomStringConvertible {
     case emptyPool(String, String)
     case size(String, Int)
     case unfilledSlot(String, String)
+    case unknownTarget(String, String)
 
     public var description: String {
         switch self {
         case .unknownPerson(let household, let person): "\(household): \(person) isn't one of the spec's people"
         case .emptyPool(let household, let pool): "\(household): nothing in \(pool) fits"
-        case .size(let household, let count): "\(household) has \(count) entries; a household has 30 to 40"
+        case .size(let household, let count): "\(household) has \(count) entries; a household has 30 to 40 (50 in a version 2 spec)"
         case .unfilledSlot(let household, let text): "\(household): a slot is left in \"\(text)\""
+        case .unknownTarget(let household, let target): "\(household): \(target) isn't on its endpoint"
         }
     }
 }
@@ -168,6 +239,12 @@ public struct HouseholdGenerator {
     public static let quota = ["own", "own", "own", "own", "gift", "gift", "gift", "birthday", "work", "work", "plain", "plain",
                                "two", "two", "apart", "conflictSize", "conflictTrait", "conflictTrait", "missing", "missing"]
 
+    /// How many entries a household of `spec` holds: 30 to 40, or to 50 in a version 2 spec,
+    /// whose households hold bookings' and contacts' entries too.
+    public static func entryCount(_ spec: HouseholdSpec) -> ClosedRange<Int> {
+        spec.version == 2 ? 30...50 : 30...40
+    }
+
     /// Each household, and the asks over all of them.
     public mutating func generate() throws -> (households: [(name: String, file: HouseholdFile)], asks: [AskItem]) {
         var households: [(String, HouseholdFile)] = []
@@ -175,6 +252,7 @@ public struct HouseholdGenerator {
         var usedNames: Set<String> = []
         for plan in spec.households {
             var cast = try Cast(plan: plan, spec: spec, random: &random, usedNames: &usedNames)
+            if spec.version == 2 { try cast.checkTargets() }
             households.append((plan.id, cast.file()))
             asks += try cast.asks(random: &random)
         }
@@ -211,6 +289,14 @@ struct Cast {
         /// A birthday's.
         var birthday = false
         var date: String?
+        /// Version 2: the contact's index in the spec, for a contact's entry.
+        var contact: Int?
+        /// Version 2: the provider role it names the regular for.
+        var regular: String?
+        /// Version 2: a note that must never reach a message.
+        var guarded = false
+        /// A size entry's size.
+        var value: String?
     }
 
     let plan: HouseholdSpec.Plan
@@ -223,6 +309,12 @@ struct Cast {
     var used: Set<String> = []
     /// Words the household's text names: none may reach the provider.
     var never: [String] = []
+    /// Version 2: each contact's role, by the contact's index in the spec; and the role no
+    /// contact has.
+    var contactRoles: [String] = []
+    var unheldRole: String?
+    /// Version 2: the providers the person goes to, by role, as entry indexes.
+    var regulars: [String: Int] = [:]
 
     init(plan: HouseholdSpec.Plan, spec: HouseholdSpec, random: inout Stats.SplitMix64, usedNames: inout Set<String>) throws {
         self.plan = plan
@@ -258,13 +350,16 @@ struct Cast {
             profiles.append((workProfile!, label))
         }
         try makeEntries(random: &random)
+        if spec.version == 2 { try makeBreadthEntries(random: &random) }
         entries.shuffle(using: &random)
         // Sizes are found by index after the shuffle.
         for index in members.indices { members[index].sizes = [:] }
         for (index, entry) in entries.enumerated() where entry.kind == .size {
             if let member = entry.member, let category = entry.bears.first(where: { spec.sizes[$0] != nil }) { members[member].sizes[category] = index }
         }
-        guard (30...40).contains(entries.count) else { throw HouseholdGeneratorError.size(plan.id, entries.count) }
+        regulars = [:]
+        for (index, entry) in entries.enumerated() { if let role = entry.regular { regulars[role] = index } }
+        guard HouseholdGenerator.entryCount(spec).contains(entries.count) else { throw HouseholdGeneratorError.size(plan.id, entries.count) }
     }
 
     // MARK: Entries
@@ -317,7 +412,7 @@ struct Cast {
               let value = pool.values.randomElement(using: &random)
         else { throw HouseholdGeneratorError.emptyPool(plan.id, "sizes \(category)") }
         let text = try render(wording, member: member, extra: ["size": value])
-        entries.append(Entry(kind: .size, text: text, sensitive: false, member: member, bears: [category]))
+        entries.append(Entry(kind: .size, text: text, sensitive: false, member: member, bears: [category], value: value))
     }
 
     mutating func add(_ kind: ContextEntry.Kind, _ who: HouseholdSpec.EntryFiller.Who, member: Int?, count: Int, random: inout Stats.SplitMix64,
@@ -472,7 +567,7 @@ struct Cast {
     mutating func asks(random: inout Stats.SplitMix64) throws -> [AskItem] {
         var asks: [AskItem] = []
         var usedItems: Set<String> = []
-        for kind in HouseholdGenerator.quota {
+        for kind in spec.quota ?? HouseholdGenerator.quota {
             guard var ask = try ask(kind, random: &random, usedItems: &usedItems) else { continue }
             ask.id = String(format: "\(plan.id)-a%02d", asks.count + 1)
             asks.append(ask)
@@ -566,7 +661,7 @@ struct Cast {
             usedItems.insert(item.text)
             return try make(kind, wording: try wording(kind), recipient: recipient, item: item, profile: members[recipient].profile!, missing: true)
         default:
-            return nil
+            return try breadthAsk(kind, random: &random, usedItems: &usedItems)
         }
     }
 
@@ -590,9 +685,15 @@ struct Cast {
             var seen: Set<Int> = []
             return indexes.filter { seen.insert($0).inserted }.sorted().map(id)
         }
+        // Version 2: the shop's product in the recipient's size, or the size the ask gives.
+        var expects: EvalSet.Commitment?
+        if spec.version == 2, !missing, second == nil, let product = item.product,
+           let size = slots["size"] ?? recipient.flatMap({ recipient in item.size.flatMap { members[recipient].sizes[$0] } }).flatMap({ entries[$0].value }) {
+            expects = EvalSet.Commitment(order: [EvalSet.OrderLine(product: product, size: size, quantity: 1)])
+        }
         return AskItem(id: "", split: spec.split, template: "\(plan.id)-\(kind)", source: "generated", household: plan.id, today: plan.today,
                        kind: kind, ask: text, needs: ids(labels.needs), allowed: ids(labels.allowed.filter { !labels.needs.contains($0) }),
                        sensitive: ids(labels.sensitive), profile: profile ?? profiles[0].id, ambiguous: ambiguous, conflict: conflict,
-                       missing: missing, never: never)
+                       missing: missing, never: never, expects: expects)
     }
 }

@@ -35,9 +35,9 @@ public enum Seal {
 
     /// Opens a sealed pass of `configuration` writing to `out`. `pin` is oMLX's files as they
     /// are now, or nil for a pass with no local model.
-    public static func open(_ configuration: Configuration, folder: EvalFolder, out: URL, resume: Bool, pin: OMLXPin?) throws -> SealedPass {
+    public static func open(_ configuration: Configuration, folder: EvalFolder, out: URL, resume: Bool, pin: OMLXPin?, sets: EvalSets = .m5) throws -> SealedPass {
         guard folder.sealedPresent else { throw SealError.noSealedSets }
-        let preregistration = try Preregistration.load(folder)
+        let preregistration = try Preregistration.load(folder, sets)
         guard preregistration.isFrozen else { throw SealError.notFrozen }
         for (name, hash) in preregistration.sealedFiles.sorted(by: { $0.key < $1.key }) {
             guard let data = try? Data(contentsOf: folder.folder(.test).appending(path: name)), Digest.sha256(data) == hash
@@ -53,7 +53,7 @@ public enum Seal {
         if let earlier = entries.first(where: { $0.configurationHash == hash && $0.event == "started" }) {
             guard resume, earlier.out == out.path else { throw SealError.alreadyRun(earlier.time) }
         }
-        let preregistrationHash = try Preregistration.hash(folder)
+        let preregistrationHash = try Preregistration.hash(folder, sets)
         try append(Entry(time: Date(), event: "started", configurationHash: hash, configuration: configuration, out: out.path,
                          preregistrationHash: preregistrationHash), to: logFile(folder))
         return SealedPass(configurationHash: hash, out: out.path, preregistrationHash: preregistrationHash, log: logFile(folder))

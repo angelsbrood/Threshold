@@ -25,10 +25,17 @@ extension LocalCommand {
             @Option(name: .customLong("split"), help: "dev or test.") var splitName: SplitName = .dev
             @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
             var set: String = EvalOptions.repositorySet.path
+            @Option(help: "m5 (milestone 5's sets: asks.json, pre-registration v1) or m6 (milestone 6's, beside them: asks-m6.json, pre-registration v2). m6 makes households only.")
+            var sets: EvalSets = .m5
+
+            func validate() throws {
+                if sets == .m6, kind != .households { throw ValidationError("milestone 6's sets are households and asks: local sets generate households --sets m6") }
+            }
 
             func run() async throws {
                 let folder = EvalFolder(URL(filePath: set))
                 let split: Split = splitName == .dev ? .dev : .test
+                let sets = sets
                 switch kind {
                 case .briefs:
                     var generator = BriefGenerator(try BriefSpec.load(folder, split))
@@ -51,20 +58,21 @@ extension LocalCommand {
                     let categories = BriefCoverage(tasks).tasksByCategory
                     print("[sets]   tasks per category: " + categories.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
                 case .households:
-                    var generator = HouseholdGenerator(try HouseholdSpec.load(folder, split))
+                    let asksFile = sets.file("asks.json")
+                    var generator = HouseholdGenerator(try HouseholdSpec.load(folder, split, sets))
                     let (households, generated) = try generator.generate()
                     let kept: [AskItem]
                     do {
-                        kept = try folder.load(AskItem.self, "asks.json", split: split, access: .inspection).filter { $0.source != "generated" }
+                        kept = try folder.load(AskItem.self, asksFile, split: split, access: .inspection).filter { $0.source != "generated" }
                     } catch SetError.missing {
                         kept = []
                     }
-                    if split == .test { try Preregistration.checkDraft(folder) }
+                    if split == .test { try Preregistration.checkDraft(folder, sets) }
                     for (name, household) in households { try folder.writeHousehold(household, name, split: split) }
-                    try folder.write(kept + generated, "asks.json", split: split)
+                    try folder.write(kept + generated, asksFile, split: split)
                     if split == .test {
-                        try Preregistration.pinSealed(folder, "asks.json")
-                        for (name, _) in households { try Preregistration.pinSealed(folder, EvalFolder.householdPath(name)) }
+                        try Preregistration.pinSealed(folder, asksFile, sets)
+                        for (name, _) in households { try Preregistration.pinSealed(folder, EvalFolder.householdPath(name), sets) }
                     }
                     let asks = kept + generated
                     for (name, household) in households {
@@ -73,8 +81,15 @@ extension LocalCommand {
                               + "\(compartment.profiles.count) profiles, \(generated.filter { $0.household == name }.count) asks")
                     }
                     let share = AskShare(asks)
-                    print("[sets] \(split.rawValue) asks: \(asks.count) over \(Set(asks.map(\.household)).count) households, \(kept.count) kept from before; "
+                    print("[sets] \(split.rawValue) \(asksFile): \(asks.count) over \(Set(asks.map(\.household)).count) households, \(kept.count) kept from before; "
                           + share.description)
+                    if sets == .m6 {
+                        let families = Dictionary(grouping: asks, by: { $0.family ?? "shop" })
+                        print("[sets]   by family: " + families.keys.sorted().map { family in
+                            let items = families[family]!
+                            return "\(family) \(items.count) (\(items.filter { $0.expects != nil && $0.profile == HouseholdIDs.home }.count) a run can make)"
+                        }.joined(separator: ", "))
+                    }
                 case .judgments:
                     let spec = try FrameSpec.load(folder, split)
                     let scenes = try folder.load(SceneItem.self, "frames/scenes.json", split: split, access: .inspection)
@@ -136,6 +151,8 @@ extension LocalCommand.Sets {
         }
     }
 }
+
+extension EvalSets: ExpressibleByArgument {}
 
 enum SetKind: String, ExpressibleByArgument {
     case briefs
