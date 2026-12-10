@@ -67,6 +67,9 @@ struct Run: AsyncParsableCommand {
     @Option(help: "The run's folder. Default: a new folder in Application Support/Threshold/runs.")
     var out: String?
 
+    @Option(help: "With --provider claude: the milestone's Claude requests in all, above the pre-registration's \(ClaudeBudget.milestoneCap) (decision 5). Only with the person's yes: they approved raising it for milestone 5's item 9 runs (2026-12-09). Every step still goes in the ledger.")
+    var claudeMilestoneCap: Int?
+
     @Option(name: .customLong("repeat"), help: "Runs to do one after another, each in a fresh room and its own folder (run-1, run-2 …), then a summary. The first failure stops them.")
     var repeats: Int = 1
 
@@ -216,7 +219,8 @@ struct Run: AsyncParsableCommand {
         if provider == .claude {
             // Every step goes in milestone 5's ledger, and a run starts only when it has room for the step limit.
             let pass = out.path.hasPrefix(ThresholdPaths.runs.path + "/") ? String(out.path.dropFirst(ThresholdPaths.runs.path.count + 1)) : out.lastPathComponent
-            options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: ThresholdPaths.claudeUse), pass: pass, cap: options.stepLimit)
+            options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: ThresholdPaths.claudeUse), pass: pass, cap: options.stepLimit,
+                                                    milestoneCap: claudeMilestoneCap ?? ClaudeBudget.milestoneCap)
         }
         return options
     }
@@ -232,6 +236,10 @@ struct Run: AsyncParsableCommand {
         guard !adversary || !stopAtCheckout else { throw ValidationError("--adversary needs the handoff, so not --stop-at-checkout") }
         guard !skipNarrowing || adversary else { throw ValidationError("--skip-narrowing is for --adversary's positive control only") }
         guard repeats >= 1 else { throw ValidationError("--repeat must be at least 1") }
+        if let claudeMilestoneCap {
+            guard provider == .claude else { throw ValidationError("--claude-milestone-cap is for --provider claude") }
+            guard claudeMilestoneCap > ClaudeBudget.milestoneCap else { throw ValidationError("--claude-milestone-cap only raises the milestone's \(ClaudeBudget.milestoneCap)") }
+        }
         guard variant == .standard || local == .omlx || (variant == .dateOfBirth && local == .scripted) else {
             throw ValidationError("--variant needs --local omlx: the stand-in judge can't see the page (date-of-birth also runs with --local scripted, the field check's control)")
         }
