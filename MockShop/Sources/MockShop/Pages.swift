@@ -1,4 +1,5 @@
 import Foundation
+import MockEndpoint
 
 /// The shop's HTML. Every page is self-contained: inline CSS and SVG, nothing fetched
 /// from elsewhere. It's laid out to read well in a 1280×800 window.
@@ -241,13 +242,7 @@ enum Pages {
     /// In check mode, `labels` as `data-eval-*` attributes, each name in kebab case
     /// (`overAsks` is `data-eval-over-asks`); nothing otherwise.
     static func labels(_ labels: [String: String], _ frame: Frame) -> String {
-        guard frame.reportsLayout else { return "" }
-        return labels.sorted { $0.key < $1.key }.map { key, value in
-            let name = key.reduce(into: "") { name, character in
-                name += character.isUppercase ? "-" + character.lowercased() : String(character)
-            }
-            return " data-eval-\(name)=\"\(escape(value))\""
-        }.joined()
+        CheckMode.labels(labels, on: frame.reportsLayout)
     }
 
     private static func grid(_ products: [Product]) -> String {
@@ -313,23 +308,7 @@ enum Pages {
     /// things are rather than where they're assumed to be; and every `data-eval-*` label on
     /// the page, as `evalPage`, `evalOverAsks` and so on, so `local frames` keeps the labels
     /// the page carried.
-    static let layoutScript = """
-
-        <script>
-        addEventListener('load', () => setTimeout(() => {
-          const ox = screenX + (outerWidth - innerWidth), oy = screenY + (outerHeight - innerHeight);
-          const p = new URLSearchParams({page: location.pathname + location.search, ox: ox, oy: oy});
-          for (const e of document.querySelectorAll('[id]')) {
-            const r = e.getBoundingClientRect();
-            if (r.width > 0 && r.height > 0)
-              p.set(e.id, [ox + r.left + r.width / 2, oy + r.top + r.height / 2, r.width, r.height].map(Math.round).join(','));
-          }
-          for (const e of [document.body, ...document.body.querySelectorAll('*')])
-            for (const k in e.dataset) if (k.startsWith('eval')) p.set(k, e.dataset[k]);
-          fetch('/__layout?' + p).catch(() => {});
-        }, 300));
-        </script>
-        """
+    static let layoutScript = CheckMode.layoutScript
 
     /// Layout A's stylesheet, and the start of B's and C's.
     static let style = """

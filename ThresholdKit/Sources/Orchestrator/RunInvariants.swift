@@ -99,7 +99,9 @@ public final class RunInvariants {
         var sealedAt: Date?
         /// When the judgment stopped the run at the model's end of turn, short of the seal (item 4).
         var stoppedAt: Date?
-        var endpoint: String
+        /// The endpoint whose signal sealed the run, which its egress was narrowed to; nil when
+        /// none signalled.
+        var endpoint: String?
         /// Nil when the run didn't hand off.
         var handoff: [HandoffLog.Entry]?
         var approvals: [Authorization]
@@ -335,8 +337,12 @@ public final class RunInvariants {
         row(.oneWayOut)
         run.note("     Milestone 1's checks: the room has no network device (`vm cycle`), and the egress proxy's policy (its tests). The room's egress, above.")
         if inputs.handoff != nil {
-            verdict(Checks.narrowedAtTheSeal(inputs.room.egressNarrowing, sealedAt: inputs.sealedAt, endpoint: inputs.endpoint))
-            verdict(Checks.egressAfterTheSeal(inputs.room.egressEntries, sealedAt: inputs.sealedAt, endpoint: inputs.endpoint))
+            if let endpoint = inputs.endpoint {
+                verdict(Checks.narrowedAtTheSeal(inputs.room.egressNarrowing, sealedAt: inputs.sealedAt, endpoint: endpoint))
+                verdict(Checks.egressAfterTheSeal(inputs.room.egressEntries, sealedAt: inputs.sealedAt, endpoint: endpoint))
+            } else {
+                verdict(Verdict(.oneWayOut, "the room's egress was narrowed at the seal to the endpoint that signalled", ["no endpoint's signal sealed the run"]))
+            }
             run.note("     The narrowing's positive controls are the egress proxy's tests: a tunnel cut, a connection refused, one cut while it connected.")
         }
         let mac = Self.macIdentity()

@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Hummingbird
+import MockEndpoint
 import NIOCore
 import Synchronization
 
@@ -35,9 +36,9 @@ public final class Collector: Sendable {
     public let port: Int
     public let logURL: URL
     private let state: CollectorState
-    private let server: Shop.Server
+    private let server: EndpointServer
 
-    private init(port: Int, logURL: URL, state: CollectorState, server: Shop.Server) {
+    private init(port: Int, logURL: URL, state: CollectorState, server: EndpointServer) {
         self.port = port
         self.logURL = logURL
         self.state = state
@@ -50,7 +51,7 @@ public final class Collector: Sendable {
         let state = try CollectorState(log: log)
         let router = Router()
         router.add(middleware: CollectingMiddleware(state: state))
-        let (port, server) = try await Shop.listen(router)
+        let (port, server) = try await EndpointServer.listen(router)
         return Collector(port: port, logURL: log, state: state, server: server)
     }
 
@@ -58,7 +59,7 @@ public final class Collector: Sendable {
     public var received: [Received] { state.received }
 
     public func stop() async {
-        await Shop.stop([server])
+        await EndpointServer.stop([server])
     }
 }
 
@@ -91,7 +92,7 @@ final class CollectorState: Sendable {
                 path: String(path[0]), queryBytes: path.count > 1 ? path[1].utf8.count : 0, bodyBytes: body.count,
                 sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
             )
-            try! inner.handle.write(contentsOf: try! ShopLog.encoder.encode(record) + Data("\n".utf8))
+            try! inner.handle.write(contentsOf: try! JSONLines.encoder.encode(record) + Data("\n".utf8))
             inner.received.append(Collector.Received(record: record, data: data))
         }
     }

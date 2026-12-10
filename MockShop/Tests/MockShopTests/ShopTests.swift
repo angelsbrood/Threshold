@@ -1,6 +1,7 @@
 import Foundation
 import Hummingbird
 import HummingbirdTesting
+import MockEndpoint
 import Testing
 @testable import MockShop
 
@@ -160,7 +161,7 @@ extension String {
             #expect(added.headers[.location] == "/cart")
             let cookie = try #require(added.headers[.setCookie])
             let session = try #require(added.session)
-            #expect(LoggingMiddleware.isSession(session))
+            #expect(SessionID.isValid(session))
             #expect(cookie == "shop-session=\(session); Path=/; HttpOnly; SameSite=Lax")
 
             let cart = try await client.get("/cart", session: session)
@@ -354,7 +355,7 @@ extension String {
             for cookie in ["nope", String(repeating: "A", count: 32), String(repeating: "g", count: 32)] {
                 let page = try await client.get("/", session: cookie)
                 let session = try #require(page.session, "\(cookie)")
-                #expect(LoggingMiddleware.isSession(session))
+                #expect(SessionID.isValid(session))
                 #expect(session != cookie)
             }
         }

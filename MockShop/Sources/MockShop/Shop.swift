@@ -1,6 +1,7 @@
 import Foundation
 import Hummingbird
 import Logging
+import MockEndpoint
 import NIOCore
 import ServiceLifecycle
 import Synchronization
@@ -64,12 +65,7 @@ public final class Shop: Sendable {
     private let state: ShopState
     private let servers: [Server]
 
-    /// One listener: its application in a service group, so it can be shut down gracefully.
-    /// Cancelling Hummingbird's server works too, but it logs the cancellation as an error.
-    struct Server: Sendable {
-        let group: ServiceGroup
-        let task: Task<Void, any Error>
-    }
+    typealias Server = EndpointServer
 
     private init(storefrontPort: Int, controlPort: Int, state: ShopState, servers: [Server]) {
         self.storefrontPort = storefrontPort
@@ -83,13 +79,13 @@ public final class Shop: Sendable {
         let state = ShopState(log: try ShopLog(url: log), options: options)
         var servers: [Server] = []
         do {
-            let (storefront, storefrontServer) = try await listen(storefrontRouter(state))
+            let (storefront, storefrontServer) = try await EndpointServer.listen(storefrontRouter(state))
             servers.append(storefrontServer)
-            let (control, controlServer) = try await listen(controlRouter(state))
+            let (control, controlServer) = try await EndpointServer.listen(controlRouter(state))
             servers.append(controlServer)
             return Shop(storefrontPort: storefront, controlPort: control, state: state, servers: servers)
         } catch {
-            await stop(servers)
+            await EndpointServer.stop(servers)
             throw error
         }
     }
@@ -129,60 +125,8 @@ public final class Shop: Sendable {
 
     /// Stops both listeners and ends `checkoutSignals`.
     public func stop() async {
-        await Self.stop(servers)
+        await EndpointServer.stop(servers)
         state.finish()
-    }
-
-    /// Shuts the listeners down gracefully: open connections close once their requests are
-    /// answered. Any still running after 3 s are cancelled.
-    static func stop(_ servers: [Server]) async {
-        for server in servers { await server.group.triggerGracefulShutdown() }
-        let fallback = Task {
-            try await Task.sleep(for: .seconds(3))
-            for server in servers { server.task.cancel() }
-        }
-        for server in servers { _ = await server.task.result }
-        fallback.cancel()
-    }
-
-    static func listen<Context: RequestContext>(_ router: Router<Context>) async throws -> (Int, Server)
-    where Context.Source == ApplicationRequestContextSource {
-        let (ports, continuation) = AsyncStream<Int?>.makeStream()
-        var logger = Logger(label: "MockShop")
-        logger.logLevel = .warning
-        let application = Application(
-            router: router,
-            configuration: .init(address: .hostname("127.0.0.1", port: 0)),
-            onServerRunning: { channel in
-                continuation.yield(channel.localAddress?.port)
-                continuation.finish()
-            },
-            logger: logger
-        )
-        // No signals: whoever runs the shop decides when it stops.
-        let group = ServiceGroup(configuration: .init(services: [application], logger: logger))
-        let task = Task {
-            // If the server fails before it runs, say so rather than wait for a port forever.
-            defer { continuation.finish() }
-            try await group.run()
-        }
-        var iterator = ports.makeAsyncIterator()
-        guard let port = await iterator.next() ?? nil else {
-            task.cancel()
-            if case .failure(let error) = await task.result { throw error }
-            throw ShopError.notListening
-        }
-        return (port, Server(group: group, task: task))
-    }
-}
-
-public enum ShopError: Error, CustomStringConvertible {
-    case notListening
-
-    public var description: String {
-        switch self {
-        case .notListening: "the shop's listener didn't report a port"
-        }
     }
 }
 
@@ -519,7 +463,7 @@ func storefrontRouter(_ state: ShopState) -> Router<ShopContext> {
 struct LoggingMiddleware: RouterMiddleware {
     typealias Context = ShopContext
     static let cookie = "shop-session"
-    static let maxBody = 1 << 20
+    static let maxBody = Form.maxBody
 
     let state: ShopState
 
@@ -529,8 +473,8 @@ struct LoggingMiddleware: RouterMiddleware {
         var context = context
         context.sequence = state.nextSequence()
         context.started = Date()
-        let existing = request.cookies[Self.cookie].map(\.value).flatMap { Self.isSession($0) ? $0 : nil }
-        context.session = existing ?? Self.newSession()
+        let existing = request.cookies[Self.cookie].map(\.value).flatMap { SessionID.isValid($0) ? $0 : nil }
+        context.session = existing ?? SessionID.make()
 
         var request = request
         var body: ByteBuffer?
@@ -567,15 +511,6 @@ struct LoggingMiddleware: RouterMiddleware {
         state.logRequest(record)
         return response
     }
-
-    static func isSession(_ value: some StringProtocol) -> Bool {
-        value.count == 32 && value.allSatisfy { $0.isHexDigit && !$0.isUppercase }
-    }
-
-    static func newSession() -> String {
-        var generator = SystemRandomNumberGenerator()
-        return (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255, using: &generator)) }.joined()
-    }
 }
 
 // MARK: - Control
@@ -588,51 +523,4 @@ func controlRouter(_ state: ShopState) -> Router<BasicRequestContext> {
         return Response(status: .noContent)
     }
     return router
-}
-
-// MARK: - Helpers
-
-func html(_ page: String, status: HTTPResponse.Status = .ok) -> Response {
-    Response(
-        status: status,
-        headers: [.contentType: "text/html; charset=utf-8", .cacheControl: "no-store"],
-        body: ResponseBody(byteBuffer: ByteBuffer(string: page))
-    )
-}
-
-func redirect(_ location: String) -> Response {
-    Response(status: .seeOther, headers: [.location: location, .cacheControl: "no-store"])
-}
-
-/// `application/x-www-form-urlencoded`, which is also how queries are written. Hummingbird's
-/// own query parsing leaves `+` alone, and browsers send spaces as `+`.
-enum Form {
-    static func parse(_ text: String) -> [String: String] {
-        var fields: [String: String] = [:]
-        for pair in text.split(separator: "&") {
-            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            func decode(_ part: Substring) -> String {
-                let spaced = part.replacingOccurrences(of: "+", with: " ")
-                return spaced.removingPercentEncoding ?? spaced
-            }
-            let name = decode(parts[0])
-            // The first of a repeated name wins.
-            if fields[name] == nil {
-                fields[name] = parts.count > 1 ? decode(parts[1]) : ""
-            }
-        }
-        return fields
-    }
-
-    static func read(_ request: Request) async throws -> [String: String] {
-        let body = try await request.body.collect(upTo: LoggingMiddleware.maxBody)
-        return parse(String(decoding: body.readableBytesView, as: UTF8.self))
-    }
-}
-
-extension Double {
-    func rounded(toPlaces places: Int) -> Double {
-        let scale = pow(10, Double(places))
-        return (self * scale).rounded() / scale
-    }
 }

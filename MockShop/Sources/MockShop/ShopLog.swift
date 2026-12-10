@@ -1,4 +1,5 @@
 import Foundation
+import MockEndpoint
 import Synchronization
 
 /// One line of the shop's log: a request the storefront received, an order it took, a
@@ -98,24 +99,6 @@ final class ShopLog: Sendable {
         state.withLock { $0.records }
     }
 
-    static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        encoder.dateEncodingStrategy = .custom { date, encoder in
-            var container = encoder.singleValueContainer()
-            try container.encode(timeFormat.format(date))
-        }
-        return encoder
-    }()
-
-    static let decoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .custom { decoder in
-            let text = try decoder.singleValueContainer().decode(String.self)
-            return try timeFormat.parse(text)
-        }
-        return decoder
-    }()
-
-    private static let timeFormat = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    static var encoder: JSONEncoder { JSONLines.encoder }
+    static var decoder: JSONDecoder { JSONLines.decoder }
 }

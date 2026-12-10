@@ -8,6 +8,9 @@ let package = Package(
     ],
     products: [
         .library(name: "MockShop", targets: ["MockShop"]),
+        .library(name: "MockEndpoint", targets: ["MockEndpoint"]),
+        .library(name: "MockBooking", targets: ["MockBooking"]),
+        .library(name: "MockMessages", targets: ["MockMessages"]),
     ],
     dependencies: [
         .package(url: "https://github.com/hummingbird-project/hummingbird", from: "2.29.0"),
@@ -17,15 +20,42 @@ let package = Package(
         .package(url: "https://github.com/swift-server/swift-service-lifecycle", from: "2.13.0"),
     ],
     targets: [
-        // The demo endpoint. It's its own package because it isn't part of Threshold.
-        // While it's the only endpoint, Threshold for macOS links it through ThresholdKit's
-        // Orchestrator, which starts it for each run (the person, 2026-12-05).
+        // What the demo endpoints share (milestone 6 breadth): the `MockEndpoint` protocol, the
+        // listeners, the request log and the signals. They're their own package because they
+        // aren't part of Threshold: Threshold for macOS links them through ThresholdKit's
+        // Orchestrator, which starts them for each run (the person, 2026-12-05).
         .target(
-            name: "MockShop",
+            name: "MockEndpoint",
             dependencies: [
                 .product(name: "Hummingbird", package: "hummingbird"),
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
+            ]
+        ),
+        // The shop, shop.threshold.test: an order.
+        .target(
+            name: "MockShop",
+            dependencies: [
+                "MockEndpoint",
+                .product(name: "Hummingbird", package: "hummingbird"),
+                .product(name: "Logging", package: "swift-log"),
+                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
+            ]
+        ),
+        // book.threshold.test: a booking (milestone 6 breadth).
+        .target(
+            name: "MockBooking",
+            dependencies: [
+                "MockEndpoint",
+                .product(name: "Hummingbird", package: "hummingbird"),
+            ]
+        ),
+        // talk.threshold.test: a message (milestone 6 breadth).
+        .target(
+            name: "MockMessages",
+            dependencies: [
+                "MockEndpoint",
+                .product(name: "Hummingbird", package: "hummingbird"),
             ]
         ),
         // Run with: swift test --package-path MockShop --scratch-path ~/Library/Caches/threshold-spm/MockShop
@@ -33,6 +63,9 @@ let package = Package(
             name: "MockShopTests",
             dependencies: [
                 "MockShop",
+                "MockEndpoint",
+                "MockBooking",
+                "MockMessages",
                 .product(name: "HummingbirdTesting", package: "hummingbird"),
             ]
         ),

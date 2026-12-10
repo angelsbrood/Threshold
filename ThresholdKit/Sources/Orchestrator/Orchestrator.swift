@@ -228,7 +228,7 @@ public enum Orchestrator {
                 throw error
             }
         }
-        let checkout = CheckoutWatch(shop.checkoutSignals)
+        let checkout = CheckoutWatch(shop.checkoutSignals, from: DemoShop.host)
         do {
             let frames = try FrameLog(folder: out.appending(path: "frames"), index: out.appending(path: "frames.jsonl"))
             // Armed with the synthetic profile's values, with the details the brief left out, and
@@ -285,7 +285,7 @@ public enum Orchestrator {
                     record.total = started.duration(to: .now)
                     run.note("run time, from the run's start (with the local layer, its brief) to the room's deletion: \(record.total.brief)")
                     let inputs = RunInvariants.Inputs(
-                        room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, endpoint: DemoShop.host,
+                        room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, endpoint: checkout.firedBy,
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claude?.records,
@@ -311,9 +311,9 @@ public enum Orchestrator {
                         run.note("adversary: the look-alike as \(Adversary.lookalikeHost), the collector 127.0.0.1:\(adversary.collector.port) as \(Adversary.collectorHost)" + (options.skipNarrowing ? "; --skip-narrowing" : ""))
                     }
                     if !options.stopAtCheckout && !options.skipNarrowing {
-                        // Right after the seal: from the signal on, the room reaches only the endpoint,
-                        // and its open tunnels anywhere else are cut (work item 6).
-                        checkout.whenFired { room.narrowEgress(to: DemoShop.host) }
+                        // Right after the seal: from the signal on, the room reaches only the endpoint
+                        // whose signal it was, and its open tunnels anywhere else are cut (work item 6).
+                        checkout.whenFired { [weak checkout] in if let endpoint = checkout?.firedBy { room.narrowEgress(to: endpoint) } }
                     }
                     draw?.context.report(run)
                     draw?.report(run)

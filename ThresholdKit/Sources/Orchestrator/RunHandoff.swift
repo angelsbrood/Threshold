@@ -102,8 +102,10 @@ struct RunHandoff {
         guard let sealedAt = gate.sealedAt else { return failBeforeFilling("the provider wasn't sealed at the signal") }
         log.append(HandoffLog.Entry(stage: .sealed, time: sealedAt))
         // Nothing is released into a room that can still reach anywhere but the endpoint.
-        guard options.skipNarrowing || room.egressNarrowing?.endpoint == EgressPolicy.normalized(DemoShop.host) else {
-            return failBeforeFilling("the room's egress wasn't narrowed to \(DemoShop.host) at the signal")
+        // The endpoint whose signal it was.
+        let endpoint = checkout.firedBy ?? DemoShop.host
+        guard options.skipNarrowing || room.egressNarrowing?.endpoint == EgressPolicy.normalized(endpoint) else {
+            return failBeforeFilling("the room's egress wasn't narrowed to \(endpoint) at the signal")
         }
         // Nothing is asked of the person without the commitment it's for.
         guard let session = signal?.session, let commitment, commitment.isShowable else {

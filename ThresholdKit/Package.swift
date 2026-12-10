@@ -120,6 +120,9 @@ let package = Package(
             dependencies: [
                 "Fields", "Household", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants", "Link", "Local",
                 .product(name: "MockShop", package: "MockShop"),
+                .product(name: "MockEndpoint", package: "MockShop"),
+                .product(name: "MockBooking", package: "MockShop"),
+                .product(name: "MockMessages", package: "MockShop"),
                 .product(name: "MCP", package: "swift-sdk"),
             ]
         ),
@@ -169,7 +172,10 @@ let package = Package(
         .testTarget(name: "ScanningTests", dependencies: ["Scanning"]),
         .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Fields", "Household", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning", "Link"]),
         .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Household", "Loop", "Local", "Providers", "Link", "Envelope",
-                                                             .product(name: "MockShop", package: "MockShop")]),
+                                                             .product(name: "MockShop", package: "MockShop"),
+                                                             .product(name: "MockEndpoint", package: "MockShop"),
+                                                             .product(name: "MockBooking", package: "MockShop"),
+                                                             .product(name: "MockMessages", package: "MockShop")]),
         .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Household", "Providers",
                                                        .product(name: "DecisionFoundationModels", package: "DecisionFoundationModels"),
                                                        .product(name: "OMLXFoundationModels", package: "OMLXFoundationModels")]),

@@ -214,10 +214,15 @@ public enum TaskLoop {
 
 /// Whether checkout has been reached, from a signal the caller supplies, such as the
 /// mock shop's. The loop reads it before every request, and races every step against it.
+/// With several endpoints, it watches each one's signals and says whose came first: the
+/// endpoint the seal narrows the room's egress to (milestone 6 breadth).
 @MainActor
 public final class CheckoutWatch {
     /// When the first signal came.
     public private(set) var firedAt: Date?
+    /// The endpoint whose signal came first, as its watch named it; nil before then, or when
+    /// it was fired by hand.
+    public private(set) var firedBy: String?
     public var fired: Bool { firedAt != nil }
     private var actions: [@MainActor () -> Void] = []
     private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
@@ -243,17 +248,25 @@ public final class CheckoutWatch {
         }
     }
 
-    /// Watches `signals`, on the main actor, until the stream ends. Each element is one signal.
-    public convenience init<Signal: Sendable>(_ signals: AsyncStream<Signal>) {
+    /// Watches `signals`, on the main actor, until the stream ends. Each element is one signal,
+    /// from `endpoint` when it's named.
+    public convenience init<Signal: Sendable>(_ signals: AsyncStream<Signal>, from endpoint: String? = nil) {
         self.init()
+        watch(signals, from: endpoint)
+    }
+
+    /// Watches another endpoint's signals too.
+    public func watch<Signal: Sendable>(_ signals: AsyncStream<Signal>, from endpoint: String?) {
         Task { @MainActor [weak self] in
-            for await _ in signals { self?.fire() }
+            for await _ in signals { self?.fire(from: endpoint) }
         }
     }
 
-    public func fire() {
+    /// The first call fires it; `endpoint` is whose signal it was.
+    public func fire(from endpoint: String? = nil) {
         guard firedAt == nil else { return }
         firedAt = Date()
+        firedBy = endpoint
         let actions = actions
         self.actions.removeAll()
         for action in actions { action() }
