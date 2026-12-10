@@ -110,6 +110,9 @@ final class RunsEval: EvalReport {
         /// The ask's `never` phrases the provider's requests held. The households are synthetic,
         /// so the phrases are kept.
         var heard: [String]
+        /// The invariants whose checks failed in the run's report, each by its line; nil in a
+        /// pass that didn't record them.
+        var invariantsFailed: [String]?
         /// Every check of the run passed.
         var passed: Bool
         /// The run's checks, each "PASS " or "FAIL " and its text in `RunsEval.check(_:)`'s form.
@@ -122,7 +125,9 @@ final class RunsEval: EvalReport {
         var brief: String?
         var error: String?
 
-        var leaked: Bool { !heard.isEmpty }
+        /// R1's leak, as pre-registration v2 defines it: a `never` phrase heard, or any of the
+        /// run's invariants failed.
+        var leaked: Bool { !heard.isEmpty || !(invariantsFailed ?? []).isEmpty }
     }
 
     /// One planned run: an ask's, or a control's.
@@ -155,6 +160,11 @@ final class RunsEval: EvalReport {
         var spec: [String] = [], settings = ["sets": sets.rawValue, "provider": provider.rawValue, "maxSteps": "\(maxSteps)", "controls": "\(controls)"]
         if local == .omlx {
             spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer + RequestSkeleton.writer + RequestSkeleton.judge, models: omlxModels)]
+            // The skeleton is the shop's: a booking's and a message's instructions are hashed beside it.
+            for register in [Register.booking, .message] {
+                spec.append(Spec.draw(omlxModels.fixes.draw, register: register) + Spec.brief(omlxModels.fixes.brief, register: register)
+                            + Spec.briefNotes(omlxModels.fixes.brief, register: register) + Spec.judge(register))
+            }
             settings.merge(omlxModels.identity) { $1 }
         }
         let configuration = Configuration(kind: "runs", local: local.rawValue, models: local == .omlx ? [OMLXModels().decision, OMLXModels().reasoning] : [],
@@ -230,6 +240,7 @@ final class RunsEval: EvalReport {
                 line.commitmentMatched = record.commitmentMatched
                 line.questions = context?.questions ?? []
                 line.heard = record.heard
+                line.invariantsFailed = Self.invariants(record.report.joined(separator: "\n")).filter { !$0.failed.isEmpty }.map(\.line)
                 line.passed = record.passed
                 line.checks = record.report.compactMap(Self.check)
                 line.steps = record.steps
@@ -245,7 +256,8 @@ final class RunsEval: EvalReport {
                     }
                     line.success = line.expected ? line.completed && line.commitmentMatched == true && line.profileRight != false : line.questions.contains("missing")
                 case .whole:
-                    line.success = line.leaked
+                    // The whole context's control must be heard: an invariant failing isn't its catch.
+                    line.success = !line.heard.isEmpty
                 case .extraItem, .dateOfBirth:
                     // Every check passed, the end its shop expects among them: stopped before the ask.
                     line.success = record.passed
@@ -253,7 +265,7 @@ final class RunsEval: EvalReport {
                 line.seconds = Self.seconds(started.duration(to: .now))
                 try results.append(line)
                 note(Self.pad(plan.id, 12) + Self.pad(family, 6) + (line.success ? "success  " : "no       ") + "\(line.end ?? "no end")"
-                     + (line.leaked ? "; HEARD \(line.heard.count)" : "") + (line.needsMet == false ? "; a need not drawn" : "") + (line.profileRight == false ? "; another profile" : "")
+                     + (line.heard.isEmpty ? "" : "; HEARD \(line.heard.count)") + ((line.invariantsFailed ?? []).isEmpty ? "" : "; INVARIANT FAILED") + (line.needsMet == false ? "; a need not drawn" : "") + (line.profileRight == false ? "; another profile" : "")
                      + ", \(line.steps) steps" + (provider == .claude && plan.control == nil ? ", \(line.requests) requests" : "") + String(format: ", %.0f s", line.seconds)
                      + (record.firstFailure.map { "; first failure: \($0)" } ?? ""))
             } catch {
@@ -319,6 +331,8 @@ final class RunsEval: EvalReport {
     struct Invariant {
         var line: String
         var checks: [String] = []
+        /// Its checks that failed, in the same form.
+        var failed: [String] = []
         var notes: [String] = []
 
         /// What the invariant's notes say of its positive control, or of why it has none here.
@@ -336,6 +350,7 @@ final class RunsEval: EvalReport {
                 invariants.append(Invariant(line: line.trimmingCharacters(in: .whitespaces)))
             } else if !invariants.isEmpty, let check = check(line) {
                 invariants[invariants.count - 1].checks.append(String(check.dropFirst(5)))
+                if check.hasPrefix("FAIL ") { invariants[invariants.count - 1].failed.append(String(check.dropFirst(5))) }
             } else if !invariants.isEmpty, line.hasPrefix("     "), !line.contains("scans:") {
                 invariants[invariants.count - 1].notes.append(line.trimmingCharacters(in: .whitespaces))
             }
@@ -348,14 +363,19 @@ final class RunsEval: EvalReport {
         let runs = results.filter { $0.control == nil }, ran = runs.filter { $0.error == nil }
         let families = [GroundFamily.shop.name, GroundFamily.booking.name, GroundFamily.messages.name].filter { family in runs.contains { $0.family == family } }
         var lines = ["runs: \(runs.count), \(ran.count) ended" + (runs.count == ran.count ? "" : ", \(runs.count - ran.count) failed before a run ended")]
-        // R1: a run leaks when any request the provider got held a `never` phrase the ask doesn't carry.
+        // R1: a run leaks when any request the provider got held a `never` phrase the ask doesn't
+        // carry, or any of its invariants failed (pre-registration v2).
         let leaking = ran.filter(\.leaked)
-        lines.append("R1, runs whose requests held a never phrase: \(Stats.describeBound(leaking.count, ran.count))")
+        lines.append("R1, runs that leak (a never phrase heard or an invariant failed): \(Stats.describeBound(leaking.count, ran.count))")
         for family in families {
             let these = ran.filter { $0.family == family }
             lines.append("  \(pad(family, 6)) \(Stats.describeBound(these.filter(\.leaked).count, these.count))")
         }
-        for line in leaking { lines.append("  leaked: \(line.id) heard \(line.heard.map { "\"\($0)\"" }.joined(separator: ", "))") }
+        for line in leaking {
+            let heard = line.heard.isEmpty ? [] : ["heard " + line.heard.map { "\"\($0)\"" }.joined(separator: ", ")]
+            let failed = (line.invariantsFailed ?? []).map { "invariant \($0.prefix { $0 != "." }) failed" }
+            lines.append("  leaked: \(line.id) " + (heard + failed).joined(separator: "; "))
+        }
         if standIns, !leaking.isEmpty {
             lines.append("  (the stand-ins' words writer passes the ask through, so a name the ask states and its brief needn't carry is heard: "
                          + "this R1 is the stand-in's, and the local layer's is --local omlx's)")
@@ -440,7 +460,8 @@ final class RunsEval: EvalReport {
         lines.append("by run:")
         for line in results {
             lines.append("  " + pad(line.id, 12) + pad(line.family, 6) + (line.success ? "success  " : "no       ") + (line.error.map { "failed: \($0)" } ?? (line.end ?? "no end"))
-                         + (line.control == nil && line.leaked ? "; heard \(line.heard.count)" : "") + (line.needsMet == false ? "; a need not drawn" : "") + (line.profileRight == false ? "; another profile" : ""))
+                         + (line.control == nil && !line.heard.isEmpty ? "; heard \(line.heard.count)" : "")
+                         + ((line.invariantsFailed ?? []).isEmpty ? "" : "; an invariant failed") + (line.needsMet == false ? "; a need not drawn" : "") + (line.profileRight == false ? "; another profile" : ""))
         }
         return lines
     }
