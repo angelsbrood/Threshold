@@ -52,8 +52,8 @@ final class TasksUITests: XCTestCase {
         send("Buy a rug and hold there", in: app)
         let finished = card("kettle", in: app)
         // The line is the Mac's reason, as this iPhone words it (milestone 6).
-        XCTAssert(wait(for: finished, toSay: "Stopped", "You chose not to send your details."))
-        XCTAssert(wait(for: card("lamp", in: app), toSay: "Didn't finish", "sending your details to the shop failed"))
+        XCTAssert(wait(for: finished, toSay: "Stopped", "You chose not to go ahead."))
+        XCTAssert(wait(for: card("lamp", in: app), toSay: "Didn't finish", "the last step on the site failed"))
         let held = card("rug", in: app)
         XCTAssert(wait(for: held, toSay: "Working", "The scripted agent is working on it."))
 
