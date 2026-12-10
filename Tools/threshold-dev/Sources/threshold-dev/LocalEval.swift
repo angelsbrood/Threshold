@@ -23,7 +23,7 @@ extension LocalCommand {
                 come (results.jsonl): a stopped pass carries on with --resume, and `local eval report` rebuilds a \
                 report from them.
                 """,
-            subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, FramingCommand.self, Ready.self, Report.self,
+            subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, Runs.self, FramingCommand.self, Ready.self, Report.self,
                           SweepCommand.self, Compare.self]
         )
 

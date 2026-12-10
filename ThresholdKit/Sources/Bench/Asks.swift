@@ -1,6 +1,7 @@
 import Foundation
 import Household
 import Local
+import Synchronization
 
 /// One ask of the draw's set (milestone 5, item 4; DESIGN-Context): a short task for one of a
 /// split's households, and what its draw must do, by the household's entry and profile ids.
@@ -183,4 +184,36 @@ public struct AskShare: CustomStringConvertible, Sendable {
     public var description: String {
         "ambiguous \(ambiguous), conflicting \(conflict), touching an ask-first entry \(sensitive), missing \(missing), needing no context \(noContext)"
     }
+}
+
+/// A household's context, answered by an ask's labels (milestone 6 breadth, item 6): the
+/// person's answer `AskItem.answer` gives, so a set's runs go unattended. It keeps the kinds of
+/// the questions it was asked: profile, sensitive and missing.
+public final class LabeledContext: ContextSource {
+    public let household: HouseholdFile
+    public let label: AskItem
+    private let asked = Mutex<[String]>([])
+
+    public init(household: HouseholdFile, label: AskItem) {
+        self.household = household
+        self.label = label
+    }
+
+    /// The kinds of the questions asked, in order.
+    public var questions: [String] { asked.withLock { $0 } }
+
+    public func compartment() async throws -> Compartment {
+        household.compartment
+    }
+
+    public func ask(_ question: DrawQuestion) async throws -> DrawAnswer {
+        asked.withLock { kinds in
+            if !question.profiles.isEmpty { kinds.append("profile") }
+            if !question.sensitive.isEmpty { kinds.append("sensitive") }
+            if question.missing { kinds.append("missing") }
+        }
+        return label.answer(question)
+    }
+
+    public func show(_ line: DrawLine) async {}
 }

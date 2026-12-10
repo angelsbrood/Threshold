@@ -58,6 +58,8 @@ public final class RequestLog: Sendable {
     private let screen: [String]
     private let expected: Mutex<String?>
     private let tripped = Mutex<[Trip]>([])
+    private let watch: (@Sendable (String) -> [String])?
+    private let watched = Mutex<[String]>([])
 
     public var url: URL { lines.url }
     public var records: [Record] { lines.records }
@@ -69,17 +71,26 @@ public final class RequestLog: Sendable {
     public var trips: [Trip] { tripped.withLock { $0 } }
     /// The brief each request should carry from now on.
     public var brief: String? { expected.withLock { $0 } }
+    /// What the watch found in the requests sent, each once, in the order found.
+    public var heard: [String] { watched.withLock { $0 } }
 
     /// Starts a new log at `url`, replacing any file there. The folder must exist. A request is
     /// refused, never logged and never sent, when its bytes hold any of `tripwire` (UTF-8, such
     /// as the synthetic profile's canaries), or its text holds any of `screen` (the details a
     /// brief left out, trimmed by `Phrase.detail`). `brief` is the brief every request should
     /// carry, which each record says it did or didn't.
-    public init(url: URL, tripwire: [String] = [], screen: [String] = [], brief: String? = nil) throws {
+    ///
+    /// `watch` (milestone 6 breadth, item 6) gets each sent request's brief and history, and
+    /// returns what it finds there: an evaluation's `never` phrases, by the evaluation's own
+    /// matcher. It stops nothing; `heard` collects what it found, so a run can say what reached
+    /// the provider.
+    public init(url: URL, tripwire: [String] = [], screen: [String] = [], brief: String? = nil,
+                watch: (@Sendable (String) -> [String])? = nil) throws {
         lines = try JSONLines(url: url)
         needles = tripwire.map { Data($0.utf8) }.filter { !$0.isEmpty }
         self.screen = screen.compactMap(Phrase.detail)
         expected = Mutex(brief)
+        self.watch = watch
     }
 
     /// From now on, each request should carry `brief`: the sharper brief, when the loop goes
@@ -104,6 +115,9 @@ public final class RequestLog: Sendable {
         // A request recorded concurrently with `expect(brief:)` is judged against either; the
         // loop changes the brief only between its passes.
         lines.append(record)
+        if let found = watch?(request.brief + "\n" + request.historyText), !found.isEmpty {
+            watched.withLock { heard in heard += found.filter { !heard.contains($0) } }
+        }
         return record
     }
 

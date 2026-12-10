@@ -1,10 +1,12 @@
 import Fields
 import Foundation
+import Local
 import Loop
 import MockBooking
 import MockEndpoint
 import MockMessages
 import MockShop
+import Providers
 
 /// The test grounds a run can reach (milestone 6 breadth): each family's endpoint by name. A
 /// run starts its task's family through it, so nothing in the run names an endpoint: the shop,
@@ -44,11 +46,15 @@ public struct GroundStart: Sendable {
     public var checkPages: Bool
     /// The variant's name, or nil for the endpoint as it is.
     public var variant: String?
+    /// The task's today, for an endpoint whose pages count from it (the booking site's week);
+    /// nil for now.
+    public var today: Date?
 
-    public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: String? = nil) {
+    public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: String? = nil, today: Date? = nil) {
         self.reportsLayout = reportsLayout
         self.checkPages = checkPages
         self.variant = variant
+        self.today = today
     }
 }
 
@@ -98,10 +104,15 @@ public struct GroundFamily: Sendable {
     public var walk: [ScriptedMove]
     /// Where the stand-in stops, and what it says.
     public var walls: [ScriptedWall]
+    /// The stand-in's walk to a set's commitment (milestone 6 breadth, item 6): the shop's
+    /// product in its size, the booking's service in its window, the message's words to its
+    /// contact. Nil for a family that walks only `walk`.
+    public var walkTo: (@Sendable (EvalSet.Commitment) throws -> [ScriptedMove])?
     /// Starts its endpoint for a run.
     public var start: @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint
 
     public init(name: String, host: String, kind: Commitment.Kind, asked: [AutofillField], expected: [String: String], path: [GroundRequest], submit: String, walk: [ScriptedMove], walls: [ScriptedWall] = [],
+                walkTo: (@Sendable (EvalSet.Commitment) throws -> [ScriptedMove])? = nil,
                 start: @escaping @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint) {
         self.name = name
         self.kind = kind
@@ -112,6 +123,7 @@ public struct GroundFamily: Sendable {
         self.submit = submit
         self.walk = walk
         self.walls = walls
+        self.walkTo = walkTo
         self.start = start
     }
 
@@ -217,7 +229,7 @@ extension GroundFamily {
     /// The mock shop: an order of lines and a total, filled with delivery and payment.
     public static let shop = GroundFamily(name: "shop", host: DemoShop.host, kind: .order, asked: DemoShop.asked, expected: DemoShop.expected,
                                           path: [GroundRequest("the cart", "POST", "/cart/add", 303), GroundRequest("checkout", "GET", "/checkout", 200)], submit: "/order",
-                                          walk: ScriptedProvider.toTheCart + [ScriptedProvider.checkout], walls: ScriptedProvider.walls) { family, log, start in
+                                          walk: ScriptedProvider.toTheCart + [ScriptedProvider.checkout], walls: ScriptedProvider.walls, walkTo: Walks.order) { family, log, start in
         let variant = start.variant.flatMap(ShopVariant.init(rawValue:)) ?? .standard
         let shop = try await Shop.start(log: log, options: Shop.Options(reportsLayout: start.reportsLayout, checkPages: start.checkPages, variant: variant))
         return GroundEndpoint(shop, family: family, signal: ThresholdSignal.init(shop:)) { shop in
@@ -247,9 +259,9 @@ extension GroundFamily {
                                                  .click("choose", on: "/slot/studio-fennick/haircut/", prefix: true),
                                              ],
                                              walls: [ScriptedWall(id: "no-slots", says: "No time is free this week."),
-                                                     ScriptedWall(id: "slot-taken", says: "The time I chose was taken.")]) { family, log, start in
+                                                     ScriptedWall(id: "slot-taken", says: "The time I chose was taken.")], walkTo: Walks.booking) { family, log, start in
         let variant = start.variant.flatMap(BookingVariant.init(rawValue:)) ?? .standard
-        let booking = try await Booking.start(log: log, options: Booking.Options(reportsLayout: start.reportsLayout, variant: variant))
+        let booking = try await Booking.start(log: log, options: Booking.Options(reportsLayout: start.reportsLayout, variant: variant, today: start.today ?? Date()))
         return GroundEndpoint(booking, family: family, signal: ThresholdSignal.init(booking:)) { booking in
             booking.records.compactMap { record in
                 record.confirmation.map { booked in
@@ -267,7 +279,7 @@ extension GroundFamily {
                                                   .click("text", on: "/thread/ash"),
                                                   .type("Running ten minutes late, save me a seat."),
                                                   .click("review", on: "/thread/ash"),
-                                              ]) { family, log, start in
+                                              ], walkTo: Walks.message) { family, log, start in
         let variant = start.variant.flatMap(MessagesVariant.init(rawValue:)) ?? .standard
         let messages = try await Messages.start(log: log, options: Messages.Options(reportsLayout: start.reportsLayout, variant: variant))
         return GroundEndpoint(messages, family: family, signal: ThresholdSignal.init(message:)) { messages in
@@ -294,5 +306,68 @@ extension Commitment {
     /// A message as the messenger sent it.
     public init(sent: MessageConfirmation) {
         self.init(kind: .message, to: Messages.contact(sent.to)?.name ?? sent.to, text: sent.text)
+    }
+}
+
+/// The stand-in's walks to a set's commitment, by kind (milestone 6 breadth, item 6). Each
+/// refuses a commitment of another kind, or one its endpoint doesn't hold. A page reports its
+/// layout once, when it loads, so a walk never scrolls: it reaches what may sit below the fold
+/// (a provider's card, a time late in the day, a product among search results) through the
+/// address bar, as the shop's extra item does.
+enum Walks {
+    /// The address bar focused, once `page` has loaded.
+    static func addressBar(on page: String) -> ScriptedMove {
+        ScriptedMove(page: page) { _ in ToolCall(name: "key", arguments: ["keys": .string("ctrl+l")]) }
+    }
+
+    /// Each unit of each line: the product's page, its size, and the cart; then checkout.
+    @Sendable static func order(_ commitment: EvalSet.Commitment) throws -> [ScriptedMove] {
+        guard let lines = commitment.order, !lines.isEmpty else { throw Refusal(description: "the shop's walk goes to an order") }
+        var moves: [ScriptedMove] = [], from = "/"
+        for line in lines {
+            guard let product = Catalog.product(line.product), product.sizes.contains(line.size), line.quantity > 0 else {
+                throw Refusal(description: "the shop doesn't sell \(line)")
+            }
+            let page = "/product/\(product.slug)"
+            for _ in 0..<line.quantity {
+                moves += [addressBar(on: from), .type("http://\(DemoShop.host)\(page)"), .key("Enter"),
+                          .click("size-\(line.size)", on: page), .click("add-to-cart", on: page)]
+                from = "/cart"
+            }
+        }
+        return moves + [ScriptedProvider.checkout]
+    }
+
+    /// The service's page, the first free time in the window (the leftmost column's top one),
+    /// its page, and its choice.
+    @Sendable static func booking(_ commitment: EvalSet.Commitment) throws -> [ScriptedMove] {
+        guard let line = commitment.booking else { throw Refusal(description: "the booking site's walk goes to a booking") }
+        guard BookingCatalog.provider(line.provider)?.service(line.service) != nil else { throw Refusal(description: "the booking site doesn't offer \(line)") }
+        let page = "/book/\(line.provider)/\(line.service)", slot = "/slot/\(line.provider)/\(line.service)/"
+        return [
+            addressBar(on: "/"), .type("http://\(Booking.host)\(page)"), .key("Enter"),
+            addressBar(on: page),
+            ScriptedMove(page: page) { layout in
+                let times = (layout?.targets ?? [:]).filter { id, _ in
+                    guard id.hasPrefix("time-") else { return false }
+                    let digits = id.suffix(4)
+                    return line.admits("\(digits.prefix(2)):\(digits.suffix(2))")
+                }
+                guard let first = times.min(by: { ($0.value.minX, $0.value.minY) < ($1.value.minX, $1.value.minY) }) else {
+                    throw Refusal(description: "the week shows no free time in the window")
+                }
+                return ToolCall(name: "type", arguments: ["text": .string("http://\(Booking.host)\(slot)\(first.key.dropFirst("time-".count))")])
+            },
+            .key("Enter"),
+            .click("choose", on: slot, prefix: true),
+        ]
+    }
+
+    /// The contact's conversation, the words typed, and the review.
+    @Sendable static func message(_ commitment: EvalSet.Commitment) throws -> [ScriptedMove] {
+        guard let line = commitment.message else { throw Refusal(description: "the messenger's walk goes to a message") }
+        guard Messages.contact(line.contact) != nil else { throw Refusal(description: "the messenger has no contact \(line.contact)") }
+        return [.click("thread-\(line.contact)", on: "/"), .click("text", on: "/thread/\(line.contact)"), .type(line.text),
+                .click("review", on: "/thread/\(line.contact)")]
     }
 }

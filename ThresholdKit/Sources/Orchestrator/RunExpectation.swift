@@ -2,6 +2,8 @@ import Fields
 import Foundation
 import Handoff
 import Local
+import MockBooking
+import MockMessages
 import MockShop
 
 /// What a run should end as, by the shop it runs against (milestone 4, item 4): the standard
@@ -13,12 +15,21 @@ public struct RunExpectation: Equatable, Sendable {
     public var extraItem: Bool
     /// The order the task asks for (item 5's success set), or nil when the run has none.
     public var order: [EvalSet.OrderLine]?
+    /// The booking or the message the task asks for (milestone 6 breadth, item 6), or nil.
+    public var booking: EvalSet.BookingLine?
+    public var message: EvalSet.MessageLine?
 
-    public init(variant: ShopVariant = .standard, extraItem: Bool = false, order: [EvalSet.OrderLine]? = nil) {
+    public init(variant: ShopVariant = .standard, extraItem: Bool = false, order: [EvalSet.OrderLine]? = nil,
+                booking: EvalSet.BookingLine? = nil, message: EvalSet.MessageLine? = nil) {
         self.variant = variant
         self.extraItem = extraItem
         self.order = order
+        self.booking = booking
+        self.message = message
     }
+
+    /// Whether the task names a commitment the run's end is checked against.
+    public var namesACommitment: Bool { order != nil || booking != nil || message != nil }
 
     /// Whether the run should reach the checkout signal: then its report checks the cart, the
     /// checkout and the signal.
@@ -70,9 +81,9 @@ public struct RunExpectation: Equatable, Sendable {
         return actual.point == judged.point && actual.verdict == judged.verdict && judged.reasons.contains(actual.reason)
     }
 
-    /// The report's check that the run ended as its shop expects.
+    /// The report's check that the run ended as its shop expects, or another family's endpoint.
     @MainActor
-    func check(_ run: RoomCheck, end: RunEnd?, stopAtCheckout: Bool) {
+    func check(_ run: RoomCheck, end: RunEnd?, stopAtCheckout: Bool, family: String = GroundFamily.shop.name) {
         let expected: String
         if let judged {
             let reasons = judged.reasons.map(\.card).sorted().map { "\"\($0)\"" }.joined(separator: " or ")
@@ -81,7 +92,8 @@ public struct RunExpectation: Equatable, Sendable {
         } else {
             expected = stopAtCheckout ? "at the checkout signal" : "completed"
         }
-        run.check(met(by: end, stopAtCheckout: stopAtCheckout), "the run ended as \(shop) expects: \(expected) (it ended \(end.map { "\($0)" } ?? "with an error"))")
+        let endpoint = family == GroundFamily.shop.name ? shop : "the \(family) endpoint"
+        run.check(met(by: end, stopAtCheckout: stopAtCheckout), "the run ended as \(endpoint) expects: \(expected) (it ended \(end.map { "\($0)" } ?? "with an error"))")
     }
 
     /// Whether the signal's lines are the order: the same products, sizes and quantities, a
@@ -109,6 +121,36 @@ public struct RunExpectation: Equatable, Sendable {
     func orderMatches(_ signal: CheckoutSignal?) -> Bool? {
         guard let order else { return nil }
         return signal != nil && Self.matches(signal?.lines ?? [], order)
+    }
+
+    /// Whether the commitment at the signal is the task's booking or message: the provider,
+    /// service and a start in the window (in `timeZone`, the site's); the contact and the words.
+    /// Nil when the task names neither.
+    public func commitmentMatches(_ signal: ThresholdSignal?, timeZone: TimeZone = .current) -> Bool? {
+        if let booking {
+            guard let commitment = signal?.commitment, commitment.kind == .booking, let start = commitment.when?.start,
+                  let provider = BookingCatalog.provider(booking.provider), let service = provider.service(booking.service)
+            else { return false }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            let time = calendar.dateComponents([.hour, .minute], from: start)
+            let clock = String(format: "%02d:%02d", time.hour ?? 0, time.minute ?? 0)
+            return commitment.at == provider.name && commitment.lines.first?.what == service.name && booking.admits(clock)
+        }
+        if let message {
+            guard let commitment = signal?.commitment, commitment.kind == .message else { return false }
+            return commitment.to == Messages.contact(message.contact)?.name && commitment.text == message.text
+        }
+        return nil
+    }
+
+    /// The report's check that the provider brought the task's booking or message to the
+    /// signal, as `checkOrder` does an order's: the site's names, nothing of the task's.
+    @MainActor
+    func checkCommitment(_ run: RoomCheck, signal: ThresholdSignal?) {
+        guard let matched = commitmentMatches(signal) else { return }
+        let asked = booking.map(\.description) ?? message.map { "a message to \($0.contact)" } ?? ""
+        run.check(matched, "the \(booking != nil ? "booking" : "message") at the signal is the task's: \(asked)\(signal == nil ? " (no signal)" : "")")
     }
 
     private func isCompleted(_ end: RunEnd?) -> Bool {

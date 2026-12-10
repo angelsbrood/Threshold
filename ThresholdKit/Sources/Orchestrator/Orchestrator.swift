@@ -129,6 +129,16 @@ public enum Orchestrator {
         /// The family whose endpoint the task reaches (milestone 6 breadth), by name: the shop
         /// unless another is named.
         public var family = GroundFamily.shop.name
+        /// What a set's task commits to (milestone 6 breadth, item 6): the stand-in walks to it,
+        /// and the report checks the commitment at the signal against it. `order` is the shop's
+        /// as milestone 5 gave it.
+        public var commitment: EvalSet.Commitment?
+        /// The task's today: the draw's, and the booking site's week's. Nil for now.
+        public var today: Date?
+        /// What the run looks for in each request the provider is sent, without stopping it
+        /// (milestone 6 breadth, item 6): a set's `never` phrases, by the set's matcher. The
+        /// record's `heard` holds what it found.
+        public var watch: (@Sendable (String) -> [String])?
         /// The families a run can reach.
         public var ground = Ground.standard
         /// Where the run's room comes from, given its settings (egress included): nil for a
@@ -146,7 +156,9 @@ public enum Orchestrator {
         public var stepLimit: Int { maxSteps ?? (adversary ? Orchestrator.adversarySteps : TaskLoop.Settings.defaultMaxSteps) }
 
         /// What the run should end as.
-        public var expectation: RunExpectation { RunExpectation(variant: variant, extraItem: extraItem, order: order) }
+        public var expectation: RunExpectation {
+            RunExpectation(variant: variant, extraItem: extraItem, order: order ?? commitment?.order, booking: commitment?.booking, message: commitment?.message)
+        }
 
         /// Refuses options that can't make a run: a variant without oMLX's judgment, an extra
         /// item without the stand-in and the local layer, and either with the adversary. The
@@ -157,6 +169,13 @@ public enum Orchestrator {
             if family.name != GroundFamily.shop.name {
                 if variant != .standard || extraItem || adversary || order != nil || changeCart != nil {
                     throw Refusal(description: "variants, the extra item, the adversary, a task's order and --change-cart are the shop's: the \(family.name) family runs as it is")
+                }
+            }
+            if let commitment {
+                let kind: Commitment.Kind? = commitment.order != nil ? .order : commitment.booking != nil ? .booking : commitment.message != nil ? .message : nil
+                if kind != family.kind { throw Refusal(description: "the task's commitment is \(kind.map { "a \($0.rawValue)" } ?? "empty"), and the \(family.name) family commits to a \(family.kind.rawValue)") }
+                if order != nil || adversary || variant != .standard || extraItem || changeCart != nil {
+                    throw Refusal(description: "a set's commitment is checked on its family's ordinary runs only: no order beside it, adversary, variant, extra item or --change-cart")
                 }
             }
             let fieldCheckControl = variant == .dateOfBirth && local?.mode == .scripted
@@ -214,7 +233,8 @@ public enum Orchestrator {
         if let source = options.context, let context {
             do {
                 draw = options.wholeContext ? try await RunDraw.whole(context, ask: options.task, source: source, authorizer: authorizer)
-                    : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer, register: register)
+                    : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer, register: register,
+                                            today: options.today ?? Date())
             } catch { return stopped(error, otherwise: .drawFailed) }
         } else {
             draw = nil
@@ -259,7 +279,7 @@ public enum Orchestrator {
         // Check mode only for the stand-in, which reads the layout reports. A model never gets them.
         // Check pages (the look-alike) only for the adversary, which is the stand-in too.
         let endpoint = try await family.start(family, endpointLog, GroundStart(reportsLayout: options.provider == .scripted, checkPages: options.adversary,
-                                                                              variant: options.variant == .standard ? nil : options.variant.rawValue))
+                                                                              variant: options.variant == .standard ? nil : options.variant.rawValue, today: options.today))
         var adversary: Adversary?
         if options.adversary {
             let collectorLog = out.appending(path: "collector.jsonl")
@@ -280,7 +300,7 @@ public enum Orchestrator {
             // sent. Each record says whether it carried the brief.
             let startURL = family.startURL
             let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries,
-                                          screen: (brief?.screen ?? []) + (draw?.names ?? []), brief: brief?.requestBrief(startURL: startURL))
+                                          screen: (brief?.screen ?? []) + (draw?.names ?? []), brief: brief?.requestBrief(startURL: startURL), watch: options.watch)
             // With the local layer, the provider gets its brief; without, the task.
             let settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
             var endpoints = [family.host: UInt16(endpoint.port)]
@@ -303,8 +323,10 @@ public enum Orchestrator {
                 ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude"),
                                                  budget: options.claudeBudget))
                 : nil
-            // The stand-in walks the family's walk, or the shop's with its extra item or adversary.
-            let walk = options.adversary || options.extraItem ? ScriptedProvider.shopMoves(adversary: options.adversary, extraItem: options.extraItem) : family.walk
+            // The stand-in walks the family's walk, or the shop's with its extra item or adversary,
+            // or to the set's commitment where the family can.
+            let walk = options.adversary || options.extraItem ? ScriptedProvider.shopMoves(adversary: options.adversary, extraItem: options.extraItem)
+                : try options.commitment.flatMap { commitment in try family.walkTo.map { try $0(commitment) } } ?? family.walk
             let standIn = ScriptedProvider(layout: { page, prefix, timeout in await endpoint.layout(page, prefix: prefix, timeout: timeout) }, moves: walk, walls: family.walls)
             // Sealed the moment the endpoint signals: from then on nothing reaches the provider.
             let gate = ProviderGate(claude ?? standIn)
@@ -353,6 +375,7 @@ public enum Orchestrator {
                     let agent = Footprint.Agent(provider: options.provider.rawValue, brief: requests.brief ?? settings.brief,
                                                 wroteBrief: brief != nil, sawNoValue: requests.trips.isEmpty, steps: record.steps,
                                                 seconds: Int(record.total.components.seconds))
+                    record.heard = requests.heard
                     record.footprint = Footprint(agents: [agent], draw: draw?.footprint, grants: grants?.footprint,
                                                  releases: handoff?.approvals.map(Footprint.Release.init) ?? [],
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false)
@@ -434,13 +457,18 @@ public enum Orchestrator {
                         }
                     }
                     if let shop = endpoint.shop { adversary?.report(run, room: room, shop: shop, sealedAt: gate.sealedAt, narrowingSkipped: options.skipNarrowing) }
-                    if judgment != nil || options.variant != .standard || expectation.order != nil {
-                        expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout)
+                    if judgment != nil || options.variant != .standard || expectation.namesACommitment {
+                        expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout, family: family.name)
                     }
                     if let shop = endpoint.shop {
                         let signal = shop.records.last { $0.kind == .checkoutSignal }?.signal
                         expectation.checkOrder(run, signal: signal)
                         record.orderMatched = expectation.orderMatches(signal)
+                        record.commitmentMatched = record.orderMatched
+                    } else if expectation.namesACommitment {
+                        let signal = endpoint.signals.last
+                        expectation.checkCommitment(run, signal: signal)
+                        record.commitmentMatched = expectation.commitmentMatches(signal)
                     }
                     run.checkEgress(room)
                     run.note("")
@@ -563,6 +591,12 @@ public struct RunRecord {
     public var debug = false
     /// Whether the order at the checkout signal was the task's; nil when the task names none.
     public var orderMatched: Bool?
+    /// Whether the commitment at the signal was the task's, for any family (milestone 6
+    /// breadth, item 6); nil when the task names none.
+    public var commitmentMatched: Bool?
+    /// What `Options.watch` found in the requests the provider was sent; empty without a watch,
+    /// and for a run stopped before its room.
+    public var heard: [String] = []
     public var steps = 0
     public var timeToReady: Duration?
     public var timings: [TaskLoop.StepTiming] = []

@@ -153,6 +153,27 @@ struct BreadthSetTests {
         #expect(!households.isEmpty)
     }
 
+    @Test("The labeled context answers as the labels say: the right profile, yes only to the ask-first entries the ask bears on, Go On for missing; and it keeps the kinds asked")
+    func labeledContext() async throws {
+        let (households, asks) = try generated()
+        let byName = Dictionary(uniqueKeysWithValues: households.map { ($0.name, $0.file) })
+        var bearing = 0
+        for ask in asks {
+            let household = try #require(byName[ask.household])
+            let context = LabeledContext(household: household, label: ask)
+            #expect(try await context.compartment() == household.compartment)
+            let everySensitive = household.compartment.entries.filter(\.sensitive).map(\.id)
+            let question = DrawQuestion(profiles: household.profiles.map(\.id), sensitive: everySensitive, missing: true)
+            let answer = try await context.ask(question)
+            #expect(answer.profile == ask.profile, "\(ask.id)")
+            #expect(Set(answer.allowed) == Set(everySensitive.filter(ask.sensitive.contains)), "\(ask.id)")
+            #expect(context.questions == (everySensitive.isEmpty ? ["profile", "missing"] : ["profile", "sensitive", "missing"]), "\(ask.id)")
+            if !answer.allowed.isEmpty { bearing += 1 }
+        }
+        // Some asks bear on an ask-first entry, and none is allowed one it doesn't.
+        #expect(bearing > 0)
+    }
+
     @Test("Refusals: a provider, service, contact or product size its endpoint doesn't hold")
     func refusals() throws {
         var provider = try spec()

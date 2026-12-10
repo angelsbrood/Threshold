@@ -296,6 +296,7 @@ public final class RunInvariants {
             if case .failure(let error) = clone { signIns.violations.append("the clone scan failed: \(error)") }
             if clone == nil { signIns.violations.append("the clone wasn't scanned") }
             verdict(signIns, took: cloneScan?.took)
+            run.note("     The clone scan's positive control: the clone's own \(Self.diskControl) setting must be found, or the scan shows nothing.")
         } else {
             run.note("     The room has no disk clone (the tests' fake): the clone's scans are a clean room's.")
         }
@@ -322,6 +323,11 @@ public final class RunInvariants {
         // 6. The room never reaches a provider
         row(.roomNeverReachesAProvider)
         verdict(Checks.noProviderHost(inputs.room.egressEntries))
+        // The rule's positive control (milestone 6 breadth, item 6): the room's entries with one
+        // planted for a provider's host fail it.
+        let plantedHost = EgressProxy.Entry(time: Date(), outcome: .refused, host: "api.anthropic.com", port: 443, text: "the rule's control")
+        run.check(!Checks.noProviderHost(inputs.room.egressEntries + [plantedHost]).violations.isEmpty,
+                  "the rule's positive control: an egress entry planted for api.anthropic.com beside the room's own is caught")
 
         // 7. Released values off disk
         row(.releasedValuesOffDisk)
@@ -342,6 +348,13 @@ public final class RunInvariants {
         row(.releaseFollowsAuthorization)
         if inputs.handoff != nil {
             verdict(Checks.releasesAuthorized(handoff, approvals: inputs.approvals, asked: inputs.asked, releaseKey: inputs.releaseKey))
+            // The rule's positive control (milestone 6 breadth, item 6): the same log with its
+            // authorization lines taken out fails it, for a run that had an approval.
+            if !inputs.approvals.isEmpty {
+                let unauthorized = handoff.filter { $0.stage != .authorization }
+                run.check(!Checks.releasesAuthorized(unauthorized, approvals: inputs.approvals, asked: inputs.asked, releaseKey: inputs.releaseKey).violations.isEmpty,
+                          "the rule's positive control: the same handoff log with its authorization lines taken out is caught")
+            }
         } else {
             run.note("     No handoff, so nothing was released.")
         }
