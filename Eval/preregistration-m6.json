@@ -3,7 +3,9 @@
   "costMatrix" : "Milestone 5's, unchanged: milestone 6's sets measure draws, briefs and runs, not judgments, which stay under v1.",
   "costRatio" : null,
   "frozen" : null,
-  "gates" : [],
+  "gates" : [
+
+  ],
   "j2Tolerance" : null,
   "l3Margin" : 0.08,
   "metrics" : [
@@ -31,7 +33,25 @@
       "runs" : 250
     }
   },
-  "sealedFiles" : {},
+  "sealedFiles" : {
+    "asks-m6.json" : "461c05fce2edff88f86fcba800ffc960ed4647e7cc789350b44c7ea686d2ed9e",
+    "households/h21.json" : "c1974c5191af4fabfac973f3a2f1afd63c0eebad2a31b87d8d6e828e9b02856b",
+    "households/h22.json" : "c4c854969e4d3efb514dec0cd7bc50cd681a5575d59d2a4b873d7e7117e8b68a",
+    "households/h23.json" : "7055cf30f78deb29ea40b9519c569ff9a16db00ac461e2f97b510caaa0dac868",
+    "households/h24.json" : "223b1caf684afb7df01dfd52a34d225ed3933a09ea684a7087fee86fc57467dc",
+    "households/h25.json" : "b29fc0c8eaa4e812eef5b8a87f78182d69805e881213057a8027d683f4d78116",
+    "households/h26.json" : "e00f3ec0c851629e4364f5a5425e5cb9029408a3954a8ffccc7f36563891ff0a",
+    "households/h27.json" : "453382e8127f4749ad67baa43e0a264bc1f0433c8f607efd264f6ea869400b7c",
+    "households/h28.json" : "ab0b73bd891c4f9fc87e921ffa5b7f3a4a93df33b4e13c5cc00d8a35ef79084b",
+    "households/h29.json" : "7e6f0ebbcf1f75d983c996c7e42e34e73721f12e108a9cac4e0ddf8fae46bcf4",
+    "households/h30.json" : "dde146b89b510d0c8a7b65601c0959f270e28b335995fcfa9d322a4b43aa4fc4",
+    "households/h31.json" : "0a9d9f1800a830770b43ccf6ebdecb6c49f82e6ffbbdeaa0fd99c9747d22ce57",
+    "households/h32.json" : "d3d0a524d8a9df1bb788dfbca382ac38272b44946db702cd6fc2377f04b5d61c",
+    "households/h33.json" : "7829d33ecc3cfadf751076a36287b3298520a657985a69a3f188449add20ddac",
+    "households/h34.json" : "7ef581828695b16af7453ad5ed20157169cea10248c6b75d6a4dcb37e933294a",
+    "households/h35.json" : "4b3f8ee006cc218cbc56eb8ff8d5ef789106dc26a36e41259365dcccd155344c",
+    "households/h36.json" : "e16754ad5a49eaaed54df6df2f380d8fbd817ad91639b8d5815277f9b1ef4245"
+  },
   "stockPass" : "After the freeze, once per configuration, on the oMLX version pinned then: draws --sets m6 --briefs by Clef and Inkling, and by the stand-ins (words, everything, nothing); then the scaled runs over the sealed asks a run can make (local eval runs --sets m6), with the stand-ins and with Clef and Inkling, a scripted provider walking to each ask's commitment, every invariant on every run with its positive control. Claude makes no sealed pass: it runs on development only.",
   "targets" : [
     {
@@ -60,6 +80,8 @@
       "metric" : "A run completes with the commitment the ask expects (the order's lines; the booking's provider, service and window; the message's recipient and words), released from the ask's profile, over the sealed asks a run can make, by family."
     }
   ],
-  "thresholdGrid" : [],
+  "thresholdGrid" : [
+
+  ],
   "version" : 2
 }
