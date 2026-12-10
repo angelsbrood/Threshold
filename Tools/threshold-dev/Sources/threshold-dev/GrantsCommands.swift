@@ -9,8 +9,8 @@ import Stats
 struct GrantsCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "grants",
-        abstract: "Grants on the iPhone's sources (milestone 6): the judged step's eval.",
-        subcommands: [Eval.self]
+        abstract: "Grants on the iPhone's sources (milestone 6): the judged step's eval, and the need detector's.",
+        subcommands: [Eval.self, GrantNeeds.self]
     )
 
     struct Eval: AsyncParsableCommand {

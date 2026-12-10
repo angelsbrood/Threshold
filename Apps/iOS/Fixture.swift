@@ -2,6 +2,7 @@
 import Envelope
 import Fields
 import Foundation
+import Grants
 import Household
 import Link
 
@@ -21,6 +22,14 @@ import Link
 ///   "withdraw" the run ends two seconds in, and the ask is withdrawn with it. With "booking"
 ///   the ask is a booking's, with "message" a message's, which asks for no detail (milestone 6
 ///   breadth).
+/// - "calendar": asks for a grant to find "the dinner with Wren" in the next fortnight (with
+///   "nothing", "the dinner with Sol", which isn't there); "free",
+///   for an hour's free time in the next week (milestone 6 grants, item 5). The calendar is the
+///   synthetic household's, scripted (`SyntheticCalendar`), unless the Simulator's own was
+///   seeded (`-ThresholdSeedCalendar`). `-ThresholdFixtureCalendarAccess <access>` sets what
+///   iOS allows (`not-determined`, `full`, `denied`); with `hold`, the first Allow Once waits
+///   at iOS's prompt. `-ThresholdFixtureNoModel`: Apple Intelligence is off. Not found, or no
+///   model, then asks whether to go on without a date, as the Mac's `RunGrants` does.
 /// - "hold": works until it's cancelled.
 /// - "refuse": refused, as when the person declines.
 /// - "fail": failed, as when a check fails.
@@ -45,6 +54,8 @@ final class Fixture {
     static let holding = "-ThresholdFixtureTask"
     static let entryHolding = "-ThresholdFixtureEntry"
     static let windowSeconds = "-ThresholdFixtureWindow"
+    static let calendarAccess = "-ThresholdFixtureCalendarAccess"
+    static let noModel = "-ThresholdFixtureNoModel"
 
     /// The fixture the app was launched with, if any.
     static let launched: Fixture? = {
@@ -54,6 +65,7 @@ final class Fixture {
         let fixture = Fixture(mode: mode)
         if arguments.contains(fresh) {
             try? FileManager.default.removeItem(at: fixture.store.url)
+            try? FileManager.default.removeItem(at: grantLog)
         }
         return fixture
     }()
@@ -62,6 +74,13 @@ final class Fixture {
 
     let mode: Mode
     let store = CardStore(url: .temporaryDirectory.appending(path: "fixture-cards.json"))
+    /// The broker's log, a file of the fixture's own.
+    static let grantLog = URL.temporaryDirectory.appending(path: "fixture-grants.json")
+    /// The synthetic household's calendar, scripted; nil when the Simulator's own calendar was
+    /// seeded, which the app then reads through EventKit.
+    let calendar: (any EventSource)?
+    /// The scripted judge, or one with no model.
+    let judge: any AboutJudge
     /// The task the input starts with, holding a vault value, if the test asked.
     let prefill: String?
     /// The text the first new context entry starts with, holding a vault value, if the test
@@ -87,6 +106,12 @@ final class Fixture {
         prefill = named(Self.holding).flatMap(Self.task(holding:))
         window = named(Self.windowSeconds).flatMap(Int.init).map { .seconds($0) } ?? .seconds(300)
         entryPrefill = named(Self.entryHolding).flatMap(Self.value(named:)).map { "Leave parcels with the neighbours at \($0)" }
+        let access = named(Self.calendarAccess) ?? "full"
+        calendar = arguments.contains(CalendarSeed.argument)
+            ? nil
+            : FixtureCalendar(SyntheticCalendar.source(access: access == "hold" ? .notDetermined : CalendarAccess(rawValue: access) ?? .full),
+                              holds: access == "hold")
+        judge = arguments.contains(Self.noModel) ? ScriptedJudge(available: .unavailable("the fixture has no model")) : ScriptedJudge()
     }
 
     /// The field and text value `named` names: `<field>`, the default profile's, or
@@ -128,7 +153,7 @@ final class Fixture {
             for await raw in phoneReads { _ = await phone.receive(raw) }
         }
         Task {
-            _ = await mac.attach({ toPhone.yield(Self.raw($0)) }, fields: fields)
+            _ = await mac.attach({ toPhone.yield(Self.raw($0)) }, fields: fields, sources: [.calendar])
             _ = await phone.attach { toMac.yield(Self.raw($0)) }
         }
         return .linked
@@ -179,6 +204,19 @@ final class Fixture {
         await context.show(DrawLine(drawn: answer.allowed, profile: answer.profile ?? compartment.defaultProfile,
                                     stayed: compartment.entries.count - answer.allowed.count, heldBack: compartment.heldBack,
                                     followedTheAsk: text.contains("conflict"), wentOnWithout: question.missing))
+        // "calendar" and "free": a grant, after the draw, as the Mac's run asks one; with no
+        // date the person has gone without, the draw's missing-detail question for a date.
+        if let grant = Self.grant(for: text, task: run.task.id) {
+            do {
+                let reply = try await run.grant(grant)
+                if reply.outcome.asksForADate {
+                    _ = try await context.ask(DrawQuestion(missingDate: true))
+                }
+            } catch {
+                if !(error is CancellationError) { await run.update(.failed, detail: "\(error)", reason: error as? ContextError == .expired ? .noAnswer : .withdrawn) }
+                return
+            }
+        }
         try? await Task.sleep(for: .milliseconds(400))
         await run.update(.working, provider: "scripted")
         try? await Task.sleep(for: .milliseconds(400))
@@ -206,6 +244,20 @@ final class Fixture {
             await run.update(footprint: Self.footprint(draw: drawn, releases: releases, checksPassed: true))
             await run.update(.completed, result: "1000")
         }
+    }
+
+    /// The grant the task's words ask for, if they ask one: "calendar" finds the dinner with
+    /// Wren in the next fortnight, "free" an hour in the next week.
+    nonisolated static func grant(for text: String, task: UUID) -> Grant? {
+        if text.contains("calendar") {
+            // "nothing": an event the calendar doesn't hold.
+            return .findEvent(about: text.contains("nothing") ? "the dinner with Sol" : SyntheticCalendar.about,
+                              in: DateInterval(start: Date(), duration: 14 * 86_400), task: task)
+        }
+        if text.contains("free") {
+            return .freeTime(atLeast: 60, in: DateInterval(start: Date(), duration: 7 * 86_400), task: task)
+        }
+        return nil
     }
 
     /// The made-up brief: the task's kind of words, none of the person's details.
@@ -295,6 +347,32 @@ extension FrameReassembler {
     static func single(_ data: Data) throws -> RawFrame<Vocabulary>? {
         var reader = FrameReassembler<Vocabulary>(maxFrameLength: LinkWire.maxFrameLength)
         return try reader.feed(data).first
+    }
+}
+/// The fixture's calendar: the scripted one, whose first Allow Once can wait at iOS's prompt
+/// for the moments' screenshot of it.
+final class FixtureCalendar: EventSource, @unchecked Sendable {
+    private let inner: ScriptedEventSource
+    private let holds: Bool
+
+    init(_ inner: ScriptedEventSource, holds: Bool) {
+        self.inner = inner
+        self.holds = holds
+    }
+
+    func access() async -> CalendarAccess { await inner.access() }
+
+    func requestAccess() async -> CalendarAccess {
+        if holds {
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
+        }
+        return await inner.requestAccess()
+    }
+
+    func calendars() async -> [SourceCalendar] { await inner.calendars() }
+
+    func slots(in calendars: Set<String>, overlapping window: DateInterval) async throws -> [Slot] {
+        try await inner.slots(in: calendars, overlapping: window)
     }
 }
 #endif

@@ -277,6 +277,90 @@ print(paired, spent, peers)' "$material/link.jsonl")
     fi
     print -u2 "[auth-sim] all checks passed; the sheet's screenshots are in $material (sheet-*.png)"
     ;;
+  grant-sim)
+    # Milestone 6 grants, item 7: the calendar task end to end, GRANT_SIM_ROUNDS times (5 by
+    # default), against threshold-dev link serve --test --enroll --grant. Each round pairs anew,
+    # the household and the synthetic calendar seeded, and calendar access allowed first. The
+    # server's desk runs run --provider scripted's run with the phone's context, the grant asked
+    # over the link, and the canary row; the app (-ThresholdGrantSim) allows the grant once and
+    # checks the card against its broker's log, printing GRANTSIM lines. Then the canary must be
+    # in nothing of the Mac's: the run's folder, the link log or the server's lines.
+    # GRANT_SIM_CONTROL=paste-canary or misreport runs one round of a row's positive control,
+    # which must fail that row. GRANT_SIM_JUDGE=scripted uses the scripted judge, for a
+    # Simulator without Apple's on-device model.
+    device=$(simulator)
+    bin=$("$0" host)
+    app=$("$0" ios-app simulator)
+    material=$cache/grant-sim
+    rm -rf "$material"
+    mkdir -p "$material"
+    control=${GRANT_SIM_CONTROL:-none}
+    rounds=${GRANT_SIM_ROUNDS:-5}
+    [[ $control == none ]] || rounds=1
+    judge=()
+    [[ ${GRANT_SIM_JUDGE:-model} == scripted ]] && judge=(-ThresholdScriptedJudge)
+    canary="Orchid Room 7Q4X"  # SyntheticCalendar.canary: the title the server never prints
+    xcrun simctl boot "$device" 2>/dev/null || true
+    xcrun simctl bootstatus "$device" -b >&2
+    xcrun simctl install "$device" "$app" >&2
+    xcrun simctl privacy "$device" grant calendar moon.Threshold >&2
+    coproc "$bin" link serve --test --enroll --grant --grant-control "$control" --out "$material" 2>"$material/server.txt"
+    server=$!
+    trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
+    failures=0
+    for round in $(seq 1 $rounds); do
+      read -r -t 30 -p payload || { print -u2 "No pairing code came from threshold-dev link serve --test --enroll --grant."; exit 1; }
+      print -u2 "[grant-sim] round $round ($control)"
+      grants_before=$(grep -c '^\[link\] GRANT [pf]' "$material/server.txt" || true)
+      ( sleep 600; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
+      watchdog=$!
+      : > "$material/round-$round.txt"
+      xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
+          -ThresholdPairSim "$payload" -ThresholdGrantSim -ThresholdSeedHousehold -ThresholdSeedCalendar $judge 2>&1 |
+        while IFS= read -r line; do
+          line=${line%$'\r'}
+          [[ $line == PAIRSIM* || $line == GRANTSIM* || $line == CALENDARSEED* ]] || continue
+          print -r -- "$line" >> "$material/round-$round.txt"
+          print -u2 -r -- "$line"
+        done
+      kill $watchdog 2>/dev/null || true
+      lines=$(<"$material/round-$round.txt")
+      for _ in {1..40}; do
+        (( $(grep -c '^\[link\] GRANT [pf]' "$material/server.txt" || true) > grants_before )) && break
+        sleep 0.25
+      done
+      ended=$(grep '^\[link\] GRANT [pf]' "$material/server.txt" | tail -n +$((grants_before + 1)) | head -1 || true)
+      print -u2 -r -- "[grant-sim] the server: ${ended:-no GRANT line}"
+      card=$([[ $lines == *"GRANTSIM PASS the card agrees"* ]] && echo pass || echo fail)
+      # This round's rows: those after the earlier rounds' GRANT lines.
+      rows=$(awk -v n=$grants_before '/^\[link\] GRANT (passed|failed)/ { c++; next } c == n && /^\[link\] GRANT ROW/' "$material/server.txt")
+      canary_row=$(print -r -- "$rows" | grep 'grant canary' | sed 's/^.*GRANT ROW //' || true)
+      shape_row=$(print -r -- "$rows" | grep 'grant answer' | sed 's/^.*GRANT ROW //' || true)
+      leaked=$({ grep -rlF "$canary" "$material" --exclude='round-*.txt' 2>/dev/null || true; } | wc -l | tr -d ' ')
+      print -u2 -r -- "[grant-sim] rows: ${shape_row:-no answer-shape row}"
+      print -u2 -r -- "[grant-sim]       ${canary_row:-no canary row}"
+      print -u2 "[grant-sim]       card agrees: $card; the canary in $leaked of the Mac's files (the run, the link log, the server's lines)"
+      case $control in
+        none)
+          [[ $lines == *"PAIRSIM done"* && $lines != *" FAIL "* && $ended == *"GRANT passed"* && $shape_row == *PASS* && $canary_row == *PASS* && $card == pass && $leaked == 0 ]] ||
+            { print -u2 "[grant-sim] FAIL round $round"; failures=$((failures + 1)); }
+          ;;
+        paste-canary)
+          [[ $canary_row == *FAIL* && $ended == *"GRANT failed"* ]] && print -u2 "[grant-sim] the control is caught: the canary row fails" ||
+            { print -u2 "[grant-sim] FAIL the pasted canary wasn't caught"; failures=$((failures + 1)); }
+          ;;
+        misreport)
+          [[ $card == fail ]] && print -u2 "[grant-sim] the control is caught: the card row fails" ||
+            { print -u2 "[grant-sim] FAIL the misreported outcome wasn't caught"; failures=$((failures + 1)); }
+          ;;
+      esac
+    done
+    if (( failures > 0 )); then
+      print -u2 "[grant-sim] $failures round(s) failed"
+      exit 1
+    fi
+    print -u2 "[grant-sim] all rounds passed ($control); the server's lines and the runs are in $material"
+    ;;
   vault-check)
     # The vault's checks (milestone 5, item 1) on a real Keychain: the app, launched with
     # -ThresholdVaultCheck, runs VaultChecks under the checks' own services, prints one
@@ -407,7 +491,7 @@ PY
     esac
     ;;
   *)
-    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|ui-tests|moments|strings|vault-check|mac-app|ios-app [simulator|device]"
+    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|grant-sim|ui-tests|moments|strings|vault-check|mac-app|ios-app [simulator|device]"
     exit 64
     ;;
 esac

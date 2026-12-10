@@ -54,6 +54,16 @@ public enum GrantOutcome: Sendable, Equatable, Hashable {
         }
     }
 
+    /// It leaves the task without a date the person hasn't yet gone without: nothing matched,
+    /// or no model could judge. The Mac then asks the draw's missing-detail question for a
+    /// date (milestone 6 grants, item 6). Don't Allow, and the rest, go on without asking.
+    public var asksForADate: Bool {
+        switch self {
+        case .notFound, .unavailable(.noModel): true
+        default: false
+        }
+    }
+
     /// The dates it gives back, earliest first.
     public var dates: [DateInterval] {
         switch self {
@@ -154,6 +164,8 @@ public struct GrantReply: Sendable, Equatable {
 /// The Mac's way to ask for grants: the paired iPhone over the link (`PhoneGrants`), or a scripted
 /// stand-in. `sources` are the ones the phone said it offers; a run asks for nothing else.
 public protocol GrantChannel: Sendable {
+    /// The task the channel asks for: every grant it carries is for this task.
+    var task: UUID { get }
     var sources: [GrantSource] { get async }
     /// Asks for `grant`, and waits for the phone's answer, its expiry or its withdrawal.
     func ask(_ grant: Grant) async throws -> GrantReply

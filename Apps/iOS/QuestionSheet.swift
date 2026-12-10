@@ -132,7 +132,10 @@ struct QuestionSheet: View {
             return question.sensitive.count == 1
                 ? LocalizedStringResource("Can Threshold use this note?", comment: "The question sheet's title when it asks about one note marked to ask first.")
                 : LocalizedStringResource("Can Threshold use these notes?", comment: "The question sheet's title when it asks about several notes marked to ask first.")
-        case (false, false): return LocalizedStringResource("Go on without a size?", comment: "The question sheet's title when the vault lacks a detail, such as a size.")
+        case (false, false):
+            return question.missingDate
+                ? LocalizedStringResource("Go on without a date?", comment: "The question sheet's title when the calendar gave no date for the task, such as an event's.")
+                : LocalizedStringResource("Go on without a size?", comment: "The question sheet's title when the vault lacks a detail, such as a size.")
         }
     }
 
@@ -235,7 +238,9 @@ struct QuestionSheet: View {
     /// The task may need something the vault doesn't hold. Alone, Go On Without a Size answers it.
     @ViewBuilder private var missing: some View {
         Section {
-            if needs.profile || needs.notes {
+            if question.missingDate {
+                Text("Your calendar didn't give a date for this, so the task goes on without one.", comment: "The question sheet, when the calendar gave no date for the task.")
+            } else if needs.profile || needs.notes {
                 Text("Your notes don't have a size for this, so the task goes on without one.")
             } else {
                 Text("Your notes don't have a size for this.")
@@ -351,7 +356,14 @@ struct QuestionSheet: View {
                 Button {
                     send()
                 } label: {
-                    Text("Go On Without a Size").frame(maxWidth: .infinity)
+                    Group {
+                        if question.missingDate {
+                            Text("Go On Without a Date", comment: "The question sheet's button when the calendar gave no date for the task.")
+                        } else {
+                            Text("Go On Without a Size")
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)

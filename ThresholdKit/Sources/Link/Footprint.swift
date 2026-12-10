@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Grants
 import Household
 
 /// Who learned what in a task (remit item 7; milestone 6, DESIGN-Moments 6.2): the facts the Mac
@@ -141,11 +142,35 @@ public struct Footprint: Sendable, Equatable, Codable {
         case progress
     }
 
+    /// A grant the run asked for: the operation's kind ("find", "free"), the outcome's
+    /// ("found", "not-found", …) and, when it couldn't run, the reason's. Strings from fixed sets,
+    /// kept as strings so a kind this build doesn't know still decodes.
+    public struct GrantAsked: Sendable, Equatable, Codable {
+        public var operation: String
+        public var outcome: String
+        public var reason: String?
+
+        public init(operation: String, outcome: String, reason: String? = nil) {
+            self.operation = operation
+            self.outcome = outcome
+            self.reason = reason
+        }
+
+        public init(_ grant: Grant, outcome: GrantOutcome) {
+            var reason: String?
+            if case .unavailable(let why) = outcome { reason = why.rawValue }
+            self.init(operation: grant.operation.kind, outcome: outcome.kind.rawValue, reason: reason)
+        }
+    }
+
     /// The longest brief a footprint carries, in bytes.
     public static let briefLimit = 16 * 1024
 
     public var agents: [Agent]
     public var draw: Draw?
+    /// The grants the run asked the phone for (milestone 6 grants, item 6): each one's kind and
+    /// its outcome's, never a date. Nil when none was asked. The counts stay on the phone.
+    public var grants: [GrantAsked]?
     public var releases: [Release]
     public var pushes: [Push]
     /// The browser's room was stopped, and its folder and disk clone deleted.
@@ -153,16 +178,18 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// Every one of the run's checks passed.
     public var checksPassed: Bool
 
-    public init(agents: [Agent], draw: Draw? = nil, releases: [Release] = [], pushes: [Push] = [], roomErased: Bool, checksPassed: Bool) {
+    public init(agents: [Agent], draw: Draw? = nil, grants: [GrantAsked]? = nil, releases: [Release] = [], pushes: [Push] = [], roomErased: Bool,
+                checksPassed: Bool) {
         self.agents = agents
         self.draw = draw
+        self.grants = grants
         self.releases = releases
         self.pushes = pushes
         self.roomErased = roomErased
         self.checksPassed = checksPassed
     }
 
-    private enum CodingKeys: String, CodingKey { case agents, draw, releases, pushes, roomErased, checksPassed }
+    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed }
 
     /// A kind of push this build doesn't know is left out, not a card that fails to decode: the
     /// phone keeps a card a newer Mac sends.
@@ -170,6 +197,7 @@ public struct Footprint: Sendable, Equatable, Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         agents = try container.decode([Agent].self, forKey: .agents)
         draw = try container.decodeIfPresent(Draw.self, forKey: .draw)
+        grants = try container.decodeIfPresent([GrantAsked].self, forKey: .grants)
         releases = try container.decodeIfPresent([Release].self, forKey: .releases) ?? []
         pushes = try (container.decodeIfPresent([String].self, forKey: .pushes) ?? []).compactMap(Push.init(rawValue:))
         roomErased = try container.decode(Bool.self, forKey: .roomErased)

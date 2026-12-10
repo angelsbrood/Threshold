@@ -67,6 +67,13 @@ struct LinkCommand: AsyncParsableCommand {
                 runs one task whose checkout asks the phone for the mock shop's ten fields, with the phone's \
                 release key as the check, and prints how the ask ended on stderr, as one "ASK" line. \
                 scripts/build.sh auth-sim runs it.
+
+                With --grant (and --enroll), the desk instead runs the calendar task once for each phone that pairs \
+                and says hello offering its calendar: run --provider scripted's run, with the phone's context, its \
+                grant asked over the link, the local layer's stand-ins, and the synthetic calendar's canary for \
+                the report's grant rows, ending at the checkout signal. It prints a "GRANT" line with how the run \
+                ended, and the report's grant rows. --grant-control paste-canary or misreport runs a row's positive \
+                control. scripts/build.sh grant-sim runs it (milestone 6 grants, item 7).
                 """
         )
         @Flag(help: "Required: this serves a test CA, never the app's.") var test = false
@@ -74,15 +81,21 @@ struct LinkCommand: AsyncParsableCommand {
         @Option(help: "The UDP port; 0 lets the system pick.") var port: UInt16 = 0
         @Flag(help: "Also run the pairing ceremony, and print its payload on stdout.") var enroll = false
         @Flag(help: "With --enroll: ask the paired phone for a release once, and print how it ended.") var ask = false
+        @Flag(help: "With --enroll: run the calendar task for each phone that pairs, and print how it ended.") var grant = false
+        @Option(help: "With --grant: none, paste-canary (the note carries the calendar's canary) or misreport (the card is told another outcome).")
+        var grantControl: String = "none"
 
         func run() async throws {
             guard test else { throw ValidationError("only --test is served here; Threshold for macOS serves the real link") }
             guard !ask || enroll else { throw ValidationError("--ask needs --enroll: it asks the phone that pairs") }
+            guard !grant || (enroll && !ask) else { throw ValidationError("--grant needs --enroll, and not --ask: it runs the phone's calendar task") }
+            guard let control = GrantOnce.Control(rawValue: grantControl) else { throw ValidationError("--grant-control is none, paste-canary or misreport") }
+            let grant = grant ? control : nil
             let out = URL(filePath: out, directoryHint: .isDirectory)
             let port = port
             let enroll = enroll
             let ask = ask
-            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask) }
+            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, grant: grant) }
         }
     }
 
@@ -153,7 +166,7 @@ private func sayOnStderr(_ line: String) {
 }
 
 @MainActor
-private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool) async throws {
+private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: GrantOnce.Control? = nil) async throws {
     let tell: @Sendable (String) -> Void = { line in if enroll { sayOnStderr(line) } else { say(line) } }
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     let test = try TestCA()
@@ -169,7 +182,7 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool) async throws
     let server = try test.identity(.server)
     // With --ask, a desk: each hello's fields go to `greeted`, and the phone's own tasks are refused.
     let greeted = AsyncStream<[AutofillField]>.makeStream()
-    let desk = ask ? LinkDesk(notify: { notice in
+    let desk = ask || grant != nil ? LinkDesk(notify: { notice in
         if case .greeted(let fields, _) = notice { greeted.continuation.yield(fields) }
     }, runner: { run in
         await run.update(.refused, detail: "the test host runs only its own task")
@@ -233,6 +246,15 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool) async throws
             }
             guard let device = asking.device else { continue }
             asking.device = nil
+            if let grant {
+                tell("the phone's vault answers \(fields.count) field(s); running the calendar task once")
+                Task {
+                    await desk.perform(GrantOnce.task) { run in
+                        await GrantOnce.run(run, releaseKey: device.releasePub, control: grant, out: out, tell: tell)
+                    }
+                }
+                continue
+            }
             tell("the phone's vault answers \(fields.count) field(s); asking it once")
             Task {
                 await desk.perform(AskOnce.task) { run in

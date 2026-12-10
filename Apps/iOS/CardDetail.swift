@@ -76,6 +76,10 @@ struct CardDetail: View {
                                                      comment: "A task's detail: the person said go on without a missing detail, such as a size."))
             }
         }
+        // What each grant did, from this iPhone's own log, in order: after the draw, before the
+        // agent (milestone 6 grants, item 5). A section of its own, with a header, audited as
+        // failed contrast with no element (2026-12-09).
+        lines += link.grantRecords(for: entry.id).map(GrantWords.record)
         for agent in footprint?.agents ?? [] {
             let time = Duration.seconds(agent.seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2))
             lines.append(LocalizedStringResource("\(Self.name(of: agent.provider)) worked for \(time).",

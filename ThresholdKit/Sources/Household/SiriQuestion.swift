@@ -17,6 +17,8 @@ public struct SiriQuestion: Sendable, Equatable {
     public let choices: [Choice]
     /// The task may need a detail the vault doesn't hold: answering goes on without it.
     public let missing: Bool
+    /// The detail is a date the calendar didn't give (milestone 6 grants, item 6).
+    public let missingDate: Bool
 
     /// `labels` are this iPhone's, by profile id.
     public init?(_ question: DrawQuestion, labels: [UUID: String]) {
@@ -31,6 +33,7 @@ public struct SiriQuestion: Sendable, Equatable {
         guard spoken.count == choices.count else { return nil }
         self.choices = choices
         missing = question.missing
+        missingDate = question.missingDate
     }
 
     /// The answer for choosing `choice`, or, for a missing detail alone, for going on without it.

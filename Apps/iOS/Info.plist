@@ -25,6 +25,8 @@
 		<string>_threshold._udp</string>
 		<string>_threshold-enroll._udp</string>
 	</array>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Threshold looks only at the calendars and dates you allow for a task, and gives the agent an answer, not your calendar.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Threshold scans the pairing code that Threshold on your Mac shows.</string>
 	<key>NSFaceIDUsageDescription</key>

@@ -125,6 +125,28 @@ public struct OMLXAnswerer: Sendable {
     }
 }
 
+/// Inkling asked a prompt with instructions and a schema, at a thinking effort: threshold-dev's
+/// probes (milestone 6 grants, item 6: the need detector's Inkling candidate). Nothing the local
+/// layer runs uses it, so the draw and the brief writer's requests are as they were.
+public struct OMLXGenerator: Sendable {
+    public let name: String
+    private let model: OMLXLanguageModel
+    private let wire: LocalWire
+
+    public init(models: OMLXModels, key: String, wire: LocalWire) {
+        self.wire = wire
+        name = models.reasoning
+        model = OMLXLanguageModel(name: models.reasoning, url: models.endpoint, apiKey: key, additionalHeaders: wire.headers,
+                                  structuredOutput: .afterReasoning, urlSessionConfiguration: LocalWire.configuration)
+    }
+
+    public func respond<Content: Generable>(instructions: String, prompt: String, generating type: Content.Type,
+                                            effort: ContextOptions.ReasoningLevel?) async throws -> Content {
+        let session = LanguageModelSession(model: model, instructions: instructions)
+        return try await session.respond(to: prompt, generating: type, contextOptions: ContextOptions(reasoningLevel: effort)).content
+    }
+}
+
 /// Clef judges the frame through `/v1/systemone`, and Inkling deliberates when Clef is less
 /// sure than `unsureBelow`: the cascade in sequence (milestone 5, item 6). Clef answers its
 /// spec's schema (`JudgeSpec`, the fixes'), DecisionFoundationModels' own rule reads that answer,

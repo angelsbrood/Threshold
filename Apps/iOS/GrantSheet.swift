@@ -1,0 +1,482 @@
+import Grants
+import Link
+import SwiftUI
+import UIKit
+
+/// One grant on the sheet (milestone 6 grants, item 5): open until the person allows it, doesn't
+/// allow it or puts it off, or until it ends unanswered, past its expiry or withdrawn by the Mac.
+/// The link owns it (`PhoneLink.granting`).
+@MainActor
+@Observable
+final class GrantPrompt: Identifiable {
+    enum Stage: Equatable {
+        case open
+        /// iOS shows its prompt for full access: the first Allow Once.
+        case askingIOS
+        /// The broker reads and judges.
+        case looking
+        case sending
+        /// The answer didn't reach the Mac, in the person's words; Allow Once sends the same
+        /// outcome again, since the grant has run.
+        case failed(String)
+        /// The Mac has its answer: `outcome` says which.
+        case answered
+        case ended(Ending)
+    }
+
+    enum Ending: Equatable {
+        case expired
+        case withdrawn
+    }
+
+    nonisolated let id: UUID
+    let ask: LinkWire.GrantAsk
+    var stage: Stage = .open
+    /// The broker's outcome, once the grant ran or was declined. A grant runs once: a retry
+    /// sends this again.
+    var outcome: GrantOutcome?
+    /// What iOS lets Threshold do, as the sheet opened.
+    var access: CalendarAccess = .notDetermined
+    /// The names of the calendars the person allows, when iOS lets Threshold list them.
+    var calendars: [String] = []
+
+    var grant: Grant { ask.grant }
+
+    /// Answered or ended: the sheet says how, and nothing more happens.
+    var isEnded: Bool {
+        switch stage {
+        case .answered, .ended: true
+        default: false
+        }
+    }
+
+    /// A date or free times went: the sheet says so for a moment and closes itself.
+    var closesItself: Bool {
+        guard stage == .answered, let outcome else { return false }
+        switch outcome {
+        case .found, .free: return true
+        default: return false
+        }
+    }
+
+    /// Running or sending: the person waits.
+    var isBusy: Bool {
+        switch stage {
+        case .askingIOS, .looking, .sending: true
+        default: false
+        }
+    }
+
+    init(_ ask: LinkWire.GrantAsk) {
+        id = ask.request
+        self.ask = ask
+    }
+}
+
+/// The Mac's grant (milestone 6 grants, item 5; DESIGN-Moments 7): Threshold's own permission,
+/// for one task, on top of iOS's. Its title asks, the task's words follow, and each row is one
+/// limit with its kind: Always (held by code every time) or Judged (Apple's model on this
+/// iPhone, which may include a near miss). Allow Once runs the broker; the first one asks iOS
+/// too. Don't Allow answers no. Not Now, or swiping the sheet down, puts it off.
+struct GrantSheet: View {
+    @Environment(PhoneLink.self) private var link
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.openURL) private var openURL
+    let prompt: GrantPrompt
+
+    private var grant: Grant { prompt.grant }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    GrantHeader(prompt: prompt, title: title, task: link.task(prompt.ask.task))
+                }
+                if !prompt.isEnded {
+                    limits
+                    if prompt.access == .notDetermined {
+                        Section {
+                            Label(String(localized: "iOS will ask once to let Threshold read your calendar. Threshold still uses only what you allow here.", comment: "The grant sheet, before iOS has asked for calendar access."), systemImage: "info.circle")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else if let detail {
+                    Section {
+                        Text(detail)
+                            .accessibilityIdentifier("grant.detail")
+                    }
+                }
+                if actionsInline {
+                    Section { actions }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
+            }
+            .contentMargins(.top, 8, for: .scrollContent)
+            // Compact, so the five limits fit above the pinned buttons at the default size.
+            .listSectionSpacing(.compact)
+            .safeAreaInset(edge: .bottom) {
+                if !actionsInline, !prompt.closesItself { actions.pinnedBar() }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .interactiveDismissDisabled(prompt.isBusy)
+        .sensoryFeedback(.success, trigger: prompt.closesItself)
+        .task(id: prompt.id) {
+            await link.prepare(prompt)
+            // Past its expiry the grant ends here too, as the Mac ends it.
+            try? await Task.sleep(for: .seconds(max(0, prompt.ask.expires.timeIntervalSinceNow)))
+            guard !Task.isCancelled else { return }
+            link.drop(prompt.ask)
+        }
+    }
+
+    /// At the accessibility sizes a pinned bar would cover most of the sheet, so the buttons
+    /// come after the limits instead.
+    private var actionsInline: Bool { size.isAccessibilitySize && !prompt.isEnded }
+
+    private var reachable: Bool { link.status == .linked }
+
+    // MARK: - The words
+
+    private var title: LocalizedStringResource {
+        switch prompt.stage {
+        case .ended(.expired): return LocalizedStringResource("This request timed out.", comment: "The grant sheet, past its expiry.")
+        case .ended(.withdrawn): return LocalizedStringResource("The task stopped on your Mac.", comment: "The grant sheet, when the Mac withdrew it.")
+        case .answered: break
+        default: return LocalizedStringResource("Let Threshold look at your calendar?", comment: "The grant sheet's title: the Mac asks to find a date in the calendar for one task.")
+        }
+        switch prompt.outcome {
+        case .found?: return LocalizedStringResource("Sent one date to your Mac", comment: "The grant sheet, a moment after the date found went to the Mac.")
+        case .free(let times)?:
+            return times.count == 1
+                ? LocalizedStringResource("Sent one free time to your Mac", comment: "The grant sheet, a moment after one free time went to the Mac.")
+                : LocalizedStringResource("Sent \(times.count) free times to your Mac", comment: "The grant sheet, a moment after free times went to the Mac. The variable is 2 or 3.")
+        case .notFound?:
+            return grant.givesBack == .freeTimes
+                ? LocalizedStringResource("No free time in those dates", comment: "The grant sheet, when the calendar had no free time long enough.")
+                : LocalizedStringResource("Nothing in your calendar matched", comment: "The grant sheet, when no event in the dates was the one asked about.")
+        case .declined?: return LocalizedStringResource("Not allowed", comment: "The grant sheet, after Don't Allow.")
+        case .unavailable(let reason)?:
+            switch reason {
+            case .noModel: return LocalizedStringResource("Apple Intelligence is off", comment: "The grant sheet, when no on-device model can tell which event it is.")
+            case .notPermitted: return LocalizedStringResource("Threshold can't read your calendar", comment: "The grant sheet, when iOS doesn't let Threshold read the calendar.")
+            case .noCalendars: return LocalizedStringResource("No calendar is allowed", comment: "The grant sheet, when the person allows Threshold no calendar in Settings.")
+            default: return LocalizedStringResource("Threshold couldn't look", comment: "The grant sheet, when the grant couldn't run for another reason.")
+            }
+        case nil: return LocalizedStringResource("Let Threshold look at your calendar?", comment: "The grant sheet's title: the Mac asks to find a date in the calendar for one task.")
+        }
+    }
+
+    /// What happens next, once it has ended without a date.
+    private var detail: LocalizedStringResource? {
+        guard prompt.stage == .answered, let outcome = prompt.outcome else {
+            return prompt.isEnded ? LocalizedStringResource("Nothing was read from your calendar.", comment: "The grant sheet, after it ended unanswered.") : nil
+        }
+        switch outcome {
+        case .found, .free: return nil
+        case .notFound: return LocalizedStringResource("Your Mac was told nothing was found, and the task goes on without it.", comment: "The grant sheet, after nothing matched.")
+        case .declined: return LocalizedStringResource("Nothing was read. Your Mac was told no, and the task goes on without it.", comment: "The grant sheet, after Don't Allow.")
+        case .unavailable(.noModel): return LocalizedStringResource("Threshold needs Apple's on-device model to tell which event this is, and doesn't guess without it. Nothing was read, and your Mac will ask whether to go on without a date.", comment: "The grant sheet, when Apple Intelligence is off.")
+        case .unavailable(.notPermitted): return LocalizedStringResource("Allow Full Access to Calendars for Threshold in Settings, then try a task again. Nothing was read.", comment: "The grant sheet, when iOS doesn't let Threshold read the calendar.")
+        case .unavailable(.noCalendars): return LocalizedStringResource("Choose the calendars Threshold may use in Threshold's Settings. Nothing was read.", comment: "The grant sheet, when no calendar is allowed.")
+        case .unavailable: return LocalizedStringResource("Your Mac was told it couldn't be done, and the task goes on without it.", comment: "The grant sheet, when the grant couldn't run.")
+        }
+    }
+
+    // MARK: - The limits
+
+    @ViewBuilder private var limits: some View {
+        Section {
+            GrantRow(symbol: "calendar", label: LocalizedStringResource("Looks at", comment: "A grant's row: which calendars."), kind: .always) {
+                Text(lookedAt)
+            }
+            GrantRow(symbol: "calendar.badge.clock", label: LocalizedStringResource("Dates", comment: "A grant's row: its window."), kind: .always) {
+                Text(GrantWords.dates(grant.window))
+            }
+            if case .findEvent(let about) = grant.operation {
+                GrantRow(symbol: "text.magnifyingglass", label: LocalizedStringResource("About", comment: "A grant's row: the words the event is found by."), kind: .judged) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if phase == .active { Text(verbatim: about.capitalizingFirst) } else { Text("Hidden") }
+                        Text("Apple's model on this iPhone decides which event this is. It may pick a near miss.", comment: "Under the grant's About row, marked Judged.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            GrantRow(symbol: "arrow.uturn.backward", label: LocalizedStringResource("Gives back", comment: "A grant's row: what the Mac gets."), kind: .always) {
+                Text(GrantWords.givesBack(grant))
+            }
+            GrantRow(symbol: "hourglass", label: LocalizedStringResource("Lasts", comment: "A grant's row: how long it lasts."), kind: .always) {
+                Text("This task only", comment: "The grant's Lasts row.")
+            }
+        } footer: {
+            Text("Your calendar stays on this iPhone. Your Mac gets \(grant.givesBack == .freeTimes ? String(localized: "the times", comment: "Completes \"Your Mac gets …\" on the grant sheet, for free time.") : String(localized: "the date", comment: "Completes \"Your Mac gets …\" on the grant sheet, for an event.")). \(Text(link.agent(for: prompt.ask.task))) is told only what the task needs.",
+                 comment: "Under a grant's limits. The first variable is \"the date\" or \"the times\"; the second names the agent, such as Claude.")
+        }
+    }
+
+    /// "Home and Work, on this iPhone", or before iOS lets Threshold list them, "Your
+    /// calendars, on this iPhone".
+    private var lookedAt: String {
+        guard prompt.access.reads else { return String(localized: "The calendars you allow, on this iPhone", comment: "The grant's Looks At row, before iOS has allowed calendar access.") }
+        guard !prompt.calendars.isEmpty else { return String(localized: "None: choose them in Settings", comment: "The grant's Looks At row, when no calendar is allowed.") }
+        return String(localized: "\(prompt.calendars.formatted(.list(type: .and))), on this iPhone", comment: "A grant's Looks at row. The variable lists the calendars allowed, such as \"Home and Work\".")
+    }
+
+    // MARK: - The buttons
+
+    private var actions: some View {
+        VStack(spacing: 10) {
+            if !prompt.isEnded {
+                if !reachable {
+                    Text("Your Mac isn't reachable. Nothing is sent until it is.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else if case .failed(let why) = prompt.stage {
+                    Text(why)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("grant.failure")
+                } else {
+                    Text("The task waits \(Text(timerInterval: Date()...max(Date(), prompt.ask.expires), countsDown: true)) for your answer.",
+                         comment: "How long the grant stays open. The variable is a countdown, such as 4:52.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            primary
+            if !prompt.isEnded {
+                // Held in place while busy, so the bar keeps its height and the sheet doesn't jump.
+                Button {
+                    link.putOff(prompt)
+                } label: {
+                    Text("Not Now").frame(minHeight: 44).contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .font(.subheadline)
+                .accessibilityIdentifier("grant.notNow")
+                .opacity(prompt.isBusy ? 0 : 1)
+                .disabled(prompt.isBusy)
+                .accessibilityHidden(prompt.isBusy)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var primary: some View {
+        if prompt.isEnded {
+            if prompt.outcome == .unavailable(.notPermitted), let settings = URL(string: UIApplication.openSettingsURLString) {
+                // The way on is iOS's Settings: it leads, and Done follows as plain text.
+                Button {
+                    openURL(settings)
+                } label: {
+                    Text("Open Settings", comment: "The grant sheet's button: opens iOS's Settings for calendar access.").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .accessibilityIdentifier("grant.settings")
+                Button {
+                    link.close(prompt)
+                } label: {
+                    Text("Done")
+                        .foregroundStyle(Color.primary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("grant.done")
+            } else if !prompt.closesItself {
+                Button {
+                    link.close(prompt)
+                } label: {
+                    Text("Done").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .accessibilityIdentifier("grant.done")
+            }
+        } else if prompt.isBusy {
+            // What's happening, not a button: a disabled one reads too faintly to the audit.
+            HStack(spacing: 8) {
+                ProgressView()
+                    .accessibilityHidden(true)
+                Text(busyWords)
+                    .accessibilityIdentifier("grant.busy")
+            }
+            .frame(maxWidth: .infinity, minHeight: 50)
+        } else {
+            Button {
+                Task { await link.allow(prompt) }
+            } label: {
+                Text("Allow Once", comment: "The grant sheet's button: run this grant, once.").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(!reachable)
+            .accessibilityIdentifier("grant.allow")
+            if prompt.outcome == nil {
+                Button {
+                    Task { await link.deny(prompt) }
+                } label: {
+                    Text("Don't Allow", comment: "The grant sheet's button: nothing is read.")
+                        .foregroundStyle(Color.primary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .disabled(!reachable)
+                .accessibilityIdentifier("grant.deny")
+            }
+        }
+    }
+
+    private var busyWords: LocalizedStringResource {
+        switch prompt.stage {
+        case .askingIOS: LocalizedStringResource("Waiting for iOS…", comment: "The grant sheet's button while iOS asks for calendar access.")
+        case .looking: LocalizedStringResource("Looking…", comment: "The grant sheet's button while the broker reads the calendar.")
+        default: LocalizedStringResource("Sending…", comment: "The grant sheet's button while the answer goes to the Mac.")
+        }
+    }
+}
+
+/// One limit: its symbol, its label, its value, and its kind's badge.
+private struct GrantRow<Value: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    let symbol: String
+    let label: LocalizedStringResource
+    let kind: GrantWords.Kind
+    @ViewBuilder let value: Value
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: symbol)
+                .foregroundStyle(.tint)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                // At the accessibility sizes the badge goes under the label, whole.
+                let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                layout {
+                    Text(label)
+                        .font(.subheadline.weight(.semibold))
+                    if !size.isAccessibilitySize { Spacer(minLength: 8) }
+                    Text(kind.badge)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(kind == .always ? Color.secondary : Color.primary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        // Judged's colour is its border: orange text reads too faintly.
+                        .background(Capsule().strokeBorder(kind == .always ? Color.secondary.opacity(0.5) : Color.orange, lineWidth: kind == .always ? 1 : 1.5))
+                        .fixedSize()
+                }
+                value
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("grant.row")
+    }
+}
+
+/// The grant's title, the task's words, hidden while Threshold isn't in front.
+private struct GrantHeader: View {
+    @Environment(\.scenePhase) private var phase
+    let prompt: GrantPrompt
+    let title: LocalizedStringResource
+    let task: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(prompt.isEnded ? .title3.bold() : .title2.bold())
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("grant.title")
+            if let task {
+                Group {
+                    if phase == .active {
+                        Text(verbatim: "“\(task)”")
+                    } else {
+                        Text("Hidden")
+                    }
+                }
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// A grant's words, for the sheet and the card.
+enum GrantWords {
+    enum Kind {
+        /// Held by code every time.
+        case always
+        /// Decided by a model: measured, and it may include a near miss.
+        case judged
+
+        var badge: LocalizedStringResource {
+            switch self {
+            case .always: LocalizedStringResource("Always", comment: "A grant limit's badge: held by code every time.")
+            case .judged: LocalizedStringResource("Judged", comment: "A grant limit's badge: decided by Apple's on-device model.")
+            }
+        }
+    }
+
+    /// "10 to 24 December": the window's first and last days.
+    static func dates(_ window: DateInterval) -> String {
+        let last = max(window.start, window.end.addingTimeInterval(-1))
+        return (window.start..<last).formatted(.interval.day().month(.wide))
+    }
+
+    /// The card's line in What happened: what the broker did, from its counts, never an event.
+    static func record(_ record: GrantRecord) -> LocalizedStringResource {
+        let counts = record.counts
+        let dates = Self.dates(record.grant.window)
+        switch (record.outcome, record.grant.operation) {
+        case (.found, _), (.notFound, .findEvent):
+            if counts.matched == 0 {
+                return LocalizedStringResource("This iPhone looked at ^[\(counts.events) event](inflect: true) from \(dates) in ^[\(counts.calendars) calendar](inflect: true), read their titles and times, matched none, and gave your Mac nothing.",
+                                               comment: "A task's detail: what a calendar grant did when no event matched. The variables are counts and the grant's dates.")
+            }
+            return LocalizedStringResource("This iPhone looked at ^[\(counts.events) event](inflect: true) from \(dates) in ^[\(counts.calendars) calendar](inflect: true), read their titles and times, matched \(counts.matched), and gave your Mac ^[\(counts.returned) date](inflect: true).",
+                                           comment: "A task's detail: what a calendar grant did when an event was found. The variables are counts and the grant's dates.")
+        case (.free, _), (.notFound, .freeTime):
+            return LocalizedStringResource("This iPhone looked at the times of ^[\(counts.events) busy event](inflect: true) from \(dates) in ^[\(counts.calendars) calendar](inflect: true), read no titles, and gave your Mac ^[\(counts.returned) free time](inflect: true).",
+                                           comment: "A task's detail: what a free-time grant did. The variables are counts and the grant's dates.")
+        case (.declined, _):
+            return LocalizedStringResource("You didn't let Threshold look at your calendar, so nothing was read.", comment: "A task's detail: the person tapped Don't Allow on a calendar grant.")
+        case (.unavailable, _):
+            switch record.unavailable {
+            case .noModel: return LocalizedStringResource("Apple Intelligence was off, so your calendar wasn't read.", comment: "A task's detail: a calendar grant with no on-device model.")
+            case .notPermitted: return LocalizedStringResource("iOS didn't let Threshold read your calendar, so nothing was read.", comment: "A task's detail: a calendar grant without iOS's access.")
+            case .noCalendars: return LocalizedStringResource("No calendar was allowed, so your calendar wasn't read.", comment: "A task's detail: a calendar grant with no calendar allowed.")
+            case .unreadable: return LocalizedStringResource("Your calendar couldn't be read.", comment: "A task's detail: a calendar grant when EventKit failed.")
+            default: return LocalizedStringResource("The calendar grant couldn't run, so nothing was read.", comment: "A task's detail: a calendar grant that couldn't run for another reason.")
+            }
+        }
+    }
+
+    static func givesBack(_ grant: Grant) -> String {
+        switch grant.operation {
+        case .findEvent: String(localized: "One date, not your events", comment: "A grant's Gives back row, to find an event.")
+        case .freeTime(let minutes):
+            String(localized: "Up to three free times, of \(Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))) each",
+                   comment: "A grant's Gives back row, for free time. The variable is how long each is, such as \"1 hour\".")
+        }
+    }
+}
+
+extension String {
+    /// The string with its first letter capitalized: "The dinner with Wren".
+    var capitalizingFirst: String {
+        guard let first else { return self }
+        return first.uppercased() + dropFirst()
+    }
+}

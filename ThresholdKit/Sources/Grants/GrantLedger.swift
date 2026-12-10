@@ -1,7 +1,7 @@
 import Foundation
 
 /// The broker's log, on the iPhone only (milestone 6 grants, item 3): one `GrantRecord` for each
-/// grant answered, by counts. The card's Calendar block is worded from it, by grant id. It keeps
+/// grant answered, by counts. The card's detail words its line in What happened from it, by grant id. It keeps
 /// the latest `kept` records, in a file when given one; a grant's first record is never
 /// replaced, so a spent grant's second use leaves it as it was.
 public actor GrantLedger {

@@ -23,6 +23,9 @@ struct ThresholdApp: App {
         #if DEBUG
         VaultCheck.runIfAsked()
         #endif
+        #if DEBUG && targetEnvironment(simulator)
+        CalendarSeed.runIfAsked()
+        #endif
     }
 
     var body: some Scene {
@@ -144,11 +147,13 @@ struct HomeView: View {
             switch prompt {
             case .release(let review): link.close(review)
             case .question(let question): question.isEnded ? link.close(question) : link.putOff(question)
+            case .grant(let grant): grant.isEnded ? link.close(grant) : link.putOff(grant)
             }
         })) { prompt in
             switch prompt {
             case .release(let review): ReleaseSheet(review: review)
             case .question(let question): QuestionSheet(prompt: question, fullHeight: size.isAccessibilitySize)
+            case .grant(let grant): GrantSheet(prompt: grant)
             }
         }
     }
@@ -179,6 +184,7 @@ struct SettingsView: View {
                      : "Open Threshold on your Mac to show its pairing code, then scan it here.")
             }
             VaultSection()
+            SourcesSection()
             Section {
                 ShortcutsLink()
             } header: {
@@ -274,6 +280,8 @@ enum PairSim {
         }
         if link.pairing == .paired, let mode = AuthSim.mode {
             await AuthSim.run(link, mode: mode)
+        } else if link.pairing == .paired, GrantSim.asked {
+            await GrantSim.run(link)
         }
         say("done")
         exit(0)

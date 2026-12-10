@@ -112,7 +112,10 @@ struct SendTaskIntent: AppIntent, ProgressReportingIntent {
     }
 
     nonisolated private static func dialog(_ asked: SiriQuestion) -> IntentDialog {
-        if asked.choices.isEmpty {
+        if asked.choices.isEmpty, asked.missingDate {
+            IntentDialog(LocalizedStringResource("Your calendar didn't give a date for this. Go on without one?",
+                                                 comment: "Siri's question when the calendar gave no date for the task, such as an event's."))
+        } else if asked.choices.isEmpty {
             IntentDialog(LocalizedStringResource("Your notes don't have a size for this. Go on without one?",
                                                  comment: "Siri's question when the vault lacks a detail, such as a size."))
         } else if asked.missing {

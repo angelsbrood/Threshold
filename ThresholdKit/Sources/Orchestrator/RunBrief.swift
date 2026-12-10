@@ -26,6 +26,8 @@ struct RunBrief {
     /// brief must hold none of them.
     var notes = 0
     var names: [String] = []
+    /// Of `notes`, the calendar's (milestone 6 grants, item 6), which the report counts apart.
+    var calendarNotes = 0
     /// Whether the provider's brief carries `unshown`'s sentence (item 6's open issues).
     var unshown = false
 
@@ -51,10 +53,17 @@ struct RunBrief {
     static func write(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = []) async throws -> RunBrief {
         let started = ContinuousClock.now
         let brief = try await layer.briefs.brief(for: task, notes: notes)
-        let written = RunBrief(brief: brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task,
+        var written = RunBrief(brief: brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task,
                                notes: notes.count, names: names, unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief))
+        written.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
         if let refusal = written.refusal { throw refusal }
         return written
+    }
+
+    /// " and the draw's 2 notes", " and the calendar's 1 note", or both.
+    static func sources(draw: Int, calendar: Int) -> String {
+        let parts = [(draw, "the draw's"), (calendar, "the calendar's")].filter { $0.0 > 0 }.map { "\($0.1) \($0.0) note\($0.0 == 1 ? "" : "s")" }
+        return parts.isEmpty ? "" : " and " + parts.joined(separator: " and ")
     }
 
     /// Why the brief can't be used, or nil when it can.
@@ -96,7 +105,7 @@ struct RunBrief {
     func report(_ run: RoomCheck) {
         run.note("local layer: \(mode == .scripted ? "the scripted stand-ins, which send nothing anywhere" : "oMLX on this Mac"); the provider gets its brief, not the task, and its judgment acts, when the model ends its turn and at the checkout signal")
         let kept = brief.kept.isEmpty ? "none named" : brief.kept.map { "\"\($0)\"" }.joined(separator: ", ")
-        run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(notes > 0 ? " and the draw's \(notes) note\(notes == 1 ? "" : "s")" : ""): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
+        run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(Self.sources(draw: notes - calendarNotes, calendar: calendarNotes)): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
                  + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count, so the run can't pass the checkout signal"))
         if unshown { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
         run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names") + ", and no value of the profile's")

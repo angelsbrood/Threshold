@@ -56,6 +56,9 @@ extension LinkWire {
         public var sensitive: [UUID]
         /// The task may need something the vault doesn't hold (item 3). Written only when true.
         public var missing: Bool
+        /// With `missing`: a date the calendar couldn't give (milestone 6 grants, item 6).
+        /// Written only when true.
+        public var missingDate: Bool
         public var expires: Date
 
         public init(request: UUID, task: UUID, question: Household.DrawQuestion, expires: Date) {
@@ -64,14 +67,15 @@ extension LinkWire {
             profiles = question.profiles
             sensitive = question.sensitive
             missing = question.missing
+            missingDate = question.missingDate
             self.expires = expires
         }
 
         public var question: Household.DrawQuestion {
-            Household.DrawQuestion(profiles: profiles, sensitive: sensitive, missing: missing)
+            Household.DrawQuestion(profiles: profiles, sensitive: sensitive, missing: missing, missingDate: missingDate)
         }
 
-        private enum CodingKeys: String, CodingKey { case request, task, profiles, sensitive, missing, expires }
+        private enum CodingKeys: String, CodingKey { case request, task, profiles, sensitive, missing, date, expires }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -79,7 +83,8 @@ extension LinkWire {
             task = try container.decode(UUID.self, forKey: .task)
             profiles = try container.decode([UUID].self, forKey: .profiles)
             sensitive = try container.decode([UUID].self, forKey: .sensitive)
-            missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? false
+            missingDate = try container.decodeIfPresent(Bool.self, forKey: .date) ?? false
+            missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? missingDate
             expires = try container.decode(Date.self, forKey: .expires)
         }
 
@@ -90,6 +95,7 @@ extension LinkWire {
             try container.encode(profiles, forKey: .profiles)
             try container.encode(sensitive, forKey: .sensitive)
             if missing { try container.encode(true, forKey: .missing) }
+            if missingDate { try container.encode(true, forKey: .date) }
             try container.encode(expires, forKey: .expires)
         }
     }

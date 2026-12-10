@@ -33,7 +33,8 @@ public protocol AboutJudge: Sendable {
 }
 
 /// A judge written down, for tests and the fixture: it picks the first candidate whose title
-/// holds every one of its words, case ignored, or none. It records what it was shown.
+/// holds every one of its words, case and articles ("the", "my") ignored, or none. It records
+/// what it was shown.
 public final class ScriptedJudge: AboutJudge, @unchecked Sendable {
     private let lock = NSLock()
     private let available: JudgeAvailability
@@ -53,9 +54,11 @@ public final class ScriptedJudge: AboutJudge, @unchecked Sendable {
         available
     }
 
+    static let articles: Set<String> = ["the", "a", "an", "my", "our"]
+
     public func pick(about: String, among candidates: [JudgeCandidate]) async throws -> Int? {
         lock.withLock { _shown.append(candidates) }
-        let looking = (words ?? about.split(separator: " ").map(String.init)).map { $0.lowercased() }
+        let looking = (words ?? about.split(separator: " ").map(String.init)).map { $0.lowercased() }.filter { !Self.articles.contains($0) }
         return candidates.first { candidate in
             looking.allSatisfy { candidate.title.lowercased().contains($0) }
         }?.number

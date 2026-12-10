@@ -118,7 +118,7 @@ let package = Package(
         .target(
             name: "Orchestrator",
             dependencies: [
-                "Fields", "Household", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants", "Link", "Local",
+                "Fields", "Household", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants", "Link", "Local", "Grants",
                 .product(name: "MockShop", package: "MockShop"),
                 .product(name: "MockEndpoint", package: "MockShop"),
                 .product(name: "MockBooking", package: "MockShop"),
@@ -171,7 +171,7 @@ let package = Package(
         .testTarget(name: "HandoffTests", dependencies: ["Handoff", "Fields", "Household", "Providers", "Link", "Envelope"]),
         .testTarget(name: "ScanningTests", dependencies: ["Scanning"]),
         .testTarget(name: "InvariantsTests", dependencies: ["Invariants", "Fields", "Household", "Providers", "Loop", "Handoff", "CleanRoom", "Scanning", "Link"]),
-        .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Household", "Loop", "Local", "Providers", "Link", "Envelope",
+        .testTarget(name: "OrchestratorTests", dependencies: ["Orchestrator", "Handoff", "Fields", "Household", "Loop", "Local", "Providers", "Link", "Envelope", "Grants",
                                                              .product(name: "MockShop", package: "MockShop"),
                                                              .product(name: "MockEndpoint", package: "MockShop"),
                                                              .product(name: "MockBooking", package: "MockShop"),

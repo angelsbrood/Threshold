@@ -202,14 +202,14 @@ private struct CardItem: View {
 
     var body: some View {
         Group {
-            if let question = link.waiting(for: entry.id), !entry.isFinal {
+            if let waiting = link.putOffRequest(for: entry.id), !entry.isFinal {
                 Button {
-                    link.reopen(question.request)
+                    link.reopen(waiting.request)
                 } label: {
-                    CardRow(entry: entry, waiting: question.expires)
+                    CardRow(entry: entry, waiting: waiting.expires)
                 }
                 .accessibilityIdentifier("card")
-                .accessibilityHint("Opens the question")
+                .accessibilityHint(link.waiting(for: entry.id) != nil ? Text("Opens the question") : Text("Opens the calendar request", comment: "A card's hint when a calendar grant waits for an answer."))
             } else {
                 NavigationLink {
                     CardDetail(id: entry.id)

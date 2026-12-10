@@ -2,7 +2,7 @@ import Foundation
 
 /// One line of the broker's log, on the phone only: the grant as it was asked, how it ended, and
 /// what the broker did, by counts. Never a title, a calendar's name or an event. The card's
-/// Calendar block is worded from it, by the grant's id.
+/// detail words its line in What happened from it, by the grant's id.
 public struct GrantRecord: Sendable, Equatable, Codable, Identifiable {
     /// What the broker did, counted as it did it.
     public struct Counts: Sendable, Equatable, Codable {

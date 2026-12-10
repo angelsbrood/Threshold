@@ -76,11 +76,37 @@ final class PhoneLink {
     /// The questions whose task the person stopped here, on the sheet or in Siri: the
     /// withdrawal that follows closes the sheet unsaid, not with "stopped on your Mac".
     private var stopped: Set<UUID> = []
+    /// The Mac's open grants (milestone 6 grants, item 5), soonest to expire first. The grant
+    /// sheet shows the first not put off, while no review or question is shown.
+    private(set) var grants: [LinkWire.GrantAsk] = [] {
+        didSet {
+            putOffGrants.formIntersection(grants.map(\.request))
+            if granting == nil { granting = nextGrant.map(GrantPrompt.init) }
+            showActivities()
+        }
+    }
+    /// The grant the sheet shows: it stays on its grant, and once the grant is answered or
+    /// ends unanswered the sheet says so until it's closed.
+    private(set) var granting: GrantPrompt?
+    /// The grants put off with Not Now: their cards say they need an answer.
+    private(set) var putOffGrants: Set<UUID> = []
+    /// The person's choice of calendars Threshold may use (Settings, Sources).
+    var calendarChoices: CalendarChoices {
+        didSet {
+            guard calendarChoices != oldValue, let data = try? JSONEncoder().encode(calendarChoices) else { return }
+            UserDefaults.standard.set(data, forKey: Self.calendarChoicesKey)
+        }
+    }
+    /// The broker's log, for the cards' detail (a line in What happened): what each grant did, by counts.
+    private(set) var grantRecords: [GrantRecord] = []
 
     /// What the sheet shows: an ask's review first, else a question; of each, the one a tapped
     /// push was for, else the soonest to expire.
     var prompt: Prompt? {
-        review.map(Prompt.release) ?? asking.map(Prompt.question)
+        // A grant the person acted on stays in front until it's closed: the date question
+        // that follows a grant with no date waits behind its result (milestone 6 grants).
+        if review == nil, let granting, granting.stage != .open { return .grant(granting) }
+        return review.map(Prompt.release) ?? asking.map(Prompt.question) ?? granting.map(Prompt.grant)
     }
 
     /// The question the sheet opens next: the one a tapped push was for, else the soonest to
@@ -106,11 +132,13 @@ final class PhoneLink {
     enum Prompt: Identifiable {
         case release(ReleaseReview)
         case question(QuestionPrompt)
+        case grant(GrantPrompt)
 
         var id: UUID {
             switch self {
             case .release(let review): review.id
             case .question(let prompt): prompt.id
+            case .grant(let prompt): prompt.id
             }
         }
     }
@@ -141,6 +169,11 @@ final class PhoneLink {
     @ObservationIgnored private let desk: PhoneDesk
     /// The tasks' Live Activities (milestone 6, item 7).
     @ObservationIgnored private let activities: TaskActivities
+    /// The calendar on this iPhone, as the broker reads it, and the broker that runs a grant
+    /// the person allows (milestone 6 grants, items 3 and 5). Its log stays on this iPhone.
+    @ObservationIgnored let calendarSource: any EventSource
+    @ObservationIgnored private let broker: CalendarBroker
+    @ObservationIgnored private let ledger: GrantLedger
     @ObservationIgnored private var connection: LinkConnection?
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -170,6 +203,23 @@ final class PhoneLink {
         activities = TaskActivities { task, token in
             Task { await desk.activity(task, token: token) }
         }
+        let choices = UserDefaults.standard.data(forKey: Self.calendarChoicesKey)
+            .flatMap { try? JSONDecoder().decode(CalendarChoices.self, from: $0) } ?? CalendarChoices()
+        calendarChoices = choices
+        var calendar: any EventSource = EventKitSource()
+        var judge: any AboutJudge = ModelJudge()
+        var ledger = GrantLedger(url: .applicationSupportDirectory.appending(path: "grants.json"))
+        #if DEBUG && targetEnvironment(simulator)
+        if let fixture {
+            calendar = fixture.calendar ?? calendar
+            judge = fixture.judge
+            ledger = GrantLedger(url: Fixture.grantLog)
+        }
+        if ProcessInfo.processInfo.arguments.contains(Self.scriptedJudge) { judge = ScriptedJudge() }
+        #endif
+        calendarSource = calendar
+        self.ledger = ledger
+        broker = CalendarBroker(source: calendar, judge: judge, ledger: ledger, choices: { @MainActor in PhoneLink.shared.calendarChoices })
         tasks = kept
         do {
             mac = try keychain.pairedMac()
@@ -190,6 +240,7 @@ final class PhoneLink {
             }
         }
         showActivities()
+        Task { [weak self] in await self?.loadGrantRecords() }
     }
 
     /// Each task's phase, as its Live Activity shows it: by its card, and whether a question is
@@ -197,7 +248,7 @@ final class PhoneLink {
     private var phases: [UUID: TaskPhase] {
         var phases: [UUID: TaskPhase] = [:]
         for entry in tasks {
-            phases[entry.id] = entry.card.map { card in TaskPhase(card.state, asking: questions.contains { $0.task == card.id }) } ?? .reading
+            phases[entry.id] = entry.card.map { card in TaskPhase(card.state, asking: questions.contains { $0.task == card.id } || grants.contains { $0.task == card.id }) } ?? .reading
         }
         return phases
     }
@@ -321,6 +372,7 @@ final class PhoneLink {
             client: "Threshold for iPhone",
             fields: vaultFields,
             push: pushToken,
+            sources: [.calendar],
             tripwire: .phone(vault.digest))
         self.connection = connection
         let desk = desk
@@ -365,12 +417,8 @@ final class PhoneLink {
             log.notice("ask: the Mac asks for \(ask.fields.count) field(s)")
         case .contextAsk(let ask):
             grant(ask)
-        case .grant(let grant):
-            // This iPhone offers no source yet, so the Mac doesn't ask; if it does, the answer
-            // is that nothing here may be read.
-            log.notice("grant: the Mac asks, and no source is offered")
-            let desk = desk
-            Task { try? await desk.answer(grant.request, grant: .unavailable(.notPermitted)) }
+        case .grant(let ask):
+            Task { await hold(ask) }
         case .question(let question):
             questions.removeAll { $0.request == question.request }
             questions.append(question)
@@ -379,6 +427,7 @@ final class PhoneLink {
         case .withdrawn(let request, let because):
             remove(request, because == .expired ? .expired : .withdrawn)
             endQuestion(request, because == .expired ? .expired : .withdrawn)
+            endGrant(request, because == .expired ? .expired : .withdrawn)
             withdrawn[request] = because
             log.notice("ask: withdrawn (\(because.rawValue, privacy: .public))")
         case .cleared(let release):
@@ -538,6 +587,11 @@ final class PhoneLink {
 
     /// A tap on a card that needs an answer: its question opens again.
     func reopen(_ request: UUID) {
+        if putOffGrants.remove(request) != nil {
+            preferred = request
+            if granting == nil { granting = nextGrant.map(GrantPrompt.init) }
+            return
+        }
         guard putOff.remove(request) != nil else { return }
         preferred = request
         if asking == nil { asking = nextQuestion.map(QuestionPrompt.init) }
@@ -546,6 +600,12 @@ final class PhoneLink {
     /// The question put off for `task`, if one is.
     func waiting(for task: UUID) -> LinkWire.DrawQuestion? {
         questions.first { $0.task == task && putOff.contains($0.request) }
+    }
+
+    /// The request put off for `task`, a question or a grant, and when it expires.
+    func putOffRequest(for task: UUID) -> (request: UUID, expires: Date)? {
+        if let question = waiting(for: task) { return (question.request, question.expires) }
+        return grants.first { $0.task == task && putOffGrants.contains($0.request) }.map { ($0.request, $0.expires) }
     }
 
     /// Closes an ended question's sheet, and opens the next question's.
@@ -588,6 +648,136 @@ final class PhoneLink {
             return LocalizedStringResource("Claude", comment: "The agent's name, in who sees the details or a note.")
         }
         return LocalizedStringResource("The agent", comment: "The agent, when the card doesn't name it, in who sees the details or a note.")
+    }
+
+    // MARK: - Grants (milestone 6 grants, item 5)
+
+    static let calendarChoicesKey = "calendarChoices"
+    /// Simulator Debug builds: the scripted judge in place of Apple's model, which the
+    /// Simulator may not have (`scripts/build.sh grant-sim`).
+    static let scriptedJudge = "-ThresholdScriptedJudge"
+
+    /// The grant the sheet opens next: the one a tapped push was for, else the soonest to
+    /// expire, of those not put off.
+    private var nextGrant: LinkWire.GrantAsk? {
+        let open = grants.filter { !putOffGrants.contains($0.request) }
+        return open.first { $0.request == preferred } ?? open.first
+    }
+
+    /// Holds a grant for the sheet, unless it breaks an Always limit or was used already: then
+    /// it's answered so at once, and the person isn't asked.
+    private func hold(_ ask: LinkWire.GrantAsk) async {
+        if let refusal = await broker.refusal(of: ask.grant) {
+            log.notice("grant: answered without asking (\(refusal.rawValue, privacy: .public))")
+            try? await desk.answer(ask.request, grant: .unavailable(refusal))
+            return
+        }
+        guard await desk.isOpen(ask.request), !grants.contains(where: { $0.request == ask.request }) else { return }
+        grants.append(ask)
+        grants.sort { $0.expires < $1.expires }
+        log.notice("grant: the Mac asks (\(ask.grant.operation.kind, privacy: .public))")
+    }
+
+    /// What the sheet shows before it's answered: whether iOS lets Threshold read the calendar,
+    /// and the calendars the person allows, by name.
+    func prepare(_ prompt: GrantPrompt) async {
+        prompt.access = await calendarSource.access()
+        guard prompt.access.reads else { return }
+        let choices = calendarChoices
+        prompt.calendars = await calendarSource.calendars().filter(choices.allows).map(\.title)
+    }
+
+    /// Allow Once: the broker runs the grant (asking iOS the first time), and the outcome goes
+    /// to the Mac. A grant runs once: if the answer didn't reach the Mac, Allow Once sends the
+    /// same outcome again.
+    func allow(_ prompt: GrantPrompt) async {
+        guard !prompt.isBusy, !prompt.isEnded else { return }
+        let outcome: GrantOutcome
+        if let kept = prompt.outcome {
+            outcome = kept
+        } else {
+            prompt.stage = .looking
+            outcome = await broker.run(prompt.grant) { step in
+                Task { @MainActor in
+                    // A step heard after the run ended changes nothing.
+                    guard prompt.stage == .looking || prompt.stage == .askingIOS else { return }
+                    prompt.stage = step == .askingIOS ? .askingIOS : .looking
+                }
+            }
+            prompt.outcome = outcome
+            prompt.access = await calendarSource.access()
+            await loadGrantRecords()
+        }
+        await send(prompt, outcome)
+    }
+
+    /// Don't Allow: nothing is read, and the Mac is told no.
+    func deny(_ prompt: GrantPrompt) async {
+        guard !prompt.isBusy, !prompt.isEnded, prompt.outcome == nil else { return }
+        prompt.outcome = await broker.decline(prompt.grant)
+        await loadGrantRecords()
+        await send(prompt, .declined)
+    }
+
+    private func send(_ prompt: GrantPrompt, _ outcome: GrantOutcome) async {
+        prompt.stage = .sending
+        do {
+            try await desk.answer(prompt.id, grant: outcome)
+            prompt.stage = .answered
+            clearNotification(for: prompt.id)
+            grants.removeAll { $0.request == prompt.id }
+            log.notice("grant: answered (\(outcome.kind.rawValue, privacy: .public))")
+            // A date or free times went: the sheet says so for a moment, then closes. The link
+            // times it, since a sheet's task(id:) missed the last stage (2026-12-09).
+            if prompt.closesItself {
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    close(prompt)
+                }
+            }
+        } catch PhoneDesk.DeskError.notOpen {
+            prompt.stage = .ended(prompt.ask.expires <= Date() ? .expired : .withdrawn)
+            grants.removeAll { $0.request == prompt.id }
+        } catch {
+            prompt.stage = .failed(Self.notSent(error))
+        }
+    }
+
+    /// Not Now: the grant waits on its card, and the sheet shows the next.
+    func putOff(_ prompt: GrantPrompt) {
+        guard granting === prompt, !prompt.isEnded, !prompt.isBusy else { return }
+        putOffGrants.insert(prompt.id)
+        granting = nextGrant.map(GrantPrompt.init)
+    }
+
+    /// Closes an answered or ended grant's sheet, and opens the next grant's.
+    func close(_ prompt: GrantPrompt) {
+        guard granting === prompt, prompt.isEnded else { return }
+        granting = nextGrant.map(GrantPrompt.init)
+    }
+
+    /// Ends `ask`: it's past its expiry, and the Mac ends it too.
+    func drop(_ ask: LinkWire.GrantAsk) {
+        endGrant(ask.request, .expired)
+        withdrawn[ask.request] = .expired
+    }
+
+    /// `request`'s grant ended unanswered: its sheet says how until it's closed.
+    private func endGrant(_ request: UUID, _ ending: GrantPrompt.Ending) {
+        guard grants.contains(where: { $0.request == request }) || granting?.id == request else { return }
+        clearNotification(for: request)
+        grants.removeAll { $0.request == request }
+        guard let granting, granting.id == request, !granting.isEnded, !granting.isBusy else { return }
+        granting.stage = .ended(ending)
+    }
+
+    /// The broker's records of task `task`'s grants, for its card.
+    func grantRecords(for task: UUID) -> [GrantRecord] {
+        grantRecords.filter { $0.grant.task == task }
+    }
+
+    private func loadGrantRecords() async {
+        grantRecords = await ledger.all
     }
 
     // MARK: - Tasks

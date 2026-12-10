@@ -88,6 +88,9 @@ enum TaskRuns {
         await run.update(.working, provider: provider.rawValue)
         var options = options(task: run.task.text, provider: provider, out: out, notes: notes, local: local)
         options.context = context
+        // The phone's grants (milestone 6 grants, item 6): asked only if its Hello offers the
+        // calendar and the ask needs a date.
+        options.grants = PhoneGrants(run: run)
         options.changeCart = changeCart
         let result = await Self.run(options, authorizer: PhoneAuthorizer(run: run, releaseKey: releaseKey), log: log)
         // Who learned what, with the notices Apple's push service carried for the task.

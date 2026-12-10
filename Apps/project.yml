@@ -110,6 +110,8 @@ targets:
         # The release (work item 6): one Face ID shows the values an ask wants, and signs their
         # release. The vault's editor (milestone 5, item 1) shows a profile's values after Face ID.
         NSFaceIDUsageDescription: Threshold uses Face ID to show you what a checkout asks for and to release it, and to show the values in your vault.
+        # Asked the first time the person allows a grant (milestone 6 grants, item 5).
+        NSCalendarsFullAccessUsageDescription: Threshold looks only at the calendars and dates you allow for a task, and gives the agent an answer, not your calendar.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # A running task's Live Activity (milestone 6, item 7).

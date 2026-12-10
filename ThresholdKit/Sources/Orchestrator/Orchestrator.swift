@@ -1,6 +1,7 @@
 import CleanRoom
 import Fields
 import Foundation
+import Grants
 import Handoff
 import Household
 import Invariants
@@ -104,6 +105,15 @@ public enum Orchestrator {
         /// for the run, and chooses the profile the release names. Nil: none, and the release
         /// names the synthetic profile alone.
         public var context: (any ContextSource)?
+        /// The phone's grants for the task (milestone 6 grants, item 6): asked after the draw and
+        /// before the brief, only when the phone offers its calendar and the ask needs a date or
+        /// a free time. Nil: none, as every run before milestone 6 and every milestone 5 eval.
+        public var grants: (any GrantChannel)?
+        /// The synthetic calendar's canary title (milestone 6 grants, item 7): the report checks
+        /// it reached nothing of the run's. `pasteCanary`, the row's positive control, pastes it
+        /// into the grant's note. Test switches for `link serve --grant`.
+        public var grantCanary: String?
+        public var pasteCanary = false
         /// How the scripted stand-ins draw (milestone 5, item 3): the entries sharing a word with
         /// the ask, everything, or nothing. oMLX's Clef ignores it.
         public var draw: ScriptedDrawer.Mode = .words
@@ -210,12 +220,23 @@ public enum Orchestrator {
             draw = nil
             try authorizer.choose(.synthetic)
         }
+        // The grant after the draw (milestone 6 grants, item 6): its note goes to the brief's
+        // writer after the draw's. The person's stop at its question stops the run here.
+        var grants: RunGrants?
+        if let channel = options.grants {
+            do {
+                grants = try await RunGrants.run(ask: options.task, channel: channel, source: options.context,
+                                                 pasted: options.pasteCanary ? options.grantCanary : nil)
+            } catch {
+                return stopped(error, otherwise: .drawFailed)
+            }
+        }
         // The brief before anything else, so a brief the run can't use stops it before any room
         // or shop starts, and nothing reaches the provider (milestone 4, item 3).
         let brief: RunBrief?
         if let layer {
             do {
-                brief = try await RunBrief.write(layer, task: options.task, notes: draw?.notes ?? [], names: draw?.names ?? [])
+                brief = try await RunBrief.write(layer, task: options.task, notes: (draw?.notes ?? []) + (grants?.notes ?? []), names: draw?.names ?? [])
             } catch {
                 record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
                 record.stop = StopReason.beforeTheRoom(error, otherwise: .briefRefused)
@@ -332,9 +353,11 @@ public enum Orchestrator {
                     let agent = Footprint.Agent(provider: options.provider.rawValue, brief: requests.brief ?? settings.brief,
                                                 wroteBrief: brief != nil, sawNoValue: requests.trips.isEmpty, steps: record.steps,
                                                 seconds: Int(record.total.components.seconds))
-                    record.footprint = Footprint(agents: [agent], draw: draw?.footprint,
+                    record.footprint = Footprint(agents: [agent], draw: draw?.footprint, grants: grants?.footprint,
                                                  releases: handoff?.approvals.map(Footprint.Release.init) ?? [],
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false)
+                    // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
+                    grants?.check(run, canary: options.grantCanary, folder: out, brief: requests.brief ?? settings.brief, footprint: record.footprint)
                 }) { run, room in
                     record.timeToReady = room.timings.ready
                     for line in opening(options) { run.note(line) }
@@ -350,6 +373,7 @@ public enum Orchestrator {
                     }
                     draw?.context.report(run)
                     draw?.report(run)
+                    grants?.report(run)
                     brief?.report(run)
                     if options.variant != .standard || options.extraItem { run.note("shop: \(expectation.shop)") }
                     var outcome: TaskLoop.Outcome

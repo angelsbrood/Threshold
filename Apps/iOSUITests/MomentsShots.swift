@@ -37,12 +37,14 @@ final class MomentsShots: XCTestCase {
         "20-release-arrived", "21-release-withdrawn", "22-release-expired",
         "30-card-detail", "32-card-stopped",
         "40-settings", "41-vault",
+        "60-grant-find", "61-grant-free", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
+        "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar",
     ]
 
     /// The screens gated only at the largest text size: the one-part question sheets, full
     /// height there and medium at the other sizes.
     static let gatedLargest: Set<String> = [
-        "10-question-profile", "12-question-missing", "15-question-expired", "16-question-withdrawn",
+        "10-question-profile", "12-question-missing", "15-question-expired", "16-question-withdrawn", "17-question-date",
     ]
 
     override func setUp() {
@@ -265,6 +267,137 @@ final class MomentsShots: XCTestCase {
         vault.tap()
         XCTAssert(app.navigationBars["Your Vault"].waitForExistence(timeout: 5))
         shoot("41-vault", app)
+    }
+
+    // MARK: - Grants (milestone 6 grants, item 5)
+
+    func test60GrantFind() {
+        let app = launch(.linked, extra: household)
+        send("Buy a gift card before the dinner, check my calendar", in: app)
+        XCTAssert(grant(in: app))
+        shoot("60-grant-find", app)
+    }
+
+    func test61GrantFree() {
+        let app = launch(.linked, extra: household)
+        send("Book a haircut when I'm free", in: app)
+        XCTAssert(grant(in: app))
+        shoot("61-grant-free", app)
+    }
+
+    /// Before iOS has asked: the sheet says it will, once.
+    func test62GrantFirstTime() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureCalendarAccess", "hold"])
+        send("Buy a gift card before the dinner, check my calendar", in: app)
+        XCTAssert(grant(in: app))
+        shoot("62-grant-first-time", app)
+        let allow = app.buttons["grant.allow"]
+        XCTAssert(reveal(allow, in: app, seconds: 40))
+        allow.tap()
+        XCTAssert(app.descendants(matching: .any)["grant.busy"].firstMatch.waitForExistence(timeout: 5), "it waits at iOS's prompt")
+        shoot("63-grant-asking-ios", app)
+    }
+
+    /// Nothing matched, so the Mac asks whether to go on without a date: the missing-detail
+    /// question's date form, after the grant sheet's Done.
+    func test17QuestionDate() {
+        let app = launch(.linked, extra: household)
+        send("Buy flowers for nothing in my calendar", in: app)
+        XCTAssert(grant(in: app))
+        allow(in: app)
+        let done = app.buttons["grant.done"]
+        XCTAssert(done.waitForExistence(timeout: 8))
+        done.tap()
+        XCTAssert(question(in: app))
+        XCTAssert(app.descendants(matching: .any)["question.title"].firstMatch.label.contains("date"), "the date form")
+        shoot("17-question-date", app)
+    }
+
+    /// Allowed: the date goes, the sheet says so, and closes itself.
+    func test64GrantAnswered() {
+        let app = launch(.linked, extra: household)
+        send("Buy a gift card before the dinner, check my calendar", in: app)
+        XCTAssert(grant(in: app))
+        allow(in: app)
+        XCTAssert(wait(until: app.descendants(matching: .any)["grant.title"].firstMatch.label.contains("Sent")), "the sheet says it went")
+        shoot("64-grant-answered", app)
+        let title = app.descendants(matching: .any)["grant.title"].firstMatch
+        XCTAssert(wait(seconds: 15, until: !title.exists), "and closes itself; the sheet says \(title.exists ? title.label : "nothing")")
+    }
+
+    func test65GrantNotFound() {
+        let app = launch(.linked, extra: household)
+        send("Buy flowers for nothing in my calendar", in: app)
+        XCTAssert(grant(in: app))
+        allow(in: app)
+        XCTAssert(app.buttons["grant.done"].waitForExistence(timeout: 8))
+        shoot("65-grant-not-found", app)
+    }
+
+    func test66GrantNoModel() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureNoModel"])
+        send("Buy a gift card before the dinner, check my calendar", in: app)
+        XCTAssert(grant(in: app))
+        allow(in: app)
+        XCTAssert(app.buttons["grant.done"].waitForExistence(timeout: 8))
+        shoot("66-grant-no-model", app)
+    }
+
+    func test67GrantNotPermitted() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureCalendarAccess", "denied"])
+        send("Buy a gift card before the dinner, check my calendar", in: app)
+        XCTAssert(grant(in: app))
+        allow(in: app)
+        XCTAssert(app.buttons["grant.settings"].waitForExistence(timeout: 8), "it offers iOS's Settings")
+        shoot("67-grant-not-permitted", app)
+    }
+
+    func test68GrantDeclined() {
+        let app = launch(.linked, extra: household)
+        send("Buy a gift card before the dinner, check my calendar", in: app)
+        XCTAssert(grant(in: app))
+        let deny = app.buttons["grant.deny"]
+        XCTAssert(reveal(deny, in: app, seconds: 40))
+        deny.tap()
+        XCTAssert(app.buttons["grant.done"].waitForExistence(timeout: 8))
+        shoot("68-grant-declined", app)
+    }
+
+    func test69Sources() {
+        let app = launch(.linked, extra: household)
+        app.buttons["Settings"].tap()
+        let toggle = app.descendants(matching: .any).matching(identifier: "sources.toggle").firstMatch
+        XCTAssert(reveal(toggle, in: app, seconds: 20), "the calendars, a toggle each")
+        shoot("69-sources", app)
+    }
+
+    /// The card's detail: the calendar's line in What happened, the broker's counts from this
+    /// iPhone's log.
+    func test70CardCalendar() {
+        let app = launch(.linked, extra: household)
+        send("Buy a gift card before the dinner, check my calendar", in: app)
+        XCTAssert(grant(in: app))
+        allow(in: app)
+        let gift = card("gift card", in: app)
+        XCTAssert(wait(seconds: 12, until: gift.label.contains("Order 1000")))
+        XCTAssert(reveal(gift, in: app, down: true))
+        gift.tap()
+        // The calendar's line in What happened, from the broker's counts.
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "matched 1")).firstMatch
+        XCTAssert(reveal(line, in: app, seconds: 30), "the broker's counts")
+        shoot("70-card-calendar", app)
+    }
+
+    /// Waits for the grant sheet's title.
+    private func grant(in app: XCUIApplication) -> Bool {
+        app.descendants(matching: .any)["grant.title"].firstMatch.waitForExistence(timeout: 8)
+    }
+
+    private func allow(in app: XCUIApplication) {
+        let allow = app.buttons["grant.allow"]
+        // At the largest text size the buttons follow the five limits, far down.
+        XCTAssert(reveal(allow, in: app, seconds: 40))
+        allow.tap()
     }
 
     // MARK: - Shooting

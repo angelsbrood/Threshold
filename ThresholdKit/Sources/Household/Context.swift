@@ -159,11 +159,15 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
     public var profiles: [UUID]
     public var sensitive: [UUID]
     public var missing: Bool
+    /// With `missing`: the detail is a date the calendar couldn't give (milestone 6 grants, item
+    /// 6: no on-device model to judge which event), not one the vault lacks.
+    public var missingDate: Bool
 
-    public init(profiles: [UUID] = [], sensitive: [UUID] = [], missing: Bool = false) {
+    public init(profiles: [UUID] = [], sensitive: [UUID] = [], missing: Bool = false, missingDate: Bool = false) {
         self.profiles = profiles
         self.sensitive = sensitive
-        self.missing = missing
+        self.missing = missing || missingDate
+        self.missingDate = missingDate
     }
 
     /// True if there's nothing to ask.
@@ -171,14 +175,16 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
         profiles.isEmpty && sensitive.isEmpty && !missing
     }
 
-    // `missing` is written only when true, so item 2's questions read and write as they did.
-    private enum CodingKeys: String, CodingKey { case profiles, sensitive, missing }
+    // `missing` and `date` are written only when true, so item 2's questions read and write as
+    // they did.
+    private enum CodingKeys: String, CodingKey { case profiles, sensitive, missing, date }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         profiles = try container.decode([UUID].self, forKey: .profiles)
         sensitive = try container.decode([UUID].self, forKey: .sensitive)
-        missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? false
+        missingDate = try container.decodeIfPresent(Bool.self, forKey: .date) ?? false
+        missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? missingDate
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -186,6 +192,7 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
         try container.encode(profiles, forKey: .profiles)
         try container.encode(sensitive, forKey: .sensitive)
         if missing { try container.encode(true, forKey: .missing) }
+        if missingDate { try container.encode(true, forKey: .date) }
     }
 
     /// True if `answer` answers it: a profile it offered (none if it offered none), and only
