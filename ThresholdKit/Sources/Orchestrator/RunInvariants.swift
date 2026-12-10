@@ -252,17 +252,22 @@ public final class RunInvariants {
         let rootPath = root.standardizedFileURL.resolvingSymlinksInPath().path + "/"
         let outPath = out.standardizedFileURL.resolvingSymlinksInPath().path
         let ownFolder: String? = outPath.hasPrefix(rootPath) ? String(outPath.dropFirst(rootPath.count)) : nil
-        let skipOwn: @Sendable (String) -> Bool = { $0 == ownFolder }
+        // Another run's plants, in Threshold's folder or its own run folder, are its controls, not
+        // findings: runs on one Mac overlap (another session's, the tests' fake rooms).
+        let rootPlant = "\(Plant.name)-\(UUID().uuidString).txt"
+        let setAside: @Sendable (String) -> Bool = { path in
+            path == ownFolder || (path.split(separator: "/").last?.hasPrefix(Plant.name) == true && path != rootPlant)
+        }
         let plants = Result {
             (run: try Plant.write(out.appending(path: "\(Plant.name).txt")),
-             root: try Plant.write(root.appending(path: "\(Plant.name)-\(UUID().uuidString).txt")))
+             root: try Plant.write(root.appending(path: rootPlant)))
         }
         let scans = await Task.detached { [out] in
             Result {
                 (runToken: try ByteScan.tree(out, for: token),
                  runValues: try ByteScan.tree(out, for: values, skip: skipLogs),
-                 rootToken: try ByteScan.tree(root, for: token) { Self.neverScanned.contains($0) || skipOwn($0) },
-                 rootValues: try ByteScan.tree(root, for: values) { Self.neverScanned.contains($0) || $0 == "shop" || skipLogs($0) || skipOwn($0) })
+                 rootToken: try ByteScan.tree(root, for: token) { Self.neverScanned.contains($0) || setAside($0) },
+                 rootValues: try ByteScan.tree(root, for: values) { Self.neverScanned.contains($0) || $0 == "shop" || skipLogs($0) || setAside($0) })
             }
         }.value
         if case .success(let plants) = plants {
