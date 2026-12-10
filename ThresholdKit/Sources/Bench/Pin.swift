@@ -91,14 +91,16 @@ public enum FileDigest {
     }
 
     /// SHA-256 over every regular file below `folder`, in path order, each as its relative path,
-    /// a NUL, then its bytes, read in chunks so a model's gigabytes never sit in memory.
+    /// a NUL, then its bytes, read in chunks so a model's gigabytes never sit in memory. The
+    /// enumerator gives each path relative to `folder`: reached through a symbolic link (a
+    /// worktree's `Eval/sealed`), it returns the link's target, which a prefix cut by the
+    /// folder's own path turned into nonsense.
     public static func folder(_ folder: URL) throws -> String {
-        let base = folder.standardizedFileURL.path + "/"
-        let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])
+        let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.producesRelativePathURLs])
         var paths: [String] = []
         while let url = enumerator?.nextObject() as? URL {
             if (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
-                paths.append(String(url.standardizedFileURL.path.dropFirst(base.count)))
+                paths.append(url.relativePath)
             }
         }
         var hasher = SHA256()

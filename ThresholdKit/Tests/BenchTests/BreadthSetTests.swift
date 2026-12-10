@@ -204,6 +204,16 @@ struct BreadthSetTests {
         }
     }
 
+    /// The repository's v2 as a draft, in `folder`: pinning and making sealed files is a draft's
+    /// (v2 was frozen 2026-12-10).
+    static func draftV2(in folder: EvalFolder) throws {
+        var v2 = try Preregistration.load(evalFolder, .m6)
+        v2.frozen = nil
+        v2.costRatio = nil
+        v2.j2Tolerance = nil
+        try (EvalFolder.encoder.encode(v2) + Data("\n".utf8)).write(to: Preregistration.file(folder, .m6))
+    }
+
     @Test("Each sealed file is one pre-registration's: v2 can't pin a file v1 pins, and v1, frozen, pins nothing")
     func pinsApart() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "prereg-\(UUID().uuidString)")
@@ -215,7 +225,7 @@ struct BreadthSetTests {
         var v1 = try Preregistration.load(evalFolder)
         v1.sealedFiles = ["asks.json": "pinned"]
         try (EvalFolder.encoder.encode(v1) + Data("\n".utf8)).write(to: Preregistration.file(folder))
-        try FileManager.default.copyItem(at: Preregistration.file(evalFolder, .m6), to: Preregistration.file(folder, .m6))
+        try Self.draftV2(in: folder)
         #expect(throws: PreregistrationError.invalid("sealed asks.json is pinned by m5's pre-registration")) { try Preregistration.pinSealed(folder, "asks.json", .m6) }
         #expect(throws: PreregistrationError.frozen) { try Preregistration.pinSealed(folder, "asks-m6.json") }
         try Preregistration.pinSealed(folder, "asks-m6.json", .m6)
@@ -233,7 +243,7 @@ struct BreadthSetTests {
         var v1 = try Preregistration.load(evalFolder)
         v1.sealedFiles = ["households/h3.json": "pinned"]
         try (EvalFolder.encoder.encode(v1) + Data("\n".utf8)).write(to: Preregistration.file(folder))
-        try FileManager.default.copyItem(at: Preregistration.file(evalFolder, .m6), to: Preregistration.file(folder, .m6))
+        try Self.draftV2(in: folder)
         #expect(throws: PreregistrationError.invalid("sealed households/h3.json is pinned by m5's pre-registration")) {
             try Preregistration.checkWritable(folder, ["asks-m6.json", "households/h3.json"], .m6)
         }

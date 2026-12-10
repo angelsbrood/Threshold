@@ -226,6 +226,23 @@ struct HarnessTests {
         #expect(throws: PinError.model("missing", 0)) { try OMLXPin.current(models: ["missing"], app: app, modelsRoot: models) }
     }
 
+    @Test("A folder's hash is the same reached through a symbolic link: a worktree's Eval/sealed links to the main checkout's")
+    func folderDigestThroughALink() throws {
+        let root = scratch()
+        let folder = root.appending(path: "sealed/households")
+        try FileManager.default.createDirectory(at: folder.appending(path: "sub"), withIntermediateDirectories: true)
+        try Data("one".utf8).write(to: folder.appending(path: "h1.json"))
+        try Data("two".utf8).write(to: folder.appending(path: "sub/h2.json"))
+        let link = root.appending(path: "worktree/Eval/sealed")
+        try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appending(path: "sealed"))
+        let direct = try FileDigest.folder(folder)
+        #expect(try FileDigest.folder(link.appending(path: "households")) == direct)
+        var hasher = SHA256()
+        for (path, bytes) in [("h1.json", "one"), ("sub/h2.json", "two")] { hasher.update(data: Data(path.utf8) + Data([0]) + Data(bytes.utf8)) }
+        #expect(direct == hasher.finalize().map { String(format: "%02x", $0) }.joined())
+    }
+
     // MARK: The pre-registration
 
     @Test("The repository's pre-registration: frozen with the person's numbers, the eight targets, and decision 2's minimums")
