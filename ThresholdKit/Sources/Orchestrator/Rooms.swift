@@ -30,7 +30,8 @@ public protocol RunRoom: Screen {
     /// recognition can read the filled form. A fake's screen shows nothing, so its handoff
     /// takes no local frame: that check is a clean room's.
     var rendersPages: Bool { get }
-    /// Lifts the browser's DevTools lockdown, once the provider is sealed and gone.
+    /// Lifts the browser's DevTools lockdown, once the provider is sealed and gone, and answers
+    /// "lifted" or "already lifted", as the guest's lift does.
     func liftLockdown(timeout: Duration) async throws -> String
     /// The browser, for the handoff, once the lockdown is lifted.
     func openBrowser() async throws -> any RoomBrowser

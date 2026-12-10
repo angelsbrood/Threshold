@@ -60,6 +60,17 @@ struct DrawRulesTests {
         #expect(askWins.profile == nil && askWins.question.profiles == [Self.home, Self.studio, Self.grans], "a tie keeps the compartment's order")
     }
 
+    @Test("With no last mile (a message), nothing goes there, and the release names the default profile with no question about it")
+    func noLastMile() {
+        let scores = Self.scores([9: .brief, 4: .lastMile, 6: .brief], profiles: [Self.home: 0.1, Self.studio: 0.9, Self.grans: 0.1])
+        let draw = DrawRules.decide(scores, compartment: Self.compartment, today: Self.today, calendar: Self.calendar, lastMile: false)
+        #expect(draw.destination(Self.id(9)) == .stays && draw.destination(Self.id(4)) == .stays, "a place entry or a last-mile one stays")
+        #expect(draw.destination(Self.id(6)) == .brief, "the brief's entries still go")
+        #expect(draw.profile == Self.compartment.defaultProfile && draw.source == .defaulted && draw.question.profiles.isEmpty)
+        // With one, the same scores choose a profile.
+        #expect(Self.decide(scores).profile == Self.studio)
+    }
+
     @Test("Drawn ask-first entries are asked about; missing above 0.5 asks to go on; a conflict above it asks nothing and follows the ask")
     func asking() {
         let draw = Self.decide(Self.scores([10: .brief, 1: .brief], conflict: 0.51, missing: 0.51))

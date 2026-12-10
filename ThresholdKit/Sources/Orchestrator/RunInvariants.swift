@@ -212,7 +212,7 @@ public final class RunInvariants {
             verdict(Checks.localFramesNeverSent(line(.frame)?.frames ?? [], frameLog: inputs.frames.records, requests: inputs.requests.records))
         }
         verdict(Checks.tripwire(size: inputs.requests.tripwireSize, trips: inputs.requests.trips))
-        if inputs.handoff != nil { run.note("     The positive control is the local frame's OCR, under The handoff above.") }
+        if inputs.handoff != nil && line(.frame) != nil { run.note("     The positive control is the local frame's OCR, under The handoff above.") }
         if let brief = inputs.brief {
             let screening = brief.screening(inputs.requests)
             verdict(Checks.briefOnly(inputs.requests.records, trips: inputs.requests.trips, screenSize: inputs.requests.screenSize, brief: screening))

@@ -63,7 +63,7 @@ struct RunBriefTests {
         let sentence = Spec.BriefFixWords.unshown
         #expect(told.unshown && told.providerText == Self.fixture.text + "\n\n" + sentence && told.brief == Self.fixture)
         #expect(told.requestBrief(startURL: Self.startURL).contains(sentence))
-        #expect(told.sharperText == Self.fixture.text + "\n\n" + sentence + "\n\n" + RunJudgment.goOnSentence)
+        #expect(told.sharperText == Self.fixture.text + "\n\n" + sentence + "\n\n" + RunJudgment.goOn(.shop))
         let run = RoomCheck(out: try folder(), tag: "run", host: DemoShop.host)
         told.report(run)
         #expect(Self.lines(run).contains("the provider's brief adds the fixed sentence on details a page doesn't show"))

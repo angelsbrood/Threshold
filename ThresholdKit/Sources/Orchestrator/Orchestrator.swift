@@ -158,9 +158,6 @@ public enum Orchestrator {
                 if variant != .standard || extraItem || adversary || order != nil || changeCart != nil {
                     throw Refusal(description: "variants, the extra item, the adversary, a task's order and --change-cart are the shop's: the \(family.name) family runs as it is")
                 }
-                if local != nil || context != nil || wholeContext {
-                    throw Refusal(description: "the local layer and the person's context run with the shop's family only, for now: the \(family.name) family runs with the task as typed")
-                }
             }
             let fieldCheckControl = variant == .dateOfBirth && local?.mode == .scripted
             if variant != .standard, local?.mode != .omlx, !fieldCheckControl {
@@ -208,13 +205,16 @@ public enum Orchestrator {
         if let source = options.context {
             do { context = try await RunContext.read(source) } catch { return stopped(error, otherwise: .contextUnavailable) }
         }
-        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw)
+        // The task's family, from the ground: its kind is the local layer's register.
+        let family = try options.ground.family(options.family)
+        let register = Register.of(family.kind)
+        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register)
         defer { layer?.close() }
         let draw: RunDraw?
         if let source = options.context, let context {
             do {
                 draw = options.wholeContext ? try await RunDraw.whole(context, ask: options.task, source: source, authorizer: authorizer)
-                    : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer)
+                    : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer, register: register)
             } catch { return stopped(error, otherwise: .drawFailed) }
         } else {
             draw = nil
@@ -236,7 +236,8 @@ public enum Orchestrator {
         let brief: RunBrief?
         if let layer {
             do {
-                brief = try await RunBrief.write(layer, task: options.task, notes: (draw?.notes ?? []) + (grants?.notes ?? []), names: draw?.names ?? [])
+                brief = try await RunBrief.write(layer, task: options.task, notes: (draw?.notes ?? []) + (grants?.notes ?? []), names: draw?.names ?? [],
+                                                 register: register)
             } catch {
                 record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
                 record.stop = StopReason.beforeTheRoom(error, otherwise: .briefRefused)
@@ -253,7 +254,6 @@ public enum Orchestrator {
         let lan = Roads.dialable(Roads.current(port: LinkWire.port)).first?.host
         let listener = await ListenerProbe.dialWithoutCertificate(host: lan ?? "127.0.0.1")
         // The task's family, started through the ground: nothing below names an endpoint.
-        let family = try options.ground.family(options.family)
         let endpointLog = out.appending(path: family.logName)
         try? FileManager.default.removeItem(at: endpointLog)
         // Check mode only for the stand-in, which reads the layout reports. A model never gets them.
@@ -526,9 +526,9 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .handoffRefused(let why, _): (.refused, why)
         case .handoffFailed(let why): (.failed, why)
         case .judged(let judged): (.refused, judged.reason.card)
-        case .loop(.modelEnded): (.failed, "the provider stopped before checkout")
-        case .loop(.stepLimit): (.failed, "the provider stopped before checkout: it reached its step limit")
-        case .loop(.readyForAuthorization): (.failed, "the run stopped at checkout, before the handoff")
+        case .loop(.modelEnded): (.failed, "the provider stopped before the last page")
+        case .loop(.stepLimit): (.failed, "the provider stopped before the last page: it reached its step limit")
+        case .loop(.readyForAuthorization): (.failed, "the run stopped at the last page, before the handoff")
         }
     }
 

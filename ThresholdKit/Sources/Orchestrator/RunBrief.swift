@@ -30,6 +30,8 @@ struct RunBrief {
     var calendarNotes = 0
     /// Whether the provider's brief carries `unshown`'s sentence (item 6's open issues).
     var unshown = false
+    /// The words of the task's kind (milestone 6 breadth): the go-on sentence's page.
+    var register = Register.shop
 
     /// Why a brief can't be used. None of them names a detail or a value.
     enum Refusal: Error, Equatable, CustomStringConvertible {
@@ -50,11 +52,12 @@ struct RunBrief {
 
     /// Writes the brief for `task`, with the draw's notes, and throws a `Refusal` for one the run
     /// can't use. `names` are the draw's screen's.
-    static func write(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = []) async throws -> RunBrief {
+    static func write(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .shop) async throws -> RunBrief {
         let started = ContinuousClock.now
         let brief = try await layer.briefs.brief(for: task, notes: notes)
         var written = RunBrief(brief: brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task,
-                               notes: notes.count, names: names, unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief))
+                               notes: notes.count, names: names, unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief, register: register),
+                               register: register)
         written.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
         if let refusal = written.refusal { throw refusal }
         return written
@@ -92,7 +95,7 @@ struct RunBrief {
     /// What the provider is told when the loop goes back (milestone 4, item 4): its brief, then
     /// the fixed sentence.
     var sharperText: String {
-        RunJudgment.sharper(providerText)
+        RunJudgment.sharper(providerText, register: register)
     }
 
     /// The brief every request must carry: the provider's, and where the browser starts, as the
@@ -103,10 +106,10 @@ struct RunBrief {
 
     /// Before the loop: the brief, by its shape, and that it holds nothing it shouldn't.
     func report(_ run: RoomCheck) {
-        run.note("local layer: \(mode == .scripted ? "the scripted stand-ins, which send nothing anywhere" : "oMLX on this Mac"); the provider gets its brief, not the task, and its judgment acts, when the model ends its turn and at the checkout signal")
+        run.note("local layer: \(mode == .scripted ? "the scripted stand-ins, which send nothing anywhere" : "oMLX on this Mac"); the provider gets its brief, not the task, and its judgment acts, when the model ends its turn and at the signal")
         let kept = brief.kept.isEmpty ? "none named" : brief.kept.map { "\"\($0)\"" }.joined(separator: ", ")
         run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(Self.sources(draw: notes - calendarNotes, calendar: calendarNotes)): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
-                 + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count, so the run can't pass the checkout signal"))
+                 + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count, so the run can't pass the signal"))
         if unshown { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
         run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names") + ", and no value of the profile's")
     }
@@ -115,7 +118,7 @@ struct RunBrief {
     /// quote the task, and its control, whether it stops the task as typed.
     func screening(_ requests: RequestLog) -> BriefScreen {
         BriefScreen(leftOut: screen.count, quoted: quoted, stopsTheTask: requests.wouldStop(task),
-                    sharpened: requests.brief?.contains(RunJudgment.goOnSentence) == true, drawn: names.count)
+                    sharpened: requests.brief?.contains(RunJudgment.goOn(register)) == true, drawn: names.count)
     }
 
     /// The report of a run stopped before its room, because the brief couldn't be written or

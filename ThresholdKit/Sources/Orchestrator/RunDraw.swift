@@ -47,14 +47,14 @@ struct RunDraw {
     /// error, the person's cancel, an answer the question didn't offer, a breach, or a profile
     /// the authorizer refuses.
     static func run(_ context: RunContext, ask: String, layer: LocalLayer?, source: any ContextSource, authorizer: any Authorizer,
-                    today: Date = Date()) async throws -> RunDraw {
+                    register: Register = .shop, today: Date = Date()) async throws -> RunDraw {
         let compartment = context.compartment
         let started = ContinuousClock.now
         let before = layer?.wire?.records.count ?? 0
         var draw: Draw
         if let layer {
             let scores = try await layer.drawer.draw(ask: ask, compartment: compartment, today: today)
-            draw = DrawRules.decide(scores, compartment: compartment, today: today)
+            draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: register.lastMile != nil)
         } else {
             draw = DrawRules.nothing(compartment)
         }

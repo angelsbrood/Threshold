@@ -112,7 +112,7 @@ struct Run: AsyncParsableCommand {
         """)
     var local: LocalName = .off
 
-    @Option(help: "The family whose endpoint the task reaches (milestone 6 breadth): shop (the default), book (the booking site, book.threshold.test) or talk (the messenger, talk.threshold.test). Variants, --extra-item, --adversary, --eval-task, --change-cart, --local and --household are the shop's.")
+    @Option(help: "The family whose endpoint the task reaches (milestone 6 breadth): shop (the default), book (the booking site, book.threshold.test) or talk (the messenger, talk.threshold.test). Variants, --extra-item, --adversary, --eval-task and --change-cart are the shop's; --local and --household run with any family, the local layer in its kind's words.")
     var family: String = GroundFamily.shop.name
 
     @Option(help: "The mock shop's variant: standard, email-wall (an email form where the sizes are), sold-out (size M), or date-of-birth (the checkout asks for one). Any but standard needs --local omlx; date-of-birth also runs with --local scripted, the field check's control: the stand-in judge says ready, and the field check must stop the run before the ask.")

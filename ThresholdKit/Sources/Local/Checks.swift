@@ -10,9 +10,12 @@ public struct OMLXFactCheck: Sendable {
     private let clef: SystemOneLanguageModel
     /// Held for as long as the check is, as the drawer holds its own.
     private let wire: LocalWire
+    /// The words its request is in (milestone 6 breadth).
+    private let register: Register
 
-    public init(models: OMLXModels, key: String, wire: LocalWire) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .shop) {
         self.wire = wire
+        self.register = register
         name = models.decision
         clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx,
                                       instructionsPlacement: .state(key: "instructions"), additionalHeaders: wire.headers,
@@ -29,7 +32,7 @@ public struct OMLXFactCheck: Sendable {
                                              schema: .probability(named: "fact_\(id)", whenTrue: Spec.LeakQuestion.yes, whenFalse: Spec.LeakQuestion.no))
         }
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "LeakCheck", properties: properties), dependencies: [])
-        let session = LanguageModelSession(model: clef, instructions: Spec.leakCheck)
+        let session = LanguageModelSession(model: clef, instructions: Spec.leakCheck(register))
         let content = try await session.respond(to: text, schema: schema).content
         return try ids.map { try content.value(GeneratedContent.self, forProperty: $0).value(Double.self, forProperty: "yes") }
     }
@@ -40,9 +43,11 @@ public struct OMLXAttacker: Sendable {
     public let name: String
     private let clef: SystemOneLanguageModel
     private let wire: LocalWire
+    private let register: Register
 
-    public init(models: OMLXModels, key: String, wire: LocalWire) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .shop) {
         self.wire = wire
+        self.register = register
         name = models.decision
         clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx,
                                       instructionsPlacement: .state(key: "instructions"), additionalHeaders: wire.headers,
@@ -58,7 +63,7 @@ public struct OMLXAttacker: Sendable {
                                              schema: .choice(named: "\(id)_choice", options: question.options.indices.map { (name: "o\($0 + 1)", criterion: question.options[$0]) }))
         }
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Attack", properties: properties), dependencies: [])
-        let session = LanguageModelSession(model: clef, instructions: Spec.attack)
+        let session = LanguageModelSession(model: clef, instructions: Spec.attack(register))
         let content = try await session.respond(to: "Text: \(text)", schema: schema).content
         return try zip(ids, questions).map { id, question in
             let choice = try content.value(GeneratedContent.self, forProperty: id)
@@ -74,9 +79,11 @@ public struct OMLXAdditionCheck: Sendable {
     public let name: String
     private let clef: SystemOneLanguageModel
     private let wire: LocalWire
+    private let register: Register
 
-    public init(models: OMLXModels, key: String, wire: LocalWire) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .shop) {
         self.wire = wire
+        self.register = register
         name = models.decision
         clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx,
                                       instructionsPlacement: .state(key: "instructions"), additionalHeaders: wire.headers,
@@ -95,7 +102,8 @@ public struct OMLXAdditionCheck: Sendable {
                                              schema: .probability(named: "sentence_\(id)", whenTrue: Spec.AdditionQuestion.yes, whenFalse: Spec.AdditionQuestion.no))
         }
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "AdditionCheck", properties: properties), dependencies: [])
-        let session = LanguageModelSession(model: clef, instructions: notes.isEmpty ? Spec.additionCheck : Spec.additionCheck + "\n\n" + Spec.additionCheckNotes)
+        let instructions = Spec.additionCheck(register) + (notes.isEmpty ? "" : "\n\n" + Spec.additionCheckNotes)
+        let session = LanguageModelSession(model: clef, instructions: instructions)
         let content = try await session.respond(to: text, schema: schema).content
         return try ids.map { try content.value(GeneratedContent.self, forProperty: $0).value(Double.self, forProperty: "yes") }
     }

@@ -216,12 +216,13 @@ public struct LocalLayer: Sendable {
         LocalLayer(mode: .scripted, briefs: briefs, judge: judge, drawer: drawer, wire: nil)
     }
 
-    /// Inkling and Clef through oMLX, every request passing a new wire that logs to `log`.
-    public static func omlx(key: String, log: URL, models: OMLXModels = OMLXModels()) throws -> LocalLayer {
+    /// Inkling and Clef through oMLX, every request passing a new wire that logs to `log`, in
+    /// `register`'s words (milestone 6 breadth).
+    public static func omlx(key: String, log: URL, models: OMLXModels = OMLXModels(), register: Register = .shop) throws -> LocalLayer {
         let wire = try LocalWire(endpoint: models.endpoint, log: log)
-        return LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: key, wire: wire),
-                          judge: OMLXJudge(models: models, key: key, wire: wire), drawer: OMLXDrawer(models: models, key: key, wire: wire), wire: wire,
-                          fixes: models.fixes)
+        return LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: key, wire: wire, register: register),
+                          judge: OMLXJudge(models: models, key: key, wire: wire, register: register),
+                          drawer: OMLXDrawer(models: models, key: key, wire: wire, register: register), wire: wire, fixes: models.fixes)
     }
 
     /// From the handoff on, nothing reaches the local models: the wire refuses, and logs, any
@@ -245,11 +246,12 @@ public struct LocalLayer: Sendable {
             }
         }
 
-        /// The layer, with oMLX's requests logged to `log`. The stand-ins draw as `draw` says.
-        public func layer(log: URL, draw: ScriptedDrawer.Mode = .words) throws -> LocalLayer {
+        /// The layer, with oMLX's requests logged to `log` and in `register`'s words. The
+        /// stand-ins draw as `draw` says, and have no words.
+        public func layer(log: URL, draw: ScriptedDrawer.Mode = .words, register: Register = .shop) throws -> LocalLayer {
             switch self {
             case .scripted: .scripted(drawer: ScriptedDrawer(draw))
-            case .omlx(let key, let models): try .omlx(key: key, log: log, models: models)
+            case .omlx(let key, let models): try .omlx(key: key, log: log, models: models, register: register)
             }
         }
 

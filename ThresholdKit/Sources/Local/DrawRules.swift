@@ -13,7 +13,8 @@ public struct Draw: Sendable, Equatable {
         case drawn
         /// The person's answer to the question.
         case answered
-        /// No draw: the compartment's default (a run with no local layer).
+        /// No draw, or nothing to choose: the compartment's default (a run with no local layer,
+        /// or a kind with no last mile, as a message).
         case defaulted
     }
 
@@ -153,7 +154,11 @@ public enum DrawRules {
     ///   asked, offered every profile, likeliest first;
     /// - the drawn ask-first entries are asked about, and missing above the line asks whether to
     ///   go on without it. Conflict above it asks nothing: the ask is followed, and the card says so.
-    public static func decide(_ scores: DrawScores, compartment: Compartment, today: Date, calendar: Calendar = .current) -> Draw {
+    ///
+    /// With no `lastMile` (a kind that fills nothing in, as a message: milestone 6 breadth),
+    /// nothing goes to the last mile, it stays, and the release names the default profile with
+    /// no question about it.
+    public static func decide(_ scores: DrawScores, compartment: Compartment, today: Date, calendar: Calendar = .current, lastMile: Bool = true) -> Draw {
         var destinations: [UUID: Destination] = [:]
         var windows: [UUID: Int] = [:]
         for entry in compartment.entries {
@@ -167,7 +172,14 @@ public enum DrawRules {
                 default: break
                 }
             }
+            if destination == .lastMile && !lastMile { destination = .stays }
             destinations[entry.id] = destination
+        }
+        guard lastMile else {
+            let sensitive = compartment.entries.filter { $0.sensitive && destinations[$0.id] != .stays }.map(\.id)
+            return Draw(destinations: destinations, profile: compartment.defaultProfile, source: .defaulted,
+                        question: DrawQuestion(profiles: [], sensitive: sensitive, missing: scores.missing > Spec.ruleAbove),
+                        followedTheAsk: scores.conflict > Spec.ruleAbove, windows: windows)
         }
         let ranked = compartment.profiles.enumerated()
             .sorted { (scores.profiles[$0.element.id] ?? 0, -$0.offset) > (scores.profiles[$1.element.id] ?? 0, -$1.offset) }

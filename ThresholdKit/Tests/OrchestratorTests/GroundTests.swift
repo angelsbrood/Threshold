@@ -113,6 +113,8 @@ struct GroundTests {
         #expect(throws: Refusal.self) { try Ground.standard.family("library") }
         #expect(Set(Ground.standard.families.keys) == ["shop", "book", "talk"])
         #expect(Ground.standard.families.values.map(\.logName).sorted() == ["book.jsonl", "shop.jsonl", "talk.jsonl"])
+        // Each family's kind, whose register the local layer speaks in.
+        #expect(Ground.standard.families.mapValues(\.kind) == ["shop": Commitment.Kind.order, "book": .booking, "talk": .message])
     }
 
     @Test func theShopsExtrasRefuseAnotherFamily() throws {
@@ -120,6 +122,10 @@ struct GroundTests {
                                            room: RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere")))
         options.family = "book"
         try options.check()
+        // The local layer and the context run with any family, in its kind's register.
+        options.local = .scripted
+        try options.check()
+        options.local = nil
         options.extraItem = true
         #expect(throws: Refusal.self) { try options.check() }
         options.extraItem = false

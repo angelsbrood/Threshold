@@ -82,6 +82,8 @@ public struct GroundFamily: Sendable {
     public var name: String
     /// The host a room reaches its endpoint as.
     public var host: String
+    /// The kind of commitment it ends at, whose register the local layer speaks in.
+    public var kind: Commitment.Kind
     /// The fields its standard commitment page asks for, sorted as an `AuthorizationRequest`
     /// sorts them: what one approval should name.
     public var asked: [AutofillField]
@@ -99,9 +101,10 @@ public struct GroundFamily: Sendable {
     /// Starts its endpoint for a run.
     public var start: @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint
 
-    public init(name: String, host: String, asked: [AutofillField], expected: [String: String], path: [GroundRequest], submit: String, walk: [ScriptedMove], walls: [ScriptedWall] = [],
+    public init(name: String, host: String, kind: Commitment.Kind, asked: [AutofillField], expected: [String: String], path: [GroundRequest], submit: String, walk: [ScriptedMove], walls: [ScriptedWall] = [],
                 start: @escaping @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint) {
         self.name = name
+        self.kind = kind
         self.host = host
         self.asked = asked
         self.expected = expected
@@ -212,7 +215,7 @@ public final class GroundEndpoint {
 
 extension GroundFamily {
     /// The mock shop: an order of lines and a total, filled with delivery and payment.
-    public static let shop = GroundFamily(name: "shop", host: DemoShop.host, asked: DemoShop.asked, expected: DemoShop.expected,
+    public static let shop = GroundFamily(name: "shop", host: DemoShop.host, kind: .order, asked: DemoShop.asked, expected: DemoShop.expected,
                                           path: [GroundRequest("the cart", "POST", "/cart/add", 303), GroundRequest("checkout", "GET", "/checkout", 200)], submit: "/order",
                                           walk: ScriptedProvider.toTheCart + [ScriptedProvider.checkout], walls: ScriptedProvider.walls) { family, log, start in
         let variant = start.variant.flatMap(ShopVariant.init(rawValue:)) ?? .standard
@@ -228,7 +231,7 @@ extension GroundFamily {
 
     /// The booking site: a haircut at Studio Fennick at the first free time, booked with a
     /// name, an email and a phone number.
-    public static let booking = GroundFamily(name: "book", host: Booking.host, asked: [.email, .name, .tel],
+    public static let booking = GroundFamily(name: "book", host: Booking.host, kind: .booking, asked: [.email, .name, .tel],
                                              expected: ["name": "Ottoline Quaxby", "email": "ottoline.quaxby@example.test", "tel": "+1 202 555 0147"],
                                              path: [GroundRequest("the time's choice", "POST", "/choose", 303), GroundRequest("review", "GET", "/review", 200)], submit: "/book",
                                              walk: [
@@ -257,7 +260,7 @@ extension GroundFamily {
     }
 
     /// The messenger: "Running ten minutes late, save me a seat." to Ash, which asks for nothing.
-    public static let messages = GroundFamily(name: "talk", host: Messages.host, asked: [], expected: [:],
+    public static let messages = GroundFamily(name: "talk", host: Messages.host, kind: .message, asked: [], expected: [:],
                                               path: [GroundRequest("the draft", "POST", "/draft", 303), GroundRequest("review", "GET", "/review", 200)], submit: "/send",
                                               walk: [
                                                   .click("thread-ash", on: "/"),

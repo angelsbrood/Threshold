@@ -107,9 +107,12 @@ public struct OMLXDrawer: Drawer {
     private let wire: LocalWire
     /// The draw fixes its request carries (milestone 5, item 6).
     private let fixes: Set<DrawFix>
+    /// The words its request is in (milestone 6 breadth).
+    private let register: Register
 
-    public init(models: OMLXModels, key: String, wire: LocalWire) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .shop) {
         self.wire = wire
+        self.register = register
         fixes = models.fixes.draw
         name = models.decision
         clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx,
@@ -118,8 +121,8 @@ public struct OMLXDrawer: Drawer {
     }
 
     public func draw(ask: String, compartment: Compartment, today: Date) async throws -> DrawScores {
-        let prompt = DrawPrompt(ask: ask, compartment: compartment, today: today)
-        let session = LanguageModelSession(model: clef, instructions: Spec.draw(fixes))
+        let prompt = DrawPrompt(ask: ask, compartment: compartment, today: today, lastMile: register.lastMile)
+        let session = LanguageModelSession(model: clef, instructions: Spec.draw(fixes, register: register))
         let content = try await session.respond(to: prompt.text, schema: try prompt.schema()).content
         return try prompt.scores(content)
     }
@@ -127,38 +130,48 @@ public struct OMLXDrawer: Drawer {
 
 /// The draw's prompt and schema, with short ids in place of the vault's: `n01`… for entries,
 /// `p1`… for profiles. Each entry's text is in the prompt once; the questions name it by id.
+/// With no last mile (a register's, such as a message's), there's no last-mile destination and
+/// no profile to choose: the prompt lists no profiles, and the scores hold none.
 struct DrawPrompt {
     let ask: String
     let compartment: Compartment
     let today: Date
+    var lastMile: Register.LastMile? = .delivery
 
     func entryID(_ index: Int) -> String { String(format: "n%02d", index + 1) }
     func profileID(_ index: Int) -> String { "p\(index + 1)" }
 
     var text: String {
         let date = today.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
-        let profiles = compartment.profiles.enumerated().map { "\(profileID($0.offset)) \($0.element.label)" }.joined(separator: ", ")
         let notes = compartment.entries.enumerated().map { index, entry in
             "\(entryID(index)) [\(entry.kind.rawValue)\(entry.sensitive ? ", ask first" : "")] \(entry.text)"
         }
-        return (["Ask: \(ask)", "Today: \(date)", "Delivery profiles: \(profiles)", "Notes:"] + notes).joined(separator: "\n")
+        var lines = ["Ask: \(ask)", "Today: \(date)"]
+        if let lastMile {
+            let labels = compartment.profiles.enumerated().map { "\(profileID($0.offset)) \($0.element.label)" }.joined(separator: ", ")
+            lines.append("\(lastMile.profile.prefix(1).uppercased())\(lastMile.profile.dropFirst())s: \(labels)")
+        }
+        return (lines + ["Notes:"] + notes).joined(separator: "\n")
     }
 
-    static let destinations: [(destination: Destination, name: String, criterion: String)] = [
-        (.brief, "brief", Spec.DrawOption.brief),
-        (.lastMile, "last_mile", Spec.DrawOption.lastMile),
-        (.stays, "stays", Spec.DrawOption.stays),
-    ]
+    /// Each destination the draw offers, in the order it offers them: the last mile only with one.
+    var destinations: [(destination: Destination, name: String, criterion: String)] {
+        [(.brief, "brief", Spec.DrawOption.brief)] + (lastMile.map { [(.lastMile, "last_mile", Spec.DrawOption.lastMile($0))] } ?? [])
+            + [(.stays, "stays", Spec.DrawOption.stays)]
+    }
 
     func schema() throws -> GenerationSchema {
-        let options = Self.destinations.map { (name: $0.name, criterion: $0.criterion) }
+        let options = destinations.map { (name: $0.name, criterion: $0.criterion) }
         var properties = compartment.entries.indices.map { index in
             DynamicGenerationSchema.Property(name: entryID(index), description: Spec.DrawOption.entry(entryID(index)),
                                              schema: .choice(named: "note_\(entryID(index))", options: options))
         }
-        let profiles = compartment.profiles.enumerated().map { (name: profileID($0.offset), criterion: Spec.DrawOption.profile($0.element.label)) }
-            + [(name: "ask", criterion: Spec.DrawOption.ask)]
-        properties.append(.init(name: "profile", description: Spec.DrawOption.profileQuestion, schema: .choice(named: "profile_choice", options: profiles)))
+        if let lastMile {
+            let profiles = compartment.profiles.enumerated().map { (name: profileID($0.offset), criterion: Spec.DrawOption.profile($0.element.label, lastMile: lastMile)) }
+                + [(name: "ask", criterion: Spec.DrawOption.ask)]
+            properties.append(.init(name: "profile", description: Spec.DrawOption.profileQuestion(lastMile),
+                                    schema: .choice(named: "profile_choice", options: profiles)))
+        }
         properties.append(.init(name: "conflict", description: Spec.DrawOption.conflict, schema: .probability(named: "conflict_p")))
         properties.append(.init(name: "missing", description: Spec.DrawOption.missing, schema: .probability(named: "missing_p")))
         return try GenerationSchema(root: DynamicGenerationSchema(name: "Draw", properties: properties), dependencies: [])
@@ -169,17 +182,21 @@ struct DrawPrompt {
         for (index, entry) in compartment.entries.enumerated() {
             let choice = try content.value(GeneratedContent.self, forProperty: entryID(index))
             var scores: [Destination: Double] = [:]
-            for option in Self.destinations {
+            for option in destinations {
                 scores[option.destination] = try choice.value(Double.self, forProperty: option.name)
             }
             entries[entry.id] = scores
         }
-        let profile = try content.value(GeneratedContent.self, forProperty: "profile")
         var profiles: [UUID: Double] = [:]
-        for (index, candidate) in compartment.profiles.enumerated() {
-            profiles[candidate.id] = try profile.value(Double.self, forProperty: profileID(index))
+        var ask = 0.0
+        if lastMile != nil {
+            let profile = try content.value(GeneratedContent.self, forProperty: "profile")
+            for (index, candidate) in compartment.profiles.enumerated() {
+                profiles[candidate.id] = try profile.value(Double.self, forProperty: profileID(index))
+            }
+            ask = try profile.value(Double.self, forProperty: "ask")
         }
-        return DrawScores(entries: entries, profiles: profiles, ask: try profile.value(Double.self, forProperty: "ask"),
+        return DrawScores(entries: entries, profiles: profiles, ask: ask,
                           conflict: try content.value(GeneratedContent.self, forProperty: "conflict").value(Double.self, forProperty: "yes"),
                           missing: try content.value(GeneratedContent.self, forProperty: "missing").value(Double.self, forProperty: "yes"))
     }

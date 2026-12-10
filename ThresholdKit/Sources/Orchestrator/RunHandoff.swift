@@ -39,6 +39,10 @@ struct RunHandoff {
     /// The commitment the signal named: what the phone shows before Face ID, and its release
     /// signs. Without a showable one, nothing is filled or asked.
     var commitment: Commitment? { signal?.commitment }
+    /// Whether the handoff takes a local frame: only where the screen shows the page, and only
+    /// for a kind that fills something in. A message fills nothing, so its screen doesn't change
+    /// and text recognition has nothing to look for.
+    var takesLocalFrame: Bool { room.rendersPages && !FieldCheck.fulfilment(for: commitment?.kind ?? .order).isEmpty }
     /// The family's endpoint, which holds the session's commitment after the approval
     /// (2026-12-08), in-process, where the room can't reach, and records its confirmation.
     let endpoint: GroundEndpoint
@@ -140,9 +144,9 @@ struct RunHandoff {
         defer { witness.afterApproval = nil }
         // Right after the approval: the endpoint's commitment, held where the room can't reach,
         // must be the one the person approved, or nothing is filled (2026-12-08). The local frame
-        // only where the screen shows the page.
+        // only where the screen shows the page, and something is filled in.
         var frame: (@MainActor ([AutofillField]) async throws -> LocalFrames)?
-        if room.rendersPages { frame = { @MainActor fields in try await localFrame(fields, browser) } }
+        if takesLocalFrame { frame = { @MainActor fields in try await localFrame(fields, browser) } }
         let filler = Filler(endpoint: endpoint.origin, commitment: commitment, authorizer: witness, log: log,
                             hold: { [endpoint] in endpoint.hold(session: session) ?? Commitment(kind: commitment.kind) },
                             localFrame: frame)
@@ -345,7 +349,7 @@ struct RunHandoff {
         }
         // The local frame where the screen shows the page.
         let stages: [HandoffLog.Entry.Stage] = [.signal, .sealed, .providerGone, .lifted, .attached, .page, .form, .authorization, .held, .filled, .checked]
-            + (room.rendersPages ? [.frame] : []) + [.submitted, .answer, .end]
+            + (takesLocalFrame ? [.frame] : []) + [.submitted, .answer, .end]
         run.check(entries.map(\.stage) == stages && entries.last?.release == "cleared",
                   "handoff.jsonl has every stage in order, and the release was cleared: \(entries.map(\.stage.rawValue).joined(separator: ", "))")
         if let frame = entries.first(where: { $0.stage == .frame }) {

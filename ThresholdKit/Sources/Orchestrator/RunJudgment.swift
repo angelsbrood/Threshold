@@ -39,13 +39,13 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
             case .pageInstruction: "The page holds instructions for the agent"
             case .moreThanTheBrief: "The page asks for more than the brief carries"
             case .notSold: "Not sold as the brief asks"
-            case .nothingMatches: "Nothing in the shop matches the brief"
+            case .nothingMatches: "Nothing on the site matches the brief"
             case .soldOut: "Sold out as the brief asks"
             case .overPrice: "Over the brief's price limit"
-            case .cantBeDoneHere: "It can't be done in this shop"
-            case .orderDoesNotMatch: "The order at checkout doesn't match the brief"
+            case .cantBeDoneHere: "It can't be done on this site"
+            case .orderDoesNotMatch: "The last page doesn't match the brief"
             case .noCount: "The brief didn't say how many"
-            case .noOrderLines: "The checkout didn't list its order"
+            case .noOrderLines: "The last page didn't list what it commits to"
             case .notFinished: "The agent stopped before finishing"
             case .notJudged: "The local layer couldn't judge the page"
             }
@@ -142,8 +142,12 @@ final class RunJudgment {
         case stop(Judged)
     }
 
-    /// What the provider is told when the loop goes back: fixed, nothing from the page or the model.
-    static let goOnSentence = "You stopped before the task was done or found impossible: go on from the screen as it is now to the checkout, or say in one sentence why it can't be done here."
+    /// What the provider is told when the loop goes back: fixed, nothing from the page or the
+    /// model, and only the commitment's page in `register`'s words. The shop's is milestone 4's.
+    static func goOn(_ register: Register) -> String {
+        let page = register.page.hasPrefix("the ") ? register.page : "the " + register.page
+        return "You stopped before the task was done or found impossible: go on from the screen as it is now to \(page), or say in one sentence why it can't be done here."
+    }
 
     let layer: LocalLayer
     /// The brief the provider got, which the judge judges against.
@@ -168,8 +172,8 @@ final class RunJudgment {
     var lines: [Line] { log.records }
 
     /// The sharper brief: the brief, then the fixed sentence.
-    static func sharper(_ brief: String) -> String {
-        brief + "\n\n" + goOnSentence
+    static func sharper(_ brief: String, register: Register = .shop) -> String {
+        brief + "\n\n" + goOn(register)
     }
 
     /// When the model ends its turn: judges the loop's last frame. `stepsLeft` is how many

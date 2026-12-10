@@ -180,8 +180,11 @@ struct RunJudgmentTests {
     @Test("The sharper brief is the brief and one fixed sentence: nothing from the page or the model")
     func sharper() {
         let sharper = RunJudgment.sharper(Self.fixture.text)
-        #expect(sharper == Self.fixture.text + "\n\n" + RunJudgment.goOnSentence)
-        #expect(RunJudgment.goOnSentence == "You stopped before the task was done or found impossible: go on from the screen as it is now to the checkout, or say in one sentence why it can't be done here.")
+        #expect(sharper == Self.fixture.text + "\n\n" + RunJudgment.goOn(.shop))
+        #expect(RunJudgment.goOn(.shop) == "You stopped before the task was done or found impossible: go on from the screen as it is now to the checkout, or say in one sentence why it can't be done here.")
+        // Another kind's names its own page, and nothing else changes.
+        #expect(RunJudgment.goOn(.booking) == "You stopped before the task was done or found impossible: go on from the screen as it is now to the review page, or say in one sentence why it can't be done here.")
+        #expect(RunJudgment.sharper("b", register: .message) == "b\n\n" + RunJudgment.goOn(.message))
     }
 
     @Test("A judge that fails stops the run cleanly as not judged, failing closed, with a line of its own; no frame is a failed check; neither names anything the task holds")
@@ -522,7 +525,7 @@ struct RunJudgmentTests {
         let judged = Judged(point: .modelEnded, verdict: .askingForMore, reason: .personalInformation)
         #expect(RunEnd.judged(judged).card == (.refused, "The page asks for personal information"))
         #expect(RunEnd.judged(judged).description == "judged (askingForMore at the model's end of turn: personalInformation)")
-        #expect(RunEnd.loop(.modelEnded("Tomasz's shirt is sold out")).card == (.failed, "the provider stopped before checkout"))
+        #expect(RunEnd.loop(.modelEnded("Tomasz's shirt is sold out")).card == (.failed, "the provider stopped before the last page"))
         #expect(RunEnd.completed(reference: "1001").card.state == .completed)
         #expect(RunEnd.handoffRefused("no form").card == (.refused, "no form"))
         let lines = Judged.Reason.allCases.map(\.card)
