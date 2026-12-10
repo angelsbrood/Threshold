@@ -188,7 +188,7 @@ final class RunsEval: EvalReport {
         let header = try open(configuration, files: [asksFile, "households"])
         let asks = try only(folder.load(AskItem.self, asksFile, split: options.split, access: access))
         let households = try folder.households(for: asks, split: options.split, access: access)
-        let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
         var budget: ClaudeBudget?
         if provider == .claude, let cap = options.claudeCap {
             let ledger = try ClaudeLedger(url: ThresholdPaths.claudeUse)

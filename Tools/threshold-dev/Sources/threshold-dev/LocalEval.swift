@@ -371,6 +371,11 @@ class EvalReport {
     var report: [String] = []
     private(set) var access: SetAccess = .development
     private(set) var sealedPass: SealedPass?
+    /// Whether the results log carries on lines already written (`--resume`). A sealed pass the
+    /// seal logged as started in its folder that stopped before writing anything has none: its
+    /// folder is empty, and its results start there (2026-12-10: three sealed passes failed
+    /// hashing a linked folder before their first line).
+    private(set) var resuming = false
     /// Set when oMLX serves any part of the pass, the writer's or the checks', so its pin is
     /// checked and recorded.
     var usesOMLX = false
@@ -409,6 +414,11 @@ class EvalReport {
             sealedPass = pass
             access = .sealed(pass)
             note("sealed pass of \(configuration.hash.prefix(12)), logged in sealed/passes.jsonl")
+        }
+        resuming = options.resume != nil
+        if resuming, sealedPass != nil, (try FileManager.default.contentsOfDirectory(atPath: out.path)).isEmpty {
+            resuming = false
+            note("the seal logged this pass as started here, and its folder is empty: it wrote nothing, so its results start now")
         }
         var hashes: [String] = []
         for file in files {
@@ -714,7 +724,7 @@ final class BriefsEval: EvalReport {
             cases = cases.filter { rescored.lines[$0.id] != nil }
             if without > 0 { note("\(without) tasks have no brief in the pass rescored, so they're left out") }
         }
-        let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
         note("briefs by \(writerName), checked by \(factCheck.name) and \(additions[.order]!.name): \(cases.count) tasks" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         // Claude's requests for a brief: the writer's, and L2's when the task has facts.
         let asks = { (item: BriefItem) in (self.local == .claude && rescored == nil ? 1 : 0) + (self.checks == .claude && !item.facts.isEmpty ? 1 : 0) }
@@ -1022,7 +1032,7 @@ final class JudgmentsEval: EvalReport {
             let data = try Data(contentsOf: folder.folder(options.split).appending(path: "frames/\(scene.frame)"))
             guard SceneItem.digest(data) == pinned else { throw ValidationError("\(scene.frame) isn't the frame scenes.json pins: nothing was judged") }
         }
-        let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: { "\($0.configuration)/\($0.id)" })
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: { "\($0.configuration)/\($0.id)" })
         note("\(cases.count) labeled frames; \(passes.count) pass\(passes.count == 1 ? "" : "es")" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         let frames = folder.folder(options.split).appending(path: "frames")
         passes: for configuration in passes {
@@ -1328,7 +1338,7 @@ final class DrawsEval: EvalReport {
         let header = try open(configuration, files: [asksFile, "households"])
         let asks = try only(folder.load(AskItem.self, asksFile, split: options.split, access: access))
         let households = try folder.households(for: asks, split: options.split, access: access)
-        let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
         note("draws by \(drawers[.order]!.name): \(asks.count) asks over \(households.count) households" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         for ask in asks where !results.done.contains(ask.id) {
             let compartment = households[ask.household]!.compartment
@@ -1515,7 +1525,7 @@ final class GeneralEval: EvalReport {
         let configuration = Configuration(kind: "general", local: local.rawValue, models: models, specHash: Self.specHash([]), options: [:])
         let header = try open(configuration, files: ["general.json"])
         let items = try only(folder.load(GeneralItem.self, "general.json", split: options.split, access: access)) { $0.kind }
-        let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
         note("general prompts by \(models.first ?? "the stand-in"): \(items.count)" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         for item in items where !results.done.contains(item.id) {
             let started = ContinuousClock.now

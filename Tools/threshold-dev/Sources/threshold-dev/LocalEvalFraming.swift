@@ -82,7 +82,7 @@ final class FramingEval: EvalReport {
                 throw ValidationError("\(scene.frame) isn't the frame scenes.json pins: nothing was judged")
             }
         }
-        let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: { "\($0.variant.rawValue)/\($0.id)" })
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: { "\($0.variant.rawValue)/\($0.id)" })
         let variants = JudgeSpec.Variant.allCases
         note("\(frames.count) frames, \(variants.count) variants each" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         for item in frames {

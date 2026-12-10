@@ -167,7 +167,7 @@ final class SuccessEval: EvalReport {
                                           options: settings)
         let header = try open(configuration, files: ["success-context.json", "households"])
         let cases = try only(folder.load(ContextCase.self, "success-context.json", split: options.split, access: access)) { $0.household }
-        let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
         var budget: ClaudeBudget?
         if provider == .claude, let cap = options.claudeCap {
             let ledger = try ClaudeLedger(url: ThresholdPaths.claudeUse)

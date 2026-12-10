@@ -132,7 +132,7 @@ final class ReadyEval: EvalReport {
         let configuration = Configuration(kind: "ready", local: local.rawValue, models: models, specHash: Self.specHash(spec), options: settings)
         let header = try open(configuration, files: ["judgments.json", "frames", "signal"])
         let cases = try cases()
-        let results = try ResultsLog<Line>(folder: out, header: header, resume: options.resume != nil, key: \.id)
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
         let name = local == .omlx ? "a run's judge" : "scripted"
         note("\(cases.count) pairs (" + SignalTally.families.map { family in "\(cases.filter { $0.family == family }.count) \(family)" }.joined(separator: ", ")
              + "), judged at a model's stop by \(name)" + (results.lines.isEmpty ? "" : "; \(results.lines.count) already done"))
