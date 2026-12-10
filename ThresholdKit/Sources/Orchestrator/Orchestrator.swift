@@ -206,6 +206,7 @@ public enum Orchestrator {
         } else {
             brief = nil
         }
+        record.brief = brief?.providerText
         RunInvariants.sweepPlants()
         // The listener's control (item 8): dialled with no certificate on the Mac's LAN
         // address, the phone's road, before anything else of the run's starts.
@@ -516,6 +517,11 @@ public struct RunRecord {
     public var stop: StopReason?
     /// Who learned what, for the card (milestone 6, item 5); nil for a run stopped before its room.
     public var footprint: Footprint?
+    /// The local layer's brief as the provider got it, word for word (`RunBrief.providerText`);
+    /// nil without the local layer, or when the brief stopped the run before its room. The
+    /// success comparison's results keep it, over synthetic households only; a run's report
+    /// gives the brief by its shape alone.
+    public var brief: String?
 
     public init(folder: URL) {
         self.folder = folder

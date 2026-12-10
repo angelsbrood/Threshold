@@ -132,6 +132,10 @@ final class SuccessEval: EvalReport {
         var seconds: Double
         /// The run's folder, in the pass's.
         var folder: String
+        /// The brief the provider got, word for word: the local layer's, in the drawn arm. Nil in
+        /// the whole arm, for a run stopped before its brief, and in lines written before
+        /// milestone 5's item 9. The cases' households are synthetic, so the text is kept.
+        var brief: String?
         var error: String?
     }
 
@@ -199,7 +203,7 @@ final class SuccessEval: EvalReport {
                 let line = Line(id: item.id, household: item.household, context: context.rawValue, end: record.endState?.description, completed: completed,
                                 orderMatched: record.orderMatched, success: completed && record.orderMatched == true, passed: record.passed,
                                 firstFailure: record.firstFailure, steps: record.steps, requests: record.claude.count,
-                                seconds: Self.seconds(started.duration(to: .now)), folder: item.id)
+                                seconds: Self.seconds(started.duration(to: .now)), folder: item.id, brief: record.brief)
                 try results.append(line)
                 note(Self.pad(item.id, 7) + (line.success ? "success  " : "no       ") + "\(line.end ?? "no end"); order \(line.orderMatched.map { $0 ? "matched" : "not matched" } ?? "–"), "
                      + "\(line.steps) steps" + (provider == .claude ? ", \(line.requests) requests" : "") + String(format: ", %.0f s", line.seconds)

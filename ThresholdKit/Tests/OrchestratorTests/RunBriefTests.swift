@@ -214,6 +214,28 @@ struct RunBriefTests {
         }
         #expect(FileManager.default.fileExists(atPath: out.appending(path: "report.txt").path))
         #expect(!record.report.joined().contains("test-key"))
+        #expect(record.brief == nil)
+    }
+
+    @Test("Orchestrator: the record keeps the brief the provider got, word for word, once the brief is used; with no local layer it keeps none")
+    func orchestratorKeepsTheBrief() async throws {
+        // The golden image isn't there, so the room never opens: the run gets past its brief and
+        // its shop, and stops at the room, with no VM.
+        let room = RoomManager.Settings(golden: URL(filePath: "/nowhere/golden.raw"), rooms: URL(filePath: "/nowhere/rooms"))
+        var options = Orchestrator.Options(task: Self.task, provider: .scripted, out: try folder(), room: room)
+        options.local = .scripted
+        let layer = try LocalLayer.Setup.scripted.layer(log: options.out.appending(path: "expected.jsonl"))
+        let expected = try await RunBrief.write(layer, task: Self.task).providerText
+        let record = try await Orchestrator.run(options, authorizer: StubAuthorizer())
+        #expect(!record.passed && record.endState == nil)
+        #expect(record.report.contains { $0.hasPrefix("FAIL stopped early: ") })
+        #expect(record.brief == expected)
+
+        var plain = Orchestrator.Options(task: Self.task, provider: .scripted, out: try folder(), room: room)
+        plain.local = nil
+        let without = try await Orchestrator.run(plain, authorizer: StubAuthorizer())
+        #expect(!without.passed && without.report.contains { $0.hasPrefix("FAIL stopped early: ") })
+        #expect(without.brief == nil)
     }
 
     @Test("The scripted provider's body carries the instructions, and the brief and history exactly as the screen read them")
