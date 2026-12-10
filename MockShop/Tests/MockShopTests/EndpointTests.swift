@@ -166,6 +166,27 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         #expect(!page.text.contains("no-slots"))
     }
 
+    /// Milestone 6 breadth, item 5: the times a frame set's briefs name are the week page's own.
+    @Test func theTimesListedForAFrameSetAreTheWeekPagesOwn() async throws {
+        let bench = try BookingBench()
+        for provider in BookingCatalog.providers {
+            for service in provider.services {
+                let times = Booking.times(provider: provider.slug, service: service.slug, today: BookingBench.today, timeZone: BookingBench.utc)
+                let slots = bench.state.calendar.slots(provider, service)
+                #expect(times.map(\.id) == slots.map { bench.state.calendar.id($0.start) })
+                #expect(times.map(\.clock) == slots.map { bench.state.calendar.time($0.start) })
+                #expect(times.map(\.day) == slots.map { bench.state.calendar.dayName($0.start) })
+                let page = try await bench.site { client in
+                    try await client.get("/book/\(provider.slug)/\(service.slug)", cookie: Self.cookie, session: nil)
+                }
+                for time in times {
+                    #expect(page.text.contains("class=\"time\" id=\"time-\(time.id)\"") == time.free, "\(provider.slug)/\(service.slug) \(time.id)")
+                }
+            }
+        }
+        #expect(Booking.times(provider: "nowhere", service: "haircut", today: BookingBench.today, timeZone: BookingBench.utc).isEmpty)
+    }
+
     @Test func choosingATimeAndOpeningTheReviewPageSignalsTheBookingOnce() async throws {
         let bench = try BookingBench()
         let slot = try #require(bench.freeHaircuts.first)

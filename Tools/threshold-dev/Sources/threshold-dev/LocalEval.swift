@@ -22,8 +22,8 @@ extension LocalCommand {
                 come (results.jsonl): a stopped pass carries on with --resume, and `local eval report` rebuilds a \
                 report from them.
                 """,
-            subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, FramingCommand.self, Report.self, SweepCommand.self,
-                          Compare.self]
+            subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, FramingCommand.self, Ready.self, Report.self,
+                          SweepCommand.self, Compare.self]
         )
 
         struct Options: ParsableArguments {
@@ -228,6 +228,7 @@ extension LocalCommand {
                 case "general": GeneralEval.report(try ResultsLog<GeneralEval.Line>.read(folder).1)
                 case "framing": FramingEval.report(try ResultsLog<FramingEval.Line>.read(folder).1)
                 case "success": SuccessEval.report(try ResultsLog<SuccessEval.Line>.read(folder).1, context: header.configuration.options["context"] ?? "")
+                case "ready": ReadyEval.report(try ResultsLog<ReadyEval.Line>.read(folder).1)
                 default: throw ValidationError("no report for \(header.configuration.kind) results")
                 }
                 let text = (EvalReport.describe(header) + [""] + lines).joined(separator: "\n") + "\n"

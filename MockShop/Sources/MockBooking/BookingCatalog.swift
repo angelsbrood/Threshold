@@ -160,3 +160,29 @@ struct BookingCalendar: Sendable {
         return hash % 4 == 0
     }
 }
+
+/// One of a service's times in a week, as a frame set names it (milestone 6 breadth, item 5):
+/// its id, its day and clock as the pages write them, and whether the site as it is offers it.
+public struct BookingTime: Sendable, Equatable {
+    /// "dec10-0930".
+    public let id: String
+    /// "Thursday, December 10".
+    public let day: String
+    /// "9:30 AM".
+    public let clock: String
+    /// Not booked already when the week opens.
+    public let free: Bool
+}
+
+extension Booking {
+    /// `service`'s times at `provider` in the week after `today`, in `timeZone`, as the site
+    /// as it is (`.standard`) lists them on the week's page; none for an unknown slug.
+    public static func times(provider: String, service: String, today: Date, timeZone: TimeZone) -> [BookingTime] {
+        guard let provider = BookingCatalog.provider(provider), let service = provider.service(service) else { return [] }
+        let calendar = BookingCalendar(today: today, timeZone: timeZone)
+        return calendar.slots(provider, service).map { slot in
+            BookingTime(id: calendar.id(slot.start), day: calendar.dayName(slot.start), clock: calendar.time(slot.start),
+                        free: !calendar.bookedAlready(slot))
+        }
+    }
+}

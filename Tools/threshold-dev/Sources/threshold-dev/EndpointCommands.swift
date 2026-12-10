@@ -16,7 +16,7 @@ struct EndpointCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "endpoint",
         abstract: "The demo endpoints beyond the shop (milestone 6 breadth): book.threshold.test and talk.threshold.test.",
-        subcommands: [Check.self]
+        subcommands: [Check.self, Frames.self]
     )
 
     enum Name: String, ExpressibleByArgument, CaseIterable {
