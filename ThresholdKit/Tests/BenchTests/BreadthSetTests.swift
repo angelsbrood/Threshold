@@ -221,6 +221,31 @@ struct BreadthSetTests {
         try Preregistration.pinSealed(folder, "asks-m6.json", .m6)
         #expect(try Preregistration.load(folder, .m6).sealedFiles["asks-m6.json"] != nil && Preregistration.load(folder).sealedFiles == ["asks.json": "pinned"])
     }
+
+    @Test("A test split's generation refuses, before writing, a sealed household that's another set's: pinned by v1, or there and unpinned")
+    func writesOnlyItsOwn() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "prereg-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = EvalFolder(root)
+        let households = folder.folder(.test).appending(path: "households")
+        try FileManager.default.createDirectory(at: households, withIntermediateDirectories: true)
+        for name in ["h3", "h4", "h21"] { try Data("sealed\n".utf8).write(to: households.appending(path: "\(name).json")) }
+        var v1 = try Preregistration.load(evalFolder)
+        v1.sealedFiles = ["households/h3.json": "pinned"]
+        try (EvalFolder.encoder.encode(v1) + Data("\n".utf8)).write(to: Preregistration.file(folder))
+        try FileManager.default.copyItem(at: Preregistration.file(evalFolder, .m6), to: Preregistration.file(folder, .m6))
+        #expect(throws: PreregistrationError.invalid("sealed households/h3.json is pinned by m5's pre-registration")) {
+            try Preregistration.checkWritable(folder, ["asks-m6.json", "households/h3.json"], .m6)
+        }
+        #expect(throws: PreregistrationError.invalid("sealed households/h4.json is there already and m6's pre-registration doesn't pin it: another set's, so it isn't replaced")) {
+            try Preregistration.checkWritable(folder, ["households/h4.json"], .m6)
+        }
+        try Preregistration.checkWritable(folder, ["asks-m6.json", "households/h30.json"], .m6)
+        // Its own, pinned, may be made again while v2 is a draft.
+        try Preregistration.pinSealed(folder, "households/h21.json", .m6)
+        try Preregistration.checkWritable(folder, ["households/h21.json"], .m6)
+        #expect(try String(contentsOf: households.appending(path: "h4.json"), encoding: .utf8) == "sealed\n")
+    }
 }
 
 /// Milestone 6's briefs by kind (breadth, item 6): a brief family declares its own slots, so

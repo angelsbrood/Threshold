@@ -48,7 +48,7 @@ extension LocalCommand {
                     } catch SetError.missing {
                         kept = []
                     }
-                    if split == .test { try Preregistration.checkDraft(folder, sets) }
+                    if split == .test { try Preregistration.checkWritable(folder, [briefsFile], sets) }
                     try folder.write(kept + generated, briefsFile, split: split)
                     if split == .test { try Preregistration.pinSealed(folder, briefsFile, sets) }
                     let tasks = generated.filter { $0.paraphraseOf == nil }
@@ -73,7 +73,7 @@ extension LocalCommand {
                     } catch SetError.missing {
                         kept = []
                     }
-                    if split == .test { try Preregistration.checkDraft(folder, sets) }
+                    if split == .test { try Preregistration.checkWritable(folder, [asksFile] + households.map { EvalFolder.householdPath($0.name) }, sets) }
                     for (name, household) in households { try folder.writeHousehold(household, name, split: split) }
                     try folder.write(kept + generated, asksFile, split: split)
                     if split == .test {

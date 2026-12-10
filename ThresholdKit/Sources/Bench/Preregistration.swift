@@ -83,6 +83,26 @@ public struct Preregistration: Codable, Sendable, Equatable {
         if try load(folder, sets).frozen != nil { throw PreregistrationError.frozen }
     }
 
+    /// Refuses, before anything is written, a sealed file `names` holds that isn't this draft's
+    /// to write: one the other milestone's pre-registration pins, or one already there that
+    /// this one doesn't pin (another set's, which a write would replace). The sealed files
+    /// share a folder, milestone 6's households beside milestone 5's, and nothing here reads
+    /// one: whether it's there, and the pins, are enough.
+    public static func checkWritable(_ folder: EvalFolder, _ names: [String], _ sets: EvalSets = .m5) throws {
+        try checkDraft(folder, sets)
+        let own = try load(folder, sets).sealedFiles
+        for name in names {
+            for other in EvalSets.allCases where other != sets {
+                if let pinned = try? load(folder, other), pinned.sealedFiles[name] != nil {
+                    throw PreregistrationError.invalid("sealed \(name) is pinned by \(other.rawValue)'s pre-registration")
+                }
+            }
+            if own[name] == nil, FileManager.default.fileExists(atPath: folder.folder(.test).appending(path: name).path) {
+                throw PreregistrationError.invalid("sealed \(name) is there already and \(sets.rawValue)'s pre-registration doesn't pin it: another set's, so it isn't replaced")
+            }
+        }
+    }
+
     /// Pins sealed `name`'s hash as it is now, while the pre-registration is a draft. A file
     /// the other milestone's pins is refused: each sealed file is one pre-registration's.
     public static func pinSealed(_ folder: EvalFolder, _ name: String, _ sets: EvalSets = .m5) throws {
