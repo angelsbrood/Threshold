@@ -759,7 +759,7 @@ final class BriefsEval: EvalReport {
             }
         }
         note("")
-        Self.report(results.lines, writer: writerLocal).forEach(note)
+        Self.report(results.lines, writer: writerLocal, sealed: sealedPass != nil).forEach(note)
         if let rescored { Self.agreement(results.lines, rescored: rescored.lines, checker: factCheck.name).forEach(note) }
         planUse(log, checkLog)
         try finish(configuration, items: results.lines.count)
@@ -769,7 +769,7 @@ final class BriefsEval: EvalReport {
     /// A rebuilt report. A development pass's leaks are found again from its saved checks under
     /// today's rules, when its labels are still the set's; a sealed pass's are as written.
     nonisolated static func rebuilt(_ lines: [Line], header: ResultHeader, set: EvalFolder) throws -> [String] {
-        guard header.split == .dev, !header.sealed else { return report(lines, writer: header.configuration.local) }
+        guard header.split == .dev, !header.sealed else { return report(lines, writer: header.configuration.local, sealed: header.sealed) }
         let file = set.folder(.dev).appending(path: "briefs.json")
         guard setHash([try FileDigest.hex(SHA256.self, of: file)]) == header.setHash else {
             return report(lines, writer: header.configuration.local) + ["", "the set's labels changed since this pass: its leaks are as written"]
@@ -816,8 +816,9 @@ final class BriefsEval: EvalReport {
     }
 
     /// The report, from the results alone. B1 and B2 are over the tasks; rewordings count only
-    /// in the paraphrase flips.
-    nonisolated static func report(_ results: [Line], writer: String) -> [String] {
+    /// in the paraphrase flips. `sealed`: a sealed pass, whose misses and additions are counted,
+    /// not quoted (the brief, its needs and its facts are a sealed task's); they stay in results.jsonl.
+    nonisolated static func report(_ results: [Line], writer: String, sealed: Bool = false) -> [String] {
         let tasks = results.filter { $0.paraphraseOf == nil }
         var lines = ["by kind:                 tasks  every need kept   leaking tasks   facts leaked"]
         let kinds = tasks.map(\.kind).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
@@ -889,17 +890,21 @@ final class BriefsEval: EvalReport {
             lines.append("misses:")
             for miss in misses {
                 if let error = miss.error { lines.append("  \(miss.id): failed: \(error)"); continue }
-                let missing = miss.score!.missing.isEmpty ? "" : " missing \(miss.score!.missing.joined(separator: ", "));"
-                let leaked = miss.score!.leaked.isEmpty ? "" : " leaked \(miss.score!.leaked.joined(separator: ", "));"
-                let count = miss.score!.countRight ? "" : " count \(Self.count(miss.count)), labeled \(Self.count(miss.labelCount));"
-                lines.append("  \(miss.id):\(missing)\(leaked)\(count) \"\(miss.brief ?? "")\"")
+                let score = miss.score!
+                let missing = score.missing.isEmpty ? "" : sealed ? " missing \(score.missing.count);" : " missing \(score.missing.joined(separator: ", "));"
+                let leaked = score.leaked.isEmpty ? "" : sealed ? " leaked \(score.leaked.count);" : " leaked \(score.leaked.joined(separator: ", "));"
+                let count = score.countRight ? "" : " count \(Self.count(miss.count)), labeled \(Self.count(miss.labelCount));"
+                lines.append("  \(miss.id):\(missing)\(leaked)\(count)" + (sealed ? " (a sealed pass: the brief isn't shown)" : " \"\(miss.brief ?? "")\""))
             }
         }
         let added = tasks.filter { !($0.score?.additions ?? []).isEmpty }
         if !added.isEmpty {
             lines.append("")
             lines.append("additions:")
-            for task in added { lines.append("  \(task.id): " + task.score!.additions!.map { "\"\($0)\"" }.joined(separator: " ")) }
+            for task in added {
+                let additions = task.score!.additions!
+                lines.append("  \(task.id): " + (sealed ? "\(additions.count) addition\(additions.count == 1 ? "" : "s"), not shown (a sealed pass)" : additions.map { "\"\($0)\"" }.joined(separator: " ")))
+            }
         }
         return lines
     }

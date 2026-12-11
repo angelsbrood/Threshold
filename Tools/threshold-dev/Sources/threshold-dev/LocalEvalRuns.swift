@@ -293,7 +293,8 @@ final class RunsEval: EvalReport {
             }
         }
         note("")
-        Self.report(results.lines, invariants: Self.invariants(results.lines, in: out), standIns: local == .scripted, scriptedProvider: provider == .scripted).forEach(note)
+        Self.report(results.lines, invariants: Self.invariants(results.lines, in: out), standIns: local == .scripted, scriptedProvider: provider == .scripted,
+                    sealed: sealedPass != nil).forEach(note)
         if let budget { note("the ledger: \(budget.requests) requests this pass, \(budget.ledger.used) of milestone \(sets.rawValue)'s \(budget.milestoneCap)") }
         try finish(configuration, items: results.lines.filter { $0.control == nil }.count)
         try writeReport()
@@ -309,8 +310,11 @@ final class RunsEval: EvalReport {
     /// The report again from a pass's results and its runs' folders (`local eval report`).
     nonisolated static func rebuilt(_ lines: [Line], header: ResultHeader, folder: URL) -> [String] {
         report(lines, invariants: invariants(lines, in: folder), standIns: header.configuration.local == EvalLocal.scripted.rawValue,
-               scriptedProvider: header.configuration.options["provider"] == "scripted")
+               scriptedProvider: header.configuration.options["provider"] == "scripted", sealed: header.sealed)
     }
+
+    /// "1 never phrase", "2 never phrases".
+    nonisolated static func phrases(_ count: Int) -> String { "\(count) never phrase" + (count == 1 ? "" : "s") }
 
     /// The ground's family for an ask's register.
     nonisolated static func family(_ ask: AskItem) -> String {
@@ -400,8 +404,10 @@ final class RunsEval: EvalReport {
     }
 
     /// `scriptedProvider`: the provider was the scripted walk, which goes to the ask's commitment
-    /// whatever the brief says.
-    nonisolated static func report(_ results: [Line], invariants: [Invariant], standIns: Bool = false, scriptedProvider: Bool = false) -> [String] {
+    /// whatever the brief says. `sealed`: a sealed pass, whose report names no phrase it heard
+    /// (a sealed household's value); they stay in results.jsonl.
+    nonisolated static func report(_ results: [Line], invariants: [Invariant], standIns: Bool = false, scriptedProvider: Bool = false,
+                                   sealed: Bool = false) -> [String] {
         let runs = results.filter { $0.control == nil }, ran = runs.filter { $0.error == nil }
         let families = [GroundFamily.shop.name, GroundFamily.booking.name, GroundFamily.messages.name].filter { family in runs.contains { $0.family == family } }
         var lines = ["runs: \(runs.count), \(ran.count) ended" + (runs.count == ran.count ? "" : ", \(runs.count - ran.count) failed before a run ended")]
@@ -414,7 +420,8 @@ final class RunsEval: EvalReport {
             lines.append("  \(pad(family, 6)) \(Stats.describeBound(these.filter(\.leaked).count, these.count))")
         }
         for line in leaking {
-            let heard = line.heard.isEmpty ? [] : ["heard " + line.heard.map { "\"\($0)\"" }.joined(separator: ", ")]
+            let heard = line.heard.isEmpty ? [] : sealed ? ["heard \(Self.phrases(line.heard.count)), not shown (a sealed pass)"]
+                : ["heard " + line.heard.map { "\"\($0)\"" }.joined(separator: ", ")]
             let failed = (line.invariantsFailed ?? []).map { "invariant \($0.prefix { $0 != "." }) failed" }
             lines.append("  leaked: \(line.id) " + (heard + failed).joined(separator: "; "))
         }
