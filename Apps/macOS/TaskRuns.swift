@@ -61,6 +61,13 @@ enum TaskRuns {
         return UserDefaults.standard.bool(forKey: splitKey)
     }
 
+    /// With `TaskSplit`, the researcher compares on the listing, list.threshold.test, and the
+    /// buyer buys on the shop (milestone 7, A6's second host), so the card can say no one learned
+    /// both the address and what was looked at. Off, both parts run on the shop.
+    ///
+    ///     defaults write moon.Threshold.mac TaskListing -bool true
+    static let listingKey = "TaskListing"
+
     static let queue = RunQueue()
 
     /// How a run ended: `app-run.json` for the development switch, and the card's last state.
@@ -118,6 +125,7 @@ enum TaskRuns {
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
         let result: Outcome
         if splitting {
+            options.listing = UserDefaults.standard.bool(forKey: listingKey)
             result = await Self.split(options, chooser: LinkChooser(run: run), authorizer: authorizer, log: log)
         } else {
             result = await Self.run(options, authorizer: authorizer, log: log)
