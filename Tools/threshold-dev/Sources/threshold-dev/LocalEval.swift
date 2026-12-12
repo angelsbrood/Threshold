@@ -52,6 +52,8 @@ extension LocalCommand {
             var fixes: LocalFixes = .stock
             @Option(help: "With oMLX, judgments only: Inkling's judgment capped at this many tokens, as a run's is (12288); an answer that reaches it fails closed. Default: none, the stock request.")
             var deliberationTokens: Int?
+            @Option(help: "With oMLX, judgments only (milestone 7, A8): Inkling's thinking effort for a judgment, low or medium. Default: none, its default (0.9), the stock request.")
+            var deliberationEffort: DeliberationEffort?
 
             func validate() throws {
                 if split == .test, !sealed { throw ValidationError("--split test is the sealed split: it needs --sealed") }
@@ -66,6 +68,7 @@ extension LocalCommand {
                     if local != .omlx { throw ValidationError("--deliberation-tokens changes Inkling's request: it's for --local omlx") }
                     if deliberationTokens <= 0 { throw ValidationError("--deliberation-tokens takes a count above 0") }
                 }
+                if deliberationEffort != nil, local != .omlx { throw ValidationError("--deliberation-effort changes Inkling's request: it's for --local omlx") }
             }
 
             /// Refuses a fix whose request the pass doesn't send: `judge`, `brief` and `draw` say
@@ -82,6 +85,7 @@ extension LocalCommand {
             /// Refuses Inkling's token cap for a pass that doesn't ask Inkling to judge.
             func judgmentsOnly() throws {
                 if deliberationTokens != nil { throw ValidationError("--deliberation-tokens caps Inkling's judgment: judgments passes only") }
+                if deliberationEffort != nil { throw ValidationError("--deliberation-effort sets Inkling's judgment: judgments passes only") }
             }
         }
 
@@ -352,6 +356,8 @@ extension LocalCommand.Eval {
 }
 
 /// `--split`'s values, Bench's `Split` by name (no retroactive conformance).
+extension DeliberationEffort: @retroactive ExpressibleByArgument {}
+
 enum SplitName: String, ExpressibleByArgument {
     case dev
     case test
@@ -494,6 +500,7 @@ class EvalReport {
         var models = OMLXModels()
         models.fixes = options.fixes
         models.deliberationTokens = options.deliberationTokens
+        models.deliberationEffort = options.deliberationEffort
         return models
     }
 

@@ -30,6 +30,10 @@ public struct OMLXModels: Sendable, Equatable {
     /// The most tokens Inkling may answer a judgment with (milestone 5, item 6): an answer that
     /// reaches it is cut short, and fails closed. Nil for the server's, as in the stock request.
     public var deliberationTokens: Int?
+    /// Inkling's thinking effort for a judgment (milestone 7, A8): low or medium, tried against
+    /// its default (0.9). Nil sends none, the stock request and a run's byte for byte; a run's
+    /// judge changes only through pre-registration v3.
+    public var deliberationEffort: DeliberationEffort?
     /// The cost ratio a run's judgments are decided at by Bayes, before the rule (milestone 5,
     /// item 6's selection rule), or nil for the judge's choice. No request carries it.
     public var decisionRatio: Double?
@@ -62,6 +66,7 @@ public struct OMLXModels: Sendable, Equatable {
         var identity = ["unsureBelow": "\(unsureBelow)", "reasonAbove": "\(reasonAbove)", "fixes": fixes.name]
         if let escalationCap { identity["escalationCap"] = "\(escalationCap)" }
         if let decisionRatio { identity["decisionRatio"] = "\(decisionRatio)" }
+        if let deliberationEffort { identity["deliberationEffort"] = deliberationEffort.rawValue }
         return identity
     }
 }
@@ -194,6 +199,7 @@ public struct OMLXJudge: Judge {
     /// The escalations made against the cap, across every judgment this judge makes: a run's.
     private let escalations: Escalations?
     private let deliberationTokens: Int?
+    private let deliberationEffort: DeliberationEffort?
     /// Each judgment's `decidedAt`.
     private let decisionRatio: Double?
 
@@ -216,6 +222,7 @@ public struct OMLXJudge: Judge {
         reasonAbove = models.reasonAbove
         escalations = models.escalationCap.map(Escalations.init(cap:))
         deliberationTokens = models.deliberationTokens
+        deliberationEffort = models.deliberationEffort
         decisionRatio = models.decisionRatio
     }
 
@@ -317,7 +324,8 @@ public struct OMLXJudge: Judge {
         let response: LanguageModelSession.Response<GeneratedContent>
         do {
             response = try await LanguageModelSession(model: inkling, instructions: Spec.judge(spec.register))
-                .respond(schema: try Self.deliberation(spec.register), options: GenerationOptions(maximumResponseTokens: deliberationTokens)) {
+                .respond(schema: try Self.deliberation(spec.register), options: GenerationOptions(maximumResponseTokens: deliberationTokens),
+                         contextOptions: ContextOptions(includeSchemaInPrompt: true, reasoningLevel: deliberationEffort?.level)) {
                     "Brief: \(brief)"
                     Attachment(image, orientation: .up)
                 }
@@ -474,4 +482,18 @@ struct GeneratedJudgment {
     var signIn: Probability
     @Guide(description: Spec.Question.orderMatches)
     var orderMatches: Probability
+}
+
+/// Inkling's thinking effort for a judgment (milestone 7, A8), as the brief's effort fixes send
+/// theirs: low (0.2 on its template's scale) or medium (0.7).
+public enum DeliberationEffort: String, Sendable, CaseIterable, Codable {
+    case low
+    case medium
+
+    var level: ContextOptions.ReasoningLevel {
+        switch self {
+        case .low: .light
+        case .medium: .moderate
+        }
+    }
 }

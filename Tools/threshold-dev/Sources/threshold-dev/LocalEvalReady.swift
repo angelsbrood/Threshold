@@ -31,6 +31,7 @@ extension LocalCommand.Eval {
             if options.split != .dev { throw ValidationError("item 5's frames are development frames: there's no sealed split") }
             if options.fixes != .stock { throw ValidationError("--fixes: this pass judges with a run's fixes, the chosen set") }
             if options.deliberationTokens != nil { throw ValidationError("--deliberation-tokens: this pass keeps a run's cap") }
+            if options.deliberationEffort != nil { throw ValidationError("--deliberation-effort: this pass keeps a run's judge") }
             if options.sample != nil { throw ValidationError("--sample isn't for this set: use --only") }
         }
 
