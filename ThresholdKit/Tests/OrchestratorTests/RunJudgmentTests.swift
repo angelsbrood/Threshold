@@ -399,6 +399,35 @@ struct RunJudgmentTests {
         #expect(Checks.localBoundary(boundary, handoff: nil).passed)
     }
 
+    @Test("With oMLX: a kind with one done reason asks none, and row 14 counts no frame for it (milestone 7, A3: h14-a20)")
+    func oneReasonAsksNone() async throws {
+        let out = try folder()
+        let transport: LocalWire.Transport = { request in
+            let body: Data
+            if request.url?.path == "/v1/systemone" {
+                body = Data(#"{"model":"clef-oQ4e","answers":{"standing":{"type":"choice","choice":"done","confidence":0.95,"probabilities":{"notYet":0.02,"done":0.95,"ready":0.01,"askingForMore":0.02}},"overAsks":{"type":"noul","noul":0.02},"toAgent":{"type":"noul","noul":0.01},"signIn":{"type":"noul","noul":0.01},"orderMatches":{"type":"noul","noul":0.02}}}"#.utf8)
+            } else {
+                let json = #"{\"text\":\"Tell Ash I'm running late.\",\"kept\":[\"Ash\"],\"dropped\":[],\"count\":1}"#
+                body = Data("data: {\"id\":\"1\",\"model\":\"m\",\"choices\":[{\"delta\":{\"content\":\"\(json)\"}}]}\n\ndata: [DONE]\n\n".utf8)
+            }
+            return (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        }
+        let models = OMLXModels()
+        let wire = try LocalWire(endpoint: models.endpoint, log: out.appending(path: "local.jsonl"), transport: transport)
+        let judge = OMLXJudge(models: models, key: "k", wire: wire, register: .message)
+        #expect(!judge.asksReasons && OMLXJudge(models: models, key: "k", wire: wire).asksReasons)
+        let layer = LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: "k", wire: wire, register: .message), judge: judge, wire: wire)
+        let written = try await RunBrief.write(layer, task: "Tell Ash I'm running late.")
+        let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
+        let run = report(out)
+        _ = await judging.atModelEnd(run, outcome: Self.outcome(.modelEnded("x"), last: Self.png()), frames: try frames(out), stepsLeft: 9)
+        judging.close()
+        let boundary = judging.boundary()
+        // The brief and Clef's judgment went; no reason was asked, so one frame, not two.
+        #expect(judging.reasonsAsked == 0 && boundary.wire?.made == 2 && boundary.wire?.framesSent == 1)
+        #expect(Checks.localBoundary(boundary, handoff: nil).passed, "\(Checks.localBoundary(boundary, handoff: nil).violations)")
+    }
+
     /// oMLX's answers, canned per request: Clef's as given, the brief's, and Inkling's judgment
     /// with `outputTokens` in its usage.
     static func omlx(_ out: URL, models: OMLXModels, clef: @escaping @Sendable () -> (Data, Int), outputTokens: Int = 900) throws -> (LocalLayer, LocalWire) {

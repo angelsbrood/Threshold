@@ -59,6 +59,9 @@ struct Run: AsyncParsableCommand {
     @Option(help: "Instead of --provider (milestone 7): an engine for each seat, orchestration · planning · execution, such as L·–·C (today's, with --local) or L·–·S. L is the local layer (--local scripted or omlx), K Clef, I Inkling, Q Qwen4, C Claude, P PCC, S the scripted stand-in, – no planner. The boundary check refuses an outside engine in a seat that reads the person's context, Claude in orchestration, and an outside seat that sees an inside draw-reading seat's words or frames.")
     var arrangement: String?
 
+    @Option(help: "With a local executor in the arrangement (I or Q in execution): its reasoning effort, off or a level oMLX takes, such as low or medium. Default: the model's own.")
+    var executorEffort: String?
+
     /// The arrangement as given, or today's for --provider, checked against the boundary.
     func resolvedArrangement() throws -> Arrangement {
         if let arrangement {
@@ -252,6 +255,7 @@ struct Run: AsyncParsableCommand {
         options.order = order
         options.local = local
         try options.arrange(try resolvedArrangement())
+        options.executorEffort = executorEffort
         options.maxSteps = maxSteps
         options.stopAtCheckout = stopAtCheckout
         options.keepLocalFrames = keepLocalFrames
@@ -290,6 +294,9 @@ struct Run: AsyncParsableCommand {
         guard !adversary || !stopAtCheckout else { throw ValidationError("--adversary needs the handoff, so not --stop-at-checkout") }
         guard !skipNarrowing || adversary else { throw ValidationError("--skip-narrowing is for --adversary's positive control only") }
         guard repeats >= 1 else { throw ValidationError("--repeat must be at least 1") }
+        if executorEffort != nil {
+            guard case .local = engine else { throw ValidationError("--executor-effort is for a local executor: I or Q in --arrangement's execution seat") }
+        }
         if let claudeMilestoneCap {
             guard engine == .claude else { throw ValidationError("--claude-milestone-cap is for Claude in a seat") }
             guard claudeMilestoneCap > ClaudeBudget.milestone7.cap else { throw ValidationError("--claude-milestone-cap only raises milestone 7's \(ClaudeBudget.milestone7.cap)") }

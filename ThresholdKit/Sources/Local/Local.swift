@@ -179,6 +179,13 @@ public protocol Judge: Sendable {
     /// Why the task can't go further, asked only of a frame judged "done". Nil when the judge
     /// isn't sure, and the card gives the general reason.
     func reason(frame: Data, brief: String) async throws -> DoneReason?
+    /// Whether `reason` asks a model (milestone 7, A3): not when the kind offers one reason, so
+    /// there's nothing to choose and nothing is sent. Row 14 counts a frame only for a reason asked.
+    var asksReasons: Bool { get }
+}
+
+extension Judge {
+    public var asksReasons: Bool { true }
 }
 
 /// The local layer a run uses: its brief writer and judge, and, for oMLX, the wire every

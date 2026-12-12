@@ -83,6 +83,9 @@ public enum Orchestrator {
         /// A test switch (milestone 7, A2): at the signal, only the executor is sealed, which row 2
         /// must catch when the run has another agent.
         public var sealOnlyTheExecutor = false
+        /// A local executor's reasoning effort (milestone 7, A3): "off", or a level oMLX takes, such
+        /// as "medium". Nil: the model's default.
+        public var executorEffort: String?
         /// The run's folder.
         public var out: URL
         /// The golden image, the rooms' folder and the VM's size. The run sets the egress and
@@ -243,9 +246,13 @@ public enum Orchestrator {
                 throw Refusal(description: "the planning seat has the stand-in until milestone 7's A4: \(arrangement) has \(planning.name)")
             }
             switch execution {
-            case .local: throw Refusal(description: "a local executor arrives with milestone 7's A3: \(arrangement) has one")
             case .pcc: throw Refusal(description: "PCC waits on Apple's entitlement")
-            case .claude, .openai, .scripted: break
+            // Clef answers fixed choices and the stand-ins write briefs: neither drives a room.
+            case Engine.localStandIns, .local(Engine.clef): throw Refusal(description: "\(execution.name) can't drive a room: a local executor is a model that calls tools, such as Inkling or Qwen4")
+            case .local, .claude, .openai, .scripted: break
+            }
+            if executorEffort != nil {
+                guard case .local = execution else { throw Refusal(description: "an executor's effort is a local executor's: \(arrangement) has \(execution.name)") }
             }
             let family = try ground.family(family)
             if family.name != GroundFamily.shop.name {
@@ -364,9 +371,10 @@ public enum Orchestrator {
         // The task's family, started through the ground: nothing below names an endpoint.
         let endpointLog = out.appending(path: family.logName)
         try? FileManager.default.removeItem(at: endpointLog)
-        // Check mode only for the stand-in, which reads the layout reports. A model never gets them.
+        // Check mode only for the stand-in, which reads the layout reports, and for an injected
+        // executor, which the tests drive with it. A model never gets them.
         // Check pages (the look-alike) only for the adversary, which is the stand-in too.
-        let endpoint = try await family.start(family, endpointLog, GroundStart(reportsLayout: options.execution == .scripted, checkPages: options.adversary,
+        let endpoint = try await family.start(family, endpointLog, GroundStart(reportsLayout: options.execution == .scripted || options.executors != nil, checkPages: options.adversary,
                                                                               variant: options.variant == .standard ? nil : options.variant.rawValue, today: options.today,
                                                                               delivery: options.delivery, shopDetails: options.shopDetails))
         var adversary: Adversary?
@@ -422,18 +430,24 @@ public enum Orchestrator {
             let walk = options.adversary || options.extraItem ? ScriptedProvider.shopMoves(adversary: options.adversary, extraItem: options.extraItem)
                 : try options.commitment.flatMap { commitment in try family.walkTo.map { try $0(commitment) } } ?? family.walk
             let standIn = ScriptedProvider(layout: { page, prefix, timeout in await endpoint.layout(page, prefix: prefix, timeout: timeout) }, moves: walk, walls: family.walls)
-            // The execution seat: an injected executor, Claude's adapter, or the stand-in.
+            // The execution seat: an injected executor, Claude's adapter, a model on oMLX through its
+            // own wire (milestone 7, A3), or the stand-in.
             let executor: any StepProvider
             if let executors = options.executors {
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
+            } else if case .local(let model) = options.execution {
+                executor = try OMLXExecutor.make(model: model, effort: options.executorEffort, layer: options.local, log: out.appending(path: OMLXExecutor.logName))
             } else {
                 executor = claude ?? standIn
             }
+            let localExecutor = executor as? OMLXExecutor
+            // Closed at the seal by its gate; and at the run's end, when it never sealed.
+            defer { localExecutor?.close() }
             // Sealed the moment the endpoint signals: from then on nothing reaches the provider.
             let gate = ProviderGate(executor)
             // The run's agents (milestone 7, A2): the executor, and the planner when the seat is
             // filled, each with its own request log and seal.
-            var agents = [RunAgent(role: .executor, seat: .execution, engine: options.execution, seal: gate, requests: requests, claude: claude)]
+            var agents = [RunAgent(role: .executor, seat: .execution, engine: options.execution, seal: gate, requests: requests, claude: claude, local: localExecutor)]
             var planner: (gate: PlanGate, agent: RunAgent)?
             if let planning = options.planning {
                 let made = try options.planners.map { try $0(PlannerRequest(engine: planning, folder: out)) } ?? ScriptedPlanner()
@@ -916,8 +930,13 @@ private struct RunReport {
         }
 
         let records = requests.records
-        run.check(records.map(\.step) == (0..<outcome.requests).map { $0 + 1 } && records.allSatisfy { $0.provider == provider },
-                  "request log: \(records.count) records for \(outcome.requests) requests, one per step, in order")
+        // A step's retry (the local executor's, milestone 7's A3) follows its first request.
+        let firsts = records.filter { $0.retry != true }
+        let retriesFollow = records.indices.allSatisfy { index in records[index].retry != true || (index > 0 && records[index - 1].step == records[index].step) }
+        let retries = records.count - firsts.count
+        run.check(firsts.map(\.step) == (0..<outcome.requests).map { $0 + 1 } && retriesFollow && records.allSatisfy { $0.provider == provider },
+                  "request log: \(records.count) records for \(outcome.requests) requests, one per step, in order"
+                  + (retries > 0 ? ", with \(retries) retr\(retries == 1 ? "y" : "ies") each after its step's first" : ""))
         let signals = endpoint.signals
         for agent in agents where agent.role != .executor {
             let theirs = agent.requests.records

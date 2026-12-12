@@ -19,8 +19,33 @@ private final class CountingProvider: StepProvider {
     }
 }
 
+/// A provider with a way out of its own, as the local executor's wire is.
+@MainActor
+private final class ClosingProvider: StepProvider, ClosesAtTheSeal {
+    let name = "closing"
+    private(set) var closes = 0
+
+    func close() { closes += 1 }
+
+    func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+        .endTurn("step \(request.step)")
+    }
+}
+
 @MainActor
 struct ProviderGateTests {
+    @Test("Sealing shuts a provider's own way out (milestone 7, A3: the local executor's wire); a provider without one is untouched")
+    func theSealClosesTheProvidersWire() async throws {
+        let provider = ClosingProvider()
+        let gate = ProviderGate(provider)
+        _ = try await gate.step(request(1), log: log())
+        #expect(provider.closes == 0)
+        gate.seal()
+        gate.seal()
+        #expect(provider.closes == 1 && gate.isSealed)
+        await #expect(throws: ProviderGate.Sealed(step: 2, replyDropped: false)) { try await gate.step(request(2), log: log()) }
+    }
+
     private func request(_ step: Int) -> StepRequest {
         StepRequest(step: step, instructions: "", brief: "", history: [], screenshot: Frame(png: Data("frame".utf8), width: 1, height: 1))
     }

@@ -166,37 +166,70 @@ extension Checks {
     /// the layer made, and their images the frames it judged. The control, run in every run:
     /// one more request through the closed wire is refused as closed.
     public static func localBoundary(_ boundary: LocalBoundary, handoff: [HandoffLog.Entry]?) -> Verdict {
+        let (violations, before, sent, images) = wireViolations(boundary, handoff: handoff, words: .layer)
+        guard boundary.wire != nil else {
+            return Verdict(.localModelsInsideTheBoundary, "the local layer closed \(before); the scripted stand-ins ask no model", violations)
+        }
+        return Verdict(.localModelsInsideTheBoundary,
+                       "the local layer closed \(before), and its wire to oMLX on loopback with it: its \(counted(sent, "request")) (\(counted(images, "image")), each a frame it judged) all went before, each sent with oMLX's cache off; the control: one more request was refused as closed",
+                       violations)
+    }
+
+    /// Row 14 for a local executor (milestone 7, A3): its own wire to oMLX, closed at the seal
+    /// (or at the run's end, when it never sealed), on loopback with the cache off. Its sent count
+    /// is its requests (one a step, and each retry); its images, the frames its requests carried.
+    public static func localExecutorBoundary(_ boundary: LocalBoundary, handoff: [HandoffLog.Entry]?) -> Verdict {
+        let (violations, before, sent, images) = wireViolations(boundary, handoff: handoff, words: .executor)
+        let missing = boundary.wire == nil ? ["the local executor has no wire"] : []
+        return Verdict(.localModelsInsideTheBoundary,
+                       "the local executor's wire to oMLX on loopback closed \(before): its \(counted(sent, "request")) (\(counted(images, "image")), each a frame the loop gave it) all went before, each sent with oMLX's cache off; the control: one more request was refused as closed",
+                       missing + violations)
+    }
+
+    /// Who a boundary's wire is, in its violations.
+    struct WireWords {
+        var closed: String
+        var never: String
+        var late: String
+        var made: String
+        var frames: String
+        static let layer = WireWords(closed: "the local layer closed", never: "the local layer was never closed", late: "the layer closed",
+                                     made: "the layer made", frames: "the layer judged")
+        static let executor = WireWords(closed: "the local executor's wire closed", never: "the local executor's wire was never closed", late: "its wire closed",
+                                        made: "the executor's request log holds", frames: "its requests carried")
+    }
+
+    /// What's wrong with a boundary's wire: closed, and before the handoff; on loopback; nothing
+    /// after it closed or unsent; as many requests and images as its owner made; and the control.
+    static func wireViolations(_ boundary: LocalBoundary, handoff: [HandoffLog.Entry]?, words: WireWords)
+        -> (violations: [String], before: String, sent: Int, images: Int) {
         var violations: [String] = []
         let began = handoff.flatMap(handoffBegan)
         let before = began == nil ? "before the run ended" : "before the handoff began"
         if let closedAt = boundary.closedAt {
-            if let began, after(closedAt, began) { violations.append("the local layer closed \(milliseconds(from: began, to: closedAt)) after the handoff began") }
+            if let began, after(closedAt, began) { violations.append("\(words.closed) \(milliseconds(from: began, to: closedAt)) after the handoff began") }
         } else {
-            violations.append("the local layer was never closed")
+            violations.append(words.never)
         }
-        guard let wire = boundary.wire else {
-            return Verdict(.localModelsInsideTheBoundary, "the local layer closed \(before); the scripted stand-ins ask no model", violations)
-        }
+        guard let wire = boundary.wire else { return (violations, before, 0, 0) }
         if !wire.isClosed { violations.append("the wire to oMLX wasn't closed") }
         if !isLoopback(wire.host) { violations.append("oMLX's endpoint isn't on loopback") }
         if let closedAt = boundary.closedAt {
             let late = wire.requests.filter { $0.time >= closedAt }.count
-            if late > 0 { violations.append("\(late) request\(late == 1 ? "" : "s") to oMLX came after the layer closed") }
+            if late > 0 { violations.append("\(late) request\(late == 1 ? "" : "s") to oMLX came after \(words.late)") }
         }
         let unsent = Dictionary(grouping: wire.requests.filter { $0.outcome != "sent" }, by: \.outcome)
         if !unsent.isEmpty {
             violations.append("requests to oMLX that weren't sent: " + unsent.map { "\($0.value.count) \($0.key)" }.sorted().joined(separator: ", "))
         }
         let sent = wire.requests.filter { $0.outcome == "sent" }
-        if sent.count != wire.made { violations.append("the wire's log holds \(counted(sent.count, "sent request")), against the \(wire.made) the layer made") }
+        if sent.count != wire.made { violations.append("the wire's log holds \(counted(sent.count, "sent request")), against the \(wire.made) \(words.made)") }
         let images = sent.map(\.images).reduce(0, +)
-        if images != wire.framesSent { violations.append("the wire carried \(counted(images, "image")), against the \(counted(wire.framesSent, "frame")) the layer judged") }
+        if images != wire.framesSent { violations.append("the wire carried \(counted(images, "image")), against the \(counted(wire.framesSent, "frame")) \(words.frames)") }
         if wire.control != "closed" {
             violations.append("the control: one more request through the closed wire was " + (wire.control.map { "refused as \($0), not as closed" } ?? "let through"))
         }
-        return Verdict(.localModelsInsideTheBoundary,
-                       "the local layer closed \(before), and its wire to oMLX on loopback with it: its \(counted(sent.count, "request")) (\(counted(images, "image")), each a frame it judged) all went before, each sent with oMLX's cache off; the control: one more request was refused as closed",
-                       violations)
+        return (violations, before, sent.count, images)
     }
 
     /// When the handoff began: its first line after the signal and the seal (normally the

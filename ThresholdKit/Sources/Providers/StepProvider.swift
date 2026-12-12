@@ -12,6 +12,13 @@ public protocol StepProvider: Sendable {
     func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply
 }
 
+/// A provider with a way out of its own to shut when its gate seals (milestone 7, A3): the local
+/// executor's wire to oMLX. Closing again changes nothing.
+@MainActor
+public protocol ClosesAtTheSeal: AnyObject {
+    func close()
+}
+
 /// One step's request, before an adapter renders it for its provider: Threshold's
 /// instructions, the brief, the history Threshold keeps, and the screen as it is now.
 public struct StepRequest: Sendable {

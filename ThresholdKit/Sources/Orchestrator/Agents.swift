@@ -2,6 +2,7 @@ import Foundation
 import Handoff
 import Invariants
 import Link
+import Local
 import Providers
 
 /// One agent of a run (milestone 7, A2): its role, seat and engine (and so whether it's inside
@@ -24,16 +25,20 @@ public final class RunAgent {
     public let requests: RequestLog
     /// Claude's adapter, when Claude fills the seat.
     public let claude: ClaudeProvider?
+    /// The local executor, when a model on oMLX fills the seat (milestone 7, A3): row 14 checks
+    /// its wire.
+    public let local: OMLXExecutor?
 
     public var isInside: Bool { engine.isInside }
 
-    init(role: Role, seat: Seat, engine: Engine, seal: any AgentSeal, requests: RequestLog, claude: ClaudeProvider?) {
+    init(role: Role, seat: Seat, engine: Engine, seal: any AgentSeal, requests: RequestLog, claude: ClaudeProvider?, local: OMLXExecutor? = nil) {
         self.role = role
         self.seat = seat
         self.engine = engine
         self.seal = seal
         self.requests = requests
         self.claude = claude
+        self.local = local
     }
 
     /// "the executor (claude)", for a report's line.
@@ -50,6 +55,19 @@ public final class RunAgent {
         Edge(from: "orchestration", to: "the \(role.rawValue)", kind: .brief, crossings: requests.records.count,
              stopped: requests.trips.filter { $0.kind == .screen }.count, armed: requests.screenSize,
              controlCaught: planted.map { requests.wouldStop("A planted sentence: \($0).") })
+    }
+
+    /// Row 14's record of the local executor's wire: its sent count should be its request log's
+    /// records (a step's, and each retry), and its images the frames those carried. Nil for any
+    /// other agent.
+    func localBoundary() -> LocalBoundary? {
+        guard let local else { return nil }
+        let wire = local.wire
+        let records = requests.records
+        return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: wire.records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
+                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: records.count,
+                                         framesSent: records.map(\.frames.count).reduce(0, +)),
+                             closedAt: local.closedAt)
     }
 
     /// The agent on the card: its role, engine and side, and its own seconds.

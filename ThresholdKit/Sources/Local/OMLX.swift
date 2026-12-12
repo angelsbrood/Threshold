@@ -365,10 +365,13 @@ public struct OMLXJudge: Judge {
     /// `reasonAbove` is none. Nothing escalates, since the general reason is always fair. A
     /// register with one reason at most has no choice to make: nothing is asked, and the reason is
     /// none.
+    /// One reason offered (the messenger's) is no choice: nothing is asked.
+    public var asksReasons: Bool { spec.register.reasons.offered.count > 1 }
+
     public func reason(frame: Data, brief: String) async throws -> DoneReason? {
         let register = spec.register
         let offered = register.reasons.offered
-        guard offered.count > 1 else { return nil }
+        guard asksReasons else { return nil }
         let image = try Self.image(frame)
         let session = LanguageModelSession(model: clef, instructions: Spec.judge(register))
         let answer = try await session.respond(schema: try Self.reasonSchema(register)) {

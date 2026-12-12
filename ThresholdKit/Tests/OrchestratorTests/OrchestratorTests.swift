@@ -99,11 +99,22 @@ struct OrchestratorTests {
         options.planners = { _ in ScriptedPlanner() }
         try options.check()
         options.planners = nil
-        options.execution = .local(Engine.qwen4)
         options.planning = nil
         options.plannerReadsDraw = false
-        // A local executor isn't built yet (A3), nor PCC.
+        // A local executor (A3), with its effort; not Clef or the stand-ins, which don't call tools.
+        options.execution = .local(Engine.qwen4)
+        options.executorEffort = "medium"
+        try options.check()
+        options.execution = .local(Engine.inkling)
+        try options.check()
+        for engine in [Engine.local(Engine.clef), Engine.localStandIns] {
+            options.execution = engine
+            #expect(throws: Refusal.self) { try options.check() }
+        }
+        // An effort is a local executor's only; PCC waits on Apple.
+        options.execution = .scripted
         #expect(throws: Refusal.self) { try options.check() }
+        options.executorEffort = nil
         options.execution = .pcc
         #expect(throws: Refusal.self) { try options.check() }
     }

@@ -147,6 +147,8 @@ let package = Package(
                 "Providers", "Link", "Fields", "Household",
                 .product(name: "DecisionFoundationModels", package: "DecisionFoundationModels"),
                 .product(name: "OMLXFoundationModels", package: "OMLXFoundationModels"),
+                // The tool set's arguments, for the local executor (milestone 7, A3).
+                .product(name: "MCP", package: "swift-sdk"),
             ]
         ),
         // Claude with the local layer's spec, through the Claude Code route, as the baseline
@@ -182,7 +184,8 @@ let package = Package(
                                                              .product(name: "MockKit", package: "MockShop")]),
         .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Household", "Providers",
                                                        .product(name: "DecisionFoundationModels", package: "DecisionFoundationModels"),
-                                                       .product(name: "OMLXFoundationModels", package: "OMLXFoundationModels")]),
+                                                       .product(name: "OMLXFoundationModels", package: "OMLXFoundationModels"),
+                                                       .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "StatsTests", dependencies: ["Stats"]),
         .testTarget(name: "BenchTests", dependencies: ["Bench", "Local", "Providers", "Household", "Fields", "Stats", "Orchestrator",
                                                        .product(name: "MockShop", package: "MockShop"),

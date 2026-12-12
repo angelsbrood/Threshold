@@ -24,6 +24,9 @@ public final class RequestLog: Sendable {
         /// Whether the request's brief was the one the log expected then (the local layer's, or
         /// the sharper one after the loop went back). Nil when it was given none.
         public var carriesBrief: Bool?
+        /// True for a step's request sent again (milestone 7, A3: the local executor's one retry);
+        /// absent for every first request, so older logs read and write as they did.
+        public var retry: Bool? = nil
     }
 
     /// A request the log stopped: it held one of the tripwire's values or the screen's details,
@@ -111,9 +114,9 @@ public final class RequestLog: Sendable {
     /// Records any request as it's sent (milestone 7, A2: a planner's too): `brief` is the brief it
     /// carries, `text` everything the screen reads (the brief and anything else in words), `frames`
     /// the hashes of the frames it carries, and `body` exactly what goes to the agent. It throws
-    /// `Tripped` as a step's record does.
+    /// `Tripped` as a step's record does. `retry` marks the step's request sent again.
     @discardableResult
-    public func record(provider: String, step: Int, brief carried: String, text: String, frames: [String], body: Data) throws -> Record {
+    public func record(provider: String, step: Int, brief carried: String, text: String, frames: [String], body: Data, retry: Bool = false) throws -> Record {
         if needles.contains(where: { body.range(of: $0) != nil }) {
             throw trip(provider, step, .tripwire)
         }
@@ -121,7 +124,7 @@ public final class RequestLog: Sendable {
             throw trip(provider, step, .screen)
         }
         let record = Record(provider: provider, step: step, time: Date(), bytes: body.count, sha256: body.sha256,
-                            frames: frames, carriesBrief: brief.map { carried == $0 })
+                            frames: frames, carriesBrief: brief.map { carried == $0 }, retry: retry ? true : nil)
         // A request recorded concurrently with `expect(brief:)` is judged against either; the
         // loop changes the brief only between its passes.
         lines.append(record)

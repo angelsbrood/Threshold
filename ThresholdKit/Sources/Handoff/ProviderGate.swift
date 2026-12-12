@@ -43,9 +43,12 @@ public final class ProviderGate: StepProvider, AgentSeal {
     public var name: String { provider.name }
     public var isSealed: Bool { sealedAt != nil }
 
-    /// Seals the gate. Sealing again changes nothing, and keeps the first time.
+    /// Seals the gate, and shuts the provider's own way out when it has one (the local
+    /// executor's wire). Sealing again changes nothing, and keeps the first time.
     public func seal() {
-        if sealedAt == nil { sealedAt = now() }
+        guard sealedAt == nil else { return }
+        sealedAt = now()
+        (provider as? any ClosesAtTheSeal)?.close()
     }
 
     public func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {

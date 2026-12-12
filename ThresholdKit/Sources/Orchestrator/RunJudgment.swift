@@ -349,7 +349,9 @@ final class RunJudgment {
     /// Why a done judgment found the task can't go further, from Clef alone; nil when it's
     /// unsure, or fails, and the card gives the general reason.
     private func doneReason(_ run: RoomCheck, png: Data) async -> DoneReason? {
-        reasonsAsked += 1
+        // Counted only when a request goes: a kind with one reason sends none (milestone 7, A3,
+        // h14-a20's row 14 count of a frame the wire never carried).
+        if layer.judge.asksReasons { reasonsAsked += 1 }
         do {
             return try await layer.judge.reason(frame: png, brief: brief)
         } catch {
