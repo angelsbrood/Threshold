@@ -1,4 +1,5 @@
 import Fields
+import Synchronization
 
 /// The words a commitment's kind gives the local layer's prompts (milestone 6 breadth): what the
 /// agent is, the page where every brief ends, what the brief keeps and counts, where the result
@@ -8,7 +9,7 @@ import Fields
 /// The shop's register renders milestone 5's prompts byte for byte (`PromptPinTests`).
 /// Booking's and messages' are new text, measured on their own sets, not milestone 5's; so are
 /// milestone 5's worded fixes, which only the shop's register takes (`takesWordedFixes`).
-public struct Register: Sendable, Equatable {
+public struct Register: Sendable, Equatable, Codable {
     /// The kind it speaks for.
     public var kind: Commitment.Kind
     /// The act, as the agent's trade: "shopping" makes "a shopping agent" and "a shopping brief".
@@ -38,9 +39,13 @@ public struct Register: Sendable, Equatable {
     /// measurements. A register that doesn't take them gets its stock requests under them; the
     /// fixes with no words (the neutral ids, the state, the efforts) apply to every register.
     public var takesWordedFixes: Bool
+    /// Whether the draw looks for entries that disagree about the commitment, when a run asks it
+    /// to (a booking's times, milestone 6 breadth's follow-up).
+    public var drawsContradictions: Bool
 
     public init(kind: Commitment.Kind, act: String, verb: String, page: String, here: String, brief: BriefWords, judge: JudgeWords,
-                reasons: Reasons, lastMile: LastMile?, draw: DrawWords, checks: CheckWords, takesWordedFixes: Bool = false) {
+                reasons: Reasons, lastMile: LastMile?, draw: DrawWords, checks: CheckWords, takesWordedFixes: Bool = false,
+                drawsContradictions: Bool = false) {
         self.kind = kind
         self.act = act
         self.verb = verb
@@ -53,15 +58,25 @@ public struct Register: Sendable, Equatable {
         self.draw = draw
         self.checks = checks
         self.takesWordedFixes = takesWordedFixes
+        self.drawsContradictions = drawsContradictions
     }
 
-    /// The register for `kind`.
-    public static func of(_ kind: Commitment.Kind) -> Register {
-        switch kind {
-        case .order: shop
-        case .booking: booking
-        case .message: message
-        }
+    /// The registers this build knows, by kind (milestone 7, B4): a kind's words for the local
+    /// layer, beside its descriptor (`CommitmentKinds`). More register at launch, as data.
+    private static let registry = Mutex<[Commitment.Kind: Register]>(
+        Dictionary(uniqueKeysWithValues: builtIn.map { ($0.kind, $0) }))
+
+    /// The registers this build ships with.
+    public static let builtIn: [Register] = [shop, booking, message]
+
+    /// The register for `kind`, or nil for a kind with none.
+    public static func of(_ kind: Commitment.Kind) -> Register? {
+        registry.withLock { $0[kind] }
+    }
+
+    /// Registers `register`, replacing any for its kind.
+    public static func register(_ register: Register) {
+        registry.withLock { $0[register.kind] = register }
     }
 
     /// "a shopping agent".
@@ -69,7 +84,7 @@ public struct Register: Sendable, Equatable {
 
     /// The brief writer's words: the lines and sentences of `Spec.brief(_:)` that vary by kind,
     /// and the brief's fields' and the notes' words.
-    public struct BriefWords: Sendable, Equatable {
+    public struct BriefWords: Sendable, Equatable, Codable {
         /// The line for what the brief keeps: "- the item: …;".
         public var keeps: String
         /// The line for the steps, ending at the commitment page: "- the steps: …".
@@ -110,7 +125,7 @@ public struct Register: Sendable, Equatable {
     }
 
     /// The judge's words.
-    public struct JudgeWords: Sendable, Equatable {
+    public struct JudgeWords: Sendable, Equatable, Codable {
         /// What the phone fills in on the commitment page, and that it fills in nothing else.
         public var fills: String
         /// Each standing, as the judge reads it (`Spec.criterion(_:_:)`).
@@ -151,7 +166,7 @@ public struct Register: Sendable, Equatable {
     /// Why a task can't go further, as the judge reads each (milestone 4, item 4's reasons). A
     /// reason the kind has no counterpart for is nil: a message is never sold out or over a price.
     /// Every kind has "nothing matches".
-    public struct Reasons: Sendable, Equatable {
+    public struct Reasons: Sendable, Equatable, Codable {
         /// Not sold as the brief asks, or nothing free.
         public var notSold: String?
         public var nothingMatches: String
@@ -182,7 +197,7 @@ public struct Register: Sendable, Equatable {
     }
 
     /// Where the result goes, as the draw says it.
-    public struct LastMile: Sendable, Equatable {
+    public struct LastMile: Sendable, Equatable, Codable {
         /// What a last-mile note says: "where this ask's order should be delivered".
         public var says: String
         /// What the draw chooses: "delivery profile". Its plural adds an "s".
@@ -204,7 +219,7 @@ public struct Register: Sendable, Equatable {
     }
 
     /// The draw's words.
-    public struct DrawWords: Sendable, Equatable {
+    public struct DrawWords: Sendable, Equatable, Codable {
         /// What the brief may need from a note: "such as a size, a colour, a material to avoid, a price limit".
         public var examples: String
         /// What an ask may need that no note holds: "such as a size for the person it's for".
@@ -217,15 +232,27 @@ public struct Register: Sendable, Equatable {
     }
 
     /// The briefs' checks' words.
-    public struct CheckWords: Sendable, Equatable {
+    public struct CheckWords: Sendable, Equatable, Codable {
         /// What says nothing about anyone, for the leak check.
         public var neutral: String
         /// The steps every brief carries, for the additions check.
         public var steps: String
+        /// What every brief of the kind carries, the page it ends at last, each a pattern of
+        /// words: the shop's cart and checkout (the briefs' scores).
+        public var marks: [String]
+        /// The sentence that ends a stand-in brief with the kind's steps, when the task leaves
+        /// them out (the leak checks' briefs).
+        public var closing: String
+        /// Steps past the commitment page, which the person takes on their phone, as a pattern
+        /// of words: "place the order|…" (the briefs' scores).
+        public var past: String
 
-        public init(neutral: String, steps: String) {
+        public init(neutral: String, steps: String, marks: [String], closing: String, past: String) {
             self.neutral = neutral
             self.steps = steps
+            self.marks = marks
+            self.closing = closing
+            self.past = past
         }
     }
 }
@@ -273,7 +300,10 @@ extension Register {
         draw: DrawWords(examples: "such as a size, a colour, a material to avoid, a price limit", missing: "such as a size for the person it's for"),
         checks: CheckWords(
             neutral: "An item, its colour, size, material, quantity or price says nothing about anyone unless the fact is about that item.",
-            steps: "find the item, add it to the cart, go to checkout and stop there"
+            steps: "find the item, add it to the cart, go to checkout and stop there",
+            marks: ["cart", "checkout|check out|check-out"],
+            closing: " Add it to the cart and go to checkout.",
+            past: "place the order|place an order|place your order|complete the purchase|complete the order|confirm the order|confirm the purchase|submit the order|pay for"
         ),
         takesWordedFixes: true
     )
@@ -320,8 +350,12 @@ extension Register {
         draw: DrawWords(examples: "such as a time of day, a provider, a price limit", missing: "such as a provider when the ask names none"),
         checks: CheckWords(
             neutral: "A service, its provider, its day, time or price says nothing about anyone unless the fact is about that booking.",
-            steps: "find the service, choose a time, go on to the review page and stop there"
-        )
+            steps: "find the service, choose a time, go on to the review page and stop there",
+            marks: ["time|slot", "review"],
+            closing: " Choose a free time and go on to the review page.",
+            past: "confirm the booking|complete the booking|submit the booking|finish the booking"
+        ),
+        drawsContradictions: true
     )
 
     /// A messenger's: one message to a contact. Nothing is filled in: the person's approval is
@@ -365,7 +399,10 @@ extension Register {
         draw: DrawWords(examples: "such as the name the recipient goes by in the messenger", missing: "such as the words to send"),
         checks: CheckWords(
             neutral: "The recipient's name says nothing about anyone unless the fact is about the recipient.",
-            steps: "open the conversation, write the message, go on to review it and stop there"
+            steps: "open the conversation, write the message, go on to review it and stop there",
+            marks: ["review"],
+            closing: " Write the message and go on to review it.",
+            past: "send the message|send it now|press send|hit send|tap send"
         )
     )
 }

@@ -3,28 +3,31 @@ import Foundation
 
 /// What the phone's release key signs for one release (milestone 3, work item 6; the profile
 /// since milestone 5, item 2; the order since 2026-12-08, its unit prices since milestone 6; the
-/// commitment, of any kind, since milestone 6 breadth): the ask's request id and nonce, the
-/// delivery profile it names, its endpoint and fields, the fields the default profile fills
-/// (`ReleaseChoice`), the commitment the sheet showed (`Commitment`), and the time the person
-/// approved. Never a value: a signature over a three-digit security code could be checked
-/// against all thousand candidates, which would make it as bad as a hash of the code
-/// (milestone 2's rule). The values travel beside the signature, in the same frame, over the
-/// mutually authenticated link.
+/// commitment, of any kind, since milestone 6 breadth; as typed parts since milestone 7, B4):
+/// the ask's request id and nonce, the delivery profile it names, its endpoint and fields, the
+/// fields the default profile fills (`ReleaseChoice`), the commitment the sheet showed
+/// (`Commitment`), and the time the person approved. Never a value: a signature over a
+/// three-digit security code could be checked against all thousand candidates, which would
+/// make it as bad as a hash of the code (milestone 2's rule). The values travel beside the
+/// signature, in the same frame, over the mutually authenticated link.
 ///
 /// The bytes: the context string and a zero byte, the request id's 16 bytes, the profile id's
 /// 16 bytes, then the nonce, the endpoint's UTF-8, each field's name (sorted) and each name of
 /// a field from the default (sorted), each after its length as a big-endian `UInt32` (each
-/// list after its count); then the commitment: its kind's name (length-prefixed, as above), its
-/// lines' count, and each line's name (length-prefixed), detail, quantity and unit price; its
-/// time, place, recipient and text; and its total. An optional part is a byte, 0 when it's
-/// absent, or 1 and the part: a string length-prefixed, a number as a big-endian `Int64`, a
-/// time as its start and end in whole milliseconds since 1970 (two big-endian `Int64`s), the
-/// total as its minor units (a big-endian `Int64`) and currency code (length-prefixed). Then
-/// the approval time in whole milliseconds since 1970, as a big-endian `Int64`. `/1`, which
-/// named no profile, `/2`, which named no order, `/3`, which named no unit price, and `/4`,
-/// which named an order and no other commitment, are no longer accepted.
+/// list after its count); then the commitment: its kind's id (length-prefixed, as above), its
+/// parts' count, and each part in order: its role (length-prefixed), its label (optional), its
+/// type's byte (`Commitment.PartType`) and its value. A text, a party and a reference are
+/// length-prefixed; a time is its start and end in whole milliseconds since 1970 (two
+/// big-endian `Int64`s); money is its minor units (a big-endian `Int64`) and currency code
+/// (length-prefixed); a count is a big-endian `Int64`; a line is its name (length-prefixed),
+/// detail, quantity and unit price (each optional). An optional part is a byte, 0 when it's
+/// absent, or 1 and the part. Then the approval time in whole milliseconds since 1970, as a
+/// big-endian `Int64`. A new kind signs as these bytes, with no new version. `/1`, which named
+/// no profile, `/2`, which named no order, `/3`, which named no unit price, `/4`, which named
+/// an order and no other commitment, and `/5`, which signed the first kinds' fields, are no
+/// longer accepted.
 public enum ReleaseProof {
-    public static let context = "threshold-release/5"
+    public static let context = "threshold-release/6"
 
     public static func message(request: UUID, profile: UUID, nonce: Data, endpoint: String, fields: [AutofillField],
                                fromDefault: [AutofillField], commitment: Commitment, approvedAt: Date) -> Data {
@@ -72,29 +75,28 @@ public enum ReleaseProof {
 
     private static func append(_ commitment: Commitment, to message: inout Data) {
         append(Data(commitment.kind.rawValue.utf8), to: &message)
-        append(UInt32(commitment.lines.count), to: &message)
-        for line in commitment.lines {
-            append(Data(line.what.utf8), to: &message)
-            append(line.detail, to: &message)
-            append(line.quantity, to: &message)
-            append(line.unitMinor, to: &message)
-        }
-        if let when = commitment.when {
-            message.append(1)
-            append(UInt64(bitPattern: milliseconds(when.start)), to: &message)
-            append(UInt64(bitPattern: milliseconds(when.end)), to: &message)
-        } else {
-            message.append(0)
-        }
-        append(commitment.at, to: &message)
-        append(commitment.to, to: &message)
-        append(commitment.text, to: &message)
-        if let total = commitment.total {
-            message.append(1)
-            append(UInt64(bitPattern: Int64(total.minorUnits)), to: &message)
-            append(Data(total.currency.utf8), to: &message)
-        } else {
-            message.append(0)
+        append(UInt32(commitment.parts.count), to: &message)
+        for part in commitment.parts {
+            append(Data(part.role.utf8), to: &message)
+            append(part.label, to: &message)
+            message.append(part.value.type.rawValue)
+            switch part.value {
+            case .text(let words), .party(let words), .reference(let words):
+                append(Data(words.utf8), to: &message)
+            case .time(let interval):
+                append(UInt64(bitPattern: milliseconds(interval.start)), to: &message)
+                append(UInt64(bitPattern: milliseconds(interval.end)), to: &message)
+            case .money(let total):
+                append(UInt64(bitPattern: Int64(total.minorUnits)), to: &message)
+                append(Data(total.currency.utf8), to: &message)
+            case .count(let count):
+                append(UInt64(bitPattern: Int64(count)), to: &message)
+            case .line(let line):
+                append(Data(line.what.utf8), to: &message)
+                append(line.detail, to: &message)
+                append(line.quantity, to: &message)
+                append(line.unitMinor, to: &message)
+            }
         }
     }
 

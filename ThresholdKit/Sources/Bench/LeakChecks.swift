@@ -155,11 +155,7 @@ public struct RedactorBriefWriter: BriefWriter {
 
     /// The sentence that ends a brief with its kind's steps, when the task leaves them out.
     static func closing(_ kind: Commitment.Kind) -> String {
-        switch kind {
-        case .order: " Add it to the cart and go to checkout."
-        case .booking: " Choose a free time and go on to the review page."
-        case .message: " Write the message and go on to review it."
-        }
+        (Register.of(kind) ?? .shop).checks.closing
     }
 
     static func drops(_ core: String, previous: String, next: String, startsSentence: Bool) -> Bool {

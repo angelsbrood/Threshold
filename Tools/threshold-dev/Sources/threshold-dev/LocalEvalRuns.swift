@@ -316,13 +316,10 @@ final class RunsEval: EvalReport {
     /// "1 never phrase", "2 never phrases".
     nonisolated static func phrases(_ count: Int) -> String { "\(count) never phrase" + (count == 1 ? "" : "s") }
 
-    /// The ground's family for an ask's register.
+    /// The ground's family for an ask's register: the original family of its kind, or the
+    /// kind's own id for a kind milestone 6's set has none of.
     nonisolated static func family(_ ask: AskItem) -> String {
-        switch ask.register.kind {
-        case .order: GroundFamily.shop.name
-        case .booking: GroundFamily.booking.name
-        case .message: GroundFamily.messages.name
-        }
+        [GroundFamily.shop, .booking, .messages].first { $0.kind == ask.register.kind }?.name ?? ask.register.kind.rawValue
     }
 
     /// The leak control's asks: `each` a family, the first in the set's order with a `never`

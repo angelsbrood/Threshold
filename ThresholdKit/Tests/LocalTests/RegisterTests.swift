@@ -80,11 +80,13 @@ struct RegisterTests {
         #expect(texts["judge"]?.contains(register.judge.fills) == true)
     }
 
-    @Test("Register.of maps each commitment kind to its register")
+    @Test("Register.of maps each commitment kind to its register, and a kind with none to nil")
     func ofKind() {
         #expect(Register.of(.order) == .shop && Register.of(.booking) == .booking && Register.of(.message) == .message)
-        for kind in Commitment.Kind.allCases { #expect(Register.of(kind).kind == kind) }
-        #expect(Set(Commitment.Kind.allCases.map { Register.of($0).agent }).count == Commitment.Kind.allCases.count)
+        let kinds = CommitmentKinds.builtIn.map(\.kind)
+        for kind in kinds { #expect(Register.of(kind)?.kind == kind) }
+        #expect(Set(kinds.compactMap { Register.of($0)?.agent }).count == kinds.count)
+        #expect(Register.of("no-such-kind") == nil)
     }
 
     @Test("Each kind's done reasons: the shop's four, booking's four in its words, a message's only no such contact")

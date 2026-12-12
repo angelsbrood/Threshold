@@ -382,47 +382,43 @@ private struct ReleaseHeader: View {
     }
 
     /// The question, naming the act: sending details for an order, booking, or sending a
-    /// message to its recipient.
+    /// message to its recipient, in the kind's words (milestone 7, B4).
     private var title: LocalizedStringResource {
         let commitment = review.ask.commitment
-        switch commitment.kind {
-        case .order: return LocalizedStringResource("Send your details to \(review.host)?", comment: "The release sheet's title. The variable is the shop's address.")
-        case .booking: return LocalizedStringResource("Book at \(review.host)?", comment: "The release sheet's title for a booking. The variable is the endpoint's address.")
-        case .message: return LocalizedStringResource("Send this message to \(commitment.to ?? review.host)?",
-                                                      comment: "The release sheet's title for a message. The variable is the recipient, as the endpoint names them.")
-        }
+        return KindWords.resource(commitment.kind.descriptor?.sheet.title ?? "Send your details to {host}?", commitment.words.merging(["host": review.host]) { $1 })
     }
 
     /// Once the ask was withdrawn or expired: nothing went to the endpoint.
     private var nothingSent: LocalizedStringResource {
-        review.ask.commitment.kind == .order
-            ? LocalizedStringResource("Nothing was sent to the shop.")
-            : LocalizedStringResource("Nothing was sent to \(review.host).",
-                                      comment: "The release sheet, once a booking's or a message's ask was withdrawn or expired. The variable is the endpoint's address.")
+        KindWords.resource(review.ask.commitment.kind.descriptor?.sheet.nothingSent ?? "Nothing was sent to {host}.", ["host": review.host])
     }
 
     /// How long the ask stays open, in the commitment's words.
     private var held: Text {
         let countdown = Text(timerInterval: Date()...max(Date(), review.ask.expires), countsDown: true)
-        switch review.ask.commitment.kind {
-        case .order: return Text("The shop holds this order for \(countdown).", comment: "How long the ask stays open. The variable is a countdown, such as 4:52.")
-        case .booking: return Text("\(review.host) holds this time for \(countdown).",
-                                   comment: "How long a booking's ask stays open. The first variable is the endpoint's address, the second a countdown, such as 4:52.")
-        case .message: return Text("This stays open for \(countdown).", comment: "How long a message's ask stays open. The variable is a countdown, such as 4:52.")
+        let template = review.ask.commitment.kind.descriptor?.sheet.held ?? "This stays open for {countdown}."
+        var interpolation = LocalizedStringKey.StringInterpolation(literalCapacity: template.count, interpolationCount: 2)
+        for piece in Template.pieces(template) {
+            switch piece {
+            case .words(let words): interpolation.appendLiteral(words)
+            case .slot("countdown", _): interpolation.appendInterpolation(countdown)
+            case .slot(let name, _): interpolation.appendInterpolation(name == "host" ? review.host : review.ask.commitment.words[name] ?? "")
+            }
         }
+        return Text(LocalizedStringKey(stringInterpolation: interpolation))
     }
 }
 
 extension ReleaseReview.Ending {
+    /// The ending in the kind's words (milestone 7, B4): after Don't Send and past the expiry,
+    /// the descriptor's; sent and withdrawn, every kind's.
     func words(host: String, kind: Commitment.Kind) -> LocalizedStringResource {
-        switch (self, kind) {
-        case (.sent, _): LocalizedStringResource("Sent to \(host)", comment: "The release sheet, a moment after sending. The variable is the shop's address.")
-        case (.notSent, .order): LocalizedStringResource("Not sent. The shop got nothing.", comment: "The release sheet, after Don't Send.")
-        case (.notSent, _): LocalizedStringResource("Not sent. \(host) got nothing.", comment: "The release sheet, after Don't Send, for a booking or a message. The variable is the endpoint's address.")
-        case (.withdrawn, _): LocalizedStringResource("Your Mac stopped this request.", comment: "The release sheet, when the Mac withdrew the ask.")
-        case (.expired, .order): LocalizedStringResource("The shop stopped holding this order.", comment: "The release sheet, past the ask's expiry.")
-        case (.expired, .booking): LocalizedStringResource("\(host) stopped holding this time.", comment: "The release sheet, past a booking's expiry. The variable is the endpoint's address.")
-        case (.expired, .message): LocalizedStringResource("This request expired.", comment: "The release sheet, past a message's expiry.")
+        let sheet = kind.descriptor?.sheet
+        return switch self {
+        case .sent: LocalizedStringResource("Sent to \(host)", comment: "The release sheet, a moment after sending. The variable is the shop's address.")
+        case .notSent: KindWords.resource(sheet?.notSent ?? "Not sent. {host} got nothing.", ["host": host])
+        case .withdrawn: LocalizedStringResource("Your Mac stopped this request.", comment: "The release sheet, when the Mac withdrew the ask.")
+        case .expired: KindWords.resource(sheet?.expired ?? "This request expired.", ["host": host])
         }
     }
 }
@@ -515,136 +511,119 @@ private struct ReleaseActions: View {
 }
 
 /// What the release is for, as the endpoint's threshold signal named it (2026-12-08; prices
-/// since `threshold-release/4`, every kind since `/5`). Shown before Face ID, since none of it
-/// is a value of the person's, and signed with the release.
+/// since `threshold-release/4`, every kind since `/5`, any kind as data since `/6`). Shown
+/// before Face ID, since none of it is a value of the person's, and signed with the release.
+/// Its kind's descriptor gives the section's header and each part's row, in the slots' order,
+/// which is the order the release signs (`CommitmentKind.admits`).
 struct AskedCommitment: View {
     let commitment: Commitment
 
     var body: some View {
-        switch commitment.kind {
-        case .order: AskedOrder(order: commitment)
-        case .booking: AskedBooking(booking: commitment)
-        case .message: AskedMessage(message: commitment)
+        if let kind = commitment.kind.descriptor {
+            Section {
+                ForEach(Array(kind.slots.enumerated()), id: \.offset) { _, slot in
+                    AskedSlot(slot: slot, parts: commitment.parts(slot.role), currency: commitment.total?.currency)
+                }
+            } header: {
+                Text(KindWords.resource(kind.sheet.header))
+                    .font(.subheadline.weight(.semibold))
+            }
         }
     }
 }
 
-/// An order: each item's name, size, quantity and price, and the total.
-private struct AskedOrder: View {
-    let order: Commitment
-
-    var body: some View {
-        Section {
-            ForEach(Array(order.lines.enumerated()), id: \.offset) { _, line in
-                LabeledContent {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        if let price = price(of: line) {
-                            Text(verbatim: price)
-                                .foregroundStyle(.primary)
-                        }
-                        Text("× \(line.quantity ?? 1)", comment: "An order line's quantity.")
-                    }
-                } label: {
-                    Text(verbatim: line.what)
-                    if let size = line.detail {
-                        Text("Size \(size)", comment: "An order line's size. The variable is the shop's own word for it, such as M.")
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("release.order.line")
-            }
-            AskedTotal(total: order.total)
-        } header: {
-            Text("Order")
-                .font(.subheadline.weight(.semibold))
-        }
-    }
-
-    /// The line's price, its unit price times its quantity, when the shop named one.
-    private func price(of line: Commitment.Line) -> String? {
-        guard let unit = line.unitMinor, let currency = order.total?.currency else { return nil }
-        return Commitment.Total(minorUnits: unit * (line.quantity ?? 1), currency: currency).shown()
-    }
-}
-
-/// A booking: the service, the time, the place and the price.
-private struct AskedBooking: View {
-    let booking: Commitment
-
-    var body: some View {
-        Section {
-            ForEach(Array(booking.lines.enumerated()), id: \.offset) { _, line in
-                LabeledContent {
-                    if let detail = line.detail {
-                        Text(verbatim: detail)
-                    }
-                } label: {
-                    Text(verbatim: line.what)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("release.booking.service")
-            }
-            if let when = booking.when {
-                LabeledContent {
-                    Text(verbatim: (when.start..<when.end).formatted(date: .abbreviated, time: .shortened))
-                        .foregroundStyle(.primary)
-                } label: {
-                    Text("When", comment: "A booking's time, on the release sheet.")
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("release.booking.when")
-            }
-            if let place = booking.at {
-                LabeledContent {
-                    Text(verbatim: place)
-                        .foregroundStyle(.primary)
-                } label: {
-                    Text("Where", comment: "A booking's place or provider, on the release sheet.")
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("release.booking.at")
-            }
-            AskedTotal(total: booking.total)
-        } header: {
-            Text("Booking", comment: "The release sheet's section for what's booked.")
-                .font(.subheadline.weight(.semibold))
-        }
-    }
-}
-
-/// A message: the recipient and the text. The text is the person's words, hidden as the task's
-/// are while Threshold isn't in front (work item 8).
-private struct AskedMessage: View {
+/// One slot's parts, each in the row its descriptor names: a line counted and priced (an
+/// order's item), a line named (a booking's service), a value beside its label (a time, a
+/// place, a recipient, a form's answer under its question), the person's own words (a
+/// message's text, hidden as the task's are while Threshold isn't in front, work item 8), or
+/// the total.
+private struct AskedSlot: View {
     @Environment(\.scenePhase) private var phase
-    let message: Commitment
+    let slot: CommitmentKind.Slot
+    let parts: [Commitment.Part]
+    /// The total's currency, for a line's price.
+    let currency: String?
 
     var body: some View {
-        Section {
-            if let to = message.to {
-                LabeledContent {
-                    Text(verbatim: to)
-                        .foregroundStyle(.primary)
-                } label: {
-                    Text("To", comment: "A message's recipient, on the release sheet.")
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("release.message.to")
-            }
-            if let text = message.text {
-                Group {
-                    if phase == .active {
-                        Text(verbatim: text)
-                    } else {
-                        Text("Hidden")
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("release.message.text")
-            }
-        } header: {
-            Text("Message", comment: "The release sheet's section for the message to send.")
-                .font(.subheadline.weight(.semibold))
+        ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+            row(part)
         }
+    }
+
+    @ViewBuilder private func row(_ part: Commitment.Part) -> some View {
+        switch (slot.shown.row, part.value) {
+        case (.item, .line(let line)):
+            LabeledContent {
+                VStack(alignment: .trailing, spacing: 2) {
+                    if let price = price(of: line) {
+                        Text(verbatim: price)
+                            .foregroundStyle(.primary)
+                    }
+                    Text("× \(line.quantity ?? 1)", comment: "An order line's quantity.")
+                }
+            } label: {
+                Text(verbatim: line.what)
+                if let detail = line.detail {
+                    Text(KindWords.resource(slot.shown.detail ?? "{detail}", ["detail": detail]))
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(slot.shown.id)
+        case (.named, .line(let line)):
+            LabeledContent {
+                if let detail = line.detail {
+                    Text(verbatim: detail)
+                }
+            } label: {
+                Text(verbatim: line.what)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(slot.shown.id)
+        case (.hidden, _):
+            Group {
+                if phase == .active {
+                    Text(verbatim: shown(part.value))
+                } else {
+                    Text("Hidden")
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier(slot.shown.id)
+        case (.total, .money(let total)):
+            AskedTotal(total: total)
+        default:
+            LabeledContent {
+                Text(verbatim: shown(part.value))
+                    .foregroundStyle(.primary)
+            } label: {
+                // The endpoint's own label for the part, such as a form's question, or the slot's.
+                if let label = part.label {
+                    Text(verbatim: label)
+                } else {
+                    Text(KindWords.resource(slot.shown.label ?? ""))
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(slot.shown.id)
+        }
+    }
+
+    /// A value as the sheet shows it: a time as its span, an amount in its currency, words as
+    /// they are.
+    private func shown(_ value: Commitment.Value) -> String {
+        switch value {
+        case .text(let words), .party(let words), .reference(let words): words
+        case .time(let when): (when.start..<when.end).formatted(date: .abbreviated, time: .shortened)
+        case .money(let total): total.shown()
+        case .count(let count): count.formatted()
+        case .line(let line): line.what
+        }
+    }
+
+    /// The line's price, its unit price times its quantity, when the endpoint named one.
+    private func price(of line: Commitment.Line) -> String? {
+        guard let unit = line.unitMinor, let currency else { return nil }
+        return Commitment.Total(minorUnits: unit * (line.quantity ?? 1), currency: currency).shown()
     }
 }
 

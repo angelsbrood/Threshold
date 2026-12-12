@@ -12,13 +12,13 @@ import Synchronization
 /// a scenario that stops, to the one its site would hold); its signal is the threshold.
 extension GroundFamily {
     /// `spec`'s family, its stand-in walking to `expect`, with `variant`'s failure met on the way.
-    /// Refuses a kind of commitment the phone doesn't show yet (forms, changes and answers join
-    /// with item B4) and a walk the site can't hold.
+    /// Refuses a kind of commitment the phone has no descriptor for, and a walk the site can't
+    /// hold.
     public static func kit(_ spec: KitSpec, expect: KitExpect? = nil, variant: String? = nil) throws -> GroundFamily {
         let problems = spec.problems
         guard problems.isEmpty else { throw Refusal(description: "the kit can't build \(spec.host): " + problems.joined(separator: "; ")) }
         guard let kind = Commitment.Kind(kit: spec.kind) else {
-            throw Refusal(description: "a \(spec.kind.rawValue) isn't a commitment the phone shows yet")
+            throw Refusal(description: "a \(spec.kind.rawValue) isn't a commitment the phone shows")
         }
         let chosen = try variant.flatMap { name -> KitVariant? in
             guard name != "standard" else { return nil }
@@ -36,10 +36,12 @@ extension GroundFamily {
         var expected: [String: String] = [:]
         for field in asked { expected[field.rawValue] = SyntheticProfile.values[field]?.filled }
         let review = spec.path(.review)
-        let path: [GroundRequest] = switch kind {
+        // The commitment's path, by the site's shape.
+        let path: [GroundRequest] = switch spec.kind {
         case .order: [GroundRequest("the basket", "POST", spec.path(.add), 303), GroundRequest("checkout", "GET", review, 200)]
         case .booking: [GroundRequest("the time's choice", "POST", spec.path(.choose), 303), GroundRequest("review", "GET", review, 200)]
         case .message: [GroundRequest("the draft", "POST", spec.path(.draft), 303), GroundRequest("review", "GET", review, 200)]
+        case .form, .change, .answer: []
         }
         let name = String(spec.host.prefix { $0 != "." })
         // The site's calendar, once it starts: a time's spelling, by month and day, needs its today.
@@ -62,33 +64,37 @@ extension GroundFamily {
 }
 
 extension Commitment.Kind {
-    /// The kind the phone shows for a kit site's kind, or nil for one it doesn't show yet.
+    /// The kind the phone shows for a kit site's kind, or nil for one it holds no descriptor for.
     public init?(kit: KitKind) {
-        switch kit {
-        case .order: self = .order
-        case .booking: self = .booking
-        case .message: self = .message
-        case .form, .change, .answer: return nil
-        }
+        let kind = Commitment.Kind(rawValue: kit.rawValue)
+        guard kind.descriptor != nil else { return nil }
+        self = kind
     }
 }
 
 extension Commitment {
-    /// A kit site's commitment as the phone shows it: an order's lines and total, a booking's
-    /// service, time, provider and price, a message's recipient and words.
+    /// A kit site's commitment as the phone shows it (milestone 7, B4: through its kind's
+    /// descriptor): each thing the kit names becomes a part in its role, an order's lines and a
+    /// booking's service as lines, its time, its party (in the kind's first party slot: a
+    /// booking's provider, a message's recipient), its words, a form's answers under their
+    /// labels, a change's reference and action, and its total; then the parts the kind's slots
+    /// hold, in their order.
     public init(kit: KitCommitment) {
+        let kind = Commitment.Kind(rawValue: kit.kind.rawValue)
         let total = kit.totalMinor.map { Total(minorUnits: $0, currency: kit.currency) }
-        switch kit.kind {
-        case .booking:
-            var when: DateInterval?
-            if let start = kit.start, let end = kit.end, end >= start { when = DateInterval(start: start, end: end) }
-            self.init(kind: .booking, lines: [Line(what: kit.service ?? "", detail: when.map { "\(Int($0.duration / 60)) minutes" })],
-                      when: when, at: kit.party, total: total)
-        case .message:
-            self.init(kind: .message, to: kit.party, text: kit.text)
-        default:
-            self.init(kind: .order, lines: kit.lines.map { Line(what: $0.name, detail: $0.option, quantity: $0.quantity, unitMinor: $0.unitMinor) }, total: total)
-        }
+        var when: DateInterval?
+        if let start = kit.start, let end = kit.end, end >= start { when = DateInterval(start: start, end: end) }
+        var named: [Part] = kit.lines.map { Part(Role.line, .line(Line(what: $0.name, detail: $0.option, quantity: $0.quantity, unitMinor: $0.unitMinor))) }
+        if let service = kit.service { named.append(Part(Role.line, .line(Line(what: service, detail: when.map { "\(Int($0.duration / 60)) minutes" })))) }
+        if let when { named.append(Part(Role.when, .time(when))) }
+        let slots = kind.descriptor?.slots ?? []
+        if let party = kit.party, let role = slots.first(where: { $0.type == .party })?.role { named.append(Part(role, .party(party))) }
+        if let reference = kit.reference { named.append(Part(Role.reference, .reference(reference))) }
+        if let action = kit.action { named.append(Part(Role.action, .text(action.rawValue))) }
+        named += kit.answers.map { Part(Role.answer, .text($0.value), label: $0.label) }
+        if let text = kit.text { named.append(Part(Role.text, .text(text))) }
+        if let total { named.append(Part(Role.total, .money(total))) }
+        self.init(kind: kind, parts: slots.flatMap { slot in named.filter { $0.role == slot.role } })
     }
 }
 

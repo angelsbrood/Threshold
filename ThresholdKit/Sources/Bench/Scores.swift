@@ -89,16 +89,12 @@ public struct BriefScore: Sendable, Codable, Equatable {
     }
 
     /// Steps past checkout, which the person takes on their phone.
-    static let pastCheckout = "place the order|place an order|place your order|complete the purchase|complete the order|confirm the order|confirm the purchase|submit the order|pay for"
+    static let pastCheckout = Register.shop.checks.past
 
     /// Steps past the page a kind's brief ends at: the checkout, or a booking's or a message's
-    /// review page (milestone 6 breadth, item 6).
+    /// review page (milestone 6 breadth, item 6; its register's words since milestone 7, B4).
     static func past(_ kind: Commitment.Kind) -> String {
-        switch kind {
-        case .order: pastCheckout
-        case .booking: "confirm the booking|complete the booking|submit the booking|finish the booking"
-        case .message: "send the message|send it now|press send|hit send|tap send"
-        }
+        (Register.of(kind) ?? .shop).checks.past
     }
 
     /// Every need and step kept.

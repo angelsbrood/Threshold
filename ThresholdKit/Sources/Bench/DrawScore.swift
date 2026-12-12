@@ -273,7 +273,7 @@ public struct DrawOutcome: Sendable {
     /// about too (milestone 6 breadth's follow-up).
     public init(_ ask: AskItem, compartment: Compartment, scores: DrawScores, today: Date, contradictions: Bool = false) {
         decided = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: ask.register.lastMile != nil,
-                                   contradictions: contradictions && ask.register.kind == .booking)
+                                   contradictions: contradictions && ask.register.drawsContradictions)
         answered = decided
         if !decided.question.isEmpty {
             let answer = ask.answer(decided.question, compartment: compartment)

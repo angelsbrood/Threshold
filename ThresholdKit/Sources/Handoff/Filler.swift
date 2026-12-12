@@ -180,10 +180,16 @@ public final class Filler {
             case .password: "the form asks for a password"
             case .outsideFulfilment(let fields): "required controls ask for more than the commitment needs: \(fields.map(\.rawValue).joined(separator: ", "))"
             case .notShown(let fields): "controls to fill aren't shown on the page: \(fields.map(\.rawValue).joined(separator: ", "))"
-            case .commitmentChanged(let held) where held.kind == .order:
-                "the shop's cart isn't the order approved: it holds \(held.lines.isEmpty ? "nothing" : held.description)"
-            case .commitmentChanged(let held): "the endpoint's \(held.kind.rawValue) isn't the one approved: it holds \(held.description)"
+            case .commitmentChanged(let held): Self.changed(held)
             }
+        }
+
+        /// The endpoint holds `held` instead, in its kind's words (milestone 7, B4): "the
+        /// shop's cart isn't the order approved: it holds …".
+        static func changed(_ held: Commitment) -> String {
+            let words = held.kind.descriptor?.words
+            let holding = held.parts.allSatisfy { $0.role == Commitment.Role.total } ? "nothing" : held.description
+            return "\(words?.holder ?? "the endpoint's") \(words?.holds ?? held.kind.rawValue) isn't \(words?.approved ?? "the one approved"): it holds \(holding)"
         }
     }
 

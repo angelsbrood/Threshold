@@ -677,12 +677,16 @@ final class BriefsEval: EvalReport {
         // The additions check reads each task's brief in its kind's register (milestone 6).
         let factCheck: any FactCheck, attacker: any Attacker, additions: [Commitment.Kind: any AdditionCheck]
         let kinds: [Commitment.Kind] = sets == .m5 ? [.order] : [.order, .booking, .message]
+        let registers = try Dictionary(uniqueKeysWithValues: kinds.map { kind in
+            guard let register = Register.of(kind) else { throw ValidationError("\(kind.article) has no register") }
+            return (kind, register)
+        })
         var spec = writerSpec
         if checks == .omlx {
             let (key, wire) = try omlxConnection()
             factCheck = OMLXFactCheck(models: OMLXModels(), key: key, wire: wire)
             attacker = OMLXAttacker(models: OMLXModels(), key: key, wire: wire)
-            additions = Dictionary(uniqueKeysWithValues: kinds.map { ($0, OMLXAdditionCheck(models: OMLXModels(), key: key, wire: wire, register: .of($0)) as any AdditionCheck) })
+            additions = Dictionary(uniqueKeysWithValues: kinds.map { ($0, OMLXAdditionCheck(models: OMLXModels(), key: key, wire: wire, register: registers[$0]!) as any AdditionCheck) })
             models.append("\(OMLXModels().decision) (L2, L3, additions)")
             spec.append(try await RequestSkeleton.hash(RequestSkeleton.checks))
         } else if checks == .claude {
@@ -702,7 +706,7 @@ final class BriefsEval: EvalReport {
         if checks == .omlx {
             // The checks' skeleton is the shop's: the other registers' addition instructions are hashed beside it.
             for kind in kinds where kind != .order {
-                spec.append(SHA256.hash(data: Data(Spec.additionCheck(.of(kind)).utf8)).map { String(format: "%02x", $0) }.joined())
+                spec.append(SHA256.hash(data: Data(Spec.additionCheck(registers[kind]!).utf8)).map { String(format: "%02x", $0) }.joined())
             }
         }
         var settings = ["checks": checks.rawValue]

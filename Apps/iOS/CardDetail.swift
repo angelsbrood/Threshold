@@ -248,21 +248,11 @@ private struct Footprints: View {
                                : "And your \(AutofillField.listed(release.fromDefault)), from \(fallback), your default.",
                  comment: "The shop's block: details from the default profile. The first variable lists them, the second is the default's label.")
         }
-        if let commitment = release.commitment {
-            switch commitment.kind {
-            case .order:
-                Text("The order: \(commitment.summary).", comment: "The shop's block: what was ordered, such as 1 × Plain white t-shirt and 2 × Canvas tote bag, $54.00.")
-            case .booking:
-                Text("The booking: \(commitment.summary).",
-                     comment: "The endpoint's block: what was booked, such as Haircut, Dec 10, 2026, 9:00 – 9:30 AM, at Studio Fennick, $40.00.")
-            case .message:
-                if hidden {
-                    Text("The message: to \(commitment.to ?? ""), hidden.", comment: "The endpoint's block while Threshold isn't in front. The variable is the recipient.")
-                } else {
-                    Text("The message: “\(commitment.text ?? "")”, to \(commitment.to ?? "").",
-                         comment: "The endpoint's block: the message sent. The first variable is its text, the second its recipient.")
-                }
-            }
+        // What it committed to, in the kind's words (milestone 7, B4): "The order: …", or a
+        // message's words, hidden while Threshold isn't in front.
+        if let commitment = release.commitment, let sheet = commitment.kind.descriptor?.sheet {
+            Text(KindWords.resource(hidden ? sheet.blockHidden ?? sheet.block : sheet.block,
+                                    commitment.words.merging(["summary": commitment.summary]) { $1 }))
         }
     }
 
@@ -300,20 +290,34 @@ private struct Footprints: View {
 
 extension Commitment {
     /// The commitment in a phrase, in the endpoint's names as the release sheet shows them, so
-    /// no plural is made up. An order: "1 × Plain white t-shirt and 2 × Canvas tote bag,
-    /// $54.00". A booking: "Haircut, Dec 10, 2026, 9:00 – 9:30 AM, at Studio Fennick, $40.00".
-    /// A message: "to Ash" (its text is the person's words, shown where they may be).
+    /// no plural is made up, each part as its kind's descriptor phrases it (milestone 7, B4). An
+    /// order: "1 × Plain white t-shirt and 2 × Canvas tote bag, $54.00". A booking: "Haircut,
+    /// Dec 10, 2026, 9:00 – 9:30 AM, at Studio Fennick, $40.00". A message: "to Ash" (its text
+    /// is the person's words, shown where they may be).
     var summary: String {
-        var parts: [String]
-        switch kind {
-        case .order: parts = [lines.map { "\($0.quantity ?? 1) × \($0.what)" }.formatted()]
-        case .booking:
-            parts = lines.map(\.what)
-            if let when { parts.append((when.start..<when.end).formatted(date: .abbreviated, time: .shortened)) }
-            if let at { parts.append(String(localized: "at \(at)", comment: "A booking's place, in a phrase such as Haircut, Dec 10, at Studio Fennick.")) }
-        case .message: return String(localized: "to \(to ?? "")", comment: "A message's recipient, in a phrase such as Sent a message to Ash.")
+        guard let kind = kind.descriptor else { return "" }
+        var segments: [String] = []
+        for slot in kind.slots {
+            let held = parts(slot.role)
+            switch slot.shown.phrase {
+            case .counted:
+                let lines = held.compactMap { part -> String? in
+                    guard case .line(let line) = part.value else { return nil }
+                    return "\(line.quantity ?? 1) × \(line.what)"
+                }
+                if !lines.isEmpty { segments.append(lines.formatted()) }
+            case .named:
+                segments += held.compactMap { if case .line(let line) = $0.value { line.what } else { nil } }
+            case .time:
+                segments += held.compactMap { if case .time(let when) = $0.value { (when.start..<when.end).formatted(date: .abbreviated, time: .shortened) } else { nil } }
+            case .value:
+                segments += held.compactMap { $0.value.words }.map { String(localized: KindWords.resource(slot.shown.template ?? "{value}", ["value": $0])) }
+            case .amount:
+                segments += held.compactMap { if case .money(let total) = $0.value { total.shown() } else { nil } }
+            case .none:
+                break
+            }
         }
-        if let total { parts.append(total.shown()) }
-        return parts.joined(separator: ", ")
+        return segments.joined(separator: ", ")
     }
 }

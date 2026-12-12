@@ -288,7 +288,9 @@ public enum Orchestrator {
         }
         // The task's family, from the ground: its kind is the local layer's register.
         let family = try options.ground.family(options.family)
-        let register = Register.of(family.kind)
+        guard let register = Register.of(family.kind) else {
+            throw Refusal(description: "\(family.kind.article) has no register of words for the local layer")
+        }
         let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register)
         defer { layer?.close() }
         let draw: RunDraw?

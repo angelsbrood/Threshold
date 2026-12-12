@@ -8,29 +8,16 @@ import Fields
 /// left empty, and never asked for.
 public enum FieldCheck {
     /// What delivering and paying need (probe 5), by field alone: a control's section, its
-    /// mode (shipping, billing) and its contact kind don't matter.
-    public static let fulfilment: Set<AutofillField> = [
-        // A name.
-        .name, .givenName, .additionalName, .familyName,
-        // An email and a phone.
-        .email, .tel, .telCountryCode, .telNational, .telAreaCode, .telLocal, .telLocalPrefix, .telLocalSuffix, .telExtension,
-        // An address.
-        .streetAddress, .addressLine1, .addressLine2, .addressLine3, .addressLevel1, .addressLevel2, .addressLevel3, .addressLevel4,
-        .postalCode, .country, .countryName,
-        // A card.
-        .ccName, .ccGivenName, .ccAdditionalName, .ccFamilyName, .ccNumber, .ccExp, .ccExpMonth, .ccExpYear, .ccCSC, .ccType,
-    ]
+    /// mode (shipping, billing) and its contact kind don't matter. An order's fill set
+    /// (`CommitmentKinds.order`).
+    public static let fulfilment: Set<AutofillField> = AutofillField.fulfilment
 
-    /// What a commitment of `kind` may be filled with (milestone 6 breadth): an order's
-    /// delivery and payment (`fulfilment`), a booking's name and contact, a message's nothing
-    /// (sending it is the act, and the person's approval is all it needs).
+    /// What a commitment of `kind` may be filled with (milestone 6 breadth; its kind's fill set
+    /// since milestone 7, B4): an order's delivery and payment (`fulfilment`), a booking's name
+    /// and contact, a message's nothing (sending it is the act, and the person's approval is all
+    /// it needs). A kind with no descriptor is filled with nothing.
     public static func fulfilment(for kind: Commitment.Kind) -> Set<AutofillField> {
-        switch kind {
-        case .order: fulfilment
-        case .booking: [.name, .givenName, .additionalName, .familyName,
-                        .email, .tel, .telCountryCode, .telNational, .telAreaCode, .telLocal, .telLocalPrefix, .telLocalSuffix, .telExtension]
-        case .message: []
-        }
+        kind.descriptor?.fills ?? []
     }
 
     /// The shortest side, in CSS pixels, of a control the filler fills (probe 5's rule A).

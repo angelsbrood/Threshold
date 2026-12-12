@@ -100,3 +100,19 @@ public enum AutofillField: String, Sendable, CaseIterable, Codable, Comparable {
         }
     }
 }
+
+extension AutofillField {
+    /// What delivering and paying need (probe 5), by field alone: a control's section, its
+    /// mode (shipping, billing) and its contact kind don't matter. An order's fill set.
+    public static let fulfilment: Set<AutofillField> = [
+        // A name.
+        .name, .givenName, .additionalName, .familyName,
+        // An email and a phone.
+        .email, .tel, .telCountryCode, .telNational, .telAreaCode, .telLocal, .telLocalPrefix, .telLocalSuffix, .telExtension,
+        // An address.
+        .streetAddress, .addressLine1, .addressLine2, .addressLine3, .addressLevel1, .addressLevel2, .addressLevel3, .addressLevel4,
+        .postalCode, .country, .countryName,
+        // A card.
+        .ccName, .ccGivenName, .ccAdditionalName, .ccFamilyName, .ccNumber, .ccExp, .ccExpMonth, .ccExpYear, .ccCSC, .ccType,
+    ]
+}

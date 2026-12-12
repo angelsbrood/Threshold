@@ -181,19 +181,39 @@ struct CommitmentTests {
         #expect(Commitment.order([Self.tee]).mismatch(Self.note) == "the shop's was a message, not an order")
     }
 
-    @Test func itsJSONHasItsFieldsAndNoMore() throws {
+    /// Its JSON is its kind and its parts, each a role, a label when it has one, and one typed
+    /// value (milestone 7, B4); milestone 6 breadth's, the first kinds' fields, reads as the
+    /// same parts.
+    @Test func itsJSONHasItsKindAndPartsAndNoMore() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let order = Commitment.order([Self.tee], total: Self.usd(1800))
         let json = String(decoding: try encoder.encode(order), as: UTF8.self)
-        #expect(json == #"{"kind":"order","lines":[{"detail":"M","quantity":1,"what":"Plain white t-shirt"}],"total":{"currency":"USD","minorUnits":1800}}"#)
+        #expect(json == #"{"kind":"order","parts":[{"line":{"detail":"M","quantity":1,"what":"Plain white t-shirt"},"role":"line"},{"money":{"currency":"USD","minorUnits":1800},"role":"total"}]}"#)
         #expect(try JSONDecoder().decode(Commitment.self, from: Data(json.utf8)) == order)
         let message = String(decoding: try encoder.encode(Self.note), as: UTF8.self)
-        #expect(message == #"{"kind":"message","lines":[],"text":"Running ten minutes late.","to":"Ash"}"#)
-        for commitment in [Self.haircut, Self.note] {
+        #expect(message == #"{"kind":"message","parts":[{"party":"Ash","role":"to"},{"role":"text","text":"Running ten minutes late."}]}"#)
+        let labelled = Commitment(kind: .form, parts: [Commitment.Part("answer", .text("Too small"), label: "Reason")])
+        #expect(String(decoding: try encoder.encode(labelled), as: UTF8.self)
+            == #"{"kind":"form","parts":[{"label":"Reason","role":"answer","text":"Too small"}]}"#)
+        for commitment in [Self.haircut, Self.note, labelled] {
             #expect(try JSONDecoder().decode(Commitment.self, from: encoder.encode(commitment)) == commitment)
         }
-        // A kind this build doesn't know doesn't decode, so the phone never reviews it.
-        #expect(throws: DecodingError.self) { try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"lease","lines":[]}"#.utf8)) }
+        // Milestone 6 breadth's JSON, as a card kept on the phone or a run's log holds it.
+        #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"order","lines":[{"detail":"M","quantity":1,"what":"Plain white t-shirt"}],"total":{"currency":"USD","minorUnits":1800}}"#.utf8)) == order)
+        #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"message","lines":[],"text":"Running ten minutes late.","to":"Ash"}"#.utf8)) == Self.note)
+        let breadth = try JSONSerialization.data(withJSONObject: ["kind": "booking", "lines": [["what": "Haircut", "unitMinor": 4000]],
+                                                                  "when": ["start": Self.slot.start.timeIntervalSinceReferenceDate, "duration": 1800],
+                                                                  "at": "Studio Fennick", "total": ["currency": "USD", "minorUnits": 4000]])
+        #expect(try JSONDecoder().decode(Commitment.self, from: breadth) == Self.haircut)
+        // A part holds one typed value.
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"order","parts":[{"role":"line"}]}"#.utf8)) }
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"message","parts":[{"role":"to","party":"Ash","text":"Ash"}]}"#.utf8))
+        }
+        // A kind this build holds no descriptor for decodes, and isn't showable, so the phone
+        // never reviews it.
+        let lease = try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"lease","parts":[{"party":"Ash","role":"to"}]}"#.utf8))
+        #expect(lease.kind == "lease" && !lease.isShowable && lease.count == nil)
     }
 }

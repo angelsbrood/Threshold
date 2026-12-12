@@ -108,3 +108,34 @@ extension AutofillField {
         }
     }
 }
+
+/// A kind's words on this iPhone, from its descriptor's templates (milestone 7, B4). Each
+/// template is its own localization key, with `%@` for each slot, as the string catalog holds
+/// the first kinds' ("Book at %@?"), so a kind added as data reads in the person's language
+/// once the catalog has its words, and in the descriptor's until then.
+enum KindWords {
+    /// `template`, each slot's value from `values`, as a resource; a slot with no value is empty.
+    static func resource(_ template: String, _ values: [String: String] = [:]) -> LocalizedStringResource {
+        let pieces = Template.pieces(template)
+        var interpolation = String.LocalizationValue.StringInterpolation(literalCapacity: template.count, interpolationCount: pieces.count)
+        for piece in pieces {
+            switch piece {
+            case .words(let words): interpolation.appendLiteral(words)
+            case .slot(let name, let fallback): interpolation.appendInterpolation(values[name] ?? fallback.flatMap { values[$0] } ?? "")
+            }
+        }
+        return LocalizedStringResource(String.LocalizationValue(stringInterpolation: interpolation))
+    }
+}
+
+extension Commitment {
+    /// Its parts' words by role, for a kind's templates: a recipient's name as `to`, a text as
+    /// `text`. The first part of each role.
+    var words: [String: String] {
+        var words: [String: String] = [:]
+        for part in parts where words[part.role] == nil {
+            if let text = part.value.words { words[part.role] = text }
+        }
+        return words
+    }
+}

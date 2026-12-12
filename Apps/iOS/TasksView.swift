@@ -327,16 +327,9 @@ struct CardRow: View {
         case .completed:
             if let release = card.footprint?.releases.last, let commitment = release.commitment {
                 let label = link.vault.labels[release.profile] ?? String(localized: "a profile not on this iPhone")
-                switch commitment.kind {
-                case .order:
-                    return LocalizedStringResource("Ordered \(commitment.summary), to \(label).",
-                                                   comment: "A finished card's line. The first variable is the order, such as 2 × Canvas tote bag, $36.00; the second a profile's label.")
-                case .booking:
-                    return LocalizedStringResource("Booked \(commitment.summary), as \(label).",
-                                                   comment: "A finished card's line. The first variable is the booking, such as Haircut, Dec 10, 9:00 – 9:30 AM, at Studio Fennick, $40.00; the second a profile's label.")
-                case .message:
-                    return LocalizedStringResource("Sent a message \(commitment.summary).",
-                                                   comment: "A finished card's line. The variable is the recipient, such as to Ash.")
+                // In the kind's words (milestone 7, B4): "Ordered 2 × Canvas tote bag, $36.00, to Home."
+                if let completed = commitment.kind.descriptor?.sheet.completed {
+                    return KindWords.resource(completed, commitment.words.merging(["summary": commitment.summary, "label": label]) { $1 })
                 }
             }
             if let reason = card.reason { return reason.line }

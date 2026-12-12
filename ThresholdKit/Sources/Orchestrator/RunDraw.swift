@@ -56,7 +56,7 @@ struct RunDraw {
         if let layer {
             let scores = try await layer.drawer.draw(ask: ask, compartment: compartment, today: today)
             draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: register.lastMile != nil,
-                                    contradictions: contradictions && register.kind == .booking)
+                                    contradictions: contradictions && register.drawsContradictions)
         } else {
             draw = DrawRules.nothing(compartment)
         }

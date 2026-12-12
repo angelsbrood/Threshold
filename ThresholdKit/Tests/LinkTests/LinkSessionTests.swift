@@ -132,7 +132,7 @@ final class IteratorBox: @unchecked Sendable {
         let fixture = try await LinkFixture()
         let session = try await fixture.open()
         defer { session.close() }
-        #expect(session.ack == LinkWire.HelloAck(version: 2, cluster: fixture.hash, roads: LinkFixture.roads))
+        #expect(session.ack == LinkWire.HelloAck(version: 3, cluster: fixture.hash, roads: LinkFixture.roads))
         try await session.ping()
         try await session.ping()
 
@@ -218,7 +218,8 @@ final class IteratorBox: @unchecked Sendable {
         let fixture = try await LinkFixture()
         let stream = try await fixture.rawStream()
         defer { stream.cancel() }
-        try await stream.send(LinkWire.Hello(versions: [0, 3], client: "tests"))
+        // Dialect 2's phone, which signs `threshold-release/5`, is refused at `Hello` (B4).
+        try await stream.send(LinkWire.Hello(versions: [0, 2], client: "tests"))
         var frames = stream.frames.makeAsyncIterator()
         guard case .frame(let raw)? = await next(&frames) else { Issue.record("no answer"); return }
         #expect(try raw.decode(LinkWire.ErrorFrame.self).code == "wire-version")

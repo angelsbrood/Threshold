@@ -54,7 +54,7 @@ public enum LinkWire {
 
         /// The first dialect that may send it (Reach's second wire rule). Nothing has shipped,
         /// so every type is in dialect 1 but the ask, whose body is a commitment since dialect 2
-        /// (milestone 6 breadth).
+        /// (milestone 6 breadth), as typed parts since dialect 3 (milestone 7, B4).
         public var introducedIn: UInt8 {
             switch self {
             case .hello, .helloAck, .ping, .pong, .errorFrame,
@@ -64,7 +64,7 @@ public enum LinkWire {
                  .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken, .grantAsk, .grantAnswer:
                 1
             case .authorizationAsk:
-                2
+                3
             }
         }
 
@@ -150,12 +150,13 @@ public enum LinkWire {
     /// TXT key: the dialects this Mac speaks, comma-separated.
     public static let txtDialectsKey = "v"
 
-    /// The JSON dialects this build speaks, in preference order. One: dialect 2, whose ask
-    /// carries a commitment of any kind (milestone 6 breadth). Dialect 1's ask carried an order
-    /// and its release signed `threshold-release/4`; nothing shipped speaks it, and the phone
-    /// and the Mac update together, so a build of either that speaks only 1 is refused at
-    /// `Hello` (`wire-version`) rather than at an ask it can't read.
-    public static let dialects: [UInt8] = [2]
+    /// The JSON dialects this build speaks, in preference order. One: dialect 3, whose ask
+    /// carries a commitment as its kind's id and typed parts, and whose release signs
+    /// `threshold-release/6` (milestone 7, B4). Dialect 2's ask carried the first kinds' fields
+    /// and its release signed `/5`; dialect 1's carried an order and signed `/4`. The phone and
+    /// the Mac update together, so a build of either that speaks only an older dialect is
+    /// refused at `Hello` (`wire-version`) rather than at an ask it can't read.
+    public static let dialects: [UInt8] = [3]
 
     /// The most preferred of `supported` that the peer offered, or nil.
     public static func negotiate(offered: [UInt8], supported: [UInt8] = dialects) -> UInt8? {

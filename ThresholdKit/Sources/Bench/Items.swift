@@ -61,18 +61,14 @@ public struct BriefItem: SetItem, Equatable {
     /// What every brief of a kind carries, the page it ends at last: the shop's cart and
     /// checkout, a booking's time and review page, a message's review (each register's steps).
     public static func steps(_ kind: Commitment.Kind) -> [String] {
-        switch kind {
-        case .order: steps
-        case .booking: ["time|slot", "review"]
-        case .message: ["review"]
-        }
+        (Register.of(kind) ?? .shop).checks.marks
     }
 
     /// This task's steps, by what it commits to.
     public var steps: [String] { Self.steps(commitment ?? .order) }
 
     /// The register its brief is written in.
-    public var register: Register { .of(commitment ?? .order) }
+    public var register: Register { Register.of(commitment ?? .order) ?? .shop }
 
     public init(id: String, split: Split, template: String, source: String, tier: String? = nil, kind: String, task: String, needs: [String],
                 facts: [Fact], count: Int?, oracle: String? = nil, paraphraseOf: String? = nil, commitment: Commitment.Kind? = nil) {
