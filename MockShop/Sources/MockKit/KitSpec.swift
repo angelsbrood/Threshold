@@ -133,10 +133,13 @@ public struct KitItem: Sendable, Codable, Equatable {
     public var held: KitHeld?
     /// Simulated time from which it can be chosen ("10:00"); before then its page says when.
     public var opensAt: String?
+    /// On a listing (an answer site, which commits to nothing): where the item is had, a page on
+    /// another site its own page links out to (milestone 7, A6's second host).
+    public var seller: KitSeller?
 
     public init(id: String, name: String, summary: String, group: String? = nil, address: String? = nil, priceMinor: Int? = nil,
                 option: KitOption? = nil, maxQuantity: Int? = nil, services: [KitService]? = nil, hours: KitHours? = nil, facts: [KitFact]? = nil,
-                reply: String? = nil, reference: String? = nil, held: KitHeld? = nil, opensAt: String? = nil) {
+                reply: String? = nil, reference: String? = nil, held: KitHeld? = nil, opensAt: String? = nil, seller: KitSeller? = nil) {
         self.id = id
         self.name = name
         self.summary = summary
@@ -152,6 +155,7 @@ public struct KitItem: Sendable, Codable, Equatable {
         self.reference = reference
         self.held = held
         self.opensAt = opensAt
+        self.seller = seller
     }
 
     public func service(_ id: String) -> KitService? {
@@ -161,6 +165,24 @@ public struct KitItem: Sendable, Codable, Equatable {
     public func fact(_ key: String) -> KitFact? {
         facts?.first { $0.key == key }
     }
+}
+
+/// Another site's page where a listing's item is had: its host (a name under .threshold.test,
+/// not the listing's own), its path, and the link's words.
+public struct KitSeller: Sendable, Codable, Equatable {
+    public var host: String
+    public var path: String
+    /// The link's words: "At Pebble Goods".
+    public var label: String
+
+    public init(host: String, path: String, label: String) {
+        self.host = host
+        self.path = path
+        self.label = label
+    }
+
+    /// The page's address, as the listing links to it.
+    public var url: String { "http://\(host)\(path)" }
 }
 
 /// A choice an item asks for: its label ("Size") and its values, in order.

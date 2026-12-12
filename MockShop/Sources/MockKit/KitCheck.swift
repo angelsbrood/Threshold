@@ -20,6 +20,11 @@ extension KitSpec {
         for item in items {
             check(Kit.isSlug(item.id), "the item id \(item.id) isn't a slug")
             check(!item.name.isEmpty && !item.summary.isEmpty, "\(item.id) needs a name and a summary")
+            if let seller = item.seller {
+                check(kind == .answer, "\(item.id) links out to a seller: only a listing (an answer site, which commits to nothing) does")
+                check(Kit.isHost(seller.host) && seller.host != host, "\(item.id)'s seller \(seller.host) isn't another site under .threshold.test")
+                check(seller.path.hasPrefix("/") && !seller.path.contains(" ") && !seller.label.isEmpty, "\(item.id)'s seller link is malformed")
+            }
             if let option = item.option {
                 check(!option.label.isEmpty && !option.values.isEmpty && Set(option.values).count == option.values.count,
                       "\(item.id)'s option needs a label and distinct values")

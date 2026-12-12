@@ -65,6 +65,7 @@ enum KitPages {
         if let address = item.address { body += "<p class=\"muted\" id=\"address\">\(escape(address))</p>" }
         if let price = item.priceMinor, spec.kind != .booking { body += "<p class=\"price\" id=\"price\">\(money(price, spec.currency))</p>" }
         body += facts(item)
+        if let seller = item.seller { body += "<p><a class=\"button\" id=\"seller\" href=\"\(escape(seller.url))\">\(escape(seller.label))</a></p>" }
         switch spec.kind {
         case .order:
             body += addForm(item, frame)
