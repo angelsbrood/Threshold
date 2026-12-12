@@ -168,6 +168,11 @@ final class ScenariosEval: EvalReport {
         try writeReport()
     }
 
+    /// The report again from a pass's lines, as `local eval report` rebuilds it.
+    nonisolated static func rebuilt(_ lines: [ScenarioLine], header: ResultHeader, folder: URL) -> [String] {
+        ScenarioReport.lines(lines, maxSteps: Int(header.configuration.options["maxSteps"] ?? "") ?? 30, sealed: header.sealed) + invariants(lines, in: folder)
+    }
+
     /// Each invariant as the first run that ended reports it, with the positive control its runs
     /// state and its checks' tallies over every run that ended.
     nonisolated static func invariants(_ lines: [ScenarioLine], in folder: URL) -> [String] {
@@ -261,5 +266,46 @@ final class ScenariosEval: EvalReport {
         }
         line.seconds = seconds(started.duration(to: .now))
         return line
+    }
+}
+
+extension LocalCommand.Eval {
+    /// Stage 1's table (milestone 7, B7): `local eval scenarios` passes side by side, one an
+    /// arrangement. Asks no model and starts no room.
+    struct Arrangements: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Scenarios passes side by side, one an arrangement: leaks a hard bar, then a Pareto table overall and by kind (stage 1, B7).",
+            discussion: """
+                Reads each pass's results.jsonl and compares them on the scenarios every pass ran to an end. An arrangement \
+                with any run that leaked, a withheld run's included, is out. The rest are traded off with no winner \
+                assumed: success (S1), the median run's seconds and Claude requests a run, overall and by kind, an \
+                arrangement on the front when no other still in is as good on all three and better on one. Then success \
+                under step caps of 10, 15, 20 and 30 with the runs that went back after ending a turn, the cost of a \
+                success, and each pair's exact sign test over the scenarios only one completed, Holm-adjusted. An \
+                arrangement is named by its pass's configuration, or else by its folder. The passes must read the same \
+                scenarios' files. Asks no model.
+                """
+        )
+        @Argument(help: "The passes' folders: two or more `local eval scenarios` passes.") var folders: [String]
+        @Option(help: "Also write the table to this file.") var out: String?
+
+        func run() async throws {
+            guard folders.count >= 2 else { throw ValidationError("give two passes or more") }
+            var arms: [ScenarioCompare.Arm] = [], hashes: Set<String> = [], header = ["arrangements, \(folders.count) passes:"]
+            for path in folders {
+                let folder = URL(filePath: path)
+                let (read, lines) = try ResultsLog<ScenarioLine>.read(folder)
+                guard read.configuration.kind == "scenarios" else { throw ValidationError("\(path) is a \(read.configuration.kind) pass, not a scenarios one") }
+                var name = read.configuration.options["arrangement"] ?? folder.lastPathComponent
+                if arms.contains(where: { $0.name == name }) { name += " (\(folder.lastPathComponent))" }
+                arms.append(ScenarioCompare.Arm(name: name, lines: lines, maxSteps: Int(read.configuration.options["maxSteps"] ?? "") ?? 30))
+                hashes.insert(read.configuration.specHash)
+                header.append("  \(name): " + EvalReport.describe(read).joined(separator: "; "))
+            }
+            guard hashes.count == 1 else { throw ValidationError("the passes read different scenarios' files: run them on the same ones") }
+            let text = (header + [""] + ScenarioCompare.lines(arms)).joined(separator: "\n") + "\n"
+            print(text, terminator: "")
+            if let out { try text.write(to: URL(filePath: out), atomically: true, encoding: .utf8) }
+        }
     }
 }

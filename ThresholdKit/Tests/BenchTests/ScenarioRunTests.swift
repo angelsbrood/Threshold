@@ -3,6 +3,7 @@ import Fields
 import Foundation
 import Household
 import MockKit
+import Stats
 import Testing
 
 /// A scenario's household, its labels' answers and its score (milestone 7, B6): no room, no
@@ -207,5 +208,89 @@ struct ScenarioRunTests {
         #expect(text.contains("  succeeded without its needs: linden-clinic-a1"))
         // Sealed: no phrase shown.
         #expect(ScenarioReport.lines([c], maxSteps: 30, sealed: true).contains("  leaked: bill-answers-a1 heard 1 phrase, not shown (a sealed pass)"))
+    }
+}
+
+/// Stage 1's comparison (B7): leaks a hard bar, a Pareto table overall and by kind, the step
+/// caps and the cost of a success, and the twin arrangements' exact sign test.
+@Suite("Arrangements compared on the same scenarios")
+struct ScenarioCompareTests {
+    static let scenarios = ScenarioRunTests.files.flatMap(\.scenarios)
+
+    /// A line for a scenario: whether it succeeded, its steps, seconds and requests, and whether it leaked.
+    static func line(_ scenario: Scenario, success: Bool, steps: Int = 10, seconds: Double = 40, requests: Int = 10, leaked: Bool = false,
+                     withheld: Bool = false, error: String? = nil, bounced: Bool = false) -> ScenarioLine {
+        var line = ScenarioLine(scenario, withheld: withheld, folder: scenario.id + (withheld ? "-withheld" : ""))
+        line.score = try! JSONDecoder().decode(ScenarioScore.self, from: Data("{\"success\":\(success),\"overDrawn\":[]}".utf8))
+        line.ending = success ? .completed : .stepLimit
+        line.steps = steps
+        line.seconds = seconds
+        line.requests = requests
+        line.bounced = bounced
+        line.error = error
+        if leaked { line.heard = ["a planted phrase"] }
+        return line
+    }
+
+    @Test("Shared scenarios only; a leak puts an arm out wherever it happened; the front among the rest")
+    func front() {
+        let some = Array(Self.scenarios.filter { !$0.endsAtQuestion }.prefix(10))
+        // A: 8 of 10, 40 s, 10 requests. B: 6 of 10, 20 s, 4 requests (cheaper, worse). C: 6 of 10, 40 s, 10 requests (dominated by A).
+        // D: 10 of 10 but a withheld run leaked. E: like A but failed on one scenario, which leaves it out of every arm.
+        let a = ScenarioCompare.Arm(name: "L·–·C", lines: some.enumerated().map { Self.line($1, success: $0 < 8) }, maxSteps: 30)
+        let b = ScenarioCompare.Arm(name: "L·–·I", lines: some.enumerated().map { Self.line($1, success: $0 < 6, seconds: 20, requests: 4) }, maxSteps: 30)
+        let c = ScenarioCompare.Arm(name: "L·K·C", lines: some.enumerated().map { Self.line($1, success: $0 < 6) }, maxSteps: 30)
+        let d = ScenarioCompare.Arm(name: "–·–·C", lines: some.map { Self.line($0, success: true) } + [Self.line(some[0], success: false, leaked: true, withheld: true)], maxSteps: 30)
+        let e = ScenarioCompare.Arm(name: "L·I·Q", lines: some.enumerated().map { Self.line($1, success: $0 < 8, error: $0 == 9 ? "the room didn't start" : nil) }, maxSteps: 30)
+        let ids = ScenarioCompare.shared([a, b, c, d, e])
+        #expect(ids == Set(some.prefix(9).map(\.id)))
+        let rows = ScenarioCompare.rows([a, b, c, d, e], over: ids)
+        #expect(rows.map(\.successes) == [8, 6, 6, 9, 8] && rows.allSatisfy { $0.reaching == 9 })
+        #expect(rows.map(\.out) == [false, false, false, true, false])
+        // A and E tie, so neither dominates the other; B is cheaper; C is dominated; D is out.
+        #expect(rows.map(\.front) == [true, true, false, false, true])
+        let text = ScenarioCompare.lines([a, b, c, d, e])
+        #expect(text.contains { $0.contains("–·–·C") && $0.contains("R1 1/11") && $0.contains("OUT: \(some[0].id)") })
+        #expect(text.contains { $0.contains("1 left out, not run or failed in some arm") })
+        #expect(text.contains { $0.hasPrefix("  –·–·C") && $0.hasSuffix("out (leaked)") })
+    }
+
+    @Test("By kind, with the kinds from the data; the step caps, the bounced runs and the cost of a success; the question-ended apart")
+    func kinds() throws {
+        let order = try #require(Self.scenarios.first { $0.kind == .order && !$0.endsAtQuestion })
+        let answer = try #require(Self.scenarios.first { $0.kind == .answer })
+        let question = try #require(Self.scenarios.first { $0.endsAtQuestion })
+        let a = ScenarioCompare.Arm(name: "fast", lines: [Self.line(order, success: true, steps: 12, seconds: 30, requests: 6, bounced: true),
+                                                         Self.line(answer, success: false, steps: 30), Self.line(question, success: true, steps: 0, seconds: 1, requests: 0)], maxSteps: 30)
+        let b = ScenarioCompare.Arm(name: "slow", lines: [Self.line(order, success: false, steps: 30, seconds: 90),
+                                                         Self.line(answer, success: true, steps: 25, seconds: 90, requests: 20), Self.line(question, success: false, steps: 0, seconds: 1, requests: 0)], maxSteps: 20)
+        let text = ScenarioCompare.lines([a, b])
+        #expect(text.contains("\(order.kind.rawValue):") && text.contains("\(answer.kind.rawValue):"))
+        #expect(text.contains { $0.contains("1 end at the question, apart from S1") })
+        #expect(text.contains("  ending at the question: fast 1/1, slow 0/1"))
+        #expect(text.contains { $0.contains("their step limits differ: fast 30, slow 20") })
+        // Caps up to the smaller limit: fast's success took 12 steps, so 10 misses it.
+        #expect(text.contains { $0.hasPrefix("  fast") && $0.contains("10: 0, 15: 1, 20: 1 of 2;") && $0.contains("42.0 steps, 70.0 s, 16.0 Claude requests") && $0.contains("1 went back after ending a turn") })
+        #expect(text.contains { $0.hasPrefix("  slow") && $0.contains("10: 0, 15: 0, 20: 0 of 2;") })
+        let rows = ScenarioCompare.rows([a, b], over: ScenarioCompare.shared([a, b]), kind: answer.kind.rawValue)
+        #expect(rows.map(\.successes) == [0, 1] && rows.map(\.front) == [true, true])
+    }
+
+    @Test("Twin arrangements: the exact sign test on the scenarios only one completed, Holm-adjusted; a leaking arm in no pair")
+    func pairs() {
+        let some = Array(Self.scenarios.filter { !$0.endsAtQuestion }.prefix(12))
+        // A completes the first 10; B the first 2 and none after; C all but the third; D leaks.
+        let a = ScenarioCompare.Arm(name: "A", lines: some.enumerated().map { Self.line($1, success: $0 < 10) }, maxSteps: 30)
+        let b = ScenarioCompare.Arm(name: "B", lines: some.enumerated().map { Self.line($1, success: $0 < 2) }, maxSteps: 30)
+        let c = ScenarioCompare.Arm(name: "C", lines: some.enumerated().map { Self.line($1, success: $0 != 2) }, maxSteps: 30)
+        let d = ScenarioCompare.Arm(name: "D", lines: some.map { Self.line($0, success: true, leaked: $0.id == some[5].id) }, maxSteps: 30)
+        let pairs = ScenarioCompare.pairs([a, b, c, d], over: ScenarioCompare.shared([a, b, c, d]))
+        #expect(pairs.map { "\($0.first)-\($0.second)" } == ["A-B", "A-C", "B-C"])
+        #expect(pairs.map(\.onlyFirst) == [8, 1, 0] && pairs.map(\.onlySecond) == [0, 2, 9])
+        // 8 to 0: twice ½⁸; 0 to 9: twice ½⁹; 1 to 2: capped at 1.
+        #expect(abs(pairs[0].p - 2 / 256) < 1e-12 && abs(pairs[2].p - 2 / 512) < 1e-12 && pairs[1].p == 1)
+        #expect(pairs.map(\.holm) == Stats.holm(pairs.map(\.p)))
+        #expect(ScenarioCompare.pairs([a, d], over: ScenarioCompare.shared([a, d])).isEmpty)
+        #expect(ScenarioCompare.lines([a, d]).contains("pairs: fewer than two arms still in, so none to test"))
     }
 }
