@@ -30,7 +30,10 @@ final class MomentsShots: XCTestCase {
     /// The detail's end (31) is shot scrolled to the bottom: at the default size the audit's
     /// Dynamic Type check, growing the text, pushes the last rows below the screen and reports
     /// them unscaled and clipped (frames past the screen's bottom, 2026-12-09); the largest
-    /// size, which gates Dynamic Type, audits it clean.
+    /// size, which gates Dynamic Type, audits it clean. What was kept apart (87) is shot
+    /// scrolled to that section, so the audit reads the rows the screen's top and bottom edges
+    /// cut, blurred under the bar, as failed contrast and clipped text (2026-12-12); the test's
+    /// own checks still gate it.
     static let gated: Set<String> = [
         "01-home-empty", "02-home-typed", "03-home-cards", "04-not-sent", "05-unreachable",
         "11-question-entry", "13-question-note", "14-question-put-off", "18-question-times",
@@ -39,7 +42,7 @@ final class MomentsShots: XCTestCase {
         "40-settings", "41-vault",
         "60-grant-find", "61-grant-free", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
         "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar", "71-grant-choose",
-        "82-choice-picked", "83-choice-put-off",
+        "82-choice-picked", "83-choice-put-off", "86-choice-card",
     ]
 
     /// The screens gated only at the largest text size: the one-part question sheets, full
@@ -667,6 +670,50 @@ final class MomentsShots: XCTestCase {
         XCTAssert(choice(in: app))
         XCTAssert(app.buttons["choice.done"].waitForExistence(timeout: 8), "the Mac withdrew it, and the sheet says so")
         shoot("85-choice-withdrawn", app)
+    }
+
+    /// A split task's card: one row per role, the person's pick between them, and a block per
+    /// agent titled by its role and engine. On one shop, the control, no line says what no one
+    /// learned; the buyer's block says it saw only the pick.
+    func test86ChoiceCard() {
+        let app = launch(.linked)
+        let researcher = pickAndOpen("Find linen shirts and let me choose", in: app)
+        shoot("86-choice-card", app)
+        // After the shot, which stays unscrolled: at the largest sizes the row is below the fold.
+        XCTAssert(reveal(researcher, in: app, seconds: 30), "the researcher's row, by its role and engine")
+        let buyer = app.descendants(matching: .any).matching(identifier: "detail.agent").matching(NSPredicate(format: "label CONTAINS %@", "Buyer")).firstMatch
+        XCTAssert(reveal(buyer, in: app, seconds: 30), "the buyer's block, titled by its role")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "detail.apart").matching(NSPredicate(format: "label CONTAINS %@", "address")).firstMatch.exists,
+                       "on one shop the ledger's line is withheld")
+    }
+
+    /// On two shops the ledger's rule held: the card says no one learned both the address and
+    /// what was looked at, and what each part never saw.
+    func test87ChoiceCardApart() {
+        let app = launch(.linked)
+        _ = pickAndOpen("Find linen shirts on two shops, choose", in: app)
+        let apart = app.descendants(matching: .any).matching(identifier: "detail.apart")
+        // At the largest sizes two agents' briefs come first, ten lines or more each.
+        XCTAssert(reveal(apart.firstMatch, in: app, seconds: 90), "what was kept apart")
+        XCTAssert(reveal(apart.element(boundBy: 1), in: app, seconds: 20), "both of its lines")
+        XCTAssert(apart.element(boundBy: 0).label.contains("No one learned both your address"), "the ledger's line")
+        shoot("87-choice-card-apart", app)
+    }
+
+    /// Sends a "choose" task, picks its first option, and opens its card once done; returns What
+    /// happened's researcher row.
+    private func pickAndOpen(_ task: String, in app: XCUIApplication) -> XCUIElement {
+        send(task, in: app)
+        XCTAssert(choice(in: app))
+        let option = options(in: app).firstMatch
+        XCTAssert(reveal(option, in: app))
+        option.tap()
+        let done = card(String(task.prefix(12)), in: app)
+        XCTAssert(wait(until: done.label.contains("Done")))
+        XCTAssert(reveal(done, in: app))
+        done.tap()
+        XCTAssert(app.descendants(matching: .any)["detail.happened"].firstMatch.waitForExistence(timeout: 5))
+        return app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Researcher")).firstMatch
     }
 
     /// The choice sheet's rows.

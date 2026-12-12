@@ -80,10 +80,13 @@ struct CardDetail: View {
         // agent (milestone 6 grants, item 5). A section of its own, with a header, audited as
         // failed contrast with no element (2026-12-09).
         lines += link.grantRecords(for: entry.id).map(GrantWords.record)
+        // One row per agent; a task split between agents (milestone 7, A5) has one per role, and
+        // the person's choice after the researcher's.
         for agent in footprint?.agents ?? [] {
-            let time = Duration.seconds(agent.seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2))
-            lines.append(LocalizedStringResource("\(Self.name(of: agent.provider)) worked for \(time).",
-                                                 comment: "A task's detail. The first variable names the agent, such as Claude; the second is how long, such as 2 minutes."))
+            lines.append(Self.row(agent, choice: footprint?.choice, ordered: card.state == .completed))
+            if agent.role == "researcher", let choice = footprint?.choice {
+                lines += Self.rows(choice)
+            }
         }
         for release in footprint?.releases ?? [] {
             lines.append(release.faceID
@@ -103,6 +106,74 @@ struct CardDetail: View {
             break
         }
         return lines
+    }
+
+    /// An agent's row in What happened: what its part did, by its role and engine (milestone 7,
+    /// A5: "Researcher (Claude) found 3 options up to $79.00."), or how long it worked.
+    static func row(_ agent: Footprint.Agent, choice: Footprint.Choice?, ordered: Bool) -> LocalizedStringResource {
+        let time = Duration.seconds(agent.seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2))
+        let engine = Self.engine(of: agent)
+        switch agent.role {
+        case "researcher"? where choice != nil:
+            let found = (choice?.shown ?? 0) + (choice?.dropped ?? 0)
+            if let top = choice?.topPriceCents.map(Self.price) {
+                return LocalizedStringResource("Researcher (\(engine)) found ^[\(found) option](inflect: true) up to \(top).",
+                                               comment: "A task's detail: the researcher's part. The first variable is its engine, such as Claude; the second a count; the third the dearest option's price.")
+            }
+            return LocalizedStringResource("Researcher (\(engine)) found ^[\(found) option](inflect: true).",
+                                           comment: "A task's detail: the researcher's part. The first variable is its engine, such as Claude; the second a count.")
+        case "buyer"?:
+            return ordered
+                ? LocalizedStringResource("Buyer (\(engine)) ordered the one you picked.", comment: "A task's detail: the buyer's part. The variable is its engine, such as Claude.")
+                : LocalizedStringResource("Buyer (\(engine)) worked on the one you picked for \(time).",
+                                          comment: "A task's detail: the buyer's part, which didn't order. The first variable is its engine, such as Claude; the second how long.")
+        case let role? where role != "executor":
+            return LocalizedStringResource("\(Self.role(role)) (\(engine)) worked for \(time).",
+                                           comment: "A task's detail: an agent's part. The first variable is its role, such as Planner; the second its engine, such as Claude; the third how long.")
+        default:
+            return LocalizedStringResource("\(Self.name(of: agent.provider)) worked for \(time).",
+                                           comment: "A task's detail. The first variable names the agent, such as Claude; the second is how long, such as 2 minutes.")
+        }
+    }
+
+    /// The person's choice, after the researcher's row: the pick or none, and the rows left out.
+    static func rows(_ choice: Footprint.Choice) -> [LocalizedStringResource] {
+        var rows = [choice.picked
+            ? LocalizedStringResource("You picked one on your iPhone.", comment: "A task's detail: the person picked one of the researcher's options.")
+            : LocalizedStringResource("You didn't pick one.", comment: "A task's detail: the person picked none of the researcher's options.")]
+        if choice.dropped > 0 {
+            rows.append(LocalizedStringResource("Threshold left out ^[\(choice.dropped) option](inflect: true) that held one of your details.",
+                                                comment: "A task's detail: options a tripwire kept from the phone. The variable is a count."))
+        }
+        return rows
+    }
+
+    /// A role as the detail names it: "Researcher", "Buyer", "Planner".
+    static func role(_ role: String) -> LocalizedStringResource {
+        switch role {
+        case "researcher": LocalizedStringResource("Researcher", comment: "An agent's role: it finds options and buys nothing.")
+        case "buyer": LocalizedStringResource("Buyer", comment: "An agent's role: it acts on the option the person picked.")
+        case "planner": LocalizedStringResource("Planner", comment: "An agent's role: it plans the task for the agent that acts.")
+        default: LocalizedStringResource("Agent", comment: "An agent whose role the phone doesn't name.")
+        }
+    }
+
+    /// An agent's engine, in a role's row: "Claude", "on your Mac".
+    static func engine(of agent: Footprint.Agent) -> LocalizedStringResource {
+        switch agent.engine ?? agent.provider {
+        case "claude": LocalizedStringResource("Claude", comment: "The agent's name.")
+        case "scripted": LocalizedStringResource("scripted", comment: "The test agent's engine, in a role's row: Researcher (scripted).")
+        case "pcc": LocalizedStringResource("Private Cloud Compute", comment: "An agent's engine: Apple's Private Cloud Compute.")
+        default:
+            agent.inside == true
+                ? LocalizedStringResource("on your Mac", comment: "An agent's engine: a model on the person's Mac, in a role's row: Planner (on your Mac).")
+                : LocalizedStringResource("an agent", comment: "An agent's engine the phone doesn't name.")
+        }
+    }
+
+    /// A price in cents as the card shows it: "$79.00".
+    static func price(_ cents: Int) -> String {
+        String(format: "$%d.%02d", cents / 100, cents % 100)
     }
 
     /// The agent as the detail names it.
@@ -142,8 +213,13 @@ private struct Footprints: View {
                     Text("Your Mac found one of your details in what it sent. The task's checks failed.",
                          comment: "The agent's block: the request log's scan found a vault value.")
                 }
+                if agent.role == "buyer", footprint.choice?.picked == true, footprint.checksPassed {
+                    Text("It saw only the one you picked, never your other options.",
+                         comment: "The buyer's block: its brief named the pick alone, and its pages were checked for the others.")
+                }
             } header: {
-                Label { Text(CardDetail.name(of: agent.provider)) } icon: { Image(systemName: "sparkles") }
+                Label { Text(Self.title(agent)) } icon: { Image(systemName: "sparkles") }
+                    .accessibilityIdentifier("detail.agent")
             }
         }
         ForEach(Array(footprint.releases.enumerated()), id: \.offset) { _, release in
@@ -151,6 +227,19 @@ private struct Footprints: View {
                 shop(release)
             } header: {
                 Label { Text(verbatim: URL(string: release.endpoint)?.host() ?? release.endpoint) } icon: { Image(systemName: "bag") }
+            }
+        }
+        // What no single party learned (milestone 7, A5 and A6): a line for each of the
+        // ledger's rules it checked and that held, and for a split task, what each part never saw.
+        let apart = Self.apart(footprint)
+        if !apart.isEmpty {
+            Section {
+                ForEach(Array(apart.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .accessibilityIdentifier("detail.apart")
+                }
+            } header: {
+                Label { Text("Kept apart", comment: "The card's block for what no single party learned.") } icon: { Image(systemName: "square.split.2x1") }
             }
         }
         // What the task found out (milestone 7, B4): the site's own rows, as its records hold
@@ -209,6 +298,32 @@ private struct Footprints: View {
                 Text("Not every check on the task passed. Your Mac's report says which.", comment: "How this works: a check failed.")
             }
         }
+    }
+
+    /// An agent's block's title: its role and engine for a task with roles ("Researcher (Claude)"),
+    /// else its name.
+    static func title(_ agent: Footprint.Agent) -> LocalizedStringResource {
+        guard let role = agent.role, role != "executor" else { return CardDetail.name(of: agent.provider) }
+        return LocalizedStringResource("\(CardDetail.role(role)) (\(CardDetail.engine(of: agent)))",
+                                       comment: "An agent's block's title: its role and its engine, such as Researcher (Claude).")
+    }
+
+    /// What no single party learned: the ledger's rules that held, by the phone's own words for
+    /// each, and for a split task whose checks passed, what each part never saw. A rule this
+    /// build has no words for says nothing.
+    static func apart(_ footprint: Footprint) -> [LocalizedStringResource] {
+        var lines: [LocalizedStringResource] = []
+        if footprint.held?.contains("address-and-browsing") == true {
+            lines.append(LocalizedStringResource("No one learned both your address and what you looked at.",
+                                                 comment: "The kept-apart block: the disclosure ledger's check held for every party."))
+        }
+        let roles = Set(footprint.agents.compactMap(\.role))
+        let researcherSawNothing = footprint.agents.filter { $0.role == "researcher" }.allSatisfy(\.sawNoValue)
+        if footprint.choice?.picked == true, roles.isSuperset(of: ["researcher", "buyer"]), researcherSawNothing, footprint.checksPassed {
+            lines.append(LocalizedStringResource("The researcher never saw your details; the buyer never saw your other options.",
+                                                 comment: "The kept-apart block: what each part of a split task never saw."))
+        }
+        return lines
     }
 
     /// The brief, word for word: its beginning, about two lines, until Show All (decision 9).

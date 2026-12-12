@@ -41,7 +41,10 @@ import Phases
 /// - "choose": a task split between agents (milestone 7, A5): the researcher's three options,
 ///   the person's pick on the sheet, then the buyer, and one card with both. With "held" the
 ///   last option holds the default profile's street address, which the phone's tripwire drops;
-///   with "withdraw" the run ends two seconds in, while the choice waits. No pick stops it.
+///   with "withdraw" the run ends two seconds in, while the choice waits. No pick stops it. The
+///   buyer's order goes with Face ID, as "ordered"'s. With "two shops" the options are compared on
+///   a list site and bought from the shop, and the ledger's rule held (A6), so the card says no one
+///   learned both the address and what was looked at; on one shop, the control, it doesn't.
 /// - anything else: completed, order 1000.
 ///
 /// `unreachable` never connects. `-ThresholdFixtureTask <field>` starts the input with a task
@@ -263,7 +266,8 @@ final class Fixture {
         try? await Task.sleep(for: .milliseconds(400))
         let drawn = Self.draw(compartment, answer: answer, question: question)
         if text.contains("choose") {
-            await choose(run, text: text, draw: drawn)
+            await choose(run, text: text, draw: drawn, profile: answer.profile ?? compartment.defaultProfile,
+                         fromDefault: (answer.profile ?? compartment.defaultProfile) != compartment.defaultProfile)
             return
         }
         if text.contains("checkout") {
@@ -340,7 +344,7 @@ final class Fixture {
 
     /// A "choose" task, as `ChoiceTask` runs one: the researcher's options, the person's pick,
     /// then the buyer, whose brief carries the pick alone.
-    nonisolated private static func choose(_ run: LinkDesk.Run, text: String, draw: Footprint.Draw) async {
+    nonisolated private static func choose(_ run: LinkDesk.Run, text: String, draw: Footprint.Draw, profile: UUID, fromDefault: Bool) async {
         var options = Self.options
         if text.contains("held"), case .text(let street)? = SyntheticProfile.values[.streetAddress] {
             options[2] = ChoiceOption(id: "linen-overshirt", name: "Linen overshirt, olive, from \(street)", priceCents: 7_900, host: "shop.threshold.test")
@@ -374,6 +378,12 @@ final class Fixture {
         try? await Task.sleep(for: .milliseconds(400))
         footprint.agents.append(.init(provider: "scripted", brief: "Buy one \(option.name) (\(option.price ?? "")) from its page on \(option.host). Stop at the checkout form: Threshold fills it in.",
                                       wroteBrief: true, sawNoValue: true, steps: 5, seconds: 31, role: "buyer", engine: "scripted"))
+        let line = Commitment.Line(what: option.name, detail: nil, quantity: 1, unitMinor: option.priceCents ?? 0)
+        footprint.releases = [Footprint.Release(endpoint: "http://\(option.host)", profile: profile, fields: [.name, .streetAddress, .postalCode, .tel, .email],
+                                                fromDefault: fromDefault ? [.email] : [], commitment: .order([line], total: Commitment.Total(minorUnits: option.priceCents ?? 0, currency: "USD")),
+                                                approvedAt: Date(), faceID: true)]
+        footprint.pushes = [.authorization]
+        footprint.held = text.contains("two shops") ? ["address-and-browsing"] : []
         await run.update(footprint: footprint)
         await run.update(.completed, result: "1000")
     }
