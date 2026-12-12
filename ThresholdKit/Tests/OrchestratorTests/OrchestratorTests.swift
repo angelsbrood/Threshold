@@ -5,6 +5,7 @@ import Household
 @testable import Handoff
 import Loop
 import MockShop
+import Providers
 @testable import Orchestrator
 import Testing
 
@@ -57,6 +58,54 @@ struct OrchestratorTests {
     @Test func providersThatCantRunAreRefused() async throws {
         try await Orchestrator.Provider.scripted.check()
         await #expect(throws: Refusal.self) { try await Orchestrator.Provider.openai.check() }
+        try await Engine.scripted.check()
+        await #expect(throws: Refusal.self) { try await Engine.pcc.check() }
+        await #expect(throws: Refusal.self) { try await Engine.openai.check() }
+    }
+
+    // MARK: - Seats (milestone 7, A1)
+
+    @Test func theArrangementIsTodaysByDefault() {
+        let room = RoomManager.Settings(golden: URL(filePath: "/nowhere/golden.raw"), rooms: URL(filePath: "/nowhere/rooms"))
+        var options = Orchestrator.Options(task: "a task", provider: .scripted, out: URL(filePath: "/nowhere/run"), room: room)
+        #expect(options.arrangement.description == "–·–·S" && options.execution == .scripted)
+        options.local = .scripted
+        #expect(options.arrangement.description == "L·–·S" && options.arrangement.orchestration == Engine.localStandIns)
+        options.local = .omlx(key: "k")
+        #expect(options.arrangement.orchestration == .local("clef-oQ4e+Inkling-2-Mini-oQ4e-mtp"))
+        #expect(Orchestrator.Options(task: "a task", provider: .claude, out: URL(filePath: "/nowhere/run"), room: room).arrangement.description == "–·–·C")
+    }
+
+    @Test func theOptionsCheckTheBoundaryAndWhatIsntBuiltYet() throws {
+        let room = RoomManager.Settings(golden: URL(filePath: "/nowhere/golden.raw"), rooms: URL(filePath: "/nowhere/rooms"))
+        var options = Orchestrator.Options(task: "a task", provider: .scripted, out: URL(filePath: "/nowhere/run"), room: room)
+        options.local = .scripted
+        try options.check()
+        // An inside planner reading the draw, for an outside executor: the boundary refuses it
+        // before anything else.
+        options.planning = .local(Engine.inkling)
+        options.plannerReadsDraw = true
+        #expect(throws: Boundary.Refused.self) { try options.check() }
+        // Inside to inside keeps the boundary; the planning seat isn't built yet (A4).
+        options.execution = .local(Engine.qwen4)
+        #expect(throws: Refusal.self) { try options.check() }
+        options.planning = nil
+        options.plannerReadsDraw = false
+        // A local executor isn't built yet (A3), nor PCC.
+        #expect(throws: Refusal.self) { try options.check() }
+        options.execution = .pcc
+        #expect(throws: Refusal.self) { try options.check() }
+    }
+
+    @Test func anArrangementSetsTheSeatsAndMustAgreeWithTheLocalLayer() throws {
+        let room = RoomManager.Settings(golden: URL(filePath: "/nowhere/golden.raw"), rooms: URL(filePath: "/nowhere/rooms"))
+        var options = Orchestrator.Options(task: "a task", provider: .scripted, out: URL(filePath: "/nowhere/run"), room: room)
+        options.local = .scripted
+        try options.arrange(try Arrangement.parse("L·–·C", layer: Engine.localStandIns))
+        #expect(options.execution == .claude && options.planning == nil)
+        // L stands for the layer --local makes; another orchestration is refused.
+        #expect(throws: Refusal.self) { try options.arrange(Arrangement(orchestration: nil, execution: .scripted)) }
+        #expect(throws: Refusal.self) { try options.arrange(Arrangement(orchestration: .local("clef-oQ4e+Inkling-2-Mini-oQ4e-mtp"), execution: .scripted)) }
     }
 
     // MARK: - The summary of consecutive runs

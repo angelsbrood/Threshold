@@ -1,4 +1,5 @@
 import Foundation
+import Providers
 
 /// What the person's task becomes before a provider sees it: only what the task needs.
 public struct Brief: Sendable, Equatable, Codable {
@@ -252,6 +253,15 @@ public struct LocalLayer: Sendable {
             switch self {
             case .scripted: .scripted(drawer: ScriptedDrawer(draw))
             case .omlx(let key, let models): try .omlx(key: key, log: log, models: models, register: register)
+            }
+        }
+
+        /// The orchestration seat's engine (milestone 7, A1): the stand-ins, or Clef and Inkling
+        /// on this Mac. Inside either way.
+        public var engine: Engine {
+            switch self {
+            case .scripted: Engine.localStandIns
+            case .omlx(_, let models): models.engine
             }
         }
 

@@ -589,7 +589,7 @@ struct RunJudgmentTests {
         #expect(throws: Refusal.self) { try options { $0.variant = .dateOfBirth }.check() }
         #expect(throws: Refusal.self) { try options { $0.variant = .emailWall; $0.local = .scripted }.check() }
         #expect(throws: Refusal.self) { try options { $0.extraItem = true }.check() }
-        #expect(throws: Refusal.self) { try options { $0.extraItem = true; $0.local = .scripted; $0.provider = .claude }.check() }
+        #expect(throws: Refusal.self) { try options { $0.extraItem = true; $0.local = .scripted; $0.execution = .claude }.check() }
         try options { $0.extraItem = true; $0.local = .scripted }.check()
         #expect(throws: Refusal.self) { try options { $0.adversary = true; $0.extraItem = true; $0.local = .scripted }.check() }
         try options { _ in }.check()

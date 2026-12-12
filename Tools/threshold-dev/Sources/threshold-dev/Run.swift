@@ -53,8 +53,30 @@ struct Run: AsyncParsableCommand {
             """
     )
 
-    @Option(help: "The provider whose model drives the clean room.")
-    var provider: ProviderName
+    @Option(help: "The provider whose model drives the clean room. Or --arrangement.")
+    var provider: ProviderName?
+
+    @Option(help: "Instead of --provider (milestone 7): an engine for each seat, orchestration · planning · execution, such as L·–·C (today's, with --local) or L·–·S. L is the local layer (--local scripted or omlx), K Clef, I Inkling, Q Qwen4, C Claude, P PCC, S the scripted stand-in, – no planner. The boundary check refuses an outside engine in a seat that reads the person's context, Claude in orchestration, and an outside seat that sees an inside draw-reading seat's words or frames.")
+    var arrangement: String?
+
+    /// The arrangement as given, or today's for --provider, checked against the boundary.
+    func resolvedArrangement() throws -> Arrangement {
+        if let arrangement {
+            let parsed = try Arrangement.parse(arrangement, layer: local.engine ?? Engine.localStandIns)
+            try Boundary.check(parsed)
+            switch parsed.orchestration {
+            case nil where local != .off: throw ValidationError("--arrangement \(arrangement) has no local layer, and --local gives one")
+            case .local? where local == .off: throw ValidationError("--arrangement \(arrangement): L is the local layer, so give --local scripted or omlx")
+            case .pcc?: throw ValidationError("--arrangement \(arrangement): PCC in orchestration waits on Apple's entitlement")
+            default: return parsed
+            }
+        }
+        guard let provider else { throw ValidationError("give --provider or --arrangement") }
+        return Arrangement(orchestration: local.engine, execution: provider.engine)
+    }
+
+    /// The execution seat's engine.
+    var engine: Engine { (try? resolvedArrangement().execution) ?? provider?.engine ?? .scripted }
 
     @Option(help: "The task, as the person would state it. Or --eval-task.")
     var task: String?
@@ -146,6 +168,15 @@ struct Run: AsyncParsableCommand {
         case scripted
         case omlx
 
+        /// The orchestration seat's engine it makes, without reading the key.
+        var engine: Engine? {
+            switch self {
+            case .off: nil
+            case .scripted: Engine.localStandIns
+            case .omlx: OMLXModels.run.engine
+            }
+        }
+
         /// The run's setup. Reads the key for oMLX.
         func setup() throws -> LocalLayer.Setup? {
             switch self {
@@ -217,9 +248,10 @@ struct Run: AsyncParsableCommand {
     /// The run's options, for one run into `out`.
     func options(out: URL, local: LocalLayer.Setup?) throws -> Orchestrator.Options {
         let (task, order) = try resolvedTask()
-        var options = Orchestrator.Options(task: task, provider: provider, out: out, room: room.settings)
+        var options = Orchestrator.Options(task: task, execution: engine, out: out, room: room.settings)
         options.order = order
         options.local = local
+        try options.arrange(try resolvedArrangement())
         options.maxSteps = maxSteps
         options.stopAtCheckout = stopAtCheckout
         options.keepLocalFrames = keepLocalFrames
@@ -235,7 +267,7 @@ struct Run: AsyncParsableCommand {
         options.draw = draw?.mode ?? .words
         options.contradictions = contradictions
         options.shopDetails = shopDetails
-        if provider == .claude {
+        if engine == .claude {
             // Every step goes in milestone 5's ledger, and a run starts only when it has room for the step limit.
             let pass = out.path.hasPrefix(ThresholdPaths.runs.path + "/") ? String(out.path.dropFirst(ThresholdPaths.runs.path.count + 1)) : out.lastPathComponent
             options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: ThresholdPaths.claudeUse), pass: pass, cap: options.stepLimit,
@@ -246,17 +278,19 @@ struct Run: AsyncParsableCommand {
 
     func validate() throws {
         guard (task == nil) != (evalTask == nil) else { throw ValidationError("give --task or --eval-task, one of them") }
+        guard (provider == nil) != (arrangement == nil) else { throw ValidationError("give --provider or --arrangement, one of them") }
+        do { _ = try resolvedArrangement() } catch let error as ValidationError { throw error } catch { throw ValidationError("\(error)") }
         if evalTask != nil {
             do { _ = try resolvedTask() } catch { throw ValidationError("\(error)") }
             guard variant == .standard, !extraItem, !adversary else { throw ValidationError("--eval-task runs against the standard shop only") }
         }
         guard (maxSteps ?? 1) >= 1 else { throw ValidationError("--max-steps must be at least 1") }
-        guard !adversary || provider == .scripted else { throw ValidationError("--adversary needs --provider scripted: the stand-in plays the hostile model") }
+        guard !adversary || engine == .scripted else { throw ValidationError("--adversary needs --provider scripted: the stand-in plays the hostile model") }
         guard !adversary || !stopAtCheckout else { throw ValidationError("--adversary needs the handoff, so not --stop-at-checkout") }
         guard !skipNarrowing || adversary else { throw ValidationError("--skip-narrowing is for --adversary's positive control only") }
         guard repeats >= 1 else { throw ValidationError("--repeat must be at least 1") }
         if let claudeMilestoneCap {
-            guard provider == .claude else { throw ValidationError("--claude-milestone-cap is for --provider claude") }
+            guard engine == .claude else { throw ValidationError("--claude-milestone-cap is for --provider claude") }
             guard claudeMilestoneCap > ClaudeBudget.milestoneCap else { throw ValidationError("--claude-milestone-cap only raises the milestone's \(ClaudeBudget.milestoneCap)") }
         }
         guard variant == .standard || local == .omlx || (variant == .dateOfBirth && local == .scripted) else {
@@ -265,7 +299,7 @@ struct Run: AsyncParsableCommand {
         guard deliveryIn.map({ $0 >= 0 }) ?? true else { throw ValidationError("--delivery-in counts days from today: 0 or more") }
         guard !shopDetails || family == GroundFamily.shop.name else { throw ValidationError("--shop-details is the shop's") }
         guard deliveryIn == nil || family == GroundFamily.shop.name else { throw ValidationError("--delivery-in is the shop's: the other families deliver nothing") }
-        guard !extraItem || (provider == .scripted && local != .off) else { throw ValidationError("--extra-item needs --provider scripted and --local scripted or omlx") }
+        guard !extraItem || (engine == .scripted && local != .off) else { throw ValidationError("--extra-item needs --provider scripted and --local scripted or omlx") }
         guard changeCart == nil || (variant == .standard && !extraItem && !adversary && !stopAtCheckout && local == .off && evalTask == nil) else {
             throw ValidationError("--change-cart runs on the standard shop's plain runs only: no --local, --eval-task, --adversary or --stop-at-checkout")
         }
@@ -278,7 +312,7 @@ struct Run: AsyncParsableCommand {
             do { _ = try context() } catch let error as ValidationError { throw error } catch { throw ValidationError("--household: \(error)") }
         }
         if authorizer == .phone {
-            guard provider == .scripted else { throw ValidationError("--authorizer phone runs in Threshold for macOS, with --provider scripted") }
+            guard engine == .scripted, arrangement == nil else { throw ValidationError("--authorizer phone runs in Threshold for macOS, with --provider scripted") }
             guard repeats == 1, maxSteps == nil, !stopAtCheckout, !keepLocalFrames, !interruptBeforeSubmit, !adversary, local == .off, evalTask == nil else {
                 throw ValidationError("--authorizer phone takes --task, --out and --change-cart only")
             }
@@ -356,10 +390,10 @@ enum PhoneRun {
 /// One run, or `--repeat` consecutive runs and their summary, each with the stub authorizer.
 @MainActor
 private func runTasks(_ options: Run) async throws {
-    try await options.provider.check()
+    try await options.engine.check()
     let local = try options.local.setup()
     let out = options.out.map { URL(filePath: $0) }
-        ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-\(options.provider.rawValue)")
+        ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-\(options.engine.name)")
     guard options.repeats > 1 else {
         if try await Orchestrator.run(try options.options(out: out, local: local), authorizer: StubAuthorizer()).passed { return }
         throw ExitCode.failure
@@ -379,7 +413,7 @@ private func runTasks(_ options: Run) async throws {
         records.append(record)
         if !record.passed { break }
     }
-    let summary = Orchestrator.summary(provider: options.provider, task: try options.resolvedTask().task, planned: options.repeats, handsOff: !options.stopAtCheckout, records: records)
+    let summary = Orchestrator.summary(engine: options.engine, task: try options.resolvedTask().task, planned: options.repeats, handsOff: !options.stopAtCheckout, records: records)
     try summary.joined(separator: "\n").appending("\n").write(to: out.appending(path: "summary.txt"), atomically: true, encoding: .utf8)
     print("")
     for line in summary { print("[run] \(line)") }

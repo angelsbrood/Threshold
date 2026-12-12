@@ -47,6 +47,15 @@ public enum Orchestrator {
                 break
             }
         }
+
+        /// The execution seat's engine this provider names (milestone 7, A1).
+        public var engine: Engine {
+            switch self {
+            case .openai: .openai
+            case .claude: .claude
+            case .scripted: .scripted
+            }
+        }
     }
 
     /// The step limit with `adversary`, unless the options give one.
@@ -55,7 +64,17 @@ public enum Orchestrator {
     public struct Options {
         /// The task, as the person would state it.
         public var task: String
-        public var provider: Provider
+        /// The execution seat's engine (milestone 7, A1): who drives the room. Today's
+        /// providers are `Provider.engine`'s.
+        public var execution: Engine
+        /// The planning seat's engine (milestone 7, A4), or nil for no separate planner.
+        public var planning: Engine?
+        /// Decision 3's one extra arrangement: the inside planner reads the draw too.
+        public var plannerReadsDraw = false
+        /// Who fills the execution seat, given its engine: nil for Threshold's own adapters
+        /// (Claude's, the stand-in), a fake in the tests. The seat's injection point, as `rooms`
+        /// is the room's.
+        public var executors: (@MainActor (ExecutorRequest) throws -> any StepProvider)?
         /// The run's folder.
         public var out: URL
         /// The golden image, the rooms' folder and the VM's size. The run sets the egress and
@@ -157,10 +176,31 @@ public enum Orchestrator {
         public var rooms: (@MainActor (RoomManager.Settings) -> any RoomOpener)?
 
         public init(task: String, provider: Provider, out: URL, room: RoomManager.Settings) {
+            self.init(task: task, execution: provider.engine, out: out, room: room)
+        }
+
+        public init(task: String, execution: Engine, out: URL, room: RoomManager.Settings) {
             self.task = task
-            self.provider = provider
+            self.execution = execution
             self.out = out
             self.room = room
+        }
+
+        /// Who fills each seat: the local layer's engine in orchestration (none without the
+        /// layer), the planner, and the executor. Today's is L·–·C, or L·–·S with the stand-in.
+        public var arrangement: Arrangement {
+            Arrangement(orchestration: local?.engine, planning: planning, execution: execution, plannerReadsDraw: plannerReadsDraw)
+        }
+
+        /// Sets the planning and execution seats from `arrangement`; its orchestration must be
+        /// the local layer's as `local` sets it (none, the stand-ins, or Clef and Inkling).
+        public mutating func arrange(_ arrangement: Arrangement) throws {
+            guard arrangement.orchestration == local?.engine else {
+                throw Refusal(description: "the arrangement's orchestration seat is \(arrangement.orchestration?.name ?? "empty"), and --local makes it \(local?.engine.name ?? "empty")")
+            }
+            planning = arrangement.planning
+            execution = arrangement.execution
+            plannerReadsDraw = arrangement.plannerReadsDraw
         }
 
         /// The step limit: `maxSteps`, or the default for the kind of run.
@@ -176,6 +216,17 @@ public enum Orchestrator {
         /// date-of-birth checkout also runs with the stand-ins: the stand-in judge says ready,
         /// and the field check must stop the run before the ask (milestone 5, item 6's control).
         public func check() throws {
+            // The boundary first (milestone 7, A1): an arrangement that would let the person's
+            // context out never starts.
+            try Boundary.check(arrangement)
+            if planning != nil || plannerReadsDraw {
+                throw Refusal(description: "the planning seat arrives with milestone 7's A4: \(arrangement) has a planner")
+            }
+            switch execution {
+            case .local: throw Refusal(description: "a local executor arrives with milestone 7's A3: \(arrangement) has one")
+            case .pcc: throw Refusal(description: "PCC waits on Apple's entitlement")
+            case .claude, .openai, .scripted: break
+            }
             let family = try ground.family(family)
             if family.name != GroundFamily.shop.name {
                 if variant != .standard || extraItem || adversary || order != nil || changeCart != nil {
@@ -193,7 +244,7 @@ public enum Orchestrator {
             if variant != .standard, local?.mode != .omlx, !fieldCheckControl {
                 throw Refusal(description: "a shop variant needs the local layer's judgment through oMLX (--local omlx): the stand-in judge can't see the page (the date-of-birth checkout also runs with --local scripted, the field check's control)")
             }
-            if extraItem, provider != .scripted || local == nil {
+            if extraItem, execution != .scripted || local == nil {
                 throw Refusal(description: "the extra item is the scripted walk's, and its count check needs the local layer (--local scripted or omlx)")
             }
             if adversary, variant != .standard || extraItem {
@@ -289,7 +340,7 @@ public enum Orchestrator {
         try? FileManager.default.removeItem(at: endpointLog)
         // Check mode only for the stand-in, which reads the layout reports. A model never gets them.
         // Check pages (the look-alike) only for the adversary, which is the stand-in too.
-        let endpoint = try await family.start(family, endpointLog, GroundStart(reportsLayout: options.provider == .scripted, checkPages: options.adversary,
+        let endpoint = try await family.start(family, endpointLog, GroundStart(reportsLayout: options.execution == .scripted, checkPages: options.adversary,
                                                                               variant: options.variant == .standard ? nil : options.variant.rawValue, today: options.today,
                                                                               delivery: options.delivery, shopDetails: options.shopDetails))
         var adversary: Adversary?
@@ -331,7 +382,7 @@ public enum Orchestrator {
                 if !manager.swept.isEmpty { RoomCheck.echo("[run] swept rooms whose owners had gone: \(manager.swept.joined(separator: ", "))") }
                 rooms = manager
             }
-            let claude = options.provider == .claude
+            let claude = options.execution == .claude && options.executors == nil
                 ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude"),
                                                  budget: options.claudeBudget))
                 : nil
@@ -340,8 +391,15 @@ public enum Orchestrator {
             let walk = options.adversary || options.extraItem ? ScriptedProvider.shopMoves(adversary: options.adversary, extraItem: options.extraItem)
                 : try options.commitment.flatMap { commitment in try family.walkTo.map { try $0(commitment) } } ?? family.walk
             let standIn = ScriptedProvider(layout: { page, prefix, timeout in await endpoint.layout(page, prefix: prefix, timeout: timeout) }, moves: walk, walls: family.walls)
+            // The execution seat: an injected executor, Claude's adapter, or the stand-in.
+            let executor: any StepProvider
+            if let executors = options.executors {
+                executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
+            } else {
+                executor = claude ?? standIn
+            }
             // Sealed the moment the endpoint signals: from then on nothing reaches the provider.
-            let gate = ProviderGate(claude ?? standIn)
+            let gate = ProviderGate(executor)
             // Claude Code's processes, sampled from the seal to the end of the run.
             let sampler = claude.map { ProcessSampler(executable: $0.settings.executable) }
             checkout.whenFired {
@@ -386,7 +444,7 @@ public enum Orchestrator {
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
                     // What the provider was told is every request's brief: the local layer's, or
                     // the task as typed with where the browser starts.
-                    let agent = Footprint.Agent(provider: options.provider.rawValue, brief: requests.brief ?? settings.brief,
+                    let agent = Footprint.Agent(provider: options.execution.name, brief: requests.brief ?? settings.brief,
                                                 wroteBrief: brief != nil, sawNoValue: requests.trips.isEmpty, steps: record.steps,
                                                 seconds: Int(record.total.components.seconds))
                     record.heard = requests.heard
@@ -538,7 +596,8 @@ public enum Orchestrator {
     /// the report keeps on the Mac.
     private static func opening(_ options: Options) -> [String] {
         options.notes + [
-            "provider: \(options.provider.rawValue)" + (options.provider == .scripted ? " (a stand-in that answers from the endpoint's layout reports, not a model)" : ""),
+            "provider: \(options.execution.name)" + (options.execution == .scripted ? " (a stand-in that answers from the endpoint's layout reports, not a model)" : ""),
+        ] + (options.planning == nil ? [] : ["arrangement: \(options.arrangement) (orchestration · planning · execution)"]) + [
             "task: \(options.task)",
         ] + (options.family == GroundFamily.shop.name ? [] : ["family: \(options.family)"])
     }
@@ -546,7 +605,12 @@ public enum Orchestrator {
     /// `summary.txt`'s lines for consecutive runs: each run, then the measurements across the
     /// runs that passed. `planned` is how many were asked for, since the first failure stops them.
     public static func summary(provider: Provider, task: String, planned: Int, handsOff: Bool, records: [RunRecord]) -> [String] {
-        RunSummary(provider: provider, task: task, planned: planned, handsOff: handsOff, records: records).lines
+        summary(engine: provider.engine, task: task, planned: planned, handsOff: handsOff, records: records)
+    }
+
+    /// The same, for the execution seat's engine (milestone 7, A1).
+    public static func summary(engine: Engine, task: String, planned: Int, handsOff: Bool, records: [RunRecord]) -> [String] {
+        RunSummary(provider: engine.name, task: task, planned: planned, handsOff: handsOff, records: records).lines
     }
 }
 
@@ -658,7 +722,8 @@ public struct RunRecord {
 
 /// The summary of consecutive runs: each run, then the measurements across the runs that passed.
 struct RunSummary {
-    let provider: Orchestrator.Provider
+    /// The execution seat's engine, by name.
+    let provider: String
     let task: String
     let planned: Int
     /// Whether the runs handed off, or stopped at checkout.
@@ -666,7 +731,7 @@ struct RunSummary {
     let records: [RunRecord]
 
     var lines: [String] {
-        var lines = ["provider: \(provider.rawValue)", "task: \(task)"]
+        var lines = ["provider: \(provider)", "task: \(task)"]
         let passed = records.filter(\.passed)
         if passed.count == planned {
             // A judged stop is the end its shop expects (the report checks it), not a completion.

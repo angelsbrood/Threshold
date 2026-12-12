@@ -154,7 +154,7 @@ enum TaskRuns {
     /// stopped short in the person's terms (milestone 6) and who learned what (item 5).
     private static func run(_ options: Orchestrator.Options, authorizer: any Authorizer, log: Logger)
         async -> (ending: Ending, state: LinkWire.CardState, order: String?, detail: String?, reason: StopReason?, footprint: Footprint?) {
-        log.notice("run: \(options.out.path, privacy: .public), provider \(options.provider.rawValue, privacy: .public), local layer \(options.local?.description ?? "off", privacy: .public)")
+        log.notice("run: \(options.out.path, privacy: .public), arrangement \(options.arrangement.description, privacy: .public), local layer \(options.local?.description ?? "off", privacy: .public)")
         do {
             let record = try await Orchestrator.run(options, authorizer: authorizer)
             let end = record.endState?.description ?? "no end state"

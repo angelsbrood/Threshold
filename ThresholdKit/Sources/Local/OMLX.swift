@@ -4,6 +4,7 @@ import Foundation
 import FoundationModels
 import ImageIO
 import OMLXFoundationModels
+import Providers
 import Synchronization
 
 /// Where oMLX is, and which of its models do what.
@@ -41,6 +42,9 @@ public struct OMLXModels: Sendable, Equatable {
     /// judgment decided by Bayes at the frozen cost ratio, escalating when Clef is less sure than
     /// Learn-then-Test's choice for the chosen judge fixes on development. An eval's
     /// configuration keeps the stock requests and lines.
+    /// The orchestration seat's engine they make (milestone 7, A1): Clef and Inkling, inside.
+    public var engine: Engine { .local("\(decision)+\(reasoning)") }
+
     public static var run: OMLXModels {
         var models = OMLXModels()
         models.escalationCap = 2
