@@ -94,6 +94,20 @@ public final class KitSite: EndpointSite, Sendable {
         state.hold(session)
     }
 
+    /// The last item page with facts the site served whole, by its own log (milestone 7, B4):
+    /// the item, whose name and facts are an answer's typed rows. Nil before any. What a page
+    /// showed is read from the site's records and its spec, never from the page's text.
+    public var shown: KitItem? {
+        let pages = Dictionary(spec.items.filter { !($0.facts ?? []).isEmpty }.map { (path(.item, item: $0.id), $0) }) { first, _ in first }
+        return requests.last { $0.method == "GET" && $0.status == 200 && pages[Self.pathOnly($0.target)] != nil }
+            .flatMap { pages[Self.pathOnly($0.target)] }
+    }
+
+    /// A request target's path, without its query.
+    static func pathOnly(_ target: String) -> String {
+        String(target.prefix { $0 != "?" })
+    }
+
     public func reset() {
         state.reset()
     }

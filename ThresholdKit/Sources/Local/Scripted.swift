@@ -18,16 +18,20 @@ public struct ScriptedBriefWriter: BriefWriter {
 }
 
 /// The judge's stand-in: a fixture's answer for a frame it knows (by the frame's SHA-256), or
-/// what a standard run expects: ready at the checkout signal, done when the model ends its turn.
-/// It gives no done reason unless a fixture does.
+/// what a standard run expects: ready at the checkout signal, done when the model ends its turn,
+/// or ready then for a kind that commits to nothing (an answer, milestone 7, B4), whose run ends
+/// on the page with the answer. It gives no done reason unless a fixture does.
 public struct ScriptedJudge: Judge {
     public let name = "scripted"
     public var fixtures: [String: Judgment]
     public var reasons: [String: DoneReason]
+    /// Whether the run's kind commits to something; when it doesn't, the model's end is ready.
+    public var commits: Bool
 
-    public init(fixtures: [String: Judgment] = [:], reasons: [String: DoneReason] = [:]) {
+    public init(fixtures: [String: Judgment] = [:], reasons: [String: DoneReason] = [:], commits: Bool = true) {
         self.fixtures = fixtures
         self.reasons = reasons
+        self.commits = commits
     }
 
     public func reason(frame: Data, brief: String) async throws -> DoneReason? {
@@ -38,6 +42,7 @@ public struct ScriptedJudge: Judge {
         if let fixed = fixtures[frame.sha256] { return fixed }
         switch point {
         case .checkoutSignal: return Judgment(standing: .ready, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 1)
+        case .modelEnded where !commits: return Judgment(standing: .ready, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 1)
         case .modelEnded: return Judgment(standing: .done, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 0)
         }
     }

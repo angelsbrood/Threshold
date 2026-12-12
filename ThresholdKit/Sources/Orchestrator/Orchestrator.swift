@@ -422,7 +422,9 @@ public enum Orchestrator {
             record.debug = ((options.keepLocalFrames || options.skipNarrowing) && !options.stopAtCheckout) || options.wholeContext
             // The judgment, acting at the model's end of turn and at the signal (item 4).
             var judgment: RunJudgment?
-            if let layer, let brief { judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl")) }
+            if let layer, let brief {
+                judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.kind.descriptor?.commits ?? true)
+            }
             defer { judgment?.close() }
             let expectation = options.expectation
 
@@ -452,7 +454,7 @@ public enum Orchestrator {
                     record.heard = requests.heard
                     record.footprint = Footprint(agents: [agent], draw: draw?.footprint, grants: grants?.footprint,
                                                  releases: handoff?.approvals.map(Footprint.Release.init) ?? [],
-                                                 roomErased: room.removed == true && room.isStopped, checksPassed: false)
+                                                 roomErased: room.removed == true && room.isStopped, checksPassed: false, answer: record.endState?.answer)
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
                     grants?.check(run, canary: options.grantCanary, folder: out, brief: requests.brief ?? settings.brief, footprint: record.footprint)
                 }) { run, room in
@@ -531,7 +533,17 @@ public enum Orchestrator {
                     }
                     // Closed before any handoff: no released value reaches a local model.
                     judgment?.close()
-                    if let judged {
+                    if let judged, judged.reason == .answered {
+                        // An answer (milestone 7, B4): its rows from the endpoint's own records,
+                        // never the frame or a model's words; none there, and nothing reaches the card.
+                        if let answer = endpoint.answer {
+                            record.endState = .answered(answer)
+                            run.note("the run found its answer: \(answer.description); nothing was asked of the phone, and nothing released")
+                        } else {
+                            record.endState = .judged(Judged(point: judged.point, verdict: judged.verdict, reason: .noAnswer))
+                            run.note("the judge found the answer, but the \(family.name) log shows none: nothing reaches the card")
+                        }
+                    } else if let judged {
                         record.endState = .judged(judged)
                         run.note("the run stopped before any ask: nothing was asked of the phone, and nothing released")
                     } else if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
@@ -630,6 +642,9 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
     case handoffFailed(String)
     /// The local layer's judgment stopped the run (milestone 4, item 4), before any ask.
     case judged(Judged)
+    /// The task found out what it asked (milestone 7, B4): the answer the endpoint's records
+    /// show, with nothing committed and nothing asked of the phone.
+    case answered(Answer)
 
     public var description: String {
         switch self {
@@ -638,6 +653,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .handoffRefused(let why, _): "handoffRefused (\(why))"
         case .handoffFailed(let why): "handoffFailed (\(why))"
         case .judged(let judged): "judged (\(judged))"
+        case .answered(let answer): "answered (\(answer.description))"
         }
     }
 
@@ -650,10 +666,16 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .handoffRefused(let why, _): (.refused, why)
         case .handoffFailed(let why): (.failed, why)
         case .judged(let judged): (.refused, judged.reason.card)
+        case .answered: (.completed, nil)
         case .loop(.modelEnded): (.failed, "the provider stopped before the last page")
         case .loop(.stepLimit): (.failed, "the provider stopped before the last page: it reached its step limit")
         case .loop(.readyForAuthorization): (.failed, "the run stopped at the last page, before the handoff")
         }
+    }
+
+    /// The answer, when the task found one.
+    public var answer: Answer? {
+        if case .answered(let answer) = self { answer } else { nil }
     }
 
     /// The filler's refusal as an end.
@@ -668,6 +690,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .handoffRefused(_, let stop): stop
         case .handoffFailed: .handoffFailed
         case .judged: .judged
+        case .answered: nil
         case .loop(.modelEnded): .providerStopped
         case .loop(.stepLimit): .stepLimit
         case .loop(.readyForAuthorization): .stoppedAtTheSignal

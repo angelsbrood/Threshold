@@ -376,6 +376,12 @@ struct ScriptedLocalTests {
         #expect(try await judge.judge(frame: png(width: 9), brief: "b", at: .modelEnded).standing == .done)
         #expect(try await judge.judge(frame: frame, brief: "b", at: .checkoutSignal) == refused)
         #expect(LocalLayer.scripted().wire == nil)
+        // An answer's run ends on the page with the answer (milestone 7, B4), from the register's kind.
+        #expect(try await ScriptedJudge(commits: false).judge(frame: png(width: 9), brief: "b", at: .modelEnded).verdict == .ready)
+        let answering = try LocalLayer.Setup.scripted.layer(log: FileManager.default.temporaryDirectory.appending(path: "unused.jsonl"), register: .answer)
+        #expect(try await answering.judge.judge(frame: png(width: 9), brief: "b", at: .modelEnded).verdict == .ready)
+        let shopping = try LocalLayer.Setup.scripted.layer(log: FileManager.default.temporaryDirectory.appending(path: "unused.jsonl"), register: .message)
+        #expect(try await shopping.judge.judge(frame: png(width: 9), brief: "b", at: .modelEnded).standing == .done)
         // No reason, unless a fixture gives one.
         #expect(try await judge.reason(frame: frame, brief: "b") == nil)
         #expect(try await ScriptedJudge(reasons: [frame.sha256: .soldOut]).reason(frame: frame, brief: "b") == .soldOut)

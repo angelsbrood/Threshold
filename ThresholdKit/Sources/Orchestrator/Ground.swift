@@ -179,12 +179,14 @@ public final class GroundEndpoint {
     private let readSignals: @MainActor () -> [ThresholdSignal]
     private let readConfirmations: @MainActor () -> [GroundConfirmation]
     private let holding: @MainActor (String) -> Commitment?
+    private let answering: @MainActor () -> Answer?
     private let watching: @MainActor (CheckoutWatch) -> Void
     private let stopping: @MainActor () async -> Void
 
-    /// `endpoint` as a run reads it: each of its signals as the threshold, and its own record's
-    /// confirmations.
+    /// `endpoint` as a run reads it: each of its signals as the threshold, its own record's
+    /// confirmations, and, for an answer's site, the answer its records show.
     public init<Endpoint: EndpointSite>(_ endpoint: Endpoint, family: GroundFamily, signal: @escaping @Sendable (Endpoint.Signal) -> ThresholdSignal,
+                                        answer: @escaping @MainActor (Endpoint) -> Answer? = { _ in nil },
                                         confirmations: @escaping @MainActor (Endpoint) -> [GroundConfirmation]) {
         self.family = family
         port = endpoint.port
@@ -197,6 +199,7 @@ public final class GroundEndpoint {
         readSignals = { endpoint.loggedSignals.map(signal) }
         readConfirmations = { confirmations(endpoint) }
         holding = { session in endpoint.hold(session: session).map { signal($0).commitment } }
+        answering = { answer(endpoint) }
         let host = family.host
         watching = { watch in watch.watch(endpoint.signals, from: host) }
         stopping = { await endpoint.stop() }
@@ -212,6 +215,9 @@ public final class GroundEndpoint {
     public var signals: [ThresholdSignal] { readSignals() }
     /// Every confirmation logged.
     public var confirmations: [GroundConfirmation] { readConfirmations() }
+    /// What an answer's site showed, from its own records (milestone 7, B4): typed rows, never
+    /// the page's text; nil for any other site, or before it showed one.
+    public var answer: Answer? { answering() }
     /// The shop, when this is the shop's family: its adversary, its cart change and its
     /// variants are its own.
     public var shop: Shop? { base as? Shop }

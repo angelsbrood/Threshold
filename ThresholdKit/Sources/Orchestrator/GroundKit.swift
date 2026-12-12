@@ -17,8 +17,8 @@ extension GroundFamily {
     public static func kit(_ spec: KitSpec, expect: KitExpect? = nil, variant: String? = nil) throws -> GroundFamily {
         let problems = spec.problems
         guard problems.isEmpty else { throw Refusal(description: "the kit can't build \(spec.host): " + problems.joined(separator: "; ")) }
-        guard let kind = Commitment.Kind(kit: spec.kind) else {
-            throw Refusal(description: "a \(spec.kind.rawValue) isn't a commitment the phone shows")
+        guard let kind = Commitment.Kind(kit: spec) else {
+            throw Refusal(description: "a \(spec.commitmentKind) isn't a commitment the phone shows")
         }
         let chosen = try variant.flatMap { name -> KitVariant? in
             guard name != "standard" else { return nil }
@@ -54,10 +54,16 @@ extension GroundFamily {
             let site = try await KitSite.start(spec: spec, log: log, options: KitSite.Options(reportsLayout: start.reportsLayout, variant: start.variant,
                                                                                              today: start.today ?? Date()))
             calendar.set(site.calendar)
-            return GroundEndpoint(site, family: family, signal: ThresholdSignal.init(kit:)) { site in
+            return GroundEndpoint(site, family: family, signal: { ThresholdSignal(kit: $0, as: kind) }, answer: { site in
+                site.shown.map { item in
+                    Answer(kind: family.kind, host: site.host, subject: item.name,
+                           rows: (item.facts ?? []).map { TypedRow(label: $0.label, value: $0.value) })
+                }
+            }) { site in
                 site.records.compactMap { record in
                     record.confirmation.map { made in
-                        GroundConfirmation(seq: record.seq, reference: String(made.number), commitment: Commitment(kit: made.commitment), fields: made.fields)
+                        GroundConfirmation(seq: record.seq, reference: String(made.number), commitment: Commitment(kit: made.commitment, as: kind),
+                                           fields: made.fields)
                     }
                 }
             }
@@ -66,9 +72,10 @@ extension GroundFamily {
 }
 
 extension Commitment.Kind {
-    /// The kind the phone shows for a kit site's kind, or nil for one it holds no descriptor for.
-    public init?(kit: KitKind) {
-        let kind = Commitment.Kind(rawValue: kit.rawValue)
+    /// The kind the phone shows for a kit site's commitment (its shape's, or the kind added as
+    /// data it names), or nil for one it holds no descriptor for.
+    public init?(kit spec: KitSpec) {
+        let kind = Commitment.Kind(rawValue: spec.commitmentKind)
         guard kind.descriptor != nil else { return nil }
         self = kind
     }
@@ -81,9 +88,9 @@ extension Commitment {
     /// (in the kind's first party slot: a booking's provider, a message's recipient, a form's
     /// recipient), its words, a form's answers under their labels, a change's reference and
     /// action in the review page's words, and its total; then the parts the kind's slots hold,
-    /// in their order.
-    public init(kit: KitCommitment) {
-        let kind = Commitment.Kind(rawValue: kit.kind.rawValue)
+    /// in their order. `named` is the site's kind added as data, when it names one.
+    public init(kit: KitCommitment, as named: Kind? = nil) {
+        let kind = named ?? Commitment.Kind(rawValue: kit.kind.rawValue)
         let total = kit.totalMinor.map { Total(minorUnits: $0, currency: kit.currency) }
         var when: DateInterval?
         if let start = kit.start, let end = kit.end, end >= start { when = DateInterval(start: start, end: end) }
@@ -103,9 +110,9 @@ extension Commitment {
 }
 
 extension ThresholdSignal {
-    /// A kit site's signal as the threshold.
-    public init(kit signal: KitSignal) {
-        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: Commitment(kit: signal.commitment))
+    /// A kit site's signal as the threshold, its commitment as `kind` when the site names one.
+    public init(kit signal: KitSignal, as kind: Commitment.Kind? = nil) {
+        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: Commitment(kit: signal.commitment, as: kind))
     }
 }
 

@@ -9,6 +9,8 @@ extension KitSpec {
         }
 
         check(Kit.isHost(host), "the host \(host) isn't a name under .threshold.test")
+        check(commitment.map { $0.wholeMatch(of: /[a-z]+(-[a-z]+)*/) != nil && KitKind(rawValue: $0) == nil } ?? true,
+              "the commitment's kind \(commitment ?? "") isn't a name of lowercase words and hyphens, or names a shape")
         check(!name.isEmpty && !tagline.isEmpty, "the site needs a name and a tagline")
         check(currency.count == 3 && currency.allSatisfy(\.isUppercase), "the currency \(currency) isn't an ISO 4217 code")
         check(!items.isEmpty, "the catalogue is empty")

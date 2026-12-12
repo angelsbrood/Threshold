@@ -30,6 +30,12 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
         case notFinished
         /// The judge gave no answer, or had no frame: the run stops, as nothing vouches for it.
         case notJudged
+        // An answer (milestone 7, B4).
+        /// Ready on a kind that commits to nothing: the page answers the brief, and the run ends
+        /// with the answer the endpoint's records show.
+        case answered
+        /// Answered, but the endpoint's records show no answer: nothing reaches the card.
+        case noAnswer
 
         /// The card's line.
         public var card: String {
@@ -48,6 +54,8 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
             case .noOrderLines: "The last page didn't list what it commits to"
             case .notFinished: "The agent stopped before finishing"
             case .notJudged: "The local layer couldn't judge the page"
+            case .answered: "Found on the site"
+            case .noAnswer: "The site's records show no answer"
             }
         }
 
@@ -89,7 +97,9 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
 /// The local layer's judgment, acting (milestone 4, item 4; in shadow before it).
 /// - When the model ends its turn, the judge judges the loop's last frame against the brief:
 ///   done or asking for more stops the run; not yet sends the loop back once, with a sharper
-///   brief; a second not yet, or none with no steps left, stops it as not finished.
+///   brief; a second not yet, or none with no steps left, stops it as not finished. For a kind
+///   that commits to nothing (an answer, milestone 7, B4), ready there is the answer: the run
+///   stops as answered, and the answer comes from the endpoint's records, never the frame.
 /// - At the checkout signal, after the seal and before the ask, it judges a fresh frame of the
 ///   checkout, and the order's count is checked without a model: the sum of the endpoint's own
 ///   lines must be the brief's count. Only ready, with the counts equal, goes on to the phone.
@@ -152,6 +162,9 @@ final class RunJudgment {
     let layer: LocalLayer
     /// The brief the provider got, which the judge judges against.
     let brief: String
+    /// Whether the run's kind commits to anything: without a commitment, ready at the model's
+    /// end is the answer.
+    let commits: Bool
     /// How many items it asks for in all.
     let count: Int?
     private let log: JSONLines<Line>
@@ -160,10 +173,12 @@ final class RunJudgment {
     private(set) var reasonsAsked = 0
     private(set) var closedAt: Date?
 
-    /// `layer` has written `brief`, through its wire. The log goes to `log`.
-    init(_ layer: LocalLayer, brief: Brief, log: URL) throws {
+    /// `layer` has written `brief`, through its wire, for a kind that commits to something or,
+    /// as an answer, doesn't. The log goes to `log`.
+    init(_ layer: LocalLayer, brief: Brief, log: URL, commits: Bool = true) throws {
         self.layer = layer
         self.brief = brief.text
+        self.commits = commits
         count = brief.count
         self.log = try JSONLines(url: log)
     }
@@ -192,6 +207,9 @@ final class RunJudgment {
             decision = .stop(Judged(point: .modelEnded, verdict: .done, reason: Judged.Reason(await doneReason(run, png: png))))
         case .askingForMore:
             decision = .stop(Judged(point: .modelEnded, verdict: .askingForMore, reason: Judged.Reason(askingForMore: judgment)))
+        case .ready where !commits:
+            // The page answers the brief: nothing to commit to, so no signal will come.
+            decision = .stop(Judged(point: .modelEnded, verdict: .ready, reason: .answered))
         case .notYet, .ready:
             // Ready without the signal can't be right: the checkout hasn't been served.
             if wentBack || stepsLeft < 1 {

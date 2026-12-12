@@ -9,7 +9,9 @@ import Synchronization
 /// and no phone view changes for it.
 ///
 /// The phone shows only a commitment its descriptor admits (`admits(_:)`), so the person sees
-/// every part the release signs. A kind the phone has no descriptor for isn't shown.
+/// every part the release signs. A kind the phone has no descriptor for isn't shown. A kind
+/// with no slots commits to nothing (`commits`): an answer, whose result is typed rows read
+/// from the endpoint's records (`Answer`), with nothing released and no Face ID.
 public struct CommitmentKind: Sendable, Equatable, Codable {
     /// Its id, as the commitment names it.
     public var kind: Commitment.Kind
@@ -240,17 +242,22 @@ public struct CommitmentKind: Sendable, Equatable, Codable {
         }
     }
 
+    /// Whether a task of this kind commits to anything: a kind with no slots, an answer, doesn't,
+    /// and has nothing to release.
+    public var commits: Bool { !slots.isEmpty }
+
     /// The slot for `role`, if the kind has one.
     public func slot(_ role: String) -> Slot? {
         slots.first { $0.role == role }
     }
 
     /// Whether the phone can show `commitment` whole, so the person sees every part the release
-    /// signs: it's this kind's; each part fills one of its slots, by role and type, in the slots'
-    /// order; each slot holds as many parts as it allows; named parts aren't blank; labelled
-    /// slots' parts carry a label and others none; and each line's quantity is as its slot asks.
+    /// signs: it's this kind's, and the kind commits to something; each part fills one of its
+    /// slots, by role and type, in the slots' order; each slot holds as many parts as it allows;
+    /// named parts aren't blank; labelled slots' parts carry a label and others none; and each
+    /// line's quantity is as its slot asks.
     public func admits(_ commitment: Commitment) -> Bool {
-        guard commitment.kind == kind else { return false }
+        guard commitment.kind == kind, commits else { return false }
         let blank = { (text: String?) in (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         var position = 0
         var counts: [String: Int] = [:]
@@ -306,7 +313,7 @@ public enum CommitmentKinds {
         Dictionary(uniqueKeysWithValues: builtIn.map { ($0.kind, $0) }))
 
     /// The kinds this build ships with.
-    public static let builtIn: [CommitmentKind] = [order, booking, message, form, change]
+    public static let builtIn: [CommitmentKind] = [order, booking, message, form, change, answer]
 
     /// The registered descriptor for `kind`, or nil.
     public static func descriptor(_ kind: Commitment.Kind) -> CommitmentKind? {
@@ -433,6 +440,21 @@ extension CommitmentKinds {
         sheet: .init(title: "Make this change at {host}?", header: "Change", held: "{host} holds this change for {countdown}.",
                      nothingSent: "Nothing was sent to {host}.", notSent: "Not sent. {host} got nothing.", expired: "{host} stopped holding this change.",
                      completed: "Changed {summary}, as {label}.", block: "{action}: {summary}."))
+}
+
+extension CommitmentKinds {
+    /// An answer: something found out, with no commitment. Its result is typed rows from the
+    /// endpoint's records (`Answer`); its sheet's words for a release are never used, as it asks
+    /// for none.
+    public static let answer = CommitmentKind(
+        kind: .answer,
+        slots: [],
+        count: .init(.nothing),
+        fills: [],
+        words: .init(article: "an answer", holds: "answer"),
+        sheet: .init(title: "Nothing to send to {host}", header: "Answer", held: "Nothing is held.", nothingSent: "Nothing was sent to {host}.",
+                     notSent: "Nothing was sent to {host}.", expired: "Nothing was sent to {host}.", completed: "Found “{summary}”, from {host}.",
+                     block: "The answer, from {host}: “{summary}”."))
 }
 
 /// A template's pieces (B4): its words, and each `{slot}` between them, as the phone builds its

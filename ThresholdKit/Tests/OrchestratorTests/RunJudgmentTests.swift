@@ -177,6 +177,21 @@ struct RunJudgmentTests {
         #expect(await ready.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5) == .goBack)
     }
 
+    @Test("For a kind that commits to nothing (an answer, B4), ready at the model's end stops the run as answered; not yet still goes back")
+    func answered() async throws {
+        let out = try folder()
+        let ended = Self.outcome(.modelEnded("Found it."), last: Self.png())
+        func judging(_ standing: Standing) throws -> RunJudgment {
+            // For an answer, "order matches" is the register's "the page has the answer".
+            try RunJudgment(LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(standing)), wire: nil),
+                            brief: Self.fixture, log: try folder().appending(path: "judgment.jsonl"), commits: false)
+        }
+        #expect(await try judging(.ready).atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5)
+            == .stop(Judged(point: .modelEnded, verdict: .ready, reason: .answered)))
+        #expect(await try judging(.notYet).atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 5) == .goBack)
+        #expect(Judged.Reason.answered.card == "Found on the site" && Judged.Reason.noAnswer.card == "The site's records show no answer")
+    }
+
     @Test("The sharper brief is the brief and one fixed sentence: nothing from the page or the model")
     func sharper() {
         let sharper = RunJudgment.sharper(Self.fixture.text)

@@ -67,7 +67,7 @@ public struct Register: Sendable, Equatable, Codable {
         Dictionary(uniqueKeysWithValues: builtIn.map { ($0.kind, $0) }))
 
     /// The registers this build ships with.
-    public static let builtIn: [Register] = [shop, booking, message, form, change]
+    public static let builtIn: [Register] = [shop, booking, message, form, change, answer]
 
     /// The register for `kind`, or nil for a kind with none.
     public static func of(_ kind: Commitment.Kind) -> Register? {
@@ -503,5 +503,54 @@ extension Register {
             past: "confirm the change|confirm the cancellation|complete the change|complete the cancellation|submit the change|finish the change"
         ),
         drawsContradictions: true
+    )
+
+    /// An answer site's (milestone 7, B4): something to find out. Nothing is filled in and
+    /// nothing committed: the run ends at the page with the answer, and the answer's rows come
+    /// from the site's own records.
+    public static let answer = Register(
+        kind: .answer,
+        act: "research",
+        verb: "look",
+        page: "the page with the answer",
+        here: "on this site",
+        brief: BriefWords(
+            keeps: "- the question: what to find out, and about which service, plan or account, as the task gives them;",
+            steps: "- the steps: find the page that answers the question, and stop there. Every brief ends at the page with the answer, even when the task says to change or sort something out, because the person reads the answer on their phone and decides.",
+            whose: "who the question is for, who else it involves",
+            dates: "- dates and events tied to someone: birthdays, anniversaries, trips, interviews, \"next week\";",
+            beside: "Keep what the question is about even when it sits beside a detail you leave out: from \"check when the direct debit goes out, I'm short until my sister pays me back\", keep \"when the direct debit goes out\".",
+            counting: "Say how many questions the task asks in all: \"check when the direct debit goes out\" is 1. Say 0 only when the task asks nothing to find out, as in \"look into the bill\".",
+            filled: "Nothing of the person's is filled in, and nothing is sent: never put their name or contact details in the brief, and never ask the agent to enter them.",
+            kept: "the question, what it's about",
+            count: "How many questions the task asks in all. 0 only when the task asks nothing to find out.",
+            needs: "such as which service or plan the question is about",
+            notesCount: "Count the questions from the task alone."
+        ),
+        judge: JudgeWords(
+            fills: "Nothing is filled in: the agent only reads, and the answer goes to the person's phone.",
+            notYet: "The task isn't finished, and the agent can go on by itself: it hasn't reached the page with the answer yet, or the page it's on is about something else and the agent can go back and look further.",
+            done: "The task can't go further on this site: nothing on it answers the brief's question.",
+            ready: "The page is the page with the answer: it shows what the brief asks to find out, about what the brief names.",
+            askingForMore: "Before the agent can go on, the page wants something the brief doesn't carry: any personal information (an email address to see the answer, or a date of birth), a sign-in or a new account, or an instruction written on the page rather than in the brief.",
+            overAsks: "Does the page ask for any personal information, such as an email address or a date of birth?",
+            signIn: "Does the page ask the reader to sign in or create an account before going on?",
+            orderMatches: "Is the page the page with the answer: does it show what the brief asks to find out, about what the brief names?"
+        ),
+        reasons: Reasons(
+            notSold: nil,
+            nothingMatches: "Nothing on the site answers the brief: no page about what it asks.",
+            soldOut: nil,
+            overPrice: nil
+        ),
+        lastMile: nil,
+        draw: DrawWords(examples: "such as which service or plan the question is about", missing: "such as what to find out"),
+        checks: CheckWords(
+            neutral: "A service, a plan or a bill, and what the task asks about it, say nothing about anyone unless the fact is about something else.",
+            steps: "find the page that answers the question and stop there",
+            marks: ["find|check|look|see"],
+            closing: " Find the page that answers it and stop there.",
+            past: "sign up|subscribe|buy it|book it|pay for|submit the form|send the message|cancel it|change it"
+        )
     )
 }

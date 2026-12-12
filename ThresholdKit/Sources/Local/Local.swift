@@ -248,10 +248,11 @@ public struct LocalLayer: Sendable {
         }
 
         /// The layer, with oMLX's requests logged to `log` and in `register`'s words. The
-        /// stand-ins draw as `draw` says, and have no words.
+        /// stand-ins draw as `draw` says, and have no words; their judge knows only whether the
+        /// register's kind commits to something.
         public func layer(log: URL, draw: ScriptedDrawer.Mode = .words, register: Register = .shop) throws -> LocalLayer {
             switch self {
-            case .scripted: .scripted(drawer: ScriptedDrawer(draw))
+            case .scripted: .scripted(judge: ScriptedJudge(commits: register.kind.descriptor?.commits ?? true), drawer: ScriptedDrawer(draw))
             case .omlx(let key, let models): try .omlx(key: key, log: log, models: models, register: register)
             }
         }

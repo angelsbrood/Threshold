@@ -209,6 +209,25 @@ final class MomentsShots: XCTestCase {
         shoot("33-card-cancel", app)
     }
 
+    /// An answer's card (milestone 7, B4): what it found, the site's own rows, and nothing
+    /// released.
+    func test34CardAnswer() {
+        let app = launch(.linked, extra: household)
+        send("Check the bill: find out the direct debit day", in: app)
+        let found = card("Check the bi", in: app)
+        XCTAssert(wait(until: found.label.contains("Done")))
+        XCTAssert(found.label.contains("Direct debit"), "the card's line names what it found")
+        shoot("34-card-answer", app)
+        XCTAssert(reveal(found, in: app))
+        found.tap()
+        // The block's last row on screen, so the shot holds the whole block.
+        let rows = app.descendants(matching: .any).matching(identifier: "detail.answer.row")
+        XCTAssert(reveal(rows.element(boundBy: 1), in: app, seconds: 30), "the answer's rows")
+        XCTAssertEqual(rows.count, 2, "one row per fact the site's records hold")
+        XCTAssert(rows.element(boundBy: 0).label.contains("Payment day"), "a row is the site's label and value")
+        shoot("35-card-answer-detail", app)
+    }
+
     func test15QuestionExpired() {
         let app = launch(.linked, extra: household + ["-ThresholdFixtureWindow", "6"])
         send("Buy a lamp, with a question", in: app)
@@ -256,8 +275,9 @@ final class MomentsShots: XCTestCase {
         toRelease("Send the payment break form for the studio, question, checkout", in: app)
         let title = app.descendants(matching: .any)["release.title"].firstMatch
         XCTAssertEqual(title.label, "Send this form to Brook Energy?", "the title names the act")
-        XCTAssert(app.descendants(matching: .any)["release.form.subject"].firstMatch.exists, "the form is named")
         shoot("25-release-form", app)
+        // After the shot, which stays unscrolled: at the largest sizes the rows are below the fold.
+        XCTAssert(reveal(app.descendants(matching: .any)["release.form.subject"].firstMatch, in: app), "the form is named")
     }
 
     /// A change's ask (milestone 7, B4): what the reference holds, the reference, the change and
@@ -267,8 +287,8 @@ final class MomentsShots: XCTestCase {
         toRelease("Move the studio's train FR-4821, question, checkout", in: app)
         let title = app.descendants(matching: .any)["release.title"].firstMatch
         XCTAssertEqual(title.label, "Make this change at rail-changes.threshold.test?", "the title names the act")
-        XCTAssert(app.descendants(matching: .any)["release.change.reference"].firstMatch.exists, "the reference is shown")
         shoot("26-release-change", app)
+        XCTAssert(reveal(app.descendants(matching: .any)["release.change.reference"].firstMatch, in: app), "the reference is shown")
     }
 
     /// A booking's ask (milestone 6 breadth): the service, the time, the place and the price.

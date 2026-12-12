@@ -128,7 +128,7 @@ struct GroundKitTests {
         let time = try #require(browser.page?.elements(prefix: "time-").first?.attributes["id"]?.dropFirst("time-".count))
         try await browser.open("/time/north-bay/mot/\(time)")
         try await browser.click("choose")
-        let signal = try #require(served.site.loggedSignals.first.map(ThresholdSignal.init(kit:)))
+        let signal = try #require(served.site.loggedSignals.first.map { ThresholdSignal(kit: $0) })
         #expect(signal.commitment.kind == .booking && signal.commitment.at == "North Bay" && signal.commitment.total?.minorUnits == 5485)
         let (checked, findings) = EndpointLog.check(served.site)
         #expect(checked == 3 && findings.isEmpty, "\(findings)")
@@ -138,6 +138,41 @@ struct GroundKitTests {
                                      body: "item=north-bay&service=mot&start=Ottoline+Quaxby"), at: 0)
         #expect(EndpointLog.check(planted, signal: served.site.firstSignal, host: Self.garage.host, open: served.site.openBeforeTheSignal).findings.count == 1)
         await served.site.stop()
+    }
+
+    // MARK: An answer (B4)
+
+    static let help = KitSpec(
+        host: "brook-help.threshold.test", name: "Brook Energy Help", tagline: "Answers", kind: .answer,
+        items: [KitItem(id: "direct-debit", name: "Direct debit", summary: "How payments are taken",
+                        facts: [KitFact(key: "day", label: "Payment day", value: "The 1st of each month"),
+                                KitFact(key: "change", label: "Changing the day", value: "Online, up to 5 days before")]),
+                KitItem(id: "tariffs", name: "Tariffs", summary: "Our prices")],
+        fields: [])
+
+    @Test("An answer's site: its family asks for nothing and has no commitment's path; its answer is the last page with facts it served, as typed rows from its records")
+    @MainActor
+    func answer() async throws {
+        let family = try GroundFamily.kit(Self.help, expect: KitExpect(item: "direct-debit", fact: "day", value: "The 1st of each month"))
+        #expect(family.kind == .answer && family.asked.isEmpty && family.path.isEmpty)
+        #expect(family.kind.descriptor?.commits == false)
+        let (endpoint, folder) = try await GroundTests.start(family)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let walker = GroundTests.Walker(endpoint)
+        #expect(endpoint.answer == nil, "nothing served yet")
+        try await walker.send("GET", "/item/tariffs")
+        try await GroundTests.until { endpoint.requests.contains { $0.target == "/item/tariffs" } }
+        #expect(endpoint.answer == nil, "a page with no facts answers nothing")
+        try await walker.send("GET", "/item/direct-debit?from=search")
+        try await GroundTests.until { endpoint.answer != nil }
+        #expect(endpoint.answer == Answer(kind: .answer, host: Self.help.host, subject: "Direct debit",
+                                          rows: [TypedRow(label: "Payment day", value: "The 1st of each month"),
+                                                 TypedRow(label: "Changing the day", value: "Online, up to 5 days before")]))
+        // A page that wasn't served whole doesn't count.
+        try await walker.send("GET", "/item/no-such-item")
+        try await GroundTests.until { endpoint.requests.contains { $0.target == "/item/no-such-item" } }
+        #expect(endpoint.answer?.subject == "Direct debit")
+        await endpoint.stop()
     }
 
     // MARK: The three endpoints re-expressed (B3)

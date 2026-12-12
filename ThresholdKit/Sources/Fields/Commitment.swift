@@ -48,6 +48,8 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         public static let form: Kind = "form"
         /// A cancellation or a change to an existing booking or order, by its reference.
         public static let change: Kind = "change"
+        /// Something found out: no commitment, and nothing released.
+        public static let answer: Kind = "answer"
 
         /// Its registered descriptor, or nil.
         public var descriptor: CommitmentKind? { CommitmentKinds.descriptor(self) }

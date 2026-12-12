@@ -100,6 +100,29 @@ struct FootprintTests {
         #expect(screened.footprint?.agents[0].brief == nil && screened.footprint?.agents[0].briefWithheld == true)
     }
 
+    @Test("An answer rides on the footprint, written only when there is one; the largest, with the longest briefs, fits the frame cap")
+    func anAnswerRides() throws {
+        var footprint = Self.footprint()
+        footprint.releases = []
+        footprint.answer = Answer(kind: .answer, host: "brook-help.threshold.test", subject: "Direct debit",
+                                  rows: [TypedRow(label: "Payment day", value: "The 1st of each month")])
+        let card = Self.card(footprint)
+        #expect(try JSONDecoder().decode(LinkWire.Card.self, from: try Self.body(card)) == card)
+        #expect(!String(decoding: try Self.body(Self.card(Self.footprint())), as: UTF8.self).contains(#""answer":"#))
+
+        let long = String(repeating: "é", count: Answer.textLimit)
+        let largest = Answer(kind: .answer, host: "brook-help.threshold.test", subject: long,
+                             rows: Array(repeating: TypedRow(label: long, value: long), count: Answer.rowLimit + 5))
+        #expect(largest.rows.count == Answer.rowLimit && largest.subject.utf8.count <= Answer.textLimit)
+        #expect(largest.rows.allSatisfy { $0.label.utf8.count <= Answer.textLimit && $0.value.utf8.count <= Answer.textLimit })
+        let agent = Footprint.Agent(provider: "claude", brief: String(repeating: "x", count: Footprint.briefLimit), wroteBrief: true,
+                                    sawNoValue: true, steps: 40, seconds: 900)
+        footprint.agents = [agent, agent, agent]
+        footprint.answer = largest
+        let wire = try FrameCodec.encode(Self.card(footprint, text: String(repeating: "x", count: 4000)))
+        #expect(wire.count - 4 <= Int(LinkWire.maxFrameLength), "\(wire.count) bytes")
+    }
+
     @Test("A long brief fits the frame cap")
     func aLongBriefFits() throws {
         let brief = String(repeating: "Buy a plain white t-shirt in size M. ", count: Footprint.briefLimit / 37 + 50)

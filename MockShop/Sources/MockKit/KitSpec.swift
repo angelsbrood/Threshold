@@ -14,8 +14,11 @@ public struct KitSpec: Sendable, Codable, Equatable {
     public var name: String
     /// A few words under the name: "Trains along the coast".
     public var tagline: String
-    /// The kind of commitment its review page holds (`KitKind`).
+    /// The kind of commitment its review page holds (`KitKind`): the site's shape.
     public var kind: KitKind
+    /// The commitment's kind by name, when it's a kind added as data that rides the shape
+    /// (milestone 7, B4): a donation is an order's shape. Nil for the shape's own kind.
+    public var commitment: String?
     /// Who the commitment is with when it's the site itself (an order, a form): its trading
     /// name. Nil for a site whose items are the parties (a booking's provider, a message's contact).
     public var party: String?
@@ -47,13 +50,14 @@ public struct KitSpec: Sendable, Codable, Equatable {
     /// re-expressed site keeps its original's (`dec10-0930`).
     public var timeIDs: KitTimeIDs?
 
-    public init(host: String, name: String, tagline: String, kind: KitKind, party: String? = nil, search: Bool = false, items: [KitItem],
-                questions: [KitQuestion]? = nil, fields: [String], currency: String = "USD", clock: KitClock? = nil, variants: [KitVariant] = [],
-                paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil) {
+    public init(host: String, name: String, tagline: String, kind: KitKind, commitment: String? = nil, party: String? = nil, search: Bool = false,
+                items: [KitItem], questions: [KitQuestion]? = nil, fields: [String], currency: String = "USD", clock: KitClock? = nil,
+                variants: [KitVariant] = [], paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil) {
         self.host = host
         self.name = name
         self.tagline = tagline
         self.kind = kind
+        self.commitment = commitment
         self.party = party
         self.search = search
         self.items = items
@@ -65,6 +69,11 @@ public struct KitSpec: Sendable, Codable, Equatable {
         self.paths = paths
         self.formNames = formNames
         self.timeIDs = timeIDs
+    }
+
+    /// The commitment's kind by name: `commitment`, or the shape's own.
+    public var commitmentKind: String {
+        commitment ?? kind.rawValue
     }
 
     public func item(_ id: String) -> KitItem? {

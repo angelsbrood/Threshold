@@ -153,6 +153,28 @@ private struct Footprints: View {
                 Label { Text(verbatim: URL(string: release.endpoint)?.host() ?? release.endpoint) } icon: { Image(systemName: "bag") }
             }
         }
+        // What the task found out (milestone 7, B4): the site's own rows, as its records hold
+        // them, and nothing of a model's.
+        if let answer = footprint.answer {
+            Section {
+                Text(verbatim: answer.subject)
+                    .font(.headline)
+                    .accessibilityIdentifier("detail.answer")
+                ForEach(Array(answer.rows.enumerated()), id: \.offset) { _, row in
+                    LabeledContent {
+                        Text(verbatim: row.value)
+                            .foregroundStyle(.primary)
+                    } label: {
+                        Text(verbatim: row.label)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("detail.answer.row")
+                }
+                Text("Read from the site's own records, not from what a model said.", comment: "The answer's block: where its rows came from.")
+            } header: {
+                Label { Text(verbatim: answer.host) } icon: { Image(systemName: "text.magnifyingglass") }
+            }
+        }
         if let line = entry.card?.draw {
             Section {
                 mac(line)

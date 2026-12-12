@@ -22,7 +22,7 @@ import Link
 ///   draw's profile, for a two-line order), and completes when it's released; with
 ///   "withdraw" the run ends two seconds in, and the ask is withdrawn with it. With "booking"
 ///   the ask is a booking's, with "message" a message's, which asks for no detail (milestone 6
-///   breadth); with " form" a form's, and with "Move " a change's (milestone 7, B4).
+///   breadth); with " form" a form's, and starting "Move " a change's (milestone 7, B4).
 /// - "calendar": asks for a grant to find "the dinner with Wren" in the next fortnight (with
 ///   "nothing", "the dinner with Sol", which isn't there); "free",
 ///   for an hour's free time in the next week (milestone 6 grants, item 5). The calendar is the
@@ -35,6 +35,8 @@ import Link
 /// - "hold": works until it's cancelled.
 /// - "refuse": refused, as when the person declines.
 /// - "fail": failed, as when a check fails.
+/// - "find out": completed with an answer, the site's typed rows, and nothing released
+///   (milestone 7, B4).
 /// - anything else: completed, order 1000.
 ///
 /// `unreachable` never connects. `-ThresholdFixtureTask <field>` starts the input with a task
@@ -42,8 +44,12 @@ import Link
 /// it: XCTest logs what it types, and no log holds a value. `-ThresholdFixtureWindow <seconds>`
 /// is how long an ask or a question stays open (5 minutes otherwise), to reach expiry. `studio:<field>` takes the value
 /// from the synthetic household's Studio profile (`-ThresholdSeedHousehold`). The digits of the
-/// card number and the phone numbers go in fours, as a person types them. Simulator Debug
-/// builds only.
+/// card number and the phone numbers go in fours, as a person types them.
+/// `THRESHOLD_FIXTURE_KINDS` in the launch environment registers commitment kinds given as data,
+/// a JSON array of descriptors, as a phone update that knows them would; `THRESHOLD_FIXTURE_CHECKOUT`
+/// (`FixtureCheckout`'s JSON: the endpoint, its fields and the commitment) is every checkout's
+/// endpoint (milestone 7, B4: a kind added as data, with no view of the phone's changed). In the
+/// environment, because a launch argument that long didn't arrive whole. Simulator Debug builds only.
 @MainActor
 final class Fixture {
     enum Mode: String {
@@ -59,6 +65,18 @@ final class Fixture {
     static let calendarAccess = "-ThresholdFixtureCalendarAccess"
     static let noModel = "-ThresholdFixtureNoModel"
     static let calendarsChosen = "-ThresholdFixtureCalendarsChosen"
+    nonisolated static let kinds = "THRESHOLD_FIXTURE_KINDS"
+    nonisolated static let checkout = "THRESHOLD_FIXTURE_CHECKOUT"
+
+    /// A checkout given at launch: every checkout's endpoint, in place of the one its words pick.
+    struct FixtureCheckout: Codable {
+        var url: String
+        var fields: [AutofillField]
+        var commitment: Commitment
+    }
+
+    nonisolated static let givenCheckout: FixtureCheckout? = ProcessInfo.processInfo.environment[checkout]
+        .flatMap { try? JSONDecoder().decode(FixtureCheckout.self, from: Data($0.utf8)) }
 
     /// The fixture the app was launched with, if any.
     static let launched: Fixture? = {
@@ -66,6 +84,9 @@ final class Fixture {
         guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1),
               let mode = Mode(rawValue: arguments[index + 1]) else { return nil }
         let fixture = Fixture(mode: mode)
+        if let given = ProcessInfo.processInfo.environment[Fixture.kinds] {
+            _ = try? CommitmentKinds.register(json: Data(given.utf8))
+        }
         if arguments.contains(fresh) {
             try? FileManager.default.removeItem(at: fixture.store.url)
             try? FileManager.default.removeItem(at: grantLog)
@@ -249,6 +270,13 @@ final class Fixture {
         } else if text.contains("fail") {
             await run.update(footprint: Self.footprint(draw: drawn, releases: [], checksPassed: false))
             await run.update(.failed, detail: "the endpoint answered 500 from the fixture's shop", reason: .handoffFailed)
+        } else if text.contains("find out") {
+            var footprint = Self.footprint(draw: drawn, releases: [], checksPassed: true)
+            footprint.agents[0].brief = Self.answerBrief
+            footprint.pushes = []
+            footprint.answer = Self.answer
+            await run.update(footprint: footprint)
+            await run.update(.completed)
         } else {
             // "ordered": as if the release had gone with Face ID, so the card has a shop to show.
             let profile = answer.profile ?? compartment.defaultProfile
@@ -292,25 +320,36 @@ final class Fixture {
                   draw: draw, releases: releases, pushes: releases.isEmpty ? [] : [.authorization], roomErased: true, checksPassed: checksPassed)
     }
 
+    /// The brief an answer's agent got (milestone 7, B4).
+    nonisolated static let answerBrief = "Find out on brook-help.threshold.test which day the direct debit is taken. Find the page that answers it and stop there."
+
+    /// An answer a site's records show (milestone 7, B4): the direct debit's page and its facts.
+    nonisolated static let answer = Answer(kind: .answer, host: "brook-help.threshold.test", subject: "Direct debit",
+                                           rows: [TypedRow(label: "Payment day", value: "The 1st of each month, or a day you choose"),
+                                                  TypedRow(label: "Changing the day", value: "Online, up to 5 days before")])
+
     /// The shop's checkout fields (the mock shop's form), and the order its signal names.
     nonisolated static let shopFields: [AutofillField] = [.name, .email, .tel, .streetAddress, .postalCode, .country, .ccName, .ccNumber, .ccExp, .ccCSC]
     nonisolated static let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800),
                                                      Commitment.Line(what: "Canvas tote bag", detail: nil, quantity: 2, unitMinor: 1800)],
                                                     total: Commitment.Total(minorUnits: 5400, currency: "USD"))
 
-    /// The endpoint a checkout task's words pick (milestone 6 breadth): a form's (" form"), a
-    /// change's ("Move "), a booking's ("booking"), a message's ("message", which asks for no
-    /// detail), or the shop's.
+    /// The endpoint a checkout task's words pick, lowercased (milestone 6 breadth): a form's
+    /// (" form"), a change's (starting "move "), a booking's ("booking"), a message's ("message",
+    /// which asks for no detail), or the shop's.
     nonisolated static func endpoint(for text: String) -> (url: String, fields: [AutofillField], commitment: Commitment) {
         typealias Part = Commitment.Part
         typealias Role = Commitment.Role
+        if let given = givenCheckout {
+            return (given.url, given.fields, given.commitment)
+        }
         if text.contains(" form") {
             let form = Commitment(kind: .form, parts: [Part(Role.subject, .text("Ask for a payment break")), Part(Role.to, .party("Brook Energy")),
                                                        Part(Role.answer, .text("Change in income"), label: "What's changed?"),
                                                        Part(Role.answer, .text("3"), label: "For how many months?")])
             return ("http://brook-energy.threshold.test", [.name, .email], form)
         }
-        if text.contains("Move ") {
+        if text.hasPrefix("move ") {
             let start = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 14)) ?? Date(timeIntervalSince1970: 1_796_997_600)
             let change = Commitment(kind: .change, parts: [Part(Role.subject, .text("Saturday 08:00 to Fennwick")), Part(Role.reference, .reference("FR-4821")),
                                                            Part(Role.action, .text("Move it")), Part(Role.when, .time(DateInterval(start: start, duration: 50 * 60)))])

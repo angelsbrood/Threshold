@@ -177,9 +177,12 @@ public struct Footprint: Sendable, Equatable, Codable {
     public var roomErased: Bool
     /// Every one of the run's checks passed.
     public var checksPassed: Bool
+    /// What the task found out, for a kind that commits to nothing (milestone 7, B4): typed rows
+    /// from the endpoint's records, never a model's words or a page's text. Nil otherwise.
+    public var answer: Answer?
 
     public init(agents: [Agent], draw: Draw? = nil, grants: [GrantAsked]? = nil, releases: [Release] = [], pushes: [Push] = [], roomErased: Bool,
-                checksPassed: Bool) {
+                checksPassed: Bool, answer: Answer? = nil) {
         self.agents = agents
         self.draw = draw
         self.grants = grants
@@ -187,9 +190,10 @@ public struct Footprint: Sendable, Equatable, Codable {
         self.pushes = pushes
         self.roomErased = roomErased
         self.checksPassed = checksPassed
+        self.answer = answer
     }
 
-    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed }
+    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer }
 
     /// A kind of push this build doesn't know is left out, not a card that fails to decode: the
     /// phone keeps a card a newer Mac sends.
@@ -202,5 +206,6 @@ public struct Footprint: Sendable, Equatable, Codable {
         pushes = try (container.decodeIfPresent([String].self, forKey: .pushes) ?? []).compactMap(Push.init(rawValue:))
         roomErased = try container.decode(Bool.self, forKey: .roomErased)
         checksPassed = try container.decode(Bool.self, forKey: .checksPassed)
+        answer = try container.decodeIfPresent(Answer.self, forKey: .answer)
     }
 }

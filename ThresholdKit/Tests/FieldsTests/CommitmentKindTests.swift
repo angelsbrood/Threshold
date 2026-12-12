@@ -30,7 +30,7 @@ struct CommitmentKindTests {
 
     @Test("The first kinds are registered, and their descriptors survive JSON whole")
     func builtInRoundTrip() throws {
-        #expect(CommitmentKinds.builtIn.map(\.kind) == [.order, .booking, .message, .form, .change])
+        #expect(CommitmentKinds.builtIn.map(\.kind) == [.order, .booking, .message, .form, .change, .answer])
         for kind in CommitmentKinds.builtIn {
             #expect(CommitmentKinds.descriptor(kind.kind) == kind)
             #expect(try JSONDecoder().decode(CommitmentKind.self, from: JSONEncoder().encode(kind)) == kind)
@@ -124,6 +124,18 @@ struct CommitmentKindTests {
         #expect(!broken.isShowable, "a part no slot holds")
         broken = petition; broken.parts.append(.init("answer", .text("Twice a day"), label: "How often"))
         #expect(broken.isShowable, "a repeating slot takes more")
+    }
+
+    @Test("An answer commits to nothing: the phone shows no commitment of its kind, and its result is typed rows")
+    func answer() throws {
+        #expect(!CommitmentKinds.answer.commits && CommitmentKinds.builtIn.filter { $0.kind != .answer }.allSatisfy(\.commits))
+        #expect(!Commitment(kind: .answer, parts: []).isShowable, "no commitment of an answer is shown, even an empty one")
+        #expect(!Commitment(kind: .answer, parts: [.init(Commitment.Role.text, .text("x"))]).isShowable)
+        #expect(Commitment(kind: .answer, parts: []).count == nil)
+        let answer = Answer(kind: .answer, host: "brook-help.threshold.test", subject: "Direct debit",
+                            rows: [TypedRow(label: "Payment day", value: "The 1st of each month")])
+        #expect(try JSONDecoder().decode(Answer.self, from: JSONEncoder().encode(answer)) == answer)
+        #expect(answer.description == "Direct debit, 1 row from brook-help.threshold.test", "a report names no row's value")
     }
 
     @Test("The first kinds' accessors read and write their parts, in their slots' order")
