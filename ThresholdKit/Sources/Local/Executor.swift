@@ -16,6 +16,16 @@ import Providers
 /// recorded in probe 1: when oMLX finds the reply's tool call unreadable, the same request again;
 /// when the model writes a call as text, the request with one fixed sentence more. oMLX's memory
 /// guard ends the step: unloading models is the person's call, never the adapter's.
+///
+/// Not built yet: a loading plan for Qwen4 beside the local layer. On oMLX 0.8.5, Qwen4
+/// (34.44 GiB) doesn't load while Clef and Inkling are resident (about 25.5 GiB). oMLX answers
+/// 507 "Cannot load … projected memory exceeds the dynamic ceiling" instead of evicting them,
+/// even with the ceiling at 55 GiB (the planner's probes, 2026-12-12 from about 07:00; it loaded
+/// overnight, and why it stopped is unknown). Today that 507 ends the step as any other status
+/// does (`Failure.status`). A Qwen4 executor needs one of two plans: unload the other models
+/// before its first step, or retry on a 507 "Cannot load" as well as on the guard's 400. Which
+/// one is the person's call (decision 2, its later part); until then, Inkling is the local
+/// executor that runs beside the layer.
 @MainActor
 public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
     public struct Settings: Sendable, Equatable {
