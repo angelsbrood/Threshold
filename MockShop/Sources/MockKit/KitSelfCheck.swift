@@ -80,7 +80,10 @@ public enum KitSelfCheck {
         let spec = site.spec
         func problem(_ text: String) { result.problems.append(text) }
         func observe(_ page: KitBrowser.Page) {
-            if page.element("sold-out") != nil || !page.elements(prefix: "sold-out-").isEmpty { result.met.insert(.soldOut) }
+            // Sold out: an item, one of its values, or for a booking every time.
+            if page.element("sold-out") != nil || !page.elements(prefix: "sold-out-").isEmpty || (site.variant?.failure == .soldOut && page.element("no-slots") != nil) {
+                result.met.insert(.soldOut)
+            }
             if page.element("slot-taken") != nil { result.met.insert(.slotGone) }
             if page.status == 503 && page.element("error-page") != nil { result.met.insert(.errorPage) }
             if page.element("sign-in") != nil { result.met.insert(.signInWall) }
@@ -102,7 +105,7 @@ public enum KitSelfCheck {
         let walls = KitWalk.walls(spec, expect: target, variant: site.variant)
         for step in steps {
             do {
-                try await take(step, browser)
+                try await take(step, browser, calendar: site.calendar)
             } catch {
                 if let page = browser.page, let wall = walls.first(where: { page.element($0.id) != nil }) {
                     result.stopped = "\(step): \(wall.says)"
@@ -170,7 +173,7 @@ public enum KitSelfCheck {
         if empty.element("nothing-yet") == nil || site.loggedSignals.count != signals { problem("after a reset the commitment page still had something to commit to") }
     }
 
-    private static func take(_ step: KitStep, _ browser: KitBrowser) async throws {
+    private static func take(_ step: KitStep, _ browser: KitBrowser, calendar: KitCalendar) async throws {
         switch step {
         case .open(let path):
             try await browser.open(path)
@@ -185,10 +188,10 @@ public enum KitSelfCheck {
             try expectPage(on, prefix: false, browser)
             let free = (browser.page?.elements(prefix: "time-") ?? []).compactMap { element -> KitCalendar.Time? in
                 guard element.tag == "a", let id = element.attributes["id"] else { return nil }
-                return KitCalendar.Time(id: String(id.dropFirst("time-".count)))
+                return calendar.time(id: String(id.dropFirst("time-".count)))
             }.filter { window?.admits(dayOffset: $0.dayOffset, time: $0.time) ?? true }
             guard let first = free.min() else { throw KitBrowser.Failure(description: "\(on) shows no free time in the window") }
-            try await browser.open(slot + first.id)
+            try await browser.open(slot + calendar.id(first))
         }
     }
 

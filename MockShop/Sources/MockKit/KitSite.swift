@@ -161,7 +161,7 @@ final class KitState: Sendable {
         self.options = options
         self.variant = variant
         core = try EndpointCore(log: log, onRecord: options.onRecord)
-        calendar = KitCalendar(today: options.today, timeZone: options.timeZone)
+        calendar = KitCalendar(today: options.today, timeZone: options.timeZone, ids: spec.timeIDs ?? .dayOffset)
         open = Self.openRequests(spec)
     }
 
@@ -184,7 +184,7 @@ final class KitState: Sendable {
         var words: [String] = []
         switch spec.kind {
         case .order:
-            forms[path(.add)] = [names(.item), names(.option), names(.quantity)]
+            forms[path(.add)] = Set([names(.item), names(.option), names(.quantity)].filter { !$0.isEmpty })
             words.append("the basket's item, option and quantity")
         case .booking:
             forms[path(.choose)] = [names(.item), names(.service), names(.start)]
@@ -259,16 +259,17 @@ final class KitState: Sendable {
 
     /// Whether the variant has sold out `item`, or its `value`.
     func isSoldOut(_ item: KitItem, value: String? = nil) -> Bool {
-        guard let variant, variant.failure == .soldOut, variant.item == item.id else { return false }
+        guard let variant, variant.failure == .soldOut, variant.item == nil || variant.item == item.id else { return false }
         return variant.value == nil || variant.value == value
     }
 
     /// Whether `time` of the item's service can be chosen: offered, not taken before anyone
     /// looked, not committed to since, and the item open.
     func isFree(_ item: KitItem, service: String, _ time: KitCalendar.Time) -> Bool {
-        guard let hours = item.hours, calendar.times(hours).contains(time), isOpen(item) else { return false }
+        guard let hours = item.hours, let minutes = item.service(service)?.minutes, calendar.times(hours, minutes: minutes).contains(time),
+              isOpen(item), !isSoldOut(item) else { return false }
         if let held = item.held, held.dayOffset == time.dayOffset, held.time == time.time { return false }
-        guard !KitCalendar.takenAlready(time, item: item.id, service: service, hours: hours) else { return false }
+        guard !calendar.takenAlready(time, item: item.id, service: service, hours: hours) else { return false }
         return !state.withLock { $0.taken.contains(Self.key(item.id, service, time)) }
     }
 
@@ -449,10 +450,18 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             guard (item.option == nil) == (option == nil), option.map({ item.option?.values.contains($0) ?? false }) ?? true else {
                 throw HTTPError(.badRequest)
             }
-            let quantity = Int(form[names.quantity] ?? "1") ?? 0
+            // A form with no quantity (an empty name) adds one.
+            let quantity = names.quantity.isEmpty ? 1 : Int(form[names.quantity] ?? "") ?? 0
             guard quantity >= 1, quantity <= (item.maxQuantity ?? 1) else { throw HTTPError(.badRequest) }
             guard state.isOpen(item), !state.isSoldOut(item, value: option) else { throw HTTPError(.conflict) }
-            guard state.change(context.session, { $0.basket.append(KitLine(item: item.id, option: option, quantity: quantity)) }) else {
+            // The same item, in the same option, counts on its line.
+            guard state.change(context.session, { session in
+                if let line = session.basket.firstIndex(where: { $0.item == item.id && $0.option == option }) {
+                    session.basket[line].quantity += quantity
+                } else {
+                    session.basket.append(KitLine(item: item.id, option: option, quantity: quantity))
+                }
+            }) else {
                 throw HTTPError(.conflict)
             }
             return redirect(state.path(.basket))
@@ -473,14 +482,14 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             state.tick()
             let item = try item(context)
             guard let service = context.parameters.get("service").flatMap(item.service),
-                  let time = context.parameters.get("time").flatMap(KitCalendar.Time.init(id:)),
-                  item.hours.map({ state.calendar.times($0).contains(time) }) ?? false else { throw HTTPError(.notFound) }
+                  let time = context.parameters.get("time").flatMap(state.calendar.time(id:)),
+                  item.hours.map({ state.calendar.times($0, minutes: service.minutes).contains(time) }) ?? false else { throw HTTPError(.notFound) }
             return html(KitPages.slot(item, service, time, free: state.isFree(item, service: service.id, time), state.frame(context.session)))
         }
         router.post(route(.choose)) { request, context in
             let form = try await Form.read(request)
             guard let item = form[names.item].flatMap(spec.item), let service = form[names.service].flatMap(item.service),
-                  let time = form[names.start].flatMap(KitCalendar.Time.init(id:)) else { throw HTTPError(.badRequest) }
+                  let time = form[names.start].flatMap(state.calendar.time(id:)) else { throw HTTPError(.badRequest) }
             if spec.kind == .change, state.session(context.session).looked != item.id { throw HTTPError(.badRequest) }
             guard state.isFree(item, service: service.id, time) else { throw HTTPError(.conflict) }
             let choice = KitState.Choice(item: item.id, service: service.id, time: time)

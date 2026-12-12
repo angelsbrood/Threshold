@@ -6,14 +6,51 @@ import Foundation
 /// like a phone number or a date.
 public struct KitCalendar: Sendable {
     public let today: Date
+    /// How the site spells a time.
+    public let ids: KitTimeIDs
     let calendar: Calendar
+    /// The coming year's days as `monthDay` spells them ("dec10"), the day after today first.
+    private let monthDays: [String]
 
-    public init(today: Date, timeZone: TimeZone) {
+    public init(today: Date, timeZone: TimeZone, ids: KitTimeIDs = .dayOffset) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         calendar.locale = Locale(identifier: "en_US_POSIX")
         self.calendar = calendar
         self.today = today
+        self.ids = ids
+        if ids == .monthDay {
+            let format = DateFormatter()
+            format.calendar = calendar
+            format.timeZone = timeZone
+            format.locale = Locale(identifier: "en_US_POSIX")
+            format.dateFormat = "MMMd"
+            let start = calendar.startOfDay(for: today)
+            monthDays = (1...366).map { format.string(from: calendar.date(byAdding: .day, value: $0, to: start)!).lowercased() }
+        } else {
+            monthDays = []
+        }
+    }
+
+    /// `time` as the site spells it: `d3-0930`, or `dec10-0930`.
+    public func id(_ time: Time) -> String {
+        switch ids {
+        case .dayOffset: time.id
+        case .monthDay: monthDays[min(max(time.dayOffset, 1), monthDays.count) - 1] + "-" + time.time.replacingOccurrences(of: ":", with: "")
+        }
+    }
+
+    /// The time the site's spelling `id` names, if it's well formed (and, spelled by month and
+    /// day, within the coming year).
+    public func time(id: String) -> Time? {
+        switch ids {
+        case .dayOffset:
+            return Time(id: id)
+        case .monthDay:
+            guard let dash = id.lastIndex(of: "-"), let index = monthDays.firstIndex(of: String(id[..<dash])) else { return nil }
+            let time = Time(id: "d\(index + 1)" + id[dash...])
+            return time.flatMap { self.id($0) == id ? $0 : nil }
+        }
     }
 
     /// One time an item offers: days after today, and "HH:mm".
@@ -65,21 +102,24 @@ public struct KitCalendar: Sendable {
         return format.string(from: day(offset))
     }
 
-    /// Every time `hours` offers, open or taken, in order.
-    public func times(_ hours: KitHours) -> [Time] {
+    /// Every time `hours` offers for a service of `minutes`, open or taken, in order: each one
+    /// starting before closing, or where the hours say so, ending by it.
+    public func times(_ hours: KitHours, minutes: Int) -> [Time] {
         guard let opens = Kit.minutes(hours.opens), let closes = Kit.minutes(hours.closes), hours.every > 0 else { return [] }
+        let last = hours.endsByClosing == true ? closes - max(minutes, 1) : closes - 1
         return (1...max(1, hours.span)).flatMap { offset -> [Time] in
             guard hours.days.contains(calendar.component(.weekday, from: day(offset))) else { return [] }
-            return stride(from: opens, to: closes, by: hours.every).map { Time(dayOffset: offset, time: String(format: "%02d:%02d", $0 / 60, $0 % 60)) }
+            return stride(from: opens, through: last, by: hours.every).map { Time(dayOffset: offset, time: String(format: "%02d:%02d", $0 / 60, $0 % 60)) }
         }
     }
 
     /// Whether `time` was taken before anyone looked: one in `takenOneIn`, picked from the
-    /// item's and the service's ids so it's the same every run.
-    public static func takenAlready(_ time: Time, item: String, service: String, hours: KitHours) -> Bool {
+    /// item's and the service's ids and the time as the site spells it, so it's the same every
+    /// run (and, spelled as the booking site spells it, the same times as it takes).
+    public func takenAlready(_ time: Time, item: String, service: String, hours: KitHours) -> Bool {
         guard hours.takenOneIn > 1 else { return false }
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in "\(item)/\(service)/\(time.id)".utf8 {
+        for byte in "\(item)/\(service)/\(id(time))".utf8 {
             hash ^= UInt64(byte)
             hash = hash &* 0x0000_0100_0000_01b3
         }

@@ -14,6 +14,9 @@ struct ScenariosCommand: AsyncParsableCommand {
     )
 
     static var folder: URL { Repository.root.appending(path: "Eval/scenarios") }
+    /// The three endpoints re-expressed as specs (item B3): walked and checked as scenarios, never
+    /// counted as generalization results.
+    static var originals: URL { Repository.root.appending(path: "Eval/originals") }
 
     struct Check: AsyncParsableCommand {
         static let configuration = CommandConfiguration(

@@ -12,28 +12,49 @@ import Synchronization
 /// and then with no connection at all, until it timed out.)
 public struct KitInProcess: Sendable {
     public let site: KitSite
-    let responder: RouterResponder<EndpointContext>
-    let logger: Logger
+    let transport: InProcess<EndpointContext>
 
     /// `spec`'s site, logging to `log`, ready to answer in process.
     public static func start(spec: KitSpec, log: URL, options: KitSite.Options = KitSite.Options()) throws -> KitInProcess {
         let state = try KitState(spec: spec, log: log, options: options)
-        var logger = Logger(label: "MockKit")
-        logger.logLevel = .warning
-        return KitInProcess(site: KitSite(spec: spec, state: state), responder: kitRouter(state).buildResponder(), logger: logger)
+        return KitInProcess(site: KitSite(spec: spec, state: state), transport: InProcess(host: spec.host, router: kitRouter(state)))
     }
 
-    /// One request, as a browser at the site's host sends it, with its `Cookie` and
-    /// `Content-Type`: the status, `Location` and `Set-Cookie`, and the page.
+    /// One request, as a browser at the site's host sends it.
+    public func send(_ method: String, _ path: String, headers: [String: String], body: String?) async throws -> KitBrowser.Answer {
+        try await transport.send(method, path, headers: headers, body: body)
+    }
+
+    /// A browser on this site.
+    public func browser() -> KitBrowser { transport.browser() }
+}
+
+/// Any site's router answering in process, as `host`: the kit's sites, and in tests the
+/// originals' (item B3), walked alike.
+public struct InProcess<Context: RequestContext>: Sendable where Context.Source == ApplicationRequestContextSource {
+    public let host: String
+    let responder: RouterResponder<Context>
+    let logger: Logger
+
+    public init(host: String, router: Router<Context>) {
+        self.host = host
+        responder = router.buildResponder()
+        var logger = Logger(label: "MockKit")
+        logger.logLevel = .warning
+        self.logger = logger
+    }
+
+    /// One request, as a browser at the host sends it, with its `Cookie` and `Content-Type`:
+    /// the status, `Location` and `Set-Cookie`, and the page.
     public func send(_ method: String, _ path: String, headers: [String: String], body: String?) async throws -> KitBrowser.Answer {
         var fields = HTTPFields()
         if let cookie = headers["Cookie"] { fields[.cookie] = cookie }
         if let type = headers["Content-Type"] { fields[.contentType] = type }
         let bytes = body.map { ByteBuffer(string: $0) } ?? ByteBuffer()
         if body != nil { fields[.contentLength] = String(bytes.readableBytes) }
-        let request = Request(head: HTTPRequest(method: HTTPRequest.Method(method) ?? .get, scheme: "http", authority: site.host, path: path, headerFields: fields),
+        let request = Request(head: HTTPRequest(method: HTTPRequest.Method(method) ?? .get, scheme: "http", authority: host, path: path, headerFields: fields),
                               body: RequestBody(buffer: bytes))
-        let context = EndpointContext(source: ApplicationRequestContextSource(channel: NIOAsyncTestingChannel(), logger: logger))
+        let context = Context(source: ApplicationRequestContextSource(channel: NIOAsyncTestingChannel(), logger: logger))
         let response = try await responder.respond(to: request, context: context)
         let collector = Collector()
         try await response.body.write(collector)
@@ -43,7 +64,7 @@ public struct KitInProcess: Sendable {
         return answer
     }
 
-    /// A browser on this site.
+    /// A browser on this host.
     public func browser() -> KitBrowser {
         KitBrowser { method, path, headers, body in try await send(method, path, headers: headers, body: body) }
     }

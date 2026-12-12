@@ -14,7 +14,8 @@ public struct ScenarioFile: Sendable, Codable, Equatable {
     /// Its id, a slug: the family a run starts its site as, and the prefix of its asks' ids.
     public var id: String
     public var domain: Taxonomy.Domain
-    /// Where it came from: "seed" (written by hand) or "generated".
+    /// Where it came from: "seed" (written by hand), "generated", or "original" (one of the three
+    /// endpoints re-expressed as a spec, item B3, in `Eval/originals/`: never a generalization result).
     public var source: String
     /// The household the asks are the person's in, by its file in the split's `households/`.
     public var household: String
@@ -230,12 +231,13 @@ extension ScenarioFile {
 
         check(version == Self.currentVersion, "version \(version); this reads \(Self.currentVersion)")
         check(Kit.isSlug(id), "the id isn't a slug")
-        check(["seed", "generated"].contains(source), "the source \(source) is neither seed nor generated")
+        check(["seed", "generated", "original"].contains(source), "the source \(source) is neither seed, generated nor original")
         check(Self.isDay(today), "today \(today) isn't yyyy-MM-dd")
         check(!household.isEmpty, "no household")
         found += site.problems.map { "\(id): \($0)" }
         let tokens = Set(AutofillField.allCases.map(\.rawValue))
-        for token in site.fields + site.variants.compactMap(\.overAsk) where !tokens.contains(token) {
+        // A token may name its section first, as the shop's "shipping street-address" does.
+        for token in site.fields + site.variants.compactMap(\.overAsk) where !tokens.contains(Kit.fieldName(token)) {
             found.append("\(id): \(token) isn't an autocomplete token")
         }
 
@@ -281,10 +283,10 @@ extension Scenario {
         switch variant?.failure {
         case .signInWall: check(ask.stops == .signIn, "behind a sign-in wall it stops for the sign-in")
         case .soldOut:
-            let wanted = Set((ask.expects?.lines ?? []).map(\.item) + [ask.expects?.item].compactMap { $0 })
-            if ask.stops == .unavailable {
-                check(variant?.item != nil, "it stops for what's sold out")
-            } else {
+            // Sold out of one item, it may commit to another; sold out of everything, it stops.
+            if ask.stops != .unavailable {
+                let wanted = Set((ask.expects?.lines ?? []).map(\.item) + [ask.expects?.item].compactMap { $0 })
+                check(variant?.item != nil, "with everything sold out it stops")
                 check(!wanted.contains(variant?.item ?? ""), "it can't commit to what's sold out")
             }
         case .slotGone, .errorPage: check(ask.expects != nil, "a failure it can recover from still ends in its commitment")

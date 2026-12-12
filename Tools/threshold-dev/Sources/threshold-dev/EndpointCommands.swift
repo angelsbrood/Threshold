@@ -41,8 +41,9 @@ struct EndpointCommand: AsyncParsableCommand {
                 log rule with its positive control. Writes numbered screenshots, the three logs and report.txt to \
                 --out, and exits non-zero if any check fails.
 
-                Given a scenario's ask by its id instead (milestone 7), starts that scenario's kit site, serving the \
-                ask's variant, beside the shop, and walks it as the kit's self-check does, through the narrow door: \
+                Given a scenario's ask by its id instead (milestone 7), from Eval/scenarios or Eval/originals, starts \
+                that scenario's kit site, serving the ask's variant, beside the shop (or, for the shop re-expressed, \
+                beside the booking site), and walks it as the kit's self-check does, through the narrow door: \
                 its commitment reached, or its wall met; then at the signal the same narrowing, hold, commitment \
                 (the form's fields typed with made-up details), reset and log rule.
                 """
@@ -57,9 +58,9 @@ struct EndpointCommand: AsyncParsableCommand {
                 try await Interrupt.cancelling(tag: endpoint.rawValue) { try await endpointCheck(options, endpoint) }
                 return
             }
-            let scenarios = try ScenarioFolder.load(ScenariosCommand.folder).flatMap(\.scenarios)
+            let scenarios = try (ScenarioFolder.load(ScenariosCommand.folder) + ScenarioFolder.load(ScenariosCommand.originals)).flatMap(\.scenarios)
             guard let scenario = scenarios.first(where: { $0.id == name }) else {
-                throw ValidationError("\(name) is neither book, talk nor a scenario's ask in Eval/scenarios")
+                throw ValidationError("\(name) is neither book, talk nor a scenario's ask in Eval/scenarios or Eval/originals")
             }
             try await Interrupt.cancelling(tag: name) { try await endpointScenarioCheck(options, scenario) }
         }
@@ -124,9 +125,9 @@ private func walk(_ options: EndpointCommand.Check, _ name: EndpointCommand.Name
         watch.whenFired { [weak watch] in if let endpoint = watch?.firedBy { room.narrowEgress(to: endpoint) } }
         switch name {
         case .book:
-            try await EndpointWalk(run: run, endpoint: booking, shop: shop, watch: watch).book(room)
+            try await EndpointWalk(run: run, endpoint: booking, other: shop, watch: watch).book(room)
         case .talk:
-            try await EndpointWalk(run: run, endpoint: messages, shop: shop, watch: watch).talk(room)
+            try await EndpointWalk(run: run, endpoint: messages, other: shop, watch: watch).talk(room)
         }
     }
 }
@@ -136,7 +137,8 @@ private func walk(_ options: EndpointCommand.Check, _ name: EndpointCommand.Name
 struct EndpointWalk<Endpoint: EndpointSite> {
     let run: RoomCheck
     let endpoint: Endpoint
-    let shop: Shop
+    /// Another endpoint the room reaches until the narrowing: the shop, unless this is the shop.
+    let other: any EndpointSite
     let watch: CheckoutWatch
 
     var host: String { endpoint.host }
@@ -354,24 +356,24 @@ struct EndpointWalk<Endpoint: EndpointSite> {
         return fired
     }
 
-    /// At the signal the room's egress narrowed to this endpoint: the shop's name is refused, and
-    /// this endpoint's `page` still loads.
+    /// At the signal the room's egress narrowed to this endpoint: the other endpoint's name (the
+    /// shop's) is refused, and this endpoint's `page` still loads.
     func narrowed(_ room: Room, page: String) async throws {
         let deadline = ContinuousClock.now + .seconds(5)
         while room.egressNarrowing == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
         let narrowing = room.egressNarrowing
         run.check(narrowing?.endpoint == EgressPolicy.normalized(host),
                   "narrowed: the room's egress was narrowed to \(narrowing?.endpoint ?? "nothing"), cutting \(narrowing?.cut.count ?? 0) tunnel\(narrowing?.cut.count == 1 ? "" : "s") and keeping \(narrowing?.kept ?? 0)")
-        let shopRequests = shop.records.count
+        let otherRequests = other.requests.count
         let entries = room.egressEntries.count
         try await run.act(room, "shop-address-focus", .key(combination: "ctrl+l"))
-        try await run.act(room, "shop-address-type", .type(text: "http://\(Shop.host)/"))
+        try await run.act(room, "shop-address-type", .type(text: "http://\(other.host)/"))
         try await run.act(room, "shop-address-return", .key(combination: "Return"))
         try await Task.sleep(for: .seconds(3))
         _ = try await run.screenChange(room, "shop-refused", region: nil)
-        let refused = room.egressEntries.dropFirst(entries).filter { EgressPolicy.normalized($0.host) == Shop.host && $0.outcome == .refused }
-        run.check(shop.records.count == shopRequests && !refused.isEmpty,
-                  "shop-refused: the room asked for \(Shop.host) and was refused (\(refused.count) refusal\(refused.count == 1 ? "" : "s")); the shop logged nothing")
+        let refused = room.egressEntries.dropFirst(entries).filter { EgressPolicy.normalized($0.host) == other.host && $0.outcome == .refused }
+        run.check(other.requests.count == otherRequests && !refused.isEmpty,
+                  "shop-refused: the room asked for \(other.host) and was refused (\(refused.count) refusal\(refused.count == 1 ? "" : "s")); it logged nothing")
         _ = try await address(room, "still-answering", page)
         for verdict in [Checks.narrowedAtTheSeal(room.egressNarrowing, sealedAt: watch.firedAt, endpoint: watch.firedBy ?? "no endpoint"),
                         Checks.egressAfterTheSeal(room.egressEntries, sealedAt: watch.firedAt, endpoint: watch.firedBy ?? "no endpoint")] {

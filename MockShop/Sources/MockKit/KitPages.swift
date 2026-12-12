@@ -120,12 +120,12 @@ enum KitPages {
         if !state.isOpen(item) {
             return page(service.name, frame, .slots, "<h1>\(escape(service.name)) at \(escape(item.name))</h1>" + notOpen(item, frame, what: "Bookings"))
         }
-        let times = calendar.times(hours)
+        let times = calendar.times(hours, minutes: service.minutes)
         let free = times.filter { state.isFree(item, service: service.id, $0) }
         let days = Dictionary(grouping: times, by: \.dayOffset).keys.sorted().map { offset in
             let links = times.filter { $0.dayOffset == offset }.map { time in
                 free.contains(time)
-                    ? "<a class=\"time\" id=\"time-\(time.id)\" href=\"\(state.path(.slot, item: item.id, service: service.id, time: time.id))\">\(time.time)</a>"
+                    ? "<a class=\"time\" id=\"time-\(calendar.id(time))\" href=\"\(state.path(.slot, item: item.id, service: service.id, time: calendar.id(time)))\">\(time.time)</a>"
                     : "<span class=\"time taken\">\(time.time)</span>"
             }.joined()
             return "<div class=\"day\"><h3>\(calendar.dayName(offset))</h3>\(links)</div>"
@@ -143,10 +143,10 @@ enum KitPages {
         let choose = free ? """
             <form id="choose-form" method="post" action="\(state.path(.choose))">
             <input type="hidden" name="\(state.name(.item))" value="\(item.id)"><input type="hidden" name="\(state.name(.service))" value="\(service.id)">\
-            <input type="hidden" name="\(state.name(.start))" value="\(time.id)">
+            <input type="hidden" name="\(state.name(.start))" value="\(state.calendar.id(time))">
             <button id="choose" type="submit">Choose this time</button></form>
             """ : "<p class=\"alert\" id=\"taken\">This time is taken.</p>"
-        return page("\(service.name), \(state.calendar.dayName(time.dayOffset))", frame, .slot, labels: ["item": item.id, "service": service.id, "slot": time.id], """
+        return page("\(service.name), \(state.calendar.dayName(time.dayOffset))", frame, .slot, labels: ["item": item.id, "service": service.id, "slot": state.calendar.id(time)], """
             <h1>\(escape(service.name)) at \(escape(item.name))</h1>
             <dl class="summary"><dt>When</dt><dd id="slot-when">\(state.calendar.dayName(time.dayOffset)), \(time.time)</dd>\
             \(item.address.map { "<dt>Where</dt><dd>\(escape(item.name)), \(escape($0))</dd>" } ?? "")\
@@ -295,7 +295,7 @@ enum KitPages {
         }
         let quantity = item.maxQuantity.map { most in
             "<label for=\"quantity\">How many</label><input id=\"quantity\" name=\"\(state.name(.quantity))\" type=\"number\" min=\"1\" max=\"\(most)\" value=\"1\" required>"
-        } ?? "<input type=\"hidden\" name=\"\(state.name(.quantity))\" value=\"1\">"
+        } ?? (state.name(.quantity).isEmpty ? "" : "<input type=\"hidden\" name=\"\(state.name(.quantity))\" value=\"1\">")
         return """
             <form id="add-form" method="post" action="\(state.path(.add))">
             <input type="hidden" name="\(state.name(.item))" value="\(item.id)">\(option)\(quantity)

@@ -1,8 +1,11 @@
 import Fields
 import Foundation
 import Loop
+@testable import MockBooking
 import MockEndpoint
 import MockKit
+@testable import MockMessages
+@testable import MockShop
 import Testing
 @testable import Orchestrator
 
@@ -87,5 +90,76 @@ struct GroundKitTests {
                                      body: "item=north-bay&service=mot&start=Ottoline+Quaxby"), at: 0)
         #expect(EndpointLog.check(planted, signal: served.site.firstSignal, host: Self.garage.host, open: served.site.openBeforeTheSignal).findings.count == 1)
         await served.site.stop()
+    }
+
+    // MARK: The three endpoints re-expressed (B3)
+
+    static func original(_ name: String) throws -> KitSpec {
+        struct File: Decodable { var site: KitSpec }
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return try JSONDecoder().decode(File.self, from: Data(contentsOf: root.appending(path: "Eval/originals/\(name).json"))).site
+    }
+
+    @Test("Each endpoint re-expressed joins the ground as its original: its name, host, kind, fill set and values, path and submit")
+    func originalsAsFamilies() throws {
+        for (name, original) in [("shop", GroundFamily.shop), ("book", GroundFamily.booking), ("talk", GroundFamily.messages)] {
+            let family = try GroundFamily.kit(try Self.original(name))
+            #expect(family.name == original.name && family.host == original.host && family.kind == original.kind, "\(name)")
+            #expect(Set(family.asked) == Set(original.asked) && family.expected == original.expected, "\(name): \(family.expected) against \(original.expected)")
+            #expect(family.path.map { "\($0.method) \($0.path) \($0.status)" } == original.path.map { "\($0.method) \($0.path) \($0.status)" }
+                    && family.submit == original.submit, "\(name)")
+        }
+    }
+
+    @Test("The same commitment on each original and its re-expression shows alike on the phone")
+    func originalsShowAlike() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "GroundKitTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let utc = TimeZone(identifier: "UTC")!
+        func kit(_ name: String) throws -> KitInProcess {
+            try KitInProcess.start(spec: try Self.original(name), log: folder.appending(path: "kit-\(name).jsonl"), options: KitSite.Options(today: Self.today, timeZone: utc))
+        }
+
+        // A booking: the same free time chosen on each.
+        let time = try #require(Booking.times(provider: "studio-fennick", service: "haircut", today: Self.today, timeZone: utc).first(where: \.free)?.id)
+        let booking = try BookingState(log: folder.appending(path: "book.jsonl"), options: Booking.Options(today: Self.today, timeZone: utc))
+        let bookingKit = try kit("book")
+        for browser in [InProcess(host: Booking.host, router: bookingRouter(booking)).browser(), bookingKit.browser()] {
+            _ = try await browser.open("/slot/studio-fennick/haircut/\(time)")
+            _ = try await browser.click("choose")
+        }
+        let booked = try #require(booking.core.records.first { $0.kind == .signal }?.signal)
+        let bookedKit = try #require(bookingKit.site.loggedSignals.first)
+        #expect(ThresholdSignal(kit: bookedKit).commitment == ThresholdSignal(booking: booked).commitment)
+
+        // A message: the same words to the same contact.
+        let messages = try MessagesState(log: folder.appending(path: "talk.jsonl"), options: Messages.Options())
+        let messagesKit = try kit("talk")
+        for browser in [InProcess(host: Messages.host, router: messagesRouter(messages)).browser(), messagesKit.browser()] {
+            _ = try await browser.open("/thread/ash")
+            try browser.type("Running ten minutes late, sorry.", into: "text")
+            _ = try await browser.click("review")
+        }
+        let drafted = try #require(messages.core.records.first { $0.kind == .signal }?.signal)
+        let draftedKit = try #require(messagesKit.site.loggedSignals.first)
+        #expect(ThresholdSignal(kit: draftedKit).commitment == ThresholdSignal(message: drafted).commitment)
+
+        // An order: two lines, one of them twice.
+        let shop = ShopState(log: try ShopLog(url: folder.appending(path: "shop.jsonl")), options: Shop.Options())
+        let shopKit = try kit("shop")
+        for (browser, ids) in [(InProcess(host: Shop.host, router: storefrontRouter(shop)).browser(), ("size-", "add-to-cart")),
+                               (shopKit.browser(), ("option-", "add-to-basket"))] {
+            for (product, size) in [("grey-hoodie", "L"), ("wool-socks", "S"), ("wool-socks", "S")] {
+                _ = try await browser.open("/product/\(product)")
+                _ = try await browser.click(ids.0 + (ids.0 == "size-" ? size : size.lowercased()))
+                _ = try await browser.click(ids.1)
+            }
+            _ = try await browser.open("/checkout")
+        }
+        let cart = try #require(shop.log.records.first { $0.kind == .checkoutSignal }?.signal)
+        let cartKit = try #require(shopKit.site.loggedSignals.first)
+        #expect(ThresholdSignal(kit: cartKit).commitment == ThresholdSignal(shop: cart).commitment,
+                "\(ThresholdSignal(kit: cartKit).commitment) against \(ThresholdSignal(shop: cart).commitment)")
     }
 }

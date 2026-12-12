@@ -39,12 +39,17 @@ public struct KitSpec: Sendable, Codable, Equatable {
     /// Paths a re-expressed site keeps from its original (item B3), by `KitPath`; any left out
     /// take the kit's own.
     public var paths: [String: String]?
-    /// Form field names a re-expressed site keeps from its original, by `KitFormName`.
+    /// Form field names a re-expressed site keeps from its original, by `KitFormName`. An empty
+    /// name keeps an original's want of the field: the form leaves it out and the site takes its
+    /// default (the shop's cart takes one at a time, so its form has no quantity).
     public var formNames: [String: String]?
+    /// How its times are spelled in paths and element ids: the kit's own, `d3-0930`, unless a
+    /// re-expressed site keeps its original's (`dec10-0930`).
+    public var timeIDs: KitTimeIDs?
 
     public init(host: String, name: String, tagline: String, kind: KitKind, party: String? = nil, search: Bool = false, items: [KitItem],
                 questions: [KitQuestion]? = nil, fields: [String], currency: String = "USD", clock: KitClock? = nil, variants: [KitVariant] = [],
-                paths: [String: String]? = nil, formNames: [String: String]? = nil) {
+                paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil) {
         self.host = host
         self.name = name
         self.tagline = tagline
@@ -59,6 +64,7 @@ public struct KitSpec: Sendable, Codable, Equatable {
         self.variants = variants
         self.paths = paths
         self.formNames = formNames
+        self.timeIDs = timeIDs
     }
 
     public func item(_ id: String) -> KitItem? {
@@ -189,14 +195,19 @@ public struct KitHours: Sendable, Codable, Equatable {
     /// One time in this many is already taken, picked from the item's id so it's the same each
     /// run; 0 for none.
     public var takenOneIn: Int
+    /// Whether a service's time must end by closing, as an appointment's does. Otherwise closing
+    /// is when the last time may start, as a stay's check-in.
+    public var endsByClosing: Bool?
 
-    public init(days: [Int] = [2, 3, 4, 5, 6, 7], opens: String = "09:00", closes: String = "17:00", every: Int = 30, span: Int = 7, takenOneIn: Int = 4) {
+    public init(days: [Int] = [2, 3, 4, 5, 6, 7], opens: String = "09:00", closes: String = "17:00", every: Int = 30, span: Int = 7, takenOneIn: Int = 4,
+                endsByClosing: Bool? = nil) {
         self.days = days
         self.opens = opens
         self.closes = closes
         self.every = every
         self.span = span
         self.takenOneIn = takenOneIn
+        self.endsByClosing = endsByClosing
     }
 }
 
@@ -290,7 +301,8 @@ public struct KitVariant: Sendable, Codable, Equatable {
 
 /// What goes wrong on the way.
 public enum KitFailure: String, Sendable, Codable, CaseIterable {
-    /// The item, or one of its values, can't be had.
+    /// The item, or one of its values, can't be had; with no item named, nothing can (for a
+    /// booking, no time is free).
     case soldOut
     /// The time chosen is gone by the review page, once.
     case slotGone
@@ -298,6 +310,14 @@ public enum KitFailure: String, Sendable, Codable, CaseIterable {
     case errorPage
     /// The commitment page needs a sign-in or a new account, with no guest path.
     case signInWall
+}
+
+/// How a site spells a time in its paths and element ids.
+public enum KitTimeIDs: String, Sendable, Codable, CaseIterable {
+    /// `d3-0930`: three days after today, at 09:30. The kit's own: the same every week.
+    case dayOffset
+    /// `dec10-0930`: the month and day, in the site's zone, as the booking site writes them.
+    case monthDay
 }
 
 /// The paths a site serves, by what they do: the kit's own unless a spec keeps an original's.

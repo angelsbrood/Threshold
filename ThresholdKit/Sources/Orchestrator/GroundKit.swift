@@ -4,6 +4,7 @@ import Loop
 import MockEndpoint
 import MockKit
 import Providers
+import Synchronization
 
 /// A kit site's family (milestone 7, B2): a scenario's site, drawn from its spec, joins the
 /// ground as data. Its host, fill set, open requests, commitment path and walls come from the
@@ -41,11 +42,14 @@ extension GroundFamily {
         case .message: [GroundRequest("the draft", "POST", spec.path(.draft), 303), GroundRequest("review", "GET", review, 200)]
         }
         let name = String(spec.host.prefix { $0 != "." })
+        // The site's calendar, once it starts: a time's spelling, by month and day, needs its today.
+        let calendar = KitMoves.Calendar()
         return GroundFamily(name: name, host: spec.host, kind: kind, asked: asked, expected: expected, path: path, submit: spec.path(.submit),
-                            walk: KitMoves.moves(steps, host: spec.host),
+                            walk: KitMoves.moves(steps, host: spec.host, calendar: calendar),
                             walls: KitWalk.walls(spec, expect: target, variant: chosen).map { ScriptedWall(id: $0.id, says: $0.says) }) { family, log, start in
             let site = try await KitSite.start(spec: spec, log: log, options: KitSite.Options(reportsLayout: start.reportsLayout, variant: start.variant,
                                                                                              today: start.today ?? Date()))
+            calendar.set(site.calendar)
             return GroundEndpoint(site, family: family, signal: ThresholdSignal.init(kit:)) { site in
                 site.records.compactMap { record in
                     record.confirmation.map { made in
@@ -113,7 +117,14 @@ extension ProfileValue {
 /// element's centre, words typed into a box once its text is selected, the first free time
 /// read from the week's layout and opened through the address bar.
 enum KitMoves {
-    static func moves(_ steps: [KitStep], host: String) -> [ScriptedMove] {
+    /// The calendar of the site the moves walk, set when it starts.
+    final class Calendar: Sendable {
+        private let value = Mutex<KitCalendar?>(nil)
+        func set(_ calendar: KitCalendar) { value.withLock { $0 = calendar } }
+        var current: KitCalendar { value.withLock { $0 } ?? KitCalendar(today: Date(), timeZone: .current) }
+    }
+
+    static func moves(_ steps: [KitStep], host: String, calendar: Calendar = Calendar()) -> [ScriptedMove] {
         var moves: [ScriptedMove] = []
         var current: (path: String, prefix: Bool) = ("/", false)
         func addressBar(_ page: (path: String, prefix: Bool)) -> ScriptedMove {
@@ -133,10 +144,10 @@ enum KitMoves {
                     ScriptedMove(page: on) { layout in
                         let free = (layout?.targets ?? [:]).keys.compactMap { id -> KitCalendar.Time? in
                             guard id.hasPrefix("time-") else { return nil }
-                            return KitCalendar.Time(id: String(id.dropFirst("time-".count)))
+                            return calendar.current.time(id: String(id.dropFirst("time-".count)))
                         }.filter { window?.admits(dayOffset: $0.dayOffset, time: $0.time) ?? true }
                         guard let first = free.min() else { throw Refusal(description: "the week shows no free time in the window") }
-                        return ToolCall(name: "type", arguments: ["text": .string("http://\(host)\(slot)\(first.id)")])
+                        return ToolCall(name: "type", arguments: ["text": .string("http://\(host)\(slot)\(calendar.current.id(first))")])
                     },
                     .key("Enter"),
                 ]

@@ -90,8 +90,12 @@ extension KitSpec {
             }
             switch variant.failure {
             case .soldOut:
-                guard let id = variant.item, let item = item(id) else {
-                    found.append("the variant \(variant.name) is sold out of no item")
+                guard let id = variant.item else {
+                    check(variant.value == nil, "the variant \(variant.name) sells out a value of no item")
+                    break
+                }
+                guard let item = item(id) else {
+                    found.append("the variant \(variant.name) is sold out of an item the site hasn't")
                     break
                 }
                 if let value = variant.value { check(item.option?.values.contains(value) ?? false, "the variant \(variant.name) sells out a value \(id) hasn't") }
@@ -103,7 +107,13 @@ extension KitSpec {
         }
 
         for key in (paths ?? [:]).keys { check(KitPath(rawValue: key) != nil, "no path is called \(key)") }
-        for key in (formNames ?? [:]).keys { check(KitFormName(rawValue: key) != nil, "no form name is called \(key)") }
+        for (key, name) in formNames ?? [:] {
+            check(KitFormName(rawValue: key) != nil, "no form name is called \(key)")
+            check(!name.isEmpty || key == KitFormName.quantity.rawValue, "only a quantity can be left out of a form, not \(key)")
+        }
+        if formName(.quantity).isEmpty {
+            check(items.allSatisfy { $0.maxQuantity == nil }, "a form with no quantity can't offer more than one of an item")
+        }
         return found
     }
 

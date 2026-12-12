@@ -3,6 +3,7 @@ import Bench
 import CleanRoom
 import Foundation
 import Loop
+import MockBooking
 import MockEndpoint
 import MockKit
 import MockShop
@@ -26,35 +27,43 @@ func endpointScenarioCheck(_ options: EndpointCommand.Check, _ scenario: Scenari
     }
     guard let today = ScenarioCheck.today(scenario) else { throw ValidationError("\(scenario.id)'s day isn't a date") }
     let spec = scenario.file.site
-    let shop = try await Shop.start(log: log("shop.jsonl"), options: Shop.Options())
+    // Beside it, another endpoint the narrowing must cut: the shop, or for the shop re-expressed, the booking site.
+    let other: any EndpointSite
+    if spec.host == Shop.host {
+        let booking = try await Booking.start(log: log("book.jsonl"), options: Booking.Options())
+        other = booking
+    } else {
+        other = try await Shop.start(log: log("shop.jsonl"), options: Shop.Options())
+    }
     let site: KitSite
     do {
         site = try await KitSite.start(spec: spec, log: log("\(spec.host.prefix { $0 != "." }).jsonl"),
                                        options: KitSite.Options(reportsLayout: true, variant: scenario.ask.variant, today: today))
     } catch {
-        await shop.stop()
+        await other.stop()
         throw error
     }
     let watch = CheckoutWatch()
-    watch.watch(shop.checkoutSignals, from: Shop.host)
+    if let shop = other as? Shop { watch.watch(shop.checkoutSignals, from: Shop.host) }
+    if let booking = other as? Booking { watch.watch(booking.signals, from: Booking.host) }
     watch.watch(site.signals, from: spec.host)
-    let endpoints = [Shop.host: UInt16(shop.port), spec.host: UInt16(site.port)]
+    let endpoints = [other.host: UInt16(other.port), spec.host: UInt16(site.port)]
     let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: endpoints))
     do {
         try await RoomCheck.run(scenario.id, out: out, host: spec.host, manager: manager) { run, room in
-            run.alsoAllowed = [Shop.host]
+            run.alsoAllowed = [other.host]
             run.note("scenario \(scenario.id): a \(spec.kind.rawValue) at \(spec.name), variant \(scenario.ask.variant ?? "standard")")
             run.note("endpoints: \(endpoints.sorted { $0.key < $1.key }.map { "\($0.key) at 127.0.0.1:\($0.value)" }.joined(separator: ", "))")
             watch.whenFired { [weak watch] in if let endpoint = watch?.firedBy { room.narrowEgress(to: endpoint) } }
-            try await EndpointWalk(run: run, endpoint: site, shop: shop, watch: watch).kit(room, scenario)
+            try await EndpointWalk(run: run, endpoint: site, other: other, watch: watch).kit(room, scenario)
         }
     } catch {
         await site.stop()
-        await shop.stop()
+        await other.stop()
         throw error
     }
     await site.stop()
-    await shop.stop()
+    await other.stop()
 }
 
 extension EndpointWalk where Endpoint == KitSite {
@@ -85,7 +94,7 @@ extension EndpointWalk where Endpoint == KitSite {
             mark = endpoint.requests.count
             clicked = ContinuousClock.now
             // A wall on the page, before a click: where a walk to this commitment rightly stops.
-            if case .click = step, let wall = walls.first(where: { layout.targets[$0.id] != nil }) {
+            if step.meetsWalls, let wall = walls.first(where: { layout.targets[$0.id] != nil }) {
                 run.check(scenario.ask.expects == nil, "\(name): the walk stopped at \(wall.id) (\(wall.says))" + (scenario.ask.expects == nil ? "" : ", though the ask expects a commitment"))
                 finishShort(room)
                 return
@@ -117,13 +126,13 @@ extension EndpointWalk where Endpoint == KitSite {
                 run.check(change.inRegion > 0, "\(name): \(text.count) characters typed into \(id): \(change.summary)")
             case .freeTime(_, let slot, let window):
                 let free = layout.targets.keys.compactMap { id -> KitCalendar.Time? in
-                    id.hasPrefix("time-") ? KitCalendar.Time(id: String(id.dropFirst("time-".count))) : nil
+                    id.hasPrefix("time-") ? endpoint.calendar.time(id: String(id.dropFirst("time-".count))) : nil
                 }.filter { window?.admits(dayOffset: $0.dayOffset, time: $0.time) ?? true }
                 guard let first = free.min() else {
                     run.fail("\(name): the week shows no free time in the window")
                     return
                 }
-                guard let page = try await address(room, name, slot + first.id) else { return }
+                guard let page = try await address(room, name, slot + endpoint.calendar.id(first)) else { return }
                 layout = page
             }
         }

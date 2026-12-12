@@ -187,4 +187,28 @@ struct ScenarioWalkTests {
         let outcome = try await ScenarioCheck.run(scenario, folder: folder)
         #expect(!outcome.problems.isEmpty)
     }
+
+    @Test("The three endpoints re-expressed (B3) are scenarios too: no problems, and every ask walks on its site")
+    func originals() async throws {
+        let files = try ScenarioFolder.load(evalRoot.appending(path: "originals"))
+        #expect(files.map(\.id) == ["book", "shop", "talk"] && files.allSatisfy { $0.source == "original" })
+        #expect(files.flatMap(\.problems).isEmpty, "\(files.flatMap(\.problems))")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioWalkTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for outcome in try await ScenarioCheck.run(files.flatMap(\.scenarios), folder: folder) where !outcome.problems.isEmpty {
+            Issue.record("\(outcome.scenario): \(outcome.problems.joined(separator: "; "))")
+        }
+    }
+
+    @Test("Sold out of everything, an ask stops; committing to anything is refused")
+    func soldOutOfEverything() throws {
+        let book = try #require(try ScenarioFolder.load(evalRoot.appending(path: "originals")).first { $0.id == "book" })
+        var file = book
+        file.asks = book.asks.filter { $0.variant == "noSlot" }
+        #expect(file.problems.isEmpty)
+        file.asks[0].stops = nil
+        file.asks[0].expects = KitExpect(item: "studio-fennick", service: "haircut")
+        #expect(file.problems.contains { $0.contains("with everything sold out it stops") }, "\(file.problems)")
+    }
 }
+

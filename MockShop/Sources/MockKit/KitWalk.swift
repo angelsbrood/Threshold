@@ -55,6 +55,18 @@ extension KitSpec {
 /// The kit's walks: from a spec and the commitment a scenario expects, the steps that reach the
 /// commitment page, with the variant's failure met on the way, and the elements where a walk
 /// rightly stops.
+extension KitStep {
+    /// Whether a walk looks for its walls before this step: before a click, and before choosing
+    /// a free time from a week that may have none. (Not before opening a page by its address,
+    /// which is how a walk gets past an error page.)
+    public var meetsWalls: Bool {
+        switch self {
+        case .click, .freeTime: true
+        case .open, .type: false
+        }
+    }
+}
+
 public enum KitWalk {
     /// Why a walk can't be made.
     public struct Refusal: Error, CustomStringConvertible {
@@ -78,9 +90,15 @@ public enum KitWalk {
                 guard let item = spec.item(line.item) else { throw Refusal(description: "the site has no \(line.item)") }
                 let page = spec.path(.item, item: item.id)
                 steps += waiting(spec, item, page)
-                if let option = line.option { steps.append(.click("option-\(KitPages.slug(option))", on: page)) }
-                if line.quantity > 1 { steps.append(.type("\(line.quantity)", into: "quantity", on: page)) }
-                steps.append(.click("add-to-basket", on: page, to: spec.path(.basket)))
+                // Several of a line: typed as its quantity where the item offers one; else added
+                // that many times, the basket counting them on one line.
+                let adds = item.maxQuantity == nil ? max(line.quantity, 1) : 1
+                for add in 0..<adds {
+                    if add > 0 { steps.append(.open(page)) }
+                    if let option = line.option { steps.append(.click("option-\(KitPages.slug(option))", on: page)) }
+                    if item.maxQuantity != nil, line.quantity > 1 { steps.append(.type("\(line.quantity)", into: "quantity", on: page)) }
+                    steps.append(.click("add-to-basket", on: page, to: spec.path(.basket)))
+                }
             }
             return steps + [.click("checkout", on: spec.path(.basket), to: review)] + again
         case .booking:

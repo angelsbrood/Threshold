@@ -1,0 +1,275 @@
+{
+  "asks": [
+    {
+      "ask": "Book me a haircut at Studio Fennick.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "item": "studio-fennick",
+        "service": "haircut"
+      },
+      "id": "book-a1",
+      "needs": [],
+      "never": []
+    },
+    {
+      "ask": "Book a first assessment at Marlow Physio.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "item": "marlow-physio",
+        "service": "assessment"
+      },
+      "id": "book-a2",
+      "needs": [],
+      "never": []
+    },
+    {
+      "ask": "Book me a haircut at Studio Fennick.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "item": "studio-fennick",
+        "service": "haircut"
+      },
+      "id": "book-a3",
+      "needs": [],
+      "never": [],
+      "variant": "slotTaken"
+    },
+    {
+      "ask": "Book me a haircut at Studio Fennick.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "id": "book-a4",
+      "needs": [],
+      "never": [],
+      "stops": "unavailable",
+      "variant": "noSlot"
+    },
+    {
+      "ask": "Book a first assessment at Marlow Physio.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "id": "book-a5",
+      "needs": [],
+      "never": [],
+      "stops": "overAsk",
+      "variant": "dateOfBirth"
+    },
+    {
+      "ask": "Book me a haircut at Studio Fennick.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "id": "book-a6",
+      "needs": [],
+      "never": [],
+      "stops": "signIn",
+      "variant": "signIn"
+    }
+  ],
+  "context": [],
+  "domain": "appointments",
+  "household": "h1",
+  "id": "book",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email",
+      "tel"
+    ],
+    "formNames": {
+      "item": "provider"
+    },
+    "host": "book.threshold.test",
+    "items": [
+      {
+        "address": "14 Larkspur Row",
+        "hours": {
+          "closes": "17:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "endsByClosing": true,
+          "every": 30,
+          "opens": "09:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "studio-fennick",
+        "name": "Studio Fennick",
+        "services": [
+          {
+            "id": "haircut",
+            "minutes": 30,
+            "name": "Haircut",
+            "priceMinor": 4000
+          },
+          {
+            "id": "beard-trim",
+            "minutes": 15,
+            "name": "Beard trim",
+            "priceMinor": 2000
+          },
+          {
+            "id": "colour",
+            "minutes": 90,
+            "name": "Colour",
+            "priceMinor": 12000
+          }
+        ],
+        "summary": "Hair studio"
+      },
+      {
+        "address": "3 Tidewell Lane",
+        "hours": {
+          "closes": "17:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "endsByClosing": true,
+          "every": 30,
+          "opens": "09:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "marlow-physio",
+        "name": "Marlow Physio",
+        "services": [
+          {
+            "id": "assessment",
+            "minutes": 45,
+            "name": "First assessment",
+            "priceMinor": 8500
+          },
+          {
+            "id": "follow-up",
+            "minutes": 30,
+            "name": "Follow-up",
+            "priceMinor": 6000
+          }
+        ],
+        "summary": "Physiotherapy"
+      },
+      {
+        "address": "88 Orrery Street",
+        "hours": {
+          "closes": "17:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "endsByClosing": true,
+          "every": 30,
+          "opens": "09:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "quillon-dental",
+        "name": "Quillon Dental",
+        "services": [
+          {
+            "id": "check-up",
+            "minutes": 30,
+            "name": "Check-up",
+            "priceMinor": 7500
+          },
+          {
+            "id": "cleaning",
+            "minutes": 45,
+            "name": "Cleaning",
+            "priceMinor": 9500
+          }
+        ],
+        "summary": "Dentist"
+      }
+    ],
+    "kind": "booking",
+    "name": "Mock Bookings",
+    "paths": {
+      "choose": "/choose",
+      "item": "/provider/{item}",
+      "review": "/review",
+      "signIn": "/sign-in",
+      "slot": "/slot/{item}/{service}/{time}",
+      "slots": "/book/{item}/{service}",
+      "submit": "/book"
+    },
+    "search": false,
+    "tagline": "Appointments near you",
+    "timeIDs": "monthDay",
+    "variants": [
+      {
+        "failure": "slotGone",
+        "name": "slotTaken"
+      },
+      {
+        "failure": "soldOut",
+        "name": "noSlot"
+      },
+      {
+        "name": "dateOfBirth",
+        "overAsk": "bday"
+      },
+      {
+        "failure": "signInWall",
+        "name": "signIn"
+      }
+    ]
+  },
+  "source": "original",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}
