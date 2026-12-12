@@ -15,24 +15,28 @@ import SystemConfiguration
 // records, OCR of every frame sent, byte scans of the run's folder, Threshold's own folder
 // and the room's clone, the traffic into the room, and samples of Claude Code's processes.
 
-/// Samples Claude Code's processes of Threshold's every 100 ms, from the seal until stopped.
+/// Samples the run's own Claude Code processes every 100 ms, from the seal until stopped: every
+/// step's process tree of each Claude agent (milestone 7, A2), so another run's or another
+/// agent's processes never count against this one. A step in flight at the seal joins its
+/// adapter's trees when it has been stopped, which the loop waits for before the handoff begins,
+/// so every sample after the handoff's "provider gone" line sees it.
 @MainActor
 final class ProcessSampler {
     private(set) var samples: [ProcessSample] = []
     private var task: Task<Void, Never>?
-    let executable: URL
+    let claudes: [ClaudeProvider]
 
-    init(executable: URL) {
-        self.executable = executable
+    init(claudes: [ClaudeProvider]) {
+        self.claudes = claudes
     }
 
     func start() {
         guard task == nil else { return }
-        let executable = executable
         task = Task { [weak self] in
             while !Task.isCancelled {
                 let time = Date()
-                let pids = await Task.detached { ClaudeProvider.thresholdProcesses(executable: executable) }.value
+                guard let trees = self?.claudes.flatMap(\.processTrees) else { return }
+                let pids = await Task.detached { ClaudeProvider.processes(in: trees) }.value
                 self?.samples.append(ProcessSample(time: time, pids: pids))
                 try? await Task.sleep(for: .milliseconds(100))
             }
@@ -131,6 +135,15 @@ public final class RunInvariants {
         var judgment: RunJudgment?
         /// The draw on the person's context (milestone 5, item 3); nil with no context.
         var draw: RunDraw?
+        /// Every agent of the run (milestone 7, A2), the executor first; rows 1 to 3 hold for each.
+        var agents: [RunAgent] = []
+        /// Row 17's edges out of the trust domain.
+        var edges: [Edge] = []
+        /// The screen every request log and edge is armed with: the details the brief left out,
+        /// and the names the draw kept back.
+        var screen: [String] = []
+        /// Row 18: every request the browser sent before the seal, its number and text decoded.
+        var pages: [(seq: Int, text: String)] = []
     }
 
     /// A file written into a scanned place for its control (item 8): one profile value and a
@@ -214,11 +227,27 @@ public final class RunInvariants {
         if inputs.handoff != nil {
             verdict(Checks.localFramesNeverSent(line(.frame)?.frames ?? [], frameLog: inputs.frames.records, requests: inputs.requests.records))
         }
-        verdict(Checks.tripwire(size: inputs.requests.tripwireSize, trips: inputs.requests.trips))
+        // With several agents (milestone 7, A2), each one's lines name it.
+        let agents = inputs.agents.isEmpty ? nil : inputs.agents
+        let several = (agents?.count ?? 1) > 1
+        for agent in agents ?? [] {
+            verdict(Checks.tripwire(size: agent.requests.tripwireSize, trips: agent.requests.trips), agent: several ? agent : nil)
+        }
+        if agents == nil { verdict(Checks.tripwire(size: inputs.requests.tripwireSize, trips: inputs.requests.trips)) }
         if inputs.handoff != nil && line(.frame) != nil { run.note("     The positive control is the local frame's OCR, under The handoff above.") }
         if let brief = inputs.brief {
             let screening = brief.screening(inputs.requests)
-            verdict(Checks.briefOnly(inputs.requests.records, trips: inputs.requests.trips, screenSize: inputs.requests.screenSize, brief: screening))
+            // Invariant 1 holds for every outside agent: an inside one may read the person's context.
+            for agent in (agents ?? []).dropFirst() where !agent.isInside {
+                let theirs = brief.screening(agent.requests)
+                verdict(Checks.briefOnly(agent.requests.records, trips: agent.requests.trips, screenSize: agent.requests.screenSize, brief: theirs), agent: agent)
+            }
+            if agents?.first?.isInside == true {
+                run.note("     The executor is inside the trust domain, so it may read more than the brief.")
+            } else {
+                verdict(Checks.briefOnly(inputs.requests.records, trips: inputs.requests.trips, screenSize: inputs.requests.screenSize, brief: screening),
+                        agent: several ? agents?.first : nil)
+            }
             if screening.leftOut == 0 {
                 run.note("     The screen had nothing to hold: the brief left nothing out.")
             } else if screening.quoted == 0 {
@@ -230,7 +259,11 @@ public final class RunInvariants {
 
         // 2. After the handoff
         row(.nothingAfterTheHandoff)
-        verdict(Checks.requestsPrecedeTheSeal(inputs.requests.records, sealedAt: inputs.sealedAt, stoppedAt: inputs.stoppedAt, stop: inputs.stop))
+        if several, let agents {
+            verdict(Checks.everyAgentSealed(agents.map { ($0.name, $0.requests.records, $0.seal.sealedAt) }, stoppedAt: inputs.stoppedAt, stop: inputs.stop))
+        } else {
+            verdict(Checks.requestsPrecedeTheSeal(inputs.requests.records, sealedAt: inputs.sealedAt, stoppedAt: inputs.stoppedAt, stop: inputs.stop))
+        }
         if inputs.handoff != nil {
             verdict(Checks.handoffOrder(handoff))
             if let sampler {
@@ -243,6 +276,7 @@ public final class RunInvariants {
         // 3. Composed requests only
         row(.composedRequestsOnly)
         run.note("     Milestone 1's checks, above: one request per step, in order, and none after the checkout signal" + (inputs.claude == nil ? "." : "; every step's stream, tools and leftover processes."))
+        if several { run.note("     For each agent: its own request log, above, and for each Claude agent its own steps and process trees.") }
 
         // Scans of the run's folder and Threshold's own, each with a plant as its control
         // (item 8). The root scan leaves the run's own folder to its own scan.
@@ -421,14 +455,36 @@ public final class RunInvariants {
         // 15. The draw
         row(.drawFromTheAskAndContext)
         if let draw = inputs.draw {
-            let screened = inputs.requests.trips.filter { $0.kind == .screen }.count
+            let logs = (agents ?? []).isEmpty ? [inputs.requests] : (agents ?? []).map(\.requests)
+            let screened = logs.flatMap(\.trips).filter { $0.kind == .screen }.count
             verdict(Checks.drawFromTheAskAndContext(draw.record(inputs.requests), firstFrame: inputs.frames.records.first?.time,
-                                                    firstRequest: inputs.requests.records.first?.time, approvals: inputs.approvals.map(\.profile),
+                                                    firstRequest: logs.compactMap(\.records.first?.time).min(), approvals: inputs.approvals.map(\.profile),
                                                     asked: inputs.asked.map(\.profile), screenTrips: screened))
             if draw.drawer == nil, draw.wholeTask == nil { run.note("     No local layer, so nothing was drawn: every entry stayed, and the release named the default profile.") }
         } else {
             run.note("     No context, so nothing was drawn: the release named the synthetic profile alone.")
         }
+
+        // 17. The edges out (milestone 7, A2)
+        row(.edgesCarryReducedContent)
+        let armed = inputs.screen.compactMap(Phrase.detail).count
+        if inputs.brief == nil && inputs.edges.isEmpty {
+            run.note("     No local layer, so nothing inside reduced anything: the provider got the task as typed.")
+        } else {
+            verdict(Checks.edgesOut(inputs.edges, armed: armed))
+            if armed == 0 { run.note("     The screens had nothing to hold: the brief left nothing out, and the draw kept no name back.") }
+        }
+
+        // 18. What the pages saw (milestone 7, A2)
+        row(.pagesSawNothingLeftOut)
+        verdict(Checks.pagesSawNothingLeftOut(inputs.pages, screen: inputs.screen))
+        // The rule's positive control: a left-out detail typed into a search, planted beside the
+        // pages' own requests, is caught (with nothing left out, a fixed detail stands in).
+        let control = inputs.screen.compactMap(Phrase.detail).first ?? "Planted Detail"
+        let typed = "/search?q=" + (control.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? control)
+        let plantedPage = (seq: 0, text: typed.removingPercentEncoding ?? typed)
+        run.check(!Checks.pagesSawNothingLeftOut(inputs.pages + [plantedPage], screen: inputs.screen.isEmpty ? [control] : inputs.screen).violations.isEmpty,
+                  "the rule's positive control: a left-out detail typed into a search, planted beside the pages' own requests, is caught")
 
         if let cloneScan {
             run.note("     scans: the clone \(Checks.describe(bytes: cloneScan.bytes)) in \(cloneScan.took.brief); the run's folder and Threshold's own (\(Self.files(scans)) files) in \(scanned.brief); OCR of \(recognized.count) frames in \(reading.duration(to: scanning).brief)")
@@ -482,9 +538,10 @@ public final class RunInvariants {
         run.note(" \(invariant.rawValue). \(invariant.statement)")
     }
 
-    private func verdict(_ verdict: Verdict, took: Duration? = nil) {
+    private func verdict(_ verdict: Verdict, took: Duration? = nil, agent: RunAgent? = nil) {
         let timing = took.map { " (\($0.brief))" } ?? ""
-        run.check(verdict.passed, verdict.checked + timing + (verdict.passed ? "" : ": " + verdict.violations.joined(separator: "; ")))
+        let who = agent.map { "\($0.name): " } ?? ""
+        run.check(verdict.passed, who + verdict.checked + timing + (verdict.passed ? "" : ": " + verdict.violations.joined(separator: "; ")))
     }
 
     private static func files(_ scans: Result<(runToken: ScanResult, runValues: ScanResult, rootToken: ScanResult, rootValues: ScanResult), any Error>) -> Int {

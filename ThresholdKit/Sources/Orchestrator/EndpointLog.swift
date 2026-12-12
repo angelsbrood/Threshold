@@ -65,6 +65,16 @@ public enum EndpointLog {
         return (sent.count, findings)
     }
 
+    /// What the pages saw before the seal (milestone 7, A2, row 18): every request the browser
+    /// sent before the signal (all of them when there was none), on any host, each as its number
+    /// and its target and body decoded. The layout reports are the stand-in's, not the browser's.
+    static func pages(_ requests: [LoggedRequest], signal: Int?) -> [(seq: Int, text: String)] {
+        requests.filter { request in !request.target.hasPrefix("/__layout") && signal.map { request.seq < $0 } ?? true }.map { request in
+            let body = request.bodyEncoding == nil ? request.body ?? "" : ""
+            return (request.seq, [decoded(request.target), decoded(body)].joined(separator: "\n"))
+        }
+    }
+
     /// An endpoint's requests, by its own rule.
     static func check<Endpoint: EndpointSite>(_ endpoint: Endpoint) -> (checked: Int, findings: [Finding]) {
         check(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host, open: endpoint.openBeforeTheSignal)

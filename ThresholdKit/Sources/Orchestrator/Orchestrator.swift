@@ -68,7 +68,8 @@ public enum Orchestrator {
         /// The execution seat's engine (milestone 7, A1): who drives the room. Today's
         /// providers are `Provider.engine`'s.
         public var execution: Engine
-        /// The planning seat's engine (milestone 7, A4), or nil for no separate planner.
+        /// The planning seat's engine, or nil for no separate planner. A2 brings the seat with the
+        /// stand-in (S); A4 its engines.
         public var planning: Engine?
         /// Decision 3's one extra arrangement: the inside planner reads the draw too.
         public var plannerReadsDraw = false
@@ -76,6 +77,12 @@ public enum Orchestrator {
         /// (Claude's, the stand-in), a fake in the tests. The seat's injection point, as `rooms`
         /// is the room's.
         public var executors: (@MainActor (ExecutorRequest) throws -> any StepProvider)?
+        /// Who fills the planning seat, given its engine: nil for Threshold's own (the stand-in), a
+        /// fake in the tests (milestone 7, A2).
+        public var planners: (@MainActor (PlannerRequest) throws -> any PlanProvider)?
+        /// A test switch (milestone 7, A2): at the signal, only the executor is sealed, which row 2
+        /// must catch when the run has another agent.
+        public var sealOnlyTheExecutor = false
         /// The run's folder.
         public var out: URL
         /// The golden image, the rooms' folder and the VM's size. The run sets the egress and
@@ -229,8 +236,11 @@ public enum Orchestrator {
             // The boundary first (milestone 7, A1): an arrangement that would let the person's
             // context out never starts.
             try Boundary.check(arrangement)
-            if planning != nil || plannerReadsDraw {
-                throw Refusal(description: "the planning seat arrives with milestone 7's A4: \(arrangement) has a planner")
+            if plannerReadsDraw {
+                throw Refusal(description: "a planner that reads the draw arrives with milestone 7's A4: \(arrangement) has one")
+            }
+            if let planning, planning != .scripted, planners == nil {
+                throw Refusal(description: "the planning seat has the stand-in until milestone 7's A4: \(arrangement) has \(planning.name)")
             }
             switch execution {
             case .local: throw Refusal(description: "a local executor arrives with milestone 7's A3: \(arrangement) has one")
@@ -378,10 +388,15 @@ public enum Orchestrator {
             // with the names in the entries the draw kept back: a request holding one is never
             // sent. Each record says whether it carried the brief.
             let startURL = family.startURL
-            let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries,
-                                          screen: (brief?.screen ?? []) + (draw?.names ?? []), brief: brief?.requestBrief(startURL: startURL), watch: options.watch)
-            // With the local layer, the provider gets its brief; without, the task.
-            let settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
+            // Every agent's request log, and every edge out of the trust domain, is armed with the same screen.
+            let screen = (brief?.screen ?? []) + (draw?.names ?? [])
+            let requests = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.executor)), tripwire: SyntheticProfile.canaries,
+                                          screen: screen, brief: brief?.requestBrief(startURL: startURL), watch: options.watch)
+            // With the local layer, the provider gets its brief; without, the task. With a planner,
+            // the plan comes after it (milestone 7, A2).
+            var settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
+            // What the planner reads: the brief, before any plan.
+            let planFrom = settings.brief
             var endpoints = [family.host: UInt16(endpoint.port)]
             if let adversary {
                 endpoints[Adversary.lookalikeHost] = UInt16(endpoint.port)
@@ -400,7 +415,7 @@ public enum Orchestrator {
             }
             let claude = options.execution == .claude && options.executors == nil
                 ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude"),
-                                                 budget: options.claudeBudget))
+                                                 budget: options.claudeBudget, seat: .execution))
                 : nil
             // The stand-in walks the family's walk, or the shop's with its extra item or adversary,
             // or to the set's commitment where the family can.
@@ -416,10 +431,30 @@ public enum Orchestrator {
             }
             // Sealed the moment the endpoint signals: from then on nothing reaches the provider.
             let gate = ProviderGate(executor)
-            // Claude Code's processes, sampled from the seal to the end of the run.
-            let sampler = claude.map { ProcessSampler(executable: $0.settings.executable) }
+            // The run's agents (milestone 7, A2): the executor, and the planner when the seat is
+            // filled, each with its own request log and seal.
+            var agents = [RunAgent(role: .executor, seat: .execution, engine: options.execution, seal: gate, requests: requests, claude: claude)]
+            var planner: (gate: PlanGate, agent: RunAgent)?
+            if let planning = options.planning {
+                let made = try options.planners.map { try $0(PlannerRequest(engine: planning, folder: out)) } ?? ScriptedPlanner()
+                let planGate = PlanGate(made)
+                let planned = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.planner)), tripwire: SyntheticProfile.canaries,
+                                             screen: screen, brief: brief == nil ? nil : planFrom, watch: options.watch)
+                let agent = RunAgent(role: .planner, seat: .planning, engine: planning, seal: planGate, requests: planned, claude: nil)
+                planner = (planGate, agent)
+                agents.append(agent)
+            }
+            // An inside planner's words to an outside executor cross an edge (row 17), screened as the requests are.
+            let wordsEdge = planner.flatMap { planner in
+                planner.agent.isInside && !options.execution.isInside
+                    ? EdgeScreen(from: "the planner", to: "the executor", kind: .words, screen: screen) : nil
+            }
+            let claudes = agents.compactMap(\.claude)
+            // Claude Code's processes, each step's own, sampled from the seal to the end of the run.
+            let sampler = claudes.isEmpty ? nil : ProcessSampler(claudes: claudes)
+            let sealOnlyTheExecutor = options.sealOnlyTheExecutor
             checkout.whenFired {
-                gate.seal()
+                for agent in agents where !sealOnlyTheExecutor || agent.role == .executor { agent.seal.seal() }
                 sampler?.start()
             }
             let clone = RunInvariants.CloneScan()
@@ -451,24 +486,32 @@ public enum Orchestrator {
                     run.check(room.removed == true && room.isStopped, "the room was stopped, and its folder and disk clone deleted")
                     record.total = started.duration(to: .now)
                     run.note("run time, from the run's start (with the local layer, its brief) to the room's deletion: \(record.total.brief)")
+                    // Row 17's edges: the brief to each outside agent, with the local layer (without it
+                    // nothing inside reduced anything), and an inside planner's words.
+                    let planted = screen.compactMap(Phrase.detail).first
+                    var edges = brief == nil ? [] : agents.filter { !$0.isInside }.map { $0.briefEdge(planted: planted) }
+                    if let wordsEdge { edges.append(wordsEdge.edge) }
                     let inputs = RunInvariants.Inputs(
                         room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, stop: stop, endpoint: checkout.firedBy,
                         endpointLogs: options.ground.families.values.map(\.logName).sorted(),
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
-                        releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claude?.records,
+                        releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink,
-                        brief: brief, judgment: judgment, draw: draw
+                        brief: brief, judgment: judgment, draw: draw, agents: agents, edges: edges, screen: screen,
+                        pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal)
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
-                    // What the provider was told is every request's brief: the local layer's, or
-                    // the task as typed with where the browser starts.
-                    let agent = Footprint.Agent(provider: options.execution.name, brief: requests.brief ?? settings.brief,
-                                                wroteBrief: brief != nil, sawNoValue: requests.trips.isEmpty, steps: record.steps,
-                                                seconds: Int(record.total.components.seconds))
-                    record.heard = requests.heard
-                    record.footprint = Footprint(agents: [agent], draw: draw?.footprint, grants: grants?.footprint,
+                    // What each agent was told is every request's brief: the local layer's, or the
+                    // task as typed with where the browser starts; the executor's, with the plan.
+                    let seconds = Int(record.total.components.seconds)
+                    let cards = agents.map { agent in
+                        agent.footprint(brief: agent.requests.brief ?? (agent.role == .executor ? settings.brief : planFrom),
+                                        wroteBrief: brief != nil, steps: agent.role == .executor ? record.steps : agent.requests.records.count, seconds: seconds)
+                    }
+                    record.heard = agents.flatMap(\.requests.heard).reduce(into: []) { heard, found in if !heard.contains(found) { heard.append(found) } }
+                    record.footprint = Footprint(agents: cards, draw: draw?.footprint, grants: grants?.footprint,
                                                  releases: handoff?.approvals.map(Footprint.Release.init) ?? [],
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false, answer: record.endState?.answer)
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
@@ -500,6 +543,15 @@ public enum Orchestrator {
                     var outcome: TaskLoop.Outcome
                     var judged: Judged?
                     do {
+                        // The planner first (milestone 7, A2): it reads the brief alone, and the
+                        // executor gets its plan after the brief, through the edge's screen when
+                        // the planner is inside and the executor isn't.
+                        if let planner {
+                            let plan = try await planner.gate.plan(PlanRequest(brief: planFrom), log: planner.agent.requests)
+                            settings.plan = try wordsEdge?.pass(plan) ?? plan
+                            if requests.brief != nil { requests.expect(brief: settings.brief) }
+                            run.note("the planner (\(planner.agent.engine.name)) wrote a plan of \(plan.count) characters from the brief alone")
+                        }
                         outcome = try await TaskLoop.run(settings, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests)
                         // The model's end of turn, judged: it stops the run, or sends the loop
                         // back once with the brief and a fixed sentence.
@@ -518,8 +570,8 @@ public enum Orchestrator {
                         // A refused step ends the run; what each process did is still reported.
                         if gate.sealedAt == nil, stoppedAt == nil { stoppedAt = Date(); stop = "a step ended the run" }
                         judgment?.close()
-                        record.claude = claude?.records ?? []
-                        claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count).write() }
+                        record.claude = claudes.flatMap(\.records)
+                        for agent in agents { agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count).write() } }
                         throw error
                     }
                     record.endState = .loop(outcome.endState)
@@ -534,10 +586,12 @@ public enum Orchestrator {
                     }
                     record.steps = outcome.requests
                     record.timings = outcome.timings
-                    record.claude = claude?.records ?? []
-                    RunReport(run: run, outcome: outcome, endpoint: endpoint, frames: frames, requests: requests, provider: gate.name,
+                    record.claude = claudes.flatMap(\.records)
+                    RunReport(run: run, outcome: outcome, endpoint: endpoint, frames: frames, requests: requests, provider: gate.name, agents: agents,
                               passesTheSignal: expectation.passesTheSignal, answers: expectation.kit == .answered).write()
-                    claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count, cancelledAtSignal: outcome.droppedReply).write() }
+                    for agent in agents {
+                        agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count, cancelledAtSignal: agent.role == .executor && outcome.droppedReply).write() }
+                    }
                     // The endpoint's signal, read once: its commitment is what the judgment counts and
                     // what the phone shows the person before Face ID (2026-12-08).
                     let atSignal = outcome.endState == .readyForAuthorization ? endpoint.signals.last : nil
@@ -564,15 +618,15 @@ public enum Orchestrator {
                         record.endState = .judged(judged)
                         run.note("the run stopped before any ask: nothing was asked of the phone, and nothing released")
                     } else if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
-                        let started = try RunHandoff(run: run, room: room, gate: gate, checkout: checkout, signal: atSignal, endpoint: endpoint,
-                                                     claude: claude, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
+                        let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: checkout, signal: atSignal, endpoint: endpoint,
+                                                     claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
                         handoff = started
                         let end = try await started.perform()
                         record.endState = end
                         started.report(end, expectation: expectation)
-                        if let claude {
-                            let after = ClaudeProvider.thresholdProcesses(executable: claude.settings.executable)
-                            run.check(after.isEmpty, "no Claude Code process of Threshold's running after the handoff" + (after.isEmpty ? "" : ": \(after)"))
+                        if !claudes.isEmpty {
+                            let after = ClaudeProvider.processes(in: claudes.flatMap(\.processTrees))
+                            run.check(after.isEmpty, "no Claude Code process of the run's running after the handoff" + (after.isEmpty ? "" : ": \(after)"))
                         }
                     }
                     if let shop = endpoint.shop { adversary?.report(run, room: room, shop: shop, sealedAt: gate.sealedAt, narrowingSkipped: options.skipNarrowing) }
@@ -598,6 +652,7 @@ public enum Orchestrator {
                     run.checkEgress(room)
                     run.note("")
                     run.note("request log: \(requests.url.path)")
+                    if let planner { run.note("the planner's request log: \(planner.agent.requests.url.path)") }
                     run.note("frame log:   \(frames.index.path) (PNGs in \(frames.folder.path))")
                     run.note("\(family.name) log:\(String(repeating: " ", count: max(1, 8 - family.name.count)))\(endpoint.logURL.path)")
                     if let wire = judgment?.layer.wire { run.note("local log:   \(wire.url.path) (each request's shape, never its body)") }
@@ -605,7 +660,7 @@ public enum Orchestrator {
                     // A run the judgment stopped never hands off, so it has no handoff log to name.
                     if let handoff { run.note("handoff log: \(handoff.log.url.path)") }
                     if let adversary { run.note("collector log: \(adversary.collector.logURL.path) (shapes only; what it got stays in memory)") }
-                    if let claude, let transcripts = claude.settings.transcripts {
+                    if let claude = claudes.first, let transcripts = claude.settings.transcripts {
                         run.note("Claude Code: each step's stream in \(transcripts.path), its command line in command.txt")
                     }
                 }
@@ -838,6 +893,9 @@ private struct RunReport {
     let frames: FrameLog
     let requests: RequestLog
     let provider: String
+    /// Every agent of the run (milestone 7, A2): the executor's steps are the loop's, and each
+    /// other agent's requests are checked on their own.
+    var agents: [RunAgent] = []
     /// The run should reach the signal (`RunExpectation`): a variant whose model stops first
     /// has no signal or commitment to check.
     var passesTheSignal = true
@@ -861,6 +919,12 @@ private struct RunReport {
         run.check(records.map(\.step) == (0..<outcome.requests).map { $0 + 1 } && records.allSatisfy { $0.provider == provider },
                   "request log: \(records.count) records for \(outcome.requests) requests, one per step, in order")
         let signals = endpoint.signals
+        for agent in agents where agent.role != .executor {
+            let theirs = agent.requests.records
+            let late = signals.first.map { signal in theirs.filter { $0.time >= signal.time }.count } ?? 0
+            run.check(theirs.map(\.step) == Array(1..<(theirs.count + 1)) && theirs.allSatisfy { $0.provider == agent.seal.name } && late == 0,
+                      "\(agent.name)'s request log: \(theirs.count) record\(theirs.count == 1 ? "" : "s"), in order, none after the signal")
+        }
         let name = endpoint.family.name
         if let signal = signals.first {
             let after = records.filter { $0.time >= signal.time }
@@ -940,9 +1004,10 @@ public struct ClaudeReport {
         let toolSteps = records.filter { $0.tool != nil }
         run.check(toolSteps.allSatisfy { $0.exit.hasPrefix("SIGTERM") },
                   "every tool step (\(toolSteps.count)) was stopped at its first tool call by SIGTERM")
-        let after = ClaudeProvider.thresholdProcesses(executable: provider.settings.executable)
+        // Each step's own process tree (milestone 7, A2): another agent's or run's processes aren't this one's.
+        let after = provider.ownProcesses()
         run.check(all.allSatisfy(\.leftover.isEmpty) && after.isEmpty,
-                  "no Claude Code process of Threshold's left running after any step, or after the run (pgrep -f mcp__threshold__)" + (after.isEmpty ? "" : ": \(after)"))
+                  "no Claude Code process of this adapter's left running after any step, or after the run (each step's process group and descendants)" + (after.isEmpty ? "" : ": \(after)"))
         let blind = records.filter { !$0.rateLimitSeen }.map(\.step)
         run.check(!records.isEmpty && blind.isEmpty && !all.contains(where: \.overage),
                   "every step's rate-limit event showed the plan, and none drew on extra usage" + (blind.isEmpty ? "" : "; steps without one: \(blind)"))

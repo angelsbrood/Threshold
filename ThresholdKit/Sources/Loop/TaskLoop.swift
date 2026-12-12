@@ -22,6 +22,9 @@ public enum TaskLoop {
         public var maxSteps: Int
         /// How long to let the page react to an action before the screenshot.
         public var settle: Duration
+        /// The planning seat's plan (milestone 7, A2), which the provider gets after the task. Nil
+        /// with no planner, and the brief is milestone 1's.
+        public var plan: String?
 
         public static let defaultMaxSteps = 30
         public static let defaultSettle = Duration.milliseconds(500)
@@ -40,11 +43,16 @@ public enum TaskLoop {
             self.settle = settle
         }
 
-        /// What the provider is told of the task. Milestone 1's brief is the task and where it starts.
+        /// What the provider is told of the task. Milestone 1's brief is the task and where it starts;
+        /// with a planner, the plan comes between them.
         public var brief: String {
-            guard let startURL else { return task }
-            return "\(task)\n\nThe browser is already open at \(startURL)."
+            let planned = plan.map { "\(task)\n\n\(Self.planHeading)\n\($0)" } ?? task
+            guard let startURL else { return planned }
+            return "\(planned)\n\nThe browser is already open at \(startURL)."
         }
+
+        /// The line before the plan, in the provider's brief.
+        public static let planHeading = "A plan for the task:"
     }
 
     public enum EndState: Sendable, Equatable, CustomStringConvertible {

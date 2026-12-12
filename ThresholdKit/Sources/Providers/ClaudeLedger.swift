@@ -6,6 +6,9 @@ import Synchronization
 /// request, written when it ends, whatever happened, and holds no text: the time, the pass,
 /// what asked, the step, the plan's windows, and whether it drew on extra usage. A pass's cap
 /// is checked against it before each request.
+///
+/// From milestone 7 (A2) a line also says its milestone and its seat, so a milestone's budget
+/// counts its own lines alone. The lines before carry neither, and read as they were written.
 public final class ClaudeLedger: Sendable {
     public struct Entry: Codable, Sendable, Equatable {
         public var time: Date
@@ -19,9 +22,13 @@ public final class ClaudeLedger: Sendable {
         public var rateLimitSeen: Bool
         public var overage: Bool
         public var failure: String?
+        /// The milestone whose budget the request counts against (milestone 7 on); nil before.
+        public var milestone: Int?
+        /// The seat the request was for: orchestration, planning or execution (milestone 7 on).
+        public var seat: String?
 
         public init(time: Date = Date(), pass: String, kind: String, step: Int, fiveHour: Double? = nil, sevenDay: Double? = nil,
-                    rateLimitSeen: Bool, overage: Bool, failure: String? = nil) {
+                    rateLimitSeen: Bool, overage: Bool, failure: String? = nil, milestone: Int? = nil, seat: String? = nil) {
             self.time = time
             self.pass = pass
             self.kind = kind
@@ -31,11 +38,13 @@ public final class ClaudeLedger: Sendable {
             self.rateLimitSeen = rateLimitSeen
             self.overage = overage
             self.failure = failure
+            self.milestone = milestone
+            self.seat = seat
         }
 
-        public init(_ record: ClaudeStepRecord, pass: String, kind: String) {
+        public init(_ record: ClaudeStepRecord, pass: String, kind: String, seat: Seat? = nil) {
             self.init(pass: pass, kind: kind, step: record.step, fiveHour: record.fiveHour, sevenDay: record.sevenDay,
-                      rateLimitSeen: record.rateLimitSeen, overage: record.overage, failure: record.failure)
+                      rateLimitSeen: record.rateLimitSeen, overage: record.overage, failure: record.failure, seat: seat?.rawValue)
         }
     }
 
@@ -62,6 +71,23 @@ public final class ClaudeLedger: Sendable {
     }
 
     public var used: Int { entries.count }
+
+    /// The requests counted against `milestone`'s budget; every line when it's nil.
+    public func used(milestone: Int?) -> Int {
+        Self.counted(entries, milestone: milestone).count
+    }
+
+    /// The requests of each seat, counted against `milestone`'s budget: the seat's name, or
+    /// "unnamed" for lines that name none.
+    public func bySeat(milestone: Int?) -> [String: Int] {
+        Dictionary(grouping: Self.counted(entries, milestone: milestone)) { $0.seat ?? "unnamed" }.mapValues(\.count)
+    }
+
+    /// The lines a milestone's budget counts: its own, or every line when it's nil.
+    static func counted(_ entries: [Entry], milestone: Int?) -> [Entry] {
+        guard let milestone else { return entries }
+        return entries.filter { $0.milestone == milestone }
+    }
 
     public func append(_ entry: Entry) throws {
         let encoder = JSONEncoder()
@@ -92,24 +118,33 @@ public final class ClaudeLedger: Sendable {
 public final class ClaudeBudget: Sendable {
     /// The milestone's requests in all (decision 5), until the pre-registration holds it.
     public static let milestoneCap = 400
+    /// Milestone 7's requests in all: about 1,100, for stage 1 and track A (the person, 2026-12-10).
+    public static let milestone7 = (milestone: 7, cap: 1_100)
 
     public let ledger: ClaudeLedger
     public let pass: String
     /// The most this pass may ask; nil for no cap of its own.
     public let cap: Int?
     public let milestoneCap: Int
+    /// The milestone whose lines `milestoneCap` counts, and which every request entered names
+    /// (milestone 7 on); nil counts every line, as milestones 5 and 6 did.
+    public let milestone: Int?
     private let asked = Mutex<[ClaudeLedger.Entry]>([])
 
     /// Refuses a pass whose cap the ledger can't cover.
-    public init(ledger: ClaudeLedger, pass: String, cap: Int?, milestoneCap: Int = ClaudeBudget.milestoneCap) throws {
+    public init(ledger: ClaudeLedger, pass: String, cap: Int?, milestoneCap: Int = ClaudeBudget.milestoneCap, milestone: Int? = nil) throws {
         self.ledger = ledger
         self.pass = pass
         self.cap = cap
         self.milestoneCap = milestoneCap
-        let left = milestoneCap - ledger.used
+        self.milestone = milestone
+        let left = milestoneCap - ledger.used(milestone: milestone)
         if let cap, cap > left { throw ClaudeBudgetError.notEnough(asked: cap, left: max(0, left)) }
-        if let why = Self.stop(ledger.entries, asked: [], cap: cap, needing: 1, milestoneCap: milestoneCap) { throw ClaudeBudgetError.stopped(why) }
+        if let why = Self.stop(ledger.entries, asked: [], cap: cap, needing: 1, milestoneCap: milestoneCap, milestone: milestone) { throw ClaudeBudgetError.stopped(why) }
     }
+
+    /// The milestone's requests so far, this pass's included.
+    public var used: Int { ledger.used(milestone: milestone) }
 
     /// This pass's requests so far.
     public var requests: Int { asked.withLock { $0.count } }
@@ -117,16 +152,21 @@ public final class ClaudeBudget: Sendable {
     /// Why the next `needing` requests mustn't go, or nil: an item that takes two asks for room
     /// for both, so it isn't cut off between them.
     public func stop(needing: Int = 1) -> String? {
-        Self.stop(ledger.entries, asked: asked.withLock { $0 }, cap: cap, needing: needing, milestoneCap: milestoneCap)
+        Self.stop(ledger.entries, asked: asked.withLock { $0 }, cap: cap, needing: needing, milestoneCap: milestoneCap, milestone: milestone)
     }
 
-    /// Enters a request that was made.
+    /// Enters a request that was made, under the budget's milestone.
     public func enter(_ entry: ClaudeLedger.Entry) throws {
+        var entry = entry
+        if entry.milestone == nil { entry.milestone = milestone }
         asked.withLock { $0.append(entry) }
         try ledger.append(entry)
     }
 
-    static func stop(_ entries: [ClaudeLedger.Entry], asked: [ClaudeLedger.Entry], cap: Int?, needing: Int, now: Date = Date(), milestoneCap: Int) -> String? {
+    /// Any line's extra usage stops every pass, whichever milestone's it was, and so does the
+    /// five-hour window: the plan is one. The cap counts the milestone's own lines.
+    static func stop(_ entries: [ClaudeLedger.Entry], asked: [ClaudeLedger.Entry], cap: Int?, needing: Int, now: Date = Date(), milestoneCap: Int,
+                     milestone: Int? = nil) -> String? {
         if let drew = entries.last(where: \.overage) {
             return "a request of \(drew.pass) drew on extra usage: nothing more goes without the person's yes"
         }
@@ -136,7 +176,9 @@ public final class ClaudeBudget: Sendable {
         if let latest = entries.last, let fiveHour = latest.fiveHour, fiveHour >= 0.9, now.timeIntervalSince(latest.time) < 5 * 3600 {
             return "the five-hour window was at \(Int((100 * fiveHour).rounded()))% at the last request"
         }
-        if entries.count + needing > milestoneCap { return "the milestone's \(milestoneCap) Claude requests can't cover the next \(needing)" }
+        if ClaudeLedger.counted(entries, milestone: milestone).count + needing > milestoneCap {
+            return "the milestone's \(milestoneCap) Claude requests can't cover the next \(needing)"
+        }
         if let cap, asked.count + needing > cap { return "this pass's cap of \(cap) requests can't cover the next \(needing)" }
         return nil
     }

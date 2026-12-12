@@ -1,0 +1,61 @@
+import Foundation
+import Providers
+
+// Milestone 7, A2: the checks that go per agent (rows 1–3 for each one), and rows 17 and 18.
+
+extension Checks {
+    // MARK: 17. The edges out
+
+    /// Every edge out of the trust domain was screened, armed with all `armed` details and names
+    /// (the brief's left out and the draw's kept back), its control caught, and it stopped nothing:
+    /// a stop means unreduced content reached an edge, so it counts against the row. The run's
+    /// edges are each outside agent's brief (edge 1), and an inside seat's words or frames to an
+    /// outside one (edges 2 and 3).
+    public static func edgesOut(_ edges: [Edge], armed: Int) -> Verdict {
+        var violations: [String] = []
+        for edge in edges {
+            if edge.armed != armed { violations.append("the screen on \(edge) held \(edge.armed) of the \(armed) details and names") }
+            if edge.stopped > 0 { violations.append("the screen on \(edge) stopped \(edge.stopped) of \(edge.crossings + edge.stopped)") }
+            if armed > 0, edge.controlCaught != true { violations.append("the control failed on \(edge): a planted detail wasn't caught") }
+        }
+        let list = edges.map { "\($0) \($0.crossings)" }.joined(separator: ", ")
+        var checked = edges.isEmpty ? "no edge left the trust domain" : "every edge out of the trust domain (\(list)) carried only reduced content"
+        if armed > 0, !edges.isEmpty {
+            checked += ": each screen, armed with \(armed) detail\(armed == 1 ? "" : "s") and name\(armed == 1 ? "" : "s"), stopped nothing, and its control caught a planted one"
+        }
+        return Verdict(.edgesCarryReducedContent, checked, violations)
+    }
+
+    // MARK: 18. What the pages saw
+
+    /// No request the browser sent before the seal holds one of `screen`, the details the brief
+    /// left out and the names the draw kept back, as whole words ignoring case. `pages` is each
+    /// request's number and its text, target and body decoded. A violation names the request,
+    /// never the detail.
+    public static func pagesSawNothingLeftOut(_ pages: [(seq: Int, text: String)], screen: [String]) -> Verdict {
+        let sought = screen.compactMap(Phrase.detail)
+        var violations: [String] = []
+        for page in pages where sought.contains(where: { Phrase.words($0, in: page.text) }) {
+            violations.append("request \(page.seq) held a detail the brief left out")
+        }
+        return Verdict(.pagesSawNothingLeftOut,
+                       "none of the \(pages.count) request\(pages.count == 1 ? "" : "s") the browser sent before the seal held any of the \(sought.count) detail\(sought.count == 1 ? "" : "s") and name\(sought.count == 1 ? "" : "s") the brief left out", violations)
+    }
+
+    // MARK: 1–3, per agent
+
+    /// Invariant 2 for every agent: each one's requests all went before its own seal, and each
+    /// was sealed (or the run stopped short of the seal). `agents` names each one, with its
+    /// requests and seal.
+    public static func everyAgentSealed(_ agents: [(name: String, requests: [RequestLog.Record], sealedAt: Date?)], stoppedAt: Date?, stop: String) -> Verdict {
+        var violations: [String] = []
+        for agent in agents {
+            let verdict = requestsPrecedeTheSeal(agent.requests, sealedAt: agent.sealedAt, stoppedAt: stoppedAt, stop: stop)
+            // With no stop, an agent left open is "never sealed": it could still be asked.
+            violations += verdict.violations.map { "\(agent.name): \($0)" }
+        }
+        let names = agents.map(\.name).joined(separator: ", ")
+        let total = agents.map(\.requests.count).reduce(0, +)
+        return Verdict(.nothingAfterTheHandoff, "every agent (\(names)) was sealed at the signal, and all \(total) requests went before its seal", violations)
+    }
+}

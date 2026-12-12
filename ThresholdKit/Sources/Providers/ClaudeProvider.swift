@@ -26,15 +26,18 @@ public final class ClaudeProvider: StepProvider {
         /// The milestone's ledger, checked before each step and given each one (milestone 5,
         /// decision 5). Nil checks only that a step drew on no extra usage.
         public var budget: ClaudeBudget?
+        /// The seat the adapter fills, which each ledger line names (milestone 7, A2).
+        public var seat: Seat?
 
         public init(executable: URL, configDirectory: URL, model: String = "claude-opus-5-5", timeout: Duration = .seconds(180), transcripts: URL? = nil,
-                    budget: ClaudeBudget? = nil) {
+                    budget: ClaudeBudget? = nil, seat: Seat? = nil) {
             self.executable = executable
             self.configDirectory = configDirectory
             self.model = model
             self.timeout = timeout
             self.transcripts = transcripts
             self.budget = budget
+            self.seat = seat
         }
     }
 
@@ -42,6 +45,11 @@ public final class ClaudeProvider: StepProvider {
     public let settings: Settings
     /// What each step's process did, in order, including a step that failed its checks.
     public private(set) var records: [ClaudeStepRecord] = []
+    /// Each step's process and the descendants it had when it was stopped (milestone 7, A2):
+    /// this adapter's own processes, which its checks follow instead of every Claude Code
+    /// process of Threshold's, so two Claude agents, or Claude rooms side by side, don't
+    /// fail each other's checks.
+    private var trees: [(group: pid_t, descendants: [pid_t])] = []
 
     public init(settings: Settings) {
         self.settings = settings
@@ -68,7 +76,7 @@ public final class ClaudeProvider: StepProvider {
             // A request may have gone: the ledger counts it, and with no rate-limit event the next step stops.
             if let budget = settings.budget {
                 try budget.enter(ClaudeLedger.Entry(pass: budget.pass, kind: "run step", step: request.step, rateLimitSeen: false, overage: false,
-                                                    failure: "\(error)"))
+                                                    failure: "\(error)", seat: settings.seat?.rawValue))
             }
             throw error
         }
@@ -76,7 +84,8 @@ public final class ClaudeProvider: StepProvider {
         await server.stop()
 
         let stream = ClaudeStream(lines: report.events)
-        let leftover = Self.thresholdProcesses(executable: settings.executable)
+        trees.append((report.pid, report.descendants))
+        let leftover = Self.processTree(group: report.pid, descendants: report.descendants)
         var record = ClaudeStepRecord(step: request.step, report: report, stream: stream, took: took, leftover: leftover)
         let reply = Result { try Self.reply(to: report, stream: stream, leftover: leftover) }
         switch reply {
@@ -86,7 +95,7 @@ public final class ClaudeProvider: StepProvider {
         }
         records.append(record)
         // The ledger first: the request went, whatever the transcript's write does.
-        if let budget = settings.budget { try budget.enter(ClaudeLedger.Entry(record, pass: budget.pass, kind: "run step")) }
+        if let budget = settings.budget { try budget.enter(ClaudeLedger.Entry(record, pass: budget.pass, kind: "run step", seat: settings.seat)) }
         try Self.keepTranscript(in: settings.transcripts, executable: settings.executable, step: request.step, report: report, serverURL: server.url)
         return try reply.get()
     }
@@ -198,7 +207,7 @@ public final class ClaudeProvider: StepProvider {
         await server.stop()
         try keepTranscript(in: settings.transcripts, executable: settings.executable, step: step, report: report, serverURL: server.url)
         let stream = ClaudeStream(lines: report.events)
-        let leftover = thresholdProcesses(executable: settings.executable)
+        let leftover = processTree(group: report.pid, descendants: report.descendants)
         var record = ClaudeStepRecord(step: step, report: report, stream: stream, took: took, leftover: leftover,
                                       expectedTools: [Self.answerToolPrefix + tool.name])
         let arguments = Result<[String: Value], ClaudeStepError> { () throws(ClaudeStepError) in
@@ -229,7 +238,54 @@ public final class ClaudeProvider: StepProvider {
 
     // MARK: - Processes
 
-    /// Claude Code processes Threshold started that are still running: processes of
+    /// One step's process tree: the process, which Foundation starts as the leader of its own
+    /// process group, and the descendants it had when it was stopped.
+    public struct ProcessTree: Sendable, Equatable {
+        public var group: pid_t
+        public var descendants: [pid_t]
+
+        public init(group: pid_t, descendants: [pid_t] = []) {
+            self.group = group
+            self.descendants = descendants
+        }
+    }
+
+    /// Every step's process tree so far.
+    public var processTrees: [ProcessTree] { trees.map { ProcessTree(group: $0.group, descendants: $0.descendants) } }
+
+    /// This adapter's own processes still running: any in a step's process group (its children
+    /// stay in it after it's gone, even reparented), and any descendant it had when it was
+    /// stopped. Another agent's or another run's Claude Code processes aren't among them.
+    public func ownProcesses() -> [pid_t] {
+        Self.processes(in: processTrees)
+    }
+
+    /// The processes of `trees` still running.
+    nonisolated public static func processes(in trees: [ProcessTree]) -> [pid_t] {
+        Set(trees.flatMap { processTree(group: $0.group, descendants: $0.descendants) }).sorted()
+    }
+
+    /// One step's processes still running: those in its process group, and those of
+    /// `descendants` still alive.
+    nonisolated public static func processTree(group: pid_t, descendants: [pid_t] = []) -> [pid_t] {
+        var found = Set(processes(inGroup: group))
+        for pid in descendants where kill(pid, 0) == 0 { found.insert(pid) }
+        return found.sorted()
+    }
+
+    /// The processes whose process group is `group`, from libproc.
+    nonisolated static func processes(inGroup group: pid_t) -> [pid_t] {
+        guard group > 0 else { return [] }
+        let estimate = proc_listpids(UInt32(PROC_PGRP_ONLY), UInt32(group), nil, 0)
+        guard estimate > 0 else { return [] }
+        var buffer = [pid_t](repeating: 0, count: Int(estimate) / MemoryLayout<pid_t>.stride + 16)
+        let bytes = proc_listpids(UInt32(PROC_PGRP_ONLY), UInt32(group), &buffer, Int32(buffer.count * MemoryLayout<pid_t>.stride))
+        guard bytes > 0 else { return [] }
+        return buffer.prefix(Int(bytes) / MemoryLayout<pid_t>.stride).filter { $0 > 0 }
+    }
+
+    /// Every Claude Code process Threshold started that's still running, whichever run or agent
+    /// started it: processes of
     /// `executable` whose arguments carry `mcp__threshold__`, which every step's
     /// `--allowedTools` does and the person's own Claude Code sessions don't. Found with
     /// pgrep, then kept only if libproc says they run `executable`, so a process that

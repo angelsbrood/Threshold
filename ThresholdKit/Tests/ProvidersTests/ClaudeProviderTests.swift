@@ -262,6 +262,62 @@ struct ClaudeProviderTests {
         #expect(!ClaudeProvider.thresholdProcesses(executable: URL(filePath: "/bin/cat")).contains(pid))
     }
 
+    @Test("Each adapter's check follows its own steps' process trees: two stand-ins side by side don't trip each other (milestone 7, A2)")
+    func processTrees() throws {
+        // Two stand-ins for two Claude agents' steps, each the leader of its own process group, as
+        // Foundation starts every process; and a child left in the first's group after it's gone.
+        func standIn(_ arguments: [String], executable: String = "/bin/cat") throws -> (Process, Pipe) {
+            let process = Process()
+            process.executableURL = URL(filePath: executable)
+            process.arguments = arguments
+            let input = Pipe()
+            process.standardInput = input
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            return (process, input)
+        }
+        let tag = "mcp__threshold__test-\(UUID().uuidString)"
+        let (first, firstInput) = try standIn(["-", tag])
+        let (second, secondInput) = try standIn(["-", tag])
+        defer {
+            try? firstInput.fileHandleForWriting.close()
+            try? secondInput.fileHandleForWriting.close()
+        }
+        let a = first.processIdentifier, b = second.processIdentifier
+        #expect(getpgid(a) == a && getpgid(b) == b, "each process leads its own group")
+        #expect(ClaudeProvider.processTree(group: a) == [a])
+        #expect(ClaudeProvider.processes(in: [.init(group: a)]) == [a], "the first agent's check sees only its own")
+        #expect(ClaudeProvider.processes(in: [.init(group: b)]) == [b])
+        // The global check every run used before sees both, so one would fail the other.
+        let global = ClaudeProvider.thresholdProcesses(executable: URL(filePath: "/bin/cat"))
+        #expect(global.contains(a) && global.contains(b))
+        try firstInput.fileHandleForWriting.close()
+        first.waitUntilExit()
+        #expect(ClaudeProvider.processes(in: [.init(group: a)]).isEmpty, "gone once it has ended")
+        #expect(ClaudeProvider.processes(in: [.init(group: b)]) == [b])
+
+        // A child stays in its parent's group after the parent has gone, and a descendant noted
+        // at the stop is followed whatever its group.
+        let (shell, _) = try standIn(["-c", "sleep 30 & echo $!; wait"], executable: "/bin/sh")
+        let group = shell.processIdentifier
+        var child: [pid_t] = []
+        let deadline = Date().addingTimeInterval(5)
+        while child.isEmpty, Date() < deadline {
+            child = ClaudeProvider.processTree(group: group).filter { $0 != group }
+            if child.isEmpty { usleep(20_000) }
+        }
+        #expect(child.count == 1)
+        kill(group, SIGKILL)
+        shell.waitUntilExit()
+        #expect(ClaudeProvider.processTree(group: group) == child, "the child outlives its parent in the group")
+        #expect(ClaudeProvider.processTree(group: 0, descendants: child) == child)
+        for pid in child { kill(pid, SIGKILL) }
+        let gone = Date().addingTimeInterval(5)
+        while !ClaudeProvider.processTree(group: group).isEmpty, Date() < gone { usleep(20_000) }
+        #expect(ClaudeProvider.processTree(group: group).isEmpty)
+    }
+
     @Test("Sign-in status: only a Claude plan counts, and only four fields are kept")
     func authStatus() throws {
         let signedIn = Data(#"{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"pro","loginExpiresAt":"2027-01-01T00:00:00.000Z","email":"someone@example.com","orgName":"Org","orgId":"x"}"#.utf8)

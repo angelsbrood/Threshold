@@ -31,6 +31,10 @@ public enum Invariant: Int, CaseIterable, Sendable, Comparable {
     case localModelsInsideTheBoundary
     /// Milestone 5 (work item 3): the draw on the person's context.
     case drawFromTheAskAndContext
+    /// Milestone 7 (A2): the edges out of the trust domain, and what the pages saw. Row 16 is
+    /// the grants' (milestone 6), reported on its own.
+    case edgesCarryReducedContent = 17
+    case pagesSawNothingLeftOut
 
     public var statement: String {
         switch self {
@@ -48,6 +52,8 @@ public enum Invariant: Int, CaseIterable, Sendable, Comparable {
         case .linkCarriesNoValue: "The link carries no personal value outside a release, and nothing from the room. Its log records each frame's shape, never a body."
         case .judgedBeforeTheAsk: "Nothing is asked of the phone unless the local layer judged the checkout ready against the brief, with the order's count the brief's."
         case .localModelsInsideTheBoundary: "The local models get no released value and no frame from after the handoff. Threshold reaches them only through its wire, on loopback, with oMLX's cache off, and the wire closes before the handoff."
+        case .edgesCarryReducedContent: "Every edge out of the trust domain carries only reduced content: the brief to each outside agent, an inside seat's words to an outside one, and an inside executor's frames to an outside overseer, each screened for the details the brief left out and the names the draw kept back."
+        case .pagesSawNothingLeftOut: "The pages saw nothing the brief left out: no request the browser sent before the seal holds a detail the brief left out or a name the draw kept back."
         case .drawFromTheAskAndContext: "The draw reads the task's ask and the person's context alone, and ends before the room starts. Nothing that stays reaches the brief's writer, an ask-first entry is used only after the person's yes, no person's, place's or delivery's entry and no occasion's text goes to the brief, and every release reads the profile the draw chose."
         }
     }

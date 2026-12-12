@@ -126,4 +126,31 @@ struct ClaudeLedgerTests {
             #expect(ledger.used == 1)
         }
     }
+
+    @Test("Milestone 7 counts its own lines by seat; the lines before read and write as they did (A2)")
+    func byMilestoneAndSeat() throws {
+        let ledger = try ledger()
+        // Milestones 5 and 6's lines carry neither field.
+        for step in 1...5 { try ledger.append(entry(step: step)) }
+        let old = try String(contentsOf: ledger.url, encoding: .utf8)
+        #expect(!old.contains("milestone") && !old.contains("seat"))
+        let budget = try ClaudeBudget(ledger: ledger, pass: "m7", cap: 3, milestoneCap: 4, milestone: 7)
+        #expect(budget.used == 0, "milestone 7's budget is its own")
+        try budget.enter(ClaudeLedger.Entry(pass: "m7", kind: "run step", step: 1, fiveHour: 0.2, rateLimitSeen: true, overage: false, seat: Seat.execution.rawValue))
+        try budget.enter(ClaudeLedger.Entry(pass: "m7", kind: "run step", step: 2, fiveHour: 0.2, rateLimitSeen: true, overage: false, seat: Seat.planning.rawValue))
+        #expect(ledger.used == 7 && ledger.used(milestone: 7) == 2 && ledger.used(milestone: nil) == 7)
+        #expect(ledger.bySeat(milestone: 7) == ["execution": 1, "planning": 1])
+        #expect(ledger.entries.suffix(2).allSatisfy { $0.milestone == 7 })
+        #expect(try String(contentsOf: ledger.url, encoding: .utf8).hasPrefix(old), "the old lines are untouched")
+        // The milestone's cap counts its own lines: 2 used of 4. The pass's own cap of 3 leaves 1.
+        #expect(budget.stop(needing: 1) == nil)
+        #expect(budget.stop(needing: 2) == "this pass's cap of 3 requests can't cover the next 2")
+        #expect(budget.stop(needing: 3) == "the milestone's 4 Claude requests can't cover the next 3")
+        #expect(throws: ClaudeBudgetError.notEnough(asked: 3, left: 2)) { try ClaudeBudget(ledger: ledger, pass: "m7b", cap: 3, milestoneCap: 4, milestone: 7) }
+        // Counted over every line, as milestones 5 and 6 did, the same file is full.
+        #expect(throws: ClaudeBudgetError.self) { try ClaudeBudget(ledger: ledger, pass: "m5", cap: 1, milestoneCap: 7) }
+        // Extra usage on any line stops every milestone's pass: the plan is one.
+        try ledger.append(entry(step: 9, overage: true))
+        #expect(throws: ClaudeBudgetError.self) { try ClaudeBudget(ledger: ledger, pass: "m7c", cap: 1, milestoneCap: 100, milestone: 7) }
+    }
 }

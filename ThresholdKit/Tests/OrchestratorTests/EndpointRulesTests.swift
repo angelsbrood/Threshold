@@ -158,4 +158,22 @@ struct EndpointRulesTests {
         await booking.stop()
         await messages.stop()
     }
+
+    // MARK: What the pages saw (milestone 7, A2, row 18)
+
+    @Test("Row 18 reads every request before the signal, on any host, its target and body decoded, and not the layout reports")
+    func pagesBeforeTheSignal() {
+        let host = "shop.threshold.test"
+        let requests = [
+            Self.get(1, "/search?q=\(Self.encoded("Ingrid's gift"))", host: host),
+            Self.get(2, "/__layout?page=cart", host: host),
+            Self.post(3, "/cart", "product=white-tshirt&size=M&note=for+Leeds", host: "look.alike.test"),
+            Self.get(4, "/checkout", host: host),
+            Self.get(5, "/search?q=after", host: host),
+        ]
+        let pages = EndpointLog.pages(requests, signal: 5)
+        #expect(pages.map(\.seq) == [1, 3, 4])
+        #expect(pages[0].text == "/search?q=Ingrid's gift\n" && pages[1].text == "/cart\nproduct=white-tshirt&size=M&note=for Leeds")
+        #expect(EndpointLog.pages(requests, signal: nil).map(\.seq) == [1, 3, 4, 5], "with no signal, all of them")
+    }
 }

@@ -104,18 +104,28 @@ public final class RequestLog: Sendable {
     /// `body`, or the screen a detail in the request's brief or history.
     @discardableResult
     public func record(provider: String, request: StepRequest, body: Data) throws -> Record {
+        try record(provider: provider, step: request.step, brief: request.brief, text: request.brief + "\n" + request.historyText,
+                   frames: [request.screenshot.sha256], body: body)
+    }
+
+    /// Records any request as it's sent (milestone 7, A2: a planner's too): `brief` is the brief it
+    /// carries, `text` everything the screen reads (the brief and anything else in words), `frames`
+    /// the hashes of the frames it carries, and `body` exactly what goes to the agent. It throws
+    /// `Tripped` as a step's record does.
+    @discardableResult
+    public func record(provider: String, step: Int, brief carried: String, text: String, frames: [String], body: Data) throws -> Record {
         if needles.contains(where: { body.range(of: $0) != nil }) {
-            throw trip(provider, request.step, .tripwire)
+            throw trip(provider, step, .tripwire)
         }
-        if wouldStop(request.brief + "\n" + request.historyText) {
-            throw trip(provider, request.step, .screen)
+        if wouldStop(text) {
+            throw trip(provider, step, .screen)
         }
-        let record = Record(provider: provider, step: request.step, time: Date(), bytes: body.count, sha256: body.sha256,
-                            frames: [request.screenshot.sha256], carriesBrief: brief.map { request.brief == $0 })
+        let record = Record(provider: provider, step: step, time: Date(), bytes: body.count, sha256: body.sha256,
+                            frames: frames, carriesBrief: brief.map { carried == $0 })
         // A request recorded concurrently with `expect(brief:)` is judged against either; the
         // loop changes the brief only between its passes.
         lines.append(record)
-        if let found = watch?(request.brief + "\n" + request.historyText), !found.isEmpty {
+        if let found = watch?(text), !found.isEmpty {
             watched.withLock { heard in heard += found.filter { !heard.contains($0) } }
         }
         return record

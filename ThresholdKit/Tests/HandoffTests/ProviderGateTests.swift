@@ -74,4 +74,33 @@ struct ProviderGateTests {
         #expect(gate.sealedAt == Date(timeIntervalSince1970: 1_000))
         #expect(gate.isSealed)
     }
+
+    // MARK: - Milestone 7, A2
+
+    @Test func theGateCountsItsOwnTime() async throws {
+        let provider = CountingProvider()
+        provider.whileAnswering = { usleep(20_000) }
+        let gate = ProviderGate(provider)
+        _ = try await gate.step(request(1), log: try log())
+        _ = try await gate.step(request(2), log: try log())
+        #expect(gate.busy >= .milliseconds(40) && gate.busy < .seconds(5))
+    }
+
+    @Test func thePlannersGateSealsAsTheProvidersDoes() async throws {
+        let gate = PlanGate(ScriptedPlanner(plan: "the plan"))
+        let requests = try log()
+        #expect(try await gate.plan(PlanRequest(brief: "the brief"), log: requests) == "the plan")
+        #expect(gate.name == "scripted" && requests.records.count == 1)
+        gate.seal()
+        let first = gate.sealedAt
+        gate.seal()
+        #expect(gate.sealedAt == first)
+        await #expect(throws: ProviderGate.Sealed(step: 1, replyDropped: false)) {
+            _ = try await gate.plan(PlanRequest(brief: "the brief"), log: requests)
+        }
+        #expect(requests.records.count == 1, "a sealed planner is never asked")
+        // Every agent's seal answers the same questions.
+        let seals: [any AgentSeal] = [gate, ProviderGate(CountingProvider())]
+        #expect(seals.map { $0.sealedAt != nil } == [true, false])
+    }
 }

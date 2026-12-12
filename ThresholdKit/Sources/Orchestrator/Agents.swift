@@ -1,0 +1,66 @@
+import Foundation
+import Handoff
+import Invariants
+import Link
+import Providers
+
+/// One agent of a run (milestone 7, A2): its role, seat and engine (and so whether it's inside
+/// the trust domain), its own request log (armed with the tripwire and the screen, and expecting
+/// its own input), its own seal, and, for Claude, its own adapter, whose processes its checks
+/// follow. A run holds an agent for each seat it fills past orchestration; every one is sealed at
+/// the signal.
+@MainActor
+public final class RunAgent {
+    /// What the agent does in the task, as the card names it.
+    public enum Role: String, Sendable, CaseIterable {
+        case executor
+        case planner
+    }
+
+    public let role: Role
+    public let seat: Seat
+    public let engine: Engine
+    public let seal: any AgentSeal
+    public let requests: RequestLog
+    /// Claude's adapter, when Claude fills the seat.
+    public let claude: ClaudeProvider?
+
+    public var isInside: Bool { engine.isInside }
+
+    init(role: Role, seat: Seat, engine: Engine, seal: any AgentSeal, requests: RequestLog, claude: ClaudeProvider?) {
+        self.role = role
+        self.seat = seat
+        self.engine = engine
+        self.seal = seal
+        self.requests = requests
+        self.claude = claude
+    }
+
+    /// "the executor (claude)", for a report's line.
+    public var name: String { "the \(role.rawValue) (\(engine.name))" }
+
+    /// The request log's file for a role: the executor's keeps milestone 1's name.
+    static func requestLogName(_ role: Role) -> String {
+        role == .executor ? "requests.jsonl" : "requests-\(role.rawValue).jsonl"
+    }
+
+    /// Row 17's edge 1, for an outside agent: the brief, in every request it was sent, screened by
+    /// its request log. `planted` is a detail the screen looks for, for the control.
+    func briefEdge(planted: String?) -> Edge {
+        Edge(from: "orchestration", to: "the \(role.rawValue)", kind: .brief, crossings: requests.records.count,
+             stopped: requests.trips.filter { $0.kind == .screen }.count, armed: requests.screenSize,
+             controlCaught: planted.map { requests.wouldStop("A planted sentence: \($0).") })
+    }
+
+    /// The agent on the card: its role, engine and side, and its own seconds.
+    func footprint(brief: String?, wroteBrief: Bool, steps: Int, seconds: Int) -> Footprint.Agent {
+        Footprint.Agent(provider: engine.name, brief: brief, wroteBrief: wroteBrief, sawNoValue: requests.trips.isEmpty, steps: steps, seconds: seconds,
+                        role: role.rawValue, engine: engine.name, inside: isInside, ownSeconds: Int(seal.busy.components.seconds))
+    }
+}
+
+/// What a planner is made from, for `Orchestrator.Options.planners`: the seat's engine and the run's folder.
+public struct PlannerRequest: Sendable {
+    public let engine: Engine
+    public let folder: URL
+}

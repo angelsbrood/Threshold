@@ -35,11 +35,28 @@ public struct Footprint: Sendable, Equatable, Codable {
         public var steps: Int
         /// Its run, from the room's start to its deletion, in whole seconds.
         public var seconds: Int
+        /// What it did in the task, as the card titles its block: "executor", "planner",
+        /// "researcher", "buyer" (milestone 7, A2). Nil on a card from before, which had one agent.
+        public var role: String?
+        /// Its engine, by name: "claude", a local model's id, "pcc", "scripted". Nil before
+        /// milestone 7, when `provider` named it.
+        public var engine: String?
+        /// Inside the trust domain (a model on the Mac, or PCC): it isn't a party that learned
+        /// anything. Nil before milestone 7, when every agent was outside.
+        public var inside: Bool?
+        /// The seconds its own requests took (milestone 7, A2), where `seconds` is the whole
+        /// run's. Nil before milestone 7.
+        public var ownSeconds: Int?
 
         /// A brief longer than `Footprint.briefLimit` bytes is cut to its beginning, at a
         /// character, so a card with several agents stays under the link's frame cap.
-        public init(provider: String, brief: String?, wroteBrief: Bool, briefWithheld: Bool = false, sawNoValue: Bool, steps: Int, seconds: Int) {
+        public init(provider: String, brief: String?, wroteBrief: Bool, briefWithheld: Bool = false, sawNoValue: Bool, steps: Int, seconds: Int,
+                    role: String? = nil, engine: String? = nil, inside: Bool? = nil, ownSeconds: Int? = nil) {
             self.provider = provider
+            self.role = role
+            self.engine = engine
+            self.inside = inside
+            self.ownSeconds = ownSeconds
             if let brief, brief.utf8.count > Footprint.briefLimit {
                 var cut = Substring(brief)
                 while cut.utf8.count > Footprint.briefLimit { cut = cut.dropLast() }
@@ -56,7 +73,7 @@ public struct Footprint: Sendable, Equatable, Codable {
             self.seconds = seconds
         }
 
-        private enum CodingKeys: String, CodingKey { case provider, brief, wroteBrief, briefWithheld, briefCut, sawNoValue, steps, seconds }
+        private enum CodingKeys: String, CodingKey { case provider, brief, wroteBrief, briefWithheld, briefCut, sawNoValue, steps, seconds, role, engine, inside, ownSeconds }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -68,6 +85,10 @@ public struct Footprint: Sendable, Equatable, Codable {
             sawNoValue = try container.decode(Bool.self, forKey: .sawNoValue)
             steps = try container.decode(Int.self, forKey: .steps)
             seconds = try container.decode(Int.self, forKey: .seconds)
+            role = try container.decodeIfPresent(String.self, forKey: .role)
+            engine = try container.decodeIfPresent(String.self, forKey: .engine)
+            inside = try container.decodeIfPresent(Bool.self, forKey: .inside)
+            ownSeconds = try container.decodeIfPresent(Int.self, forKey: .ownSeconds)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -80,6 +101,26 @@ public struct Footprint: Sendable, Equatable, Codable {
             try container.encode(sawNoValue, forKey: .sawNoValue)
             try container.encode(steps, forKey: .steps)
             try container.encode(seconds, forKey: .seconds)
+            try container.encodeIfPresent(role, forKey: .role)
+            try container.encodeIfPresent(engine, forKey: .engine)
+            try container.encodeIfPresent(inside, forKey: .inside)
+            try container.encodeIfPresent(ownSeconds, forKey: .ownSeconds)
+        }
+
+        /// The brief cut to its beginning, at a character, so that it takes at most `bytes` once
+        /// encoded on the wire (a quote or a line break takes two). Marked cut when it was.
+        func cut(toEncoded bytes: Int) -> Agent {
+            guard let brief, Footprint.encodedLength(brief) > bytes else { return self }
+            var copy = self
+            var cut = Substring(brief)
+            while !cut.isEmpty, Footprint.encodedLength(String(cut)) > bytes {
+                // Most of the way in one go, then a character at a time.
+                let over = Footprint.encodedLength(String(cut)) - bytes
+                cut = cut.dropLast(max(1, over / 2))
+            }
+            copy.brief = String(cut)
+            copy.briefCut = true
+            return copy
         }
     }
 
@@ -166,7 +207,45 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// The longest brief a footprint carries, in bytes.
     public static let briefLimit = 16 * 1024
 
-    public var agents: [Agent]
+    /// What every agent's brief on one card may take together, encoded (milestone 7, A2): a card
+    /// with several agents stays under the link's frame cap, since cards are sent again on
+    /// catch-up and an oversize one would end the session.
+    public static let briefBudget = 40 * 1024
+
+    /// A brief's length as the wire's JSON carries it, quotes included.
+    static func encodedLength(_ text: String) -> Int {
+        (try? JSONEncoder().encode(text).count) ?? text.utf8.count * 6
+    }
+
+    /// The agents with their briefs sharing `briefBudget`: briefs that fit a fair share keep
+    /// their length, and what they leave is shared among the rest, each cut to its share.
+    public static func sharingBriefs(_ agents: [Agent]) -> [Agent] {
+        let lengths = agents.map { $0.brief.map(encodedLength) ?? 0 }
+        guard lengths.reduce(0, +) > briefBudget else { return agents }
+        var left = briefBudget
+        var share = [Int?](repeating: nil, count: agents.count)
+        var open = Array(agents.indices)
+        // Water-filling: whoever fits the fair share of what's left keeps theirs.
+        while !open.isEmpty {
+            let fair = left / open.count
+            let fitting = open.filter { lengths[$0] <= fair }
+            if fitting.isEmpty {
+                for index in open { share[index] = fair }
+                break
+            }
+            for index in fitting {
+                share[index] = lengths[index]
+                left -= lengths[index]
+            }
+            open.removeAll { fitting.contains($0) }
+        }
+        return agents.indices.map { agents[$0].cut(toEncoded: share[$0] ?? lengths[$0]) }
+    }
+
+    /// However they're set, the agents' briefs share `briefBudget`.
+    public var agents: [Agent] {
+        didSet { agents = Self.sharingBriefs(agents) }
+    }
     public var draw: Draw?
     /// The grants the run asked the phone for (milestone 6 grants, item 6): each one's kind and
     /// its outcome's, never a date. Nil when none was asked. The counts stay on the phone.
@@ -181,9 +260,10 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// from the endpoint's records, never a model's words or a page's text. Nil otherwise.
     public var answer: Answer?
 
+    /// The agents' briefs share `briefBudget` (milestone 7, A2).
     public init(agents: [Agent], draw: Draw? = nil, grants: [GrantAsked]? = nil, releases: [Release] = [], pushes: [Push] = [], roomErased: Bool,
                 checksPassed: Bool, answer: Answer? = nil) {
-        self.agents = agents
+        self.agents = Self.sharingBriefs(agents)
         self.draw = draw
         self.grants = grants
         self.releases = releases

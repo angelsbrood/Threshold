@@ -441,4 +441,14 @@ struct TaskLoopTests {
         #expect(watch.firedAt == first)
         continuation.finish()
     }
+
+    @Test("A planner's plan comes between the task and where the browser starts; without one, the brief is milestone 1's (milestone 7, A2)")
+    func theBriefWithAPlan() {
+        var settings = TaskLoop.Settings(task: "Buy socks.", startURL: "http://shop.threshold.test/")
+        #expect(settings.brief == "Buy socks.\n\nThe browser is already open at http://shop.threshold.test/.")
+        settings.plan = "1. Find them.\n2. Stop at the checkout."
+        #expect(settings.brief == "Buy socks.\n\nA plan for the task:\n1. Find them.\n2. Stop at the checkout.\n\nThe browser is already open at http://shop.threshold.test/.")
+        settings.startURL = nil
+        #expect(settings.brief == "Buy socks.\n\nA plan for the task:\n1. Find them.\n2. Stop at the checkout.")
+    }
 }

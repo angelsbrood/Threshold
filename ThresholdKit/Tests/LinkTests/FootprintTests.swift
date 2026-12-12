@@ -133,4 +133,60 @@ struct FootprintTests {
         let wire = try FrameCodec.encode(Self.card(footprint, text: String(repeating: "x", count: 4000)))
         #expect(wire.count - 4 <= Int(LinkWire.maxFrameLength))
     }
+
+    // MARK: - Several agents (milestone 7, A2)
+
+    @Test("An agent's role, engine, side and own seconds ride on the card, and a card from before decodes without them")
+    func agentFields() throws {
+        let agent = Footprint.Agent(provider: "claude", brief: "Buy a plain white t-shirt in size M.", wroteBrief: true, sawNoValue: true, steps: 4, seconds: 31,
+                                    role: "planner", engine: "claude", inside: false, ownSeconds: 6)
+        var footprint = Self.footprint()
+        footprint.agents.append(agent)
+        let card = Self.card(footprint)
+        let body = try Self.body(card)
+        let back = try JSONDecoder().decode(LinkWire.Card.self, from: body)
+        #expect(back == card)
+        let text = String(decoding: body, as: UTF8.self)
+        #expect(text.contains(#""engine":"claude","inside":false,"ownSeconds":6,"provider":"claude","role":"planner""#))
+        // The first agent, made the old way, writes none of them: its bytes are milestone 6's.
+        #expect(text.contains(#"{"agents":[{"brief":"Buy a plain white t-shirt in size M.","provider":"scripted","sawNoValue":true,"seconds":31,"steps":4,"wroteBrief":true}"#))
+        let old = #"{"provider":"claude","wroteBrief":true,"sawNoValue":true,"steps":4,"seconds":31}"#
+        let decoded = try JSONDecoder().decode(Footprint.Agent.self, from: Data(old.utf8))
+        #expect(decoded.role == nil && decoded.engine == nil && decoded.inside == nil && decoded.ownSeconds == nil)
+    }
+
+    @Test("Short briefs keep their length; long ones share what's left of the budget")
+    func briefsShareTheBudget() {
+        let short = Footprint.Agent(provider: "scripted", brief: "Buy socks.", wroteBrief: true, sawNoValue: true, steps: 1, seconds: 1)
+        let long = Footprint.Agent(provider: "claude", brief: String(repeating: "a", count: Footprint.briefLimit), wroteBrief: true, sawNoValue: true, steps: 1, seconds: 1)
+        let shared = Footprint.sharingBriefs([short, long, long, long])
+        #expect(shared[0] == short)
+        let lengths = shared.dropFirst().map { Footprint.encodedLength($0.brief!) }
+        #expect(lengths.allSatisfy { $0 <= (Footprint.briefBudget - Footprint.encodedLength("Buy socks.")) / 3 } && shared.dropFirst().allSatisfy { $0.briefCut })
+        #expect(Footprint.sharingBriefs([short, long]) == [short, long], "under the budget, nothing is cut")
+    }
+
+    @Test("The largest card fits the frame cap: six agents, each brief at the limit in characters the wire escapes")
+    func theLargestCardFits() throws {
+        // A quote takes two bytes on the wire, a control character six.
+        let escaped = String(repeating: "\"\u{01}\n", count: Footprint.briefLimit / 3)
+        let roles = ["planner", "researcher", "buyer", "executor", "overseer", "researcher"]
+        let agents = roles.map {
+            Footprint.Agent(provider: "claude", brief: escaped, wroteBrief: true, sawNoValue: true, steps: 400, seconds: 99_999,
+                            role: $0, engine: "Qwen4-35B-A3B-oQ4e-mtp", inside: false, ownSeconds: 99_999)
+        }
+        let entries = (0..<40).map { _ in UUID() }
+        let release = Footprint.Release(endpoint: "http://book.threshold.test", profile: Self.two, fields: Array(AutofillField.allCases), fromDefault: Array(AutofillField.allCases),
+                                        commitment: Self.order, approvedAt: Date(timeIntervalSince1970: 1_800_000_000), faceID: true)
+        let footprint = Footprint(agents: agents, draw: .init(brief: entries, allowed: entries, profileSource: "answered"),
+                                  releases: [release, release, release], pushes: [.authorization, .authorization], roomErased: true, checksPassed: true)
+        let wire = try FrameCodec.encode(Self.card(footprint, text: String(repeating: "\u{01}", count: 2000)))
+        #expect(wire.count - 4 <= Int(LinkWire.maxFrameLength))
+        #expect(footprint.agents.allSatisfy { $0.briefCut })
+        // Set afterwards, the agents share it too.
+        var later = Self.footprint()
+        later.agents = agents
+        let laterWire = try FrameCodec.encode(Self.card(later))
+        #expect(laterWire.count - 4 <= Int(LinkWire.maxFrameLength))
+    }
 }

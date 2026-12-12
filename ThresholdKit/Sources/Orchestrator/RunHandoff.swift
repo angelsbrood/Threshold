@@ -32,7 +32,8 @@ struct RunHandoff {
 
     let run: RoomCheck
     let room: any RunRoom
-    let gate: ProviderGate
+    /// Every agent's seal (milestone 7, A2): all of them closed at the signal.
+    let seals: [any AgentSeal]
     let checkout: CheckoutWatch
     /// The threshold signal, read once after the loop: its session's cart is the one held.
     let signal: ThresholdSignal?
@@ -47,7 +48,8 @@ struct RunHandoff {
     /// (2026-12-08), in-process, where the room can't reach, and records its confirmation.
     let endpoint: GroundEndpoint
     /// Claude's adapter, whose processes must be gone before anything is released.
-    let claude: ClaudeProvider?
+    /// The run's Claude agents, whose own processes must be gone before anything is released.
+    let claudes: [ClaudeProvider]
     let options: Options
     /// Text recognition, warming up since the run started.
     let textRecognition: Task<Duration, Never>
@@ -55,15 +57,15 @@ struct RunHandoff {
     private let witness: Witness
     let log: HandoffLog
 
-    init(run: RoomCheck, room: any RunRoom, gate: ProviderGate, checkout: CheckoutWatch, signal: ThresholdSignal?, endpoint: GroundEndpoint, claude: ClaudeProvider?,
+    init(run: RoomCheck, room: any RunRoom, seals: [any AgentSeal], checkout: CheckoutWatch, signal: ThresholdSignal?, endpoint: GroundEndpoint, claudes: [ClaudeProvider],
          authorizer: any Authorizer, options: Options, textRecognition: Task<Duration, Never>) throws {
         self.run = run
         self.room = room
-        self.gate = gate
+        self.seals = seals
         self.checkout = checkout
         self.signal = signal
         self.endpoint = endpoint
-        self.claude = claude
+        self.claudes = claudes
         self.options = options
         self.textRecognition = textRecognition
         witness = Witness(authorizer)
@@ -101,7 +103,11 @@ struct RunHandoff {
         var signalled = HandoffLog.Entry(stage: .signal, time: checkout.firedAt ?? Date())
         signalled.endpoint = endpoint.origin
         log.append(signalled)
-        guard let sealedAt = gate.sealedAt else { return failBeforeFilling("the provider wasn't sealed at the signal") }
+        if let open = seals.first(where: { $0.sealedAt == nil }) {
+            return failBeforeFilling(seals.count == 1 ? "the provider wasn't sealed at the signal" : "the \(open.name) agent wasn't sealed at the signal")
+        }
+        // Every seal closed together at the signal; the line has the last.
+        guard let sealedAt = seals.compactMap(\.sealedAt).max() else { return failBeforeFilling("the provider wasn't sealed at the signal") }
         log.append(HandoffLog.Entry(stage: .sealed, time: sealedAt))
         // Nothing is released into a room that can still reach anywhere but the endpoint.
         // The endpoint whose signal it was.
@@ -174,15 +180,17 @@ struct RunHandoff {
         return .handoffFailed(why)
     }
 
-    /// Claude Code processes of Threshold's still running, given 5 s to go: the step the
-    /// signal cancelled has been stopped by then. The stand-in has none.
+    /// The run's own Claude Code processes still running, every step's process tree of each
+    /// Claude agent, given 5 s to go: the step the signal cancelled has been stopped by then. The
+    /// stand-in has none.
     private func providerProcesses() async throws -> [pid_t] {
-        guard let claude else { return [] }
+        guard !claudes.isEmpty else { return [] }
+        let trees = claudes.flatMap(\.processTrees)
         let deadline = ContinuousClock.now + .seconds(5)
-        var left = ClaudeProvider.thresholdProcesses(executable: claude.settings.executable)
+        var left = ClaudeProvider.processes(in: trees)
         while !left.isEmpty, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(100))
-            left = ClaudeProvider.thresholdProcesses(executable: claude.settings.executable)
+            left = ClaudeProvider.processes(in: trees)
         }
         return left
     }

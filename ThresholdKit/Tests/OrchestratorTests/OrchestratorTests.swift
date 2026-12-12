@@ -86,9 +86,20 @@ struct OrchestratorTests {
         options.planning = .local(Engine.inkling)
         options.plannerReadsDraw = true
         #expect(throws: Boundary.Refused.self) { try options.check() }
-        // Inside to inside keeps the boundary; the planning seat isn't built yet (A4).
+        // Inside to inside keeps the boundary; a planner reading the draw isn't built yet (A4).
         options.execution = .local(Engine.qwen4)
         #expect(throws: Refusal.self) { try options.check() }
+        // The planning seat takes the stand-in (A2), or an injected planner; its engines come with A4.
+        options.execution = .scripted
+        options.plannerReadsDraw = false
+        options.planning = .scripted
+        try options.check()
+        options.planning = .claude
+        #expect(throws: Refusal.self) { try options.check() }
+        options.planners = { _ in ScriptedPlanner() }
+        try options.check()
+        options.planners = nil
+        options.execution = .local(Engine.qwen4)
         options.planning = nil
         options.plannerReadsDraw = false
         // A local executor isn't built yet (A3), nor PCC.
