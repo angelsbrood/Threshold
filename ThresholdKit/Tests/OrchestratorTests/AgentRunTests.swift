@@ -1,4 +1,5 @@
 import CleanRoom
+import Fields
 import Foundation
 import Handoff
 import Local
@@ -49,6 +50,38 @@ struct AgentRunTests {
 
     static func unexpected(_ report: String) -> [String] {
         GeneralityTests.failures(report).filter { failure in !GeneralityTests.environment.contains { failure.hasPrefix($0) } }
+    }
+
+    @Test("Orchestrator: two tasks go into the ledger, each with its parties by class; the account is one party across them, and the report says whose briefs it holds")
+    func orchestratorLedgersTasks() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "threshold-ledger-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ledger = folder.appending(path: "ledger.jsonl")
+        var reports: [String] = []
+        for arrangement in ["L·S·S", "L·–·S"] {
+            let (record, report, out) = try await Self.run(arrangement) { $0.ledger = ledger }
+            defer { try? FileManager.default.removeItem(at: out) }
+            #expect(Self.unexpected(report).isEmpty, "\(Self.unexpected(report))")
+            #expect(record.footprint?.held == [], "one host served the search and took the address")
+            reports.append(report)
+        }
+        let entries = try DisclosureLedger(url: ledger).entries()
+        #expect(entries.count == 2 && Set(entries.map(\.task)).count == 2)
+        let first = try #require(entries.first)
+        #expect(first.parties.map(\.key) == ["account scripted", "host \(DemoShop.host)"])
+        #expect(first.parties[0].roles == ["executor", "planner"] && first.parties[0].classes == [.brief, .browsing])
+        #expect(first.parties[1].classes == [.identity, .payment, .commitment, .browsing])
+        // The home page and the search were looked at; the product's page and the checkout path were the order's.
+        #expect(first.parties[1].ordered == ["plain-white-t-shirt"] && first.parties[1].lookedAt == 2 && first.parties[0].sealedBeforeRelease == true)
+        let text = try String(contentsOf: ledger, encoding: .utf8)
+        #expect(!SyntheticProfile.canaries.contains { text.contains($0) })
+        for line in ["     the ledger: this task's parties, by what they learned: account scripted (executor, planner): brief, browsing; host \(DemoShop.host) (endpoint): identity, payment, commitment, browsing; inside the trust domain, not parties: the local layer (orchestration)",
+                     "     the ledger: account scripted was sealed before the release, so no account received a released field",
+                     "PASS the ledger's control: one party given every class of each rule broke it"] {
+            #expect(reports[0].contains(line), "\(reports[0])")
+        }
+        #expect(reports[1].contains("across the ledger's 2 tasks, account scripted holds the briefs of 2"), "\(reports[1])")
+        #expect(reports[1].contains("PASS the ledger (ledger.jsonl) holds no released value or token prefix"), "\(reports[1])")
     }
 
     @Test("Orchestrator: a planner and an executor complete in the fake room, each with its own request log and seal, and rows 17 and 18 pass with their controls")

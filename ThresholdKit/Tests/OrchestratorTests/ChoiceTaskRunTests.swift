@@ -16,7 +16,7 @@ import Testing
 struct ChoiceTaskRunTests {
     static let task = "Buy a white t-shirt under $30, size M"
 
-    static func run(pick: Int?, local: Bool = true) async throws -> (ChoiceRecord, ScriptedChooser, out: URL) {
+    static func run(pick: Int?, local: Bool = true, ledger: URL? = nil) async throws -> (ChoiceRecord, ScriptedChooser, out: URL) {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-choice-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         var options = Orchestrator.Options(task: task, execution: .scripted, out: out,
@@ -26,6 +26,7 @@ struct ChoiceTaskRunTests {
             options.context = try Answering()
         }
         options.rooms = { FakeRooms(settings: $0) }
+        options.ledger = ledger
         let chooser = ScriptedChooser(pick: pick)
         return (try await ChoiceTask.run(options, chooser: chooser, authorizer: StubAuthorizer()), chooser, out)
     }
@@ -68,6 +69,30 @@ struct ChoiceTaskRunTests {
         let footprint = try #require(record.footprint)
         #expect(footprint.agents.map(\.role) == ["researcher", "buyer"] && footprint.checksPassed)
         #expect(footprint.choice == Footprint.Choice(shown: 3, dropped: 0, topPriceCents: 2600, picked: true))
+    }
+
+    @Test("Orchestrator: the split task is one line in the ledger, the account and the host merged across both rooms; on one host the rule breaks, so the card says nothing of it")
+    func orchestratorLedgersTheSplitTask() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "threshold-ledger-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ledger = folder.appending(path: "ledger.jsonl")
+        let (record, _, out) = try await Self.run(pick: 1, ledger: ledger)
+        defer { try? FileManager.default.removeItem(at: out) }
+        let entries = try DisclosureLedger(url: ledger).entries()
+        #expect(entries.count == 1, "the parts don't record themselves")
+        let entry = try #require(entries.first)
+        let account = try #require(entry.parties.first { $0.kind == .account })
+        #expect(account.name == "scripted" && account.roles == ["researcher", "buyer"] && account.options == ["plain-white-t-shirt", "white-graphic-t-shirt", "white-long-sleeve-tee"])
+        #expect(account.classes == [.brief, .browsing, .options] && account.fields.isEmpty)
+        let shop = try #require(entry.parties.first { $0.kind == .host })
+        // The researcher opened the start page and the other two options on the seller itself.
+        #expect(shop.name == DemoShop.host && shop.ordered == ["white-graphic-t-shirt"] && shop.products["white-graphic-t-shirt"] == 2 && shop.lookedAt == 3)
+        #expect(shop.classes.isSuperset(of: [.identity, .browsing]) && account.sealedBeforeRelease == true)
+        #expect(entry.inside == ["the local layer (orchestration)"])
+        let lines = try String(contentsOf: out.appending(path: "ledger.txt"), encoding: .utf8)
+        #expect(lines.contains("the ledger's rule address-and-browsing: broken: host \(DemoShop.host) in this task"), "\(lines)")
+        #expect(lines.contains("PASS the ledger's control") && lines.contains("PASS the ledger (ledger.jsonl) holds no released value"), "\(lines)")
+        #expect(record.held == [] && record.footprint?.held == [] && record.ledgerPassed && record.passed)
     }
 
     @Test("Orchestrator: when the person doesn't choose, no buyer runs, and nothing is bought")

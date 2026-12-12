@@ -92,6 +92,14 @@ public enum Orchestrator {
         /// The agent's part of a task split between agents (milestone 7, A5): the researcher or
         /// the buyer. Nil for a task one agent does. `ChoiceTask` runs the parts.
         public var part: TaskPart?
+        /// The disclosure ledger the run's task goes into (milestone 7, A6): `ThresholdPaths.ledger`
+        /// for threshold-dev and the Mac app, a temporary file in the tests, nil for none. A split
+        /// task's parts leave it to `ChoiceTask`, which records them as one task.
+        public var ledger: URL?
+        /// The task's id in the ledger: the card's, from the Mac app.
+        public var taskID = UUID()
+        /// The pushes Apple's service carried for the task, by kind, read at its end: the Mac app's.
+        public var pushes: (@MainActor () -> [String])?
         /// The run's folder.
         public var out: URL
         /// The golden image, the rooms' folder and the VM's size. The run sets the egress and
@@ -609,6 +617,18 @@ public enum Orchestrator {
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false, answer: record.endState?.answer)
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
                     grants?.check(run, canary: options.grantCanary, folder: out, brief: requests.brief ?? settings.brief, footprint: record.footprint)
+                    // Who learned what, by class, in the ledger across tasks (milestone 7, A6).
+                    let disclosure = RunDisclosure.entry(task: options.taskID, agents: agents, part: options.part, proposed: proposals?.proposed ?? [],
+                                                         layer: options.local.map { _ in "the local layer" }, drawn: record.footprint?.draw?.brief ?? [],
+                                                         kept: brief?.brief.kept.count ?? 0, requests: endpoint.requests, signal: endpoint.firstSignal,
+                                                         host: family.host, shop: family.name == GroundFamily.shop.name,
+                                                         releases: record.footprint?.releases ?? [], pushes: options.pushes?() ?? [])
+                    record.disclosure = disclosure
+                    if let ledger = options.ledger, options.part == nil {
+                        record.footprint?.held = RunDisclosure.record(disclosure, in: ledger) { passed, text in
+                            if let passed { run.check(passed, text) } else { run.note(text) }
+                        }
+                    }
                 }) { run, room in
                     record.timeToReady = room.timings.ready
                     for line in opening(options) { run.note(line) }
@@ -962,6 +982,8 @@ public struct RunRecord {
     public var brief: String?
     /// What a researcher put forward (milestone 7, A5), each read from the endpoint's records.
     public var proposals: [Proposal] = []
+    /// Who learned what in the run, by class (milestone 7, A6): its line in the ledger.
+    public var disclosure: DisclosureEntry?
 
     public init(folder: URL) {
         self.folder = folder

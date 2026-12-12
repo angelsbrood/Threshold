@@ -88,6 +88,10 @@ enum TaskRuns {
         await run.update(.working, provider: provider.rawValue)
         var options = options(task: run.task.text, provider: provider, out: out, notes: notes, local: local)
         options.context = context
+        // The ledger's line for the task (milestone 7, A6): the card's id, and the pushes so far.
+        options.taskID = run.task.id
+        let task = run.task.id
+        options.pushes = { Footprint.Push.allCases.filter((pushes[task] ?? []).contains).map(\.rawValue) }
         // The phone's grants (milestone 6 grants, item 6): asked only if its Hello offers the
         // calendar and the ask needs a date.
         options.grants = PhoneGrants(run: run)
@@ -139,6 +143,7 @@ enum TaskRuns {
         options.contradictions = true
         // This process serves the link: each run's report requires its listener's refusal.
         options.servesTheLink = true
+        options.ledger = ThresholdPaths.ledger
         return options
     }
 

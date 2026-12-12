@@ -62,6 +62,9 @@ struct Run: AsyncParsableCommand {
     @Option(help: "With a local executor in the arrangement (I or Q in execution): its reasoning effort, off or a level oMLX takes, such as low or medium. Default: the model's own.")
     var executorEffort: String?
 
+    @Flag(help: "Leave the task out of the disclosure ledger (milestone 7, A6), which every run's task goes into otherwise: who learned what by class, across tasks.")
+    var noLedger = false
+
     @Option(help: "Split the task (milestone 7, A5): a researcher puts up to three options forward, the stand-in chooser picks the Nth (from 1), and a buyer buys it in a fresh room. Each part's report is in its own folder. The shop only; until the phone's sheet, the pick is the stand-in's.")
     var choose: Int?
 
@@ -260,6 +263,7 @@ struct Run: AsyncParsableCommand {
         var options = Orchestrator.Options(task: task, execution: engine, out: out, room: room.settings)
         options.order = order
         options.local = local
+        options.ledger = noLedger ? nil : ThresholdPaths.ledger
         try options.arrange(try resolvedArrangement())
         options.executorEffort = executorEffort
         if let overseeEvery { options.overseeEvery = overseeEvery }

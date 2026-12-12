@@ -103,6 +103,12 @@ final class Proposals {
         target.hasPrefix("/__layout") || target.hasPrefix("/favicon.ico")
     }
 
+    /// The shop's checkout path: its cart and checkout pages.
+    static func isCheckoutPath(_ target: String) -> Bool {
+        let path = target.split(separator: "?", maxSplits: 1).first.map(String.init) ?? target
+        return path == "/cart" || path.hasPrefix("/cart/") || path == "/checkout" || path.hasPrefix("/checkout/")
+    }
+
     /// A product page's slug, from its path: "/product/<slug>", with no query.
     static func slug(_ target: String) -> String? {
         let path = target.split(separator: "?", maxSplits: 1).first.map(String.init) ?? target
@@ -150,13 +156,17 @@ public struct ChoiceRecord {
     public var pick: ChoiceOption?
     /// The buyer's run; nil when the researcher put nothing forward, or the person didn't choose.
     public var buyer: RunRecord?
+    /// The ledger's rules that held for the whole task (A6), and whether its checks passed; nil
+    /// with no ledger. Its lines are in the task's `ledger.txt`.
+    public var held: [String]?
+    public var ledgerPassed = true
 
     init(researcher: RunRecord) {
         self.researcher = researcher
     }
 
-    /// Both parts' checks passed, and the buyer's run ended as it should.
-    public var passed: Bool { researcher.passed && buyer?.passed == true }
+    /// Both parts' checks passed, and the buyer's run ended as it should, and the ledger's.
+    public var passed: Bool { researcher.passed && buyer?.passed == true && ledgerPassed }
 
     /// The card's footprint: each part's agents in one list, the researcher's first, each titled by
     /// its part, and the choice by counts and a price.
@@ -168,6 +178,7 @@ public struct ChoiceRecord {
         footprint.checksPassed = researcher.footprint?.checksPassed == true && buyer?.footprint?.checksPassed == true
         footprint.choice = offered.isEmpty ? nil
             : Footprint.Choice(shown: offered.count - dropped, dropped: dropped, topPriceCents: offered.compactMap(\.priceCents).max(), picked: pick != nil)
+        footprint.held = held
         return footprint
     }
 
@@ -189,6 +200,12 @@ public struct ChoiceRecord {
 @MainActor
 public enum ChoiceTask {
     public static func run(_ options: Orchestrator.Options, chooser: any Chooser, authorizer: any Authorizer) async throws -> ChoiceRecord {
+        var record = try await parts(options, chooser: chooser, authorizer: authorizer)
+        ledger(&record, options)
+        return record
+    }
+
+    static func parts(_ options: Orchestrator.Options, chooser: any Chooser, authorizer: any Authorizer) async throws -> ChoiceRecord {
         var researching = options
         researching.part = .researcher
         researching.out = options.out.appending(path: "researcher")
@@ -210,5 +227,21 @@ public enum ChoiceTask {
         try FileManager.default.createDirectory(at: buying.out, withIntermediateDirectories: true)
         record.buyer = try await Orchestrator.run(buying, authorizer: authorizer)
         return record
+    }
+
+    /// The whole task as one line in the ledger (A6): both parts' parties merged, so an account
+    /// that researched and bought is one party, and a host both rooms reached is one.
+    static func ledger(_ record: inout ChoiceRecord, _ options: Orchestrator.Options) {
+        guard let url = options.ledger, var entry = record.researcher.disclosure else { return }
+        entry.task = options.taskID
+        if let buyer = record.buyer?.disclosure { entry = entry.merged(with: buyer) }
+        var lines: [String] = []
+        var passed = true
+        record.held = RunDisclosure.record(entry, in: url) { ok, text in
+            if ok == false { passed = false }
+            lines.append((ok.map { $0 ? "PASS " : "FAIL " } ?? "     ") + text)
+        }
+        record.ledgerPassed = passed
+        try? (lines.joined(separator: "\n") + "\n").write(to: options.out.appending(path: "ledger.txt"), atomically: true, encoding: .utf8)
     }
 }

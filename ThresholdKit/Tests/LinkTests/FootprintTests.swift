@@ -166,6 +166,17 @@ struct FootprintTests {
         #expect(Footprint.sharingBriefs([short, long]) == [short, long], "under the budget, nothing is cut")
     }
 
+    @Test("The ledger's held rules ride on the card (milestone 7, A6): written only when checked, and a card from before decodes with none")
+    func theHeldRules() throws {
+        var footprint = Self.footprint()
+        #expect(!String(decoding: try JSONEncoder().encode(footprint), as: UTF8.self).contains("held"))
+        footprint.held = ["address-and-browsing"]
+        let decoded = try JSONDecoder().decode(Footprint.self, from: try JSONEncoder().encode(footprint))
+        #expect(decoded.held == ["address-and-browsing"] && decoded == footprint)
+        footprint.held = []
+        #expect(try JSONDecoder().decode(Footprint.self, from: try JSONEncoder().encode(footprint)).held == [])
+    }
+
     @Test("The largest card fits the frame cap: six agents, each brief at the limit in characters the wire escapes")
     func theLargestCardFits() throws {
         // A quote takes two bytes on the wire, a control character six.

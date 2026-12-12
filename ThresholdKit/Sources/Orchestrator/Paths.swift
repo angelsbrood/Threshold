@@ -17,6 +17,9 @@ public enum ThresholdPaths {
     /// Milestone 5's ledger of Claude requests (decision 5): one line per request, from the eval
     /// and from runs alike, so every pass counts against the same cap.
     public static let claudeUse = root.appending(path: "claude-use.jsonl")
+    /// The disclosure ledger (milestone 7, A6): one line per task, who learned what by class,
+    /// never by value.
+    public static let ledger = root.appending(path: "ledger.jsonl")
 
     /// The installed Claude Code binary, resolved from its launcher symlink to the versioned
     /// file, so an update mid-run can't swap it.

@@ -261,6 +261,10 @@ public struct Footprint: Sendable, Equatable, Codable {
     public var answer: Answer?
     /// A choice mid-task (milestone 7, A5): by counts and a price, never a name. Nil without one.
     public var choice: Choice?
+    /// The disclosure ledger's combination rules that it checked and that held, in the task and
+    /// across tasks (milestone 7, A6), by id: the card's line for each ("address-and-browsing":
+    /// "No one learned both your address and what you looked at."). Nil when no ledger checked.
+    public var held: [String]?
 
     /// What a choice mid-task put to the person, for the card's rows: how many options were shown,
     /// how many the tripwire dropped, the dearest one's price, and whether the person picked one.
@@ -291,7 +295,7 @@ public struct Footprint: Sendable, Equatable, Codable {
         self.answer = answer
     }
 
-    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice }
+    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held }
 
     /// A kind of push this build doesn't know is left out, not a card that fails to decode: the
     /// phone keeps a card a newer Mac sends.
@@ -306,5 +310,6 @@ public struct Footprint: Sendable, Equatable, Codable {
         checksPassed = try container.decode(Bool.self, forKey: .checksPassed)
         answer = try container.decodeIfPresent(Answer.self, forKey: .answer)
         choice = try container.decodeIfPresent(Choice.self, forKey: .choice)
+        held = try container.decodeIfPresent([String].self, forKey: .held)
     }
 }
