@@ -102,17 +102,25 @@ public enum AutofillField: String, Sendable, CaseIterable, Codable, Comparable {
 }
 
 extension AutofillField {
-    /// What delivering and paying need (probe 5), by field alone: a control's section, its
-    /// mode (shipping, billing) and its contact kind don't matter. An order's fill set.
-    public static let fulfilment: Set<AutofillField> = [
-        // A name.
+    /// A name, an email and a phone: a booking's and a change's fill set (milestone 7, B4).
+    public static let contact: Set<AutofillField> = [
         .name, .givenName, .additionalName, .familyName,
-        // An email and a phone.
         .email, .tel, .telCountryCode, .telNational, .telAreaCode, .telLocal, .telLocalPrefix, .telLocalSuffix, .telExtension,
-        // An address.
+    ]
+
+    /// An address; with the contact set, a form's fill set.
+    public static let address: Set<AutofillField> = [
         .streetAddress, .addressLine1, .addressLine2, .addressLine3, .addressLevel1, .addressLevel2, .addressLevel3, .addressLevel4,
         .postalCode, .country, .countryName,
-        // A card.
+    ]
+
+    /// A card.
+    public static let card: Set<AutofillField> = [
         .ccName, .ccGivenName, .ccAdditionalName, .ccFamilyName, .ccNumber, .ccExp, .ccExpMonth, .ccExpYear, .ccCSC, .ccType,
     ]
+
+    /// What delivering and paying need (probe 5), by field alone: a control's section, its
+    /// mode (shipping, billing) and its contact kind don't matter. An order's fill set: a
+    /// contact, an address and a card.
+    public static let fulfilment: Set<AutofillField> = contact.union(address).union(card)
 }

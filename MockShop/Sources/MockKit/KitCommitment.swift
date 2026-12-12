@@ -12,6 +12,9 @@ public struct KitCommitment: Sendable, Codable, Equatable {
     public var party: String?
     /// The item committed to, by id: the provider, the contact, the form, the reference's item.
     public var item: String?
+    /// The item's name, when the commitment is to it rather than with it: a form's, or what a
+    /// change's reference holds (milestone 7, B4).
+    public var name: String?
     /// An order's lines, each with its unit price.
     public var lines: [KitCommittedLine]
     /// A booking's service, by name, and its id.
@@ -36,13 +39,14 @@ public struct KitCommitment: Sendable, Codable, Equatable {
     public var totalMinor: Int?
     public var currency: String
 
-    public init(kind: KitKind, party: String? = nil, item: String? = nil, lines: [KitCommittedLine] = [], service: String? = nil,
+    public init(kind: KitKind, party: String? = nil, item: String? = nil, name: String? = nil, lines: [KitCommittedLine] = [], service: String? = nil,
                 serviceID: String? = nil, start: Date? = nil, end: Date? = nil, dayOffset: Int? = nil, time: String? = nil, place: String? = nil,
                 text: String? = nil, answers: [KitAnswer] = [], reference: String? = nil, action: KitChange? = nil, totalMinor: Int? = nil,
                 currency: String) {
         self.kind = kind
         self.party = party
         self.item = item
+        self.name = name
         self.lines = lines
         self.service = service
         self.serviceID = serviceID

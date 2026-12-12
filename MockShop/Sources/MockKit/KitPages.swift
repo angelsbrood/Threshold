@@ -342,7 +342,7 @@ enum KitPages {
         case .change:
             rows.append(("Booking", commitment.party ?? "", "commitment-party"))
             rows.append(("Reference", commitment.reference ?? "", nil))
-            rows.append(("Change", commitment.action == .cancel ? "Cancel it" : "Move it", nil))
+            rows.append(("Change", commitment.action?.words ?? "", nil))
         case .answer:
             break
         }

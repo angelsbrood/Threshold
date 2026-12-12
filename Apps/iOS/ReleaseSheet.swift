@@ -579,6 +579,10 @@ private struct AskedSlot: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(slot.shown.id)
+        case (.named, _):
+            // What a form or a change is to, as the row's title.
+            Text(verbatim: shown(part.value))
+                .accessibilityIdentifier(slot.shown.id)
         case (.hidden, _):
             Group {
                 if phase == .active {

@@ -22,7 +22,7 @@ import Link
 ///   draw's profile, for a two-line order), and completes when it's released; with
 ///   "withdraw" the run ends two seconds in, and the ask is withdrawn with it. With "booking"
 ///   the ask is a booking's, with "message" a message's, which asks for no detail (milestone 6
-///   breadth).
+///   breadth); with " form" a form's, and with "Move " a change's (milestone 7, B4).
 /// - "calendar": asks for a grant to find "the dinner with Wren" in the next fortnight (with
 ///   "nothing", "the dinner with Sol", which isn't there); "free",
 ///   for an hour's free time in the next week (milestone 6 grants, item 5). The calendar is the
@@ -298,9 +298,24 @@ final class Fixture {
                                                      Commitment.Line(what: "Canvas tote bag", detail: nil, quantity: 2, unitMinor: 1800)],
                                                     total: Commitment.Total(minorUnits: 5400, currency: "USD"))
 
-    /// The endpoint a checkout task's words pick (milestone 6 breadth): a booking's ("booking"),
-    /// a message's ("message", which asks for no detail), or the shop's.
+    /// The endpoint a checkout task's words pick (milestone 6 breadth): a form's (" form"), a
+    /// change's ("Move "), a booking's ("booking"), a message's ("message", which asks for no
+    /// detail), or the shop's.
     nonisolated static func endpoint(for text: String) -> (url: String, fields: [AutofillField], commitment: Commitment) {
+        typealias Part = Commitment.Part
+        typealias Role = Commitment.Role
+        if text.contains(" form") {
+            let form = Commitment(kind: .form, parts: [Part(Role.subject, .text("Ask for a payment break")), Part(Role.to, .party("Brook Energy")),
+                                                       Part(Role.answer, .text("Change in income"), label: "What's changed?"),
+                                                       Part(Role.answer, .text("3"), label: "For how many months?")])
+            return ("http://brook-energy.threshold.test", [.name, .email], form)
+        }
+        if text.contains("Move ") {
+            let start = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 14)) ?? Date(timeIntervalSince1970: 1_796_997_600)
+            let change = Commitment(kind: .change, parts: [Part(Role.subject, .text("Saturday 08:00 to Fennwick")), Part(Role.reference, .reference("FR-4821")),
+                                                           Part(Role.action, .text("Move it")), Part(Role.when, .time(DateInterval(start: start, duration: 50 * 60)))])
+            return ("http://rail-changes.threshold.test", [.email], change)
+        }
         if text.contains("booking") {
             let start = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 9)) ?? Date(timeIntervalSince1970: 1_796_893_200)
             let booking = Commitment(kind: .booking, lines: [Commitment.Line(what: "Haircut", detail: "30 minutes")],

@@ -249,6 +249,28 @@ final class MomentsShots: XCTestCase {
         shoot("22-release-expired", app)
     }
 
+    /// A form's ask (milestone 7, B4): the form, who it goes to, and each answer under the
+    /// form's own question.
+    func test25ReleaseForm() {
+        let app = launch(.linked, extra: household)
+        toRelease("Send the payment break form for the studio, question, checkout", in: app)
+        let title = app.descendants(matching: .any)["release.title"].firstMatch
+        XCTAssertEqual(title.label, "Send this form to Brook Energy?", "the title names the act")
+        XCTAssert(app.descendants(matching: .any)["release.form.subject"].firstMatch.exists, "the form is named")
+        shoot("25-release-form", app)
+    }
+
+    /// A change's ask (milestone 7, B4): what the reference holds, the reference, the change and
+    /// the new time.
+    func test26ReleaseChange() {
+        let app = launch(.linked, extra: household)
+        toRelease("Move the studio's train FR-4821, question, checkout", in: app)
+        let title = app.descendants(matching: .any)["release.title"].firstMatch
+        XCTAssertEqual(title.label, "Make this change at rail-changes.threshold.test?", "the title names the act")
+        XCTAssert(app.descendants(matching: .any)["release.change.reference"].firstMatch.exists, "the reference is shown")
+        shoot("26-release-change", app)
+    }
+
     /// A booking's ask (milestone 6 breadth): the service, the time, the place and the price.
     func test23ReleaseBooking() {
         let app = launch(.linked, extra: household)

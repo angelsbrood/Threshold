@@ -30,7 +30,7 @@ struct CommitmentKindTests {
 
     @Test("The first kinds are registered, and their descriptors survive JSON whole")
     func builtInRoundTrip() throws {
-        #expect(CommitmentKinds.builtIn.map(\.kind) == [.order, .booking, .message])
+        #expect(CommitmentKinds.builtIn.map(\.kind) == [.order, .booking, .message, .form, .change])
         for kind in CommitmentKinds.builtIn {
             #expect(CommitmentKinds.descriptor(kind.kind) == kind)
             #expect(try JSONDecoder().decode(CommitmentKind.self, from: JSONEncoder().encode(kind)) == kind)
@@ -38,6 +38,50 @@ struct CommitmentKindTests {
         #expect(CommitmentKinds.descriptor("no-such-kind") == nil)
         #expect(CommitmentKinds.order.fills == AutofillField.fulfilment)
         #expect(CommitmentKinds.message.fills.isEmpty)
+        #expect(CommitmentKinds.booking.fills == AutofillField.contact && CommitmentKinds.change.fills == AutofillField.contact)
+        #expect(CommitmentKinds.form.fills == AutofillField.contact.union(AutofillField.address))
+        #expect(AutofillField.fulfilment == AutofillField.contact.union(AutofillField.address).union(AutofillField.card))
+    }
+
+    @Test("A form and a change: what they admit, count and say, and a report quotes no answer")
+    func formAndChange() {
+        let form = Commitment(kind: .form, parts: [
+            .init(Commitment.Role.subject, .text("Ask for a payment break")),
+            .init(Commitment.Role.to, .party("Brook Energy")),
+            .init(Commitment.Role.answer, .text("Change in income"), label: "What's changed?"),
+            .init(Commitment.Role.answer, .text("3"), label: "For how many months?"),
+        ])
+        #expect(form.isShowable && form.count == 1)
+        #expect(form.description == "Ask for a payment break, to Brook Energy, 17 characters", "the answers are counted, never quoted")
+        var other = form
+        other.parts[3].value = .text("6")
+        #expect(form.mismatch(other) == "the endpoint's answers was another, of 17 characters")
+        other = form
+        other.parts[0].value = .text("Report a meter fault")
+        #expect(form.mismatch(other) == "the endpoint's form was Report a meter fault")
+        var broken = form; broken.parts.removeFirst()
+        #expect(!broken.isShowable, "a form names itself")
+        broken = form; broken.parts[2].label = nil
+        #expect(!broken.isShowable, "an answer carries its question")
+        #expect(Commitment(kind: .form, parts: [.init(Commitment.Role.subject, .text("Join the list"))]).isShowable, "a form with no questions")
+
+        let start = Date(timeIntervalSince1970: 1_796_997_600)
+        let change = Commitment(kind: .change, parts: [
+            .init(Commitment.Role.subject, .text("Saturday 08:00 to Fennwick")),
+            .init(Commitment.Role.reference, .reference("FR-4821")),
+            .init(Commitment.Role.action, .text("Move it")),
+            .init(Commitment.Role.when, .time(DateInterval(start: start, duration: 3000))),
+        ])
+        #expect(change.isShowable && change.count == 1)
+        #expect(change.description == "Saturday 08:00 to Fennwick, reference FR-4821, Move it, to 2026-12-11 14:00–14:50 UTC")
+        other = change
+        other.parts[1].value = .reference("FR-7310")
+        #expect(change.mismatch(other) == "the endpoint's reference was FR-7310")
+        broken = change; broken.parts.remove(at: 1)
+        #expect(!broken.isShowable, "a change names its reference")
+        broken = change; broken.parts[1].value = .text("FR-4821")
+        #expect(!broken.isShowable, "a reference is typed as one")
+        #expect(Commitment(kind: .change, parts: Array(change.parts.prefix(3))).isShowable, "a cancellation has no new time")
     }
 
     @Test("A kind read from JSON is showable, counted and described as its descriptor says; before it registers, it's none of these")

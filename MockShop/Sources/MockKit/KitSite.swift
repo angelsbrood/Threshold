@@ -327,10 +327,12 @@ final class KitState: Sendable {
             let answers = (spec.questions ?? []).compactMap { question in
                 form.answers[question.id].map { KitAnswer(question: question.id, label: question.label, value: $0) }
             }
-            return KitCommitment(kind: .form, party: spec.party, item: item.id, answers: answers, totalMinor: item.priceMinor, currency: currency)
+            return KitCommitment(kind: .form, party: spec.party, item: item.id, name: item.name, answers: answers, totalMinor: item.priceMinor,
+                                 currency: currency)
         case .change:
             guard let looked = session.looked, let item = spec.item(looked), let action = session.action else { return nil }
-            var commitment = KitCommitment(kind: .change, party: item.name, item: item.id, reference: item.reference, action: action, currency: currency)
+            var commitment = KitCommitment(kind: .change, party: item.name, item: item.id, name: item.name, reference: item.reference, action: action,
+                                           currency: currency)
             if action == .move {
                 guard let chosen = session.chosen, chosen.item == item.id, let service = item.service(chosen.service) else { return nil }
                 let moved = booked(item, service, chosen.time, currency: currency)

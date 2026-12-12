@@ -66,7 +66,8 @@ struct RegisterTests {
         #expect(Spec.unshown(notes: ["[preference] Muted colours."], fixes: [.unshown], register: .shop))
     }
 
-    @Test("Booking's and messages' texts hold none of the shop's words, and name their own page", arguments: [Register.booking, .message])
+    @Test("Booking's, messages', forms' and changes' texts hold none of the shop's words, and name their own page",
+          arguments: [Register.booking, .message, .form, .change])
     func ownWords(_ register: Register) {
         for (name, text) in Self.texts(register) {
             for word in Self.shopWords { #expect(!text.lowercased().contains(word), "\(register.kind) \(name): \"\(word)\"") }
@@ -81,12 +82,18 @@ struct RegisterTests {
     }
 
     @Test("Register.of maps each commitment kind to its register, and a kind with none to nil")
-    func ofKind() {
+    func ofKind() throws {
         #expect(Register.of(.order) == .shop && Register.of(.booking) == .booking && Register.of(.message) == .message)
         let kinds = CommitmentKinds.builtIn.map(\.kind)
         for kind in kinds { #expect(Register.of(kind)?.kind == kind) }
         #expect(Set(kinds.compactMap { Register.of($0)?.agent }).count == kinds.count)
         #expect(Register.of("no-such-kind") == nil)
+        // Every register survives JSON whole, so a kind's words can come as data.
+        for register in Register.builtIn {
+            #expect(try JSONDecoder().decode(Register.self, from: JSONEncoder().encode(register)) == register)
+            #expect((try? Regex(register.checks.past)) != nil && register.checks.marks.allSatisfy { (try? Regex($0)) != nil })
+        }
+        #expect(Register.form.reasons.offered == [.notSold, .nothingMatches] && Register.change.reasons.offered == [.notSold, .nothingMatches, .soldOut])
     }
 
     @Test("Each kind's done reasons: the shop's four, booking's four in its words, a message's only no such contact")
@@ -146,8 +153,8 @@ struct RegisterTests {
         }
     }
 
-    @Test("Every request booking's and messages' registers send, stock and a run's, holds none of the shop's words",
-          arguments: [Register.booking, .message], [OMLXModels(), .run])
+    @Test("Every request booking's, messages', forms' and changes' registers send, stock and a run's, holds none of the shop's words",
+          arguments: [Register.booking, .message, .form, .change], [OMLXModels(), .run])
     func requests(_ register: Register, _ models: OMLXModels) async throws {
         let bodies = try await Self.bodies(register, models: models)
         // Two briefs, two judgments, the done reason (none for a message: it has one reason), the draw and three checks.

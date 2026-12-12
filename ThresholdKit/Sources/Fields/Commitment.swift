@@ -67,8 +67,10 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         public static let reference = "reference"
         public static let action = "action"
         public static let answer = "answer"
+        /// What a form is, or what a change's reference holds: "Ask for a payment break".
+        public static let subject = "subject"
         /// The order a part of each role takes when it's set and the kind has no descriptor.
-        static let order = [line, when, at, to, reference, action, answer, text, total]
+        static let order = [line, subject, when, at, to, reference, action, answer, text, total]
     }
 
     /// One thing committed to. An order's lines map one to one onto its items: `what` is the
@@ -394,7 +396,7 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
             let report = descriptor?.slot(role)?.report
             let noun = report?.noun ?? role
             if report?.style == .characters {
-                return "\(party) \(noun) was another, of \(theirs.first?.value.words?.count ?? 0) characters"
+                return "\(party) \(noun) was another, of \(Self.characters(theirs)) characters"
             }
             return "\(party) \(noun) was " + (theirs.isEmpty ? "none" : theirs.map(Self.shown).joined(separator: ", "))
         }
@@ -424,7 +426,7 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
                     segments.append(slot.report.style == .counted ? "\(named) ×\(line.quantity ?? 0)" : named)
                 }
             case .characters:
-                segments.append("\(held.first?.value.words?.count ?? 0) characters")
+                segments.append("\(Self.characters(held)) characters")
             case .value:
                 if held.isEmpty, let missing = slot.report.missing {
                     segments.append(slot.report.prefix + missing)
@@ -441,6 +443,11 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         }
         let total = total.map { ", total \($0.shown(locale: Locale(identifier: "en_US")))" } ?? ""
         return segments.joined(separator: ", ") + total
+    }
+
+    /// How many characters `parts`' words hold in all: what a report says of the person's own words.
+    static func characters(_ parts: [Part]) -> Int {
+        parts.reduce(0) { $0 + ($1.value.words?.count ?? 0) }
     }
 
     /// A part in a report's words: a line's name and detail, a time, an amount, a count, the

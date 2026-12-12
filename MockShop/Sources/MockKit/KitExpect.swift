@@ -86,4 +86,12 @@ public enum KitChange: String, Sendable, Codable, CaseIterable {
     case cancel
     /// Moves it to another time.
     case move
+
+    /// The change in the review page's words: "Cancel it".
+    public var words: String {
+        switch self {
+        case .cancel: "Cancel it"
+        case .move: "Move it"
+        }
+    }
 }

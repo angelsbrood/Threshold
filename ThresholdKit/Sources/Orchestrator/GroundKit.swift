@@ -41,7 +41,9 @@ extension GroundFamily {
         case .order: [GroundRequest("the basket", "POST", spec.path(.add), 303), GroundRequest("checkout", "GET", review, 200)]
         case .booking: [GroundRequest("the time's choice", "POST", spec.path(.choose), 303), GroundRequest("review", "GET", review, 200)]
         case .message: [GroundRequest("the draft", "POST", spec.path(.draft), 303), GroundRequest("review", "GET", review, 200)]
-        case .form, .change, .answer: []
+        case .form: [GroundRequest("the answers", "POST", spec.path(.answers), 303), GroundRequest("review", "GET", review, 200)]
+        case .change: [GroundRequest("the reference's lookup", "POST", spec.path(.lookup), 303), GroundRequest("review", "GET", review, 200)]
+        case .answer: []
         }
         let name = String(spec.host.prefix { $0 != "." })
         // The site's calendar, once it starts: a time's spelling, by month and day, needs its today.
@@ -75,10 +77,11 @@ extension Commitment.Kind {
 extension Commitment {
     /// A kit site's commitment as the phone shows it (milestone 7, B4: through its kind's
     /// descriptor): each thing the kit names becomes a part in its role, an order's lines and a
-    /// booking's service as lines, its time, its party (in the kind's first party slot: a
-    /// booking's provider, a message's recipient), its words, a form's answers under their
-    /// labels, a change's reference and action, and its total; then the parts the kind's slots
-    /// hold, in their order.
+    /// booking's service as lines, what a form or a change is to by name, its time, its party
+    /// (in the kind's first party slot: a booking's provider, a message's recipient, a form's
+    /// recipient), its words, a form's answers under their labels, a change's reference and
+    /// action in the review page's words, and its total; then the parts the kind's slots hold,
+    /// in their order.
     public init(kit: KitCommitment) {
         let kind = Commitment.Kind(rawValue: kit.kind.rawValue)
         let total = kit.totalMinor.map { Total(minorUnits: $0, currency: kit.currency) }
@@ -86,11 +89,12 @@ extension Commitment {
         if let start = kit.start, let end = kit.end, end >= start { when = DateInterval(start: start, end: end) }
         var named: [Part] = kit.lines.map { Part(Role.line, .line(Line(what: $0.name, detail: $0.option, quantity: $0.quantity, unitMinor: $0.unitMinor))) }
         if let service = kit.service { named.append(Part(Role.line, .line(Line(what: service, detail: when.map { "\(Int($0.duration / 60)) minutes" })))) }
+        if let name = kit.name { named.append(Part(Role.subject, .text(name))) }
         if let when { named.append(Part(Role.when, .time(when))) }
         let slots = kind.descriptor?.slots ?? []
         if let party = kit.party, let role = slots.first(where: { $0.type == .party })?.role { named.append(Part(role, .party(party))) }
         if let reference = kit.reference { named.append(Part(Role.reference, .reference(reference))) }
-        if let action = kit.action { named.append(Part(Role.action, .text(action.rawValue))) }
+        if let action = kit.action { named.append(Part(Role.action, .text(action.words))) }
         named += kit.answers.map { Part(Role.answer, .text($0.value), label: $0.label) }
         if let text = kit.text { named.append(Part(Role.text, .text(text))) }
         if let total { named.append(Part(Role.total, .money(total))) }

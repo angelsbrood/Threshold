@@ -39,8 +39,11 @@ struct GroundKitTests {
         #expect(family.asked == [.ccExp, .ccNumber, .country, .name, .postalCode, .streetAddress])
         #expect(family.expected["cc-exp"] == "12/39" && family.expected["country"] == "US" && family.expected["street-address"] == "77 Lanternwick Quay")
         #expect(family.path.map(\.description) == ["the basket (POST /basket/add → 303)", "checkout (GET /review → 200)"] && family.submit == "/submit")
-        // A form isn't a commitment the phone shows yet; nor is a walk the site can't hold.
-        #expect(throws: Refusal.self) { try GroundFamily.kit(Self.form) }
+        // A form is a commitment the phone shows (B4), its path the answers and the review; a walk
+        // the site can't hold is refused.
+        let form = try GroundFamily.kit(Self.form, expect: KitExpect(item: "room-hire", answers: ["people": "4"]))
+        #expect(form.kind == .form && form.asked == [.name])
+        #expect(form.path.map(\.description) == ["the answers (POST /answers → 303)", "review (GET /review → 200)"])
         #expect(throws: Refusal.self) { try GroundFamily.kit(Self.shop, expect: KitExpect(lines: [KitLine(item: "wool-socks", option: "XL")])) }
     }
 
@@ -66,6 +69,51 @@ struct GroundKitTests {
         #expect(booking.kind == .booking && booking.lines.first?.detail == "60 minutes" && booking.when?.duration == 3600 && booking.at == "North Bay")
         let message = Commitment(kit: KitCommitment(kind: .message, party: "Juno Marsh", item: "juno", text: "Running late.", currency: "USD"))
         #expect(message.kind == .message && message.to == "Juno Marsh" && message.text == "Running late.")
+        // A form: its name, its recipient, each answer under its question, its fee (B4).
+        let form = Commitment(kit: KitCommitment(kind: .form, party: "Hall Desk", item: "room-hire", name: "Room hire",
+                                                 answers: [KitAnswer(question: "people", label: "How many people", value: "4")], totalMinor: 2000, currency: "USD"))
+        #expect(form.parts == [Commitment.Part(Commitment.Role.subject, .text("Room hire")), Commitment.Part(Commitment.Role.to, .party("Hall Desk")),
+                               Commitment.Part(Commitment.Role.answer, .text("4"), label: "How many people"),
+                               Commitment.Part(Commitment.Role.total, .money(Commitment.Total(minorUnits: 2000, currency: "USD")))])
+        #expect(form.isShowable && form.count == 1)
+        // A change: what the reference holds, the reference, the change in the page's words, a
+        // move's new time; its party isn't a part of it.
+        let moved = Commitment(kit: KitCommitment(kind: .change, party: "Saturday 08:00", item: "booking-fr4821", name: "Saturday 08:00",
+                                                  service: "Standard seat", start: start, end: start.addingTimeInterval(3000), reference: "FR-4821",
+                                                  action: .move, currency: "USD"))
+        #expect(moved.parts.map(\.role) == [Commitment.Role.subject, Commitment.Role.reference, Commitment.Role.action, Commitment.Role.when])
+        #expect(moved.parts[2].value == .text("Move it") && moved.isShowable && moved.count == 1)
+        let cancelled = Commitment(kit: KitCommitment(kind: .change, party: "Streamly Kids", item: "plan", name: "Streamly Kids", reference: "SB-30588",
+                                                      action: .cancel, currency: "USD"))
+        #expect(cancelled.parts.map(\.role) == [Commitment.Role.subject, Commitment.Role.reference, Commitment.Role.action] && cancelled.isShowable)
+    }
+
+    @Test("Every seed's commitment, walked in process, is one the phone shows whole and counts, and its family builds")
+    func seedsShow() async throws {
+        struct File: Decodable {
+            struct Ask: Decodable { var id: String; var expects: KitExpect? }
+            var site: KitSpec
+            var asks: [Ask]
+        }
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let scenarios = root.appending(path: "Eval/scenarios")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "GroundKitTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var shown: [Commitment.Kind: Int] = [:]
+        for url in try FileManager.default.contentsOfDirectory(at: scenarios, includingPropertiesForKeys: nil).sorted(by: { $0.path < $1.path })
+        where url.pathExtension == "json" {
+            let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
+            for ask in file.asks where file.site.kind != .answer {
+                guard let expects = ask.expects else { continue }
+                _ = try GroundFamily.kit(file.site, expect: expects)
+                let walked = try await KitSelfCheck.run(file.site, expect: expects, commit: false, folder: folder, today: Self.today)
+                guard let signalled = walked.signalled else { continue }
+                let commitment = Commitment(kit: signalled)
+                #expect(commitment.isShowable && (commitment.count ?? 0) >= 1, "\(ask.id): \(commitment)")
+                shown[commitment.kind, default: 0] += 1
+            }
+        }
+        #expect(Set(shown.keys) == [.order, .booking, .message, .form, .change], "\(shown)")
     }
 
     @Test("A kit site walked in process: its signal as the threshold, and the log rule passes on it with its positive control")

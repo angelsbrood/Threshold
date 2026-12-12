@@ -87,7 +87,8 @@ public struct CommitmentKind: Sendable, Equatable, Codable {
                 case named
                 /// The value after `prefix`: "at Studio Fennick".
                 case value
-                /// Never the words, only how many characters: the person's own words.
+                /// Never the words, only how many characters in all: the person's own words, a
+                /// form's answers.
                 case characters
                 /// The total, at the end: ", total $40.00".
                 case total
@@ -114,7 +115,8 @@ public struct CommitmentKind: Sendable, Equatable, Codable {
             public enum Row: String, Sendable, Codable {
                 /// A line counted and priced: its name and detail, its price and quantity.
                 case item
-                /// A line named: its name, and its detail beside it.
+                /// Named: a line's name with its detail beside it, or any other part's words, as the
+                /// row's title.
                 case named
                 /// The value beside the slot's label.
                 case value
@@ -304,7 +306,7 @@ public enum CommitmentKinds {
         Dictionary(uniqueKeysWithValues: builtIn.map { ($0.kind, $0) }))
 
     /// The kinds this build ships with.
-    public static let builtIn: [CommitmentKind] = [order, booking, message]
+    public static let builtIn: [CommitmentKind] = [order, booking, message, form, change]
 
     /// The registered descriptor for `kind`, or nil.
     public static func descriptor(_ kind: Commitment.Kind) -> CommitmentKind? {
@@ -363,8 +365,7 @@ extension CommitmentKinds {
             total,
         ],
         count: .init(.presence, Commitment.Role.when),
-        fills: [.name, .givenName, .additionalName, .familyName,
-                .email, .tel, .telCountryCode, .telNational, .telAreaCode, .telLocal, .telLocalPrefix, .telLocalSuffix, .telExtension],
+        fills: AutofillField.contact,
         words: .init(article: "a booking", holds: "booking"),
         sheet: .init(title: "Book at {host}?", header: "Booking", held: "{host} holds this time for {countdown}.",
                      nothingSent: "Nothing was sent to {host}.", notSent: "Not sent. {host} got nothing.",
@@ -385,6 +386,53 @@ extension CommitmentKinds {
         sheet: .init(title: "Send this message to {to|host}?", header: "Message", held: "This stays open for {countdown}.",
                      nothingSent: "Nothing was sent to {host}.", notSent: "Not sent. {host} got nothing.", expired: "This request expired.",
                      completed: "Sent a message {summary}.", block: "The message: “{text}”, to {to}.", blockHidden: "The message: to {to}, hidden."))
+}
+
+extension CommitmentKinds {
+    /// A form submitted: which form, who it goes to, each answer under the form's own question,
+    /// and its fee when it has one; filled with a name, a contact and an address.
+    public static let form = CommitmentKind(
+        kind: .form,
+        slots: [
+            Slot(Commitment.Role.subject, .text, required: true, report: .init(.value, noun: "form"),
+                 shown: .init(.named, id: "release.form.subject", phrase: .value, template: "“{value}”")),
+            Slot(Commitment.Role.to, .party, report: .init(.value, noun: "recipient", prefix: "to "),
+                 shown: .init(.value, label: "To", id: "release.form.to", phrase: .value, template: "to {value}")),
+            Slot(Commitment.Role.answer, .text, repeats: true, labelled: true, report: .init(.characters, noun: "answers"),
+                 shown: .init(.value, id: "release.form.answer")),
+            Slot(Commitment.Role.total, .money, named: false, report: .init(.total, noun: "total"),
+                 shown: .init(.total, id: "release.form.total", phrase: .amount)),
+        ],
+        count: .init(.presence, Commitment.Role.subject),
+        fills: AutofillField.contact.union(AutofillField.address),
+        words: .init(article: "a form", holds: "form"),
+        sheet: .init(title: "Send this form to {to|host}?", header: "Form", held: "{host} holds this form for {countdown}.",
+                     nothingSent: "Nothing was sent to {host}.", notSent: "Not sent. {host} got nothing.", expired: "{host} stopped holding this form.",
+                     completed: "Sent {summary}, as {label}.", block: "The form: {summary}."))
+
+    /// A cancellation or a change to something existing, by its reference: what the reference
+    /// holds, the reference, the change, and the new time for a move; filled with a name and a
+    /// contact.
+    public static let change = CommitmentKind(
+        kind: .change,
+        slots: [
+            Slot(Commitment.Role.subject, .text, required: true, report: .init(.value, noun: "booking"),
+                 shown: .init(.named, id: "release.change.subject", phrase: .value, template: "“{value}”")),
+            Slot(Commitment.Role.reference, .reference, required: true, report: .init(.value, noun: "reference", prefix: "reference "),
+                 shown: .init(.value, label: "Reference", id: "release.change.reference", phrase: .value, template: "{value}")),
+            Slot(Commitment.Role.action, .text, required: true, report: .init(.value, noun: "change"),
+                 shown: .init(.value, label: "Change", id: "release.change.action")),
+            Slot(Commitment.Role.when, .time, named: false, report: .init(.value, noun: "new time", prefix: "to "),
+                 shown: .init(.value, label: "New time", id: "release.change.when", phrase: .time)),
+            Slot(Commitment.Role.total, .money, named: false, report: .init(.total, noun: "total"),
+                 shown: .init(.total, id: "release.change.total", phrase: .amount)),
+        ],
+        count: .init(.presence, Commitment.Role.reference),
+        fills: AutofillField.contact,
+        words: .init(article: "a change", holds: "change"),
+        sheet: .init(title: "Make this change at {host}?", header: "Change", held: "{host} holds this change for {countdown}.",
+                     nothingSent: "Nothing was sent to {host}.", notSent: "Not sent. {host} got nothing.", expired: "{host} stopped holding this change.",
+                     completed: "Changed {summary}, as {label}.", block: "{action}: {summary}."))
 }
 
 /// A template's pieces (B4): its words, and each `{slot}` between them, as the phone builds its
