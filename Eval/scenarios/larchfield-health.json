@@ -1,0 +1,82 @@
+{
+  "asks" : [
+    {
+      "ask" : "Are all the consulting rooms at Larchfield Health Centre on the ground floor?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "ground-floor",
+        "item" : "getting-in",
+        "value" : "Yes, every consulting room"
+      },
+      "id" : "larchfield-health-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "care",
+  "household" : "h15",
+  "id" : "larchfield-health",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "larchfield-health.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "ground-floor",
+            "label" : "Ground-floor rooms",
+            "value" : "Yes, every consulting room"
+          },
+          {
+            "key" : "loop",
+            "label" : "Hearing loop",
+            "value" : "At reception"
+          }
+        ],
+        "id" : "getting-in",
+        "name" : "Getting in",
+        "summary" : "Entrances and getting around inside."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "spaces",
+            "label" : "Spaces",
+            "value" : "30, with 4 wider bays by the door"
+          }
+        ],
+        "id" : "parking",
+        "name" : "Parking",
+        "summary" : "Free parking for patients."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Larchfield Health Centre",
+    "search" : true,
+    "tagline" : "Your visit to the health centre",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

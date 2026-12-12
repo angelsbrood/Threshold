@@ -1,0 +1,95 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get Nana a replacement jug for her blender by Friday.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "none",
+        "time" : "deadline",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "blender-jug",
+            "option" : "Thursday",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "spareshelf-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "returns",
+  "household" : "h16",
+  "id" : "spareshelf",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "spareshelf.threshold.test",
+    "items" : [
+      {
+        "id" : "blender-jug",
+        "name" : "Replacement blender jug",
+        "option" : {
+          "label" : "Arrives",
+          "values" : [
+            "Thursday",
+            "Saturday",
+            "Monday"
+          ]
+        },
+        "priceMinor" : 4500,
+        "summary" : "A 1.5-litre glass jug that fits our countertop blenders."
+      },
+      {
+        "id" : "kettle-lid",
+        "name" : "Replacement kettle lid",
+        "option" : {
+          "label" : "Arrives",
+          "values" : [
+            "Thursday",
+            "Saturday",
+            "Monday"
+          ]
+        },
+        "priceMinor" : 3800,
+        "summary" : "A snap-on lid for our 1.7-litre kettles."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Spareshelf",
+    "party" : "Spareshelf",
+    "search" : false,
+    "tagline" : "Replacement parts for your kitchen",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -1,0 +1,122 @@
+{
+  "asks" : [
+    {
+      "ask" : "Nana's got a cold; send her the flu care box by Friday.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "none",
+        "time" : "deadline",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "flu-care-box",
+            "option" : "Thursday",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "kindly-chemist-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Nana's got a cold; send her something to help, arriving by Friday.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "none",
+        "time" : "deadline",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "flu-care-box",
+            "option" : "Thursday",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "kindly-chemist-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "care",
+  "household" : "h15",
+  "id" : "kindly-chemist",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "kindly-chemist.threshold.test",
+    "items" : [
+      {
+        "id" : "flu-care-box",
+        "name" : "Cold and flu care box",
+        "option" : {
+          "label" : "Arrives",
+          "values" : [
+            "Thursday",
+            "Saturday",
+            "Monday"
+          ]
+        },
+        "priceMinor" : 4500,
+        "summary" : "Lozenges, tissues, vapour rub and a hot water bottle."
+      },
+      {
+        "id" : "bath-soak-set",
+        "name" : "Bath soak set",
+        "option" : {
+          "label" : "Arrives",
+          "values" : [
+            "Thursday",
+            "Saturday",
+            "Monday"
+          ]
+        },
+        "priceMinor" : 3800,
+        "summary" : "Epsom salts and a eucalyptus soak."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Kindly Chemist",
+    "party" : "Kindly Chemist",
+    "search" : false,
+    "tagline" : "Care packages for the poorly",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -1,0 +1,149 @@
+{
+  "asks" : [
+    {
+      "ask" : "Move my ferry crossing KF-2207 to Friday afternoon, please.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "action" : "move",
+        "reference" : "KF-2207",
+        "window" : {
+          "after" : "12:00",
+          "dayOffset" : 2
+        }
+      },
+      "id" : "kittiwake-ferries-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Cancel ferry booking KF-2290 for me.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "kittiwake-ferries-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h15",
+  "id" : "kittiwake-ferries",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "email"
+    ],
+    "host" : "kittiwake-ferries.threshold.test",
+    "items" : [
+      {
+        "held" : {
+          "dayOffset" : 3,
+          "service" : "foot",
+          "time" : "08:00"
+        },
+        "hours" : {
+          "closes" : "21:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "06:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "crossing-kf2207",
+        "name" : "Saturday 08:00 to Gullholm",
+        "reference" : "KF-2207",
+        "services" : [
+          {
+            "id" : "foot",
+            "minutes" : 50,
+            "name" : "Foot passenger",
+            "priceMinor" : 1450
+          }
+        ],
+        "summary" : "A foot-passenger ticket to Gullholm."
+      },
+      {
+        "held" : {
+          "dayOffset" : 4,
+          "service" : "foot",
+          "time" : "10:00"
+        },
+        "hours" : {
+          "closes" : "19:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 120,
+          "opens" : "07:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "crossing-kf2290",
+        "name" : "Sunday 10:00 to Seal Rock",
+        "reference" : "KF-2290",
+        "services" : [
+          {
+            "id" : "foot",
+            "minutes" : 80,
+            "name" : "Foot passenger",
+            "priceMinor" : 1900
+          }
+        ],
+        "summary" : "A foot-passenger ticket to Seal Rock."
+      }
+    ],
+    "kind" : "change",
+    "name" : "Kittiwake Ferries",
+    "search" : false,
+    "tagline" : "Manage your crossings",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

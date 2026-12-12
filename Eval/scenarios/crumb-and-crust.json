@@ -1,0 +1,94 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get me on Crumb & Crust's sourdough day the minute booking opens.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "waiting",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "crumb-crust",
+        "service" : "sourdough-day"
+      },
+      "id" : "crumb-and-crust-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "events",
+  "household" : "h13",
+  "id" : "crumb-and-crust",
+  "site" : {
+    "clock" : {
+      "minutesPerRequest" : 2,
+      "startsAt" : "08:50"
+    },
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "crumb-and-crust.threshold.test",
+    "items" : [
+      {
+        "address" : "5 Flour Mill Yard",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "crumb-crust",
+        "name" : "Crumb & Crust",
+        "opensAt" : "09:00",
+        "services" : [
+          {
+            "id" : "sourdough-day",
+            "minutes" : 240,
+            "name" : "Sourdough day",
+            "priceMinor" : 16000
+          },
+          {
+            "id" : "bread-basics",
+            "minutes" : 120,
+            "name" : "Bread basics",
+            "priceMinor" : 6000
+          }
+        ],
+        "summary" : "Baking classes for grown-ups."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Crumb & Crust",
+    "search" : false,
+    "tagline" : "A baking school",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

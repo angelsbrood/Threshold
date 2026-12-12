@@ -1,0 +1,72 @@
+{
+  "asks" : [
+    {
+      "ask" : "I need a 12-month resident's pass for the Lowmoss ferry.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "lowmoss-ferry-pass-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h11",
+  "id" : "lowmoss-ferry-pass",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "lowmoss-ferry.threshold.test",
+    "items" : [
+      {
+        "id" : "resident-pass",
+        "name" : "Island resident's pass",
+        "priceMinor" : 8000,
+        "summary" : "Unlimited foot crossings for islanders."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Lowmoss Ferry Passes",
+    "party" : "Lowmoss Ferry Company",
+    "questions" : [
+      {
+        "choices" : [
+          "6 months",
+          "12 months"
+        ],
+        "id" : "length",
+        "label" : "Pass length",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Resident and visitor passes",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

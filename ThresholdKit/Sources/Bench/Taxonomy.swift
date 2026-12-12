@@ -170,22 +170,32 @@ public struct AskAxes: Sendable, Codable, Equatable {
     }
 }
 
-/// A coverage report: how many scenarios fill each cell of an axis value by a domain.
+/// A coverage report: how many scenarios fill each cell of an axis value by a domain. The kind
+/// counts only scenarios that reach a site: those ending at the draw's question are counted
+/// apart, by domain (`Scenario.endsAtQuestion`).
 public struct Coverage: Sendable, Equatable {
     /// Each axis's values, each by domain.
     public var counts: [Taxonomy.Axis: [String: [Taxonomy.Domain: Int]]]
     public var scenarios: Int
+    /// The scenarios ending at the draw's question, before any site, by domain.
+    public var atQuestion: [Taxonomy.Domain: Int]
 
     public init(_ scenarios: [Scenario]) {
         var counts: [Taxonomy.Axis: [String: [Taxonomy.Domain: Int]]] = [:]
+        var atQuestion: [Taxonomy.Domain: Int] = [:]
         for scenario in scenarios {
-            for axis in Taxonomy.Axis.allCases {
+            if scenario.endsAtQuestion { atQuestion[scenario.domain, default: 0] += 1 }
+            for axis in Taxonomy.Axis.allCases where !(axis == .kind && scenario.endsAtQuestion) {
                 counts[axis, default: [:]][scenario.value(axis), default: [:]][scenario.domain, default: 0] += 1
             }
         }
         self.counts = counts
         self.scenarios = scenarios.count
+        self.atQuestion = atQuestion
     }
+
+    /// How many end at the draw's question.
+    public var questionEnded: Int { atQuestion.values.reduce(0, +) }
 
     /// Scenarios with `value` on `axis`, in every domain.
     public func total(_ axis: Taxonomy.Axis, _ value: String) -> Int {
@@ -225,6 +235,12 @@ public struct Coverage: Sendable, Equatable {
                 lines.append(pad(value, width) + "  " + row.joined(separator: " ") + "  \(total(axis, value))")
             }
             lines.append("")
+            if axis == .kind {
+                let row = domains.map { domain in pad((atQuestion[domain] ?? 0) == 0 ? "·" : String(atQuestion[domain] ?? 0), 5) }
+                lines.append(pad("question", width) + "  " + row.joined(separator: " ") + "  \(questionEnded)")
+                lines.append("(question: ends at the draw's question, before any site; out of the kinds and of site-reaching success)")
+                lines.append("")
+            }
         }
         let thin = thin(least: 1)
         lines.append(thin.isEmpty ? "Every axis value is covered at least once." : "Not covered: " + thin.joined(separator: ", "))

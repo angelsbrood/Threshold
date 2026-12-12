@@ -1,0 +1,86 @@
+{
+  "asks" : [
+    {
+      "ask" : "Check whether Sundial's weekly veg box has a minimum term.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "minimum-term",
+        "item" : "weekly-box",
+        "value" : "None, cancel any time"
+      },
+      "id" : "sundial-veg-boxes-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "subscriptions",
+  "household" : "h12",
+  "id" : "sundial-veg-boxes",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "sundial-veg.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "minimum-term",
+            "label" : "Minimum term",
+            "value" : "None, cancel any time"
+          },
+          {
+            "key" : "price",
+            "label" : "Price",
+            "value" : "$24 a box"
+          }
+        ],
+        "id" : "weekly-box",
+        "name" : "Weekly box",
+        "summary" : "A box of seasonal veg every week."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "minimum-term",
+            "label" : "Minimum term",
+            "value" : "None, cancel any time"
+          }
+        ],
+        "id" : "fortnightly-box",
+        "name" : "Fortnightly box",
+        "summary" : "A box every other week."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Sundial Veg Boxes",
+    "search" : true,
+    "tagline" : "Organic veg from local farms",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

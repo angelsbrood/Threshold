@@ -1,0 +1,83 @@
+{
+  "asks" : [
+    {
+      "ask" : "Apply for an allotment for me, at the site with water taps.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "applicant" : "An individual",
+          "site" : "Coppice Road"
+        },
+        "item" : "allotment"
+      },
+      "id" : "kilnford-allotments-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "forms",
+  "household" : "h14",
+  "id" : "kilnford-allotments",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "kilnford-allotments.threshold.test",
+    "items" : [
+      {
+        "id" : "allotment",
+        "name" : "Allotment plot",
+        "summary" : "Plots on three sites. Only Coppice Road has water taps."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Kilnford Allotments",
+    "party" : "Kilnford Allotments",
+    "questions" : [
+      {
+        "choices" : [
+          "Bramley Lane",
+          "Mill Field",
+          "Coppice Road"
+        ],
+        "id" : "site",
+        "label" : "Site",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "An individual",
+          "A school or group"
+        ],
+        "id" : "applicant",
+        "label" : "Applying as",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Grow your own in Kilnford",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

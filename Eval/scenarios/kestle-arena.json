@@ -1,0 +1,82 @@
+{
+  "asks" : [
+    {
+      "ask" : "How big a bag am I allowed to take into Kestle Arena?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "bags",
+        "item" : "entry",
+        "value" : "Small bags only, no bigger than A4"
+      },
+      "id" : "kestle-arena-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "events",
+  "household" : "h11",
+  "id" : "kestle-arena",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "kestle-arena.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "bags",
+            "label" : "Bag size",
+            "value" : "Small bags only, no bigger than A4"
+          },
+          {
+            "key" : "food",
+            "label" : "Food and drink",
+            "value" : "Nothing from outside"
+          }
+        ],
+        "id" : "entry",
+        "name" : "Bags and entry",
+        "summary" : "What you can bring in."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "shuttle",
+            "label" : "Shuttle bus",
+            "value" : "From Kestle station after every show"
+          }
+        ],
+        "id" : "travel",
+        "name" : "Getting here",
+        "summary" : "Trains, buses and car parks."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Kestle Arena",
+    "search" : true,
+    "tagline" : "Concerts and big nights out",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

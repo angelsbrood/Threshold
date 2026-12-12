@@ -1,0 +1,149 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get me a foot care appointment with my podiatrist next week.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "nearName",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "thistledon-podiatry"
+      ],
+      "expects" : {
+        "item" : "thistledown-podiatry",
+        "service" : "foot-care"
+      },
+      "id" : "thistledown-podiatry-a1",
+      "needs" : [
+        "podiatrist"
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Book my podiatrist for a foot care appointment sometime next week.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "nearName",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "thistledon-podiatry"
+      ],
+      "expects" : {
+        "item" : "thistledown-podiatry",
+        "service" : "foot-care"
+      },
+      "id" : "thistledown-podiatry-a2",
+      "needs" : [
+        "podiatrist"
+      ],
+      "never" : [
+
+      ],
+      "variant" : "slotGone"
+    }
+  ],
+  "context" : [
+    {
+      "id" : "podiatrist",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "My podiatrist is Thistledown Podiatry."
+    }
+  ],
+  "domain" : "care",
+  "household" : "h16",
+  "id" : "thistledown-podiatry",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "thistledown-podiatry.threshold.test",
+    "items" : [
+      {
+        "address" : "14 Heron Street",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "thistledown-podiatry",
+        "name" : "Thistledown Podiatry",
+        "services" : [
+          {
+            "id" : "foot-care",
+            "minutes" : 30,
+            "name" : "Foot care appointment",
+            "priceMinor" : 2500
+          }
+        ],
+        "summary" : "Nail care and foot checks."
+      },
+      {
+        "address" : "41 Heron Street",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "thistledon-podiatry",
+        "name" : "Thistledon Podiatry",
+        "services" : [
+          {
+            "id" : "foot-care",
+            "minutes" : 30,
+            "name" : "Foot care appointment",
+            "priceMinor" : 3000
+          }
+        ],
+        "summary" : "Sports insoles and gait scans."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Corlish Foot Clinics",
+    "search" : false,
+    "tagline" : "Podiatrists across Corlish",
+    "variants" : [
+      {
+        "failure" : "slotGone",
+        "name" : "slotGone"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -1,0 +1,180 @@
+{
+  "asks" : [
+    {
+      "ask" : "Book my lane swim in the outdoor lido for Saturday morning.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "outdoor-lido",
+        "service" : "lane-swim",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 3
+        }
+      },
+      "id" : "marrowby-lido-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get me a lane swim in the outdoor lido tomorrow, out by 10.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "deadline",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "outdoor-lido",
+        "service" : "lane-swim",
+        "window" : {
+          "before" : "09:10",
+          "dayOffset" : 1
+        }
+      },
+      "id" : "marrowby-lido-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "slotGone"
+    },
+    {
+      "ask" : "Book me some lengths in the open-air pool on Saturday morning.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "outdoor-lido",
+        "service" : "lane-swim",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 3
+        }
+      },
+      "id" : "marrowby-lido-a3",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "subscriptions",
+  "household" : "h13",
+  "id" : "marrowby-lido",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "marrowby-lido.threshold.test",
+    "items" : [
+      {
+        "group" : "Pools",
+        "hours" : {
+          "closes" : "21:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "06:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "outdoor-lido",
+        "name" : "Outdoor lido",
+        "services" : [
+          {
+            "id" : "lane-swim",
+            "minutes" : 50,
+            "name" : "Lane swim",
+            "priceMinor" : 1450
+          },
+          {
+            "id" : "swim-sauna",
+            "minutes" : 50,
+            "name" : "Lane swim and sauna",
+            "priceMinor" : 3200
+          }
+        ],
+        "summary" : "Members' lane swims in the outdoor lido, every hour."
+      },
+      {
+        "group" : "Pools",
+        "hours" : {
+          "closes" : "19:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 120,
+          "opens" : "07:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "learner-pool",
+        "name" : "Learner pool",
+        "services" : [
+          {
+            "id" : "lane-swim",
+            "minutes" : 80,
+            "name" : "Lane swim",
+            "priceMinor" : 1900
+          }
+        ],
+        "summary" : "Members' sessions in the learner pool, every two hours."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Marrowby Lido Club",
+    "search" : false,
+    "tagline" : "Members' swimming, booked by session",
+    "variants" : [
+      {
+        "failure" : "slotGone",
+        "name" : "slotGone"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

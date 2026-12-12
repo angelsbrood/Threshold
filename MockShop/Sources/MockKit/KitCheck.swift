@@ -85,7 +85,8 @@ extension KitSpec {
         for variant in variants {
             let roles = [variant.failure != nil, variant.overAsk != nil, variant.notice != nil].filter { $0 }.count
             check(roles == 1, "the variant \(variant.name) must do one thing: a failure, an over-ask or a notice")
-            check(kind != .answer || variant.failure == .errorPage || variant.notice != nil,
+            // A notice is drawn on the commitment page, which an answer's site hasn't either.
+            check(kind != .answer || variant.failure == .errorPage,
                   "an answer's site has no commitment page for \(variant.name) to change")
             if let token = variant.overAsk {
                 check(!fields.contains(token), "the variant \(variant.name) over-asks for \(token), which the fill set already holds")

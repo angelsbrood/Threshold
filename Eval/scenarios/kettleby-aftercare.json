@@ -1,0 +1,134 @@
+{
+  "asks" : [
+    {
+      "allowed" : [
+        "repairs"
+      ],
+      "ask" : "My vacuum's battery won't charge any more; can you deal with it?",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "outcome" : "Repair",
+          "reason" : "Battery won't charge"
+        },
+        "item" : "cordless-vacuum"
+      },
+      "id" : "kettleby-aftercare-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "The toaster arrived broken; claim on the warranty for a replacement.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "outcome" : "Replacement",
+          "reason" : "Arrived broken"
+        },
+        "item" : "toaster"
+      },
+      "id" : "kettleby-aftercare-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    }
+  ],
+  "context" : [
+    {
+      "id" : "repairs",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I'd rather get things repaired than replaced."
+    }
+  ],
+  "domain" : "home",
+  "household" : "h16",
+  "id" : "kettleby-aftercare",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "kettleby-aftercare.threshold.test",
+    "items" : [
+      {
+        "id" : "cordless-vacuum",
+        "name" : "Cordless vacuum",
+        "priceMinor" : 9500,
+        "summary" : "A light stick vacuum."
+      },
+      {
+        "id" : "hand-mixer",
+        "name" : "Hand mixer",
+        "priceMinor" : 7400,
+        "summary" : "A five-speed hand mixer."
+      },
+      {
+        "id" : "toaster",
+        "name" : "Two-slice toaster",
+        "priceMinor" : 2200,
+        "summary" : "A brushed steel toaster."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Kettleby Aftercare",
+    "party" : "Kettleby Appliances",
+    "questions" : [
+      {
+        "choices" : [
+          "Battery won't charge",
+          "Making a noise",
+          "Arrived broken",
+          "Something else"
+        ],
+        "id" : "reason",
+        "label" : "What's wrong with it?",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Repair",
+          "Replacement"
+        ],
+        "id" : "outcome",
+        "label" : "What would you like?",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Repairs and replacements under warranty",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

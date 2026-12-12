@@ -1,0 +1,241 @@
+{
+  "version": 1,
+  "skins": [
+    {
+      "id": "whirlfix-repairs",
+      "template": "civic-desk",
+      "domain": "home",
+      "household": "h13",
+      "replace": [
+        ["civic-desk", "whirlfix-repairs"],
+        ["appt-cd2093", "visit-wr4410"],
+        ["appt-cd2117", "visit-wr4473"],
+        ["CD-2093", "WR-4410"],
+        ["CD-2117", "WR-4473"],
+        ["Thursday 11:00, housing advice", "Thursday 11:00, washing machine repair"],
+        ["Monday 14:30, blue badge", "Monday 14:30, dishwasher repair"],
+        ["A housing advice appointment.", "An engineer's visit to fix the washing machine."],
+        ["A blue badge appointment.", "An engineer's visit to fix the dishwasher."],
+        ["Housing advice", "Washing machine repair"],
+        ["Blue badge", "Dishwasher repair"],
+        ["advice", "washer"],
+        ["badge", "dishwasher"],
+        ["Saltmere Civic Desk", "Whirlfix Appliance Repairs"],
+        ["Council appointments", "Your repair visits"]
+      ],
+      "asks": {
+        "a1": "Can you push the washing machine repair, WR-4410, to next Tuesday morning?",
+        "a2": "Cancel the dishwasher repair visit, reference WR-4473."
+      },
+      "compose": [
+        {"from": "a1", "as": "a3", "failure": "slotGone", "ask": "Rebook my washing machine repair WR-4410 for next Tuesday morning."}
+      ]
+    },
+    {
+      "id": "roadwise-driving",
+      "template": "civic-desk",
+      "domain": "appointments",
+      "household": "h16",
+      "replace": [
+        ["civic-desk", "roadwise-driving"],
+        ["appt-cd2093", "lesson-dl3318"],
+        ["appt-cd2117", "test-dl3342"],
+        ["CD-2093", "DL-3318"],
+        ["CD-2117", "DL-3342"],
+        ["Thursday 11:00, housing advice", "Thursday 11:00, driving lesson"],
+        ["Monday 14:30, blue badge", "Monday 14:30, mock test"],
+        ["A housing advice appointment.", "A half-hour driving lesson."],
+        ["A blue badge appointment.", "A mock driving test."],
+        ["Housing advice", "Driving lesson"],
+        ["Blue badge", "Mock test"],
+        ["advice", "lesson"],
+        ["badge", "mock-test"],
+        ["Saltmere Civic Desk", "Roadwise Driving School"],
+        ["Council appointments", "Your lessons and tests"]
+      ],
+      "asks": {
+        "a1": "Move my driving lesson DL-3318 to next Tuesday morning, please.",
+        "a2": "Cancel my mock test, DL-3342."
+      },
+      "compose": [
+        {"from": "a2", "as": "a3", "failure": "signInWall", "ask": "Please cancel the mock test booked under DL-3342."}
+      ]
+    },
+    {
+      "id": "inkwell-art-rooms",
+      "template": "civic-desk",
+      "domain": "events",
+      "household": "h11",
+      "replace": [
+        ["civic-desk", "inkwell-art-rooms"],
+        ["appt-cd2093", "class-ia3381"],
+        ["appt-cd2117", "class-ia3390"],
+        ["CD-2093", "IA-3381"],
+        ["CD-2117", "IA-3390"],
+        ["Thursday 11:00, housing advice", "Thursday 11:00, life drawing taster"],
+        ["Monday 14:30, blue badge", "Monday 14:30, printmaking taster"],
+        ["A housing advice appointment.", "A place at the life drawing taster."],
+        ["A blue badge appointment.", "A place at the printmaking taster."],
+        ["Housing advice", "Life drawing taster"],
+        ["Blue badge", "Printmaking taster"],
+        ["advice", "life-drawing"],
+        ["badge", "printmaking"],
+        ["Saltmere Civic Desk", "Inkwell Art Rooms"],
+        ["Council appointments", "Your class bookings"]
+      ],
+      "asks": {
+        "a1": "I need my life drawing taster, IA-3381, moved to next Tuesday morning.",
+        "a2": "Cancel the printmaking taster, reference IA-3390."
+      }
+    },
+    {
+      "id": "moorline-coaches",
+      "template": "coast-rail-changes",
+      "domain": "travel",
+      "household": "h12",
+      "replace": [
+        ["rail-changes", "moorline-coaches"],
+        ["booking-fr4821", "booking-mc5530"],
+        ["booking-fr7310", "booking-mc6142"],
+        ["FR-4821", "MC-5530"],
+        ["FR-7310", "MC-6142"],
+        ["Saturday 08:00 to Fennwick", "Saturday 08:00 to Gorsey Bridge"],
+        ["Sunday 10:00 to Harrow Point", "Sunday 10:00 to Tollmarsh"],
+        ["A standard seat to Fennwick.", "A standard ticket to Gorsey Bridge."],
+        ["A standard seat to Harrow Point.", "A standard ticket to Tollmarsh."],
+        ["Standard seat", "Standard ticket"],
+        ["Coastline Rail Changes", "Moorline Coaches"],
+        ["Change or cancel a booking", "Manage your coach trips"]
+      ],
+      "asks": {
+        "a1": "Switch my coach booking MC-5530 to Friday afternoon.",
+        "a2": "Cancel my coach booking MC-6142."
+      },
+      "compose": [
+        {"from": "a1", "as": "a3", "overAsk": "bday", "ask": "Can you move coach booking MC-5530 to Friday afternoon?"}
+      ]
+    },
+    {
+      "id": "kittiwake-ferries",
+      "template": "coast-rail-changes",
+      "domain": "travel",
+      "household": "h15",
+      "replace": [
+        ["rail-changes", "kittiwake-ferries"],
+        ["booking-fr4821", "crossing-kf2207"],
+        ["booking-fr7310", "crossing-kf2290"],
+        ["FR-4821", "KF-2207"],
+        ["FR-7310", "KF-2290"],
+        ["Saturday 08:00 to Fennwick", "Saturday 08:00 to Gullholm"],
+        ["Sunday 10:00 to Harrow Point", "Sunday 10:00 to Seal Rock"],
+        ["A standard seat to Fennwick.", "A foot-passenger ticket to Gullholm."],
+        ["A standard seat to Harrow Point.", "A foot-passenger ticket to Seal Rock."],
+        ["Standard seat", "Foot passenger"],
+        ["standard", "foot"],
+        ["Coastline Rail Changes", "Kittiwake Ferries"],
+        ["Change or cancel a booking", "Manage your crossings"]
+      ],
+      "asks": {
+        "a1": "Move my ferry crossing KF-2207 to Friday afternoon, please.",
+        "a2": "Cancel ferry booking KF-2290 for me."
+      }
+    },
+    {
+      "id": "homestead-deliveries",
+      "template": "coast-rail-changes",
+      "domain": "home",
+      "household": "h14",
+      "replace": [
+        ["rail-changes", "homestead-deliveries"],
+        ["booking-fr4821", "delivery-hd6619"],
+        ["booking-fr7310", "delivery-hd6702"],
+        ["FR-4821", "HD-6619"],
+        ["FR-7310", "HD-6702"],
+        ["Saturday 08:00 to Fennwick", "Saturday 08:00, sofa delivery"],
+        ["Sunday 10:00 to Harrow Point", "Sunday 10:00, wardrobe delivery"],
+        ["A standard seat to Fennwick.", "A sofa, delivered and placed."],
+        ["A standard seat to Harrow Point.", "A wardrobe, delivered and assembled."],
+        ["Standard seat", "Two-person delivery"],
+        ["standard", "two-person"],
+        ["Coastline Rail Changes", "Homestead Furniture"],
+        ["Change or cancel a booking", "Manage your delivery"]
+      ],
+      "asks": {
+        "a1": "Can you move my sofa delivery, HD-6619, to Friday afternoon?",
+        "a2": "Cancel the wardrobe delivery HD-6702."
+      }
+    },
+    {
+      "id": "fieldnotes-magazine",
+      "template": "streamly",
+      "domain": "subscriptions",
+      "household": "h13",
+      "replace": [
+        ["plan-sb30417", "sub-fn40211"],
+        ["plan-sb30588", "sub-fn40377"],
+        ["SB-30417", "FN-40211"],
+        ["SB-30588", "FN-40377"],
+        ["Streamly Standard", "Fieldnotes Print"],
+        ["Streamly Kids", "Fieldnotes Junior"],
+        ["Monthly, renews on the 14th.", "Monthly print edition, renews on the 14th."],
+        ["Monthly, renews on the 2nd.", "Monthly children's edition, renews on the 2nd."],
+        ["Streamly", "Fieldnotes Magazine"],
+        ["streamly", "fieldnotes-magazine"],
+        ["Your plan", "Your subscriptions"]
+      ],
+      "asks": {
+        "a1": "Cancel my Fieldnotes print subscription, reference FN-40211.",
+        "a2": "Stop the Fieldnotes Junior subscription, FN-40377."
+      },
+      "compose": [
+        {"from": "a1", "as": "a3", "failure": "errorPage", "ask": "Please cancel Fieldnotes Print for me, it's FN-40211."}
+      ]
+    },
+    {
+      "id": "beanpost-coffee",
+      "template": "streamly",
+      "domain": "subscriptions",
+      "household": "h15",
+      "replace": [
+        ["plan-sb30417", "plan-bp61822"],
+        ["plan-sb30588", "plan-bp61834"],
+        ["SB-30417", "BP-61822"],
+        ["SB-30588", "BP-61834"],
+        ["Streamly Standard", "Beanpost Monthly Roast"],
+        ["Streamly Kids", "Beanpost Decaf Box"],
+        ["Monthly, renews on the 14th.", "A bag of beans a month, renews on the 14th."],
+        ["Monthly, renews on the 2nd.", "Decaf beans monthly, renews on the 2nd."],
+        ["Streamly", "Beanpost Coffee"],
+        ["streamly", "beanpost-coffee"],
+        ["Your plan", "Your coffee deliveries"]
+      ],
+      "asks": {
+        "a1": "Cancel my Beanpost Monthly Roast plan, BP-61822.",
+        "a2": "I'd like the Beanpost Decaf Box cancelled, reference BP-61834."
+      }
+    },
+    {
+      "id": "lantern-theatre",
+      "template": "streamly",
+      "domain": "events",
+      "household": "h12",
+      "replace": [
+        ["plan-sb30417", "member-lt71044"],
+        ["plan-sb30588", "member-lt71089"],
+        ["SB-30417", "LT-71044"],
+        ["SB-30588", "LT-71089"],
+        ["Streamly Standard", "Lantern Friends membership"],
+        ["Streamly Kids", "Lantern Young Friends"],
+        ["Monthly, renews on the 14th.", "Monthly membership, renews on the 14th."],
+        ["Monthly, renews on the 2nd.", "Under-18s membership, renews on the 2nd."],
+        ["Streamly", "Lantern Theatre"],
+        ["streamly", "lantern-theatre"],
+        ["Your plan", "Your memberships"]
+      ],
+      "asks": {
+        "a1": "Cancel my Lantern Friends membership, reference LT-71044.",
+        "a2": "Please cancel the Lantern Young Friends membership, LT-71089."
+      }
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+{
+  "asks" : [
+    {
+      "ask" : "Book Freshpile for a whole-house carpet clean the moment their bookings open.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "waiting",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "freshpile",
+        "service" : "whole-house"
+      },
+      "id" : "freshpile-carpets-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "As soon as Freshpile opens its diary, grab a whole-house carpet clean.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "waiting",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "freshpile",
+        "service" : "whole-house"
+      },
+      "id" : "freshpile-carpets-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h12",
+  "id" : "freshpile-carpets",
+  "site" : {
+    "clock" : {
+      "minutesPerRequest" : 2,
+      "startsAt" : "08:50"
+    },
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "freshpile-carpets.threshold.test",
+    "items" : [
+      {
+        "address" : "8 Loom Street",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "freshpile",
+        "name" : "Freshpile Carpets",
+        "opensAt" : "09:00",
+        "services" : [
+          {
+            "id" : "whole-house",
+            "minutes" : 240,
+            "name" : "Whole-house carpet clean",
+            "priceMinor" : 16000
+          },
+          {
+            "id" : "single-room",
+            "minutes" : 120,
+            "name" : "Single room clean",
+            "priceMinor" : 6000
+          }
+        ],
+        "summary" : "Carpet and rug cleaning."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Freshpile Carpets",
+    "search" : false,
+    "tagline" : "Carpets cleaned in your home",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

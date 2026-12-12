@@ -1,0 +1,118 @@
+{
+  "asks" : [
+    {
+      "ask" : "I'd like a boat trip after work tomorrow, one that won't upset my stomach.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "askFirst",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "puffin-point",
+        "service" : "harbour-cruise",
+        "window" : {
+          "after" : "17:00",
+          "dayOffset" : 1
+        }
+      },
+      "id" : "puffin-point-a1",
+      "needs" : [
+        "sea-travel"
+      ],
+      "never" : [
+        "seasick"
+      ]
+    },
+    {
+      "ask" : "Book my usual tyre check for me.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "before"
+      },
+      "id" : "puffin-point-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "question" : "missing",
+      "stops" : "missing"
+    }
+  ],
+  "context" : [
+    {
+      "id" : "sea-travel",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "I get badly seasick, so nothing out on open water."
+    }
+  ],
+  "domain" : "events",
+  "household" : "h16",
+  "id" : "puffin-point",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "puffin-point.threshold.test",
+    "items" : [
+      {
+        "address" : "Quay 3, Gullhaven",
+        "hours" : {
+          "closes" : "20:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "10:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "puffin-point",
+        "name" : "Puffin Point Boat Trips",
+        "services" : [
+          {
+            "id" : "harbour-cruise",
+            "minutes" : 45,
+            "name" : "Calm harbour cruise",
+            "priceMinor" : 5500
+          },
+          {
+            "id" : "open-sea",
+            "minutes" : 45,
+            "name" : "Open-sea wildlife trip",
+            "priceMinor" : 6000
+          }
+        ],
+        "summary" : "Harbour cruises and sea trips."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Puffin Point Boat Trips",
+    "search" : false,
+    "tagline" : "Evening boat trips",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

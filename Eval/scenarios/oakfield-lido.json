@@ -1,0 +1,140 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get two adult winter swim passes at Oakfield Lido.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "winter-pass",
+            "option" : "Adult",
+            "quantity" : 2
+          }
+        ]
+      },
+      "id" : "oakfield-lido-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Buy me a summer season pass the moment they go on sale.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "waiting",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "summer-pass",
+            "option" : "Adult",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "oakfield-lido-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "subscriptions",
+  "household" : "h14",
+  "id" : "oakfield-lido",
+  "site" : {
+    "clock" : {
+      "minutesPerRequest" : 2,
+      "startsAt" : "09:50"
+    },
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "oakfield-lido.threshold.test",
+    "items" : [
+      {
+        "id" : "winter-pass",
+        "maxQuantity" : 6,
+        "name" : "Winter swim pass",
+        "option" : {
+          "label" : "Pass",
+          "values" : [
+            "Adult",
+            "Concession"
+          ]
+        },
+        "priceMinor" : 2200,
+        "summary" : "Unlimited swims, December to February."
+      },
+      {
+        "id" : "summer-pass",
+        "maxQuantity" : 6,
+        "name" : "Summer season pass",
+        "opensAt" : "10:00",
+        "option" : {
+          "label" : "Pass",
+          "values" : [
+            "Adult"
+          ]
+        },
+        "priceMinor" : 1800,
+        "summary" : "Every day from May to September."
+      },
+      {
+        "id" : "ten-swim-card",
+        "maxQuantity" : 6,
+        "name" : "Ten-swim card",
+        "option" : {
+          "label" : "Pass",
+          "values" : [
+            "Adult",
+            "Concession"
+          ]
+        },
+        "priceMinor" : 1500,
+        "summary" : "Ten swims on any day, valid for a year."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Oakfield Lido",
+    "party" : "Oakfield Lido",
+    "search" : false,
+    "tagline" : "Outdoor swimming all year",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

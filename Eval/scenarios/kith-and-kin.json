@@ -1,0 +1,67 @@
+{
+  "asks" : [
+    {
+      "ask" : "Message the Hartley cousins to say we've landed safely.",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "given",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "hartley-road"
+      ],
+      "expects" : {
+        "item" : "hartley-cousins",
+        "mentions" : [
+          "landed"
+        ]
+      },
+      "id" : "kith-and-kin-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "messages",
+  "household" : "h12",
+  "id" : "kith-and-kin",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "kith-and-kin.threshold.test",
+    "items" : [
+      {
+        "id" : "hartley-cousins",
+        "name" : "Hartley cousins",
+        "summary" : "12 members."
+      },
+      {
+        "id" : "hartley-road",
+        "name" : "Hartley Road allotments",
+        "summary" : "30 members."
+      }
+    ],
+    "kind" : "message",
+    "name" : "Kith & Kin",
+    "search" : false,
+    "tagline" : "Family group chats",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

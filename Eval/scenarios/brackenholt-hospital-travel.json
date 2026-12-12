@@ -1,0 +1,87 @@
+{
+  "asks" : [
+    {
+      "ask" : "Does the hospital shuttle run straight from Oxley Green on a Sunday?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "sundays",
+        "item" : "oxley-green",
+        "value" : "Every two hours, direct"
+      },
+      "id" : "brackenholt-hospital-travel-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "care",
+  "household" : "h13",
+  "id" : "brackenholt-hospital-travel",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "brackenholt-travel.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "sundays",
+            "label" : "Sundays",
+            "value" : "Every two hours, direct"
+          },
+          {
+            "key" : "first",
+            "label" : "First shuttle",
+            "value" : "07:30"
+          }
+        ],
+        "id" : "oxley-green",
+        "name" : "Shuttle from Oxley Green",
+        "summary" : "Direct to the main entrance, half-hourly on weekdays."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "sundays",
+            "label" : "Sundays",
+            "value" : "No service"
+          },
+          {
+            "key" : "first",
+            "label" : "First shuttle",
+            "value" : "08:10"
+          }
+        ],
+        "id" : "dunsby",
+        "name" : "Shuttle from Dunsby",
+        "summary" : "Via Oxley Green."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Brackenholt Hospital Travel",
+    "search" : true,
+    "tagline" : "Shuttle buses for patients and visitors",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

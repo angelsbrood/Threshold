@@ -1,0 +1,82 @@
+{
+  "asks" : [
+    {
+      "ask" : "Can you see how quickly Pennyroyal Books refunds a return?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "refund-time",
+        "item" : "refunds",
+        "value" : "Within 5 working days of getting it back"
+      },
+      "id" : "pennyroyal-books-help-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "returns",
+  "household" : "h14",
+  "id" : "pennyroyal-books-help",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "pennyroyal-help.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "refund-time",
+            "label" : "Refund time",
+            "value" : "Within 5 working days of getting it back"
+          },
+          {
+            "key" : "postage",
+            "label" : "Return postage",
+            "value" : "Free with the label in the box"
+          }
+        ],
+        "id" : "refunds",
+        "name" : "Refunds",
+        "summary" : "Getting your money back."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "tracking",
+            "label" : "Tracking",
+            "value" : "By email once it's posted"
+          }
+        ],
+        "id" : "ordering",
+        "name" : "Ordering",
+        "summary" : "Placing and tracking orders."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Pennyroyal Books Help",
+    "search" : true,
+    "tagline" : "Help with your book orders",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

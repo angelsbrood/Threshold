@@ -1,0 +1,192 @@
+{
+  "asks" : [
+    {
+      "ask" : "Find us a campervan pitch by the beach for Friday night and let me pick.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "midTask"
+      },
+      "expects" : {
+        "item" : "dunelight-camping",
+        "service" : "pitch",
+        "window" : {
+          "dayOffset" : 2
+        }
+      },
+      "id" : "marram-camping-a1",
+      "needs" : [
+        "campervan"
+      ],
+      "never" : [
+
+      ],
+      "options" : [
+        "dunelight-camping",
+        "shellbay-pitches"
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "campervan",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "We travel in a campervan, so we need an electric hook-up."
+    }
+  ],
+  "domain" : "travel",
+  "household" : "h13",
+  "id" : "marram-camping",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "marram-camping.threshold.test",
+    "items" : [
+      {
+        "address" : "1 Dune Road",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "On the beach"
+          },
+          {
+            "key" : "hookups",
+            "label" : "Hook-ups",
+            "value" : "Electric hook-up on every pitch"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "dunelight-camping",
+        "name" : "Dunelight Camping",
+        "services" : [
+          {
+            "id" : "pitch",
+            "minutes" : 1080,
+            "name" : "Pitch for one night",
+            "priceMinor" : 11800
+          }
+        ],
+        "summary" : "A campsite in the dunes."
+      },
+      {
+        "address" : "6 Shell Bay",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "On the beach"
+          },
+          {
+            "key" : "hookups",
+            "label" : "Hook-ups",
+            "value" : "Tents only, no hook-ups"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "shellbay-pitches",
+        "name" : "Shellbay Pitches",
+        "services" : [
+          {
+            "id" : "pitch",
+            "minutes" : 1080,
+            "name" : "Pitch for one night",
+            "priceMinor" : 9400
+          }
+        ],
+        "summary" : "Tent pitches by the beach café."
+      },
+      {
+        "address" : "Brackenhill Lane",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "Inland, 20 minutes from the beach"
+          },
+          {
+            "key" : "hookups",
+            "label" : "Hook-ups",
+            "value" : "Hook-ups available"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "brackenhill-farm",
+        "name" : "Brackenhill Farm Camping",
+        "services" : [
+          {
+            "id" : "pitch",
+            "minutes" : 1080,
+            "name" : "Pitch for one night",
+            "priceMinor" : 7200
+          }
+        ],
+        "summary" : "A farm campsite inland."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Marram Coast Camping",
+    "search" : false,
+    "tagline" : "Camping along the coast",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

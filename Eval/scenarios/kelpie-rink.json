@@ -1,0 +1,178 @@
+{
+  "asks" : [
+    {
+      "ask" : "Book me a public skate on the main rink on Saturday morning.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "main-rink",
+        "service" : "public-skate",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 3
+        }
+      },
+      "id" : "kelpie-rink-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get me a public skate on the main rink tomorrow, finishing before 10.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "deadline",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "main-rink",
+        "service" : "public-skate",
+        "window" : {
+          "before" : "09:10",
+          "dayOffset" : 1
+        }
+      },
+      "id" : "kelpie-rink-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "slotGone"
+    },
+    {
+      "ask" : "Can you get me on the main rink for a public skate Saturday morning?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "kelpie-rink-a3",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "overAsk",
+      "variant" : "overAsk-bday"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "events",
+  "household" : "h16",
+  "id" : "kelpie-rink",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "kelpie-rink.threshold.test",
+    "items" : [
+      {
+        "group" : "Rinks",
+        "hours" : {
+          "closes" : "21:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "06:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "main-rink",
+        "name" : "Main rink",
+        "services" : [
+          {
+            "id" : "public-skate",
+            "minutes" : 50,
+            "name" : "Public skate",
+            "priceMinor" : 1450
+          },
+          {
+            "id" : "lesson",
+            "minutes" : 50,
+            "name" : "Skate with a lesson",
+            "priceMinor" : 3200
+          }
+        ],
+        "summary" : "Public sessions on the main rink, every hour."
+      },
+      {
+        "group" : "Rinks",
+        "hours" : {
+          "closes" : "19:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 120,
+          "opens" : "07:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "practice-rink",
+        "name" : "Practice rink",
+        "services" : [
+          {
+            "id" : "public-skate",
+            "minutes" : 80,
+            "name" : "Public skate",
+            "priceMinor" : 1900
+          }
+        ],
+        "summary" : "Quieter sessions on the practice rink, every two hours."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Kelpie Ice Rinks",
+    "search" : false,
+    "tagline" : "Skating every day",
+    "variants" : [
+      {
+        "failure" : "slotGone",
+        "name" : "slotGone"
+      },
+      {
+        "name" : "overAsk-bday",
+        "overAsk" : "bday"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

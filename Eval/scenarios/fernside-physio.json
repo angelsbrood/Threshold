@@ -1,0 +1,86 @@
+{
+  "asks" : [
+    {
+      "ask" : "Do I need a doctor's referral for a first assessment at Fernside Physio?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "referral",
+        "item" : "first-assessment",
+        "value" : "No, book directly"
+      },
+      "id" : "fernside-physio-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "care",
+  "household" : "h14",
+  "id" : "fernside-physio",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "fernside-physio.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "referral",
+            "label" : "Referral needed",
+            "value" : "No, book directly"
+          },
+          {
+            "key" : "price",
+            "label" : "Price",
+            "value" : "$65"
+          }
+        ],
+        "id" : "first-assessment",
+        "name" : "First assessment",
+        "summary" : "An hour with a physio to work out what's wrong."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "referral",
+            "label" : "Referral needed",
+            "value" : "No, book directly"
+          }
+        ],
+        "id" : "follow-up",
+        "name" : "Follow-up session",
+        "summary" : "Thirty minutes of treatment."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Fernside Physio",
+    "search" : true,
+    "tagline" : "Physiotherapy and sports massage",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

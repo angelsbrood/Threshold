@@ -1,0 +1,140 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get two general entry tickets for the food fair on Saturday.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "saturday-fair",
+            "option" : "General",
+            "quantity" : 2
+          }
+        ]
+      },
+      "id" : "brindle-food-fair-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get me a seat at the chef's supper once tickets go on sale.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "waiting",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "chefs-supper",
+            "option" : "General",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "brindle-food-fair-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "events",
+  "household" : "h15",
+  "id" : "brindle-food-fair",
+  "site" : {
+    "clock" : {
+      "minutesPerRequest" : 2,
+      "startsAt" : "09:50"
+    },
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "brindle-food-fair.threshold.test",
+    "items" : [
+      {
+        "id" : "saturday-fair",
+        "maxQuantity" : 6,
+        "name" : "Saturday food fair",
+        "option" : {
+          "label" : "Ticket",
+          "values" : [
+            "General",
+            "Under 12"
+          ]
+        },
+        "priceMinor" : 2200,
+        "summary" : "Forty stalls on the green, 10am to 6pm."
+      },
+      {
+        "id" : "chefs-supper",
+        "maxQuantity" : 6,
+        "name" : "Chef's supper",
+        "opensAt" : "10:00",
+        "option" : {
+          "label" : "Ticket",
+          "values" : [
+            "General"
+          ]
+        },
+        "priceMinor" : 1800,
+        "summary" : "Five courses at one long table, Friday 7pm."
+      },
+      {
+        "id" : "baking-demo",
+        "maxQuantity" : 6,
+        "name" : "Sunday baking demo",
+        "option" : {
+          "label" : "Ticket",
+          "values" : [
+            "General",
+            "Under 12"
+          ]
+        },
+        "priceMinor" : 1500,
+        "summary" : "Bread and pastry on the main stage, 2pm."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Brindle Food Fair",
+    "party" : "Brindle Food Fair",
+    "search" : false,
+    "tagline" : "Three days of good food",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

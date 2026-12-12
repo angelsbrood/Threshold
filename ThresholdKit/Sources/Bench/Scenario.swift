@@ -186,6 +186,12 @@ public struct Scenario: Sendable, Equatable {
         }
     }
 
+    /// It ends at the draw's question, before any site: the household can't answer what the ask
+    /// needs ("my usual eye test"), the draw asks, and the person says no. Such a run tests the
+    /// draw and its question, not execution: it's out of every per-kind cell and out of the
+    /// site-reaching success rate, and scored on its own (milestone 7, B5).
+    public var endsAtQuestion: Bool { ask.stops == .missing }
+
     /// Who the commitment is with, by construction from the site and the expected commitment:
     /// the site itself for an order or a form, the provider for a booking, the contact for a
     /// message, the reference's holder for a change; nil for an answer or no commitment.

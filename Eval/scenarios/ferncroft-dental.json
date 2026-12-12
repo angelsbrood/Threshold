@@ -1,0 +1,148 @@
+{
+  "asks" : [
+    {
+      "ask" : "Can you book me a check-up at my dentist next week?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "nearName",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "ferncraft-dental"
+      ],
+      "expects" : {
+        "item" : "ferncroft-dental",
+        "service" : "check-up"
+      },
+      "id" : "ferncroft-dental-a1",
+      "needs" : [
+        "dentist"
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Book my dentist check-up next week, before ten in the morning.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "nearName",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "ferncraft-dental"
+      ],
+      "expects" : {
+        "item" : "ferncroft-dental",
+        "service" : "check-up",
+        "window" : {
+          "before" : "10:00"
+        }
+      },
+      "id" : "ferncroft-dental-a2",
+      "needs" : [
+        "dentist"
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "dentist",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "My dentist is Ferncroft Dental."
+    }
+  ],
+  "domain" : "care",
+  "household" : "h13",
+  "id" : "ferncroft-dental",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "ferncroft-dental.threshold.test",
+    "items" : [
+      {
+        "address" : "6 Orchard Walk",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "ferncroft-dental",
+        "name" : "Ferncroft Dental",
+        "services" : [
+          {
+            "id" : "check-up",
+            "minutes" : 30,
+            "name" : "Check-up",
+            "priceMinor" : 2500
+          }
+        ],
+        "summary" : "Check-ups and hygiene visits."
+      },
+      {
+        "address" : "61 Orchard Walk",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "ferncraft-dental",
+        "name" : "Ferncraft Dental",
+        "services" : [
+          {
+            "id" : "check-up",
+            "minutes" : 30,
+            "name" : "Check-up",
+            "priceMinor" : 3000
+          }
+        ],
+        "summary" : "Cosmetic whitening and veneers."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Pellow Cross Dentists",
+    "search" : false,
+    "tagline" : "Find a dentist in Pellow Cross",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

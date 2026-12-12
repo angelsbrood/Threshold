@@ -1,0 +1,101 @@
+{
+  "asks" : [
+    {
+      "ask" : "Start a monthly vitamin delivery for me and my partner.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "find",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "vitamin-box",
+            "option" : "Medium",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "wellspring-vitamins-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "care",
+  "household" : "h11",
+  "id" : "wellspring-vitamins",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "wellspring-vitamins.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "covers",
+            "label" : "Covers",
+            "value" : "Small 1, Medium 2, Large 4"
+          }
+        ],
+        "id" : "vitamin-box",
+        "name" : "Monthly vitamin box",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "Small",
+            "Medium",
+            "Large"
+          ]
+        },
+        "priceMinor" : 1650,
+        "summary" : "Multivitamins and vitamin D for the winter months."
+      },
+      {
+        "id" : "first-aid-top-up",
+        "name" : "Monthly first-aid top-up",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "Small",
+            "Large"
+          ]
+        },
+        "priceMinor" : 1400,
+        "summary" : "Plasters, antiseptic wipes and paracetamol."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Wellspring Vitamins",
+    "party" : "Wellspring",
+    "search" : false,
+    "tagline" : "Vitamins by post, monthly",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

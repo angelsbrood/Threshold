@@ -1,0 +1,77 @@
+{
+  "skins": [
+    {
+      "asks": {
+        "a1": "Book my son in for a haircut this week.",
+        "a2": "Book a fringe trim for my son at Tangle & Trim."
+      },
+      "compose": [
+        {
+          "as": "a3",
+          "ask": "Get my son's hair cut sometime this week.",
+          "failure": "errorPage",
+          "from": "a1"
+        }
+      ],
+      "domain": "appointments",
+      "household": "h13",
+      "id": "tangle-hair",
+      "replace": [
+        [
+          "paws-vet",
+          "tangle-hair"
+        ],
+        [
+          "Paws & Whiskers Vets",
+          "Tangle & Trim"
+        ],
+        [
+          "Paws & Whiskers",
+          "Tangle & Trim on Quay Street"
+        ],
+        [
+          "paws-whiskers",
+          "quay-street"
+        ],
+        [
+          "Care for your pets",
+          "Cuts for all ages"
+        ],
+        [
+          "A small-animal vet.",
+          "A hairdresser that cuts children's hair too."
+        ],
+        [
+          "12 Fern Parade",
+          "40 Quay Street"
+        ],
+        [
+          "Biscuit is our beagle.",
+          "Tobin is my son; he's seven."
+        ],
+        [
+          "Biscuit",
+          "Tobin"
+        ],
+        [
+          "Annual booster",
+          "Child's cut"
+        ],
+        [
+          "Health check",
+          "Fringe trim"
+        ],
+        [
+          "booster",
+          "childs-cut"
+        ],
+        [
+          "check",
+          "fringe"
+        ]
+      ],
+      "template": "paws-vet"
+    }
+  ],
+  "version": 1
+}

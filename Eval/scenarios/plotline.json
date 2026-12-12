@@ -1,0 +1,67 @@
+{
+  "asks" : [
+    {
+      "ask" : "Let everyone in the Gorsefield allotments group know the water's back on.",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "given",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "gorsefield-bowls"
+      ],
+      "expects" : {
+        "item" : "gorsefield-allotments",
+        "mentions" : [
+          "water"
+        ]
+      },
+      "id" : "plotline-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h11",
+  "id" : "plotline",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "plotline.threshold.test",
+    "items" : [
+      {
+        "id" : "gorsefield-allotments",
+        "name" : "Gorsefield allotments",
+        "summary" : "47 plot holders."
+      },
+      {
+        "id" : "gorsefield-bowls",
+        "name" : "Gorsefield bowls club",
+        "summary" : "19 members."
+      }
+    ],
+    "kind" : "message",
+    "name" : "Plotline",
+    "search" : false,
+    "tagline" : "Groups for growers",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

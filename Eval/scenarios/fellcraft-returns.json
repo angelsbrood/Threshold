@@ -1,0 +1,89 @@
+{
+  "asks" : [
+    {
+      "ask" : "Start a return for the rain shell I bought from Fellcraft.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "fellcraft-returns-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "returns",
+  "household" : "h15",
+  "id" : "fellcraft-returns",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "fellcraft-returns.threshold.test",
+    "items" : [
+      {
+        "id" : "rain-shell",
+        "name" : "Rain shell",
+        "priceMinor" : 11900,
+        "summary" : "A packable waterproof jacket."
+      },
+      {
+        "id" : "fleece-beanie",
+        "name" : "Fleece beanie",
+        "priceMinor" : 4500,
+        "summary" : "A warm hat for the hills."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Fellcraft Returns",
+    "party" : "Fellcraft",
+    "questions" : [
+      {
+        "choices" : [
+          "Too small",
+          "Too big",
+          "Faulty",
+          "Changed my mind"
+        ],
+        "id" : "reason",
+        "label" : "Why are you returning it?",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Refund",
+          "Exchange"
+        ],
+        "id" : "outcome",
+        "label" : "What would you like?",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Send back your outdoor kit",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

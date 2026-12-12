@@ -1,0 +1,67 @@
+{
+  "asks" : [
+    {
+      "ask" : "Tell the Birch Lane neighbours we've found a set of keys by the postbox.",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "given",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "birch-road"
+      ],
+      "expects" : {
+        "item" : "birch-lane",
+        "mentions" : [
+          "keys"
+        ]
+      },
+      "id" : "hedgerow-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h15",
+  "id" : "hedgerow",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "hedgerow.threshold.test",
+    "items" : [
+      {
+        "id" : "birch-lane",
+        "name" : "Birch Lane neighbours",
+        "summary" : "36 members."
+      },
+      {
+        "id" : "birch-road",
+        "name" : "Birch Road residents",
+        "summary" : "21 members."
+      }
+    ],
+    "kind" : "message",
+    "name" : "Hedgerow",
+    "search" : false,
+    "tagline" : "Groups for your road",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

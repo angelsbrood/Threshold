@@ -1,0 +1,108 @@
+{
+  "asks" : [
+    {
+      "ask" : "Can you pay the electricity bill that's due this month?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "electricity-december",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "brightmere-energy-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Sort out this month's electricity bill for me.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "electricity-december",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "brightmere-energy-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "bills",
+  "household" : "h14",
+  "id" : "brightmere-energy",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "brightmere-energy.threshold.test",
+    "items" : [
+      {
+        "id" : "electricity-december",
+        "name" : "December electricity bill",
+        "priceMinor" : 4318,
+        "summary" : "For the electricity you used in November."
+      },
+      {
+        "id" : "electricity-november",
+        "name" : "November electricity bill",
+        "priceMinor" : 4102,
+        "summary" : "For the electricity you used in October. Paid on 12 November."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Brightmere Energy",
+    "party" : "Brightmere Energy",
+    "search" : false,
+    "tagline" : "Home electricity, billed monthly",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

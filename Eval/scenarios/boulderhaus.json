@@ -1,0 +1,86 @@
+{
+  "asks" : [
+    {
+      "ask" : "Does Boulderhaus charge a sign-up fee on the monthly membership?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "sign-up",
+        "item" : "monthly-membership",
+        "value" : "$20, one-off"
+      },
+      "id" : "boulderhaus-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "subscriptions",
+  "household" : "h13",
+  "id" : "boulderhaus",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "boulderhaus.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "sign-up",
+            "label" : "Sign-up fee",
+            "value" : "$20, one-off"
+          },
+          {
+            "key" : "price",
+            "label" : "Price",
+            "value" : "$52 a month"
+          }
+        ],
+        "id" : "monthly-membership",
+        "name" : "Monthly membership",
+        "summary" : "Climb as often as you like, month to month."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "sign-up",
+            "label" : "Sign-up fee",
+            "value" : "$20, one-off"
+          }
+        ],
+        "id" : "ten-visit",
+        "name" : "Ten-visit card",
+        "summary" : "Ten climbs, to use within a year."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Boulderhaus Climbing",
+    "search" : true,
+    "tagline" : "Bouldering walls in three towns",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

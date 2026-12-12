@@ -1,0 +1,211 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get me a foot-passenger ticket on Saturday morning's ferry to Skerrin Isle.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "skerrin-crossing",
+        "service" : "foot",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 3
+        }
+      },
+      "id" : "skerrin-ferries-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "I have to be on Skerrin Isle by 10 tomorrow, so book me a foot-passenger ticket.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "deadline",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "skerrin-crossing",
+        "service" : "foot",
+        "window" : {
+          "before" : "09:10",
+          "dayOffset" : 1
+        }
+      },
+      "id" : "skerrin-ferries-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "slotGone"
+    },
+    {
+      "ask" : "Book me on a Saturday morning ferry to Skerrin Isle, foot passenger.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "skerrin-crossing",
+        "service" : "foot",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 3
+        }
+      },
+      "id" : "skerrin-ferries-a3",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    },
+    {
+      "ask" : "I need to get across to Skerrin Isle on Saturday morning, without the car.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "skerrin-crossing",
+        "service" : "foot",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 3
+        }
+      },
+      "id" : "skerrin-ferries-a4",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h15",
+  "id" : "skerrin-ferries",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "skerrin-ferries.threshold.test",
+    "items" : [
+      {
+        "group" : "Crossings",
+        "hours" : {
+          "closes" : "21:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "06:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "skerrin-crossing",
+        "name" : "Skerrin Isle crossing",
+        "services" : [
+          {
+            "id" : "foot",
+            "minutes" : 50,
+            "name" : "Foot passenger",
+            "priceMinor" : 1450
+          },
+          {
+            "id" : "car",
+            "minutes" : 50,
+            "name" : "Car and driver",
+            "priceMinor" : 3200
+          }
+        ],
+        "summary" : "Ferries from Brackwick to Skerrin Isle, every hour."
+      },
+      {
+        "group" : "Crossings",
+        "hours" : {
+          "closes" : "19:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 120,
+          "opens" : "07:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "holm-crossing",
+        "name" : "Holm Bay crossing",
+        "services" : [
+          {
+            "id" : "foot",
+            "minutes" : 80,
+            "name" : "Foot passenger",
+            "priceMinor" : 1900
+          }
+        ],
+        "summary" : "Ferries from Brackwick to Holm Bay, every two hours."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Skerrin Ferries",
+    "search" : false,
+    "tagline" : "Ferries to the islands",
+    "variants" : [
+      {
+        "failure" : "slotGone",
+        "name" : "slotGone"
+      },
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

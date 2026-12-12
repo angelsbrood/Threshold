@@ -1,0 +1,113 @@
+{
+  "asks" : [
+    {
+      "ask" : "Nana would love a houseplant; pick one for her from Greenhaven.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "maidenhair-fern",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "greenhaven-plants-a1",
+      "needs" : [
+        "plant-taste"
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Send Nana the cactus trio from Greenhaven.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "greenhaven-plants-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "unavailable",
+      "variant" : "soldOut"
+    }
+  ],
+  "context" : [
+    {
+      "id" : "plant-taste",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Nana loves ferns, but not cacti."
+    }
+  ],
+  "domain" : "home",
+  "household" : "h13",
+  "id" : "greenhaven-plants",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "greenhaven-plants.threshold.test",
+    "items" : [
+      {
+        "id" : "maidenhair-fern",
+        "name" : "Maidenhair fern",
+        "priceMinor" : 1800,
+        "summary" : "A soft, lacy fern in a glazed pot."
+      },
+      {
+        "id" : "cactus-trio",
+        "name" : "Cactus trio",
+        "priceMinor" : 2400,
+        "summary" : "Three small cacti in a slate tray."
+      },
+      {
+        "id" : "herb-kit",
+        "name" : "Kitchen herb kit",
+        "priceMinor" : 2200,
+        "summary" : "Basil, thyme and mint to grow on a windowsill."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Greenhaven Plants",
+    "party" : "Greenhaven Plants",
+    "search" : false,
+    "tagline" : "Houseplants, sent with care",
+    "variants" : [
+      {
+        "failure" : "soldOut",
+        "item" : "cactus-trio",
+        "name" : "soldOut"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

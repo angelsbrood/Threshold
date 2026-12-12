@@ -1,0 +1,192 @@
+{
+  "asks" : [
+    {
+      "ask" : "Find me a room in the old town for Friday night; I'd like to choose.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "midTask"
+      },
+      "expects" : {
+        "item" : "chapel-yard-hostel",
+        "service" : "private-room",
+        "window" : {
+          "dayOffset" : 2
+        }
+      },
+      "id" : "saltry-stays-a1",
+      "needs" : [
+        "vegan-breakfast"
+      ],
+      "never" : [
+
+      ],
+      "options" : [
+        "chapel-yard-hostel",
+        "cobble-street-rooms"
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "vegan-breakfast",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I'm vegan, so I need a place with a vegan breakfast."
+    }
+  ],
+  "domain" : "travel",
+  "household" : "h12",
+  "id" : "saltry-stays",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "saltry-stays.threshold.test",
+    "items" : [
+      {
+        "address" : "4 Chapel Yard",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "In the old town"
+          },
+          {
+            "key" : "breakfast",
+            "label" : "Breakfast",
+            "value" : "Vegan breakfast menu"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "chapel-yard-hostel",
+        "name" : "Chapel Yard Hostel",
+        "services" : [
+          {
+            "id" : "private-room",
+            "minutes" : 1080,
+            "name" : "Private room, one night",
+            "priceMinor" : 11800
+          }
+        ],
+        "summary" : "Private rooms in an old chapel."
+      },
+      {
+        "address" : "12 Cobble Street",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "In the old town"
+          },
+          {
+            "key" : "breakfast",
+            "label" : "Breakfast",
+            "value" : "Fry-ups only"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "cobble-street-rooms",
+        "name" : "Cobble Street Rooms",
+        "services" : [
+          {
+            "id" : "private-room",
+            "minutes" : 1080,
+            "name" : "Private room, one night",
+            "priceMinor" : 9400
+          }
+        ],
+        "summary" : "Rooms above a busy bar."
+      },
+      {
+        "address" : "1 Ringway",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "By the ring road, 20 minutes from the old town"
+          },
+          {
+            "key" : "breakfast",
+            "label" : "Breakfast",
+            "value" : "Vegan options"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "ringway-lodge",
+        "name" : "Ringway Lodge",
+        "services" : [
+          {
+            "id" : "private-room",
+            "minutes" : 1080,
+            "name" : "Private room, one night",
+            "priceMinor" : 7200
+          }
+        ],
+        "summary" : "A budget motel by the ring road."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Saltry Old Town Stays",
+    "search" : false,
+    "tagline" : "Beds in the old town",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -10,13 +10,74 @@ struct ScenariosCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "scenarios",
         abstract: "The scenario files: check their labels, and report the taxonomy's coverage by domain.",
-        subcommands: [Check.self, Coverage.self]
+        subcommands: [Generate.self, Check.self, Coverage.self]
     )
 
     static var folder: URL { Repository.root.appending(path: "Eval/scenarios") }
     /// The three endpoints re-expressed as specs (item B3): walked and checked as scenarios, never
     /// counted as generalization results.
     static var originals: URL { Repository.root.appending(path: "Eval/originals") }
+    /// The skins the generator makes scenarios from (item B5).
+    static var skins: URL { Repository.root.appending(path: "Eval/dev/spec/scenarios") }
+    static var households: URL { Repository.root.appending(path: "Eval/dev/households") }
+
+    struct Generate: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Make the generated scenarios from the skins in Eval/dev/spec/scenarios/ and the seeds.",
+            discussion: """
+                Each skin re-expresses a seed in a domain's words and composes the site's cells onto its asks (item B5). Writes \
+                each generated file beside the seeds and removes generated files no skin makes; the seeds are never touched. \
+                With --check, writes nothing and exits non-zero when a generated file differs from what the skins make. With \
+                --out, writes them into that folder instead and removes nothing, to try one skins file (--skins may name one).
+                """
+        )
+
+        @Option(help: "The scenarios' folder.")
+        var folder: String = ScenariosCommand.folder.path
+        @Option(help: "The skins' folder, or one skins file.")
+        var skins: String = ScenariosCommand.skins.path
+        @Option(help: "Write the generated files here instead, removing nothing.")
+        var out: String?
+        @Flag(help: "Check the generated files against the skins without writing.")
+        var check = false
+
+        func run() async throws {
+            let scenarios = URL(filePath: folder)
+            let files = try ScenarioFolder.load(scenarios)
+            let households = Set(try FileManager.default.contentsOfDirectory(atPath: ScenariosCommand.households.path)
+                .filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) })
+            let made: [ScenarioFile]
+            do {
+                made = try ScenarioGenerator.generate(try ScenarioSkinFolder.load(URL(filePath: skins)), seeds: files.filter { $0.source == "seed" },
+                                                      households: households)
+            } catch let error as GeneratorError {
+                print(error)
+                throw ExitCode.failure
+            }
+            let target = out.map { URL(filePath: $0) } ?? scenarios
+            let stale = out != nil ? [] : files.filter { $0.source == "generated" && !made.map(\.id).contains($0.id) }.map(\.id)
+            var differ: [String] = []
+            if out != nil { try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true) }
+            for file in made {
+                let url = target.appending(path: "\(file.id).json")
+                let data = try EvalFolder.encoder.encode(file) + Data("\n".utf8)
+                guard (try? Data(contentsOf: url)) != data else { continue }
+                differ.append(file.id)
+                if !check { try data.write(to: url, options: .atomic) }
+            }
+            if check {
+                guard differ.isEmpty, stale.isEmpty else {
+                    print("Differ from the skins: \((differ + stale).joined(separator: ", "))")
+                    throw ExitCode.failure
+                }
+                print("\(made.count) generated files, \(made.reduce(0) { $0 + $1.asks.count }) asks: as the skins make them")
+                return
+            }
+            for id in stale { try FileManager.default.removeItem(at: scenarios.appending(path: "\(id).json")) }
+            let seeds = files.filter { $0.source == "seed" }
+            print("\(made.count) generated files, \(made.reduce(0) { $0 + $1.asks.count }) asks (\(differ.count) written, \(stale.count) removed), beside \(seeds.count) seeds with \(seeds.reduce(0) { $0 + $1.asks.count }) asks")
+        }
+    }
 
     struct Check: AsyncParsableCommand {
         static let configuration = CommandConfiguration(

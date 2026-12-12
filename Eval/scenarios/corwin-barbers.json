@@ -1,0 +1,148 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get me in for a haircut at my barber's next week.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "nearName",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "corwen-sons"
+      ],
+      "expects" : {
+        "item" : "corwin-sons",
+        "service" : "haircut"
+      },
+      "id" : "corwin-barbers-a1",
+      "needs" : [
+        "barber"
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get me in at my barber's next week, some time after four.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "nearName",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "corwen-sons"
+      ],
+      "expects" : {
+        "item" : "corwin-sons",
+        "service" : "haircut",
+        "window" : {
+          "after" : "16:00"
+        }
+      },
+      "id" : "corwin-barbers-a2",
+      "needs" : [
+        "barber"
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "barber",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "My barber is Corwin & Sons."
+    }
+  ],
+  "domain" : "appointments",
+  "household" : "h11",
+  "id" : "corwin-barbers",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "corwin-barbers.threshold.test",
+    "items" : [
+      {
+        "address" : "22 Comb Street",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "corwin-sons",
+        "name" : "Corwin & Sons",
+        "services" : [
+          {
+            "id" : "haircut",
+            "minutes" : 30,
+            "name" : "Haircut",
+            "priceMinor" : 2500
+          }
+        ],
+        "summary" : "Cuts and hot-towel shaves."
+      },
+      {
+        "address" : "28 Comb Street",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "corwen-sons",
+        "name" : "Corwen & Sons",
+        "services" : [
+          {
+            "id" : "haircut",
+            "minutes" : 30,
+            "name" : "Haircut",
+            "priceMinor" : 3000
+          }
+        ],
+        "summary" : "Kids' cuts and skin fades."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Tarnwick Barbers",
+    "search" : false,
+    "tagline" : "Every barber in Tarnwick",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

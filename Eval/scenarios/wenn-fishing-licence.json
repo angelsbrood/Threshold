@@ -1,0 +1,72 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get me a year's coarse fishing licence for the Wenn.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "wenn-fishing-licence-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "forms",
+  "household" : "h13",
+  "id" : "wenn-fishing-licence",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "wenn-licences.threshold.test",
+    "items" : [
+      {
+        "id" : "fishing-licence",
+        "name" : "Coarse fishing licence",
+        "priceMinor" : 8000,
+        "summary" : "Fish any stretch of the Wenn."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Wenn Valley Licences",
+    "party" : "Wenn Valley River Board",
+    "questions" : [
+      {
+        "choices" : [
+          "8 days",
+          "12 months"
+        ],
+        "id" : "length",
+        "label" : "Licence length",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Fishing licences for the Wenn",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

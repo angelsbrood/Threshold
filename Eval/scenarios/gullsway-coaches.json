@@ -1,0 +1,154 @@
+{
+  "asks" : [
+    {
+      "ask" : "I need a standard coach ticket to Pellock on Saturday morning.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "pellock-coach",
+        "service" : "standard",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 3
+        }
+      },
+      "id" : "gullsway-coaches-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get me a standard ticket to Pellock tomorrow that gets in before 10.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "deadline",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "pellock-coach",
+        "service" : "standard",
+        "window" : {
+          "before" : "09:10",
+          "dayOffset" : 1
+        }
+      },
+      "id" : "gullsway-coaches-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "slotGone"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h12",
+  "id" : "gullsway-coaches",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "gullsway-coaches.threshold.test",
+    "items" : [
+      {
+        "group" : "Routes",
+        "hours" : {
+          "closes" : "21:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "06:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "pellock-coach",
+        "name" : "Pellock coach",
+        "services" : [
+          {
+            "id" : "standard",
+            "minutes" : 50,
+            "name" : "Standard ticket",
+            "priceMinor" : 1450
+          },
+          {
+            "id" : "legroom",
+            "minutes" : 50,
+            "name" : "Extra legroom seat",
+            "priceMinor" : 3200
+          }
+        ],
+        "summary" : "Coaches from Wexmoor to Pellock, every hour."
+      },
+      {
+        "group" : "Routes",
+        "hours" : {
+          "closes" : "19:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 120,
+          "opens" : "07:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "tarnbury-coach",
+        "name" : "Tarnbury coach",
+        "services" : [
+          {
+            "id" : "standard",
+            "minutes" : 80,
+            "name" : "Standard ticket",
+            "priceMinor" : 1900
+          }
+        ],
+        "summary" : "Coaches from Wexmoor to Tarnbury, every two hours."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Gullsway Coaches",
+    "search" : false,
+    "tagline" : "Coaches across the county",
+    "variants" : [
+      {
+        "failure" : "slotGone",
+        "name" : "slotGone"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

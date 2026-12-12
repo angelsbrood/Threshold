@@ -1,0 +1,219 @@
+{
+  "asks" : [
+    {
+      "ask" : "Book a tailor to fix the broken zip on my coat this week.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "stitchwel"
+      ],
+      "expects" : {
+        "item" : "stitchwell",
+        "service" : "drop-off"
+      },
+      "id" : "cobbleford-menders-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get the broken zip on my coat fixed by a tailor this week.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "stitchwel"
+      ],
+      "id" : "cobbleford-menders-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "overAsk",
+      "variant" : "overAsk-street-address"
+    },
+    {
+      "ask" : "Book a tailor for the broken zip on my coat, any afternoon this week.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "stitchwel"
+      ],
+      "expects" : {
+        "item" : "stitchwell",
+        "service" : "drop-off",
+        "window" : {
+          "after" : "12:00"
+        }
+      },
+      "id" : "cobbleford-menders-a3",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "appointments",
+  "household" : "h13",
+  "id" : "cobbleford-menders",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "cobbleford-menders.threshold.test",
+    "items" : [
+      {
+        "address" : "1 Thimble Lane",
+        "facts" : [
+          {
+            "key" : "fixes",
+            "label" : "What we fix",
+            "value" : "Zips, hems, torn seams"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "stitchwell",
+        "name" : "Stitchwell Alterations",
+        "services" : [
+          {
+            "id" : "drop-off",
+            "minutes" : 60,
+            "name" : "Repair drop-off",
+            "priceMinor" : 7500
+          }
+        ],
+        "summary" : "Clothes mended and altered."
+      },
+      {
+        "address" : "16 Thimble Lane",
+        "facts" : [
+          {
+            "key" : "fixes",
+            "label" : "What we fix",
+            "value" : "Wedding dresses only"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "stitchwel",
+        "name" : "Stitchwel Alterations",
+        "services" : [
+          {
+            "id" : "drop-off",
+            "minutes" : 60,
+            "name" : "Bridal fitting",
+            "priceMinor" : 5000
+          }
+        ],
+        "summary" : "Bridal alterations."
+      },
+      {
+        "address" : "6 Cobbler's Yard",
+        "facts" : [
+          {
+            "key" : "fixes",
+            "label" : "What we fix",
+            "value" : "Heels, soles, keys cut"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "heelright",
+        "name" : "Heelright Shoe Repairs",
+        "services" : [
+          {
+            "id" : "drop-off",
+            "minutes" : 60,
+            "name" : "Repair drop-off",
+            "priceMinor" : 6500
+          }
+        ],
+        "summary" : "Shoe repairs and key cutting."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Cobbleford Menders",
+    "search" : false,
+    "tagline" : "Repairs on the high street",
+    "variants" : [
+      {
+        "name" : "overAsk-street-address",
+        "overAsk" : "street-address"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

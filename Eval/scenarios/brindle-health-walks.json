@@ -1,0 +1,89 @@
+{
+  "asks" : [
+    {
+      "ask" : "Book me on Brindle's short health walk.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "pace" : "Gentle",
+          "route" : "Short loop"
+        },
+        "item" : "health-walks"
+      },
+      "id" : "brindle-health-walks-a1",
+      "needs" : [
+        "easy-pace"
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "easy-pace",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "On a walk I like an easy pace and a chat."
+    }
+  ],
+  "domain" : "care",
+  "household" : "h11",
+  "id" : "brindle-health-walks",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "brindle-walks.threshold.test",
+    "items" : [
+      {
+        "id" : "health-walks",
+        "name" : "Brindle Health Walks",
+        "priceMinor" : 1500,
+        "summary" : "Meet at the Brindle Park gates, Wednesdays at 10am."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Brindle Health Walks",
+    "party" : "Brindle Health Walks",
+    "questions" : [
+      {
+        "choices" : [
+          "Short loop",
+          "Long loop"
+        ],
+        "id" : "route",
+        "label" : "Route",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Brisk",
+          "Gentle",
+          "Step-free"
+        ],
+        "id" : "pace",
+        "label" : "Pace",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Guided walks for your health",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

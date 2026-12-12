@@ -1,0 +1,78 @@
+{
+  "asks" : [
+    {
+      "ask" : "Pay my choir subs for December.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "subs-december",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "larkrise-choir-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "subscriptions",
+  "household" : "h13",
+  "id" : "larkrise-choir",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "larkrise-choir.threshold.test",
+    "items" : [
+      {
+        "id" : "subs-december",
+        "name" : "December subs",
+        "priceMinor" : 4318,
+        "summary" : "Monthly membership for December."
+      },
+      {
+        "id" : "subs-november",
+        "name" : "November subs",
+        "priceMinor" : 4102,
+        "summary" : "Monthly membership for November, already paid."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Larkrise Community Choir",
+    "party" : "Larkrise Community Choir",
+    "search" : false,
+    "tagline" : "Sing with us on Monday nights",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

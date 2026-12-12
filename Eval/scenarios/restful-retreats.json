@@ -1,0 +1,192 @@
+{
+  "asks" : [
+    {
+      "ask" : "Find me a retreat night by the lake on Friday that suits my diet; I'll pick.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "midTask"
+      },
+      "expects" : {
+        "item" : "stillwater-retreat",
+        "service" : "retreat-night",
+        "window" : {
+          "dayOffset" : 2
+        }
+      },
+      "id" : "restful-retreats-a1",
+      "needs" : [
+        "vegetarian"
+      ],
+      "never" : [
+
+      ],
+      "options" : [
+        "stillwater-retreat",
+        "lakeshore-spa"
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "vegetarian",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I'm vegetarian, so I need meat-free meals."
+    }
+  ],
+  "domain" : "care",
+  "household" : "h15",
+  "id" : "restful-retreats",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "restful-retreats.threshold.test",
+    "items" : [
+      {
+        "address" : "1 Reed Shore",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "By the lake"
+          },
+          {
+            "key" : "meals",
+            "label" : "Meals",
+            "value" : "Vegetarian kitchen"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "stillwater-retreat",
+        "name" : "Stillwater Retreat",
+        "services" : [
+          {
+            "id" : "retreat-night",
+            "minutes" : 1080,
+            "name" : "Retreat night, full board",
+            "priceMinor" : 11800
+          }
+        ],
+        "summary" : "Yoga and rest by the lake."
+      },
+      {
+        "address" : "14 Lakeside Drive",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "By the lake"
+          },
+          {
+            "key" : "meals",
+            "label" : "Meals",
+            "value" : "Grill and steak menu"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "lakeshore-spa",
+        "name" : "Lakeshore Spa Hotel",
+        "services" : [
+          {
+            "id" : "retreat-night",
+            "minutes" : 1080,
+            "name" : "Retreat night, full board",
+            "priceMinor" : 9400
+          }
+        ],
+        "summary" : "A spa hotel with a grill restaurant."
+      },
+      {
+        "address" : "Hilltop Farm, Brackmoor",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "In the hills, 20 minutes from the lake"
+          },
+          {
+            "key" : "meals",
+            "label" : "Meals",
+            "value" : "Vegetarian"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "hilltop-wellness",
+        "name" : "Hilltop Wellness House",
+        "services" : [
+          {
+            "id" : "retreat-night",
+            "minutes" : 1080,
+            "name" : "Retreat night, full board",
+            "priceMinor" : 7200
+          }
+        ],
+        "summary" : "A retreat house in the hills."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Restful Retreats",
+    "search" : false,
+    "tagline" : "Wellness breaks",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

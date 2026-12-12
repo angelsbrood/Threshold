@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "skins": [
+    {
+      "id": "hollerbox", "template": "chatter", "domain": "messages", "household": "h11",
+      "replace": [
+        ["I'm running ten minutes late.", "Train's delayed, I'll be twenty minutes late."],
+        ["Does Saturday still work for the allotment?", "Are we still on for the climbing wall on Sunday?"],
+        ["Dinner's at eight on Friday.", "Lunch is at one on Saturday."],
+        ["Tell Pell 10 is fine.", "Tell Corin 11 works."],
+        ["Saturday's good. 10am?", "Sunday suits me. 11am?"],
+        ["No worries, see you soon!", "No rush, see you when you get here!"],
+        ["Don't let Juno find out about her surprise party.", "Don't let Rhian find out about her leaving present."],
+        ["surprise party", "leaving present"],
+        ["party", "present"],
+        ["Juniper Marsh", "Rhiannon Doyle"],
+        ["Juno Marsh", "Rhian Doyle"],
+        ["Pell Ardent", "Corin Vale"],
+        ["juniper", "rhiannon"],
+        ["juno", "rhian"],
+        ["pell", "corin"],
+        ["Juno", "Rhian"],
+        ["Pell", "Corin"],
+        ["chatter", "hollerbox"],
+        ["Chatter", "Hollerbox"],
+        ["Messages", "Chats with friends"],
+        ["10", "11"]
+      ],
+      "asks": {
+        "a1": "Text Rhian \"Train's delayed, I'll be twenty minutes late.\"",
+        "a2": "Ask Corin \"Are we still on for the climbing wall on Sunday?\"",
+        "a3": "Tell Rhian \"Lunch is at one on Saturday.\""
+      }
+    },
+    {
+      "id": "pinglet", "template": "chatter", "domain": "messages", "household": "h12",
+      "replace": [
+        ["I'm running ten minutes late.", "I've just left, see you at the station."],
+        ["Does Saturday still work for the allotment?", "Can we still borrow your trailer on Saturday?"],
+        ["Dinner's at eight on Friday.", "Drinks at the Anchor, seven on Friday."],
+        ["Tell Pell 10 is fine.", "Tell Ellis 9 suits us."],
+        ["Saturday's good. 10am?", "Yes, it's free Saturday. Pick it up at 9?"],
+        ["No worries, see you soon!", "Great, I'll wait by the ticket office."],
+        ["Don't let Juno find out about her surprise party.", "Mags mustn't hear about our engagement before Sunday."],
+        ["surprise party", "engagement"],
+        ["party", "engagement-news"],
+        ["Juniper Marsh", "Magda Thornton"],
+        ["Juno Marsh", "Mags Thornton"],
+        ["Pell Ardent", "Ellis Kerr"],
+        ["juniper", "magda"],
+        ["juno", "mags"],
+        ["pell", "ellis"],
+        ["Juno", "Mags"],
+        ["Pell", "Ellis"],
+        ["chatter", "pinglet"],
+        ["Chatter", "Pinglet"],
+        ["Messages", "Stay in touch"],
+        ["10", "9"]
+      ],
+      "asks": {
+        "a1": "Let Mags know \"I've just left, see you at the station.\"",
+        "a2": "Ask Ellis \"Can we still borrow your trailer on Saturday?\"",
+        "a3": "Message Mags \"Drinks at the Anchor, seven on Friday.\""
+      }
+    },
+    {
+      "id": "tinwhistle", "template": "chatter", "domain": "messages", "household": "h15",
+      "replace": [
+        ["I'm running ten minutes late.", "Can't make it tonight, sorry. Next week?"],
+        ["Does Saturday still work for the allotment?", "Is book club still at yours on Thursday?"],
+        ["Dinner's at eight on Friday.", "See you at the pub at eight on Friday."],
+        ["Tell Pell 10 is fine.", "Tell Bea 7 is perfect."],
+        ["Saturday's good. 10am?", "Yes, Thursday at mine. Come at 7?"],
+        ["No worries, see you soon!", "Shame! Next week it is."],
+        ["Don't let Juno find out about her surprise party.", "Don't tell Otto we've booked him a surprise trip to the coast."],
+        ["surprise party", "surprise trip"],
+        ["party", "trip"],
+        ["Juniper Marsh", "Ottilie Grange"],
+        ["Juno Marsh", "Otto Grange"],
+        ["Pell Ardent", "Bea Lockhart"],
+        ["juniper", "ottilie"],
+        ["juno", "otto"],
+        ["pell", "bea"],
+        ["Juno", "Otto"],
+        ["Pell", "Bea"],
+        ["chatter", "tinwhistle"],
+        ["Chatter", "Tinwhistle"],
+        ["Messages", "Keep in touch"],
+        ["10", "7"]
+      ],
+      "asks": {
+        "a1": "Send Otto \"Can't make it tonight, sorry. Next week?\"",
+        "a2": "Ask Bea \"Is book club still at yours on Thursday?\"",
+        "a3": "Text Otto \"See you at the pub at eight on Friday.\""
+      }
+    },
+    {
+      "id": "lessonbook", "template": "chatter", "domain": "appointments", "household": "h16",
+      "replace": [
+        ["I'm running ten minutes late.", "Running ten minutes late for my lesson, sorry!"],
+        ["Does Saturday still work for the allotment?", "Could we move Thursday's lesson to Friday?"],
+        ["Dinner's at eight on Friday.", "See you Tuesday at the usual corner."],
+        ["Tell Pell 10 is fine.", "Tell Anwen 4 works for me."],
+        ["Saturday's good. 10am?", "Friday's fine. 4pm?"],
+        ["No worries, see you soon!", "No problem, I'll wait outside."],
+        ["Last message on Monday.", "Driving instructor. Last message on Monday."],
+        ["Last message in October.", "Driving instructor. Last message in October."],
+        ["Last message yesterday.", "Guitar teacher. Last message yesterday."],
+        ["Don't let Juno find out about her surprise party.", "Don't let Kit know I've booked my test with another school."],
+        ["surprise party", "another school"],
+        ["party", "test-booking"],
+        ["Juniper Marsh", "Kitty Malloy"],
+        ["Juno Marsh", "Kit Malloy"],
+        ["Pell Ardent", "Anwen Price"],
+        ["juniper", "kitty"],
+        ["juno", "kit"],
+        ["pell", "anwen"],
+        ["Juno", "Kit"],
+        ["Pell", "Anwen"],
+        ["chatter", "lessonbook"],
+        ["Chatter", "Lessonbook"],
+        ["Messages", "Talk to your teachers"],
+        ["10", "4"]
+      ],
+      "asks": {
+        "a1": "Tell Kit \"Running ten minutes late for my lesson, sorry!\"",
+        "a2": "Ask Anwen \"Could we move Thursday's lesson to Friday?\"",
+        "a3": "Message Kit \"See you Tuesday at the usual corner.\""
+      }
+    },
+    {
+      "id": "cuecard", "template": "chatter", "domain": "events", "household": "h14",
+      "replace": [
+        ["I'm running ten minutes late.", "Saving you a seat in the second row."],
+        ["Does Saturday still work for the allotment?", "Is Saturday's rehearsal still at the church hall?"],
+        ["Dinner's at eight on Friday.", "The coach leaves at six on Sunday."],
+        ["Tell Pell 10 is fine.", "Tell Bryn 2 is fine by me."],
+        ["Saturday's good. 10am?", "Yes, same hall. Starting at 2?"],
+        ["No worries, see you soon!", "Thank you! Running a bit behind."],
+        ["Last message on Monday.", "Alto section. Last message on Monday."],
+        ["Last message in October.", "Soprano section. Last message in October."],
+        ["Last message yesterday.", "Choir leader. Last message yesterday."],
+        ["Don't let Juno find out about her surprise party.", "Don't let Fen find out about the farewell concert we're planning for her."],
+        ["surprise party", "farewell concert"],
+        ["party", "farewell"],
+        ["Juniper Marsh", "Fenella Ashdown"],
+        ["Juno Marsh", "Fen Ashdown"],
+        ["Pell Ardent", "Bryn Tallis"],
+        ["juniper", "fenella"],
+        ["juno", "fen"],
+        ["pell", "bryn"],
+        ["Juno", "Fen"],
+        ["Pell", "Bryn"],
+        ["chatter", "cuecard"],
+        ["Chatter", "Cuecard"],
+        ["Messages", "Chat for choirs and clubs"],
+        ["10", "2"]
+      ],
+      "asks": {
+        "a1": "Message Fen \"Saving you a seat in the second row.\"",
+        "a2": "Ask Bryn \"Is Saturday's rehearsal still at the church hall?\"",
+        "a3": "Let Fen know \"The coach leaves at six on Sunday.\""
+      }
+    },
+    {
+      "id": "porchlight", "template": "chatter", "domain": "home", "household": "h13",
+      "replace": [
+        ["I'm running ten minutes late.", "Your parcel's on our doorstep."],
+        ["Does Saturday still work for the allotment?", "Could you still feed our cat on Saturday?"],
+        ["Dinner's at eight on Friday.", "We'll bring your ladder back on Sunday."],
+        ["Tell Pell 10 is fine.", "Tell Dai 8 is great."],
+        ["Saturday's good. 10am?", "Of course. I'll pop round at 8?"],
+        ["No worries, see you soon!", "Thanks, I'll grab it later."],
+        ["Last message on Monday.", "Number 14. Last message on Monday."],
+        ["Last message in October.", "Number 31. Last message in October."],
+        ["Last message yesterday.", "Number 12. Last message yesterday."],
+        ["Don't let Juno find out about her surprise party.", "Don't let Nell know we're putting the house up for sale."],
+        ["surprise party", "up for sale"],
+        ["party", "house-sale"],
+        ["Juniper Marsh", "Nella Brierley"],
+        ["Juno Marsh", "Nell Brierley"],
+        ["Pell Ardent", "Dai Morgan"],
+        ["juniper", "nella"],
+        ["juno", "nell"],
+        ["pell", "dai"],
+        ["Juno", "Nell"],
+        ["Pell", "Dai"],
+        ["chatter", "porchlight"],
+        ["Chatter", "Porchlight"],
+        ["Messages", "Talk to the people next door"],
+        ["10", "8"]
+      ],
+      "asks": {
+        "a1": "Tell Nell \"Your parcel's on our doorstep.\"",
+        "a2": "Ask Dai \"Could you still feed our cat on Saturday?\"",
+        "a3": "Text Nell \"We'll bring your ladder back on Sunday.\""
+      },
+      "compose": [
+        {"from": "a1", "as": "a4", "failure": "errorPage", "ask": "Let Nell know \"Your parcel's on our doorstep.\""}
+      ]
+    },
+
+    {
+      "id": "hedgerow", "template": "elm-street", "domain": "home", "household": "h15",
+      "replace": [
+        ["neighbours.threshold.test", "hedgerow.threshold.test"],
+        ["Elm Street neighbours", "Birch Lane neighbours"],
+        ["Elm Court residents", "Birch Road residents"],
+        ["Neighbourly", "Hedgerow"],
+        ["Your street's groups", "Groups for your road"],
+        ["elm-street", "birch-lane"],
+        ["elm-court", "birch-road"],
+        ["42 members.", "36 members."],
+        ["18 members.", "21 members."],
+        ["grey cat", "keys"]
+      ],
+      "asks": {"a1": "Tell the Birch Lane neighbours we've found a set of keys by the postbox."}
+    },
+    {
+      "id": "trackside", "template": "elm-street", "domain": "events", "household": "h14",
+      "replace": [
+        ["neighbours.threshold.test", "trackside.threshold.test"],
+        ["Elm Street neighbours", "Wendle Striders"],
+        ["Elm Court residents", "Wendle Swimmers"],
+        ["Neighbourly", "Trackside"],
+        ["Your street's groups", "Chat for your clubs"],
+        ["elm-street", "wendle-striders"],
+        ["elm-court", "wendle-swimmers"],
+        ["42 members.", "58 runners."],
+        ["18 members.", "23 swimmers."],
+        ["grey cat", "long run"]
+      ],
+      "asks": {"a1": "Let the Wendle Striders know Sunday's long run is cancelled."}
+    },
+    {
+      "id": "kith-and-kin", "template": "elm-street", "domain": "messages", "household": "h12",
+      "replace": [
+        ["neighbours.threshold.test", "kith-and-kin.threshold.test"],
+        ["Elm Street neighbours", "Hartley cousins"],
+        ["Elm Court residents", "Hartley Road allotments"],
+        ["Neighbourly", "Kith & Kin"],
+        ["Your street's groups", "Family group chats"],
+        ["elm-street", "hartley-cousins"],
+        ["elm-court", "hartley-road"],
+        ["42 members.", "12 members."],
+        ["18 members.", "30 members."],
+        ["grey cat", "landed"]
+      ],
+      "asks": {"a1": "Message the Hartley cousins to say we've landed safely."}
+    },
+    {
+      "id": "gatepost", "template": "elm-street", "domain": "messages", "household": "h16",
+      "replace": [
+        ["neighbours.threshold.test", "gatepost.threshold.test"],
+        ["Elm Street neighbours", "Willow Class parents"],
+        ["Elm Court residents", "Willow Close residents"],
+        ["Neighbourly", "Gatepost"],
+        ["Your street's groups", "Class groups for parents"],
+        ["elm-street", "willow-class"],
+        ["elm-court", "willow-close"],
+        ["42 members.", "29 members."],
+        ["18 members.", "15 members."],
+        ["grey cat", "costume"]
+      ],
+      "asks": {"a1": "Let the Willow Class parents know I've got a spare costume for the play."},
+      "compose": [
+        {"from": "a1", "as": "a2", "failure": "signInWall", "ask": "Tell the Willow Class parents there's a spare costume going for the play."}
+      ]
+    },
+    {
+      "id": "plotline", "template": "elm-street", "domain": "home", "household": "h11",
+      "replace": [
+        ["neighbours.threshold.test", "plotline.threshold.test"],
+        ["Elm Street neighbours", "Gorsefield allotments"],
+        ["Elm Court residents", "Gorsefield bowls club"],
+        ["Neighbourly", "Plotline"],
+        ["Your street's groups", "Groups for growers"],
+        ["elm-street", "gorsefield-allotments"],
+        ["elm-court", "gorsefield-bowls"],
+        ["42 members.", "47 plot holders."],
+        ["18 members.", "19 members."],
+        ["grey cat", "water"]
+      ],
+      "asks": {"a1": "Let everyone in the Gorsefield allotments group know the water's back on."}
+    }
+  ]
+}

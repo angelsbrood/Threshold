@@ -1,0 +1,89 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get me a place in the 2k Santa Dash at Cobbleford.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "distance" : "2k",
+          "start-group" : "Joggers"
+        },
+        "item" : "santa-dash"
+      },
+      "id" : "cobbleford-santa-dash-a1",
+      "needs" : [
+        "santa-suit"
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "santa-suit",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I'll be in a full Santa suit, so a gentle jog at most."
+    }
+  ],
+  "domain" : "events",
+  "household" : "h15",
+  "id" : "cobbleford-santa-dash",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "cobbleford-santa-dash.threshold.test",
+    "items" : [
+      {
+        "id" : "santa-dash",
+        "name" : "Cobbleford Santa Dash",
+        "priceMinor" : 1500,
+        "summary" : "Laps of Cobbleford Park, Sunday 20 December at 10am."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Cobbleford Santa Dash",
+    "party" : "Cobbleford Santa Dash",
+    "questions" : [
+      {
+        "choices" : [
+          "2k",
+          "5k"
+        ],
+        "id" : "distance",
+        "label" : "Distance",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Racers",
+          "Joggers",
+          "Walkers"
+        ],
+        "id" : "start-group",
+        "label" : "Start group",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Run, jog or walk in a Santa suit",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

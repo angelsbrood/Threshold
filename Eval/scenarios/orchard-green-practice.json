@@ -1,0 +1,106 @@
+{
+  "asks" : [
+    {
+      "ask" : "Register me at whichever Orchard Green surgery opens on Saturdays.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "patient" : "Adult",
+          "surgery" : "Hythe Road"
+        },
+        "item" : "register"
+      },
+      "id" : "orchard-green-practice-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Sign me up as a patient at the Orchard Green surgery that's open Saturdays.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "orchard-green-practice-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "care",
+  "household" : "h12",
+  "id" : "orchard-green-practice",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "orchard-practice.threshold.test",
+    "items" : [
+      {
+        "id" : "register",
+        "name" : "Register as a patient",
+        "summary" : "Join the practice. Hythe Road is the only surgery open on Saturdays."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Orchard Green Practice",
+    "party" : "Orchard Green Practice",
+    "questions" : [
+      {
+        "choices" : [
+          "High Street",
+          "Kiln Lane",
+          "Hythe Road"
+        ],
+        "id" : "surgery",
+        "label" : "Your usual surgery",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Adult",
+          "Child under 16"
+        ],
+        "id" : "patient",
+        "label" : "Patient",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Your local doctors' surgeries",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

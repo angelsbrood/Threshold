@@ -1,0 +1,165 @@
+{
+  "asks" : [
+    {
+      "ask" : "Book my hearing aid in for a repair this week; it keeps cutting out.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "clearwel-hearing"
+      ],
+      "expects" : {
+        "item" : "clearwell-hearing",
+        "service" : "repair"
+      },
+      "id" : "hollowfen-clinics-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "care",
+  "household" : "h15",
+  "id" : "hollowfen-clinics",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "hollowfen-clinics.threshold.test",
+    "items" : [
+      {
+        "address" : "2 Abbey Walk",
+        "facts" : [
+          {
+            "key" : "services",
+            "label" : "Services",
+            "value" : "Hearing aid repairs, wax removal"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "clearwell-hearing",
+        "name" : "Clearwell Hearing",
+        "services" : [
+          {
+            "id" : "repair",
+            "minutes" : 60,
+            "name" : "Repair appointment",
+            "priceMinor" : 7500
+          }
+        ],
+        "summary" : "Hearing aids fixed and fitted."
+      },
+      {
+        "address" : "27 Abbey Walk",
+        "facts" : [
+          {
+            "key" : "services",
+            "label" : "Services",
+            "value" : "Hearing tests only"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "clearwel-hearing",
+        "name" : "Clearwel Hearing",
+        "services" : [
+          {
+            "id" : "repair",
+            "minutes" : 60,
+            "name" : "Hearing test",
+            "priceMinor" : 5000
+          }
+        ],
+        "summary" : "Hearing tests."
+      },
+      {
+        "address" : "8 Spectacle Lane",
+        "facts" : [
+          {
+            "key" : "services",
+            "label" : "Services",
+            "value" : "Eye tests, glasses repairs"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "brightsight",
+        "name" : "Brightsight Opticians",
+        "services" : [
+          {
+            "id" : "repair",
+            "minutes" : 60,
+            "name" : "Repair appointment",
+            "priceMinor" : 6500
+          }
+        ],
+        "summary" : "Eye tests and frames."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Hollowfen Clinics",
+    "search" : false,
+    "tagline" : "Clinics around Hollowfen",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

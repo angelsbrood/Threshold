@@ -28,6 +28,12 @@ struct ScenarioTests {
         #expect(coverage.thin(least: 1).isEmpty, "\(coverage.thin(least: 1))")
         #expect(coverage.domains.count >= 9)
         #expect(coverage.report.contains("Every axis value is covered at least once."))
+        // An ask the household can't answer ends at the draw's question: counted apart, in no kind's cell.
+        let scenarios = try files().flatMap(\.scenarios)
+        let atQuestion = scenarios.filter { $0.ask.stops == .missing }
+        #expect(!atQuestion.isEmpty && coverage.questionEnded == atQuestion.count && atQuestion.allSatisfy(\.endsAtQuestion))
+        #expect(Coverage(scenarios.filter { !$0.endsAtQuestion }).counts[.kind] == coverage.counts[.kind])
+        #expect(coverage.report.contains("question") && coverage.report.contains("out of the kinds"))
         // Every axis is in the report, with each of its values.
         for axis in Taxonomy.Axis.allCases {
             #expect(coverage.report.contains(axis.rawValue))

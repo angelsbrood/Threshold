@@ -1,0 +1,222 @@
+{
+  "asks" : [
+    {
+      "ask" : "Can you get an electrician round this week for our flickering kitchen light?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "voltmeer-electrical"
+      ],
+      "expects" : {
+        "item" : "voltmere-electrical",
+        "service" : "visit"
+      },
+      "id" : "darrowfen-trades-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Book an electrician this week to sort out the flickering kitchen light.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "voltmeer-electrical"
+      ],
+      "expects" : {
+        "item" : "voltmere-electrical",
+        "service" : "visit"
+      },
+      "id" : "darrowfen-trades-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    },
+    {
+      "ask" : "Get an electrician round this week for the kitchen light, but not before ten.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "voltmeer-electrical"
+      ],
+      "expects" : {
+        "item" : "voltmere-electrical",
+        "service" : "visit",
+        "window" : {
+          "after" : "10:00"
+        }
+      },
+      "id" : "darrowfen-trades-a3",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h14",
+  "id" : "darrowfen-trades",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "darrowfen-trades.threshold.test",
+    "items" : [
+      {
+        "address" : "2 Spark Lane",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "Flickering lights, faulty sockets, fuse boxes"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "voltmere-electrical",
+        "name" : "Voltmere Electrical",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Call-out",
+            "priceMinor" : 7500
+          }
+        ],
+        "summary" : "Lights, sockets and fuse boxes."
+      },
+      {
+        "address" : "26 Spark Lane",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "New-build wiring only"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "voltmeer-electrical",
+        "name" : "Voltmeer Electrical",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Wiring survey",
+            "priceMinor" : 5000
+          }
+        ],
+        "summary" : "Wiring for new builds."
+      },
+      {
+        "address" : "11 Valve Street",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "Leaks, blocked drains, boilers"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "ridgepipe-plumbing",
+        "name" : "Ridgepipe Plumbing",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Call-out",
+            "priceMinor" : 6500
+          }
+        ],
+        "summary" : "Leaks and drains."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Darrowfen Home Trades",
+    "search" : false,
+    "tagline" : "Electricians and plumbers",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

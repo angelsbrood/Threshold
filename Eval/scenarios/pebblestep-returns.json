@@ -1,0 +1,89 @@
+{
+  "asks" : [
+    {
+      "ask" : "Begin a return for the school shoes from Pebblestep.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "pebblestep-returns-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "returns",
+  "household" : "h16",
+  "id" : "pebblestep-returns",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "pebblestep-returns.threshold.test",
+    "items" : [
+      {
+        "id" : "school-shoes",
+        "name" : "School shoes",
+        "priceMinor" : 11900,
+        "summary" : "Black leather shoes with a strap."
+      },
+      {
+        "id" : "wellies",
+        "name" : "Wellies",
+        "priceMinor" : 4500,
+        "summary" : "Rubber boots with pull-on handles."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Pebblestep Returns",
+    "party" : "Pebblestep",
+    "questions" : [
+      {
+        "choices" : [
+          "Too small",
+          "Too big",
+          "Faulty",
+          "Changed my mind"
+        ],
+        "id" : "reason",
+        "label" : "Why are you returning it?",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Refund",
+          "Exchange"
+        ],
+        "id" : "outcome",
+        "label" : "What would you like?",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Children's shoes, sent back simply",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

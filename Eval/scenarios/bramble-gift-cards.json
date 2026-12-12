@@ -1,0 +1,82 @@
+{
+  "asks" : [
+    {
+      "ask" : "Find out how long a Bramble & Co gift card stays valid.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "valid-for",
+        "item" : "gift-cards",
+        "value" : "Two years from purchase"
+      },
+      "id" : "bramble-gift-cards-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "gifts",
+  "household" : "h15",
+  "id" : "bramble-gift-cards",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "bramble-help.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "valid-for",
+            "label" : "Valid for",
+            "value" : "Two years from purchase"
+          },
+          {
+            "key" : "balance",
+            "label" : "Checking the balance",
+            "value" : "On the receipt, or at any till"
+          }
+        ],
+        "id" : "gift-cards",
+        "name" : "Gift cards",
+        "summary" : "Buying and spending gift cards."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "wrap",
+            "label" : "Gift wrap",
+            "value" : "$4 an item"
+          }
+        ],
+        "id" : "gift-wrapping",
+        "name" : "Gift wrapping",
+        "summary" : "Wrapping and gift notes."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Bramble & Co Help",
+    "search" : true,
+    "tagline" : "Help with gift cards and orders",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}
