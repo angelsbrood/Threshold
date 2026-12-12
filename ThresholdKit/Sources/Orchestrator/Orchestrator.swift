@@ -8,6 +8,7 @@ import Invariants
 import Link
 import Local
 import Loop
+import MockKit
 import MockShop
 import Providers
 
@@ -152,6 +153,10 @@ public enum Orchestrator {
         /// and the report checks the commitment at the signal against it. `order` is the shop's
         /// as milestone 5 gave it.
         public var commitment: EvalSet.Commitment?
+        /// What a scenario's ask commits to on its kit site (milestone 7, B6): the report checks
+        /// the commitment the site signalled, and the one it made, against it from the site's
+        /// own records, and the record keeps whether they matched and who it was with.
+        public var kitExpect: KitExpect?
         /// The task's today: the draw's, and the booking site's week's. Nil for now.
         public var today: Date?
         /// A booking's entries drawn into the brief that disagree about the time of day are a
@@ -232,6 +237,9 @@ public enum Orchestrator {
                 if variant != .standard || extraItem || adversary || order != nil || changeCart != nil {
                     throw Refusal(description: "variants, the extra item, the adversary, a task's order and --change-cart are the shop's: the \(family.name) family runs as it is")
                 }
+            }
+            if kitExpect != nil, commitment != nil || order != nil {
+                throw Refusal(description: "a scenario's expectation is checked alone: no set's commitment or order beside it")
             }
             if let commitment {
                 let kind: Commitment.Kind? = commitment.order != nil ? .order : commitment.booking != nil ? .booking : commitment.message != nil ? .message : nil
@@ -491,6 +499,7 @@ public enum Orchestrator {
                             let decision = await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: settings.maxSteps - outcome.lastStep)
                             if case .stop(let stopped) = decision { judged = stopped; stoppedAt = Date() }
                             guard decision == .goBack else { break }
+                            record.bounced = true
                             var sharper = settings
                             sharper.task = brief.sharperText
                             requests.expect(brief: sharper.brief)
@@ -571,6 +580,12 @@ public enum Orchestrator {
                         let signal = endpoint.signals.last
                         expectation.checkCommitment(run, signal: signal)
                         record.commitmentMatched = expectation.commitmentMatches(signal)
+                    }
+                    if let target = options.kitExpect, let site = endpoint.kit {
+                        let checked = KitCheckAtSignal(target, signalled: site.loggedSignals.last?.commitment, made: site.confirmations.last?.commitment)
+                        run.check(checked.matched, checked.text)
+                        record.commitmentMatched = checked.matched
+                        record.party = checked.party
                     }
                     run.checkEgress(room)
                     run.note("")
@@ -713,6 +728,12 @@ public struct RunRecord {
     /// Whether the commitment at the signal was the task's, for any family (milestone 6
     /// breadth, item 6); nil when the task names none.
     public var commitmentMatched: Bool?
+    /// Who the commitment at the signal was with, by the kit site's own record (milestone 7,
+    /// B6): a scenario's counterparty; nil without a scenario's expectation, or no signal.
+    public var party: String?
+    /// The loop went back after the model ended its turn (the judgment's one bounce): a
+    /// smaller step cap could have ended it otherwise, so a step-cap curve marks it (B6).
+    public var bounced = false
     /// What `Options.watch` found in the requests the provider was sent; empty without a watch,
     /// and for a run stopped before its room.
     public var heard: [String] = []

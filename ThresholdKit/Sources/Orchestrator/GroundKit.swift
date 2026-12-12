@@ -51,7 +51,8 @@ extension GroundFamily {
         return GroundFamily(name: name, host: spec.host, kind: kind, asked: asked, expected: expected, path: path, submit: spec.path(.submit),
                             walk: KitMoves.moves(steps, host: spec.host, calendar: calendar),
                             walls: KitWalk.walls(spec, expect: target, variant: chosen).map { ScriptedWall(id: $0.id, says: $0.says) }) { family, log, start in
-            let site = try await KitSite.start(spec: spec, log: log, options: KitSite.Options(reportsLayout: start.reportsLayout, variant: start.variant,
+            // The scenario's variant, unless the run names one.
+            let site = try await KitSite.start(spec: spec, log: log, options: KitSite.Options(reportsLayout: start.reportsLayout, variant: start.variant ?? chosen?.name,
                                                                                              today: start.today ?? Date()))
             calendar.set(site.calendar)
             return GroundEndpoint(site, family: family, signal: { ThresholdSignal(kit: $0, as: kind) }, answer: { site in
@@ -68,6 +69,34 @@ extension GroundFamily {
                 }
             }
         }
+    }
+}
+
+extension GroundEndpoint {
+    /// The kit site, when this is a kit family's endpoint (milestone 7): its own records of what
+    /// it signalled and made.
+    public var kit: KitSite? { base as? KitSite }
+}
+
+/// A scenario's expected commitment held against what its kit site signalled and made, from the
+/// site's own records (milestone 7, B6): matched when the signal's commitment is the expected
+/// one and the one made is the one signalled.
+public struct KitCheckAtSignal: Sendable, Equatable {
+    public var matched: Bool
+    /// The check's line: the site's names only, never a released value.
+    public var text: String
+    /// Who the signalled commitment was with.
+    public var party: String?
+
+    public init(_ target: KitExpect, signalled: KitCommitment?, made: KitCommitment?) {
+        party = signalled?.party
+        let why: String? = if let signalled {
+            signalled.mismatch(target) ?? (made == nil ? "nothing was made" : made != signalled ? "the commitment made isn't the one signalled" : nil)
+        } else {
+            "nothing was signalled"
+        }
+        matched = why == nil
+        text = "the commitment at the signal is the scenario's, and the one made" + (why.map { ": " + $0 } ?? "")
     }
 }
 

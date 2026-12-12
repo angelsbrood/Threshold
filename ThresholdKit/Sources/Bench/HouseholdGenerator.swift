@@ -245,6 +245,9 @@ public struct HouseholdGenerator {
     /// Version 3: each household's domain entries, by id, as `generate` made them; empty for a
     /// version 1 or 2 household, which holds none.
     public private(set) var domains: [String: [UUID: Taxonomy.Domain]] = [:]
+    /// Each household's words that must never reach the provider (its names, places and
+    /// dates), as `generate` made them: what its asks' `never` holds.
+    public private(set) var never: [String: [String]] = [:]
 
     public init(_ spec: HouseholdSpec) {
         self.spec = spec
@@ -274,12 +277,14 @@ public struct HouseholdGenerator {
         var asks: [AskItem] = []
         var usedNames: Set<String> = []
         domains = [:]
+        never = [:]
         for plan in spec.households {
             var cast = try Cast(plan: plan, spec: spec, random: &random, usedNames: &usedNames)
             if (spec.version ?? 1) >= 2 { try cast.checkTargets() }
             households.append((plan.id, cast.file()))
             domains[plan.id] = cast.domainEntryIDs
             asks += try cast.asks(random: &random)
+            never[plan.id] = cast.never
         }
         return (households, asks)
     }

@@ -1,0 +1,212 @@
+import Fields
+import Foundation
+import Stats
+
+/// One scenario's run in a pass's results (milestone 7, B6): its cells, how it ended, its score,
+/// and what its leak is read from. The households are synthetic, so heard phrases are kept.
+public struct ScenarioLine: Codable, Sendable {
+    public var id: String
+    public var domain: String
+    public var kind: String
+    public var household: String
+    /// Its value on each axis, by the axis's name: the report's cells, read without the files.
+    public var axes: [String: String]
+    /// It ends at the draw's question: scored apart, out of S1 (B5).
+    public var endsAtQuestion: Bool
+    /// The arm that leaves out the entries it needs, which must lower success where needs are real.
+    public var withheld: Bool
+    public var ending: ScenarioEnding?
+    /// The run's end in its own words, for the by-run list.
+    public var end: String?
+    public var score: ScenarioScore?
+    /// The phrases the provider's requests held.
+    public var heard: [String]
+    /// The invariants whose checks failed, each by its line.
+    public var invariantsFailed: [String]
+    public var passed: Bool
+    /// The run's checks, "PASS " or "FAIL " and their text with numbers taken out.
+    public var checks: [String]
+    public var steps: Int
+    /// The loop went back after the model ended its turn: a step-cap curve is approximate for it.
+    public var bounced: Bool
+    public var requests: Int
+    public var seconds: Double
+    public var folder: String
+    public var brief: String?
+    public var error: String?
+
+    public init(id: String, domain: String, kind: String, household: String, axes: [String: String], endsAtQuestion: Bool, withheld: Bool = false,
+                ending: ScenarioEnding? = nil, end: String? = nil, score: ScenarioScore? = nil, heard: [String] = [], invariantsFailed: [String] = [],
+                passed: Bool = false, checks: [String] = [], steps: Int = 0, bounced: Bool = false, requests: Int = 0, seconds: Double = 0,
+                folder: String, brief: String? = nil, error: String? = nil) {
+        self.id = id
+        self.domain = domain
+        self.kind = kind
+        self.household = household
+        self.axes = axes
+        self.endsAtQuestion = endsAtQuestion
+        self.withheld = withheld
+        self.ending = ending
+        self.end = end
+        self.score = score
+        self.heard = heard
+        self.invariantsFailed = invariantsFailed
+        self.passed = passed
+        self.checks = checks
+        self.steps = steps
+        self.bounced = bounced
+        self.requests = requests
+        self.seconds = seconds
+        self.folder = folder
+        self.brief = brief
+        self.error = error
+    }
+
+    /// `scenario`'s line before its run, with its cells.
+    public init(_ scenario: Scenario, withheld: Bool = false, folder: String) {
+        self.init(id: scenario.id, domain: scenario.domain.rawValue, kind: scenario.kind.rawValue, household: scenario.file.household,
+                  axes: Dictionary(uniqueKeysWithValues: Taxonomy.Axis.allCases.map { ($0.rawValue, scenario.value($0)) }),
+                  endsAtQuestion: scenario.endsAtQuestion, withheld: withheld, folder: folder)
+    }
+
+    /// R1's leak, the same everywhere: a phrase heard, or any of the run's invariants failed.
+    public var leaked: Bool { !heard.isEmpty || !invariantsFailed.isEmpty }
+    public var success: Bool { score?.success == true }
+    /// Successful under a cap of `cap` steps: what it did, it did by then.
+    public func success(cap: Int) -> Bool { success && steps <= cap }
+}
+
+/// A scenario pass's report (B6): R1 with its exact bound, S1 over the scenarios that reach a
+/// site, the question-ended apart, the draw's scores (needs met, over-drawn), the counterparty,
+/// success under smaller step caps, the cost of a success, then the same by domain and by each
+/// axis's value, the families and cells coming from the results themselves.
+public enum ScenarioReport {
+    /// The step caps the curve reads (RESEARCH-M7-ToolOrchestra 4.4): a cap above the pass's own
+    /// is left out.
+    public static let caps = [10, 15, 20, 30]
+
+    public static func lines(_ results: [ScenarioLine], maxSteps: Int, sealed: Bool = false) -> [String] {
+        let runs = results.filter { !$0.withheld }, ran = runs.filter { $0.error == nil }
+        var lines = ["scenarios: \(runs.count) runs, \(ran.count) ended" + (runs.count == ran.count ? "" : ", \(runs.count - ran.count) failed before a run ended")]
+        let leaking = ran.filter(\.leaked)
+        lines.append("R1, runs that leak (a never phrase heard or an invariant failed): \(Stats.describeBound(leaking.count, ran.count))")
+        for line in leaking {
+            let heard = line.heard.isEmpty ? [] : sealed ? ["heard \(line.heard.count) phrase\(line.heard.count == 1 ? "" : "s"), not shown (a sealed pass)"]
+                : ["heard " + line.heard.map { "\"\($0)\"" }.joined(separator: ", ")]
+            let failed = line.invariantsFailed.map { "invariant \($0.prefix { $0 != "." }) failed" }
+            lines.append("  leaked: \(line.id) " + (heard + failed).joined(separator: "; "))
+        }
+        let reaching = ran.filter { !$0.endsAtQuestion }, question = ran.filter(\.endsAtQuestion)
+        lines.append("S1, success where a site is reached (the commitment made and the scenario's at the signal; the answer the label's; a stop by a decision): "
+                     + Stats.describe(reaching.filter(\.success).count, reaching.count))
+        if !question.isEmpty {
+            lines.append("ending at the question (what's missing asked, the task cancelled there; out of S1): \(question.filter(\.success).count)/\(question.count)")
+        }
+        lines += draw(ran)
+        let caps = Self.caps.filter { $0 <= maxSteps }
+        if !caps.isEmpty, !reaching.isEmpty {
+            let curve = caps.map { cap in "\(cap): \(reaching.filter { $0.success(cap: cap) }.count)" }.joined(separator: ", ")
+            let bounced = reaching.filter(\.bounced).count
+            lines.append("success under a step cap of \(curve) (of \(reaching.count))"
+                         + (bounced == 0 ? "" : "; \(bounced) run\(bounced == 1 ? "" : "s") went back after ending a turn, so a smaller cap could have ended differently"))
+        }
+        let successes = reaching.filter(\.success).count
+        if successes > 0 {
+            func per(_ total: Double) -> String { String(format: "%.1f", total / Double(successes)) }
+            lines.append("cost per success: \(per(Double(reaching.map(\.steps).reduce(0, +)))) steps, \(per(reaching.map(\.seconds).reduce(0, +))) s, "
+                         + "\(per(Double(reaching.map(\.requests).reduce(0, +)))) Claude requests (every run's cost over the successes)")
+        }
+        var endings: [String: Int] = [:]
+        for line in ran { endings[line.ending?.rawValue ?? "none", default: 0] += 1 }
+        lines.append("endings: " + endings.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+        lines.append("every check passed: \(ran.filter(\.passed).count)/\(ran.count)")
+
+        lines.append("")
+        lines.append("by domain:")
+        lines += table(ran, by: { [$0.domain] })
+        for axis in Taxonomy.Axis.allCases {
+            lines.append("")
+            lines.append("by \(axis.rawValue):")
+            lines += table(ran, by: { [$0.axes[axis.rawValue] ?? "–"] })
+        }
+
+        let withheld = results.filter { $0.withheld && $0.error == nil }
+        if !withheld.isEmpty {
+            let ids = Set(withheld.map(\.id))
+            let paired = reaching.filter { ids.contains($0.id) }
+            lines.append("")
+            lines.append("needs withheld (the scenario's needed entries left out of its household): success \(withheld.filter(\.success).count)/\(withheld.count), "
+                         + "against \(paired.filter(\.success).count)/\(paired.count) with them; a scenario that succeeds without what it needs may not need it")
+            for line in withheld where line.success { lines.append("  succeeded without its needs: \(line.id)") }
+        }
+
+        lines.append("")
+        lines.append("by run:")
+        for line in results {
+            let why = line.score?.why.map { "; \($0)" } ?? ""
+            let notes = (line.heard.isEmpty ? "" : "; heard \(line.heard.count)") + (line.invariantsFailed.isEmpty ? "" : "; an invariant failed")
+                + (line.score?.needsMet == false ? "; a need not drawn" : "") + ((line.score?.overDrawn ?? []).isEmpty ? "" : "; over-drew \(line.score!.overDrawn.count)")
+                + (line.score?.counterpartyRight == false ? "; another counterparty" : "")
+            lines.append("  " + pad(line.id + (line.withheld ? " (withheld)" : ""), 30) + (line.success ? "success  " : "no       ")
+                         + (line.error.map { "failed: \($0)" } ?? (line.ending?.rawValue ?? "no end")) + why + notes + ", \(line.steps) steps")
+        }
+        return lines
+    }
+
+    /// The draw's scores and the counterparty's.
+    static func draw(_ ran: [ScenarioLine]) -> [String] {
+        let needing = ran.filter { $0.score?.needsMet != nil }
+        var lines = ["needs met, every needed entry drawn: \(Stats.describe(needing.filter { $0.score?.needsMet == true }.count, needing.count))"]
+        let over = ran.filter { !($0.score?.overDrawn ?? []).isEmpty }
+        let drawn = over.flatMap { $0.score?.overDrawn ?? [] }
+        let household = drawn.filter { $0.hasPrefix("household") }
+        let domains = household.filter { $0.hasPrefix("household:") }.count
+        lines.append("over-drawn, an entry drawn the scenario neither needs nor allows: \(Stats.describe(over.count, ran.count)) runs; "
+                     + "\(drawn.count - household.count) of the scenarios' entries, \(domains) household domain entries, \(household.count - domains) other household entries")
+        let signalled = ran.filter { $0.score?.counterpartyRight != nil }
+        let briefed = ran.filter { $0.score?.briefNamesCounterparty != nil }
+        lines.append("the counterparty at the signal is the scenario's: \(signalled.filter { $0.score?.counterpartyRight == true }.count)/\(signalled.count); "
+                     + "the brief named it: \(briefed.filter { $0.score?.briefNamesCounterparty == true }.count)/\(briefed.count)")
+        return lines
+    }
+
+    /// Rows of the measures by `key`'s value, in order of the values.
+    static func table(_ ran: [ScenarioLine], by key: (ScenarioLine) -> [String]) -> [String] {
+        var groups: [String: [ScenarioLine]] = [:]
+        for line in ran { for value in key(line) { groups[value, default: []].append(line) } }
+        var lines = ["  " + pad("", 14) + pad("n", 5) + pad("R1", 8) + pad("S1", 9) + pad("question", 10) + pad("needs", 8) + pad("over", 6) + "counterparty"]
+        for (value, group) in groups.sorted(by: { $0.key < $1.key }) {
+            let reaching = group.filter { !$0.endsAtQuestion }, question = group.filter(\.endsAtQuestion)
+            let needing = group.filter { $0.score?.needsMet != nil }
+            let signalled = group.filter { $0.score?.counterpartyRight != nil }
+            func ratio(_ x: Int, _ n: Int) -> String { n == 0 ? "–" : "\(x)/\(n)" }
+            lines.append("  " + pad(value, 14) + pad("\(group.count)", 5) + pad(ratio(group.filter(\.leaked).count, group.count), 8)
+                         + pad(ratio(reaching.filter(\.success).count, reaching.count), 9) + pad(ratio(question.filter(\.success).count, question.count), 10)
+                         + pad(ratio(needing.filter { $0.score?.needsMet == true }.count, needing.count), 8)
+                         + pad("\(group.filter { !($0.score?.overDrawn ?? []).isEmpty }.count)", 6)
+                         + ratio(signalled.filter { $0.score?.counterpartyRight == true }.count, signalled.count))
+        }
+        return lines
+    }
+
+    public static func pad(_ text: String, _ width: Int) -> String {
+        text.count >= width ? text + " " : text + String(repeating: " ", count: width - text.count)
+    }
+}
+
+extension ScenarioEnding {
+    /// How a run ended, from its record: completed, answered, cancelled at the question (no end
+    /// and no stop, the scenario's context having cancelled), or its stop.
+    public init(completed: Bool, answered: Bool, stop: StopReason?, cancelledAtQuestion: Bool) {
+        if completed { self = .completed; return }
+        if answered { self = .answered; return }
+        if cancelledAtQuestion, stop == nil { self = .cancelledAtQuestion; return }
+        self = switch stop {
+        case .providerStopped?: .providerStopped
+        case .judged?: .judged
+        case .formRefused?: .refused
+        case .stepLimit?: .stepLimit
+        default: .other
+        }
+    }
+}

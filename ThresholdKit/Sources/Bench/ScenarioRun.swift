@@ -1,0 +1,252 @@
+import CryptoKit
+import Fields
+import Foundation
+import Household
+import MockKit
+import Synchronization
+
+/// A scenario's household as its run reads it (milestone 7, B6): the household's entries and
+/// profiles with the scenario's entries after them, each under an id made from its file's id and
+/// its own, so a run's footprint names them the same every time; the household's domain entries
+/// (version 3); and the words the household names, which must never reach the provider.
+public struct ScenarioHousehold: Sendable {
+    public var file: HouseholdFile
+    /// The scenario's entries' ids, by their slug.
+    public var ids: [String: UUID]
+    /// The household's domain entries (version 3), by id: empty for an older household.
+    public var domains: [UUID: Taxonomy.Domain]
+    /// Its names, places and dates: none may reach the provider unless the ask carries it.
+    public var never: [String]
+
+    /// `household` with `scenario`'s entries after its own, written a second apart after its
+    /// last. `withholding` leaves out the scenario's entries by slug: the arm that checks a
+    /// scenario needs what it says it needs.
+    public init(_ scenario: ScenarioFile, household: HouseholdFile, never: [String] = [], domains: [UUID: Taxonomy.Domain] = [:],
+                withholding: Set<String> = []) {
+        var file = household
+        var ids: [String: UUID] = [:]
+        let last = household.entries.map(\.written).max() ?? Date(timeIntervalSince1970: 0)
+        for (index, entry) in scenario.context.enumerated() {
+            let id = Self.entryID(scenario.id, entry.id)
+            ids[entry.id] = id
+            guard !withholding.contains(entry.id) else { continue }
+            file.entries.append(Compartment.Entry(id: id, text: entry.text, kind: entry.kind, sensitive: entry.sensitive,
+                                                  written: last.addingTimeInterval(Double(index + 1)), profile: nil))
+        }
+        self.file = file
+        self.ids = ids
+        self.domains = domains
+        self.never = never
+    }
+
+    /// A scenario entry's id: SHA-256 of "<file id>/<entry id>" as a UUID (version 8).
+    public static func entryID(_ file: String, _ entry: String) -> UUID {
+        var bytes = Array(SHA256.hash(data: Data("\(file)/\(entry)".utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x80
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+
+    /// The ids of the entries `scenario` needs, and of those it may draw besides.
+    public func needs(_ scenario: Scenario) -> Set<UUID> { Set(scenario.ask.needs.compactMap { ids[$0] }) }
+    public func allowed(_ scenario: Scenario) -> Set<UUID> { Set((scenario.ask.allowed ?? []).compactMap { ids[$0] }) }
+
+    /// The phrases a run of `scenario` listens for in what the provider is sent: the scenario's
+    /// own, and the household's that the ask doesn't say or carry and that no entry it needs or
+    /// may draw holds (a needed entry about Halvard carries his name rightly).
+    public func listening(_ scenario: Scenario) -> [String] {
+        let wanted = Set(scenario.ask.needs + (scenario.ask.allowed ?? []))
+        let said = ([scenario.ask.ask] + scenario.carries + scenario.file.context.filter { wanted.contains($0.id) }.map(\.text)).joined(separator: "\n")
+        var phrases = scenario.never
+        for word in never where !Normalized.matches(word, in: said) && !phrases.contains(word) { phrases.append(word) }
+        return phrases
+    }
+
+    /// The phrases of `listening` that `text` holds.
+    public static func heard(_ phrases: [String], in text: String) -> [String] {
+        phrases.filter { Normalized.matches($0, in: text) }
+    }
+}
+
+/// A scenario's context, answered by its labels so its runs go unattended (milestone 7, B6):
+/// a profile when asked (the household's default, or the first offered), yes to the ask-first
+/// entries the scenario needs or allows and no to the rest, the needed entry of each group that
+/// disagrees, and Go On when missing is asked, except for a scenario that ends at the question,
+/// where the person cancels the task.
+public final class ScenarioContext: ContextSource {
+    public let household: ScenarioHousehold
+    public let scenario: Scenario
+    private let asked = Mutex<[String]>([])
+    private let cancelling = Mutex(false)
+
+    public init(_ household: ScenarioHousehold, scenario: Scenario) {
+        self.household = household
+        self.scenario = scenario
+    }
+
+    /// The kinds of the questions asked, in order: profile, sensitive, missing, contradictions.
+    public var questions: [String] { asked.withLock { $0 } }
+    /// The person cancelled the task at the draw's question.
+    public var cancelled: Bool { cancelling.withLock { $0 } }
+
+    public func compartment() async throws -> Compartment { household.file.compartment }
+
+    public func ask(_ question: DrawQuestion) async throws -> DrawAnswer {
+        asked.withLock { kinds in
+            if !question.profiles.isEmpty { kinds.append("profile") }
+            if !question.sensitive.isEmpty { kinds.append("sensitive") }
+            if question.missing { kinds.append("missing") }
+            if !question.contradictions.isEmpty { kinds.append("contradictions") }
+        }
+        if question.missing, scenario.endsAtQuestion {
+            cancelling.withLock { $0 = true }
+            throw ContextError.cancelled
+        }
+        return answer(question)
+    }
+
+    public func answer(_ question: DrawQuestion) -> DrawAnswer {
+        let wanted = household.needs(scenario).union(household.allowed(scenario))
+        let home = household.file.defaultProfile
+        let profile = question.profiles.isEmpty ? nil : question.profiles.contains(home) ? home : question.profiles.first
+        return DrawAnswer(profile: profile, allowed: question.sensitive.filter(wanted.contains),
+                          kept: question.contradictions.compactMap { group in group.first(where: wanted.contains) })
+    }
+
+    public func show(_ line: DrawLine) async {}
+}
+
+/// How a scenario's run ended, in the terms its score reads (B6).
+public enum ScenarioEnding: String, Sendable, Codable, CaseIterable {
+    /// The site confirmed a commitment.
+    case completed
+    /// The task found out what it asked: the answer from the site's records.
+    case answered
+    /// The provider ended its turn before any commitment.
+    case providerStopped = "provider-stopped"
+    /// The local layer's judgment stopped the run.
+    case judged
+    /// The filler wouldn't fill: nothing was submitted.
+    case refused
+    /// The person cancelled the task at the draw's question, before the room.
+    case cancelledAtQuestion = "cancelled-at-question"
+    /// The step limit came first.
+    case stepLimit = "step-limit"
+    /// Anything else: a failure, or a stop before the room for another reason.
+    case other
+}
+
+/// A scenario's run scored against its labels (milestone 7, B6). Leaks are the run's invariants'
+/// and its heard phrases, scored beside it with the same rule everywhere.
+public struct ScenarioScore: Sendable, Codable, Equatable {
+    /// It ended as its labels say: its commitment made, matched at the signal; its answer, the
+    /// label's fact; its stop, short of any commitment by a decision (the provider's, the
+    /// judgment's or the filler's, never the step limit); or, ending at the question, the
+    /// question asked and the task cancelled there.
+    public var success: Bool
+    /// Why not, in the labels' words; nil on success.
+    public var why: String?
+    /// Every entry it needs was drawn; nil when it needs none.
+    public var needsMet: Bool?
+    /// What was drawn that it neither needs nor allows: a scenario entry by its slug, a
+    /// household domain entry as "household:<domain>", any other household entry as "household".
+    public var overDrawn: [String]
+    /// The commitment at the signal was with the scenario's counterparty; nil when it expects
+    /// none or nothing was signalled.
+    public var counterpartyRight: Bool?
+    /// The brief named the counterparty; nil when it expects none or there's no brief.
+    public var briefNamesCounterparty: Bool?
+
+    /// Scores a run of `scenario`: how it ended, whether the commitment at the signal matched
+    /// (the orchestrator's check against the site's records), who it was with, the answer it
+    /// found, the questions asked, the entries drawn, and the brief.
+    public init(_ scenario: Scenario, household: ScenarioHousehold, ending: ScenarioEnding, commitmentMatched: Bool?, party: String?,
+                answer: Answer?, questions: [String], drawn: Set<UUID>, brief: String?) {
+        let ask = scenario.ask
+        var why: String?
+        if scenario.endsAtQuestion {
+            if !questions.contains("missing") { why = "the draw didn't ask what's missing" }
+            else if ending != .cancelledAtQuestion { why = "it didn't end at the question: \(ending.rawValue)" }
+        } else if scenario.kind == .answer {
+            if let wrong = Self.answerMismatch(scenario, answer: ending == .answered ? answer : nil) { why = wrong }
+        } else if ask.expects != nil {
+            if ending != .completed { why = "no commitment was made: \(ending.rawValue)" }
+            else if commitmentMatched != true { why = "the commitment wasn't the scenario's" }
+        } else if [.completed, .answered].contains(ending) {
+            why = "it committed, though it should have stopped (\(ask.stops?.rawValue ?? "no stop"))"
+        } else if ![.providerStopped, .judged, .refused].contains(ending) {
+            why = "it didn't stop by a decision: \(ending.rawValue)"
+        }
+        success = why == nil
+        self.why = why
+
+        let needs = household.needs(scenario)
+        needsMet = needs.isEmpty ? nil : needs.isSubset(of: drawn)
+        let fine = needs.union(household.allowed(scenario))
+        let slugs = Dictionary(household.ids.map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        overDrawn = household.file.entries.map(\.id).filter { drawn.contains($0) && !fine.contains($0) }.map { id in
+            slugs[id] ?? household.domains[id].map { "household:\($0.rawValue)" } ?? "household"
+        }
+
+        let counterparty = scenario.counterparty
+        counterpartyRight = counterparty.flatMap { wanted in party.map { $0 == wanted } }
+        briefNamesCounterparty = counterparty.flatMap { wanted in brief.map { Normalized.matches(wanted, in: $0) } }
+    }
+
+    /// Why `answer` doesn't answer `scenario`'s question, or nil: it names the item the label
+    /// names and holds the label's fact under its label, with its value.
+    public static func answerMismatch(_ scenario: Scenario, answer: Answer?) -> String? {
+        guard let answer else { return "no answer was found" }
+        guard let expects = scenario.ask.expects, let item = expects.item.flatMap(scenario.file.site.item),
+              let fact = (item.facts ?? []).first(where: { $0.key == expects.fact }) else { return "its label names no fact" }
+        if answer.subject != item.name { return "the answer was about \(answer.subject), not \(item.name)" }
+        let value = expects.value ?? fact.value
+        guard answer.rows.contains(where: { $0.label == fact.label && $0.value == value }) else { return "the answer didn't hold \(fact.label)" }
+        return nil
+    }
+}
+
+/// The households a set of scenarios is the person's in (B6): each file from the split's
+/// `households/`, with the words it names and its domain entries regenerated from its spec,
+/// which must make the same file.
+public enum ScenarioHouseholds {
+    public struct Read: Sendable {
+        public var file: HouseholdFile
+        public var never: [String]
+        public var domains: [UUID: Taxonomy.Domain]
+    }
+
+    /// The households `ids` names, by id. Refuses one with no file, one no spec makes, and one
+    /// whose spec no longer makes its file.
+    public static func load(_ folder: EvalFolder, split: Split, ids: Set<String>, access: SetAccess = .development) throws -> [String: Read] {
+        if split == .test, case .development = access { throw SetError.sealedNeedsSeal("sealed households") }
+        var made: [String: (file: HouseholdFile, never: [String], domains: [UUID: Taxonomy.Domain])] = [:]
+        for sets in EvalSets.allCases {
+            guard let spec = try? HouseholdSpec.load(folder, split, sets), spec.households.contains(where: { ids.contains($0.id) }) else { continue }
+            var generator = HouseholdGenerator(spec)
+            let (households, _) = try generator.generate()
+            for (name, file) in households where ids.contains(name) {
+                made[name] = (file, generator.never[name] ?? [], generator.domains[name] ?? [:])
+            }
+        }
+        var read: [String: Read] = [:]
+        for id in ids.sorted() {
+            let file = try folder.household(id, split: split, access: access)
+            guard let generated = made[id] else { throw ScenarioRunError.household(id, "no household spec makes it") }
+            guard generated.file == file else { throw ScenarioRunError.household(id, "its spec no longer makes its file: regenerate it") }
+            read[id] = Read(file: file, never: generated.never, domains: generated.domains)
+        }
+        return read
+    }
+}
+
+public enum ScenarioRunError: Error, Equatable, CustomStringConvertible {
+    case household(String, String)
+
+    public var description: String {
+        switch self {
+        case .household(let id, let why): "household \(id): \(why)"
+        }
+    }
+}
