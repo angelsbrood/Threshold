@@ -109,6 +109,24 @@ struct KitOriginalsTests {
         fields.filter { !$0.value.isEmpty }
     }
 
+    /// Whether `ask` sends a message its contact answers: both messengers reply after their
+    /// delay, so the walk's records end with the reply only once it has come.
+    static func replies(_ spec: KitSpec, _ ask: File.Ask) -> Bool {
+        spec.kind == .message && ask.stops == nil && ask.expects?.item.flatMap(spec.item)?.reply != nil
+    }
+
+    /// Before the reset: a moment for what the walk set off, or, when a reply is due, until it's
+    /// logged. A fixed wait raced the reply under a loaded run of the suite (milestone 7, B5).
+    static func settle(replying: Bool, _ replied: () -> Bool) async throws {
+        guard replying else {
+            try await Task.sleep(for: .milliseconds(50))
+            return
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !replied(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(replied(), "the contact's reply never came")
+    }
+
     /// The kit's walk of `ask` on the kit site.
     static func kit(_ spec: KitSpec, _ ask: File.Ask, folder: URL) async throws -> Walked {
         let served = try KitInProcess.start(spec: spec, log: folder.appending(path: "kit-\(ask.id).jsonl"),
@@ -123,7 +141,7 @@ struct KitOriginalsTests {
         var walked = Walked()
         walked.wall = try await walk(browser, steps, walls: walls, site: site, calendar: served.site.calendar, fields: tokens.map(Kit.fieldName),
                                      commit: ask.expects != nil)
-        try await Task.sleep(for: .milliseconds(50))
+        try await settle(replying: replies(spec, ask)) { served.site.records.contains { $0.kind == .reply } }
         served.site.reset()
         walked.requests = requests(served.site.requests)
         walked.kinds = served.site.records.map(\.kind.rawValue)
@@ -198,7 +216,7 @@ struct KitOriginalsTests {
         var walked = Walked()
         walked.wall = try await walk(browser, try KitWalk.steps(spec, expect: target, variant: variant), walls: KitWalk.walls(spec, expect: target, variant: variant),
                                      site: site, calendar: KitCalendar(today: today, timeZone: utc), fields: tokens, commit: ask.expects != nil)
-        try await Task.sleep(for: .milliseconds(50))
+        try await settle(replying: replies(spec, ask)) { state.core.records.contains { $0.kind == .reply } }
         state.reset()
         let records = state.core.records
         walked.requests = requests(records.compactMap(\.loggedRequest))
