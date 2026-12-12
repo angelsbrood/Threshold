@@ -42,7 +42,7 @@ final class MomentsShots: XCTestCase {
         "40-settings", "41-vault",
         "60-grant-find", "61-grant-free", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
         "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar", "71-grant-choose",
-        "82-choice-picked", "83-choice-put-off", "86-choice-card",
+        "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
     ]
 
     /// The screens gated only at the largest text size: the one-part question sheets, full
@@ -698,6 +698,49 @@ final class MomentsShots: XCTestCase {
         XCTAssert(reveal(apart.element(boundBy: 1), in: app, seconds: 20), "both of its lines")
         XCTAssert(apart.element(boundBy: 0).label.contains("No one learned both your address"), "the ledger's line")
         shoot("87-choice-card-apart", app)
+    }
+
+    /// A sent message's reply (milestone 7, A7): the card says who replied and when, never the
+    /// words, with Reply beside it. Shot unscrolled: at the largest sizes the row is below.
+    func test88MessageReplied() {
+        let app = launch(.linked)
+        openSentMessage(in: app)
+        shoot("88-message-replied", app)
+        XCTAssert(reveal(app.buttons["detail.reply"], in: app, seconds: 30), "Reply, beside the reply's row")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Ash replied at")).firstMatch.exists, "who replied and when")
+    }
+
+    /// Reply opens the composer on the thread: it says what it replies to, the reply is a new
+    /// task, and the reply's card names the task it went on, so the thread crossed the link.
+    func test89ReplyComposer() {
+        let app = launch(.linked)
+        openSentMessage(in: app)
+        let reply = app.buttons["detail.reply"]
+        XCTAssert(reveal(reply, in: app, seconds: 30))
+        reply.tap()
+        let replying = app.descendants(matching: .any)["task.replying"].firstMatch
+        XCTAssert(replying.waitForExistence(timeout: 5), "the composer says what it replies to")
+        XCTAssert(replying.label.contains("In reply to"), replying.label)
+        shoot("89-reply-composer", app)
+        send("Reply to Ash: see you at eight, message", in: app)
+        XCTAssert(wait(until: !replying.exists), "the send ends the reply")
+        let answer = card("Reply to Ash", in: app)
+        XCTAssert(wait(until: answer.label.contains("Done")))
+        XCTAssert(reveal(answer, in: app, down: true))
+        answer.tap()
+        let thread = app.descendants(matching: .any)["detail.thread"].firstMatch
+        XCTAssert(reveal(thread, in: app, seconds: 30), "the reply's card names its thread")
+        XCTAssert(thread.label.contains("Message Ash"), thread.label)
+    }
+
+    /// Sends a message that Ash replies to, and opens its card once done.
+    private func openSentMessage(in app: XCUIApplication) {
+        send("Message Ash that I'm running late, replied", in: app)
+        let sent = card("Message Ash", in: app)
+        XCTAssert(wait(until: sent.label.contains("Done")))
+        XCTAssert(reveal(sent, in: app))
+        sent.tap()
+        XCTAssert(app.descendants(matching: .any)["detail.happened"].firstMatch.waitForExistence(timeout: 5))
     }
 
     /// Sends a "choose" task, picks its first option, and opens its card once done; returns What

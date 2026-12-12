@@ -7,6 +7,28 @@
     "“%@”" : {
       "comment" : "A note the task used, in its own words.\nThe task's words, quoted."
     },
+    "%@ (%@)" : {
+      "comment" : "An agent's block's title: its role and its engine, such as Researcher (Claude).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "%@ (%@) worked for %@." : {
+      "comment" : "A task's detail: an agent's part. The first variable is its role, such as Planner; the second its engine, such as Claude; the third how long.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@) worked for %3$@."
+          }
+        }
+      }
+    },
     "%@ is working on it." : {
       "comment" : "A running card's line. The variable names the agent."
     },
@@ -15,6 +37,17 @@
     },
     "%@ never sees these. They go straight to the shop from a fresh browser on your Mac." : {
       "comment" : "Who sees the details. The variable names the agent, such as Claude."
+    },
+    "%@ replied at %@." : {
+      "comment" : "A task's detail: the counterparty replied to the message it sent; the reply's words are never shown. The first variable is who, such as Ash; the second the time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ replied at %2$@."
+          }
+        }
+      }
     },
     "%@ worked for %@." : {
       "comment" : "A task's detail. The first variable names the agent, such as Claude; the second is how long, such as 2 minutes.",
@@ -68,6 +101,9 @@
     "A profile's values are kept behind Face ID. A checkout uses the default profile unless you choose another for the task, and the default fills in what that one lacks." : {
       "comment" : "Under the vault's delivery profiles."
     },
+    "A reply came at %@." : {
+      "comment" : "A task's detail: a reply to the message it sent came; its words are never shown. The variable is the time."
+    },
     "About" : {
       "comment" : "A grant's row: the words the event is found by."
     },
@@ -92,6 +128,9 @@
     "Address line 3" : {
       "comment" : "A vault field."
     },
+    "Agent" : {
+      "comment" : "An agent whose role the phone doesn't name."
+    },
     "Allow Full Access in Settings" : {
       "comment" : "Settings, Sources: opens iOS's Settings when Threshold can't read the calendar."
     },
@@ -103,6 +142,9 @@
     },
     "Always" : {
       "comment" : "A grant limit's badge: held by code every time."
+    },
+    "an agent" : {
+      "comment" : "An agent's engine the phone doesn't name."
     },
     "And your %@, from %@, your default." : {
       "comment" : "The details the default profile fills in, after those from another profile, before Face ID. The first variable lists them, the second is the default profile's label.",
@@ -156,6 +198,23 @@
     },
     "Birthdays from Contacts" : {
       "comment" : "The Birthdays calendar's kind, under its switch in Settings and on the grant sheet."
+    },
+    "Buyer" : {
+      "comment" : "An agent's role: it acts on the option the person picked."
+    },
+    "Buyer (%@) ordered the one you picked." : {
+      "comment" : "A task's detail: the buyer's part. The variable is its engine, such as Claude."
+    },
+    "Buyer (%@) worked on the one you picked for %@." : {
+      "comment" : "A task's detail: the buyer's part, which didn't order. The first variable is its engine, such as Claude; the second how long.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Buyer (%1$@) worked on the one you picked for %2$@."
+          }
+        }
+      }
     },
     "Calendar" : {
       "comment" : "Settings, Sources: the calendar as a source Threshold can ask."
@@ -274,6 +333,9 @@
     "Don't Allow" : {
       "comment" : "The grant sheet's button: nothing is read."
     },
+    "Don't Reply" : {
+      "comment" : "Above the composer, after a card's Reply: the next task goes on no thread."
+    },
     "Don't Send" : {
       "comment" : "A button on the release sheet: nothing is read or sent to the shop."
     },
@@ -391,6 +453,18 @@
     "How this works" : {
       "comment" : "The task's detail: the heading of how the task was run."
     },
+    "In reply to “%@”" : {
+      "comment" : "Above the composer, after a card's Reply: the next task goes on that task's thread. The variable is that task's words."
+    },
+    "In reply to “%@”." : {
+      "comment" : "A reply task's detail, under its words: the task it went on. The variable is that task's words."
+    },
+    "In reply to an earlier task" : {
+      "comment" : "Above the composer, after a card's Reply, when that task's words were withheld."
+    },
+    "In reply to an earlier task." : {
+      "comment" : "A reply task's detail, under its words, when the task it went on isn't on this iPhone."
+    },
     "iOS didn't let Threshold read your calendar, so nothing was read." : {
       "comment" : "A task's detail: a calendar grant without iOS's access."
     },
@@ -442,6 +516,9 @@
         }
       }
     },
+    "It saw only the one you picked, never your other options." : {
+      "comment" : "The buyer's block: its brief named the pick alone, and its pages were checked for the others."
+    },
     "It used %@." : {
       "comment" : "A task's detail: the profile used. The variable is its label."
     },
@@ -468,6 +545,9 @@
     },
     "Keep It Running" : {
       "comment" : "A button that dismisses the confirmation and lets the task go on."
+    },
+    "Kept apart" : {
+      "comment" : "The card's block for what no single party learned."
     },
     "Kind" : {
       "comment" : "A picker on a vault entry: what sort of fact it is, such as a size or a preference."
@@ -547,6 +627,9 @@
     "No free time in those dates" : {
       "comment" : "The grant sheet, when the calendar had no free time long enough."
     },
+    "No one learned both your address and what you looked at." : {
+      "comment" : "The kept-apart block: the disclosure ledger's check held for every party."
+    },
     "No option was picked, so the task stopped before buying anything." : {
       "comment" : "A card's line: a choice of options mid-task ended without a pick."
     },
@@ -612,6 +695,9 @@
     },
     "Okay. The task stops, and nothing is ordered." : {
       "comment" : "Siri's reply after the person stops the task."
+    },
+    "on your Mac" : {
+      "comment" : "An agent's engine: a model on the person's Mac, in a role's row: Planner (on your Mac)."
     },
     "On your Mac, open Threshold to show its pairing code, then point the camera at the code. Pairing replaces the Mac paired before." : {
       "comment" : "The pairing sheet, above the camera."
@@ -693,6 +779,9 @@
     "Place" : {
       "comment" : "A kind of vault entry: a place."
     },
+    "Planner" : {
+      "comment" : "An agent's role: it plans the task for the agent that acts."
+    },
     "postal code" : {
       "comment" : "A vault field, mid-sentence."
     },
@@ -701,6 +790,9 @@
     },
     "Preference" : {
       "comment" : "A kind of vault entry: something the person likes."
+    },
+    "Private Cloud Compute" : {
+      "comment" : "An agent's engine: Apple's Private Cloud Compute."
     },
     "Read from the site's own records, not from what a model said." : {
       "comment" : "The answer's block: where its rows came from."
@@ -724,11 +816,42 @@
     "Remove Profile" : {
       "comment" : "A button in a profile's editor that removes the profile."
     },
+    "Reply" : {
+      "comment" : "Beside a reply's row on a task's card: starts a new task on the same thread."
+    },
+    "Researcher" : {
+      "comment" : "An agent's role: it finds options and buys nothing."
+    },
+    "Researcher (%@) found ^[%lld option](inflect: true) up to %@." : {
+      "comment" : "A task's detail: the researcher's part. The first variable is its engine, such as Claude; the second a count; the third the dearest option's price.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Researcher (%1$@) found ^[%2$lld option](inflect: true) up to %3$@."
+          }
+        }
+      }
+    },
+    "Researcher (%@) found ^[%lld option](inflect: true)." : {
+      "comment" : "A task's detail: the researcher's part. The first variable is its engine, such as Claude; the second a count.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Researcher (%1$@) found ^[%2$lld option](inflect: true)."
+          }
+        }
+      }
+    },
     "Restricted" : {
       "comment" : "Settings, Sources: a profile or Screen Time doesn't allow calendar access."
     },
     "Save" : {
       "comment" : "Saves a profile or a vault entry."
+    },
+    "scripted" : {
+      "comment" : "The test agent's engine, in a role's row: Researcher (scripted)."
     },
     "security code" : {
       "comment" : "A vault field, mid-sentence."
@@ -871,6 +994,9 @@
     "The notices held none of the task's words." : {
       "comment" : "Apple's block: what the pushes didn't hold."
     },
+    "The researcher never saw your details; the buyer never saw your other options." : {
+      "comment" : "The kept-apart block: what each part of a split task never saw."
+    },
     "The scripted agent" : {
       "comment" : "The test agent that runs a fixed walk on the Mac."
     },
@@ -990,7 +1116,7 @@
       "extractionState" : "manual"
     },
     "Threshold left out ^[%lld option](inflect: true) that held one of your details." : {
-      "comment" : "The choice sheet's footer: options a tripwire kept from the phone. The variable is a count."
+      "comment" : "A task's detail: options a tripwire kept from the phone. The variable is a count.\nThe choice sheet's footer: options a tripwire kept from the phone. The variable is a count."
     },
     "Threshold needs Apple's on-device model to tell which event this is, and doesn't guess without it. Nothing was read, and your Mac will ask whether to go on without a date." : {
       "comment" : "The grant sheet, when Apple Intelligence is off."
@@ -1102,8 +1228,14 @@
     "You didn't let Threshold look at your calendar, so nothing was read." : {
       "comment" : "A task's detail: the person tapped Don't Allow on a calendar grant."
     },
+    "You didn't pick one." : {
+      "comment" : "A task's detail: the person picked none of the researcher's options."
+    },
     "You kept %lld back." : {
       "comment" : "A task's detail: ask-first notes the person didn't allow. The variable is a count."
+    },
+    "You picked one on your iPhone." : {
+      "comment" : "A task's detail: the person picked one of the researcher's options."
     },
     "You sent your details with Face ID." : {
       "comment" : "A task's detail: the release."

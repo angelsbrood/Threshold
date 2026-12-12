@@ -620,6 +620,8 @@ public enum Orchestrator {
                     record.footprint = Footprint(agents: cards, draw: draw?.footprint, grants: grants?.footprint,
                                                  releases: handoff?.approvals.map(Footprint.Release.init) ?? [],
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false, answer: record.endState?.answer)
+                    // A reply's card says which task it answers (milestone 7, A7).
+                    record.footprint?.thread = options.thread
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
                     grants?.check(run, canary: options.grantCanary, folder: out, brief: requests.brief ?? settings.brief, footprint: record.footprint)
                     // Who learned what, by class, in the ledger across tasks (milestone 7, A6).
@@ -808,6 +810,7 @@ public enum Orchestrator {
                     // A sent message's reply (A7): that it came and when, from the endpoint's log.
                     if case .completed(_, .message)? = record.endState, let sent = endpoint.firstSignal {
                         record.replied = await Replies.wait(in: endpoint.logURL, after: sent, window: options.replyWindow)
+                        record.footprint?.replied = record.replied
                         if let replied = record.replied, let at = endpoint.requests.first(where: { $0.seq == sent })?.time {
                             run.note(String(format: "the messenger recorded the counterparty's reply %.1f s after the send: the card says that it came and when, never its words", replied.timeIntervalSince(at)))
                         } else {

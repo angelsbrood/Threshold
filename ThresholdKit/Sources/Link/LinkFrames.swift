@@ -27,11 +27,16 @@ extension LinkWire {
         public var id: UUID
         public var text: String
         public var source: TaskSource
+        /// The task this one replies on (milestone 7, A7): a reply is a new task on the first
+        /// one's thread, its brief written fresh from these words. Absent for a first turn, so
+        /// its frame is as before.
+        public var thread: UUID?
 
-        public init(id: UUID, text: String, source: TaskSource) {
+        public init(id: UUID, text: String, source: TaskSource, thread: UUID? = nil) {
             self.id = id
             self.text = text
             self.source = source
+            self.thread = thread
         }
     }
 

@@ -49,6 +49,19 @@ struct FootprintTests {
         #expect(try JSONDecoder().decode(LinkWire.Card.self, from: Data(newer.utf8)).footprint?.pushes == [.question, .progress])
     }
 
+    @Test("A reply's time and the thread it went on ride on the footprint, only when there are ones (milestone 7, A7)")
+    func aReplyAndItsThread() throws {
+        var footprint = Self.footprint()
+        let before = String(decoding: try Self.body(Self.card(footprint)), as: UTF8.self)
+        #expect(!before.contains("replied") && !before.contains("thread"), "a first turn's card is as before")
+        footprint.replied = Date(timeIntervalSince1970: 1_800_000_060)
+        footprint.thread = Self.two
+        let card = Self.card(footprint)
+        let decoded = try JSONDecoder().decode(LinkWire.Card.self, from: try Self.body(card))
+        #expect(decoded == card)
+        #expect(decoded.footprint?.replied == Date(timeIntervalSince1970: 1_800_000_060) && decoded.footprint?.thread == Self.two)
+    }
+
     @Test("The release block is the signed one's, field for field (rule 7)")
     func theReleaseIsTheApproval() {
         let approval = Authorization(endpoint: "http://shop.threshold.test", fields: [.name, .email], profile: Self.two, fromDefault: [.email],

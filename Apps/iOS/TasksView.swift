@@ -34,6 +34,36 @@ struct Composer: View {
                     .accessibilityIdentifier("task.pair")
                 }
             } else {
+                if let first = replyingTo {
+                    // What the next task replies on (milestone 7, A7), from the card's Reply.
+                    HStack(alignment: .firstTextBaseline) {
+                        Label {
+                            Text(Self.inReply(to: first))
+                                .lineLimit(2)
+                        } icon: {
+                            Image(systemName: "arrowshape.turn.up.left")
+                        }
+                        .foregroundStyle(.secondary)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("task.replying")
+                        Spacer()
+                        Button {
+                            link.replying = nil
+                        } label: {
+                            Label {
+                                Text("Don't Reply", comment: "Above the composer, after a card's Reply: the next task goes on no thread.")
+                            } icon: {
+                                Image(systemName: "xmark.circle.fill")
+                            }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                        .disabled(sending)
+                        .accessibilityIdentifier("task.notReplying")
+                    }
+                    .font(.footnote)
+                }
                 HStack(alignment: .bottom, spacing: 8) {
                     TextField("What should Threshold do?", text: $task, axis: .vertical)
                         .lineLimit(1...5)
@@ -125,6 +155,19 @@ struct Composer: View {
         }
     }
 
+    /// The task a reply goes on, while the card it came from is on this iPhone.
+    private var replyingTo: TaskEntry? {
+        link.replying.flatMap { id in link.tasks.first { $0.id == id } }
+    }
+
+    /// Above the field, while replying: the first task's words, or that they were withheld.
+    static func inReply(to first: TaskEntry) -> LocalizedStringResource {
+        if let text = first.text {
+            return LocalizedStringResource("In reply to “\(text)”", comment: "Above the composer, after a card's Reply: the next task goes on that task's thread. The variable is that task's words.")
+        }
+        return LocalizedStringResource("In reply to an earlier task", comment: "Above the composer, after a card's Reply, when that task's words were withheld.")
+    }
+
     static func holds(_ field: AutofillField) -> LocalizedStringResource {
         LocalizedStringResource("This has your \(field.nameInSentence) in it. Take it out: Threshold fills it in from your vault when a shop asks, after your Face ID.",
                                 comment: "Under the composer, as a task is typed. The variable is a vault field's name, mid-sentence, such as \"street address\".")
@@ -136,10 +179,11 @@ struct Composer: View {
         typing = false
         sending = true
         defer { sending = false }
-        let sent = await link.send(task, source: .typed)
+        let sent = await link.send(task, source: .typed, thread: replyingTo?.id)
         switch sent {
         case .sent:
             task = ""
+            link.replying = nil
         case .holds(let field?):
             held = field
         default:

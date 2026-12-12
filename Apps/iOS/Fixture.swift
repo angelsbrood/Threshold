@@ -38,6 +38,9 @@ import Phases
 /// - "fail": failed, as when a check fails.
 /// - "find out": completed with an answer, the site's typed rows, and nothing released
 ///   (milestone 7, B4).
+/// - "message" without "checkout": as if the message had gone to Ash with Face ID; with
+///   "replied", Ash's reply came a moment after, its time only (milestone 7, A7). A task sent
+///   from a card's Reply ends the same way, and its card names the thread it went on.
 /// - "choose": a task split between agents (milestone 7, A5): the researcher's three options,
 ///   the person's pick on the sheet, then the buyer, and one card with both. With "held" the
 ///   last option holds the default profile's street address, which the phone's tripwire drops;
@@ -283,6 +286,16 @@ final class Fixture {
         } else if text.contains("fail") {
             await run.update(footprint: Self.footprint(draw: drawn, releases: [], checksPassed: false))
             await run.update(.failed, detail: "the endpoint answered 500 from the fixture's shop", reason: .handoffFailed)
+        } else if text.contains("message") {
+            let endpoint = endpoint(for: text)
+            let release = Footprint.Release(endpoint: endpoint.url, profile: answer.profile ?? compartment.defaultProfile, fields: [], fromDefault: [],
+                                            commitment: endpoint.commitment, approvedAt: Date(), faceID: true)
+            var footprint = Self.footprint(draw: drawn, releases: [release], checksPassed: true)
+            footprint.agents[0].brief = Self.messageBrief
+            if text.contains("replied") { footprint.replied = Date().addingTimeInterval(1) }
+            footprint.thread = run.task.thread
+            await run.update(footprint: footprint)
+            await run.update(.completed)
         } else if text.contains("find out") {
             var footprint = Self.footprint(draw: drawn, releases: [], checksPassed: true)
             footprint.agents[0].brief = Self.answerBrief
@@ -340,6 +353,7 @@ final class Fixture {
         ChoiceOption(id: "relaxed-linen-shirt", name: "Relaxed linen shirt, white", priceCents: 7_200, host: "shop.threshold.test", detail: "Sizes M to XXL"),
         ChoiceOption(id: "linen-overshirt", name: "Linen overshirt, olive", priceCents: 7_900, host: "shop.threshold.test"),
     ]
+    nonisolated static let messageBrief = "Send Ash this message on talk.threshold.test: “Running ten minutes late, save me a seat.” Stop at the send page: Threshold sends it after your Face ID."
     nonisolated static let researcherBrief = "Find up to three linen shirts under $80 on shop.threshold.test, and put each one forward from its own page. Buy nothing."
 
     /// A "choose" task, as `ChoiceTask` runs one: the researcher's options, the person's pick,

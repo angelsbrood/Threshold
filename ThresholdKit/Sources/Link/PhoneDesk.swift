@@ -229,8 +229,8 @@ public actor PhoneDesk {
     /// Queues a task for the Mac, and sends it now if there's a session. Throws
     /// `LinkTripwire.Tripped` if its text holds a value the vault could release.
     @discardableResult
-    public func submit(_ text: String, source: LinkWire.TaskSource, id: UUID = UUID()) throws -> UUID {
-        let frame = LinkWire.TaskSubmit(id: id, text: text, source: source)
+    public func submit(_ text: String, source: LinkWire.TaskSource, id: UUID = UUID(), thread: UUID? = nil) throws -> UUID {
+        let frame = LinkWire.TaskSubmit(id: id, text: text, source: source, thread: thread)
         try tripwire.check(frame)
         guard !pending.contains(where: { $0.id == id }), cards[id] == nil else { return id }
         pending.append(frame)

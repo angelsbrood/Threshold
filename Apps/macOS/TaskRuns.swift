@@ -107,6 +107,8 @@ enum TaskRuns {
         options.context = context
         // The ledger's line for the task (milestone 7, A6): the card's id, and the pushes so far.
         options.taskID = run.task.id
+        // A reply from the card's Reply (milestone 7, A7): a new task on the first one's thread.
+        options.thread = run.task.thread
         let task = run.task.id
         options.pushes = { Footprint.Push.allCases.filter((pushes[task] ?? []).contains).map(\.rawValue) }
         // The phone's grants (milestone 6 grants, item 6): asked only if its Hello offers the

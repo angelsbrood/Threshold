@@ -277,6 +277,12 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// across tasks (milestone 7, A6), by id: the card's line for each ("address-and-browsing":
     /// "No one learned both your address and what you looked at."). Nil when no ledger checked.
     public var held: [String]?
+    /// When the counterparty replied to the message the task sent (milestone 7, A7), from the
+    /// messenger's own log: that a reply came and when, never its words (decision 4). Nil
+    /// without one.
+    public var replied: Date?
+    /// The task this one replied on (A7), so its card can say which. Nil for a first turn.
+    public var thread: UUID?
 
     /// What a choice mid-task put to the person, for the card's rows: how many options were shown,
     /// how many the tripwire dropped, the dearest one's price, and whether the person picked one.
@@ -307,7 +313,7 @@ public struct Footprint: Sendable, Equatable, Codable {
         self.answer = answer
     }
 
-    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held }
+    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, replied, thread }
 
     /// A kind of push this build doesn't know is left out, not a card that fails to decode: the
     /// phone keeps a card a newer Mac sends.
@@ -323,5 +329,7 @@ public struct Footprint: Sendable, Equatable, Codable {
         answer = try container.decodeIfPresent(Answer.self, forKey: .answer)
         choice = try container.decodeIfPresent(Choice.self, forKey: .choice)
         held = try container.decodeIfPresent([String].self, forKey: .held)
+        replied = try container.decodeIfPresent(Date.self, forKey: .replied)
+        thread = try container.decodeIfPresent(UUID.self, forKey: .thread)
     }
 }

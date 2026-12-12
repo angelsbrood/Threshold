@@ -11,6 +11,7 @@ import SwiftUI
 struct CardDetail: View {
     @Environment(PhoneLink.self) private var link
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dismiss) private var dismiss
     let id: UUID
 
     var body: some View {
@@ -24,10 +25,33 @@ struct CardDetail: View {
                         Text("The task's text was withheld.")
                             .italic()
                     }
+                    if let thread = entry.card?.footprint?.thread {
+                        // A reply (milestone 7, A7): which task it answers.
+                        Text(Self.inReply(to: link.tasks.first { $0.id == thread }))
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("detail.thread")
+                    }
                 }
                 Section("What happened") {
                     ForEach(Array(happened(entry).enumerated()), id: \.offset) { _, line in
                         Text(line)
+                    }
+                    if let replied = entry.card?.footprint?.replied {
+                        // That the counterparty replied, and when, never its words (decision 4),
+                        // with Reply beside it: the reply is a new task on this one's thread (A7).
+                        // Beside the line, since a row that's only a button audits as clipped.
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(Self.replied(entry, at: replied))
+                            Spacer()
+                            Button {
+                                link.replying = entry.id
+                                dismiss()
+                            } label: {
+                                Text("Reply", comment: "Beside a reply's row on a task's card: starts a new task on the same thread.")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityIdentifier("detail.reply")
+                        }
                     }
                 }
                 .accessibilityIdentifier("detail.happened")
@@ -40,6 +64,24 @@ struct CardDetail: View {
         } else {
             ContentUnavailableView("This task isn't here anymore", systemImage: "tray")
         }
+    }
+
+    /// The reply's row: who replied and when, from the message's recipient.
+    static func replied(_ entry: TaskEntry, at date: Date) -> LocalizedStringResource {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if let name = entry.card?.footprint?.releases.last?.commitment?.to {
+            return LocalizedStringResource("\(name) replied at \(time).",
+                                           comment: "A task's detail: the counterparty replied to the message it sent; the reply's words are never shown. The first variable is who, such as Ash; the second the time.")
+        }
+        return LocalizedStringResource("A reply came at \(time).", comment: "A task's detail: a reply to the message it sent came; its words are never shown. The variable is the time.")
+    }
+
+    /// Under a reply's words: the task it answers, or that that card is gone from this iPhone.
+    static func inReply(to first: TaskEntry?) -> LocalizedStringResource {
+        if let text = first?.text {
+            return LocalizedStringResource("In reply to “\(text)”.", comment: "A reply task's detail, under its words: the task it went on. The variable is that task's words.")
+        }
+        return LocalizedStringResource("In reply to an earlier task.", comment: "A reply task's detail, under its words, when the task it went on isn't on this iPhone.")
     }
 
     /// What happened, in order: the notes, the profile, the agent, the release, and the end.

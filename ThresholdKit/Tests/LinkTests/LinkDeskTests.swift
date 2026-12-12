@@ -43,6 +43,31 @@ struct LinkDeskTests {
         #expect(wire.of(LinkWire.Card.self).map(\.revision) == [1, 2])
     }
 
+    /// A reply (milestone 7, A7) is a new task on the first one's thread: the phone's frame
+    /// carries the thread, and the Mac's run has it. A first turn's frame has no thread at all.
+    @Test func aReplyCarriesItsThreadToTheMacsRun() async throws {
+        let runs = Collected<LinkWire.TaskSubmit>()
+        let desk = LinkDesk { run in
+            runs.add(run.task)
+            await run.update(.completed)
+        }
+        _ = await desk.attach(Wire().send, fields: [])
+        let phone = PhoneDesk()
+        let wire = Wire()
+        _ = await phone.attach(wire.send)
+        let first = try await phone.submit("message Ash", source: .typed)
+        let reply = try await phone.submit("tell Ash thanks", source: .typed, thread: first)
+        let frames = wire.of(LinkWire.TaskSubmit.self)
+        #expect(frames.map(\.thread) == [nil, first])
+        #expect(!String(decoding: try FrameCodec.encode(frames[0]), as: UTF8.self).contains("thread"))
+        for frame in frames {
+            #expect(await desk.receive(try raw(frame)) == .handled)
+        }
+        #expect(await until { runs.all.count == 2 })
+        #expect(runs.all.first { $0.id == reply }?.thread == first)
+        #expect(runs.all.first { $0.id == first }?.thread == nil)
+    }
+
     /// Only the Mac starts a task of its own: a phone's `TaskSubmit` that says the Mac did is
     /// refused, and runs nothing (work item 7).
     @Test func aPhonesTaskClaimingTheMacStartedItIsRefused() async throws {

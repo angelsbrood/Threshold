@@ -923,6 +923,10 @@ final class PhoneLink {
         vault.digest.current?.held(in: text)?.field
     }
 
+    /// The task the composer replies on, from a card's Reply (milestone 7, A7): the next task
+    /// typed goes on its thread. Cleared by the send, or by the composer's Don't Reply.
+    var replying: UUID?
+
     /// Sends `text` to the Mac, typed or from the App Intent (work item 7). The phone's check
     /// comes first: a task that holds a value of any of the vault's profiles is refused here,
     /// naming the field, never the value (milestone 3, question 7). It runs on the vault's
@@ -930,7 +934,7 @@ final class PhoneLink {
     /// link has 6 seconds to come up, if it isn't, and the Mac 4 more to accept the task. A
     /// task it hasn't accepted by then is forgotten, so it never leaves later (decided
     /// 2026-12-05).
-    func send(_ text: String, source: LinkWire.TaskSource) async -> Sent {
+    func send(_ text: String, source: LinkWire.TaskSource, thread: UUID? = nil) async -> Sent {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let digest = vault.digest.current else {
             log.error("task: not sent; the vault's check can't be read")
@@ -951,7 +955,7 @@ final class PhoneLink {
         let id = UUID()
         tasks.insert(TaskEntry(id: id, seen: Date(), sent: text), at: 0)
         do {
-            try await desk.submit(text, source: source, id: id)
+            try await desk.submit(text, source: source, id: id, thread: thread)
         } catch {
             tasks.removeAll { $0.id == id }
             log.error("task: refused by the link's tripwire after the phone's check passed it")
