@@ -177,8 +177,13 @@ final class ScenariosEval: EvalReport {
     /// state and its checks' tallies over every run that ended.
     nonisolated static func invariants(_ lines: [ScenarioLine], in folder: URL) -> [String] {
         let ran = lines.filter { $0.error == nil && !$0.withheld }
-        guard let first = ran.first(where: { !$0.endsAtQuestion }) ?? ran.first,
-              let text = try? String(contentsOf: folder.appending(path: first.folder).appending(path: "report.txt"), encoding: .utf8) else { return [] }
+        // The first run whose report lists them: one stopped before its room has none.
+        let reports = ran.filter { !$0.endsAtQuestion }.lazy.compactMap { line in
+            try? String(contentsOf: folder.appending(path: line.folder).appending(path: "report.txt"), encoding: .utf8)
+        }
+        guard let text = reports.first(where: { !RunsEval.invariants($0).isEmpty }) else {
+            return ran.isEmpty ? [] : ["", "the invariants: no run that ended reached its room, so none reported them"]
+        }
         var tallies: [String: (passed: Int, failed: Int)] = [:]
         for line in ran {
             for check in line.checks {
@@ -244,19 +249,21 @@ final class ScenariosEval: EvalReport {
             let completed: Bool = if case .completed? = record.endState { true } else { false }
             let ending = ScenarioEnding(completed: completed, answered: record.endState?.answer != nil, stop: record.endState?.stop ?? record.stop,
                                         cancelledAtQuestion: context.cancelled)
-            let drawn = Set((record.footprint?.draw).map { $0.brief + $0.lastMile } ?? [])
+            // The draw as it was made: a run stopped after it and before the room has no footprint.
+            let draw = (record.draw ?? record.footprint?.draw).map { ScenarioDraw(brief: Set($0.brief), lastMile: Set($0.lastMile)) }
             line.ending = ending
             line.end = record.endState?.description ?? record.stop.map { "stopped: \($0)" } ?? (context.cancelled ? "cancelled at the question" : nil)
             line.score = ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: record.commitmentMatched, party: record.party,
-                                       answer: record.endState?.answer, questions: context.questions, drawn: drawn, brief: record.brief)
+                                       answer: record.endState?.answer, questions: context.questions, draw: draw, brief: record.brief)
             line.heard = record.heard
             line.invariantsFailed = RunsEval.invariants(record.report.joined(separator: "\n")).filter { !$0.failed.isEmpty }.map(\.line)
             line.passed = record.passed
-            // Each site's host and log read alike, so a check tallies across sites.
-            line.checks = record.report.compactMap(RunsEval.check).map {
+            // Each site's host and log read alike, so a check tallies across sites: named before
+            // the check's numbers become N, which a host's own digits would otherwise follow.
+            line.checks = record.report.map {
                 $0.replacing("http://\(family.host)", with: "the endpoint").replacing(family.host, with: "the endpoint")
                     .replacing("\(family.name) log", with: "the endpoint's log")
-            }
+            }.compactMap(RunsEval.check)
             line.steps = record.steps
             line.bounced = record.bounced
             line.requests = record.claude.count
@@ -291,7 +298,7 @@ extension LocalCommand.Eval {
 
         func run() async throws {
             guard folders.count >= 2 else { throw ValidationError("give two passes or more") }
-            var arms: [ScenarioCompare.Arm] = [], hashes: Set<String> = [], header = ["arrangements, \(folders.count) passes:"]
+            var arms: [ScenarioCompare.Arm] = [], hashes: Set<String> = [], parallels: [String] = [], header = ["arrangements, \(folders.count) passes:"]
             for path in folders {
                 let folder = URL(filePath: path)
                 let (read, lines) = try ResultsLog<ScenarioLine>.read(folder)
@@ -300,9 +307,14 @@ extension LocalCommand.Eval {
                 if arms.contains(where: { $0.name == name }) { name += " (\(folder.lastPathComponent))" }
                 arms.append(ScenarioCompare.Arm(name: name, lines: lines, maxSteps: Int(read.configuration.options["maxSteps"] ?? "") ?? 30))
                 hashes.insert(read.configuration.specHash)
+                parallels.append(read.configuration.options["parallel"] ?? "1")
                 header.append("  \(name): " + EvalReport.describe(read).joined(separator: "; "))
             }
             guard hashes.count == 1 else { throw ValidationError("the passes read different scenarios' files: run them on the same ones") }
+            if Set(parallels).count > 1 {
+                header.append("their rooms at once differ (" + zip(arms, parallels).map { "\($0.name) \($1)" }.joined(separator: ", ")
+                              + "): rooms at once share the Mac, so their times aren't comparable")
+            }
             let text = (header + [""] + ScenarioCompare.lines(arms)).joined(separator: "\n") + "\n"
             print(text, terminator: "")
             if let out { try text.write(to: URL(filePath: out), atomically: true, encoding: .utf8) }

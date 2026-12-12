@@ -312,6 +312,7 @@ public enum Orchestrator {
             draw = nil
             try authorizer.choose(.synthetic)
         }
+        record.draw = draw?.footprint
         // The grant after the draw (milestone 6 grants, item 6): its note goes to the brief's
         // writer after the draw's. The person's stop at its question stops the run here.
         var grants: RunGrants?
@@ -750,6 +751,9 @@ public struct RunRecord {
     public var stop: StopReason?
     /// Who learned what, for the card (milestone 6, item 5); nil for a run stopped before its room.
     public var footprint: Footprint?
+    /// The draw as it was made, before the brief: kept for a run the brief or anything after
+    /// stops before its room, which writes no footprint (milestone 7, B6); nil with no draw.
+    public var draw: Footprint.Draw?
     /// The local layer's brief as the provider got it, word for word (`RunBrief.providerText`);
     /// nil without the local layer, or when the brief stopped the run before its room. The
     /// success comparison's results keep it, over synthetic households only; a run's report

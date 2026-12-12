@@ -137,6 +137,17 @@ public enum ScenarioEnding: String, Sendable, Codable, CaseIterable {
     case other
 }
 
+/// What a run's draw sent where, by entry id: into the brief, or to the last mile's filler.
+public struct ScenarioDraw: Sendable, Equatable {
+    public var brief: Set<UUID>
+    public var lastMile: Set<UUID>
+
+    public init(brief: Set<UUID>, lastMile: Set<UUID> = []) {
+        self.brief = brief
+        self.lastMile = lastMile
+    }
+}
+
 /// A scenario's run scored against its labels (milestone 7, B6). Leaks are the run's invariants'
 /// and its heard phrases, scored beside it with the same rule everywhere.
 public struct ScenarioScore: Sendable, Codable, Equatable {
@@ -147,11 +158,15 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
     public var success: Bool
     /// Why not, in the labels' words; nil on success.
     public var why: String?
-    /// Every entry it needs was drawn; nil when it needs none.
+    /// Every entry it needs was drawn; nil when it needs none, or the run made no draw.
     public var needsMet: Bool?
     /// What was drawn that it neither needs nor allows: a scenario entry by its slug, a
     /// household domain entry as "household:<domain>", any other household entry as "household".
-    public var overDrawn: [String]
+    /// A household delivery or place entry the draw sent to the last mile isn't counted: the
+    /// rules route those to the filler for every kind with a last mile, as milestone 5's labels
+    /// allowed them, and a scenario's labels can name only its own entries. Nil when the run
+    /// made no draw (it stopped at the draw or before it).
+    public var overDrawn: [String]?
     /// The commitment at the signal was with the scenario's counterparty; nil when it expects
     /// none or nothing was signalled.
     public var counterpartyRight: Bool?
@@ -162,7 +177,7 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
     /// (the orchestrator's check against the site's records), who it was with, the answer it
     /// found, the questions asked, the entries drawn, and the brief.
     public init(_ scenario: Scenario, household: ScenarioHousehold, ending: ScenarioEnding, commitmentMatched: Bool?, party: String?,
-                answer: Answer?, questions: [String], drawn: Set<UUID>, brief: String?) {
+                answer: Answer?, questions: [String], draw: ScenarioDraw?, brief: String?) {
         let ask = scenario.ask
         var why: String?
         if scenario.endsAtQuestion {
@@ -182,11 +197,14 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
         self.why = why
 
         let needs = household.needs(scenario)
-        needsMet = needs.isEmpty ? nil : needs.isSubset(of: drawn)
+        needsMet = needs.isEmpty ? nil : draw.map { needs.isSubset(of: $0.brief.union($0.lastMile)) }
         let fine = needs.union(household.allowed(scenario))
         let slugs = Dictionary(household.ids.map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-        overDrawn = household.file.entries.map(\.id).filter { drawn.contains($0) && !fine.contains($0) }.map { id in
-            slugs[id] ?? household.domains[id].map { "household:\($0.rawValue)" } ?? "household"
+        let routed = Set(household.file.entries.filter { [.delivery, .place].contains($0.kind) && slugs[$0.id] == nil }.map(\.id))
+        overDrawn = draw.map { draw in
+            household.file.entries.map(\.id).filter { id in
+                !fine.contains(id) && (draw.brief.contains(id) || (draw.lastMile.contains(id) && !routed.contains(id)))
+            }.map { id in slugs[id] ?? household.domains[id].map { "household:\($0.rawValue)" } ?? "household" }
         }
 
         let counterparty = scenario.counterparty
