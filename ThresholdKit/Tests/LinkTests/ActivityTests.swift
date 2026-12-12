@@ -131,6 +131,7 @@ struct ActivityTests {
             case .questioned(let asked): asked.request == question ? "question" : "another question"
             case .asked(let asked): asked.request == ask ? "ask" : "another ask"
             case .granting: "grant"
+            case .choosing: "choice"
             case .phase: "phase"
             case .greeted: nil
             }

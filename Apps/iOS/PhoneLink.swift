@@ -90,6 +90,9 @@ final class PhoneLink {
     private(set) var granting: GrantPrompt?
     /// The grants put off with Not Now: their cards say they need an answer.
     private(set) var putOffGrants: Set<UUID> = []
+    /// The Mac's open choices (milestone 7, A5), soonest to expire first, each screened by the
+    /// phone's tripwire. The "Which one?" sheet comes with the moments' work.
+    private(set) var choices: [LinkWire.ChoiceAsk] = []
     /// The person's choice of calendars Threshold may use (Settings, Sources).
     var calendarChoices: CalendarChoices {
         didSet {
@@ -425,7 +428,13 @@ final class PhoneLink {
             questions.append(question)
             questions.sort { $0.expires < $1.expires }
             log.notice("question: \(question.profiles.count) profile(s), \(question.sensitive.count) entry(ies) marked to ask first")
+        case .choice(let choice):
+            choices.removeAll { $0.request == choice.request }
+            choices.append(choice)
+            choices.sort { $0.expires < $1.expires }
+            log.notice("choice: \(choice.options.count) option(s)\(choice.dropped > 0 ? ", \(choice.dropped) dropped by a tripwire" : "", privacy: .public)")
         case .withdrawn(let request, let because):
+            choices.removeAll { $0.request == request }
             remove(request, because == .expired ? .expired : .withdrawn)
             endQuestion(request, because == .expired ? .expired : .withdrawn)
             endGrant(request, because == .expired ? .expired : .withdrawn)

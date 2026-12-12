@@ -91,6 +91,13 @@ public actor LinkDesk {
             try await desk.question(task: task.id, question)
         }
 
+        /// Asks the person "Which one?" on the phone (milestone 7, A5), and waits for their pick,
+        /// Not Now, or the choice's expiry. Each option's row is screened first: one the
+        /// tripwire refuses is dropped and counted, and with none left nothing is asked.
+        public func choose(_ options: [ChoiceOption]) async throws -> ChoiceReply {
+            try await desk.choose(task: task.id, options)
+        }
+
         /// The sources the phone runs grants on, from its latest `Hello` (milestone 6).
         public var sources: [GrantSource] {
             desk.grantSources
@@ -132,6 +139,21 @@ public actor LinkDesk {
         }
     }
 
+    /// How a choice ended (milestone 7, A5): the ask as the phone was sent it, the person's
+    /// pick (nil for Not Now, a decline, the choice's expiry or its withdrawal, or nothing left
+    /// to show), and the options both ends' tripwires dropped.
+    public struct ChoiceReply: Sendable, Equatable {
+        public let ask: LinkWire.ChoiceAsk
+        public let pick: ChoiceOption.ID?
+        public let dropped: Int
+
+        public init(ask: LinkWire.ChoiceAsk, pick: ChoiceOption.ID?, dropped: Int) {
+            self.ask = ask
+            self.pick = pick
+            self.dropped = dropped
+        }
+    }
+
     public enum AskError: Error, Sendable, Equatable, CustomStringConvertible {
         case declined(String)
         case expired
@@ -158,6 +180,8 @@ public actor LinkDesk {
         case questioned(LinkWire.DrawQuestion)
         /// A grant waits for the person, likewise (milestone 6).
         case granting(LinkWire.GrantAsk)
+        /// A choice waits for the person, likewise (milestone 7, A5).
+        case choosing(LinkWire.ChoiceAsk)
         /// Task `task`'s phase changed, and its Live Activity has `token` (milestone 6, item 7):
         /// for the activity's push, which carries the phase alone.
         case phase(task: UUID, token: Data, state: TaskActivityState)
@@ -178,6 +202,7 @@ public actor LinkDesk {
         case context(CheckedContinuation<Compartment, Error>)
         case question(CheckedContinuation<Household.DrawAnswer, Error>, Household.DrawQuestion)
         case grant(CheckedContinuation<GrantReply, Error>, Grant)
+        case choice(CheckedContinuation<LinkWire.ChoiceAnswer, Error>, LinkWire.ChoiceAsk)
 
         /// Ends the wait unanswered, with the error its kind throws for `because`.
         func fail(_ because: LinkWire.WithdrawnBecause) {
@@ -196,6 +221,7 @@ public actor LinkDesk {
             case .context(let waiter): waiter.resume(throwing: error)
             case .question(let waiter, _): waiter.resume(throwing: error)
             case .grant(let waiter, _): waiter.resume(throwing: error)
+            case .choice(let waiter, _): waiter.resume(throwing: error)
             }
         }
     }
@@ -363,6 +389,8 @@ public actor LinkDesk {
                 return answer(raw.body)
             case .grantAnswer:
                 return answerGrant(raw.body)
+            case .choiceAnswer:
+                return answerChoice(raw.body)
             case .activityToken:
                 activity(try raw.decode(LinkWire.ActivityToken.self))
             default:
@@ -485,11 +513,11 @@ public actor LinkDesk {
     /// Task `id`'s phase, for its Live Activity's push, when it changed since the last.
     private func showPhase(_ id: UUID) {
         guard let entry = tasks[id], let token = entry.activity else { return }
-        // A grant waits for the person as a question does: the notes' step, needing them.
+        // A grant or a choice waits for the person as a question does, never as Face ID.
         let asking = requests.values.contains { open in
             guard open.task == id else { return false }
             switch open.waiter {
-            case .question, .grant: return true
+            case .question, .grant, .choice: return true
             default: return false
             }
         }
@@ -534,6 +562,19 @@ public actor LinkDesk {
         let frame = LinkWire.GrantAsk(grant: grant, expires: Date().addingTimeInterval(window / .seconds(1)))
         return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: window, waits: true,
                               notice: .granting(frame)) { .grant($0, grant) }
+    }
+
+    fileprivate func choose(task: UUID, _ options: [ChoiceOption]) async throws -> ChoiceReply {
+        let ask = tripwire.screened(LinkWire.ChoiceAsk(task: task, options: options, expires: Date().addingTimeInterval(window / .seconds(1))))
+        guard !ask.options.isEmpty else { return ChoiceReply(ask: ask, pick: nil, dropped: ask.dropped) }
+        do {
+            let answer: LinkWire.ChoiceAnswer = try await open(ask, request: ask.request, task: task, expires: ask.expires, window: window, waits: true,
+                                                               notice: .choosing(ask)) { .choice($0, ask) }
+            return ChoiceReply(ask: ask, pick: answer.pick, dropped: ask.dropped + answer.dropped)
+        } catch ContextError.declined, ContextError.expired, ContextError.withdrawn {
+            // The person didn't choose: no pick, and the task goes on without a buyer.
+            return ChoiceReply(ask: ask, pick: nil, dropped: ask.dropped)
+        }
     }
 
     /// Opens a request, sends `frame`, and waits for its answer, its expiry after `window`, or
@@ -642,6 +683,22 @@ public actor LinkDesk {
               case .question(let waiter, let question) = open.waiter else { return .handled }
         if question.admits(frame.answer) {
             waiter.resume(returning: frame.answer)
+        } else {
+            waiter.resume(throwing: ContextError.answerOutOfRange)
+        }
+        return .handled
+    }
+
+    /// The person's pick for an open choice; one for a choice that isn't open is dropped, and
+    /// one the choice doesn't admit (an option it didn't show) fails the wait.
+    private func answerChoice(_ body: Data) -> LinkDeskOutcome {
+        guard let frame = try? JSONDecoder().decode(LinkWire.ChoiceAnswer.self, from: body) else {
+            return .refuse(code: LinkWire.Code.unexpectedFrame, message: "a choiceAnswer frame didn't decode")
+        }
+        guard let open = take(frame.request, if: { if case .choice = $0 { true } else { false } }),
+              case .choice(let waiter, let ask) = open.waiter else { return .handled }
+        if ask.admits(frame) {
+            waiter.resume(returning: frame)
         } else {
             waiter.resume(throwing: ContextError.answerOutOfRange)
         }

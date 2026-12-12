@@ -200,6 +200,42 @@ final class FakeMac: Sendable {
         #expect(await bounded(serving) != nil)
     }
 
+    /// The choice over the link (milestone 7, A5): a row holding a value is dropped at the Mac
+    /// and counted, the frame goes through the host's tripwire whole, the logs show it and its
+    /// answer as types 72–73 in dialect 3, and nothing is withheld or refused.
+    @Test func aChoiceRunsEndToEndOverTheLinkWithATrippedRowDropped() async throws {
+        var tripped = ChoiceFramesTests.options
+        tripped[1].detail = "for \(Desks.canary)"
+        let options = tripped
+        let outcomes = Collected<String>()
+        let desk = LinkDesk { run in
+            do {
+                let reply = try await run.choose(options)
+                outcomes.add("picked \(reply.pick ?? "none"), \(reply.dropped) dropped")
+                await run.update(.completed, result: "1000")
+            } catch {
+                outcomes.add("\(error)")
+            }
+        }
+        let fixture = try await LinkFixture(desk: desk)
+        let session = try await fixture.open(fields: Desks.fields)
+        let phone = PhoneDesk()
+        let events = Next(phone.events)
+        let serving = Task { await phone.serve(session) }
+
+        let id = try await phone.submit("a linen shirt", source: .typed)
+        let choice = try #require(await events.first(5) { if case .choice(let choice) = $0 { choice } else { nil } })
+        #expect(choice.task == id && choice.options == [ChoiceFramesTests.options[0], ChoiceFramesTests.options[2]] && choice.dropped == 1)
+        try await phone.choose(choice.request, pick: choice.options[1].id)
+        #expect(await until { outcomes.all == ["picked oxford-shirt-blue, 1 dropped"] })
+        #expect(await until { await phone.heldCards.first?.state == .completed })
+        let entries = fixture.log.entries
+        #expect(entries.contains { $0.direction == .out && $0.type == "choiceAsk" } && entries.contains { $0.direction == .in && $0.type == "choiceAnswer" })
+        #expect(!entries.contains { $0.event == .withheld || $0.type == "error" }, "nothing withheld or refused")
+        session.close()
+        #expect(await bounded(serving) != nil)
+    }
+
     @Test func aSessionThatDropsGetsTheLatestCardsAndTheOpenAskOnTheNext() async throws {
         let gate = Latch<Void>()
         let desk = LinkDesk { run in

@@ -183,9 +183,9 @@ struct LinkFramesTests {
     // MARK: - Who sends what, where
 
     static let fromPhone: Set<LinkWire.FrameType> = [.hello, .enrollBegin, .enrollCertRequest, .enrollComplete, .taskSubmit, .taskCancel, .cardsSubscribe, .authorizationDecline, .release,
-                                                     .contextGrant, .drawAnswer, .activityToken, .grantAnswer]
+                                                     .contextGrant, .drawAnswer, .activityToken, .grantAnswer, .choiceAnswer]
     static let fromMac: Set<LinkWire.FrameType> = [.helloAck, .enrollChallenge, .enrollGrant, .enrollConfirmed, .taskAccepted, .card, .authorizationAsk, .releaseCleared, .authorizationWithdrawn,
-                                                   .contextAsk, .drawQuestion, .grantAsk]
+                                                   .contextAsk, .drawQuestion, .grantAsk, .choiceAsk]
     static let ceremony: Set<LinkWire.FrameType> = [.enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed]
 
     @Test(arguments: LinkWire.FrameType.allCases)
@@ -194,8 +194,8 @@ struct LinkFramesTests {
         #expect(type.sender == (either ? .either : Self.fromPhone.contains(type) ? .phone : .mac))
         #expect(type.channels == (type == .errorFrame ? [.session, .ceremony] : Self.ceremony.contains(type) ? [.ceremony] : [.session]))
         // The ask's body is a commitment since dialect 2 (milestone 6 breadth), as typed parts
-        // since dialect 3 (milestone 7, B4).
-        #expect(type.introducedIn == (type == .authorizationAsk ? 3 : 1))
+        // since dialect 3 (milestone 7, B4); the choice mid-task is new in dialect 3 (A5).
+        #expect(type.introducedIn == ([.authorizationAsk, .choiceAsk, .choiceAnswer].contains(type) ? 3 : 1))
     }
 
     @Test(arguments: LinkWire.FrameType.allCases)

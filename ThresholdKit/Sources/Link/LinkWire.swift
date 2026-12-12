@@ -49,12 +49,15 @@ public enum LinkWire {
         case activityToken = 69
         case grantAsk = 70
         case grantAnswer = 71
+        case choiceAsk = 72
+        case choiceAnswer = 73
 
         public static let channel = "the link"
 
         /// The first dialect that may send it (Reach's second wire rule). Nothing has shipped,
         /// so every type is in dialect 1 but the ask, whose body is a commitment since dialect 2
-        /// (milestone 6 breadth), as typed parts since dialect 3 (milestone 7, B4).
+        /// (milestone 6 breadth), as typed parts since dialect 3 (milestone 7, B4), and the
+        /// choice mid-task, new in dialect 3 (milestone 7, A5).
         public var introducedIn: UInt8 {
             switch self {
             case .hello, .helloAck, .ping, .pong, .errorFrame,
@@ -63,7 +66,7 @@ public enum LinkWire {
                  .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
                  .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken, .grantAsk, .grantAnswer:
                 1
-            case .authorizationAsk:
+            case .authorizationAsk, .choiceAsk, .choiceAnswer:
                 3
             }
         }
@@ -72,10 +75,10 @@ public enum LinkWire {
         public var sender: Sender {
             switch self {
             case .hello, .enrollBegin, .enrollCertRequest, .enrollComplete, .taskSubmit, .taskCancel, .cardsSubscribe,
-                 .authorizationDecline, .release, .contextGrant, .drawAnswer, .activityToken, .grantAnswer:
+                 .authorizationDecline, .release, .contextGrant, .drawAnswer, .activityToken, .grantAnswer, .choiceAnswer:
                 .phone
             case .helloAck, .enrollChallenge, .enrollGrant, .enrollConfirmed, .taskAccepted, .card,
-                 .authorizationAsk, .releaseCleared, .authorizationWithdrawn, .contextAsk, .drawQuestion, .grantAsk:
+                 .authorizationAsk, .releaseCleared, .authorizationWithdrawn, .contextAsk, .drawQuestion, .grantAsk, .choiceAsk:
                 .mac
             case .ping, .pong, .errorFrame:
                 .either
@@ -91,7 +94,7 @@ public enum LinkWire {
                 [.ceremony]
             case .hello, .helloAck, .ping, .pong, .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
                  .authorizationAsk, .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
-                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken, .grantAsk, .grantAnswer:
+                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken, .grantAsk, .grantAnswer, .choiceAsk, .choiceAnswer:
                 [.session]
             }
         }

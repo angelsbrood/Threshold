@@ -13,8 +13,8 @@ public enum TaskPart: Sendable, Equatable {
     /// screen for.
     case buyer(pick: Proposal, others: [ChoiceOption])
 
-    /// The most options a choice holds.
-    public static let most = 3
+    /// The most options a choice holds: the link's.
+    public static let most = LinkWire.ChoiceAsk.most
 
     /// Threshold's fixed words for the part, after the task. Nothing from a page or a model: the
     /// buyer's names the pick by the endpoint's own record.
@@ -143,6 +143,28 @@ public final class ScriptedChooser: Chooser {
     public func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? {
         asked.append(options)
         return pick.flatMap { options.indices.contains($0) ? options[$0].id : nil }
+    }
+}
+
+/// The person's pick on the phone's "Which one?" sheet, over the link (milestone 7, A5): each
+/// option's row screened by both ends' tripwires, a pick only among those shown, and none on Not
+/// Now, a decline or the choice's expiry. An answer naming an option it didn't show stops the task.
+@MainActor
+public final class LinkChooser: Chooser {
+    private let run: LinkDesk.Run
+    public private(set) var dropped = 0
+    /// The ask as the phone was sent it, once asked.
+    public private(set) var asked: LinkWire.ChoiceAsk?
+
+    public init(run: LinkDesk.Run) {
+        self.run = run
+    }
+
+    public func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? {
+        let reply = try await run.choose(options)
+        asked = reply.ask
+        dropped = reply.dropped
+        return reply.pick
     }
 }
 

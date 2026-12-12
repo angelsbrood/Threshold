@@ -1,9 +1,11 @@
+import Envelope
 import Foundation
 import Link
 import MockShop
 @testable import Loop
 @testable import Orchestrator
 import Providers
+import Synchronization
 import Testing
 
 /// A split task's pieces with no room (milestone 7, A5): `propose` against the shop's own records,
@@ -90,5 +92,43 @@ struct ChoosingTests {
         let plain = Footprint(agents: [], roomErased: true, checksPassed: true)
         #expect(!String(decoding: try JSONEncoder().encode(plain), as: UTF8.self).contains("choice"))
         #expect(try JSONDecoder().decode(Footprint.self, from: try JSONEncoder().encode(footprint)) == footprint)
+    }
+
+    /// What a desk sent, in memory.
+    final class Sent: Sendable {
+        let frames = Mutex<[any WireFrame<LinkWire.FrameType>]>([])
+        var send: LinkSend { { [self] frame in frames.withLock { $0.append(frame) } } }
+        var asks: [LinkWire.ChoiceAsk] { frames.withLock { $0.compactMap { $0 as? LinkWire.ChoiceAsk } } }
+    }
+
+    static func raw(_ frame: some WireFrame<LinkWire.FrameType>) throws -> RawFrame<LinkWire.FrameType> {
+        var reader = FrameReassembler<LinkWire.FrameType>(maxFrameLength: LinkWire.maxFrameLength)
+        return try reader.feed(FrameCodec.encode(frame))[0]
+    }
+
+    @Test("The link's chooser asks on the desk: the person's pick, both ends' dropped rows, and the ask as sent")
+    func theLinksChooser() async throws {
+        let options = [ChoiceOption(id: "white-graphic-t-shirt", name: "White graphic t-shirt", priceCents: 2400, host: DemoShop.host),
+                       ChoiceOption(id: "plain-white-t-shirt", name: "Plain white t-shirt", priceCents: 1800, host: DemoShop.host)]
+        let outcome = Mutex<String?>(nil)
+        let desk = LinkDesk { run in
+            let chooser = await LinkChooser(run: run)
+            let pick = try? await chooser.choose(options, task: "a white t-shirt")
+            let line = await "picked \(pick ?? "none"), \(chooser.dropped) dropped, \(chooser.asked?.options.count ?? 0) asked"
+            outcome.withLock { $0 = line }
+            await run.update(.completed, result: "1000")
+        }
+        let sent = Sent()
+        _ = await desk.attach(sent.send, fields: [])
+        _ = await desk.receive(try Self.raw(LinkWire.TaskSubmit(id: UUID(), text: "a white t-shirt", source: .typed)))
+        var ask: LinkWire.ChoiceAsk?
+        for _ in 0..<500 where ask == nil {
+            ask = sent.asks.first
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let request = try #require(ask?.request)
+        _ = await desk.receive(try Self.raw(LinkWire.ChoiceAnswer(request: request, pick: options[1].id, dropped: 1)))
+        for _ in 0..<500 where outcome.withLock({ $0 }) == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(outcome.withLock { $0 } == "picked plain-white-t-shirt, 1 dropped, 2 asked")
     }
 }

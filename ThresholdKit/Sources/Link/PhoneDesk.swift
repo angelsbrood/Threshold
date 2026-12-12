@@ -11,7 +11,7 @@ import Household
 ///   on each new session. The id is the phone's, so that never runs it twice.
 /// - Cards are held by revision: a higher one replaces a lower, and anything else is
 ///   ignored. Each new session starts with `CardsSubscribe`, naming what's held.
-/// - A request (an ask for authorization or for the context, a draw question or a grant) is kept by
+/// - A request (an ask for authorization or for the context, a draw question, a grant or a choice) is kept by
 ///   its id (one sent again is the same request) until it's answered, withdrawn or past its
 ///   expiry. One sent again after it was answered is a new request to the phone: the answer
 ///   may not have arrived, and the Mac drops a second one.
@@ -26,6 +26,9 @@ public actor PhoneDesk {
         case question(LinkWire.DrawQuestion)
         /// A grant for the person to allow or not (milestone 6).
         case grant(LinkWire.GrantAsk)
+        /// A choice for the person (milestone 7, A5), its rows screened by the phone's own
+        /// tripwire: one that trips is dropped and counted.
+        case choice(LinkWire.ChoiceAsk)
         case withdrawn(UUID, LinkWire.WithdrawnBecause)
         case cleared(LinkWire.ReleaseCleared)
     }
@@ -36,6 +39,8 @@ public actor PhoneDesk {
         case context(LinkWire.ContextAsk)
         case question(LinkWire.DrawQuestion)
         case grant(LinkWire.GrantAsk)
+        /// The choice as screened here, and how many rows the phone's tripwire dropped.
+        case choice(LinkWire.ChoiceAsk, droppedHere: Int)
 
         var expires: Date {
             switch self {
@@ -43,6 +48,7 @@ public actor PhoneDesk {
             case .context(let ask): ask.expires
             case .question(let question): question.expires
             case .grant(let ask): ask.expires
+            case .choice(let ask, _): ask.expires
             }
         }
     }
@@ -179,6 +185,16 @@ public actor PhoneDesk {
             case .grantAsk:
                 let ask = try raw.decode(LinkWire.GrantAsk.self)
                 if hold(ask.request, .grant(ask)) { continuation.yield(.grant(ask)) }
+            case .choiceAsk:
+                let sent = try raw.decode(LinkWire.ChoiceAsk.self)
+                let ask = tripwire.screened(sent)
+                guard hold(ask.request, .choice(ask, droppedHere: ask.dropped - sent.dropped)) else { break }
+                if ask.options.isEmpty {
+                    // Every row held a value: nothing to show, so no pick, said at once.
+                    try? choose(ask.request, pick: nil)
+                } else {
+                    continuation.yield(.choice(ask))
+                }
             case .authorizationWithdrawn:
                 let withdrawn = try raw.decode(LinkWire.AuthorizationWithdrawn.self)
                 guard requests.removeValue(forKey: withdrawn.request) != nil else { break }
@@ -317,6 +333,17 @@ public actor PhoneDesk {
         current.send(frame)
     }
 
+    /// Answers an open choice with the person's pick, by the option's id, or nil for Not Now,
+    /// with the rows the phone's tripwire dropped. A pick the choice didn't show isn't sent.
+    public func choose(_ request: UUID, pick: ChoiceOption.ID?) throws {
+        guard case .choice(let ask, let droppedHere)? = requests[request] else { throw DeskError.notOpen }
+        guard pick.map({ pick in ask.options.contains { $0.id == pick } }) ?? true else { throw DeskError.notOpen }
+        let frame = LinkWire.ChoiceAnswer(request: request, pick: pick, dropped: droppedHere)
+        try tripwire.check(frame)
+        let current = try answering(request)
+        current.send(frame)
+    }
+
     /// True while `request` is open here: held, not answered, withdrawn or past its expiry.
     public func isOpen(_ request: UUID) -> Bool {
         requests[request].map { $0.expires > now() } ?? false
@@ -348,6 +375,12 @@ public actor PhoneDesk {
         let now = now()
         return requests.values.compactMap { if case .question(let question) = $0, question.expires > now { question } else { nil } }
             .sorted { $0.expires < $1.expires }
+    }
+
+    /// The open choices, as screened here, soonest to expire first.
+    public var openChoices: [LinkWire.ChoiceAsk] {
+        let now = now()
+        return requests.values.compactMap { if case .choice(let ask, _) = $0, ask.expires > now { ask } else { nil } }.sorted { $0.expires < $1.expires }
     }
 
     /// The open grants, soonest to expire first.

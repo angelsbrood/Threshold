@@ -41,7 +41,7 @@ struct RepliesTests {
         let started = ContinuousClock.now
         #expect(await Replies.wait(in: url, after: 3, window: .milliseconds(300), every: .milliseconds(20)) == nil)
         #expect(started.duration(to: .now) >= .milliseconds(300))
-        Task {
+        let writer = Task {
             try await Task.sleep(for: .milliseconds(100))
             let handle = try FileHandle(forWritingTo: url)
             try handle.seekToEnd()
@@ -49,5 +49,6 @@ struct RepliesTests {
             try handle.close()
         }
         #expect(await Replies.wait(in: url, after: 3, window: .seconds(5), every: .milliseconds(20)) != nil)
+        try await writer.value
     }
 }

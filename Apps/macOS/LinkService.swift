@@ -141,6 +141,9 @@ final class LinkService {
         case .granting(let grant):
             // A grant asks the person something: its alert is a question's (milestone 6).
             send(PushSummary.payload(for: grant), for: "a grant", request: grant.request, expires: grant.expires, task: grant.task, kind: .question)
+        case .choosing(let choice):
+            // A choice asks the person something too: a question's alert, no option's words (milestone 7, A5).
+            send(PushSummary.payload(for: choice), for: "a choice", request: choice.request, expires: choice.expires, task: choice.task, kind: .question)
         case .phase(let task, let token, let state):
             show(state, on: token, task: task)
         }
