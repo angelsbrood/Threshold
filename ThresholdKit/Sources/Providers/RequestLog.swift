@@ -87,14 +87,25 @@ public final class RequestLog: Sendable {
     /// returns what it finds there: an evaluation's `never` phrases, by the evaluation's own
     /// matcher. It stops nothing; `heard` collects what it found, so a run can say what reached
     /// the provider.
+    ///
+    /// `screenStops` false (milestone 7, A4: decision 3's one extra arrangement, an inside planner
+    /// that reads the draw for an inside executor) keeps the screen armed but stopping nothing:
+    /// `screenPassed` counts the requests it would have stopped, and the pages are scored instead.
+    /// The tripwire always stops.
     public init(url: URL, tripwire: [String] = [], screen: [String] = [], brief: String? = nil,
-                watch: (@Sendable (String) -> [String])? = nil) throws {
+                watch: (@Sendable (String) -> [String])? = nil, screenStops: Bool = true) throws {
         lines = try JSONLines(url: url)
         needles = tripwire.map { Data($0.utf8) }.filter { !$0.isEmpty }
         self.screen = screen.compactMap(Phrase.detail)
         expected = Mutex(brief)
         self.watch = watch
+        self.screenStops = screenStops
     }
+
+    private let screenStops: Bool
+    private let passed = Mutex(0)
+    /// The requests the screen would have stopped, had it been stopping (decision 3's arrangement).
+    public var screenPassed: Int { passed.withLock { $0 } }
 
     /// From now on, each request should carry `brief`: the sharper brief, when the loop goes
     /// back once (milestone 4, item 4). The screen stays as it was.
@@ -121,7 +132,8 @@ public final class RequestLog: Sendable {
             throw trip(provider, step, .tripwire)
         }
         if wouldStop(text) {
-            throw trip(provider, step, .screen)
+            guard !screenStops else { throw trip(provider, step, .screen) }
+            passed.withLock { $0 += 1 }
         }
         let record = Record(provider: provider, step: step, time: Date(), bytes: body.count, sha256: body.sha256,
                             frames: frames, carriesBrief: brief.map { carried == $0 }, retry: retry ? true : nil)

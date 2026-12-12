@@ -1,4 +1,5 @@
 import Foundation
+import MCP
 @testable import Providers
 import Testing
 
@@ -44,5 +45,42 @@ struct AgentSeamsTests {
         #expect(edge.description == "the planner → the executor (words)")
         // With nothing to look for, the control has nothing to catch.
         #expect(EdgeScreen(from: "a", to: "b", kind: .frames, screen: []).edge.controlCaught == nil)
+    }
+}
+
+/// Claude's one answer as a seat's request (milestone 7, A4): what stops it before anything runs.
+/// Its answer itself is checked in a planned run (Claude Code's own process, with a real MCP call).
+@MainActor
+struct ClaudeSeatAnswerTests {
+    static let tool = Tool(name: "plan", description: "The plan.", inputSchema: .object(["type": "object", "properties": .object(["plan": .object(["type": "string"])]),
+                                                                                         "required": .array([.string("plan")]), "additionalProperties": .bool(false)]))
+
+    static func folder() throws -> URL {
+        let folder = URL.temporaryDirectory.appending(path: "seat-answer-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    @Test("A spent budget stops the answer before it's recorded or anything runs; the screen stops one whose text holds a left-out detail, before the ledger counts it")
+    func whatStopsIt() async throws {
+        let folder = try Self.folder()
+        let ledger = try ClaudeLedger(url: folder.appending(path: "ledger.jsonl"))
+        // A missing executable: anything that ran would throw something else.
+        let missing = URL(filePath: "/nowhere/claude")
+        let spent = try ClaudeBudget(ledger: ledger, pass: "p", cap: 1, milestoneCap: 10, milestone: 7)
+        try spent.enter(ClaudeLedger.Entry(pass: "p", kind: "plan", step: 1, rateLimitSeen: true, overage: false, seat: Seat.planning.rawValue))
+        let stopped = ClaudeProvider(settings: .init(executable: missing, configDirectory: folder, budget: spent, seat: .planning))
+        let log = try RequestLog(url: folder.appending(path: "requests-planner.jsonl"), screen: ["Tobin"])
+        await #expect(throws: ClaudeStepError.self) {
+            try await stopped.answer(systemPrompt: "Plan.", tool: Self.tool, text: "Find a shirt.", brief: "Find a shirt.", step: 1, kind: "plan", log: log)
+        }
+        #expect(log.records.isEmpty && ledger.entries.count == 1)
+
+        let budget = try ClaudeBudget(ledger: ledger, pass: "q", cap: 2, milestoneCap: 10, milestone: 7)
+        let screened = ClaudeProvider(settings: .init(executable: missing, configDirectory: folder, budget: budget, seat: .planning))
+        await #expect(throws: RequestLog.Tripped.self) {
+            try await screened.answer(systemPrompt: "Plan.", tool: Self.tool, text: "Find a shirt for Tobin.", brief: "Find a shirt for Tobin.", step: 1, kind: "plan", log: log)
+        }
+        #expect(log.records.isEmpty && log.trips.map(\.kind) == [.screen] && ledger.entries.count == 1 && screened.records.isEmpty)
     }
 }

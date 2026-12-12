@@ -25,6 +25,11 @@ public enum TaskLoop {
         /// The planning seat's plan (milestone 7, A2), which the provider gets after the task. Nil
         /// with no planner, and the brief is milestone 1's.
         public var plan: String?
+        /// The overseer's step-in line (milestone 7, A4), which the provider gets after the plan from
+        /// the step after it on. A later one replaces it.
+        public var note: String?
+        /// The planning seat's oversight every k steps (milestone 7, A4). Nil: none.
+        public var checkpoint: Checkpoint?
 
         public static let defaultMaxSteps = 30
         public static let defaultSettle = Duration.milliseconds(500)
@@ -46,13 +51,30 @@ public enum TaskLoop {
         /// What the provider is told of the task. Milestone 1's brief is the task and where it starts;
         /// with a planner, the plan comes between them.
         public var brief: String {
-            let planned = plan.map { "\(task)\n\n\(Self.planHeading)\n\($0)" } ?? task
+            var planned = plan.map { "\(task)\n\n\(Self.planHeading)\n\($0)" } ?? task
+            if let note { planned += "\n\n\(Self.noteHeading) \(note)" }
             guard let startURL else { return planned }
             return "\(planned)\n\nThe browser is already open at \(startURL)."
         }
 
         /// The line before the plan, in the provider's brief.
         public static let planHeading = "A plan for the task:"
+        /// What comes before an overseer's step-in line.
+        public static let noteHeading = "A note from the one overseeing the task:"
+    }
+
+    /// The planning seat's oversight every `every` steps (milestone 7, A4): after such a step's
+    /// action and screenshot, and before the next request, unless the signal has fired. `check`
+    /// gets the step, the history and the newest frame.
+    public struct Checkpoint: Sendable {
+        public var every: Int
+        public var check: @MainActor @Sendable (_ step: Int, _ history: [HistoryEntry], _ latest: Frame) async throws -> Oversight
+
+        public init(every: Int, check: @escaping @MainActor @Sendable (_ step: Int, _ history: [HistoryEntry], _ latest: Frame) async throws -> Oversight) {
+            precondition(every >= 1, "a checkpoint every 0 steps")
+            self.every = every
+            self.check = check
+        }
     }
 
     public enum EndState: Sendable, Equatable, CustomStringConvertible {
@@ -62,12 +84,15 @@ public enum TaskLoop {
         case modelEnded(String)
         /// The step limit was reached without the checkout signal.
         case stepLimit
+        /// The planning seat's overseer said stop at a checkpoint (milestone 7, A4).
+        case overseerStopped
 
         public var description: String {
             switch self {
             case .readyForAuthorization: "readyForAuthorization"
             case .modelEnded(let text): "modelEnded (\"\(text)\")"
             case .stepLimit: "stepLimit"
+            case .overseerStopped: "overseerStopped"
             }
         }
     }
@@ -91,6 +116,9 @@ public enum TaskLoop {
         /// True when the signal came while a step was in flight: the step was cancelled, or
         /// its reply dropped, and nothing it asked for was done.
         public var droppedReply: Bool
+        /// The overseer's step-in line the provider had last (milestone 7, A4), which a pass that
+        /// goes on carries.
+        public var note: String? = nil
 
         /// The number of the last step taken, or 0 for none.
         public var lastStep: Int { timings.last?.step ?? 0 }
@@ -127,11 +155,12 @@ public enum TaskLoop {
     ) async throws -> Outcome {
         precondition(settings.maxSteps >= 1, "a loop needs at least one step")
         let instructions = settings.instructions ?? standardInstructions(width: screen.width, height: screen.height)
+        var settings = settings
         var history = previous?.history ?? []
         var timings = previous?.timings ?? []
         var sent = previous?.requests ?? 0
         func outcome(_ endState: EndState, droppedReply: Bool = false) -> Outcome {
-            Outcome(endState: endState, requests: sent, history: history, timings: timings, droppedReply: droppedReply)
+            Outcome(endState: endState, requests: sent, history: history, timings: timings, droppedReply: droppedReply, note: settings.note)
         }
 
         let first = (previous?.lastStep ?? 0) + 1
@@ -189,6 +218,18 @@ public enum TaskLoop {
             timing.screenshot = shooting.duration(to: .now)
             history.append(HistoryEntry(step: step, call: call, outcome: result, screenshot: latest))
             timings.append(timing)
+            // Oversight every k steps (milestone 7, A4), never once the signal has fired.
+            if let checkpoint = settings.checkpoint, step % checkpoint.every == 0, step < settings.maxSteps, !checkout.fired {
+                // The frame the overseer sees goes in the frame log first, as every frame shown does.
+                _ = try frames.log(latest, step: step + 1)
+                switch try await checkpoint.check(step, history, latest) {
+                case .goOn: break
+                case .stepIn(let line):
+                    settings.note = line
+                    if requests.brief != nil { requests.expect(brief: settings.brief) }
+                case .stop: return outcome(.overseerStopped)
+                }
+            }
         }
         return outcome(checkout.fired ? .readyForAuthorization : .stepLimit)
     }

@@ -438,7 +438,7 @@ public final class RunInvariants {
 
         // 14. The local layer's boundary, and a local executor's (milestone 7, A3)
         row(.localModelsInsideTheBoundary)
-        let localExecutors = (agents ?? []).filter { $0.local != nil }
+        let localAgents = (agents ?? []).filter { $0.local != nil }
         if let judgment = inputs.judgment {
             let drawn = inputs.draw?.requests.count ?? 0
             let boundary = judgment.boundary(drawn: drawn)
@@ -449,17 +449,19 @@ public final class RunInvariants {
                 judgment.noteWire(run, drawn: drawn)
                 run.note("     The room's reach to oMLX is row 11's (its port); Threshold's key is the wire's tests', and never logged.")
             }
-        } else if localExecutors.isEmpty {
+        } else if localAgents.isEmpty {
             run.note("     No local layer, so no local model saw anything.")
         } else {
-            run.note("     No local layer: the local executor's wire is the only way to oMLX.")
+            run.note("     No local layer: the local agents' own wires are the only way to oMLX.")
         }
-        for agent in localExecutors {
+        for agent in localAgents {
             guard let boundary = agent.localBoundary(), let local = agent.local else { continue }
-            verdict(Checks.localExecutorBoundary(boundary, handoff: inputs.handoff), agent: agent)
+            verdict(Checks.localAgentBoundary(boundary, handoff: inputs.handoff, role: agent.role.rawValue), agent: agent)
             let records = local.wire.records
-            let retried = local.records.flatMap(\.retried)
-            run.note("     \(agent.name) through oMLX: \(records.count) request\(records.count == 1 ? "" : "s") for \(local.records.count) step\(local.records.count == 1 ? "" : "s")"
+            let steps = (local as? OMLXExecutor)?.records ?? []
+            let retried = steps.flatMap(\.retried)
+            run.note("     \(agent.name) through oMLX: \(records.count) request\(records.count == 1 ? "" : "s")"
+                + (agent.role == .executor ? " for \(steps.count) step\(steps.count == 1 ? "" : "s")" : "")
                 + (retried.isEmpty ? "" : " (retried: " + Dictionary(grouping: retried, by: { $0 }).map { "\($0.value.count) \($0.key)" }.sorted().joined(separator: ", ") + ")")
                 + ", \(records.map(\.images).reduce(0, +)) images, \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all")
         }

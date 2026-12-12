@@ -62,6 +62,9 @@ struct Run: AsyncParsableCommand {
     @Option(help: "With a local executor in the arrangement (I or Q in execution): its reasoning effort, off or a level oMLX takes, such as low or medium. Default: the model's own.")
     var executorEffort: String?
 
+    @Option(help: "With a planning seat (K, I, Q or C): how often it oversees the executor, in steps. A writing overseer is also asked at the model's end of turn; at the signal the judgment is the gate. Default 5.")
+    var overseeEvery: Int?
+
     /// The arrangement as given, or today's for --provider, checked against the boundary.
     func resolvedArrangement() throws -> Arrangement {
         if let arrangement {
@@ -256,6 +259,7 @@ struct Run: AsyncParsableCommand {
         options.local = local
         try options.arrange(try resolvedArrangement())
         options.executorEffort = executorEffort
+        if let overseeEvery { options.overseeEvery = overseeEvery }
         options.maxSteps = maxSteps
         options.stopAtCheckout = stopAtCheckout
         options.keepLocalFrames = keepLocalFrames
@@ -296,6 +300,10 @@ struct Run: AsyncParsableCommand {
         guard repeats >= 1 else { throw ValidationError("--repeat must be at least 1") }
         if executorEffort != nil {
             guard case .local = engine else { throw ValidationError("--executor-effort is for a local executor: I or Q in --arrangement's execution seat") }
+        }
+        if let overseeEvery {
+            guard overseeEvery >= 1 else { throw ValidationError("--oversee-every must be at least 1") }
+            guard let arrangement, (try? Arrangement.parse(arrangement, layer: Engine.localStandIns))?.planning != nil else { throw ValidationError("--oversee-every needs a planning seat in --arrangement") }
         }
         if let claudeMilestoneCap {
             guard engine == .claude else { throw ValidationError("--claude-milestone-cap is for Claude in a seat") }

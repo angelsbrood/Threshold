@@ -452,3 +452,113 @@ struct TaskLoopTests {
         #expect(settings.brief == "Buy socks.\n\nA plan for the task:\n1. Find them.\n2. Stop at the checkout.")
     }
 }
+
+/// The planning seat's oversight in the loop (milestone 7, A4).
+@MainActor
+@Suite("The task loop's checkpoints")
+struct TaskLoopCheckpointTests {
+    let settings = TaskLoop.Settings(task: "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.", settle: .zero)
+
+    /// A checkpoint that answers from a script, keeping the steps it was asked at.
+    @MainActor
+    private final class Overseer {
+        var answers: [Int: Oversight]
+        private(set) var askedAt: [Int] = []
+        private(set) var latest: [Frame] = []
+
+        init(_ answers: [Int: Oversight] = [:]) {
+            self.answers = answers
+        }
+
+        func checkpoint(every: Int) -> TaskLoop.Checkpoint {
+            TaskLoop.Checkpoint(every: every) { [self] step, history, latest in
+                askedAt.append(step)
+                self.latest.append(latest)
+                #expect(history.count == step)
+                return answers[step] ?? .goOn
+            }
+        }
+    }
+
+    @Test("The overseer is asked every k steps, after the step's screenshot, and never at the last step")
+    func everyK() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let overseer = Overseer()
+        var settings = settings
+        settings.maxSteps = 7
+        settings.checkpoint = overseer.checkpoint(every: 3)
+        let outcome = try await TaskLoop.run(settings, screen: FakeScreen(), provider: FakeProvider(Array(repeating: click(), count: 10)),
+                                             checkout: CheckoutWatch(), frames: logs.frames, requests: logs.requests)
+
+        #expect(outcome.endState == .stepLimit)
+        #expect(outcome.requests == 7)
+        #expect(overseer.askedAt == [3, 6])
+        #expect(overseer.latest.map { String(decoding: $0.png, as: UTF8.self) } == ["screen 3", "screen 6"])
+        #expect(outcome.note == nil)
+        #expect(logs.frames.records.map(\.sha256) == (0...6).map { Data("screen \($0)".utf8).sha256 }, "each frame once, the checkpoints' with the rest")
+    }
+
+    @Test("A step-in's line comes after the plan from the next request on, the request log expecting it; a later one replaces it")
+    func stepIn() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        var settings = settings
+        settings.plan = "1. Find the shirt.\n2. Stop at the checkout."
+        settings.maxSteps = 5
+        let requests = try RequestLog(url: logs.folder.appending(path: "briefed.jsonl"), brief: settings.brief)
+        let overseer = Overseer([2: .stepIn("Go back to the shirts."), 4: .stepIn("Choose size M.")])
+        settings.checkpoint = overseer.checkpoint(every: 2)
+        let provider = FakeProvider(Array(repeating: click(), count: 10))
+        let outcome = try await TaskLoop.run(settings, screen: FakeScreen(), provider: provider, checkout: CheckoutWatch(), frames: logs.frames, requests: requests)
+
+        let note = TaskLoop.Settings.noteHeading
+        let briefs = provider.received.map(\.brief)
+        #expect(briefs[0] == settings.brief && briefs[1] == settings.brief)
+        #expect(briefs[2] == settings.brief + "\n\n\(note) Go back to the shirts." && briefs[3] == briefs[2])
+        #expect(briefs[4] == settings.brief + "\n\n\(note) Choose size M.")
+        #expect(requests.records.allSatisfy { $0.carriesBrief == true })
+        #expect(outcome.note == "Choose size M.")
+    }
+
+    @Test("A stop ends the loop at once as the overseer's, with the frame it saw logged")
+    func stop() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        var settings = settings
+        settings.checkpoint = Overseer([2: .stop]).checkpoint(every: 2)
+        let provider = FakeProvider(Array(repeating: click(), count: 10))
+        let outcome = try await TaskLoop.run(settings, screen: FakeScreen(), provider: provider, checkout: CheckoutWatch(), frames: logs.frames, requests: logs.requests)
+
+        #expect(outcome.endState == .overseerStopped)
+        #expect(outcome.requests == 2)
+        #expect(provider.received.count == 2)
+        #expect(logs.frames.records.map(\.sha256) == ["screen 0", "screen 1", "screen 2"].map { Data($0.utf8).sha256 })
+    }
+
+    @Test("No checkpoint once the signal has fired")
+    func notAfterTheSignal() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let checkout = CheckoutWatch()
+        let screen = FakeScreen()
+        screen.afterAct = { if $0 == 2 { checkout.fire() } }
+        let overseer = Overseer()
+        var settings = settings
+        settings.checkpoint = overseer.checkpoint(every: 2)
+        let outcome = try await TaskLoop.run(settings, screen: screen, provider: FakeProvider(Array(repeating: click(), count: 10)),
+                                             checkout: checkout, frames: logs.frames, requests: logs.requests)
+
+        #expect(outcome.endState == .readyForAuthorization)
+        #expect(overseer.askedAt.isEmpty)
+    }
+
+    @Test("A step-in's line follows the plan and comes before where the browser starts")
+    func theBriefWithANote() {
+        var settings = TaskLoop.Settings(task: "Buy socks.", startURL: "http://shop.threshold.test/")
+        settings.note = "Go back."
+        #expect(settings.brief == "Buy socks.\n\nA note from the one overseeing the task: Go back.\n\nThe browser is already open at http://shop.threshold.test/.")
+        settings.plan = "1. Find them."
+        #expect(settings.brief == "Buy socks.\n\nA plan for the task:\n1. Find them.\n\nA note from the one overseeing the task: Go back.\n\nThe browser is already open at http://shop.threshold.test/.")
+    }
+}

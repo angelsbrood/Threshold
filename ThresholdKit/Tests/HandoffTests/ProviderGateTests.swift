@@ -128,4 +128,61 @@ struct ProviderGateTests {
         let seals: [any AgentSeal] = [gate, ProviderGate(CountingProvider())]
         #expect(seals.map { $0.sealedAt != nil } == [true, false])
     }
+    private var oversight: OversightRequest {
+        OversightRequest(point: .checkpoint, step: 5, brief: "the brief", given: "", report: "", frame: Frame(png: Data("screen".utf8), width: 1280, height: 800))
+    }
+
+    @Test("The planner's gate passes oversight through its seal as it does a plan; with no overseer it goes on, asking nothing (milestone 7, A4)")
+    func oversightThroughTheSeal() async throws {
+        let requests = try log()
+        #expect(try await PlanGate(ScriptedPlanner()).oversee(oversight, log: requests, step: 2) == .goOn)
+        #expect(requests.records.isEmpty)
+
+        let overseer = AnsweringOverseer()
+        let gate = PlanGate(ScriptedPlanner(), overseer: overseer)
+        #expect(try await gate.oversee(oversight, log: requests, step: 2) == .stepIn("Choose size M."))
+        #expect(overseer.asked == 1)
+        overseer.whileAnswering = { gate.seal() }
+        await #expect(throws: ProviderGate.Sealed(step: 3, replyDropped: true)) { _ = try await gate.oversee(self.oversight, log: requests, step: 3) }
+        await #expect(throws: ProviderGate.Sealed(step: 4, replyDropped: false)) { _ = try await gate.oversee(self.oversight, log: requests, step: 4) }
+        #expect(overseer.asked == 2, "a sealed overseer is never asked")
+        #expect(overseer.closes == 1, "the seal shuts the overseer's own way out, once")
+    }
+
+    @Test("A planner that oversees too is closed once at the seal")
+    func onePlannerClosedOnce() {
+        let both = ClosingOverseer()
+        let gate = PlanGate(both, overseer: both)
+        gate.seal()
+        gate.seal()
+        #expect(both.closes == 1)
+    }
+}
+
+/// An overseer that steps in, with a way out of its own.
+@MainActor
+private final class AnsweringOverseer: Overseer, ClosesAtTheSeal {
+    let name = "answering"
+    private(set) var asked = 0
+    private(set) var closes = 0
+    var whileAnswering: () -> Void = {}
+
+    func close() { closes += 1 }
+
+    func oversee(_ request: OversightRequest, log: RequestLog, step: Int) async throws -> Oversight {
+        asked += 1
+        whileAnswering()
+        return .stepIn("Choose size M.")
+    }
+}
+
+/// A planner that oversees too, with one way out.
+@MainActor
+private final class ClosingOverseer: PlanProvider, Overseer, ClosesAtTheSeal {
+    let name = "both"
+    private(set) var closes = 0
+
+    func close() { closes += 1 }
+    func plan(_ request: PlanRequest, log: RequestLog) async throws -> String { "1. Go." }
+    func oversee(_ request: OversightRequest, log: RequestLog, step: Int) async throws -> Oversight { .goOn }
 }

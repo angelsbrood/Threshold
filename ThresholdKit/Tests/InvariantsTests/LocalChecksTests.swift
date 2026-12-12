@@ -169,23 +169,23 @@ struct LocalChecksTests {
     func localExecutorBoundary() {
         let executor = [LocalBoundary.Request(time: at(600), outcome: "sent", images: 1), .init(time: at(620), outcome: "sent", images: 3),
                         .init(time: at(621), outcome: "sent", images: 3)]
-        let clean = Checks.localExecutorBoundary(LocalBoundary(wire: wire(requests: executor, made: 3, framesSent: 7), closedAt: at(690)), handoff: handoff())
+        let clean = Checks.localAgentBoundary(LocalBoundary(wire: wire(requests: executor, made: 3, framesSent: 7), closedAt: at(690)), handoff: handoff(), role: "executor")
         #expect(clean.passed && clean.invariant == .localModelsInsideTheBoundary, "\(clean.violations)")
         #expect(clean.checked == "the local executor's wire to oMLX on loopback closed before the handoff began: its 3 requests (7 images, each a frame the loop gave it) all went before, each sent with oMLX's cache off; the control: one more request was refused as closed")
         // A retry the request log didn't hold, and frames it didn't count.
-        #expect(Checks.localExecutorBoundary(LocalBoundary(wire: wire(requests: executor, made: 2, framesSent: 4), closedAt: at(690)), handoff: handoff()).violations
+        #expect(Checks.localAgentBoundary(LocalBoundary(wire: wire(requests: executor, made: 2, framesSent: 4), closedAt: at(690)), handoff: handoff(), role: "executor").violations
             == ["the wire's log holds 3 sent requests, against the 2 the executor's request log holds", "the wire carried 7 images, against the 4 frames its requests carried"])
-        #expect(Checks.localExecutorBoundary(LocalBoundary(wire: wire(requests: executor, made: 3, framesSent: 7), closedAt: nil), handoff: handoff()).violations
+        #expect(Checks.localAgentBoundary(LocalBoundary(wire: wire(requests: executor, made: 3, framesSent: 7), closedAt: nil), handoff: handoff(), role: "executor").violations
             == ["the local executor's wire was never closed"])
-        #expect(Checks.localExecutorBoundary(LocalBoundary(wire: wire(requests: executor, made: 3, framesSent: 7), closedAt: at(610)), handoff: handoff()).violations
+        #expect(Checks.localAgentBoundary(LocalBoundary(wire: wire(requests: executor, made: 3, framesSent: 7), closedAt: at(610)), handoff: handoff(), role: "executor").violations
             == ["2 requests to oMLX came after its wire closed"])
-        #expect(Checks.localExecutorBoundary(LocalBoundary(wire: wire(requests: executor, made: 3, framesSent: 7), closedAt: at(705)), handoff: handoff()).violations
+        #expect(Checks.localAgentBoundary(LocalBoundary(wire: wire(requests: executor, made: 3, framesSent: 7), closedAt: at(705)), handoff: handoff(), role: "executor").violations
             == ["the local executor's wire closed 5 ms after the handoff began"])
-        #expect(Checks.localExecutorBoundary(LocalBoundary(wire: wire(requests: executor, control: nil, made: 3, framesSent: 7), closedAt: at(690)), handoff: handoff()).violations
+        #expect(Checks.localAgentBoundary(LocalBoundary(wire: wire(requests: executor, control: nil, made: 3, framesSent: 7), closedAt: at(690)), handoff: handoff(), role: "executor").violations
             == ["the control: one more request through the closed wire was let through"])
-        #expect(Checks.localExecutorBoundary(LocalBoundary(wire: nil, closedAt: at(690)), handoff: handoff()).violations == ["the local executor has no wire"])
+        #expect(Checks.localAgentBoundary(LocalBoundary(wire: nil, closedAt: at(690)), handoff: handoff(), role: "executor").violations == ["the local executor has no wire"])
         // Without a handoff (the run stopped short), closed by the run's end.
-        #expect(Checks.localExecutorBoundary(LocalBoundary(wire: wire(requests: executor, made: 3, framesSent: 7), closedAt: at(690)), handoff: nil).checked.contains("closed before the run ended"))
+        #expect(Checks.localAgentBoundary(LocalBoundary(wire: wire(requests: executor, made: 3, framesSent: 7), closedAt: at(690)), handoff: nil, role: "executor").checked.contains("closed before the run ended"))
     }
 
     @Test("Where the handoff began: its first line after the signal and the seal")

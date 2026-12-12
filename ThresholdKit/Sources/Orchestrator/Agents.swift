@@ -25,13 +25,13 @@ public final class RunAgent {
     public let requests: RequestLog
     /// Claude's adapter, when Claude fills the seat.
     public let claude: ClaudeProvider?
-    /// The local executor, when a model on oMLX fills the seat (milestone 7, A3): row 14 checks
-    /// its wire.
-    public let local: OMLXExecutor?
+    /// The local model's own wire, when a model on oMLX fills the seat (milestone 7, A3–A4): the
+    /// executor's or the planner's. Row 14 checks it.
+    public let local: (any LocalWired)?
 
     public var isInside: Bool { engine.isInside }
 
-    init(role: Role, seat: Seat, engine: Engine, seal: any AgentSeal, requests: RequestLog, claude: ClaudeProvider?, local: OMLXExecutor? = nil) {
+    init(role: Role, seat: Seat, engine: Engine, seal: any AgentSeal, requests: RequestLog, claude: ClaudeProvider?, local: (any LocalWired)? = nil) {
         self.role = role
         self.seat = seat
         self.engine = engine
@@ -57,9 +57,9 @@ public final class RunAgent {
              controlCaught: planted.map { requests.wouldStop("A planted sentence: \($0).") })
     }
 
-    /// Row 14's record of the local executor's wire: its sent count should be its request log's
-    /// records (a step's, and each retry), and its images the frames those carried. Nil for any
-    /// other agent.
+    /// Row 14's record of a local agent's wire: its sent count should be its request log's
+    /// records (each step's, and each retry; the planner's one), and its images the frames those
+    /// carried. Nil for an agent with no wire of its own.
     func localBoundary() -> LocalBoundary? {
         guard let local else { return nil }
         let wire = local.wire

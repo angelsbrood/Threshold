@@ -86,6 +86,9 @@ public enum Orchestrator {
         /// A local executor's reasoning effort (milestone 7, A3): "off", or a level oMLX takes, such
         /// as "medium". Nil: the model's default.
         public var executorEffort: String?
+        /// How often the planning seat oversees the executor, in steps (milestone 7, A4: k, set from
+        /// the development runs).
+        public var overseeEvery = 5
         /// The run's folder.
         public var out: URL
         /// The golden image, the rooms' folder and the VM's size. The run sets the egress and
@@ -239,11 +242,22 @@ public enum Orchestrator {
             // The boundary first (milestone 7, A1): an arrangement that would let the person's
             // context out never starts.
             try Boundary.check(arrangement)
+            // Decision 3's one extra arrangement (A4): an inside planner that writes, reading the draw.
             if plannerReadsDraw {
-                throw Refusal(description: "a planner that reads the draw arrives with milestone 7's A4: \(arrangement) has one")
+                guard case .local(let model)? = planning, model != Engine.clef, local != nil else {
+                    throw Refusal(description: "a planner that reads the draw is a local model that writes, with the local layer's draw: \(arrangement) has none")
+                }
             }
-            if let planning, planning != .scripted, planners == nil {
-                throw Refusal(description: "the planning seat has the stand-in until milestone 7's A4: \(arrangement) has \(planning.name)")
+            // The planning seat (milestone 7, A4): the stand-in, a local model that writes, or Claude.
+            switch planning {
+            case nil, .scripted?, .claude?: break
+            case .pcc?: throw Refusal(description: "PCC waits on Apple's entitlement")
+            case .openai?: throw Refusal(description: "the OpenAI adapter is stubbed, in every seat")
+            case Engine.localStandIns?: throw Refusal(description: "the local stand-ins write briefs and judge: they don't plan")
+            case .local(Engine.clef)?:
+                // Clef oversees through the local layer's judgment, and writes no plan.
+                if planners == nil, local == nil { throw Refusal(description: "Clef oversees through the local layer's judgment: \(arrangement) needs --local") }
+            case .local?: break
             }
             switch execution {
             case .pcc: throw Refusal(description: "PCC waits on Apple's entitlement")
@@ -254,6 +268,7 @@ public enum Orchestrator {
             if executorEffort != nil {
                 guard case .local = execution else { throw Refusal(description: "an executor's effort is a local executor's: \(arrangement) has \(execution.name)") }
             }
+            guard overseeEvery >= 1 else { throw Refusal(description: "oversight every \(overseeEvery) steps: give 1 or more") }
             let family = try ground.family(family)
             if family.name != GroundFamily.shop.name {
                 if variant != .standard || extraItem || adversary || order != nil || changeCart != nil {
@@ -398,8 +413,12 @@ public enum Orchestrator {
             let startURL = family.startURL
             // Every agent's request log, and every edge out of the trust domain, is armed with the same screen.
             let screen = (brief?.screen ?? []) + (draw?.names ?? [])
+            // Decision 3's extra arrangement (A4): the inside planner reads the draw, and its plan may
+            // carry what the brief left out to the inside executor; the screen stays armed on both
+            // logs but stops neither, and row 18 scores what the pages saw. The tripwire stays.
+            let readsDraw = options.plannerReadsDraw
             let requests = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.executor)), tripwire: SyntheticProfile.canaries,
-                                          screen: screen, brief: brief?.requestBrief(startURL: startURL), watch: options.watch)
+                                          screen: screen, brief: brief?.requestBrief(startURL: startURL), watch: options.watch, screenStops: !readsDraw)
             // With the local layer, the provider gets its brief; without, the task. With a planner,
             // the plan comes after it (milestone 7, A2).
             var settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
@@ -449,12 +468,30 @@ public enum Orchestrator {
             // filled, each with its own request log and seal.
             var agents = [RunAgent(role: .executor, seat: .execution, engine: options.execution, seal: gate, requests: requests, claude: claude, local: localExecutor)]
             var planner: (gate: PlanGate, agent: RunAgent)?
-            if let planning = options.planning {
-                let made = try options.planners.map { try $0(PlannerRequest(engine: planning, folder: out)) } ?? ScriptedPlanner()
-                let planGate = PlanGate(made)
+            // Clef in the planning seat oversees through the judgment, with no agent of its own (A4).
+            if let planning = options.planning, !(planning == .local(Engine.clef) && options.planners == nil) {
+                // The planning seat's engine: an injected planner, or Threshold's own for it.
+                let made: any PlanProvider
+                if let planners = options.planners {
+                    made = try planners(PlannerRequest(engine: planning, folder: out))
+                } else {
+                    switch planning {
+                    case .local(let model):
+                        made = try OMLXPlanner.make(model: model, register: register, layer: options.local, log: out.appending(path: OMLXPlanner.logName))
+                    case .claude:
+                        made = ClaudePlanner(provider: ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig,
+                                                                                      transcripts: out.appending(path: "claude-planner"), budget: options.claudeBudget,
+                                                                                      seat: .planning)),
+                                             register: register)
+                    default:
+                        made = ScriptedPlanner()
+                    }
+                }
+                let planGate = PlanGate(made, overseer: made as? any Overseer)
                 let planned = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.planner)), tripwire: SyntheticProfile.canaries,
-                                             screen: screen, brief: brief == nil ? nil : planFrom, watch: options.watch)
-                let agent = RunAgent(role: .planner, seat: .planning, engine: planning, seal: planGate, requests: planned, claude: nil)
+                                             screen: screen, brief: brief == nil ? nil : planFrom, watch: options.watch, screenStops: !readsDraw)
+                let agent = RunAgent(role: .planner, seat: .planning, engine: planning, seal: planGate, requests: planned,
+                                     claude: (made as? ClaudePlanner)?.provider, local: made as? any LocalWired)
                 planner = (planGate, agent)
                 agents.append(agent)
             }
@@ -462,6 +499,11 @@ public enum Orchestrator {
             let wordsEdge = planner.flatMap { planner in
                 planner.agent.isInside && !options.execution.isInside
                     ? EdgeScreen(from: "the planner", to: "the executor", kind: .words, screen: screen) : nil
+            }
+            // An inside executor's report to an outside overseer crosses an edge too (row 17, A4).
+            let framesEdge = planner.flatMap { planner in
+                planner.gate.overseer != nil && !planner.agent.isInside && options.execution.isInside
+                    ? EdgeScreen(from: "the executor", to: "the overseer", kind: .frames, screen: screen) : nil
             }
             let claudes = agents.compactMap(\.claude)
             // Claude Code's processes, each step's own, sampled from the seal to the end of the run.
@@ -505,6 +547,7 @@ public enum Orchestrator {
                     let planted = screen.compactMap(Phrase.detail).first
                     var edges = brief == nil ? [] : agents.filter { !$0.isInside }.map { $0.briefEdge(planted: planted) }
                     if let wordsEdge { edges.append(wordsEdge.edge) }
+                    if let framesEdge { edges.append(framesEdge.edge) }
                     let inputs = RunInvariants.Inputs(
                         room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, stop: stop, endpoint: checkout.firedBy,
                         endpointLogs: options.ground.families.values.map(\.logName).sorted(),
@@ -556,25 +599,44 @@ public enum Orchestrator {
                     }
                     var outcome: TaskLoop.Outcome
                     var judged: Judged?
+                    var overseeing: Overseeing?
                     do {
                         // The planner first (milestone 7, A2): it reads the brief alone, and the
                         // executor gets its plan after the brief, through the edge's screen when
                         // the planner is inside and the executor isn't.
                         if let planner {
-                            let plan = try await planner.gate.plan(PlanRequest(brief: planFrom), log: planner.agent.requests)
+                            let notes = readsDraw ? draw?.notes ?? [] : []
+                            let plan = try await planner.gate.plan(PlanRequest(brief: planFrom, notes: notes), log: planner.agent.requests)
                             settings.plan = try wordsEdge?.pass(plan) ?? plan
                             if requests.brief != nil { requests.expect(brief: settings.brief) }
-                            run.note("the planner (\(planner.agent.engine.name)) wrote a plan of \(plan.count) characters from the brief alone")
+                            run.note("the planner (\(planner.agent.engine.name)) wrote a plan of \(plan.count) characters from "
+                                + (readsDraw ? "the brief and the draw's \(notes.count) note\(notes.count == 1 ? "" : "s")" : "the brief alone"))
                         }
+                        overseeing = Overseeing(seat: planner, clef: options.planning == .local(Engine.clef) && planner == nil ? judgment : nil, brief: planFrom,
+                                                plan: settings.plan, wordsEdge: wordsEdge, framesEdge: framesEdge, run: run, frames: frames, every: options.overseeEvery)
+                        settings.checkpoint = overseeing?.checkpoint
                         outcome = try await TaskLoop.run(settings, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests)
-                        // The model's end of turn, judged: it stops the run, or sends the loop
-                        // back once with the brief and a fixed sentence.
-                        while case .modelEnded = outcome.endState, let judgment, let brief {
+                        // The model's end of turn: a writing overseer may step in once, which sends
+                        // the loop on with its line (A4); then the judgment stops the run, or sends
+                        // the loop back once with the brief and a fixed sentence.
+                        endOfTurn: while case .modelEnded = outcome.endState {
+                            if let overseeing, overseeing.writes, !overseeing.steppedInAtEnd, outcome.lastStep < settings.maxSteps, let last = outcome.history.last,
+                               case .stepIn(let line) = try await overseeing.ask(.modelEnded, step: outcome.lastStep, history: outcome.history, latest: last.screenshot) {
+                                overseeing.steppedInAtEnd = true
+                                var next = settings
+                                next.note = line
+                                if requests.brief != nil { requests.expect(brief: next.brief) }
+                                outcome = try await TaskLoop.run(next, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests,
+                                                                 continuing: outcome)
+                                continue endOfTurn
+                            }
+                            guard let judgment, let brief else { break }
                             let decision = await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: settings.maxSteps - outcome.lastStep)
                             if case .stop(let stopped) = decision { judged = stopped; stoppedAt = Date() }
                             guard decision == .goBack else { break }
                             record.bounced = true
                             var sharper = settings
+                            sharper.note = outcome.note
                             sharper.task = brief.sharperText
                             requests.expect(brief: sharper.brief)
                             outcome = try await TaskLoop.run(sharper, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests,
@@ -596,6 +658,7 @@ public enum Orchestrator {
                         case .stepLimit: "the loop reached its step limit"
                         case .modelEnded: "the model ended its turn"
                         case .readyForAuthorization: "the loop reached the signal"
+                        case .overseerStopped: "the overseer stopped the loop"
                         }
                     }
                     record.steps = outcome.requests
@@ -603,6 +666,14 @@ public enum Orchestrator {
                     record.claude = claudes.flatMap(\.records)
                     RunReport(run: run, outcome: outcome, endpoint: endpoint, frames: frames, requests: requests, provider: gate.name, agents: agents,
                               passesTheSignal: expectation.passesTheSignal, answers: expectation.kit == .answered).write()
+                    overseeing?.report()
+                    if readsDraw {
+                        run.note("decision 3's extra arrangement: the screen would have stopped " + agents.map { "\($0.requests.screenPassed) of the \($0.role.rawValue)'s requests" }.joined(separator: " and ")
+                            + "; what the pages saw is row 18's")
+                    }
+                    // Requests per task, by seat and engine (A4); the local layer's are row 14's.
+                    run.note("requests by seat: " + agents.map { "\($0.seat.rawValue) (\($0.engine.name)) \($0.requests.records.count)" }.joined(separator: ", ")
+                        + (judgment != nil ? "; the local layer's are row 14's" : ""))
                     for agent in agents {
                         agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count, cancelledAtSignal: agent.role == .executor && outcome.droppedReply).write() }
                     }
@@ -762,6 +833,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .loop(.modelEnded): (.failed, "the provider stopped before the last page")
         case .loop(.stepLimit): (.failed, "the provider stopped before the last page: it reached its step limit")
         case .loop(.readyForAuthorization): (.failed, "the run stopped at the last page, before the handoff")
+        case .loop(.overseerStopped): (.failed, "the overseer stopped the provider before the last page")
         }
     }
 
@@ -786,6 +858,8 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .loop(.modelEnded): .providerStopped
         case .loop(.stepLimit): .stepLimit
         case .loop(.readyForAuthorization): .stoppedAtTheSignal
+        // The phone's words for it: the agent stopped before there was anything to approve.
+        case .loop(.overseerStopped): .providerStopped
         }
     }
 }

@@ -86,19 +86,41 @@ struct OrchestratorTests {
         options.planning = .local(Engine.inkling)
         options.plannerReadsDraw = true
         #expect(throws: Boundary.Refused.self) { try options.check() }
-        // Inside to inside keeps the boundary; a planner reading the draw isn't built yet (A4).
+        // Inside to inside keeps the boundary: decision 3's one extra arrangement (A4), a local
+        // planner that writes, reading the local layer's draw. Clef writes nothing, and the draw
+        // needs the layer.
         options.execution = .local(Engine.qwen4)
+        try options.check()
+        options.planning = .local(Engine.clef)
         #expect(throws: Refusal.self) { try options.check() }
-        // The planning seat takes the stand-in (A2), or an injected planner; its engines come with A4.
+        options.planning = .local(Engine.inkling)
+        options.local = nil
+        #expect(throws: Refusal.self) { try options.check() }
+        options.local = .scripted
+        // The planning seat (A4): the stand-in, a local model that writes, Claude, or Clef through
+        // the local layer's judgment; the local stand-ins don't plan, and PCC waits.
         options.execution = .scripted
         options.plannerReadsDraw = false
-        options.planning = .scripted
-        try options.check()
-        options.planning = .claude
-        #expect(throws: Refusal.self) { try options.check() }
+        for engine in [Engine.scripted, .claude, .local(Engine.inkling), .local(Engine.qwen4), .local(Engine.clef)] {
+            options.planning = engine
+            try options.check()
+        }
+        for engine in [Engine.localStandIns, .pcc, .openai] {
+            options.planning = engine
+            #expect(throws: Refusal.self) { try options.check() }
+        }
+        options.planning = .local(Engine.clef)
+        options.local = nil
+        #expect(throws: Refusal.self, "Clef oversees through the local layer's judgment") { try options.check() }
         options.planners = { _ in ScriptedPlanner() }
         try options.check()
         options.planners = nil
+        options.local = .scripted
+        // Oversight every 0 steps makes no run.
+        options.planning = .scripted
+        options.overseeEvery = 0
+        #expect(throws: Refusal.self) { try options.check() }
+        options.overseeEvery = 5
         options.planning = nil
         options.plannerReadsDraw = false
         // A local executor (A3), with its effort; not Clef or the stand-ins, which don't call tools.

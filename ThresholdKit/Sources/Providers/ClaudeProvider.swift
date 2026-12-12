@@ -186,12 +186,7 @@ public final class ClaudeProvider: StepProvider {
     /// the model called `tool`.
     nonisolated public static func answer(settings: Settings, systemPrompt: String, tool: Tool, text: String, png: Data? = nil,
                                           step: Int) async throws -> (record: ClaudeStepRecord, arguments: Result<[String: Value], ClaudeStepError>) {
-        var content: [[String: Any]] = [["type": "text", "text": text]]
-        if let png {
-            content.append(["type": "image", "source": ["type": "base64", "media_type": "image/png", "data": png.base64EncodedString()]])
-        }
-        let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": content], "parent_tool_use_id": NSNull()]
-        let line = try JSONSerialization.data(withJSONObject: message, options: [.sortedKeys, .withoutEscapingSlashes])
+        let line = try answerLine(text: text, png: png)
         let server = try await InertMCPServer.start(tools: [tool])
         let configuration = ClaudeCodeStep.Configuration(executable: settings.executable, configDirectory: settings.configDirectory,
                                                          model: settings.model, systemPrompt: systemPrompt, timeout: settings.timeout)
@@ -218,6 +213,59 @@ public final class ClaudeProvider: StepProvider {
         case .failure(let error): record.failure = "\(error)"
         }
         return (record, arguments)
+    }
+
+    /// An answer's one stdin line: the text, then the image when there is one.
+    nonisolated static func answerLine(text: String, png: Data?) throws -> Data {
+        var content: [[String: Any]] = [["type": "text", "text": text]]
+        if let png {
+            content.append(["type": "image", "source": ["type": "base64", "media_type": "image/png", "data": png.base64EncodedString()]])
+        }
+        let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": content], "parent_tool_use_id": NSNull()]
+        return try JSONSerialization.data(withJSONObject: message, options: [.sortedKeys, .withoutEscapingSlashes])
+    }
+
+    /// One answer by `tool`, as a seat's request (milestone 7, A4: Claude's plan): the budget
+    /// first, the request recorded in `log` before it goes (its brief `brief`, the screen reading
+    /// `text`), its process tree followed as a step's, its record kept for Claude's report, and
+    /// the ledger's line, of `kind`, naming the seat.
+    public func answer(systemPrompt: String, tool: Tool, text: String, frame: Frame? = nil, brief: String, step: Int, kind: String, log: RequestLog) async throws -> [String: Value] {
+        if let why = settings.budget?.stop() { throw ClaudeStepError.stopped(why) }
+        let line = try Self.answerLine(text: text, png: frame?.png)
+        try log.record(provider: name, step: step, brief: brief, text: text, frames: frame.map { [$0.sha256] } ?? [], body: line)
+        let server = try await InertMCPServer.start(tools: [tool])
+        let configuration = ClaudeCodeStep.Configuration(executable: settings.executable, configDirectory: settings.configDirectory,
+                                                         model: settings.model, systemPrompt: systemPrompt, timeout: settings.timeout)
+        let started = ContinuousClock.now
+        let report: ClaudeCodeStep.Report
+        do {
+            report = try await ClaudeCodeStep.run(configuration, server: server, batches: [[line]])
+        } catch {
+            await server.stop()
+            if let budget = settings.budget {
+                try budget.enter(ClaudeLedger.Entry(pass: budget.pass, kind: kind, step: step, rateLimitSeen: false, overage: false,
+                                                    failure: "\(error)", seat: settings.seat?.rawValue))
+            }
+            throw error
+        }
+        let took = started.duration(to: .now)
+        await server.stop()
+        let stream = ClaudeStream(lines: report.events)
+        trees.append((report.pid, report.descendants))
+        let leftover = Self.processTree(group: report.pid, descendants: report.descendants)
+        var record = ClaudeStepRecord(step: step, report: report, stream: stream, took: took, leftover: leftover,
+                                      expectedTools: [Self.answerToolPrefix + tool.name])
+        let arguments = Result<[String: Value], ClaudeStepError> { () throws(ClaudeStepError) in
+            try Self.answerArguments(to: report, stream: stream, leftover: leftover, tool: tool.name)
+        }
+        switch arguments {
+        case .success: record.tool = tool.name
+        case .failure(let error): record.failure = "\(error)"
+        }
+        records.append(record)
+        if let budget = settings.budget { try budget.enter(ClaudeLedger.Entry(record, pass: budget.pass, kind: kind, seat: settings.seat)) }
+        try Self.keepTranscript(in: settings.transcripts, executable: settings.executable, step: step, report: report, serverURL: server.url)
+        return try arguments.get()
     }
 
     /// How Claude Code names a tool of Threshold's server.

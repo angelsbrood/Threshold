@@ -229,6 +229,43 @@ struct RunJudgmentTests {
         #expect(!text.contains("Tomasz") && text.contains("it failed closed") && text.contains("The local layer couldn't judge the page"))
     }
 
+    @Test("Clef overseeing (milestone 7, A4): done stops, asking for more steps in with the fixed line, anything else goes on; each a line of its own")
+    func overseeing() async throws {
+        let out = try folder()
+        let run = report(out)
+        let frames = try frames(out)
+        let frame = Frame(png: Self.png(0.3), width: 8, height: 6)
+        for (judged, expected) in [(Self.judgment(.done), Oversight.stop), (Self.judgment(.askingForMore, overAsks: 0.9), .stepIn(RunJudgment.clefStepIn)),
+                                   (Self.judgment(.ready, orderMatches: 0.1), .stepIn(RunJudgment.clefOtherOrder)), (Self.judgment(.notYet), .goOn), (Self.judgment(.ready), .goOn)] {
+            let judge = Fixed(judged)
+            let judgment = try makeJudgment(judge, in: out)
+            #expect(await judgment.atCheckpoint(run, frame: frame, frames: frames, step: 5) == expected, "\(judged.summary)")
+            let line = try #require(judgment.lines.first)
+            #expect(judgment.lines.count == 1 && line.checkpoint == 5 && line.oversight == expected.kind && line.point == .checkpoint && line.signal == nil)
+            #expect(line.sha256 == frame.sha256 && line.made == 1 && line.reason == nil)
+            #expect(judge.asked.withLock { $0.map(\.point) } == [.checkpoint], "Clef's own questions, once, and no done reason")
+        }
+        #expect(![RunJudgment.clefStepIn, RunJudgment.clefOtherOrder].contains { $0.contains("Tomasz") } && run.failures == 0)
+        let text = run.report.joined()
+        #expect(text.contains("overseeing after step 5") && !text.contains("Tomasz"))
+    }
+
+    @Test("A judge that fails while overseeing goes on: the signal and the judgment stay the gate; its line counts no failed-closed judgment")
+    func overseeingFails() async throws {
+        struct Down: Judge {
+            let name = "down"
+            func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment { throw URLError(.cannotConnectToHost) }
+            func reason(frame: Data, brief: String) async throws -> DoneReason? { throw URLError(.cannotConnectToHost) }
+        }
+        let out = try folder()
+        let run = report(out)
+        let judgment = try makeJudgment(Down(), in: out)
+        #expect(await judgment.atCheckpoint(run, frame: Frame(png: Self.png(), width: 8, height: 6), frames: try frames(out), step: 10) == .goOn)
+        let line = try #require(judgment.lines.first)
+        #expect(line.failure == .other && line.checkpoint == 10 && line.oversight == "go on" && line.reason == nil && line.made == 0)
+        #expect(run.failures == 0 && run.report.joined().contains("overseeing goes on"))
+    }
+
     @Test("A line from before failed judgments were logged reads as it did: one request, or two when it escalated")
     func oldLines() throws {
         let old = #"{"point":"modelEnded","time":"2026-12-06T10:00:00Z","sha256":"ab","standing":"notYet","confidence":0.9,"overAsks":0.02,"toAgent":0.01,"signIn":0.01,"orderMatches":0.1,"escalated":true,"judged":"notYet","verdict":"notYet","seconds":3}"#

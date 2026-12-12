@@ -175,14 +175,17 @@ extension Checks {
                        violations)
     }
 
-    /// Row 14 for a local executor (milestone 7, A3): its own wire to oMLX, closed at the seal
-    /// (or at the run's end, when it never sealed), on loopback with the cache off. Its sent count
-    /// is its requests (one a step, and each retry); its images, the frames its requests carried.
-    public static func localExecutorBoundary(_ boundary: LocalBoundary, handoff: [HandoffLog.Entry]?) -> Verdict {
-        let (violations, before, sent, images) = wireViolations(boundary, handoff: handoff, words: .executor)
-        let missing = boundary.wire == nil ? ["the local executor has no wire"] : []
+    /// Row 14 for a local agent (milestone 7, A3–A4): its own wire to oMLX, closed at the seal (or
+    /// at the run's end, when it never sealed), on loopback with the cache off. `role` names it:
+    /// "executor", "planner". Its sent count is its request log's records (each step's, and each
+    /// retry); its images, the frames those carried.
+    public static func localAgentBoundary(_ boundary: LocalBoundary, handoff: [HandoffLog.Entry]?, role: String) -> Verdict {
+        let words = WireWords.agent(role)
+        let (violations, before, sent, images) = wireViolations(boundary, handoff: handoff, words: words)
+        let missing = boundary.wire == nil ? ["the local \(role) has no wire"] : []
+        let carried = images == 0 ? "no image" : "\(counted(images, "image")), each a frame the loop gave it"
         return Verdict(.localModelsInsideTheBoundary,
-                       "the local executor's wire to oMLX on loopback closed \(before): its \(counted(sent, "request")) (\(counted(images, "image")), each a frame the loop gave it) all went before, each sent with oMLX's cache off; the control: one more request was refused as closed",
+                       "the local \(role)'s wire to oMLX on loopback closed \(before): its \(counted(sent, "request")) (\(carried)) all went before, each sent with oMLX's cache off; the control: one more request was refused as closed",
                        missing + violations)
     }
 
@@ -195,8 +198,10 @@ extension Checks {
         var frames: String
         static let layer = WireWords(closed: "the local layer closed", never: "the local layer was never closed", late: "the layer closed",
                                      made: "the layer made", frames: "the layer judged")
-        static let executor = WireWords(closed: "the local executor's wire closed", never: "the local executor's wire was never closed", late: "its wire closed",
-                                        made: "the executor's request log holds", frames: "its requests carried")
+        static func agent(_ role: String) -> WireWords {
+            WireWords(closed: "the local \(role)'s wire closed", never: "the local \(role)'s wire was never closed", late: "its wire closed",
+                      made: "the \(role)'s request log holds", frames: "its requests carried")
+        }
     }
 
     /// What's wrong with a boundary's wire: closed, and before the handoff; on loopback; nothing

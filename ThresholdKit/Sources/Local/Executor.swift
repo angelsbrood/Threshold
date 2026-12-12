@@ -17,7 +17,7 @@ import Providers
 /// when the model writes a call as text, the request with one fixed sentence more. oMLX's memory
 /// guard ends the step: unloading models is the person's call, never the adapter's.
 @MainActor
-public final class OMLXExecutor: StepProvider, ClosesAtTheSeal {
+public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
     public struct Settings: Sendable, Equatable {
         /// The model's id in oMLX: `Engine.inkling`, `Engine.qwen4`.
         public var model: String

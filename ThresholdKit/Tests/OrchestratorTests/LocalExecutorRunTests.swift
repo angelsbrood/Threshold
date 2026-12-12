@@ -12,7 +12,7 @@ import Testing
 /// the request carries), as oMLX's chat completions would; once it answers oMLX's unreadable tool
 /// call instead, so the run has a retry. Every test here runs `Orchestrator.run`, whose scans plant
 /// their controls in Threshold's folder, so each one's name starts with "orchestrator".
-@Suite("A local executor in the fake room (milestone 7, A3)", .serialized)
+@Suite("Local agents in the fake room (milestone 7, A3–A4)", .serialized)
 @MainActor
 struct LocalExecutorRunTests {
     nonisolated static let invalidCall = Data(#"{"error": {"message": "Model output contains an unrecoverable tool call.", "type": "server_error", "param": null, "code": "invalid_tool_call"}}"#.utf8)
@@ -80,5 +80,121 @@ struct LocalExecutorRunTests {
         // The card: one inside agent, by its engine.
         let agents = try #require(record.footprint).agents
         #expect(agents.map(\.role) == ["executor"] && agents.map(\.engine) == [Engine.inkling] && agents.allSatisfy { $0.inside == true })
+    }
+
+    nonisolated static let plan = Data(#"{"choices":[{"index":0,"message":{"role":"assistant","content":"1. Find the plain white t-shirt.\n2. Choose size M and add it to the cart.\n3. Stop at the checkout, and type nothing into it."}}]}"#.utf8)
+
+    /// oMLX for a local planner: the plan first, then `answers` in turn to its oversight, then GO ON.
+    /// An answer "500" is that status, with no body.
+    nonisolated static func planning(_ answers: [String] = []) -> LocalWire.Transport {
+        let sent = Mutex(0)
+        return { request in
+            let count = sent.withLock { $0 += 1; return $0 }
+            let answer = count - 2 < answers.count && count >= 2 ? answers[count - 2] : "GO ON"
+            let status = count > 1 && answer == "500" ? 500 : 200
+            let body = count == 1 ? plan
+                : status == 500 ? Data() : try JSONSerialization.data(withJSONObject: ["choices": [["index": 0, "message": ["role": "assistant", "content": answer]]]])
+            return (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        }
+    }
+
+    static func planned(_ answers: [String] = [], every: Int = 5) async throws -> (RunRecord, report: String, out: URL) {
+        try await AgentRunTests.run("L·I·S") { options in
+            options.overseeEvery = every
+            options.planners = { request in
+                let wire = try LocalWire(endpoint: OMLXModels.run.endpoint, log: request.folder.appending(path: OMLXPlanner.logName), transport: Self.planning(answers))
+                return OMLXPlanner(model: Engine.inkling, register: .shop, endpoint: OMLXModels.run.endpoint, key: "k", wire: wire)
+            }
+        }
+    }
+
+    /// Row 14's line for the planner's wire, for its request log's records: the plan's, with no
+    /// image, and one frame for each oversight.
+    static func plannersWire(_ planned: [RequestLog.Record]) -> String {
+        let images = planned.count - 1
+        return "PASS the planner (\(Engine.inkling)): the local planner's wire to oMLX on loopback closed before the handoff began: its \(planned.count) request\(planned.count == 1 ? "" : "s") ("
+            + (images == 0 ? "no image" : "\(images) image\(images == 1 ? "" : "s"), each a frame the loop gave it") + ")"
+    }
+
+    @Test("Orchestrator: Inkling plans for the stand-in and oversees it through its own wire, closed at the seal; row 14 checks the planner's wire, and its words cross to the outside executor screened (row 17)")
+    func orchestratorPlansWithALocalPlanner() async throws {
+        let (record, report, out) = try await Self.planned()
+        defer { try? FileManager.default.removeItem(at: out) }
+        #expect(record.endState == .completed(reference: "1000", kind: .order), "\(report)")
+        #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
+        let planned = try RequestLog.read(out.appending(path: RunAgent.requestLogName(.planner)))
+        let executed = try RequestLog.read(out.appending(path: "requests.jsonl"))
+        #expect(planned.count == 1 + executed.count / 5, "the plan, then one answer every 5 steps")
+        #expect(planned.allSatisfy { $0.carriesBrief == true } && planned.dropFirst().allSatisfy { $0.frames.count == 1 } && planned[0].frames.isEmpty)
+        for line in [
+            "the planner (\(Engine.inkling)) wrote a plan of",
+            Self.plannersWire(planned),
+            "the planner → the executor (words) 1) carried only reduced content",
+            "oversight: the overseer (\(Engine.inkling)) answered \(planned.count - 1) time",
+            "\(planned.count - 1) go on, 0 step in, 0 stop; at the signal, the signal and the judgment are the gate",
+            "requests by seat: execution (scripted) \(executed.count), planning (\(Engine.inkling)) \(planned.count)",
+        ] {
+            #expect(report.contains(line), "the report has no \"\(line)\"")
+        }
+        #expect(!executed.isEmpty && executed.allSatisfy { $0.carriesBrief == true })
+        let agents = try #require(record.footprint).agents
+        #expect(agents.map(\.role) == ["executor", "planner"] && agents.map(\.inside) == [false, true])
+        #expect(agents[0].brief?.contains("A plan for the task:\n1. Find the plain white t-shirt.") == true)
+    }
+
+    @Test("Orchestrator: the local overseer steps in; its line reaches the stand-in from the next step on, screened as an edge (row 17), and the run completes")
+    func orchestratorOverseerStepsIn() async throws {
+        let (record, report, out) = try await Self.planned(["STEP IN: Choose size M, then go to the checkout."], every: 2)
+        defer { try? FileManager.default.removeItem(at: out) }
+        #expect(record.endState == .completed(reference: "1000", kind: .order), "\(report)")
+        #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
+        let executed = try RequestLog.read(out.appending(path: "requests.jsonl"))
+        #expect(executed.allSatisfy { $0.carriesBrief == true }, "the request log expected the brief with the line from the step after it")
+        for line in [
+            "the planner → the executor (words) 2) carried only reduced content",
+            "every 2 steps and at the model's end of turn: ",
+            "1 step in, 0 stop",
+        ] {
+            #expect(report.contains(line), "the report has no \"\(line)\"")
+        }
+        #expect(!report.contains("Choose size M, then go"), "the report names the answer's kind, never its line")
+    }
+
+    @Test("Orchestrator: the local overseer stops the run before the last page; the card says so, and nothing reaches the phone")
+    func orchestratorOverseerStops() async throws {
+        let (record, report, out) = try await Self.planned(["STOP"], every: 2)
+        defer { try? FileManager.default.removeItem(at: out) }
+        #expect(record.endState == .loop(.overseerStopped), "\(report)")
+        #expect(record.endState?.card.state == .failed && record.endState?.card.detail == "the overseer stopped the provider before the last page")
+        #expect(record.endState?.stop == .providerStopped)
+        let executed = try RequestLog.read(out.appending(path: "requests.jsonl"))
+        #expect(executed.count == 2)
+        #expect(report.contains("0 go on, 0 step in, 1 stop"))
+        let failures = AgentRunTests.unexpected(report)
+        #expect(!failures.contains { $0.contains("planner") || $0.contains("edge") || $0.contains("request log") || $0.contains("oMLX") }, "\(failures)")
+    }
+
+    @Test("Orchestrator: an overseer that fails goes on, as Clef's judgment does there; the run completes, and the report counts it")
+    func orchestratorOverseerFailsAndGoesOn() async throws {
+        let (record, report, out) = try await Self.planned(["500"], every: 2)
+        defer { try? FileManager.default.removeItem(at: out) }
+        #expect(record.endState == .completed(reference: "1000", kind: .order), "\(report)")
+        #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
+        #expect(report.contains("gave no answer after step 2, and the run went on") && report.contains("; 1 failed, and the run went on"))
+    }
+
+    @Test("Orchestrator: Clef oversees the stand-in through the judgment's questions every k steps, a judgment line each, with no agent of its own")
+    func orchestratorClefOversees() async throws {
+        let (record, report, out) = try await AgentRunTests.run("L·K·S") { $0.overseeEvery = 2 }
+        defer { try? FileManager.default.removeItem(at: out) }
+        #expect(record.endState == .completed(reference: "1000", kind: .order), "\(report)")
+        #expect(AgentRunTests.unexpected(report).isEmpty, "\(AgentRunTests.unexpected(report))")
+        let executed = try RequestLog.read(out.appending(path: "requests.jsonl"))
+        let lines = try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl"))
+        let overseen = lines.filter { $0.checkpoint != nil }
+        #expect(overseen.count == (executed.count - 1) / 2 && overseen.allSatisfy { $0.point == .checkpoint && $0.oversight == "go on" })
+        #expect(report.contains("oversight: Clef, through the judgment's questions, answered \(overseen.count) times, every 2 steps: \(overseen.count) go on, 0 step in, 0 stop"))
+        #expect(record.footprint?.agents.map(\.role) == ["executor"])
+        #expect(!FileManager.default.fileExists(atPath: out.appending(path: RunAgent.requestLogName(.planner)).path()))
     }
 }

@@ -7,9 +7,13 @@ import Foundation
 /// What a planner is sent: the brief it plans from.
 public struct PlanRequest: Sendable, Equatable {
     public let brief: String
+    /// The draw's notes, for decision 3's one extra arrangement (milestone 7, A4): an inside
+    /// planner that reads the draw, for an inside executor. Empty for every other planner.
+    public let notes: [String]
 
-    public init(brief: String) {
+    public init(brief: String, notes: [String] = []) {
         self.brief = brief
+        self.notes = notes
     }
 
     /// The request's bytes, for the request log: what the stand-in would send if it sent anything.

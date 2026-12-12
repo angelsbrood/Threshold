@@ -84,6 +84,9 @@ public enum DecisionPoint: String, Sendable, Codable {
     case modelEnded
     /// The endpoint signalled checkout. The frame is the checkout before any value is filled.
     case checkoutSignal
+    /// Clef overseeing every k steps (milestone 7, A4): the frame after a step, mid-task. The
+    /// judgment's questions are the same; only a stand-in answers by the point.
+    case checkpoint
 }
 
 /// A judge's answer about one frame.

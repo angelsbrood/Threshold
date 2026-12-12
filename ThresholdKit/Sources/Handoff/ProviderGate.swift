@@ -61,25 +61,45 @@ public final class ProviderGate: StepProvider, AgentSeal {
     }
 }
 
-/// The planning seat's gate (milestone 7, A2): a `ProviderGate` for a planner. Sealed at the
-/// signal with the run's other agents; a plan asked for after it is refused, and one that comes
-/// back after it is dropped.
+/// The planning seat's gate (milestone 7, A2): a `ProviderGate` for a planner, and for its
+/// oversight (A4). Sealed at the signal with the run's other agents; a plan or an answer asked
+/// for after it is refused, and one that comes back after it is dropped.
 @MainActor
 public final class PlanGate: PlanProvider, AgentSeal {
     private let planner: any PlanProvider
+    /// The seat's overseer: the planner itself when it oversees too.
+    public let overseer: (any Overseer)?
     private let now: () -> Date
     public private(set) var sealedAt: Date?
     public private(set) var busy: Duration = .zero
 
-    public init(_ planner: any PlanProvider, now: @escaping () -> Date = Date.init) {
+    public init(_ planner: any PlanProvider, overseer: (any Overseer)? = nil, now: @escaping () -> Date = Date.init) {
         self.planner = planner
+        self.overseer = overseer
         self.now = now
     }
 
     public var name: String { planner.name }
 
+    /// Seals the gate, and shuts the planner's and the overseer's own way out when they have one
+    /// (a local planner's wire, milestone 7's A4).
     public func seal() {
-        if sealedAt == nil { sealedAt = now() }
+        guard sealedAt == nil else { return }
+        sealedAt = now()
+        (planner as? any ClosesAtTheSeal)?.close()
+        if let overseer, overseer !== planner as AnyObject { (overseer as? any ClosesAtTheSeal)?.close() }
+    }
+
+    /// The overseer's answer, through the seal as a plan is: `step` is its request's number in the
+    /// seat's request log. With no overseer, go on, and nothing is asked.
+    public func oversee(_ request: OversightRequest, log: RequestLog, step: Int) async throws -> Oversight {
+        guard let overseer else { return .goOn }
+        guard sealedAt == nil else { throw ProviderGate.Sealed(step: step, replyDropped: false) }
+        let started = ContinuousClock.now
+        defer { busy += started.duration(to: .now) }
+        let answer = try await overseer.oversee(request, log: log, step: step)
+        guard sealedAt == nil else { throw ProviderGate.Sealed(step: step, replyDropped: true) }
+        return answer
     }
 
     public func plan(_ request: PlanRequest, log: RequestLog) async throws -> String {

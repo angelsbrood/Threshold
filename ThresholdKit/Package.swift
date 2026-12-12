@@ -182,7 +182,7 @@ let package = Package(
                                                              .product(name: "MockBooking", package: "MockShop"),
                                                              .product(name: "MockMessages", package: "MockShop"),
                                                              .product(name: "MockKit", package: "MockShop")]),
-        .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Household", "Providers",
+        .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Household", "Providers", "Handoff",
                                                        .product(name: "DecisionFoundationModels", package: "DecisionFoundationModels"),
                                                        .product(name: "OMLXFoundationModels", package: "OMLXFoundationModels"),
                                                        .product(name: "MCP", package: "swift-sdk")]),
