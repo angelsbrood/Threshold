@@ -26,11 +26,12 @@ extension LocalCommand {
             @Option(name: .customLong("split"), help: "dev or test.") var splitName: SplitName = .dev
             @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
             var set: String = EvalOptions.repositorySet.path
-            @Option(help: "m5 (milestone 5's sets: asks.json, pre-registration v1) or m6 (milestone 6's, beside them: asks-m6.json and briefs-m6.json, pre-registration v2). m6 makes households and briefs.")
+            @Option(help: "m5 (milestone 5's sets: asks.json, pre-registration v1), m6 (milestone 6's, beside them: asks-m6.json and briefs-m6.json, pre-registration v2) or m7 (milestone 7's households, from spec/households-m7.json, with no asks). m6 makes households and briefs; m7 households only.")
             var sets: EvalSets = .m5
 
             func validate() throws {
                 if sets == .m6, kind == .judgments { throw ValidationError("milestone 6's sets are households and asks, and briefs: local sets generate households|briefs --sets m6") }
+                if sets == .m7, kind != .households { throw ValidationError("milestone 7's sets are households, with no asks: local sets generate households --sets m7") }
             }
 
             func run() async throws {
@@ -65,19 +66,26 @@ extension LocalCommand {
                     print("[sets]   tasks per category: " + categories.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
                 case .households:
                     let asksFile = sets.file("asks.json")
-                    var generator = HouseholdGenerator(try HouseholdSpec.load(folder, split, sets))
+                    let spec = try HouseholdSpec.load(folder, split, sets)
+                    // A spec with an empty quota makes households only (milestone 7's): no asks file is written.
+                    let makesAsks = spec.quota?.isEmpty != true
+                    var generator = HouseholdGenerator(spec)
                     let (households, generated) = try generator.generate()
-                    let kept: [AskItem]
-                    do {
-                        kept = try folder.load(AskItem.self, asksFile, split: split, access: .inspection).filter { $0.source != "generated" }
-                    } catch SetError.missing {
-                        kept = []
+                    var kept: [AskItem] = []
+                    if makesAsks {
+                        do {
+                            kept = try folder.load(AskItem.self, asksFile, split: split, access: .inspection).filter { $0.source != "generated" }
+                        } catch SetError.missing {
+                            kept = []
+                        }
                     }
-                    if split == .test { try Preregistration.checkWritable(folder, [asksFile] + households.map { EvalFolder.householdPath($0.name) }, sets) }
-                    for (name, household) in households { try folder.writeHousehold(household, name, split: split) }
-                    try folder.write(kept + generated, asksFile, split: split)
                     if split == .test {
-                        try Preregistration.pinSealed(folder, asksFile, sets)
+                        try Preregistration.checkWritable(folder, (makesAsks ? [asksFile] : []) + households.map { EvalFolder.householdPath($0.name) }, sets)
+                    }
+                    for (name, household) in households { try folder.writeHousehold(household, name, split: split) }
+                    if makesAsks { try folder.write(kept + generated, asksFile, split: split) }
+                    if split == .test {
+                        if makesAsks { try Preregistration.pinSealed(folder, asksFile, sets) }
                         for (name, _) in households { try Preregistration.pinSealed(folder, EvalFolder.householdPath(name), sets) }
                     }
                     let asks = kept + generated
@@ -85,6 +93,15 @@ extension LocalCommand {
                         let compartment = household.compartment
                         print("[sets] \(split.rawValue) \(name): \(compartment.entries.count) entries (\(compartment.entries.filter(\.sensitive).count) ask first), "
                               + "\(compartment.profiles.count) profiles, \(generated.filter { $0.household == name }.count) asks")
+                        if let domains = generator.domains[name], !domains.isEmpty {
+                            let askFirst = compartment.entries.filter { domains[$0.id] != nil && $0.sensitive }.count
+                            print("[sets]   \(name) domains: \(Set(domains.values).count) of \(Taxonomy.Domain.allCases.count), \(domains.count) entries (\(askFirst) ask first): "
+                                  + Taxonomy.Domain.allCases.map { domain in "\(domain.rawValue) \(domains.values.filter { $0 == domain }.count)" }.joined(separator: ", "))
+                        }
+                    }
+                    guard makesAsks else {
+                        print("[sets] \(split.rawValue) \(households.count) households, no asks file: the spec makes no asks")
+                        return
                     }
                     let share = AskShare(asks)
                     print("[sets] \(split.rawValue) \(asksFile): \(asks.count) over \(Set(asks.map(\.household)).count) households, \(kept.count) kept from before; "

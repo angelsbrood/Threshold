@@ -71,14 +71,16 @@ public enum SetError: Error, Equatable, CustomStringConvertible {
 /// this Mac and out of git (the person, 2026-12-07), and the pre-registration and the pin at
 /// its top.
 /// Whose sets: milestone 5's (`asks.json`, pre-registration v1) or milestone 6's
-/// (`asks-m6.json`, pre-registration v2), side by side in each split, each pinned on its own.
+/// (`asks-m6.json`, pre-registration v2), side by side in each split, each pinned on its own;
+/// and milestone 7's households (`spec/households-m7.json`), which make no asks.
 public enum EvalSets: String, Sendable, Codable, CaseIterable {
-    case m5, m6
+    case m5, m6, m7
 
-    /// `name` as these sets call it: "asks.json" is milestone 6's "asks-m6.json".
+    /// `name` as these sets call it: "asks.json" is milestone 6's "asks-m6.json", and
+    /// milestone 7's "asks-m7.json".
     public func file(_ name: String) -> String {
-        guard self == .m6, let dot = name.lastIndex(of: ".") else { return name }
-        return "\(name[..<dot])-m6\(name[dot...])"
+        guard self != .m5, let dot = name.lastIndex(of: ".") else { return name }
+        return "\(name[..<dot])-\(rawValue)\(name[dot...])"
     }
 }
 

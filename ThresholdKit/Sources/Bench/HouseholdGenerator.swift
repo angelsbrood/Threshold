@@ -37,7 +37,7 @@ public struct HouseholdSpec: Codable, Sendable {
     // Milestone 6 breadth: a version 2 spec adds the booking site's and the messenger's asks.
     // Each is nil in a version 1 spec, which makes the same households and asks as before.
 
-    /// 2 for milestone 6's; nil is 1.
+    /// 2 for milestone 6's, 3 for milestone 7's; nil is 1.
     public var version: Int?
     /// Each household's asks, by kind; nil is `HouseholdGenerator.quota`.
     public var quota: [String]?
@@ -57,6 +57,17 @@ public struct HouseholdSpec: Codable, Sendable {
     /// The bookings' and contacts' entry wordings, kept apart from `entries` so a version 1
     /// household's draws are untouched.
     public var breadthEntries: [EntryFiller]?
+
+    // Milestone 7: a version 3 spec adds entries the taxonomy's domains bear on (PLAN-M7 B5).
+    // Each is nil in a version 1 or 2 spec, which makes the same households as before.
+
+    /// Wordings for the taxonomy's domains, each bearing on exactly one (`Taxonomy.Domain`): a
+    /// travel preference, a returns habit, an allergy for a meal booking. A version 3 household
+    /// holds an ordinary one for every domain, and ask-first ones in a few.
+    public var domainEntries: [EntryFiller]?
+    /// The values a domain wording's slots take, by slot: {pet}, {utility}. A household keeps the
+    /// value it draws for every wording that names the slot.
+    public var domainSlots: [String: [String]]?
 
     public struct Provider: Codable, Sendable {
         /// The booking site's slug.
@@ -155,10 +166,11 @@ public struct HouseholdSpec: Codable, Sendable {
         public var kind: ContextEntry.Kind
         public var who: Who
         /// With {Name}, {Name's}, {they}, {their}, {them}, {relationship}, {town}, {street},
-        /// {school}, {brand}, {date}, {work}, {away}, {homeNames}.
+        /// {school}, {brand}, {date}, {work}, {away}, {homeNames}; a domain wording's, with
+        /// `domainSlots`' too (version 3).
         public var text: String
         /// What it bears on: item groups (clothing, shoes, accessory), size categories, item
-        /// tags, or "all". Nil for nothing.
+        /// tags, or "all". Nil for nothing. A domain wording names its one domain (version 3).
         public var bears: [String]?
         public var sensitive: Bool?
         /// A material or style an ask can ask for against it: "wool", "heeled"; or a window
@@ -212,14 +224,16 @@ public enum HouseholdGeneratorError: Error, Equatable, CustomStringConvertible {
     case size(String, Int)
     case unfilledSlot(String, String)
     case unknownTarget(String, String)
+    case unknownDomain(String, String)
 
     public var description: String {
         switch self {
         case .unknownPerson(let household, let person): "\(household): \(person) isn't one of the spec's people"
         case .emptyPool(let household, let pool): "\(household): nothing in \(pool) fits"
-        case .size(let household, let count): "\(household) has \(count) entries; a household has 30 to 40 (50 in a version 2 spec)"
+        case .size(let household, let count): "\(household) has \(count) entries; a household has 30 to 40 (50 in a version 2 spec; 45 to 65 in a version 3)"
         case .unfilledSlot(let household, let text): "\(household): a slot is left in \"\(text)\""
         case .unknownTarget(let household, let target): "\(household): \(target) isn't on its endpoint"
+        case .unknownDomain(let household, let text): "\(household): \"\(text)\" doesn't bear on exactly one of the taxonomy's domains"
         }
     }
 }
@@ -228,6 +242,9 @@ public enum HouseholdGeneratorError: Error, Equatable, CustomStringConvertible {
 public struct HouseholdGenerator {
     public let spec: HouseholdSpec
     private var random: Stats.SplitMix64
+    /// Version 3: each household's domain entries, by id, as `generate` made them; empty for a
+    /// version 1 or 2 household, which holds none.
+    public private(set) var domains: [String: [UUID: Taxonomy.Domain]] = [:]
 
     public init(_ spec: HouseholdSpec) {
         self.spec = spec
@@ -240,9 +257,15 @@ public struct HouseholdGenerator {
                                "two", "two", "apart", "conflictSize", "conflictTrait", "conflictTrait", "missing", "missing"]
 
     /// How many entries a household of `spec` holds: 30 to 40, or to 50 in a version 2 spec,
-    /// whose households hold bookings' and contacts' entries too.
+    /// whose households hold bookings' and contacts' entries too; 45 to 65 in a version 3 spec,
+    /// whose households hold a version 2 household's makeup and fifteen domain entries more (one
+    /// ordinary for each of the taxonomy's twelve domains, three ask-first).
     public static func entryCount(_ spec: HouseholdSpec) -> ClosedRange<Int> {
-        spec.version == 2 ? 30...50 : 30...40
+        switch spec.version {
+        case 3?: 45...65
+        case 2?: 30...50
+        default: 30...40
+        }
     }
 
     /// Each household, and the asks over all of them.
@@ -250,10 +273,12 @@ public struct HouseholdGenerator {
         var households: [(String, HouseholdFile)] = []
         var asks: [AskItem] = []
         var usedNames: Set<String> = []
+        domains = [:]
         for plan in spec.households {
             var cast = try Cast(plan: plan, spec: spec, random: &random, usedNames: &usedNames)
-            if spec.version == 2 { try cast.checkTargets() }
+            if (spec.version ?? 1) >= 2 { try cast.checkTargets() }
             households.append((plan.id, cast.file()))
+            domains[plan.id] = cast.domainEntryIDs
             asks += try cast.asks(random: &random)
         }
         return (households, asks)
@@ -297,6 +322,8 @@ struct Cast {
         var guarded = false
         /// A size entry's size.
         var value: String?
+        /// Version 3: the taxonomy domain a domain entry bears on.
+        var domain: Taxonomy.Domain?
     }
 
     let plan: HouseholdSpec.Plan
@@ -350,7 +377,8 @@ struct Cast {
             profiles.append((workProfile!, label))
         }
         try makeEntries(random: &random)
-        if spec.version == 2 { try makeBreadthEntries(random: &random) }
+        if (spec.version ?? 1) >= 2 { try makeBreadthEntries(random: &random) }
+        if (spec.version ?? 1) >= 3 { try makeDomainEntries(random: &random) }
         entries.shuffle(using: &random)
         // Sizes are found by index after the shuffle.
         for index in members.indices { members[index].sizes = [:] }
@@ -685,9 +713,9 @@ struct Cast {
             var seen: Set<Int> = []
             return indexes.filter { seen.insert($0).inserted }.sorted().map(id)
         }
-        // Version 2: the shop's product in the recipient's size, or the size the ask gives.
+        // Version 2 on: the shop's product in the recipient's size, or the size the ask gives.
         var expects: EvalSet.Commitment?
-        if spec.version == 2, !missing, second == nil, let product = item.product,
+        if (spec.version ?? 1) >= 2, !missing, second == nil, let product = item.product,
            let size = slots["size"] ?? recipient.flatMap({ recipient in item.size.flatMap { members[recipient].sizes[$0] } }).flatMap({ entries[$0].value }) {
             expects = EvalSet.Commitment(order: [EvalSet.OrderLine(product: product, size: size, quantity: 1)])
         }
