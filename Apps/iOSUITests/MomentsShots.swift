@@ -209,6 +209,60 @@ final class MomentsShots: XCTestCase {
         shoot("33-card-cancel", app)
     }
 
+    /// A donation's descriptor, as data (milestone 7, B4): a kind neither the app nor the Mac
+    /// names, the same one the kit's `KindAsDataTests` register.
+    static let donationKind = #"""
+    [{"kind": "donation",
+      "slots": [
+        {"role": "line", "type": 7, "required": true, "repeats": true, "named": true, "labelled": false, "quantity": "required",
+         "report": {"style": "counted", "noun": "gifts", "prefix": ""}, "shown": {"row": "item", "id": "release.donation.gift", "phrase": "counted"}},
+        {"role": "to", "type": 5, "required": true, "repeats": false, "named": true, "labelled": false, "quantity": "any",
+         "report": {"style": "value", "noun": "charity", "prefix": "to "},
+         "shown": {"row": "value", "label": "To", "id": "release.donation.to", "phrase": "value", "template": "to {value}"}},
+        {"role": "total", "type": 3, "required": false, "repeats": false, "named": false, "labelled": false, "quantity": "any",
+         "report": {"style": "total", "noun": "total", "prefix": ""}, "shown": {"row": "total", "id": "release.donation.total", "phrase": "amount"}}],
+      "count": {"way": "quantities", "role": "line"},
+      "fills": ["name", "email"],
+      "words": {"article": "a donation", "holds": "gift", "holder": "the charity's", "approved": "the gift approved"},
+      "sheet": {"title": "Give to {to|host}?", "header": "Gift", "held": "{host} holds this gift for {countdown}.",
+                "nothingSent": "Nothing was sent to {host}.", "notSent": "Not sent. {host} got nothing.",
+                "expired": "{host} stopped holding this gift.", "completed": "Gave {summary}, as {label}.", "block": "The gift: {summary}."}}]
+    """#
+
+    /// The charity's checkout: what the kit's walk of its site holds.
+    static let donationCheckout = #"""
+    {"url": "http://harbour-shelter.threshold.test", "fields": ["name", "email"],
+     "commitment": {"kind": "donation", "parts": [
+       {"line": {"detail": "Monthly", "quantity": 1, "unitMinor": 2000, "what": "A gift"}, "role": "line"},
+       {"party": "Harbour Shelter", "role": "to"},
+       {"money": {"currency": "USD", "minorUnits": 2000}, "role": "total"}]}}
+    """#
+
+    /// A kind added as data alone (milestone 7, B4): a donation, given only as its descriptor's
+    /// JSON at launch, as a phone update that knows it would. Without it, the phone refuses the
+    /// ask before showing anything; with it, the sheet is drawn from the descriptor.
+    func test27ReleaseKindAsData() {
+        let task = "Give twenty a month to the shelter for the studio, question, checkout"
+        // In the environment: a launch argument this long didn't arrive whole.
+        let checkout = ["THRESHOLD_FIXTURE_CHECKOUT": Self.donationCheckout]
+        let kinds = ["THRESHOLD_FIXTURE_KINDS": Self.donationKind]
+        let refusing = launch(.linked, extra: household, environment: checkout)
+        send(task, in: refusing)
+        let studio = profileButton("Studio", in: refusing)
+        XCTAssert(reveal(studio, in: refusing), "the question came")
+        studio.tap()
+        let shown = refusing.descendants(matching: .any)["release.title"].firstMatch
+        XCTAssertFalse(shown.waitForExistence(timeout: 8),
+                       "a kind this iPhone doesn't know is refused before anything is shown; the sheet says \(shown.exists ? shown.label : "nothing")")
+        refusing.terminate()
+
+        let app = launch(.linked, extra: household, environment: kinds.merging(checkout) { first, _ in first })
+        toRelease(task, in: app)
+        XCTAssertEqual(app.descendants(matching: .any)["release.title"].firstMatch.label, "Give to Harbour Shelter?", "the title is the descriptor's")
+        shoot("27-release-kind-as-data", app)
+        XCTAssert(reveal(app.descendants(matching: .any)["release.donation.to"].firstMatch, in: app), "the charity is shown")
+    }
+
     /// An answer's card (milestone 7, B4): what it found, the site's own rows, and nothing
     /// released.
     func test34CardAnswer() {
@@ -706,9 +760,10 @@ final class MomentsShots: XCTestCase {
         case unreachable
     }
 
-    private func launch(_ fixture: Fixture, extra: [String] = []) -> XCUIApplication {
+    private func launch(_ fixture: Fixture, extra: [String] = [], environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-ThresholdFixture", fixture.rawValue, "-ThresholdFixtureFresh"] + extra
+        app.launchEnvironment.merge(environment) { _, given in given }
         app.launch()
         return app
     }
