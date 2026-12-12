@@ -23,7 +23,7 @@ extension LocalCommand {
                 come (results.jsonl): a stopped pass carries on with --resume, and `local eval report` rebuilds a \
                 report from them.
                 """,
-            subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, Runs.self, Scenarios.self, Arrangements.self, FramingCommand.self, Ready.self, Report.self,
+            subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, Runs.self, Scenarios.self, Arrangements.self, FramingCommand.self, Ready.self, Report.self, Route.self,
                           SweepCommand.self, Compare.self]
         )
 
@@ -253,6 +253,44 @@ extension LocalCommand {
 }
 
 extension LocalCommand.Eval {
+    /// Milestone 7, A8: where the brief's writer misses at low effort, and whether a plain trait
+    /// of the draw separates those asks. Reads two finished passes; asks nothing of oMLX.
+    struct Route: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Pair a low-effort and a medium-effort pass of `draws --briefs` by ask, list where low missed with each ask's traits, and each trait's rule.",
+            discussion: """
+                A miss is a brief that carried a household name, place or date (L1), added a sentence, or failed. \
+                Each trait's rule is the lowest threshold that sends every miss medium fixes to medium; a trait separates \
+                the misses when its rule sends nothing low effort got right. Asks nothing of any model.
+                """
+        )
+        @Argument(help: "The low-effort pass's folder.") var low: String
+        @Argument(help: "The medium-effort pass's folder.") var medium: String
+
+        func run() throws {
+            let (lowHeader, lowLines) = try ResultsLog<DrawsEval.Line>.read(URL(filePath: low))
+            let (mediumHeader, mediumLines) = try ResultsLog<DrawsEval.Line>.read(URL(filePath: medium))
+            for header in [lowHeader, mediumHeader] {
+                guard header.configuration.kind == "draws", header.configuration.options["briefs"] != nil else {
+                    throw ValidationError("route reads two passes of `local eval draws --briefs`")
+                }
+            }
+            let mediums = Dictionary(mediumLines.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var rows: [EffortRouting.Row] = []
+            var unpaired: [String] = []
+            for line in lowLines {
+                guard let traits = line.traits, let other = mediums[line.id] else { unpaired.append(line.id); continue }
+                rows.append(EffortRouting.Row(id: line.id, traits: traits, low: EffortRouting.misses(line.briefScore, error: line.error),
+                                              medium: EffortRouting.misses(other.briefScore, error: other.error)))
+            }
+            var text = ["low:    \(low) (\(lowHeader.configuration.options["fixes"] ?? "stock"))",
+                        "medium: \(medium) (\(mediumHeader.configuration.options["fixes"] ?? "stock"))", ""]
+            if !unpaired.isEmpty { text += ["\(unpaired.count) asks left out: no traits recorded, or not in the medium pass", ""] }
+            text += EffortRouting.report(rows)
+            print(text.joined(separator: "\n"))
+        }
+    }
+
     struct SweepCommand: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "sweep",
@@ -1284,6 +1322,8 @@ final class DrawsEval: EvalReport {
         var briefScore: DrawBriefScore?
         var briefSeconds: Double?
         var checkSeconds: Double?
+        /// The draw's traits (milestone 7, A8): what a plain rule could route the brief's effort on.
+        var traits: DrawTraits?
     }
 
     let mode: DrawMode
@@ -1364,6 +1404,7 @@ final class DrawsEval: EvalReport {
                 var line = Line(id: ask.id, household: ask.household, kind: ask.kind, template: ask.template, scores: RecordedScores(scores),
                                 question: outcome.decided.question.isEmpty ? nil : outcome.decided.question, answer: outcome.answer,
                                 profile: outcome.answered.profile, score: score, breach: breach, seconds: seconds, family: ask.family)
+                line.traits = DrawTraits(kind: ask.register.kind, task: ask.ask, scores: scores, asked: outcome.decided.question, answered: outcome.answered, compartment: compartment)
                 var flags: [String] = []
                 if let write, let additions = additions[ask.register.kind] {
                     // The brief the run would write after the person's answer, checked as the brief pass checks one.
