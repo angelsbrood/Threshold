@@ -180,6 +180,9 @@ struct FootprintTests {
                                         commitment: Self.order, approvedAt: Date(timeIntervalSince1970: 1_800_000_000), faceID: true)
         let footprint = Footprint(agents: agents, draw: .init(brief: entries, allowed: entries, profileSource: "answered"),
                                   releases: [release, release, release], pushes: [.authorization, .authorization], roomErased: true, checksPassed: true)
+        var withAChoice = footprint
+        withAChoice.choice = Footprint.Choice(shown: 3, dropped: 3, topPriceCents: Int.max, picked: true)
+        #expect(try FrameCodec.encode(Self.card(withAChoice, text: String(repeating: "\u{01}", count: 2000))).count - 4 <= Int(LinkWire.maxFrameLength))
         let wire = try FrameCodec.encode(Self.card(footprint, text: String(repeating: "\u{01}", count: 2000)))
         #expect(wire.count - 4 <= Int(LinkWire.maxFrameLength))
         #expect(footprint.agents.allSatisfy { $0.briefCut })

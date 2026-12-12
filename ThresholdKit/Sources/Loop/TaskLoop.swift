@@ -30,6 +30,14 @@ public enum TaskLoop {
         public var note: String?
         /// The planning seat's oversight every k steps (milestone 7, A4). Nil: none.
         public var checkpoint: Checkpoint?
+        /// The agent's part of a task split between agents (milestone 7, A5): Threshold's fixed
+        /// words, which come after the task. Nil for a task one agent does.
+        public var part: String?
+        /// The tools the agent is offered: a researcher's has `propose`.
+        public var tools: ToolSet.Role = .standard
+        /// What `propose` does: Threshold reads the option from the endpoint's own records and
+        /// says what came of it, in fixed words; a `ToolCallError` refuses the call.
+        public var propose: (@MainActor @Sendable () async throws -> String)?
 
         public static let defaultMaxSteps = 30
         public static let defaultSettle = Duration.milliseconds(500)
@@ -51,6 +59,7 @@ public enum TaskLoop {
         /// What the provider is told of the task. Milestone 1's brief is the task and where it starts;
         /// with a planner, the plan comes between them.
         public var brief: String {
+            let task = part.map { "\(self.task)\n\n\($0)" } ?? self.task
             var planned = plan.map { "\(task)\n\n\(Self.planHeading)\n\($0)" } ?? task
             if let note { planned += "\n\n\(Self.noteHeading) \(note)" }
             guard let startURL else { return planned }
@@ -198,9 +207,12 @@ public enum TaskLoop {
 
             let result: String
             do {
-                switch try ToolSet.command(for: call) {
+                switch try ToolSet.command(for: call, in: settings.tools.definitions) {
                 case .screenshot:
                     result = "done: the screenshot shows the screen now"
+                case .propose:
+                    guard let propose = settings.propose else { throw ToolCallError("there's no tool \"propose\" for this task") }
+                    result = try await propose()
                 case .act(let action):
                     let acting = ContinuousClock.now
                     try await screen.act(action)

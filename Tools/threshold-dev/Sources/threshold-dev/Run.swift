@@ -62,6 +62,9 @@ struct Run: AsyncParsableCommand {
     @Option(help: "With a local executor in the arrangement (I or Q in execution): its reasoning effort, off or a level oMLX takes, such as low or medium. Default: the model's own.")
     var executorEffort: String?
 
+    @Option(help: "Split the task (milestone 7, A5): a researcher puts up to three options forward, the stand-in chooser picks the Nth (from 1), and a buyer buys it in a fresh room. Each part's report is in its own folder. The shop only; until the phone's sheet, the pick is the stand-in's.")
+    var choose: Int?
+
     @Option(help: "With a planning seat (K, I, Q or C): how often it oversees the executor, in steps. A writing overseer is also asked at the model's end of turn; at the signal the judgment is the gate. Default 5.")
     var overseeEvery: Int?
 
@@ -301,6 +304,10 @@ struct Run: AsyncParsableCommand {
         if executorEffort != nil {
             guard case .local = engine else { throw ValidationError("--executor-effort is for a local executor: I or Q in --arrangement's execution seat") }
         }
+        if let choose {
+            guard choose >= 1 else { throw ValidationError("--choose takes an option's number, from 1") }
+            guard repeats == 1 else { throw ValidationError("--choose runs one split task: leave out --repeat") }
+        }
         if let overseeEvery {
             guard overseeEvery >= 1 else { throw ValidationError("--oversee-every must be at least 1") }
             guard let arrangement, (try? Arrangement.parse(arrangement, layer: Engine.localStandIns))?.planning != nil else { throw ValidationError("--oversee-every needs a planning seat in --arrangement") }
@@ -410,6 +417,13 @@ private func runTasks(_ options: Run) async throws {
     let local = try options.local.setup()
     let out = options.out.map { URL(filePath: $0) }
         ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-\(options.engine.name)")
+    if let choose = options.choose {
+        let record = try await ChoiceTask.run(try options.options(out: out, local: local), chooser: ScriptedChooser(pick: choose - 1), authorizer: StubAuthorizer())
+        print("[run] the researcher: \(record.researcher.endState.map { "\($0)" } ?? "no end"); offered \(record.offered.count); picked \(record.pick == nil ? "none" : "option \(choose)"); the buyer: \(record.buyer?.endState.map { "\($0)" } ?? "didn't run")")
+        print("[run] reports in \(out.appending(path: "researcher").path) and \(out.appending(path: "buyer").path)")
+        if record.passed { return }
+        throw ExitCode.failure
+    }
     guard options.repeats > 1 else {
         if try await Orchestrator.run(try options.options(out: out, local: local), authorizer: StubAuthorizer()).passed { return }
         throw ExitCode.failure

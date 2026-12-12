@@ -1,0 +1,214 @@
+import Foundation
+import Handoff
+import Link
+import MockShop
+import Providers
+
+/// An agent's part of a task split between agents (milestone 7, A5): the researcher puts options
+/// forward, knowing nothing of the person; the person picks one; the buyer acts on the pick, in a
+/// fresh room. Each part is a run of its own, with its own room, logs, seals and checks.
+public enum TaskPart: Sendable, Equatable {
+    case researcher
+    /// The buyer, with the person's pick and the options it never sees, which its request logs
+    /// screen for.
+    case buyer(pick: Proposal, others: [ChoiceOption])
+
+    /// The most options a choice holds.
+    public static let most = 3
+
+    /// Threshold's fixed words for the part, after the task. Nothing from a page or a model: the
+    /// buyer's names the pick by the endpoint's own record.
+    public var words: String {
+        switch self {
+        case .researcher:
+            "Your part: find up to \(Self.most) options that fit the task, open each one's own page, and put it forward there with the propose tool. "
+                + "Add nothing to a cart, and end your turn once you've put them forward."
+        case .buyer(let pick, _):
+            "Your part: the person chose \(pick.option.name)" + (pick.option.price.map { " at \($0)" } ?? "")
+                + ", on the page the browser is open at. Get only that one, as the task asks."
+        }
+    }
+
+    var isResearcher: Bool { self == .researcher }
+
+    /// The other options' names, which the buyer's request logs screen for.
+    var others: [String] {
+        if case .buyer(_, let others) = self { return others.flatMap(\.words) }
+        return []
+    }
+}
+
+/// An option as the researcher's run recorded it: the typed row, and the page it was read from,
+/// where the buyer starts.
+public struct Proposal: Sendable, Equatable {
+    public var option: ChoiceOption
+    /// The page's path and query, as the endpoint received it.
+    public var target: String
+
+    public init(option: ChoiceOption, target: String) {
+        self.option = option
+        self.target = target
+    }
+
+    /// The page's address, for the buyer's start.
+    public var url: String { "http://\(option.host)\(target)" }
+}
+
+/// The researcher's `propose`, in its run: each call reads the page the browser is on from the
+/// endpoint's own records, the newest request of the run, which must be a product's own page.
+/// What it says back is fixed words with a count, never a page's text.
+extension TaskPart {
+    /// The shop's cart requests in its records: a researcher's part has none.
+    static func carted(_ records: [ShopRecord]) -> Int {
+        records.filter { $0.kind == .request && $0.method == "POST" && ($0.target ?? "").hasPrefix("/cart") }.count
+    }
+}
+
+@MainActor
+final class Proposals {
+    private let records: () -> [ShopRecord]
+    private(set) var proposed: [Proposal] = []
+    /// Calls refused, by why.
+    private(set) var refused = 0
+
+    init(records: @escaping () -> [ShopRecord]) {
+        self.records = records
+    }
+
+    func propose() throws(ToolCallError) -> String {
+        guard proposed.count < TaskPart.most else {
+            refused += 1
+            throw ToolCallError("\(TaskPart.most) are put forward already, the most a choice holds: end your turn")
+        }
+        guard let page = records().last(where: { $0.kind == .request && !Self.browsersOwn($0.target ?? "") }),
+              page.method == "GET", page.status == 200, let target = page.target, let host = page.authority,
+              let slug = Self.slug(target), let product = Catalog.product(slug)
+        else {
+            refused += 1
+            throw ToolCallError("the browser isn't on one option's own page: open it, then propose it")
+        }
+        guard !proposed.contains(where: { $0.option.id == product.slug }) else {
+            refused += 1
+            throw ToolCallError("that option is put forward already")
+        }
+        let option = ChoiceOption(id: product.slug, name: product.name, priceCents: product.priceCents, host: host,
+                                  detail: product.sizes.isEmpty ? nil : "sizes " + product.sizes.joined(separator: ", "))
+        proposed.append(Proposal(option: option, target: target))
+        return "done: put forward as option \(proposed.count) of at most \(TaskPart.most)"
+    }
+
+    /// The requests the browser makes on its own, which aren't a page it was sent to: the layout
+    /// beacon each page sends, and the one favicon.
+    static func browsersOwn(_ target: String) -> Bool {
+        target.hasPrefix("/__layout") || target.hasPrefix("/favicon.ico")
+    }
+
+    /// A product page's slug, from its path: "/product/<slug>", with no query.
+    static func slug(_ target: String) -> String? {
+        let path = target.split(separator: "?", maxSplits: 1).first.map(String.init) ?? target
+        guard path.hasPrefix("/product/") else { return nil }
+        let slug = path.dropFirst("/product/".count)
+        return slug.isEmpty || slug.contains("/") ? nil : String(slug)
+    }
+}
+
+/// The person's pick among the options a researcher put forward (milestone 7, A5): the phone's
+/// "Which one?" sheet, or a stand-in in the tests and development runs.
+@MainActor
+public protocol Chooser: AnyObject {
+    /// The person's pick, by id, or nil when they didn't choose (declined, expired, withdrawn).
+    /// `options` are what the person may be shown; a chooser that drops one says so in `dropped`.
+    func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID?
+    /// Options it didn't show, such as a row the link's tripwire stopped.
+    var dropped: Int { get }
+}
+
+/// The stand-in's pick: the `pick`th option shown (from 0), or none.
+@MainActor
+public final class ScriptedChooser: Chooser {
+    public let pick: Int?
+    public private(set) var asked: [[ChoiceOption]] = []
+    public let dropped = 0
+
+    public init(pick: Int? = 0) {
+        self.pick = pick
+    }
+
+    public func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? {
+        asked.append(options)
+        return pick.flatMap { options.indices.contains($0) ? options[$0].id : nil }
+    }
+}
+
+/// A task split between a researcher and a buyer (milestone 7, A5), as one record and one card.
+public struct ChoiceRecord {
+    public var researcher: RunRecord
+    /// What the researcher put forward and the person could be shown, how many of them the
+    /// chooser didn't show, and the pick; nil when they didn't choose.
+    public var offered: [ChoiceOption] = []
+    public var dropped = 0
+    public var pick: ChoiceOption?
+    /// The buyer's run; nil when the researcher put nothing forward, or the person didn't choose.
+    public var buyer: RunRecord?
+
+    init(researcher: RunRecord) {
+        self.researcher = researcher
+    }
+
+    /// Both parts' checks passed, and the buyer's run ended as it should.
+    public var passed: Bool { researcher.passed && buyer?.passed == true }
+
+    /// The card's footprint: each part's agents in one list, the researcher's first, each titled by
+    /// its part, and the choice by counts and a price.
+    public var footprint: Footprint? {
+        let researched = Self.titled(researcher.footprint?.agents ?? [], as: "researcher")
+        let bought = Self.titled(buyer?.footprint?.agents ?? [], as: "buyer")
+        guard var footprint = buyer?.footprint ?? researcher.footprint else { return nil }
+        footprint.agents = researched + bought
+        footprint.checksPassed = researcher.footprint?.checksPassed == true && buyer?.footprint?.checksPassed == true
+        footprint.choice = offered.isEmpty ? nil
+            : Footprint.Choice(shown: offered.count - dropped, dropped: dropped, topPriceCents: offered.compactMap(\.priceCents).max(), picked: pick != nil)
+        return footprint
+    }
+
+    /// The executor's block is titled by its part; a planner keeps its own title.
+    static func titled(_ agents: [Footprint.Agent], as part: String) -> [Footprint.Agent] {
+        agents.map { agent in
+            var agent = agent
+            if agent.role == nil || agent.role == "executor" { agent.role = part }
+            return agent
+        }
+    }
+}
+
+/// Runs a split task (milestone 7, A5): the researcher in a room of its own, knowing nothing of
+/// the person (no context, no grant), until it has put options forward; then the person's pick,
+/// with no room open; then the buyer in a fresh room, its brief carrying the pick alone and its
+/// request logs screening for the others. Each part is a whole run, in its own folder, with every
+/// check of a run.
+@MainActor
+public enum ChoiceTask {
+    public static func run(_ options: Orchestrator.Options, chooser: any Chooser, authorizer: any Authorizer) async throws -> ChoiceRecord {
+        var researching = options
+        researching.part = .researcher
+        researching.out = options.out.appending(path: "researcher")
+        researching.context = nil
+        researching.grants = nil
+        researching.plannerReadsDraw = false
+        try FileManager.default.createDirectory(at: researching.out, withIntermediateDirectories: true)
+        var record = ChoiceRecord(researcher: try await Orchestrator.run(researching, authorizer: authorizer))
+        guard record.researcher.passed, case .proposed? = record.researcher.endState else { return record }
+        let proposals = record.researcher.proposals
+        record.offered = proposals.map(\.option)
+        let id = try await chooser.choose(record.offered, task: options.task)
+        record.dropped = chooser.dropped
+        guard let id, let pick = proposals.first(where: { $0.option.id == id }) else { return record }
+        record.pick = pick.option
+        var buying = options
+        buying.part = .buyer(pick: pick, others: record.offered.filter { $0.id != id })
+        buying.out = options.out.appending(path: "buyer")
+        try FileManager.default.createDirectory(at: buying.out, withIntermediateDirectories: true)
+        record.buyer = try await Orchestrator.run(buying, authorizer: authorizer)
+        return record
+    }
+}

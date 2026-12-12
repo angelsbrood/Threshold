@@ -208,4 +208,24 @@ struct ExecutorTests {
         await #expect(throws: OMLXExecutor.Failure.timedOut(.milliseconds(200))) { try await executor.step(Self.request(step: 1), log: log) }
         #expect(started.duration(to: .now) < .seconds(3))
     }
+
+    @Test("A researcher's executor is offered propose too, and its words writing propose as a call count as one (milestone 7, A5)")
+    func researcherTools() {
+        let names = OMLXExecutor.tools(.researcher).compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
+        #expect(names == ToolSet.researcher.map(\.name))
+        #expect(OMLXExecutor.tools.count == ToolSet.definitions.count)
+        #expect(OMLXExecutor.writesACall("propose()", tools: .researcher) && !OMLXExecutor.writesACall("propose()"))
+    }
+
+    @Test("A researcher's request offers propose, and its reply's propose comes back as the call")
+    func researcherRequest() async throws {
+        let call = #"{"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"propose","arguments":"{}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":10,"completion_tokens":2}}"#
+        let fake = FakeOMLX([(Data(call.utf8), 200)])
+        var settings = OMLXExecutor.Settings(model: "Qwen4-35B-A3B-oQ4e-mtp", effort: "low")
+        settings.tools = .researcher
+        let (executor, log) = try Self.executor(fake, settings: settings)
+        #expect(try await executor.step(Self.request(step: 1), log: log) == .toolCall(ToolCall(name: "propose", arguments: [:])))
+        let tools = try #require(try fake.body(0)["tools"] as? [[String: Any]])
+        #expect(tools.compactMap { ($0["function"] as? [String: Any])?["name"] as? String }.last == "propose")
+    }
 }

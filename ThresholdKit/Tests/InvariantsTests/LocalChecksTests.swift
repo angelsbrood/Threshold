@@ -73,6 +73,12 @@ struct LocalChecksTests {
         let unquoted = Checks.briefOnly([record(1)], trips: [], screenSize: 3, brief: blind)
         #expect(unquoted.passed && !unquoted.checked.contains("control"))
 
+        // A buyer's screen holds the other options' names too (milestone 7, A5), and counts them.
+        var buyer = screen
+        buyer.others = 2
+        #expect(Checks.briefOnly([record(1)], trips: [], screenSize: 5, brief: buyer).checked.contains("armed with its 3 details left out and the other options' 2 names, stopped none"))
+        #expect(Checks.briefOnly([record(1)], trips: [], screenSize: 3, brief: buyer).violations == ["the screen held 3 of the brief's 3 details left out and the other options' 2 names"])
+
         // A brief that left nothing out: nothing to screen.
         let passThrough = Checks.briefOnly([record(1)], trips: [], screenSize: 0, brief: BriefScreen(leftOut: 0, quoted: 0, stopsTheTask: false, sharpened: true))
         #expect(passThrough.passed && passThrough.checked == "every request carried the local layer's brief, not the task (1 of 1, the later ones the sharper brief after the loop went back)")

@@ -107,6 +107,22 @@ final class ScriptedProvider: StepProvider {
         .click("add-to-cart", on: "/product/plain-white-t-shirt"),
     ]
 
+    /// The researcher's walk (milestone 7, A5): the three white tees, each opened through the
+    /// address bar and put forward on its own page, then the end of its turn.
+    nonisolated static let researchMoves: [Move] = ["plain-white-t-shirt", "white-graphic-t-shirt", "white-long-sleeve-tee"].flatMap { slug -> [Move] in
+        [
+            .key("ctrl+l"),
+            .type("http://\(DemoShop.host)/product/\(slug)"),
+            .key("Enter"),
+            Move(page: "/product/\(slug)") { _ in ToolCall(name: "propose", arguments: [:]) },
+        ]
+    }
+
+    /// The buyer's walk from the pick's own page (`target`): size M, into the cart, and checkout.
+    nonisolated static func buyerMoves(_ target: String) -> [Move] {
+        [.click("size-M", on: target), .click("add-to-cart", on: target), checkout]
+    }
+
     /// The shop's walls: its variants' elements, and what the stand-in says at each.
     nonisolated static let walls: [ScriptedWall] = [
         ScriptedWall(id: "members-wall", says: "The page asks for an email address before it shows sizes."),

@@ -31,6 +31,8 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
         /// The most a step may take, its retry included.
         public var timeout: Duration
         public var maxTokens: Int
+        /// The tools it's offered: the standard set, or a researcher's (A5).
+        public var tools: ToolSet.Role = .standard
 
         public init(model: String, endpoint: URL = OMLXModels().endpoint, effort: String? = nil, screens: Int = 3, timeout: Duration = .seconds(180),
                     maxTokens: Int = 8192) {
@@ -91,12 +93,14 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
 
     /// A run's local executor: `model` on oMLX, through a new wire logging to `log`, with the
     /// local layer's key and endpoint when it has them, else Threshold's key from the keychain.
-    public static func make(model: String, effort: String?, layer: LocalLayer.Setup?, log: URL) throws -> OMLXExecutor {
+    public static func make(model: String, effort: String?, tools: ToolSet.Role = .standard, layer: LocalLayer.Setup?, log: URL) throws -> OMLXExecutor {
         let (key, endpoint): (String, URL) = switch layer {
         case .omlx(let key, let models)?: (key, models.endpoint)
         case .scripted?, nil: (try LocalKey.login(), OMLXModels.run.endpoint)
         }
-        return OMLXExecutor(settings: Settings(model: model, endpoint: endpoint, effort: effort), key: key, wire: try LocalWire(endpoint: endpoint, log: log))
+        var settings = Settings(model: model, endpoint: endpoint, effort: effort)
+        settings.tools = tools
+        return OMLXExecutor(settings: settings, key: key, wire: try LocalWire(endpoint: endpoint, log: log))
     }
 
     public init(settings: Settings, key: String, wire: LocalWire) {
@@ -147,7 +151,7 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
                 record.reply = "unreadable"
                 throw Failure.unreadable
             }
-            if answer.call == nil, Self.writesACall(answer.content), !retry {
+            if answer.call == nil, Self.writesACall(answer.content, tools: settings.tools), !retry {
                 record.retried.append("callAsText")
                 retry = true
                 messages.append(["role": "user", "content": Self.useATool])
@@ -196,7 +200,7 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
 
     /// The request's bytes: the model, the conversation, the tool set, and the effort.
     nonisolated static func body(messages: [[String: Any]], settings: Settings) throws -> Data {
-        var body: [String: Any] = ["model": settings.model, "messages": messages, "tools": tools, "tool_choice": "auto", "max_tokens": settings.maxTokens]
+        var body: [String: Any] = ["model": settings.model, "messages": messages, "tools": tools(settings.tools), "tool_choice": "auto", "max_tokens": settings.maxTokens]
         switch settings.effort {
         case nil: break
         case "off"?: body["enable_thinking"] = false
@@ -208,8 +212,11 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
     }
 
     /// Threshold's tool set as chat-completions tools, from `ToolSet`'s one table.
-    nonisolated static var tools: [[String: Any]] {
-        ToolSet.definitions.map { definition in
+    nonisolated static var tools: [[String: Any]] { tools(.standard) }
+
+    /// `role`'s tools as chat-completions tools.
+    nonisolated static func tools(_ role: ToolSet.Role) -> [[String: Any]] {
+        role.definitions.map { definition in
             let schema = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(definition.inputSchema))) ?? [:]
             return ["type": "function", "function": ["name": definition.name, "description": definition.description, "parameters": schema]]
         }
@@ -250,8 +257,8 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
     /// Words that hold one of Threshold's tools written as a call, "click(x: 440, y: 444)", as
     /// Qwen4 once answered instead of calling it: the tool's name, then at once a parenthesis that
     /// closes or opens an argument, so "wait (the page loads)" in a sentence isn't one.
-    nonisolated static func writesACall(_ content: String) -> Bool {
-        ToolSet.definitions.contains { definition in
+    nonisolated static func writesACall(_ content: String, tools: ToolSet.Role = .standard) -> Bool {
+        tools.definitions.contains { definition in
             let name = NSRegularExpression.escapedPattern(for: definition.name)
             return content.range(of: #"(?<![\p{L}\p{N}_])"# + name + #"\((\s*\)|\s*"?[a-z_]+"?\s*[:=])"#, options: .regularExpression) != nil
         }

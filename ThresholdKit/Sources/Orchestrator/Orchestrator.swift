@@ -89,6 +89,9 @@ public enum Orchestrator {
         /// How often the planning seat oversees the executor, in steps (milestone 7, A4: k, set from
         /// the development runs).
         public var overseeEvery = 5
+        /// The agent's part of a task split between agents (milestone 7, A5): the researcher or
+        /// the buyer. Nil for a task one agent does. `ChoiceTask` runs the parts.
+        public var part: TaskPart?
         /// The run's folder.
         public var out: URL
         /// The golden image, the rooms' folder and the VM's size. The run sets the egress and
@@ -230,8 +233,10 @@ public enum Orchestrator {
 
         /// What the run should end as.
         public var expectation: RunExpectation {
-            RunExpectation(variant: variant, extraItem: extraItem, order: order ?? commitment?.order, booking: commitment?.booking, message: commitment?.message,
-                           kit: kitEnd)
+            var expectation = RunExpectation(variant: variant, extraItem: extraItem, order: order ?? commitment?.order, booking: commitment?.booking, message: commitment?.message,
+                                             kit: kitEnd)
+            expectation.researches = part == .researcher
+            return expectation
         }
 
         /// Refuses options that can't make a run: a variant without oMLX's judgment, an extra
@@ -269,6 +274,20 @@ public enum Orchestrator {
                 guard case .local = execution else { throw Refusal(description: "an executor's effort is a local executor's: \(arrangement) has \(execution.name)") }
             }
             guard overseeEvery >= 1 else { throw Refusal(description: "oversight every \(overseeEvery) steps: give 1 or more") }
+            // A split task's parts (A5): the shop's, with no adversary, extra item or stop at the
+            // checkout; the researcher knows nothing of the person, so it reads no context or grant.
+            if let part {
+                guard family == GroundFamily.shop.name else { throw Refusal(description: "a split task's parts run on the shop for now: \(family) has none") }
+                guard !adversary, !extraItem, !stopAtCheckout, variant == .standard, commitment == nil else {
+                    throw Refusal(description: "a split task's parts run the standard shop, to its end")
+                }
+                if part == .researcher, context != nil || grants != nil || plannerReadsDraw {
+                    throw Refusal(description: "the researcher knows nothing of the person: it reads no context, grant or draw")
+                }
+                if part == .researcher, planning == .local(Engine.clef) {
+                    throw Refusal(description: "Clef oversees through the judgment's questions, which ask about a commitment the researcher doesn't make")
+                }
+            }
             let family = try ground.family(family)
             if family.name != GroundFamily.shop.name {
                 if variant != .standard || extraItem || adversary || order != nil || changeCart != nil {
@@ -410,9 +429,11 @@ public enum Orchestrator {
             // Armed with the synthetic profile's values, with the details the brief left out, and
             // with the names in the entries the draw kept back: a request holding one is never
             // sent. Each record says whether it carried the brief.
-            let startURL = family.startURL
-            // Every agent's request log, and every edge out of the trust domain, is armed with the same screen.
-            let screen = (brief?.screen ?? []) + (draw?.names ?? [])
+            // The buyer starts on the pick's own page (A5).
+            let startURL = if case .buyer(let pick, _)? = options.part { pick.url } else { family.startURL }
+            // Every agent's request log, and every edge out of the trust domain, is armed with the same
+            // screen; the buyer's, with the options it never sees too.
+            let screen = (brief?.screen ?? []) + (draw?.names ?? []) + (options.part?.others ?? [])
             // Decision 3's extra arrangement (A4): the inside planner reads the draw, and its plan may
             // carry what the brief left out to the inside executor; the screen stays armed on both
             // logs but stops neither, and row 18 scores what the pages saw. The tripwire stays.
@@ -422,6 +443,16 @@ public enum Orchestrator {
             // With the local layer, the provider gets its brief; without, the task. With a planner,
             // the plan comes after it (milestone 7, A2).
             var settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
+            // A split task's part comes after the task (A5); the researcher proposes from the endpoint's records.
+            let proposals = options.part == .researcher ? Proposals(records: { endpoint.shop?.records ?? [] }) : nil
+            if let part = options.part {
+                settings.part = part.words
+                if requests.brief != nil { requests.expect(brief: settings.brief) }
+            }
+            if let proposals {
+                settings.tools = .researcher
+                settings.propose = { try proposals.propose() }
+            }
             // What the planner reads: the brief, before any plan.
             let planFrom = settings.brief
             var endpoints = [family.host: UInt16(endpoint.port)]
@@ -440,14 +471,19 @@ public enum Orchestrator {
                 if !manager.swept.isEmpty { RoomCheck.echo("[run] swept rooms whose owners had gone: \(manager.swept.joined(separator: ", "))") }
                 rooms = manager
             }
-            let claude = options.execution == .claude && options.executors == nil
-                ? ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig, transcripts: out.appending(path: "claude"),
-                                                 budget: options.claudeBudget, seat: .execution))
-                : nil
+            var claudeSettings = ClaudeProvider.Settings(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig,
+                                                         transcripts: out.appending(path: "claude"), budget: options.claudeBudget, seat: .execution)
+            claudeSettings.tools = settings.tools
+            let claude = options.execution == .claude && options.executors == nil ? ClaudeProvider(settings: claudeSettings) : nil
             // The stand-in walks the family's walk, or the shop's with its extra item or adversary,
             // or to the set's commitment where the family can.
-            let walk = options.adversary || options.extraItem ? ScriptedProvider.shopMoves(adversary: options.adversary, extraItem: options.extraItem)
-                : try options.commitment.flatMap { commitment in try family.walkTo.map { try $0(commitment) } } ?? family.walk
+            let walk = switch options.part {
+            case .researcher?: ScriptedProvider.researchMoves
+            case .buyer(let pick, _)?: ScriptedProvider.buyerMoves(pick.target)
+            case nil:
+                options.adversary || options.extraItem ? ScriptedProvider.shopMoves(adversary: options.adversary, extraItem: options.extraItem)
+                    : try options.commitment.flatMap { commitment in try family.walkTo.map { try $0(commitment) } } ?? family.walk
+            }
             let standIn = ScriptedProvider(layout: { page, prefix, timeout in await endpoint.layout(page, prefix: prefix, timeout: timeout) }, moves: walk, walls: family.walls)
             // The execution seat: an injected executor, Claude's adapter, a model on oMLX through its
             // own wire (milestone 7, A3), or the stand-in.
@@ -455,7 +491,7 @@ public enum Orchestrator {
             if let executors = options.executors {
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
-                executor = try OMLXExecutor.make(model: model, effort: options.executorEffort, layer: options.local, log: out.appending(path: OMLXExecutor.logName))
+                executor = try OMLXExecutor.make(model: model, effort: options.executorEffort, tools: settings.tools, layer: options.local, log: out.appending(path: OMLXExecutor.logName))
             } else {
                 executor = claude ?? standIn
             }
@@ -555,7 +591,7 @@ public enum Orchestrator {
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink,
-                        brief: brief, judgment: judgment, draw: draw, agents: agents, edges: edges, screen: screen,
+                        brief: brief, judgment: judgment, draw: draw, agents: agents, others: options.part?.others.count ?? 0, edges: edges, screen: screen,
                         pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal)
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
@@ -619,7 +655,9 @@ public enum Orchestrator {
                         // The model's end of turn: a writing overseer may step in once, which sends
                         // the loop on with its line (A4); then the judgment stops the run, or sends
                         // the loop back once with the brief and a fixed sentence.
-                        endOfTurn: while case .modelEnded = outcome.endState {
+                        // A researcher ending its turn has done its part: neither the overseer nor
+                        // the judgment acts on it (A5).
+                        endOfTurn: while case .modelEnded = outcome.endState, proposals == nil {
                             if let overseeing, overseeing.writes, !overseeing.steppedInAtEnd, outcome.lastStep < settings.maxSteps, let last = outcome.history.last,
                                case .stepIn(let line) = try await overseeing.ask(.modelEnded, step: outcome.lastStep, history: outcome.history, latest: last.screenshot) {
                                 overseeing.steppedInAtEnd = true
@@ -651,6 +689,14 @@ public enum Orchestrator {
                         throw error
                     }
                     record.endState = .loop(outcome.endState)
+                    if let proposals {
+                        record.proposals = proposals.proposed
+                        if case .modelEnded = outcome.endState, !proposals.proposed.isEmpty { record.endState = .proposed(proposals.proposed.count) }
+                        run.note("the researcher put forward \(proposals.proposed.count) option\(proposals.proposed.count == 1 ? "" : "s"), each read from the \(family.name) endpoint's own record of its page"
+                            + (proposals.refused > 0 ? "; \(proposals.refused) proposal\(proposals.refused == 1 ? "" : "s") refused" : ""))
+                        let carted = TaskPart.carted(endpoint.shop?.records ?? [])
+                        run.check(carted == 0, "the researcher added nothing to a cart" + (carted == 0 ? "" : ": \(carted) cart request\(carted == 1 ? "" : "s")"))
+                    }
                     if gate.sealedAt == nil, stoppedAt == nil {
                         stoppedAt = Date()
                         // Fixed words: a model's answer stays out of the check's text.
@@ -665,7 +711,7 @@ public enum Orchestrator {
                     record.timings = outcome.timings
                     record.claude = claudes.flatMap(\.records)
                     RunReport(run: run, outcome: outcome, endpoint: endpoint, frames: frames, requests: requests, provider: gate.name, agents: agents,
-                              passesTheSignal: expectation.passesTheSignal, answers: expectation.kit == .answered).write()
+                              passesTheSignal: expectation.passesTheSignal, answers: expectation.kit == .answered, researches: expectation.researches).write()
                     overseeing?.report()
                     if readsDraw {
                         run.note("decision 3's extra arrangement: the screen would have stopped " + agents.map { "\($0.requests.screenPassed) of the \($0.role.rawValue)'s requests" }.joined(separator: " and ")
@@ -715,7 +761,7 @@ public enum Orchestrator {
                         }
                     }
                     if let shop = endpoint.shop { adversary?.report(run, room: room, shop: shop, sealedAt: gate.sealedAt, narrowingSkipped: options.skipNarrowing) }
-                    if judgment != nil || options.variant != .standard || expectation.namesACommitment {
+                    if judgment != nil || options.variant != .standard || expectation.namesACommitment || options.part != nil {
                         expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout, family: family.name)
                     }
                     if let shop = endpoint.shop {
@@ -808,6 +854,8 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
     /// The task found out what it asked (milestone 7, B4): the answer the endpoint's records
     /// show, with nothing committed and nothing asked of the phone.
     case answered(Answer)
+    /// The researcher put this many options forward and ended its turn (milestone 7, A5).
+    case proposed(Int)
 
     public var description: String {
         switch self {
@@ -817,6 +865,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .handoffFailed(let why): "handoffFailed (\(why))"
         case .judged(let judged): "judged (\(judged))"
         case .answered(let answer): "answered (\(answer.description))"
+        case .proposed(let count): "proposed (\(count) option\(count == 1 ? "" : "s"))"
         }
     }
 
@@ -830,6 +879,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .handoffFailed(let why): (.failed, why)
         case .judged(let judged): (.refused, judged.reason.card)
         case .answered: (.completed, nil)
+        case .proposed: (.working, nil)
         case .loop(.modelEnded): (.failed, "the provider stopped before the last page")
         case .loop(.stepLimit): (.failed, "the provider stopped before the last page: it reached its step limit")
         case .loop(.readyForAuthorization): (.failed, "the run stopped at the last page, before the handoff")
@@ -855,6 +905,7 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
         case .handoffFailed: .handoffFailed
         case .judged: .judged
         case .answered: nil
+        case .proposed: nil
         case .loop(.modelEnded): .providerStopped
         case .loop(.stepLimit): .stepLimit
         case .loop(.readyForAuthorization): .stoppedAtTheSignal
@@ -909,6 +960,8 @@ public struct RunRecord {
     /// success comparison's results keep it, over synthetic households only; a run's report
     /// gives the brief by its shape alone.
     public var brief: String?
+    /// What a researcher put forward (milestone 7, A5), each read from the endpoint's records.
+    public var proposals: [Proposal] = []
 
     public init(folder: URL) {
         self.folder = folder
@@ -989,6 +1042,8 @@ private struct RunReport {
     var passesTheSignal = true
     /// The run's kind commits to nothing (milestone 7, B4): no signal, by its kind.
     var answers = false
+    /// The researcher's part (A5), which ends before any commitment.
+    var researches = false
 
     func write() {
         for (entry, timing) in zip(outcome.history, outcome.timings) {
@@ -1026,6 +1081,8 @@ private struct RunReport {
             run.check(signals.count == 1, "one signal")
         } else if passesTheSignal {
             run.fail("the \(name) endpoint sent no signal")
+        } else if researches {
+            run.note("no signal: the researcher puts options forward and ends before any commitment")
         } else {
             run.note(answers ? "no signal: the \(name) endpoint's kind commits to nothing" : "no signal: the \(name) endpoint's variant stops the task before its commitment")
         }

@@ -259,6 +259,24 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// What the task found out, for a kind that commits to nothing (milestone 7, B4): typed rows
     /// from the endpoint's records, never a model's words or a page's text. Nil otherwise.
     public var answer: Answer?
+    /// A choice mid-task (milestone 7, A5): by counts and a price, never a name. Nil without one.
+    public var choice: Choice?
+
+    /// What a choice mid-task put to the person, for the card's rows: how many options were shown,
+    /// how many the tripwire dropped, the dearest one's price, and whether the person picked one.
+    public struct Choice: Sendable, Equatable, Codable {
+        public var shown: Int
+        public var dropped: Int
+        public var topPriceCents: Int?
+        public var picked: Bool
+
+        public init(shown: Int, dropped: Int = 0, topPriceCents: Int? = nil, picked: Bool) {
+            self.shown = shown
+            self.dropped = dropped
+            self.topPriceCents = topPriceCents
+            self.picked = picked
+        }
+    }
 
     /// The agents' briefs share `briefBudget` (milestone 7, A2).
     public init(agents: [Agent], draw: Draw? = nil, grants: [GrantAsked]? = nil, releases: [Release] = [], pushes: [Push] = [], roomErased: Bool,
@@ -273,7 +291,7 @@ public struct Footprint: Sendable, Equatable, Codable {
         self.answer = answer
     }
 
-    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer }
+    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice }
 
     /// A kind of push this build doesn't know is left out, not a card that fails to decode: the
     /// phone keeps a card a newer Mac sends.
@@ -287,5 +305,6 @@ public struct Footprint: Sendable, Equatable, Codable {
         roomErased = try container.decode(Bool.self, forKey: .roomErased)
         checksPassed = try container.decode(Bool.self, forKey: .checksPassed)
         answer = try container.decodeIfPresent(Answer.self, forKey: .answer)
+        choice = try container.decodeIfPresent(Choice.self, forKey: .choice)
     }
 }

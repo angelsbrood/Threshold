@@ -137,6 +137,8 @@ public final class RunInvariants {
         var draw: RunDraw?
         /// Every agent of the run (milestone 7, A2), the executor first; rows 1 to 3 hold for each.
         var agents: [RunAgent] = []
+        /// The buyer's screen of the options it never sees (A5): their names, for row 1's count.
+        var others = 0
         /// Row 17's edges out of the trust domain.
         var edges: [Edge] = []
         /// The screen every request log and edge is armed with: the details the brief left out,
@@ -236,10 +238,10 @@ public final class RunInvariants {
         if agents == nil { verdict(Checks.tripwire(size: inputs.requests.tripwireSize, trips: inputs.requests.trips)) }
         if inputs.handoff != nil && line(.frame) != nil { run.note("     The positive control is the local frame's OCR, under The handoff above.") }
         if let brief = inputs.brief {
-            let screening = brief.screening(inputs.requests)
+            let screening = brief.screening(inputs.requests, others: inputs.others)
             // Invariant 1 holds for every outside agent: an inside one may read the person's context.
             for agent in (agents ?? []).dropFirst() where !agent.isInside {
-                let theirs = brief.screening(agent.requests)
+                let theirs = brief.screening(agent.requests, others: inputs.others)
                 verdict(Checks.briefOnly(agent.requests.records, trips: agent.requests.trips, screenSize: agent.requests.screenSize, brief: theirs), agent: agent)
             }
             if agents?.first?.isInside == true {

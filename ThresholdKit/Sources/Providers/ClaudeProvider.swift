@@ -28,6 +28,8 @@ public final class ClaudeProvider: StepProvider {
         public var budget: ClaudeBudget?
         /// The seat the adapter fills, which each ledger line names (milestone 7, A2).
         public var seat: Seat?
+        /// The tools each step's MCP server offers: the standard set, or a researcher's (A5).
+        public var tools: ToolSet.Role = .standard
 
         public init(executable: URL, configDirectory: URL, model: String = "claude-opus-5-5", timeout: Duration = .seconds(180), transcripts: URL? = nil,
                     budget: ClaudeBudget? = nil, seat: Seat? = nil) {
@@ -58,7 +60,7 @@ public final class ClaudeProvider: StepProvider {
     public func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
         if let why = settings.budget?.stop() { throw ClaudeStepError.stopped(why) }
         let line = try Self.message(for: request)
-        let server = try await InertMCPServer.start(tools: ToolSet.mcpTools)
+        let server = try await InertMCPServer.start(tools: ToolSet.mcpTools(settings.tools.definitions))
         let configuration = ClaudeCodeStep.Configuration(
             executable: settings.executable,
             configDirectory: settings.configDirectory,
@@ -86,8 +88,9 @@ public final class ClaudeProvider: StepProvider {
         let stream = ClaudeStream(lines: report.events)
         trees.append((report.pid, report.descendants))
         let leftover = Self.processTree(group: report.pid, descendants: report.descendants)
-        var record = ClaudeStepRecord(step: request.step, report: report, stream: stream, took: took, leftover: leftover)
-        let reply = Result { try Self.reply(to: report, stream: stream, leftover: leftover) }
+        let expected = Self.expectedTools(settings.tools.definitions)
+        var record = ClaudeStepRecord(step: request.step, report: report, stream: stream, took: took, leftover: leftover, expectedTools: expected)
+        let reply = Result { try Self.reply(to: report, stream: stream, leftover: leftover, expectedTools: expected) }
         switch reply {
         case .success(.toolCall(let call)): record.tool = call.description
         case .success: break
@@ -128,8 +131,11 @@ public final class ClaudeProvider: StepProvider {
     }
 
     /// Threshold's tool names as Claude Code lists them.
-    nonisolated public static var expectedTools: [String] {
-        ToolSet.definitions.map { "mcp__threshold__" + $0.name }
+    nonisolated public static var expectedTools: [String] { expectedTools(ToolSet.definitions) }
+
+    /// `tools`' names as Claude Code lists them.
+    nonisolated public static func expectedTools(_ tools: [ToolDefinition]) -> [String] {
+        tools.map { "mcp__threshold__" + $0.name }
     }
 
     // MARK: - The verdict

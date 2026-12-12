@@ -562,3 +562,44 @@ struct TaskLoopCheckpointTests {
         #expect(settings.brief == "Buy socks.\n\nA plan for the task:\n1. Find them.\n\nA note from the one overseeing the task: Go back.\n\nThe browser is already open at http://shop.threshold.test/.")
     }
 }
+
+/// A researcher's loop (milestone 7, A5): its part after the task, and `propose`, which only its
+/// tools hold.
+@MainActor
+@Suite("The task loop for a researcher")
+struct TaskLoopResearcherTests {
+    @Test("A researcher's propose is Threshold's, answered in its words; it acts on no room; a refusal goes back to the model")
+    func propose() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        let screen = FakeScreen()
+        var settings = TaskLoop.Settings(task: "Find white t-shirts.", settle: .zero)
+        settings.part = "Your part: put options forward."
+        settings.tools = .researcher
+        var calls = 0
+        settings.propose = {
+            calls += 1
+            if calls == 2 { throw ToolCallError("the browser isn't on one option's own page: open it, then propose it") }
+            return "done: put forward as option \(calls) of at most 3"
+        }
+        let provider = FakeProvider([.toolCall(ToolCall(name: "propose", arguments: [:])), .toolCall(ToolCall(name: "propose", arguments: [:])), .endTurn("Put forward.")])
+        let outcome = try await TaskLoop.run(settings, screen: screen, provider: provider, checkout: CheckoutWatch(), frames: logs.frames, requests: logs.requests)
+
+        #expect(outcome.endState == .modelEnded("Put forward."))
+        #expect(outcome.history.map(\.outcome) == ["done: put forward as option 1 of at most 3", "refused: the browser isn't on one option's own page: open it, then propose it"])
+        #expect(screen.actions.isEmpty)
+        #expect(provider.received.allSatisfy { $0.brief == "Find white t-shirts.\n\nYour part: put options forward." })
+    }
+
+    @Test("The standard tools refuse propose, and a task with no part has milestone 1's brief")
+    func notAResearcher() async throws {
+        let logs = try Logs()
+        defer { logs.remove() }
+        var settings = TaskLoop.Settings(task: "Buy socks.", settle: .zero)
+        settings.propose = { "done" }
+        let provider = FakeProvider([.toolCall(ToolCall(name: "propose", arguments: [:]))])
+        let outcome = try await TaskLoop.run(settings, screen: FakeScreen(), provider: provider, checkout: CheckoutWatch(), frames: logs.frames, requests: logs.requests)
+        #expect(outcome.history.first?.outcome.hasPrefix("refused: there's no tool \"propose\"") == true)
+        #expect(provider.received.first?.brief == "Buy socks.")
+    }
+}

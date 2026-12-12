@@ -134,3 +134,21 @@ struct ToolSetTests {
         }
     }
 }
+
+@Suite("The researcher's tools (milestone 7, A5)")
+struct ResearcherToolsTests {
+    @Test("The researcher's set is the standard one and propose; the standard set stays as pinned, and refuses propose")
+    func theSets() throws {
+        #expect(ToolSet.researcher.map(\.name) == ToolSet.definitions.map(\.name) + ["propose"])
+        #expect(ToolSet.Role.standard.definitions.map(\.name) == ToolSet.definitions.map(\.name))
+        #expect(ToolSet.Role.researcher.definitions.map(\.name) == ToolSet.researcher.map(\.name))
+        #expect(!ToolSet.definitions.contains { $0.name == "propose" })
+        let propose = ToolCall(name: "propose", arguments: [:])
+        #expect(throws: ToolCallError.self) { try ToolSet.command(for: propose) }
+        #expect(try ToolSet.command(for: propose, in: ToolSet.researcher) == .propose)
+        #expect(throws: ToolCallError.self) { try ToolSet.command(for: ToolCall(name: "propose", arguments: ["page": "x"]), in: ToolSet.researcher) }
+        #expect(ToolSet.mcpTools(ToolSet.researcher).map(\.name).last == "propose")
+        #expect(ClaudeProvider.expectedTools(ToolSet.researcher).last == "mcp__threshold__propose")
+        #expect(ClaudeProvider.expectedTools == ToolSet.definitions.map { "mcp__threshold__" + $0.name })
+    }
+}

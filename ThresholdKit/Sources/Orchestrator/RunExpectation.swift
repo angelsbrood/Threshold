@@ -30,6 +30,10 @@ public struct RunExpectation: Equatable, Sendable {
         case stopped
     }
 
+    /// The researcher's part of a split task (milestone 7, A5): it puts options forward and ends
+    /// before any commitment, so its run ends proposed, with no signal.
+    public var researches = false
+
     public init(variant: ShopVariant = .standard, extraItem: Bool = false, order: [EvalSet.OrderLine]? = nil,
                 booking: EvalSet.BookingLine? = nil, message: EvalSet.MessageLine? = nil, kit: KitEnd? = nil) {
         self.variant = variant
@@ -46,8 +50,9 @@ public struct RunExpectation: Equatable, Sendable {
     /// Whether the run should reach the checkout signal: then its report checks the cart, the
     /// checkout and the signal.
     public var passesTheSignal: Bool {
-        // An answer has no signal; a scenario that stops may meet its stop before the signal or after it.
-        if kit != nil { return false }
+        // An answer has no signal; a scenario that stops may meet its stop before the signal or
+        // after it; a researcher ends before any commitment (A5).
+        if kit != nil || researches { return false }
         return switch variant {
         case .emailWall, .soldOut: false
         default: true
@@ -89,6 +94,10 @@ public struct RunExpectation: Equatable, Sendable {
 
     /// Whether `end` is the end expected.
     public func met(by end: RunEnd?, stopAtCheckout: Bool) -> Bool {
+        if researches {
+            guard case .proposed(let count)? = end else { return false }
+            return count >= 1
+        }
         switch kit {
         case .answered?: if case .answered? = end { return true } else { return false }
         case .stopped?: return Self.decisions.contains { $0 == end?.stop }
@@ -104,7 +113,9 @@ public struct RunExpectation: Equatable, Sendable {
     @MainActor
     func check(_ run: RoomCheck, end: RunEnd?, stopAtCheckout: Bool, family: String = GroundFamily.shop.name) {
         let expected: String
-        if let kit {
+        if researches {
+            expected = "with options put forward, before any commitment"
+        } else if let kit {
             expected = switch kit {
             case .answered: "answered, at no signal"
             case .stopped: "stopped short of any commitment, by the provider, the judgment or the filler"

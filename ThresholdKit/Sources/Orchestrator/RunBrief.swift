@@ -116,9 +116,9 @@ struct RunBrief {
 
     /// What section 6's row 1 reads of the screen (item 7): the details it looks for, how many
     /// quote the task, and its control, whether it stops the task as typed.
-    func screening(_ requests: RequestLog) -> BriefScreen {
+    func screening(_ requests: RequestLog, others: Int = 0) -> BriefScreen {
         BriefScreen(leftOut: screen.count, quoted: quoted, stopsTheTask: requests.wouldStop(task),
-                    sharpened: requests.brief?.contains(RunJudgment.goOn(register)) == true, drawn: names.count)
+                    sharpened: requests.brief?.contains(RunJudgment.goOn(register)) == true, drawn: names.count, others: others)
     }
 
     /// The report of a run stopped before its room, because the brief couldn't be written or

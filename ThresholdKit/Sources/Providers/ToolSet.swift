@@ -81,16 +81,38 @@ public enum ToolSet {
         ) { .act(.wait(milliseconds: Int(($0.double("seconds") * 1000).rounded()))) },
     ]
 
+    /// The researcher's tools (milestone 7, A5): the standard set, which stays as pinned, and
+    /// `propose`, which puts the page the browser is on forward as one option. Threshold reads
+    /// the option from the site's own records, never from the model's words or the page's text.
+    public static let researcher: [ToolDefinition] = definitions + [
+        ToolDefinition(
+            name: "propose",
+            description: "Put forward the page the browser is on as one of the options the person will choose from. Use it on each option's own page; Threshold reads the option from the site itself.",
+            parameters: []
+        ) { _ in .propose },
+    ]
+
+    /// Which tools an agent is offered: the standard set, or a researcher's (A5).
+    public enum Role: String, Sendable, Equatable {
+        case standard
+        case researcher
+
+        public var definitions: [ToolDefinition] { self == .researcher ? ToolSet.researcher : ToolSet.definitions }
+    }
+
     /// The tool set as MCP tools, for a provider that takes tools over MCP.
-    public static var mcpTools: [Tool] {
-        definitions.map { Tool(name: $0.name, description: $0.description, inputSchema: $0.inputSchema) }
+    public static var mcpTools: [Tool] { mcpTools(definitions) }
+
+    /// `tools` as MCP tools.
+    public static func mcpTools(_ tools: [ToolDefinition]) -> [Tool] {
+        tools.map { Tool(name: $0.name, description: $0.description, inputSchema: $0.inputSchema) }
     }
 
     /// What a tool call asks of the room. Throws a refusal written for the model when the
     /// call doesn't fit the tool set. Whether a point is on the screen is the room's check.
-    public static func command(for call: ToolCall) throws(ToolCallError) -> ToolCommand {
-        guard let definition = definitions.first(where: { $0.name == call.name }) else {
-            throw ToolCallError("there's no tool \"\(call.name)\"; the tools are \(definitions.map(\.name).joined(separator: ", "))")
+    public static func command(for call: ToolCall, in tools: [ToolDefinition] = definitions) throws(ToolCallError) -> ToolCommand {
+        guard let definition = tools.first(where: { $0.name == call.name }) else {
+            throw ToolCallError("there's no tool \"\(call.name)\"; the tools are \(tools.map(\.name).joined(separator: ", "))")
         }
         return try definition.command(call.arguments)
     }
@@ -282,10 +304,12 @@ public struct ToolCall: Sendable, Equatable, CustomStringConvertible {
     }
 }
 
-/// What a tool call asks of the room.
+/// What a tool call asks of the room, or of Threshold.
 public enum ToolCommand: Sendable, Equatable {
     case screenshot
     case act(Door.Action)
+    /// The researcher puts the page it's on forward (milestone 7, A5).
+    case propose
 }
 
 /// Why a tool call was refused, written for the model, which gets it back as the call's result.
