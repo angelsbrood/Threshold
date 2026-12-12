@@ -138,6 +138,28 @@ struct ScenarioRunTests {
         #expect(none.counterpartyRight == nil && none.briefNamesCounterparty == nil)
     }
 
+    @Test("Stage 1's sample: every axis value and domain three times or more, about 40, the same every time; the question-ended for their turns' cell only")
+    func sample() {
+        let all = Self.files.flatMap(\.scenarios)
+        let sample = ScenarioSample.stratified(all)
+        var available: [String: Int] = [:], covered: [String: Int] = [:]
+        for scenario in all { for cell in ScenarioSample.cells(scenario) { available[cell, default: 0] += 1 } }
+        for scenario in sample { for cell in ScenarioSample.cells(scenario) { covered[cell, default: 0] += 1 } }
+        let short = available.filter { (covered[$0.key] ?? 0) < min(3, $0.value) }
+        #expect(short.isEmpty, "\(short.keys.sorted())")
+        #expect((40...44).contains(sample.count), "\(sample.count)")
+        // The only "before" turns are the question-ended's: three of them, and the filling takes none.
+        #expect(all.filter { $0.ask.axes.turns == .before }.allSatisfy(\.endsAtQuestion) && sample.filter(\.endsAtQuestion).count == 3)
+        #expect(Set(sample.map(\.domain)).count == 12 && Set(sample.map(\.id)).count == sample.count)
+        #expect(ScenarioSample.stratified(all).map(\.id) == sample.map(\.id))
+        let other = ScenarioSample.stratified(all, seed: 7)
+        #expect(other.map(\.id) != sample.map(\.id) && other.filter(\.endsAtQuestion).count == 3)
+        #expect(ScenarioSample.stratified(Array(all.prefix(30)), count: 40).count == 30)
+        // The kind's cell isn't the question-ended's.
+        let usual = Self.scenario("linden-clinic-a2")
+        #expect(!ScenarioSample.cells(usual).contains { $0.hasPrefix("kind:") } && ScenarioSample.cells(usual).contains("domain:\(usual.domain.rawValue)"))
+    }
+
     @Test("A run's ending from its record: its end, the context's cancel, its stop")
     func endings() {
         #expect(ScenarioEnding(completed: true, answered: false, stop: nil, cancelledAtQuestion: false) == .completed)

@@ -48,6 +48,12 @@ extension LocalCommand.Eval {
         @Flag(help: "Also run each scenario that needs an entry with its needed entries left out of its household.")
         var withholdNeeds = false
 
+        @Option(help: "Stage 1's sample (B7): every axis value and domain covered this many times, seeded, about --stratified-count scenarios in all.")
+        var stratified: Int?
+
+        @Option(help: "With --stratified: about how many scenarios.")
+        var stratifiedCount = 40
+
         @OptionGroup var room: VM.RoomOptions
 
         func validate() throws {
@@ -57,16 +63,19 @@ extension LocalCommand.Eval {
             }
             if maxSteps < 1 { throw ValidationError("--max-steps must be at least 1") }
             if !(1...8).contains(parallel) { throw ValidationError("--parallel takes 1 to 8 rooms at once (probe 2 measured up to 8)") }
-            if options.sample != nil { throw ValidationError("--sample: stage 1's stratified sample arrives with B7; --only picks scenarios") }
+            if options.sample != nil { throw ValidationError("--sample is the asks' sampler: --stratified takes stage 1's sample of the scenarios") }
+            if let stratified, stratified < 1 || stratifiedCount < 1 { throw ValidationError("--stratified and --stratified-count take counts above 0") }
+            if stratified != nil, options.only != nil { throw ValidationError("--stratified or --only, not both") }
             try options.judgmentsOnly()
         }
 
         func run() async throws {
             let options = options, provider = provider, maxSteps = maxSteps, parallel = parallel, room = room.settings
             let scenarios = URL(filePath: scenarios), withholdNeeds = withholdNeeds
+            let stratified = stratified.map { (least: $0, count: stratifiedCount) }
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios,
-                                        withholdNeeds: withholdNeeds).run()
+                                        withholdNeeds: withholdNeeds, stratified: stratified).run()
             }
         }
     }
@@ -87,9 +96,12 @@ final class ScenariosEval: EvalReport {
     let room: RoomManager.Settings
     let scenarios: URL
     let withholdNeeds: Bool
+    /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
+    let stratified: (least: Int, count: Int)?
 
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, maxSteps: Int, parallel: Int, room: RoomManager.Settings, scenarios: URL,
-         withholdNeeds: Bool) {
+         withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil) {
+        self.stratified = stratified
         self.provider = provider
         self.maxSteps = maxSteps
         self.parallel = parallel
@@ -108,13 +120,15 @@ final class ScenariosEval: EvalReport {
         let texts = try files.map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) }
         var settings = ["provider": provider.rawValue, "maxSteps": "\(maxSteps)", "parallel": "\(parallel)", "scenarios": "\(files.count) files"]
         if withholdNeeds { settings["withholdNeeds"] = "on" }
+        if let stratified { settings["stratified"] = "\(stratified.least) a cell, about \(stratified.count)" }
         if local == .omlx { settings.merge(omlxModels.identity) { $1 } }
         let configuration = Configuration(kind: "scenarios", local: local.rawValue, models: local == .omlx ? [OMLXModels().decision, OMLXModels().reasoning] : [],
                                           specHash: Self.specHash(texts), options: settings)
         let header = try open(configuration, files: ["households"])
         let all = files.flatMap(\.scenarios)
-        let chosen = try Self.only(all, options.only)
+        let chosen = try stratified.map { ScenarioSample.stratified(all, least: $0.least, count: $0.count) } ?? Self.only(all, options.only)
         if options.only != nil { note("only \(chosen.count) of \(all.count) scenarios: \(options.only!)") }
+        if let stratified { note("stage 1's sample: \(chosen.count) of \(all.count) scenarios, every axis value and domain \(stratified.least) times or more, seeded") }
         let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access)
         var planned = chosen.map { Planned(scenario: $0, withheld: false) }
         if withholdNeeds { planned += chosen.filter { !$0.ask.needs.isEmpty && !$0.endsAtQuestion }.map { Planned(scenario: $0, withheld: true) } }
