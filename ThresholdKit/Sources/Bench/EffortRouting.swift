@@ -6,7 +6,8 @@ import Local
 /// same asks, one at low effort and one at medium, are paired by ask. A miss is a brief that
 /// carried a household name, place or date (L1), added a sentence the ask and its notes don't
 /// state, or failed. The misses that matter are the ones medium doesn't make: routing those asks
-/// to medium is what a rule would buy.
+/// to medium is what a rule would buy. The rule is code: no model is asked whether it wants more
+/// effort, as no seat's prompt offers a stronger model (`PlanSpec`'s rule).
 public enum EffortRouting {
     /// One ask in both passes.
     public struct Row: Sendable, Equatable {

@@ -174,6 +174,36 @@ struct LocalExecutorRunTests {
         #expect(!failures.contains { $0.contains("planner") || $0.contains("edge") || $0.contains("request log") || $0.contains("oMLX") }, "\(failures)")
     }
 
+    /// The local executor's wire, as the run opened it.
+    final class Opened {
+        var wire: LocalWire?
+    }
+
+    @Test("Orchestrator: stopped at a checkpoint, a local executor gives up the room between steps, its wire closed and every request it sent logged")
+    func orchestratorLocalExecutorGivesUpTheRoom() async throws {
+        let opened = Opened()
+        let (record, report, out) = try await AgentRunTests.run("L·I·I") { options in
+            options.overseeEvery = 2
+            options.planners = { request in
+                let wire = try LocalWire(endpoint: OMLXModels.run.endpoint, log: request.folder.appending(path: OMLXPlanner.logName), transport: Self.planning(["STOP"]))
+                return OMLXPlanner(model: Engine.inkling, register: .shop, endpoint: OMLXModels.run.endpoint, key: "k", wire: wire)
+            }
+            options.executors = { request in
+                let transport = try Self.fakeOMLX(standIn: request.standIn, folder: request.folder, invalidAt: nil)
+                let wire = try LocalWire(endpoint: OMLXModels.run.endpoint, log: request.folder.appending(path: OMLXExecutor.logName), transport: transport)
+                opened.wire = wire
+                return OMLXExecutor(settings: .init(model: Engine.inkling), key: "k", wire: wire)
+            }
+        }
+        defer { try? FileManager.default.removeItem(at: out) }
+        #expect(record.endState == .loop(.overseerStopped), "\(report)")
+        let wire = try #require(opened.wire)
+        #expect(wire.isClosed, "the executor's wire is closed once the run ends, with no handoff")
+        let sent = try JSONLines<LocalWire.Record>.read(out.appending(path: OMLXExecutor.logName))
+        #expect(sent.count == 2 && sent.allSatisfy { $0.outcome == .sent }, "two steps, then the checkpoint's stop: nothing after it")
+        #expect(report.contains("0 go on, 0 step in, 1 stop"), "\(report)")
+    }
+
     @Test("Orchestrator: an overseer that fails goes on, as Clef's judgment does there; the run completes, and the report counts it")
     func orchestratorOverseerFailsAndGoesOn() async throws {
         let (record, report, out) = try await Self.planned(["500"], every: 2)

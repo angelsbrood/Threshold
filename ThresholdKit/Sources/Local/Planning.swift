@@ -4,6 +4,11 @@ import Providers
 /// The planner's prompt (milestone 7, A4): new text, worded per kind through `Register`, and
 /// measured on the development asks. Nothing pinned changes: the executor's instructions are the
 /// standard ones, and the plan reaches it only after the brief (`TaskLoop`'s plan heading).
+///
+/// A rule for every seat's prompt: none offers handing the task over, asking a stronger model or
+/// calling a helper as a choice the model makes, since prompted orchestrators send most calls to
+/// the strongest model they're offered. Handover and effort are decided in code (A8).
+/// `NoDelegationTests` reads every seat's instructions and tools for it.
 public enum PlanSpec {
     /// The most steps a plan keeps, and the most characters: a plan longer is cut, never sent whole.
     public static let maxSteps = 5
@@ -47,7 +52,8 @@ public enum PlanSpec {
 }
 
 /// The overseer's prompt (milestone 7, A4): new text, worded per kind through `Register`, and
-/// measured. It answers go on, step in with one line, or stop.
+/// measured. It answers go on, step in with one line, or stop: a fixed choice, with no handover
+/// among them (`PlanSpec`'s rule).
 public enum OverseeSpec {
     public static func instructions(_ register: Register) -> String {
         let page = register.page.hasPrefix("the ") ? register.page : "the " + register.page
