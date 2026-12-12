@@ -36,6 +36,18 @@ struct ActivityTests {
         #expect(TaskPhase.allCases.filter(\.isFinal) == [.done, .stopped, .failed])
     }
 
+    /// A task split between agents (milestone 7, A5) counts its own five steps: the researcher,
+    /// the choice, the buyer (its notes and its question too), Face ID, done. A shop task's are
+    /// as they were.
+    @Test func aSplitTaskCountsItsOwnSteps() {
+        #expect(TaskActivityState(phase: .working).steps == 4)
+        #expect(TaskActivityState(phase: .working, split: .researching).steps == 5)
+        #expect(TaskActivityState(phase: .working, split: .buying).steps == 5)
+        #expect(TaskPhase.allCases.map { TaskActivityState(phase: $0).step } == TaskPhase.allCases.map(\.step))
+        #expect(TaskPhase.allCases.map { TaskActivityState(phase: $0, split: .researching).step } == [1, 2, 1, 1, 5, nil, nil])
+        #expect(TaskPhase.allCases.map { TaskActivityState(phase: $0, split: .buying).step } == [3, 3, 3, 4, 5, nil, nil])
+    }
+
     // MARK: - The Mac's desk
 
     /// A gate a test lifts.
@@ -96,6 +108,44 @@ struct ActivityTests {
             default: false
             }
         })
+    }
+
+    /// A split task's card says which part runs, and each change of it is noticed for the
+    /// activity with its phase (milestone 7, A5). A card from before decodes with none.
+    @Test func aSplitTasksPartGoesToItsActivity() async throws {
+        let notices = Collected<LinkDesk.Notice>()
+        let gate = Gate()
+        let desk = LinkDesk(awayGrace: .zero, notify: { notices.add($0) }, runner: { run in
+            _ = await until { gate.isLifted }
+            await run.update(split: .researching)
+            await run.update(.working, provider: "scripted")
+            await run.update(split: .buying)
+            await run.update(.completed, result: "1000")
+        })
+        let wire = Wire()
+        _ = await desk.attach(wire.send, fields: [.name])
+        let submit = LinkDeskTests.submit()
+        _ = await desk.receive(try raw(submit))
+        #expect(await desk.receive(try raw(LinkWire.ActivityToken(task: submit.id, token: Data([1, 2, 3])))) == .handled)
+        gate.lift()
+        #expect(await until { await desk.card(submit.id)?.state == .completed })
+
+        let states = notices.all.compactMap { notice -> TaskActivityState? in
+            guard case .phase(_, _, let state) = notice else { return nil }
+            return state
+        }
+        #expect(states == [TaskActivityState(phase: .reading), TaskActivityState(phase: .reading, split: .researching),
+                           TaskActivityState(phase: .working, split: .researching), TaskActivityState(phase: .working, split: .buying),
+                           TaskActivityState(phase: .done, split: .buying)])
+        #expect(states.map(\.step) == [1, 1, 1, 3, 5])
+        let card = try #require(await desk.card(submit.id))
+        #expect(card.split == .buying)
+        #expect(try JSONDecoder().decode(LinkWire.Card.self, from: JSONEncoder().encode(card)) == card)
+        var older = card
+        older.split = nil
+        let encoded = try JSONEncoder().encode(older)
+        #expect(!String(decoding: encoded, as: UTF8.self).contains("split"))
+        #expect(try JSONDecoder().decode(LinkWire.Card.self, from: encoded).split == nil)
     }
 
     /// A task with no activity (Siri's, Live Activities off, or the token not yet come) gets the
@@ -204,6 +254,18 @@ struct ActivityTests {
         let end = try #require(ActivityPush.payload(TaskActivityState(phase: .done), now: now))
         #expect(String(decoding: end, as: UTF8.self)
             == #"{"aps":{"content-state":{"phase":"done"},"dismissal-date":1800000900,"event":"end","timestamp":1800000000}}"#)
+    }
+
+    /// A split task's push carries its part beside its phase; a shop task's content is as it
+    /// was, and a state from before decodes with none (milestone 7, A5).
+    @Test func aSplitTasksPushCarriesItsPart() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let update = try #require(ActivityPush.payload(TaskActivityState(phase: .working, split: .buying), now: now))
+        #expect(String(decoding: update, as: UTF8.self)
+            == #"{"aps":{"content-state":{"phase":"working","split":"buying"},"event":"update","timestamp":1800000000}}"#)
+        #expect(try JSONDecoder().decode(TaskActivityState.self, from: Data(#"{"phase":"working","split":"researching"}"#.utf8))
+            == TaskActivityState(phase: .working, split: .researching))
+        #expect(try JSONDecoder().decode(TaskActivityState.self, from: Data(#"{"phase":"working"}"#.utf8)) == TaskActivityState(phase: .working))
     }
 
     /// When the person is needed, the update carries the alert in the push's fixed words, by

@@ -16,7 +16,8 @@ public enum TaskPhase: String, Codable, Hashable, Sendable, CaseIterable {
     case stopped
     case failed
 
-    /// A shop task's steps: the notes, the agent, Face ID, done.
+    /// A shop task's steps: the notes, the agent, Face ID, done. A task split between agents
+    /// has its own (`TaskActivityState.steps`).
     public static let steps = 4
 
     /// Which of the four steps the task is at (a question is the notes' step), or nil once it
@@ -42,12 +43,46 @@ public enum TaskPhase: String, Codable, Hashable, Sendable, CaseIterable {
     }
 }
 
-/// A task's Live Activity's content state: its phase alone. The Mac's push carries it as JSON,
-/// which the system decodes into this type, so its encoding is the push's.
+/// Where a task split between agents is (milestone 7, A5): its researcher's part, before the
+/// person's pick, or its buyer's, after it. It says nothing of what the task is.
+public enum Split: String, Codable, Hashable, Sendable, CaseIterable {
+    case researching
+    case buying
+}
+
+/// A task's Live Activity's content state: its phase, and for a task split between agents, its
+/// part. The Mac's push carries it as JSON, which the system decodes into this type, so its
+/// encoding is the push's: `split` is written only when there is one, so a shop task's state
+/// is as it was.
 public struct TaskActivityState: Codable, Hashable, Sendable {
     public var phase: TaskPhase
+    public var split: Split?
 
-    public init(phase: TaskPhase) {
+    public init(phase: TaskPhase, split: Split? = nil) {
         self.phase = phase
+        self.split = split
+    }
+
+    /// A split task's steps: the researcher, the choice, the buyer, Face ID, done.
+    public static let splitSteps = 5
+
+    /// The task's own steps: a shop task's four, or a split task's five.
+    public var steps: Int {
+        split == nil ? TaskPhase.steps : Self.splitSteps
+    }
+
+    /// Which of its steps the task is at, or nil once it stopped short of done. A split task's
+    /// question while its researcher works is the choice; the buyer's notes and its question
+    /// are the buyer's step.
+    public var step: Int? {
+        guard let split else { return phase.step }
+        switch (split, phase) {
+        case (_, .stopped), (_, .failed): return nil
+        case (_, .done): return 5
+        case (.researching, .question): return 2
+        case (.researching, _): return 1
+        case (.buying, .faceID): return 4
+        case (.buying, _): return 3
+        }
     }
 }

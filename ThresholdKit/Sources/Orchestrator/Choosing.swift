@@ -149,6 +149,7 @@ public final class ScriptedChooser: Chooser {
 /// The person's pick on the phone's "Which one?" sheet, over the link (milestone 7, A5): each
 /// option's row screened by both ends' tripwires, a pick only among those shown, and none on Not
 /// Now, a decline or the choice's expiry. An answer naming an option it didn't show stops the task.
+/// A pick puts the card at the buyer's part, so the Live Activity counts on.
 @MainActor
 public final class LinkChooser: Chooser {
     private let run: LinkDesk.Run
@@ -164,6 +165,7 @@ public final class LinkChooser: Chooser {
         let reply = try await run.choose(options)
         asked = reply.ask
         dropped = reply.dropped
+        if reply.pick != nil { await run.update(split: .buying) }
         return reply.pick
     }
 }

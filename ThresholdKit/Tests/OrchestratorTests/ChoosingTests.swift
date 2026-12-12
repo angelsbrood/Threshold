@@ -106,29 +106,34 @@ struct ChoosingTests {
         return try reader.feed(FrameCodec.encode(frame))[0]
     }
 
-    @Test("The link's chooser asks on the desk: the person's pick, both ends' dropped rows, and the ask as sent")
-    func theLinksChooser() async throws {
+    /// A pick puts the card at the buyer's part, so the Live Activity counts on; no pick
+    /// leaves it where it was.
+    @Test("The link's chooser asks on the desk: the person's pick, both ends' dropped rows, the ask as sent, and the card's part",
+          arguments: [true, false])
+    func theLinksChooser(picks: Bool) async throws {
         let options = [ChoiceOption(id: "white-graphic-t-shirt", name: "White graphic t-shirt", priceCents: 2400, host: DemoShop.host),
                        ChoiceOption(id: "plain-white-t-shirt", name: "Plain white t-shirt", priceCents: 1800, host: DemoShop.host)]
         let outcome = Mutex<String?>(nil)
         let desk = LinkDesk { run in
+            await run.update(split: .researching)
             let chooser = await LinkChooser(run: run)
             let pick = try? await chooser.choose(options, task: "a white t-shirt")
             let line = await "picked \(pick ?? "none"), \(chooser.dropped) dropped, \(chooser.asked?.options.count ?? 0) asked"
             outcome.withLock { $0 = line }
-            await run.update(.completed, result: "1000")
         }
         let sent = Sent()
         _ = await desk.attach(sent.send, fields: [])
-        _ = await desk.receive(try Self.raw(LinkWire.TaskSubmit(id: UUID(), text: "a white t-shirt", source: .typed)))
+        let task = UUID()
+        _ = await desk.receive(try Self.raw(LinkWire.TaskSubmit(id: task, text: "a white t-shirt", source: .typed)))
         var ask: LinkWire.ChoiceAsk?
         for _ in 0..<500 where ask == nil {
             ask = sent.asks.first
             try await Task.sleep(for: .milliseconds(10))
         }
         let request = try #require(ask?.request)
-        _ = await desk.receive(try Self.raw(LinkWire.ChoiceAnswer(request: request, pick: options[1].id, dropped: 1)))
+        _ = await desk.receive(try Self.raw(LinkWire.ChoiceAnswer(request: request, pick: picks ? options[1].id : nil, dropped: 1)))
         for _ in 0..<500 where outcome.withLock({ $0 }) == nil { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(outcome.withLock { $0 } == "picked plain-white-t-shirt, 1 dropped, 2 asked")
+        #expect(outcome.withLock { $0 } == "picked \(picks ? "plain-white-t-shirt" : "none"), 1 dropped, 2 asked")
+        #expect(await desk.card(task)?.split == (picks ? .buying : .researching))
     }
 }

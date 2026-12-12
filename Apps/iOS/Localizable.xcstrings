@@ -1,19 +1,11 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "" : {
+
+    },
     "“%@”" : {
       "comment" : "A note the task used, in its own words.\nThe task's words, quoted."
-    },
-    "%@ holds this time for %@." : {
-      "comment" : "How long a booking's ask stays open. The first variable is the endpoint's address, the second a countdown, such as 4:52.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ holds this time for %2$@."
-          }
-        }
-      }
     },
     "%@ is working on it." : {
       "comment" : "A running card's line. The variable names the agent."
@@ -23,9 +15,6 @@
     },
     "%@ never sees these. They go straight to the shop from a fresh browser on your Mac." : {
       "comment" : "Who sees the details. The variable names the agent, such as Claude."
-    },
-    "%@ stopped holding this time." : {
-      "comment" : "The release sheet, past a booking's expiry. The variable is the endpoint's address."
     },
     "%@ worked for %@." : {
       "comment" : "A task's detail. The first variable names the agent, such as Claude; the second is how long, such as 2 minutes.",
@@ -156,9 +145,6 @@
     "Asks first" : {
       "comment" : "A vault entry's badge: it is marked to ask before it's used."
     },
-    "at %@" : {
-      "comment" : "A booking's place, in a phrase such as Haircut, Dec 10, at Studio Fennick."
-    },
     "Avoid" : {
       "comment" : "A kind of vault entry: something the person avoids."
     },
@@ -170,23 +156,6 @@
     },
     "Birthdays from Contacts" : {
       "comment" : "The Birthdays calendar's kind, under its switch in Settings and on the grant sheet."
-    },
-    "Book at %@?" : {
-      "comment" : "The release sheet's title for a booking. The variable is the endpoint's address."
-    },
-    "Booked %@, as %@." : {
-      "comment" : "A finished card's line. The first variable is the booking, such as Haircut, Dec 10, 9:00 – 9:30 AM, at Studio Fennick, $40.00; the second a profile's label.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Booked %1$@, as %2$@."
-          }
-        }
-      }
-    },
-    "Booking" : {
-      "comment" : "The release sheet's section for what's booked."
     },
     "Calendar" : {
       "comment" : "Settings, Sources: the calendar as a source Threshold can ask."
@@ -536,9 +505,6 @@
     "Mac" : {
       "comment" : "Settings: the row naming the paired Mac."
     },
-    "Message" : {
-      "comment" : "The release sheet's section for the message to send."
-    },
     "Month" : {
       "comment" : "A picker for a payment card's expiry month."
     },
@@ -581,6 +547,9 @@
     "No free time in those dates" : {
       "comment" : "The grant sheet, when the calendar had no free time long enough."
     },
+    "No option was picked, so the task stopped before buying anything." : {
+      "comment" : "A card's line: a choice of options mid-task ended without a pick."
+    },
     "No tasks yet" : {
       "comment" : "The task list when it's empty."
     },
@@ -608,12 +577,6 @@
     "Not Saved" : {
       "comment" : "The title of an alert when a profile or an entry couldn't be saved."
     },
-    "Not sent. %@ got nothing." : {
-      "comment" : "The release sheet, after Don't Send, for a booking or a message. The variable is the endpoint's address."
-    },
-    "Not sent. The shop got nothing." : {
-      "comment" : "The release sheet, after Don't Send."
-    },
     "Not set" : {
       "comment" : "A profile field's row: it holds no value."
     },
@@ -634,12 +597,6 @@
     },
     "Nothing was read. Your Mac was told no, and the task goes on without it." : {
       "comment" : "The grant sheet, after Don't Allow."
-    },
-    "Nothing was sent to %@." : {
-      "comment" : "The release sheet, once a booking's or a message's ask was withdrawn or expired. The variable is the endpoint's address."
-    },
-    "Nothing was sent to the shop." : {
-      "comment" : "The release sheet after the person declined."
     },
     "Nothing was sent. Try again." : {
       "comment" : "When sending failed for a reason with no message of its own."
@@ -679,25 +636,14 @@
     "Opens the calendar request" : {
       "comment" : "A card's hint when a calendar grant waits for an answer."
     },
+    "Opens the choice" : {
+      "comment" : "A card's hint when a choice of options waits for an answer."
+    },
     "Opens the question" : {
       "comment" : "VoiceOver hint on a card that has a question waiting."
     },
-    "Order" : {
-      "comment" : "The release sheet: the heading of the order, its items and total."
-    },
     "Order %@" : {
       "comment" : "A finished card's line. The variable is the endpoint's confirmation reference, such as an order's number."
-    },
-    "Ordered %@, to %@." : {
-      "comment" : "A finished card's line. The first variable is the order, such as 2 × Canvas tote bag, $36.00; the second a profile's label.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Ordered %1$@, to %2$@."
-          }
-        }
-      }
     },
     "Pair" : {
       "comment" : "A link in the task list's toolbar to pairing."
@@ -756,6 +702,9 @@
     "Preference" : {
       "comment" : "A kind of vault entry: something the person likes."
     },
+    "Read from the site's own records, not from what a model said." : {
+      "comment" : "The answer's block: where its rows came from."
+    },
     "Reading your notes" : {
       "comment" : "A card's phase: the Mac is reading the vault for the task."
     },
@@ -793,17 +742,11 @@
     "Send a Task" : {
       "comment" : "The Shortcuts action's name."
     },
-    "Send this message to %@?" : {
-      "comment" : "The release sheet's title for a message. The variable is the recipient, as the endpoint names them."
-    },
     "Send with Face ID" : {
       "comment" : "The release sheet's button: Face ID, then the details are sent to the shop, unseen; after Show Details, once its 30 seconds have passed."
     },
     "Send your details to %@" : {
       "comment" : "Face ID's reason, when sending the details. The variable is the shop's address."
-    },
-    "Send your details to %@?" : {
-      "comment" : "The release sheet's title. The variable is the shop's address."
     },
     "Sending" : {
       "comment" : "A card's phase: the task is on its way to the Mac."
@@ -819,9 +762,6 @@
     },
     "Sent %lld free times to your Mac" : {
       "comment" : "The grant sheet, a moment after free times went to the Mac. The variable is 2 or 3."
-    },
-    "Sent a message %@." : {
-      "comment" : "A finished card's line. The variable is the recipient, such as to Ash."
     },
     "Sent one date to your Mac" : {
       "comment" : "The grant sheet, a moment after the date found went to the Mac."
@@ -864,9 +804,6 @@
     },
     "Size" : {
       "comment" : "A kind of vault entry: a clothing or other size."
-    },
-    "Size %@" : {
-      "comment" : "An order line's size. The variable is the shop's own word for it, such as M."
     },
     "Sizes, preferences, people and places: what Threshold may use to understand a task. Keep particulars, like addresses and numbers, in a profile." : {
       "comment" : "Under the vault's entries."
@@ -922,9 +859,6 @@
     "The agent stopped before there was anything to approve." : {
       "comment" : "A card's line: the agent ended before the order, booking or message was ready for the person."
     },
-    "The booking: %@." : {
-      "comment" : "The endpoint's block: what was booked, such as Haircut, Dec 10, 2026, 9:00 – 9:30 AM, at Studio Fennick, $40.00."
-    },
     "The calendar grant couldn't run, so nothing was read." : {
       "comment" : "A task's detail: a calendar grant that couldn't run for another reason."
     },
@@ -934,25 +868,8 @@
     "the date" : {
       "comment" : "Completes \"Your Mac gets …\" on the grant sheet, for an event."
     },
-    "The message: “%@”, to %@." : {
-      "comment" : "The endpoint's block: the message sent. The first variable is its text, the second its recipient.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The message: “%1$@”, to %2$@."
-          }
-        }
-      }
-    },
-    "The message: to %@, hidden." : {
-      "comment" : "The endpoint's block while Threshold isn't in front. The variable is the recipient."
-    },
     "The notices held none of the task's words." : {
       "comment" : "Apple's block: what the pushes didn't hold."
-    },
-    "The order: %@." : {
-      "comment" : "The shop's block: what was ordered, such as 1 × Plain white t-shirt and 2 × Canvas tote bag, $54.00."
     },
     "The scripted agent" : {
       "comment" : "The test agent that runs a fixed walk on the Mac."
@@ -960,20 +877,17 @@
     "The shop confirmed order %@." : {
       "comment" : "A task's detail: its end. The variable is the shop's order number."
     },
-    "The shop holds this order for %@." : {
-      "comment" : "How long the ask stays open. The variable is a countdown, such as 4:52."
-    },
-    "The shop stopped holding this order." : {
-      "comment" : "The release sheet, past the ask's expiry."
-    },
     "The task ended before you answered." : {
       "comment" : "A card's line: the Mac withdrew its ask or question."
     },
     "The task stopped on your Mac." : {
-      "comment" : "The grant sheet, when the Mac withdrew it.\nThe question sheet, when the Mac withdrew it."
+      "comment" : "The choice sheet, when the Mac withdrew it.\nThe grant sheet, when the Mac withdrew it.\nThe question sheet, when the Mac withdrew it."
     },
     "The task waits %@ for your answer." : {
       "comment" : "How long the grant stays open. The variable is a countdown, such as 4:52.\nHow long the question stays open. The variable is a countdown, such as 4:52."
+    },
+    "The task waits %@ for your pick." : {
+      "comment" : "How long the choice stays open. The variable is a countdown, such as 4:52."
     },
     "The task's text was withheld." : {
       "comment" : "Stands in for a task's words when the phone kept them off the card."
@@ -989,6 +903,9 @@
     },
     "These values can't be read with Face ID as it is now. Enter them again." : {
       "comment" : "A profile's editor, when Face ID was reset and the values can't be read."
+    },
+    "This choice timed out, and the task stopped." : {
+      "comment" : "The choice sheet, past its expiry."
     },
     "This device can't scan the pairing code." : {
       "comment" : "The pairing sheet on a device without a camera, under \"No camera to scan with\"."
@@ -1041,14 +958,8 @@
     "This question timed out, and the task stopped." : {
       "comment" : "The question sheet, past its expiry."
     },
-    "This request expired." : {
-      "comment" : "The release sheet, past a message's expiry."
-    },
     "This request timed out." : {
       "comment" : "The grant sheet, past its expiry."
-    },
-    "This stays open for %@." : {
-      "comment" : "How long a message's ask stays open. The variable is a countdown, such as 4:52."
     },
     "This task isn't here anymore" : {
       "comment" : "The task's detail after its card was deleted."
@@ -1078,6 +989,9 @@
       "comment" : "The notification's title when a task has a question for the person. The Mac sends this English as the key.",
       "extractionState" : "manual"
     },
+    "Threshold left out ^[%lld option](inflect: true) that held one of your details." : {
+      "comment" : "The choice sheet's footer: options a tripwire kept from the phone. The variable is a count."
+    },
     "Threshold needs Apple's on-device model to tell which event this is, and doesn't guess without it. Nothing was read, and your Mac will ask whether to go on without a date." : {
       "comment" : "The grant sheet, when Apple Intelligence is off."
     },
@@ -1094,12 +1008,6 @@
           }
         }
       }
-    },
-    "To" : {
-      "comment" : "A message's recipient, on the release sheet."
-    },
-    "to %@" : {
-      "comment" : "A message's recipient, in a phrase such as Sent a message to Ash."
     },
     "To send a task with Siri, find Threshold in the Shortcuts app and turn on its Siri switch, then say “Give Threshold a task”. Tasks are sent only while your iPhone is on your home network." : {
       "comment" : "Settings, under Siri and Shortcuts. The quoted phrase is the Siri phrase in this language."
@@ -1152,17 +1060,11 @@
     "What you asked" : {
       "comment" : "The task's detail: the heading of the task's words."
     },
-    "When" : {
-      "comment" : "A booking's time, on the release sheet."
-    },
     "When a task needs a date, Threshold asks you first, each time. iOS asks once, the first time you allow it." : {
       "comment" : "Settings, Sources' footer, before iOS has asked."
     },
     "When a task needs a date, Threshold asks you first, each time. iOS lets an app read every calendar or none; Threshold looks only at the calendars below, in the task's dates." : {
       "comment" : "Settings, Sources' footer."
-    },
-    "Where" : {
-      "comment" : "A booking's place or provider, on the release sheet."
     },
     "Where should this go?" : {
       "comment" : "Siri's question for the delivery profile.\nThe question sheet's title when it asks which delivery profile to use."
@@ -1175,6 +1077,9 @@
     },
     "Which note should Threshold follow?" : {
       "comment" : "The question sheet's title when it asks which of two notes that disagree about the time of day to follow."
+    },
+    "Which one?" : {
+      "comment" : "The choice sheet's title: which of the options a task found it should go on with."
     },
     "Working" : {
       "comment" : "A card's phase: the agent is working on the task."

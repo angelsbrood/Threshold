@@ -208,6 +208,13 @@ private struct CardItem: View {
         if entry.isFinal { .delete } else if entry.card != nil, link.status == .linked { .cancel } else { nil }
     }
 
+    /// What a tap on a card that needs an answer opens.
+    private var hint: Text {
+        if link.waiting(for: entry.id) != nil { return Text("Opens the question") }
+        if link.waitingChoice(for: entry.id) != nil { return Text("Opens the choice", comment: "A card's hint when a choice of options waits for an answer.") }
+        return Text("Opens the calendar request", comment: "A card's hint when a calendar grant waits for an answer.")
+    }
+
     var body: some View {
         Group {
             if let waiting = link.putOffRequest(for: entry.id), !entry.isFinal {
@@ -217,7 +224,7 @@ private struct CardItem: View {
                     CardRow(entry: entry, waiting: waiting.expires)
                 }
                 .accessibilityIdentifier("card")
-                .accessibilityHint(link.waiting(for: entry.id) != nil ? Text("Opens the question") : Text("Opens the calendar request", comment: "A card's hint when a calendar grant waits for an answer."))
+                .accessibilityHint(hint)
             } else {
                 NavigationLink {
                     CardDetail(id: entry.id)

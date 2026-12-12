@@ -2,6 +2,7 @@ import Envelope
 import Fields
 import Foundation
 import Household
+import Phases
 
 // Threshold's own frames (work item 5): tasks, cards and authorization. `Release` is the
 // only frame whose body may hold a value; `LinkTripwire` refuses any other that does. No
@@ -124,10 +125,13 @@ extension LinkWire {
         public var reason: StopReason?
         /// Who learned what, once the run has ended (milestone 6, item 5): the phone words it.
         public var footprint: Footprint?
+        /// A task split between agents: which part runs (milestone 7, A5), so its Live Activity
+        /// counts the task's own steps. Nil for a task that isn't split.
+        public var split: Split?
 
         public init(id: UUID, revision: Int, state: CardState, text: String? = nil, provider: String? = nil, plan: String? = nil,
                     result: String? = nil, detail: String? = nil, draw: DrawLine? = nil, reason: StopReason? = nil,
-                    footprint: Footprint? = nil) {
+                    footprint: Footprint? = nil, split: Split? = nil) {
             self.id = id
             self.revision = revision
             self.state = state
@@ -139,6 +143,7 @@ extension LinkWire {
             self.draw = draw
             self.reason = reason
             self.footprint = footprint
+            self.split = split
         }
     }
 

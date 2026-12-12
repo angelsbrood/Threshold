@@ -148,12 +148,14 @@ struct HomeView: View {
             case .release(let review): link.close(review)
             case .question(let question): question.isEnded ? link.close(question) : link.putOff(question)
             case .grant(let grant): grant.isEnded ? link.close(grant) : link.putOff(grant)
+            case .choice(let choice): choice.isEnded ? link.close(choice) : link.putOff(choice)
             }
         })) { prompt in
             switch prompt {
             case .release(let review): ReleaseSheet(review: review)
             case .question(let question): QuestionSheet(prompt: question, fullHeight: size.isAccessibilitySize)
             case .grant(let grant): GrantSheet(prompt: grant)
+            case .choice(let choice): ChoiceSheet(prompt: choice, fullHeight: size.isAccessibilitySize)
             }
         }
     }

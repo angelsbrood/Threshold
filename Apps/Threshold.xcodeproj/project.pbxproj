@@ -27,6 +27,7 @@
 		59EEBAC7E63C177716BE7E45 /* LinkCA in Frameworks */ = {isa = PBXBuildFile; productRef = AF8AF653A83B213492A95B97 /* LinkCA */; };
 		5DE5DE7568429C1CBFEF0CC2 /* Phases in Frameworks */ = {isa = PBXBuildFile; productRef = C58B8D47656DE9254FE5785D /* Phases */; };
 		630E51A639B68B73CA1C4C0F /* EventKitSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4033333C5B3E69268747CC51 /* EventKitSource.swift */; };
+		6512BF253D2A5DEA3C3C47D4 /* ChoiceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBC9A48D1370D0BB76232B22 /* ChoiceSheet.swift */; };
 		6982D0A22837C050B9455B04 /* CardDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0017DB308E14BD500F4B46E7 /* CardDetail.swift */; };
 		6C60B111C97D3C9EAA72631C /* TasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB7F9BD8A5A4208DB463456 /* TasksView.swift */; };
 		7232978A099225F6F639BC11 /* Scanning in Frameworks */ = {isa = PBXBuildFile; productRef = 37F40FAD07430DE2B3901B60 /* Scanning */; };
@@ -136,6 +137,7 @@
 		D30EAB9554CFEC35A8D5F297 /* Threshold.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Threshold.entitlements; sourceTree = "<group>"; };
 		D5FA749769B1388E0E5D8656 /* TaskActivities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskActivities.swift; sourceTree = "<group>"; };
 		D9AB8CC785981A29A2D2E28C /* ThresholdKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ThresholdKit; path = ../ThresholdKit; sourceTree = SOURCE_ROOT; };
+		DBC9A48D1370D0BB76232B22 /* ChoiceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChoiceSheet.swift; sourceTree = "<group>"; };
 		F6D422CA5B927AA31FC1952B /* SendTaskIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendTaskIntent.swift; sourceTree = "<group>"; };
 		F8087443DDAB51024B94A7D9 /* GrantSim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrantSim.swift; sourceTree = "<group>"; };
 		F97DAB0D34BE86018C76DF79 /* ReleaseSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseSheet.swift; sourceTree = "<group>"; };
@@ -205,6 +207,7 @@
 				3FDEC0006E0433C409F984AD /* CalendarSeed.swift */,
 				0017DB308E14BD500F4B46E7 /* CardDetail.swift */,
 				3E2F98C78FE9DFAE807A670F /* CardStore.swift */,
+				DBC9A48D1370D0BB76232B22 /* ChoiceSheet.swift */,
 				4033333C5B3E69268747CC51 /* EventKitSource.swift */,
 				920171CCDD696249FFE4FFC7 /* Fixture.swift */,
 				BB8962372C3885CB3C739FA9 /* GrantSheet.swift */,
@@ -480,6 +483,7 @@
 				7E7F8DA47643E3E90AA8CDA1 /* CalendarSeed.swift in Sources */,
 				6982D0A22837C050B9455B04 /* CardDetail.swift in Sources */,
 				597CE47C9A47DDADCBABCE78 /* CardStore.swift in Sources */,
+				6512BF253D2A5DEA3C3C47D4 /* ChoiceSheet.swift in Sources */,
 				630E51A639B68B73CA1C4C0F /* EventKitSource.swift in Sources */,
 				1D1CC5F1F065B3D507F8490D /* Fixture.swift in Sources */,
 				ACA5CB2B6CCDDC9F1D5B56E0 /* GrantSheet.swift in Sources */,

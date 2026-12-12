@@ -7,6 +7,7 @@ import Link
 import Local
 import Orchestrator
 import os
+import Phases
 
 /// Runs a task the Mac's desk hands it: the iPhone's (work item 7), or the development
 /// switch's. One at a time (the person, 2026-12-05): a task that comes during a run waits its
@@ -47,6 +48,19 @@ enum TaskRuns {
         }
     }
 
+    /// The Mac's switch for a task split between agents (milestone 7, A5): off unless it's on.
+    /// On, each of the iPhone's tasks runs as a researcher's part, the person's pick on the
+    /// iPhone's "Which one?" sheet, then a buyer's part (`ChoiceTask`), read at the task's turn
+    /// as the provider is. No model chooses to split a task.
+    ///
+    ///     defaults write moon.Threshold.mac TaskSplit -bool true
+    static let splitKey = "TaskSplit"
+
+    static var splits: Bool {
+        UserDefaults.standard.synchronize()
+        return UserDefaults.standard.bool(forKey: splitKey)
+    }
+
     static let queue = RunQueue()
 
     /// How a run ended: `app-run.json` for the development switch, and the card's last state.
@@ -85,6 +99,9 @@ enum TaskRuns {
             await run.update(.failed, detail: "the local layer's key couldn't be read", reason: .couldntStart)
             return Ending(passed: false, end: "not started: \(error)")
         }
+        // A split task's card says so from its start, so its Live Activity counts its own steps.
+        let splitting = splits
+        if splitting { await run.update(split: .researching) }
         await run.update(.working, provider: provider.rawValue)
         var options = options(task: run.task.text, provider: provider, out: out, notes: notes, local: local)
         options.context = context
@@ -96,7 +113,13 @@ enum TaskRuns {
         // calendar and the ask needs a date.
         options.grants = PhoneGrants(run: run)
         options.changeCart = changeCart
-        let result = await Self.run(options, authorizer: PhoneAuthorizer(run: run, releaseKey: releaseKey), log: log)
+        let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
+        let result: Outcome
+        if splitting {
+            result = await Self.split(options, chooser: LinkChooser(run: run), authorizer: authorizer, log: log)
+        } else {
+            result = await Self.run(options, authorizer: authorizer, log: log)
+        }
         // Who learned what, with the notices Apple's push service carried for the task.
         let sent = pushes.removeValue(forKey: run.task.id) ?? []
         if var footprint = result.footprint {
@@ -155,35 +178,64 @@ enum TaskRuns {
         pushes[task, default: []].insert(kind)
     }
 
-    /// Runs, and says how it ended: for `app-run.json`, and for the task's card, with why it
-    /// stopped short in the person's terms (milestone 6) and who learned what (item 5).
-    private static func run(_ options: Orchestrator.Options, authorizer: any Authorizer, log: Logger)
-        async -> (ending: Ending, state: LinkWire.CardState, order: String?, detail: String?, reason: StopReason?, footprint: Footprint?) {
+    /// How a run ended: for `app-run.json`, and for the task's card, with why it stopped short in
+    /// the person's terms (milestone 6) and who learned what (item 5).
+    typealias Outcome = (ending: Ending, state: LinkWire.CardState, order: String?, detail: String?, reason: StopReason?, footprint: Footprint?)
+
+    /// Runs, and says how it ended.
+    private static func run(_ options: Orchestrator.Options, authorizer: any Authorizer, log: Logger) async -> Outcome {
         log.notice("run: \(options.out.path, privacy: .public), arrangement \(options.arrangement.description, privacy: .public), local layer \(options.local?.description ?? "off", privacy: .public)")
         do {
             let record = try await Orchestrator.run(options, authorizer: authorizer)
-            let end = record.endState?.description ?? "no end state"
-            if record.passed {
-                log.notice("run passed: \(end, privacy: .public)")
-            } else {
-                log.error("run failed: \(end, privacy: .public); first failure: \(record.firstFailure ?? "none", privacy: .public)")
-            }
-            let ending = Ending(passed: record.passed, end: end, firstFailure: record.firstFailure)
-            let failing = record.passed ? nil : "a check failed: \(record.firstFailure ?? "see the run's report")"
-            switch record.endState {
-            case .completed(let reference, _)?: return (ending, .completed, reference, failing, record.passed ? nil : .checkFailed, record.footprint)
-            case let end?:
-                // A judged stop is Refused with a fixed reason; the model's words stay in the report.
-                let card = end.card
-                return (ending, card.state, nil, card.detail, end.stop, record.footprint)
-            case nil:
-                // Stopped before the room (the context, the brief) or short of an end: the card says why.
-                if Task.isCancelled { return (ending, .cancelled, nil, nil, nil, record.footprint) }
-                return (ending, .failed, nil, record.firstFailure ?? "the run ended without an end state", record.stop ?? .noEndState, record.footprint)
-            }
+            return outcome(record, passed: record.passed, footprint: record.footprint, log: log)
         } catch {
             log.error("run couldn't start: \(String(describing: error), privacy: .public)")
             return (Ending(passed: false, end: "not started: \(error)"), .failed, nil, "the run couldn't start", .couldntStart, nil)
+        }
+    }
+
+    /// Runs a task split between agents (milestone 7, A5), and says how it ended: as the buyer's
+    /// run ended, once there is one, with both parts' checks and the whole task's ledger; as the
+    /// researcher's, if it stopped short of putting options forward; else no pick, Refused.
+    private static func split(_ options: Orchestrator.Options, chooser: LinkChooser, authorizer: any Authorizer, log: Logger) async -> Outcome {
+        log.notice("run: split, \(options.out.path, privacy: .public), local layer \(options.local?.description ?? "off", privacy: .public)")
+        do {
+            let record = try await ChoiceTask.run(options, chooser: chooser, authorizer: authorizer)
+            if let buyer = record.buyer { return outcome(buyer, passed: record.passed, footprint: record.footprint, log: log) }
+            guard record.researcher.passed, case .proposed? = record.researcher.endState else {
+                return outcome(record.researcher, passed: false, footprint: record.footprint, log: log)
+            }
+            if Task.isCancelled { return (Ending(passed: false, end: "cancelled at the choice"), .cancelled, nil, nil, nil, record.footprint) }
+            let end = "proposed \(record.offered.count), no pick (\(record.dropped) dropped)"
+            log.notice("run: \(end, privacy: .public)")
+            return (Ending(passed: record.ledgerPassed, end: end), .refused, nil, "no option was picked", .noPick, record.footprint)
+        } catch {
+            log.error("run couldn't start: \(String(describing: error), privacy: .public)")
+            return (Ending(passed: false, end: "not started: \(error)"), .failed, nil, "the run couldn't start", .couldntStart, nil)
+        }
+    }
+
+    /// The outcome of `record`'s run: `passed` and `footprint` are the whole task's, a split
+    /// task's both parts.
+    private static func outcome(_ record: RunRecord, passed: Bool, footprint: Footprint?, log: Logger) -> Outcome {
+        let end = record.endState?.description ?? "no end state"
+        if passed {
+            log.notice("run passed: \(end, privacy: .public)")
+        } else {
+            log.error("run failed: \(end, privacy: .public); first failure: \(record.firstFailure ?? "none", privacy: .public)")
+        }
+        let ending = Ending(passed: passed, end: end, firstFailure: record.firstFailure)
+        let failing = passed ? nil : "a check failed: \(record.firstFailure ?? "see the run's report")"
+        switch record.endState {
+        case .completed(let reference, _)?: return (ending, .completed, reference, failing, passed ? nil : .checkFailed, footprint)
+        case let end?:
+            // A judged stop is Refused with a fixed reason; the model's words stay in the report.
+            let card = end.card
+            return (ending, card.state, nil, card.detail, end.stop, footprint)
+        case nil:
+            // Stopped before the room (the context, the brief) or short of an end: the card says why.
+            if Task.isCancelled { return (ending, .cancelled, nil, nil, nil, footprint) }
+            return (ending, .failed, nil, record.firstFailure ?? "the run ended without an end state", record.stop ?? .noEndState, footprint)
         }
     }
 }

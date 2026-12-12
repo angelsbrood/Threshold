@@ -71,6 +71,11 @@ public actor LinkDesk {
             await desk.update(task.id) { $0.footprint = footprint }
         }
 
+        /// A task split between agents: which part runs now (milestone 7, A5).
+        public func update(split: Split) async {
+            await desk.update(task.id) { $0.split = split }
+        }
+
         /// Asks the phone to authorize `fields` for `endpoint`, from `choice`'s profile with
         /// `fromDefault` from the default's, for `commitment`, and waits for its answer, or the
         /// ask's expiry.
@@ -191,9 +196,9 @@ public actor LinkDesk {
         var card: LinkWire.Card
         var run: Task<Void, Never>?
         var cancelled = false
-        /// Its Live Activity's push token, from the phone, and the phase last pushed to it.
+        /// Its Live Activity's push token, from the phone, and the state last pushed to it.
         var activity: Data?
-        var shown: TaskPhase?
+        var shown: TaskActivityState?
     }
 
     /// Who waits on an open request, and what for.
@@ -521,10 +526,10 @@ public actor LinkDesk {
             default: return false
             }
         }
-        let phase = TaskPhase(entry.card.state, asking: asking)
-        guard phase != entry.shown else { return }
-        tasks[id]?.shown = phase
-        notify(.phase(task: id, token: token, state: TaskActivityState(phase: phase)))
+        let state = TaskActivityState(phase: TaskPhase(entry.card.state, asking: asking), split: entry.card.split)
+        guard state != entry.shown else { return }
+        tasks[id]?.shown = state
+        notify(.phase(task: id, token: token, state: state))
     }
 
     /// Task `id`'s card, as the desk holds it.

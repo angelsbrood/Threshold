@@ -92,7 +92,7 @@ struct QuestionSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    QuestionHeader(prompt: prompt, title: title, task: link.task(question.task))
+                    QuestionHeader(ended: prompt.isEnded, title: title, task: link.task(question.task))
                 }
                 if !prompt.isEnded {
                     if needs.profile { profiles }
@@ -551,16 +551,18 @@ struct QuestionSheet: View {
 
 /// The question as the sheet's title, the task's words, and, once it has ended, a line that
 /// nothing more happens.
-private struct QuestionHeader: View {
+/// A question's or a choice's title, then its task's words, hidden while Threshold isn't in front.
+struct QuestionHeader: View {
     @Environment(\.scenePhase) private var phase
-    let prompt: QuestionPrompt
+    /// The question or choice has ended: the title says how, smaller.
+    let ended: Bool
     let title: LocalizedStringResource
     let task: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(prompt.isEnded ? .title3.bold() : .title2.bold())
+                .font(ended ? .title3.bold() : .title2.bold())
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("question.title")
             if let task {

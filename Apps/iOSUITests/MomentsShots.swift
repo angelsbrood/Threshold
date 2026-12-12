@@ -39,12 +39,14 @@ final class MomentsShots: XCTestCase {
         "40-settings", "41-vault",
         "60-grant-find", "61-grant-free", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
         "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar", "71-grant-choose",
+        "82-choice-picked", "83-choice-put-off",
     ]
 
     /// The screens gated only at the largest text size: the one-part question sheets, full
     /// height there and medium at the other sizes.
     static let gatedLargest: Set<String> = [
         "10-question-profile", "12-question-missing", "15-question-expired", "16-question-withdrawn", "17-question-date",
+        "80-choice-open", "81-choice-held", "84-choice-expired", "85-choice-withdrawn",
     ]
 
     private static var warmed = false
@@ -594,6 +596,91 @@ final class MomentsShots: XCTestCase {
         // At the largest text size the buttons follow the five limits, far down.
         XCTAssert(reveal(allow, in: app, seconds: 40))
         allow.tap()
+    }
+
+    // MARK: - A choice mid-task (milestone 7, A5)
+
+    /// "Which one?": the researcher's three options, each the shop's own name, price and site.
+    /// Each is looked for in turn: at the largest text size the form makes only the rows on
+    /// screen.
+    func test80ChoiceOpen() {
+        let app = launch(.linked)
+        send("Find linen shirts and let me choose", in: app)
+        XCTAssert(choice(in: app))
+        shoot("80-choice-open", app)
+        for name in ["Linen shirt, sand", "Relaxed linen shirt, white", "Linen overshirt, olive"] {
+            XCTAssert(reveal(option(name, in: app), in: app), "the option \(name)")
+        }
+    }
+
+    /// A row that held one of the person's details never shows, and the footer, under the rows,
+    /// counts it.
+    func test81ChoiceHeld() {
+        let app = launch(.linked)
+        send("Find linen shirts, choose, held", in: app)
+        XCTAssert(choice(in: app))
+        shoot("81-choice-held", app)
+        XCTAssert(reveal(option("Relaxed linen shirt, white", in: app), in: app), "the second option")
+        XCTAssert(reveal(app.descendants(matching: .any)["choice.dropped"].firstMatch, in: app), "the footer counts the dropped row")
+        XCTAssertFalse(option("Linen overshirt", in: app).exists, "the row the tripwire dropped isn't shown")
+    }
+
+    /// One tap sends the pick, the sheet goes, and the buyer finishes the task.
+    func test82ChoicePicked() {
+        let app = launch(.linked)
+        send("Find linen shirts and let me choose", in: app)
+        XCTAssert(choice(in: app))
+        let option = options(in: app).element(boundBy: 1)
+        XCTAssert(reveal(option, in: app))
+        option.tap()
+        XCTAssert(wait(until: !options(in: app).firstMatch.exists), "the sheet goes")
+        XCTAssert(reveal(card("Done", in: app), in: app), "the buyer finished the task")
+        shoot("82-choice-picked", app)
+    }
+
+    /// Not Now: the card says the task needs an answer, and a tap on it opens the choice again.
+    func test83ChoicePutOff() {
+        let app = launch(.linked)
+        send("Find linen shirts and let me choose", in: app)
+        XCTAssert(choice(in: app))
+        let notNow = app.buttons["choice.notNow"]
+        XCTAssert(reveal(notNow, in: app))
+        notNow.tap()
+        let waiting = card("Needs an answer", in: app)
+        XCTAssert(reveal(waiting, in: app), "the card says it needs an answer")
+        shoot("83-choice-put-off", app)
+        waiting.tap()
+        XCTAssert(choice(in: app), "the card opens the choice again")
+    }
+
+    func test84ChoiceExpired() {
+        let app = launch(.linked, extra: ["-ThresholdFixtureWindow", "6"])
+        send("Find linen shirts and let me choose", in: app)
+        XCTAssert(choice(in: app))
+        XCTAssert(app.buttons["choice.done"].waitForExistence(timeout: 12), "the choice timed out, and the sheet says so")
+        shoot("84-choice-expired", app)
+    }
+
+    func test85ChoiceWithdrawn() {
+        let app = launch(.linked)
+        send("Find linen shirts, choose, withdraw", in: app)
+        XCTAssert(choice(in: app))
+        XCTAssert(app.buttons["choice.done"].waitForExistence(timeout: 8), "the Mac withdrew it, and the sheet says so")
+        shoot("85-choice-withdrawn", app)
+    }
+
+    /// The choice sheet's rows.
+    private func options(in app: XCUIApplication) -> XCUIElementQuery {
+        app.buttons.matching(identifier: "choice.option")
+    }
+
+    /// The choice sheet's row whose label holds `name`.
+    private func option(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        options(in: app).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+    }
+
+    private func choice(in app: XCUIApplication) -> Bool {
+        options(in: app).firstMatch.waitForExistence(timeout: 8)
     }
 
     // MARK: - Shooting

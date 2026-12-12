@@ -13,7 +13,9 @@ import UIKit
 /// 2026-12-09): a question Siri may ask (`SiriQuestion`: which profile, or whether to go on
 /// without a size) is asked in Siri, which shows and says the profiles' labels. Any other
 /// question, a Cancel, or none in time stays for the app: the link pauses, and the
-/// notification comes. With Threshold in front, its sheet asks.
+/// notification comes. With Threshold in front, its sheet asks. A choice of options (milestone
+/// 7, A5) is never asked in Siri: it comes after the researcher's run, long after the intent
+/// ends, as the Live Activity's alert or the Time Sensitive notification, and the sheet asks.
 struct SendTaskIntent: AppIntent, ProgressReportingIntent {
     static let title: LocalizedStringResource = "Send a Task"
     static let description = IntentDescription("Sends a task to Threshold on your Mac. Nothing of yours leaves your iPhone without your Face ID.")

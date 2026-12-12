@@ -11,6 +11,8 @@ public enum StopReason: String, Sendable, Codable, CaseIterable {
     case declined
     /// No answer came before the draw's question expired.
     case noAnswer = "no-answer"
+    /// No option was picked: a choice mid-task expired, or none could be shown (milestone 7, A5).
+    case noPick = "no-pick"
     /// No Face ID came before the release's ask expired.
     case noFaceID = "no-face-id"
     /// The ask or the question was withdrawn before it was answered: the task ended another way.

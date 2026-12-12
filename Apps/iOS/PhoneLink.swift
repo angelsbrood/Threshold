@@ -91,8 +91,20 @@ final class PhoneLink {
     /// The grants put off with Not Now: their cards say they need an answer.
     private(set) var putOffGrants: Set<UUID> = []
     /// The Mac's open choices (milestone 7, A5), soonest to expire first, each screened by the
-    /// phone's tripwire. The "Which one?" sheet comes with the moments' work.
-    private(set) var choices: [LinkWire.ChoiceAsk] = []
+    /// phone's tripwire. The choice sheet shows the first not put off, while no review, question
+    /// or grant is shown.
+    private(set) var choices: [LinkWire.ChoiceAsk] = [] {
+        didSet {
+            putOffChoices.formIntersection(choices.map(\.request))
+            if choosing == nil { choosing = nextChoice.map(ChoicePrompt.init) }
+            showActivities()
+        }
+    }
+    /// The choice the sheet shows: it stays on its choice, and once the choice ends unanswered
+    /// the sheet says so until it's closed.
+    private(set) var choosing: ChoicePrompt?
+    /// The choices put off with Not Now: their cards say they need an answer.
+    private(set) var putOffChoices: Set<UUID> = []
     /// The person's choice of calendars Threshold may use (Settings, Sources).
     var calendarChoices: CalendarChoices {
         didSet {
@@ -103,13 +115,20 @@ final class PhoneLink {
     /// The broker's log, for the cards' detail (a line in What happened): what each grant did, by counts.
     private(set) var grantRecords: [GrantRecord] = []
 
-    /// What the sheet shows: an ask's review first, else a question; of each, the one a tapped
-    /// push was for, else the soonest to expire.
+    /// What the sheet shows: an ask's review first, else a question, a grant, then a choice; of
+    /// each, the one a tapped push was for, else the soonest to expire.
     var prompt: Prompt? {
         // A grant the person acted on stays in front until it's closed: the date question
         // that follows a grant with no date waits behind its result (milestone 6 grants).
         if review == nil, let granting, granting.stage != .open { return .grant(granting) }
-        return review.map(Prompt.release) ?? asking.map(Prompt.question) ?? granting.map(Prompt.grant)
+        return review.map(Prompt.release) ?? asking.map(Prompt.question) ?? granting.map(Prompt.grant) ?? choosing.map(Prompt.choice)
+    }
+
+    /// The choice the sheet opens next: the one a tapped push was for, else the soonest to
+    /// expire, of those not put off.
+    private var nextChoice: LinkWire.ChoiceAsk? {
+        let open = choices.filter { !putOffChoices.contains($0.request) }
+        return open.first { $0.request == preferred } ?? open.first
     }
 
     /// The question the sheet opens next: the one a tapped push was for, else the soonest to
@@ -136,12 +155,14 @@ final class PhoneLink {
         case release(ReleaseReview)
         case question(QuestionPrompt)
         case grant(GrantPrompt)
+        case choice(ChoicePrompt)
 
         var id: UUID {
             switch self {
             case .release(let review): review.id
             case .question(let prompt): prompt.id
             case .grant(let prompt): prompt.id
+            case .choice(let prompt): prompt.id
             }
         }
     }
@@ -247,12 +268,16 @@ final class PhoneLink {
         Task { [weak self] in await self?.loadGrantRecords() }
     }
 
-    /// Each task's phase, as its Live Activity shows it: by its card, and whether a question is
-    /// open for it; a task the Mac hasn't answered yet reads the notes.
-    private var phases: [UUID: TaskPhase] {
-        var phases: [UUID: TaskPhase] = [:]
+    /// Each task's phase, as its Live Activity shows it: by its card, and whether a question, a
+    /// grant or a choice is open for it (never Face ID's phase), with a split task's part; a task
+    /// the Mac hasn't answered yet reads the notes.
+    private var phases: [UUID: TaskActivityState] {
+        var phases: [UUID: TaskActivityState] = [:]
         for entry in tasks {
-            phases[entry.id] = entry.card.map { card in TaskPhase(card.state, asking: questions.contains { $0.task == card.id } || grants.contains { $0.task == card.id }) } ?? .reading
+            phases[entry.id] = entry.card.map { card in
+                let asking = questions.contains { $0.task == card.id } || grants.contains { $0.task == card.id } || choices.contains { $0.task == card.id }
+                return TaskActivityState(phase: TaskPhase(card.state, asking: asking), split: card.split)
+            } ?? TaskActivityState(phase: .reading)
         }
         return phases
     }
@@ -434,10 +459,10 @@ final class PhoneLink {
             choices.sort { $0.expires < $1.expires }
             log.notice("choice: \(choice.options.count) option(s)\(choice.dropped > 0 ? ", \(choice.dropped) dropped by a tripwire" : "", privacy: .public)")
         case .withdrawn(let request, let because):
-            choices.removeAll { $0.request == request }
             remove(request, because == .expired ? .expired : .withdrawn)
             endQuestion(request, because == .expired ? .expired : .withdrawn)
             endGrant(request, because == .expired ? .expired : .withdrawn)
+            endChoice(request, because == .expired ? .expired : .withdrawn)
             withdrawn[request] = because
             log.notice("ask: withdrawn (\(because.rawValue, privacy: .public))")
         case .cleared(let release):
@@ -595,8 +620,13 @@ final class PhoneLink {
         asking = nextQuestion.map(QuestionPrompt.init)
     }
 
-    /// A tap on a card that needs an answer: its question opens again.
+    /// A tap on a card that needs an answer: its question, grant or choice opens again.
     func reopen(_ request: UUID) {
+        if putOffChoices.remove(request) != nil {
+            preferred = request
+            if choosing == nil { choosing = nextChoice.map(ChoicePrompt.init) }
+            return
+        }
         if putOffGrants.remove(request) != nil {
             preferred = request
             if granting == nil { granting = nextGrant.map(GrantPrompt.init) }
@@ -612,9 +642,15 @@ final class PhoneLink {
         questions.first { $0.task == task && putOff.contains($0.request) }
     }
 
-    /// The request put off for `task`, a question or a grant, and when it expires.
+    /// The choice put off for `task`, if one is.
+    func waitingChoice(for task: UUID) -> LinkWire.ChoiceAsk? {
+        choices.first { $0.task == task && putOffChoices.contains($0.request) }
+    }
+
+    /// The request put off for `task`, a question, a choice or a grant, and when it expires.
     func putOffRequest(for task: UUID) -> (request: UUID, expires: Date)? {
         if let question = waiting(for: task) { return (question.request, question.expires) }
+        if let choice = waitingChoice(for: task) { return (choice.request, choice.expires) }
         return grants.first { $0.task == task && putOffGrants.contains($0.request) }.map { ($0.request, $0.expires) }
     }
 
@@ -622,6 +658,69 @@ final class PhoneLink {
     func close(_ prompt: QuestionPrompt) {
         guard asking === prompt, prompt.isEnded else { return }
         asking = nextQuestion.map(QuestionPrompt.init)
+    }
+
+    // MARK: - Choices (milestone 7, A5)
+
+    /// Sends the sheet's pick; if the Mac can't be told, the sheet says so and stays.
+    func choose(_ prompt: ChoicePrompt, _ pick: ChoiceOption.ID) async {
+        prompt.stage = .sending
+        do {
+            try await desk.choose(prompt.id, pick: pick)
+            endChoice(prompt.id, nil)
+            log.notice("choice: picked")
+        } catch {
+            prompt.stage = .failed(Self.notSent(error))
+        }
+    }
+
+    /// The choice sheet's Stop This Task: the Mac cancels the task and withdraws the choice,
+    /// which then closes the sheet unsaid. If the Mac can't be told, the sheet says so and stays.
+    func stop(_ prompt: ChoicePrompt) async {
+        prompt.stage = .sending
+        stopped.insert(prompt.id)
+        do {
+            try await desk.cancel(prompt.choice.task)
+            log.notice("choice: the task's stop asked")
+        } catch {
+            stopped.remove(prompt.id)
+            prompt.stage = .failed(Self.notSent(error))
+        }
+    }
+
+    /// Not Now: the choice waits on its card, and the sheet shows the next.
+    func putOff(_ prompt: ChoicePrompt) {
+        guard choosing === prompt, !prompt.isEnded, prompt.stage != .sending else { return }
+        putOffChoices.insert(prompt.id)
+        choosing = nextChoice.map(ChoicePrompt.init)
+    }
+
+    /// Closes an ended choice's sheet, and opens the next choice's.
+    func close(_ prompt: ChoicePrompt) {
+        guard choosing === prompt, prompt.isEnded else { return }
+        choosing = nextChoice.map(ChoicePrompt.init)
+    }
+
+    /// Ends `choice`: it's past its expiry, and the Mac closes it too.
+    func drop(_ choice: LinkWire.ChoiceAsk) {
+        endChoice(choice.request, .expired)
+        withdrawn[choice.request] = .expired
+    }
+
+    /// `request`'s choice is no longer open: picked (nil), or ended unanswered. Picked or
+    /// stopped here, the sheet goes on to the next; else it says how it ended.
+    private func endChoice(_ request: UUID, _ ending: QuestionPrompt.Ending?) {
+        if choices.contains(where: { $0.request == request }) {
+            clearNotification(for: request)
+            choices.removeAll { $0.request == request }
+        }
+        let stoppedHere = stopped.remove(request) != nil
+        guard let choosing, choosing.id == request, !choosing.isEnded else { return }
+        if let ending, !stoppedHere {
+            choosing.stage = .ended(ending)
+        } else {
+            self.choosing = nextChoice.map(ChoicePrompt.init)
+        }
     }
 
     /// Ends `question`: it's past its expiry, and the Mac closes it too.
@@ -866,7 +965,7 @@ final class PhoneLink {
         }
         if accepted {
             log.notice("task: sent (\(source.rawValue, privacy: .public)), and the Mac accepted it")
-            activities.start(id, at: phases[id] ?? .reading)
+            activities.start(id, at: phases[id] ?? TaskActivityState(phase: .reading))
             return .sent(id)
         }
         tasks.removeAll { $0.id == id }

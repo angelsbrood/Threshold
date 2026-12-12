@@ -5,6 +5,7 @@ import Foundation
 import Grants
 import Household
 import Link
+import Phases
 
 /// The UI tests' Mac (work item 7). Launched with `-ThresholdFixture linked` or
 /// `-ThresholdFixture unreachable`, the app has a paired Mac that's made up: no network, no
@@ -37,6 +38,10 @@ import Link
 /// - "fail": failed, as when a check fails.
 /// - "find out": completed with an answer, the site's typed rows, and nothing released
 ///   (milestone 7, B4).
+/// - "choose": a task split between agents (milestone 7, A5): the researcher's three options,
+///   the person's pick on the sheet, then the buyer, and one card with both. With "held" the
+///   last option holds the default profile's street address, which the phone's tripwire drops;
+///   with "withdraw" the run ends two seconds in, while the choice waits. No pick stops it.
 /// - anything else: completed, order 1000.
 ///
 /// `unreachable` never connects. `-ThresholdFixtureTask <field>` starts the input with a task
@@ -257,6 +262,10 @@ final class Fixture {
         await run.update(.working, provider: "scripted")
         try? await Task.sleep(for: .milliseconds(400))
         let drawn = Self.draw(compartment, answer: answer, question: question)
+        if text.contains("choose") {
+            await choose(run, text: text, draw: drawn)
+            return
+        }
         if text.contains("checkout") {
             await release(run, text: text, compartment: compartment, profile: answer.profile ?? compartment.defaultProfile,
                           withdraws: text.contains("withdraw"), draw: drawn)
@@ -318,6 +327,55 @@ final class Fixture {
     nonisolated private static func footprint(draw: Footprint.Draw, releases: [Footprint.Release], checksPassed: Bool) -> Footprint {
         Footprint(agents: [.init(provider: "scripted", brief: brief, wroteBrief: true, sawNoValue: true, steps: 6, seconds: 38)],
                   draw: draw, releases: releases, pushes: releases.isEmpty ? [] : [.authorization], roomErased: true, checksPassed: checksPassed)
+    }
+
+    /// The options a "choose" task's researcher puts forward (milestone 7, A5): the shop's own
+    /// rows, as its records hold them.
+    nonisolated static let options = [
+        ChoiceOption(id: "linen-shirt-sand", name: "Linen shirt, sand", priceCents: 6_400, host: "shop.threshold.test", detail: "Sizes S to XL"),
+        ChoiceOption(id: "relaxed-linen-shirt", name: "Relaxed linen shirt, white", priceCents: 7_200, host: "shop.threshold.test", detail: "Sizes M to XXL"),
+        ChoiceOption(id: "linen-overshirt", name: "Linen overshirt, olive", priceCents: 7_900, host: "shop.threshold.test"),
+    ]
+    nonisolated static let researcherBrief = "Find up to three linen shirts under $80 on shop.threshold.test, and put each one forward from its own page. Buy nothing."
+
+    /// A "choose" task, as `ChoiceTask` runs one: the researcher's options, the person's pick,
+    /// then the buyer, whose brief carries the pick alone.
+    nonisolated private static func choose(_ run: LinkDesk.Run, text: String, draw: Footprint.Draw) async {
+        var options = Self.options
+        if text.contains("held"), case .text(let street)? = SyntheticProfile.values[.streetAddress] {
+            options[2] = ChoiceOption(id: "linen-overshirt", name: "Linen overshirt, olive, from \(street)", priceCents: 7_900, host: "shop.threshold.test")
+        }
+        await run.update(split: .researching)
+        if text.contains("withdraw") {
+            Task { _ = try? await run.choose(options) }
+            try? await Task.sleep(for: .seconds(2))
+            await run.update(.failed, detail: "the run stopped at the choice", reason: .withdrawn)
+            return
+        }
+        let reply: LinkDesk.ChoiceReply
+        do {
+            reply = try await run.choose(options)
+        } catch {
+            if !(error is CancellationError) { await run.update(.failed, detail: "\(error)", reason: .withdrawn) }
+            return
+        }
+        var footprint = Self.footprint(draw: draw, releases: [], checksPassed: true)
+        footprint.agents = [.init(provider: "scripted", brief: researcherBrief, wroteBrief: true, sawNoValue: true, steps: 9, seconds: 52,
+                                  role: "researcher", engine: "scripted")]
+        footprint.choice = Footprint.Choice(shown: options.count - reply.dropped, dropped: reply.dropped,
+                                            topPriceCents: options.compactMap(\.priceCents).max(), picked: reply.pick != nil)
+        footprint.pushes = []
+        guard let option = options.first(where: { $0.id == reply.pick }) else {
+            await run.update(footprint: footprint)
+            await run.update(.refused, detail: "no option was picked", reason: .noPick)
+            return
+        }
+        await run.update(split: .buying)
+        try? await Task.sleep(for: .milliseconds(400))
+        footprint.agents.append(.init(provider: "scripted", brief: "Buy one \(option.name) (\(option.price ?? "")) from its page on \(option.host). Stop at the checkout form: Threshold fills it in.",
+                                      wroteBrief: true, sawNoValue: true, steps: 5, seconds: 31, role: "buyer", engine: "scripted"))
+        await run.update(footprint: footprint)
+        await run.update(.completed, result: "1000")
     }
 
     /// The brief an answer's agent got (milestone 7, B4).

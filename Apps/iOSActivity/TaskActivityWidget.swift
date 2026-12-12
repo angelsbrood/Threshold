@@ -11,13 +11,13 @@ struct ThresholdActivities: WidgetBundle {
 }
 
 /// A running task's Live Activity (milestone 6, item 7; DESIGN-Moments 5): its phase and its
-/// step of four on the Lock Screen and in the Dynamic Island, orange with "Needs you" when the
-/// task waits for the person. Never the task's words: the activity holds only its phase. A tap
+/// step on the Lock Screen and in the Dynamic Island (of four, or of five for a task split
+/// between agents, milestone 7, A5), orange with "Needs you" when the task waits for the person. Never the task's words: the activity holds only its phase. A tap
 /// opens Threshold.
 struct TaskActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TaskActivity.self) { context in
-            LockScreenView(phase: context.state.phase)
+            LockScreenView(state: context.state)
         } dynamicIsland: { context in
             let phase = context.state.phase
             return DynamicIsland {
@@ -28,7 +28,7 @@ struct TaskActivityWidget: Widget {
                         .accessibilityHidden(true)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    StepView(phase: phase)
+                    StepView(state: context.state)
                         .font(.subheadline)
                 }
                 DynamicIslandExpandedRegion(.center) {
@@ -40,7 +40,7 @@ struct TaskActivityWidget: Widget {
                     // low in them: it's centered and kept off the corners, so its first and last
                     // letters aren't cut (the iPhone, 2026-12-09).
                     VStack(spacing: 6) {
-                        BarView(phase: phase)
+                        BarView(state: context.state)
                         Text(phase.line)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -54,7 +54,7 @@ struct TaskActivityWidget: Widget {
                     .foregroundStyle(phase.tint)
                     .accessibilityLabel(Text(phase.title))
             } compactTrailing: {
-                StepView(phase: phase)
+                StepView(state: context.state)
                     .font(.caption.weight(.medium))
             } minimal: {
                 Image(systemName: phase.symbol)
@@ -69,7 +69,9 @@ struct TaskActivityWidget: Widget {
 /// The Lock Screen's: the app's name, the phase in a word and a symbol, its step, a bar, and
 /// what to do.
 struct LockScreenView: View {
-    let phase: TaskPhase
+    let state: TaskActivityState
+
+    private var phase: TaskPhase { state.phase }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -85,10 +87,10 @@ struct LockScreenView: View {
                 }
                 .font(.headline)
                 Spacer()
-                StepView(phase: phase)
+                StepView(state: state)
                     .font(.subheadline)
             }
-            BarView(phase: phase)
+            BarView(state: state)
             Text(phase.line)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -98,18 +100,18 @@ struct LockScreenView: View {
     }
 }
 
-/// "Needs you" in orange when the task waits for the person, else its step: "2 of 4". Nothing
-/// once it stopped short.
+/// "Needs you" in orange when the task waits for the person, else its step of the task's own:
+/// "2 of 4", or "3 of 5" for a split task. Nothing once it stopped short.
 struct StepView: View {
-    let phase: TaskPhase
+    let state: TaskActivityState
 
     var body: some View {
-        if phase.needsYou {
+        if state.phase.needsYou {
             Text("Needs you", comment: "The Live Activity, when the task waits for the person's answer or Face ID.")
                 .fontWeight(.semibold)
                 .foregroundStyle(.orange)
-        } else if let step = phase.step {
-            Text("\(step) of \(TaskPhase.steps)", comment: "The Live Activity's step: the first variable is the step, the second how many, as in 2 of 4.")
+        } else if let step = state.step {
+            Text("\(step) of \(state.steps)", comment: "The Live Activity's step: the first variable is the step, the second how many, as in 2 of 4.")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
         }
@@ -118,12 +120,12 @@ struct StepView: View {
 
 /// The step as a bar, in the phase's colour: orange when the task needs the person, green done.
 struct BarView: View {
-    let phase: TaskPhase
+    let state: TaskActivityState
 
     var body: some View {
-        if let step = phase.step {
-            ProgressView(value: Double(step), total: Double(TaskPhase.steps))
-                .tint(phase.needsYou ? .orange : phase == .done ? .green : .blue)
+        if let step = state.step {
+            ProgressView(value: Double(step), total: Double(state.steps))
+                .tint(state.phase.needsYou ? .orange : state.phase == .done ? .green : .blue)
                 .accessibilityHidden(true)
         }
     }

@@ -22,14 +22,14 @@ final class TaskActivities {
         self.tokens = tokens
     }
 
-    /// Starts task `task`'s activity at `phase`, with a push token for the Mac. Nothing when
+    /// Starts task `task`'s activity at `state`, with a push token for the Mac. Nothing when
     /// Live Activities are off, or the app isn't in front (a task sent by Siri).
-    func start(_ task: UUID, at phase: TaskPhase) {
+    func start(_ task: UUID, at state: TaskActivityState) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             log.notice("activity: none: Live Activities are off")
             return
         }
-        let content = ActivityContent(state: TaskActivityState(phase: phase), staleDate: nil)
+        let content = ActivityContent(state: state, staleDate: nil)
         do {
             watch(try Activity.request(attributes: TaskActivity(task: task), content: content, pushType: .token))
             log.notice("activity: started")
@@ -38,21 +38,22 @@ final class TaskActivities {
         }
     }
 
-    /// Brings each activity to its task's phase in `phases`: a running task's is updated, a
+    /// Brings each activity to its task's state in `states`: a running task's is updated, a
     /// finished one's ended, to leave the Lock Screen 15 minutes on; one whose task is gone
-    /// (deleted, or from before the cards were cleared) ends now.
-    func show(_ phases: [UUID: TaskPhase]) {
+    /// (deleted, or from before the cards were cleared) ends now. A task split between agents
+    /// counts its own steps (milestone 7, A5).
+    func show(_ states: [UUID: TaskActivityState]) {
         for activity in Activity<TaskActivity>.activities {
             let task = activity.attributes.task
-            guard let phase = phases[task] else {
+            guard let state = states[task] else {
                 Task { await activity.end(nil, dismissalPolicy: .immediate) }
                 continue
             }
             guard activity.activityState == .active || activity.activityState == .stale else { continue }
             watch(activity)
-            guard activity.content.state.phase != phase else { continue }
-            let content = ActivityContent(state: TaskActivityState(phase: phase), staleDate: nil)
-            if phase.isFinal {
+            guard activity.content.state != state else { continue }
+            let content = ActivityContent(state: state, staleDate: nil)
+            if state.phase.isFinal {
                 let until = Date().addingTimeInterval(ActivityPush.lingers)
                 Task { await activity.end(content, dismissalPolicy: .after(until)) }
             } else {
