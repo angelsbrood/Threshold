@@ -94,7 +94,7 @@
         }
       ],
       "domain": "care",
-      "household": "h16",
+      "household": "h21",
       "id": "thistledown-podiatry",
       "replace": [
         [
@@ -262,7 +262,7 @@
         }
       ],
       "domain": "home",
-      "household": "h14",
+      "household": "h22",
       "id": "glassby-windows",
       "replace": [
         [
@@ -413,7 +413,7 @@
         }
       ],
       "domain": "appointments",
-      "household": "h13",
+      "household": "h24",
       "id": "spokesmith-cycles",
       "replace": [
         [
@@ -816,7 +816,7 @@
         "a1": "Book a full valet at Shinewell as soon as they start taking bookings."
       },
       "domain": "appointments",
-      "household": "h11",
+      "household": "h22",
       "id": "shinewell-valeting",
       "replace": [
         [
@@ -1278,7 +1278,7 @@
         }
       ],
       "domain": "home",
-      "household": "h14",
+      "household": "h21",
       "id": "darrowfen-trades",
       "replace": [
         [
@@ -1460,7 +1460,7 @@
         "a1": "Book my hearing aid in for a repair this week; it keeps cutting out."
       },
       "domain": "care",
-      "household": "h15",
+      "household": "h24",
       "id": "hollowfen-clinics",
       "replace": [
         [
@@ -1579,7 +1579,7 @@
         }
       ],
       "domain": "appointments",
-      "household": "h13",
+      "household": "h23",
       "id": "cobbleford-menders",
       "replace": [
         [
@@ -1682,7 +1682,7 @@
         "a1": "Find a bike-friendly place by the river for Friday night, and let me choose."
       },
       "domain": "travel",
-      "household": "h11",
+      "household": "h21",
       "id": "merriwade-rooms",
       "replace": [
         [

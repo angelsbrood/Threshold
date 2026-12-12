@@ -47,7 +47,7 @@
 
   ],
   "domain" : "events",
-  "household" : "h12",
+  "household" : "h24",
   "id" : "lantern-theatre",
   "site" : {
     "currency" : "USD",

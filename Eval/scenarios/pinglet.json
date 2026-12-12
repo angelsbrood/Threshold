@@ -89,7 +89,7 @@
     }
   ],
   "domain" : "messages",
-  "household" : "h12",
+  "household" : "h23",
   "id" : "pinglet",
   "site" : {
     "currency" : "USD",

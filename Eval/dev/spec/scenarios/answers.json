@@ -62,7 +62,7 @@
       "id": "wyncote-energy-help",
       "template": "bill-answers",
       "domain": "bills",
-      "household": "h11",
+      "household": "h24",
       "replace": [
         ["brook-help", "wyncote-help"],
         ["Brook Energy Help", "Wyncote Gas & Power Help"],
@@ -89,7 +89,7 @@
       "id": "marsh-lane-pharmacy",
       "template": "bill-answers",
       "domain": "care",
-      "household": "h16",
+      "household": "h21",
       "replace": [
         ["brook-help", "marsh-lane-pharmacy"],
         ["Brook Energy Help", "Marsh Lane Pharmacy"],
@@ -337,7 +337,7 @@
       "id": "skylark-air-help",
       "template": "hollin-returns",
       "domain": "travel",
-      "household": "h13",
+      "household": "h23",
       "replace": [
         ["hollin-help", "skylark-air"],
         ["Hollin & Wren Help", "Skylark Air Help"],
@@ -391,7 +391,7 @@
       "id": "bramble-gift-cards",
       "template": "hollin-returns",
       "domain": "gifts",
-      "household": "h15",
+      "household": "h22",
       "replace": [
         ["hollin-help", "bramble-help"],
         ["Hollin & Wren Help", "Bramble & Co Help"],
@@ -418,7 +418,7 @@
       "id": "gullhaven-ferries",
       "template": "route-finder",
       "domain": "travel",
-      "household": "h12",
+      "household": "h22",
       "replace": [
         ["Timetables and routes", "Sailings and timetables"],
         ["routes", "gullhaven-ferries"],

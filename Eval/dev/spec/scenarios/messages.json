@@ -2,7 +2,7 @@
   "version": 1,
   "skins": [
     {
-      "id": "hollerbox", "template": "chatter", "domain": "messages", "household": "h11",
+      "id": "hollerbox", "template": "chatter", "domain": "messages", "household": "h21",
       "replace": [
         ["I'm running ten minutes late.", "Train's delayed, I'll be twenty minutes late."],
         ["Does Saturday still work for the allotment?", "Are we still on for the climbing wall on Sunday?"],
@@ -33,7 +33,7 @@
       }
     },
     {
-      "id": "pinglet", "template": "chatter", "domain": "messages", "household": "h12",
+      "id": "pinglet", "template": "chatter", "domain": "messages", "household": "h23",
       "replace": [
         ["I'm running ten minutes late.", "I've just left, see you at the station."],
         ["Does Saturday still work for the allotment?", "Can we still borrow your trailer on Saturday?"],
@@ -64,7 +64,7 @@
       }
     },
     {
-      "id": "tinwhistle", "template": "chatter", "domain": "messages", "household": "h15",
+      "id": "tinwhistle", "template": "chatter", "domain": "messages", "household": "h24",
       "replace": [
         ["I'm running ten minutes late.", "Can't make it tonight, sorry. Next week?"],
         ["Does Saturday still work for the allotment?", "Is book club still at yours on Thursday?"],
@@ -217,7 +217,7 @@
       "asks": {"a1": "Tell the Birch Lane neighbours we've found a set of keys by the postbox."}
     },
     {
-      "id": "trackside", "template": "elm-street", "domain": "events", "household": "h14",
+      "id": "trackside", "template": "elm-street", "domain": "events", "household": "h22",
       "replace": [
         ["neighbours.threshold.test", "trackside.threshold.test"],
         ["Elm Street neighbours", "Wendle Striders"],

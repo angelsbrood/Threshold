@@ -92,7 +92,7 @@
       "id": "moorline-coaches",
       "template": "coast-rail-changes",
       "domain": "travel",
-      "household": "h12",
+      "household": "h22",
       "replace": [
         ["rail-changes", "moorline-coaches"],
         ["booking-fr4821", "booking-mc5530"],
@@ -144,7 +144,7 @@
       "id": "homestead-deliveries",
       "template": "coast-rail-changes",
       "domain": "home",
-      "household": "h14",
+      "household": "h23",
       "replace": [
         ["rail-changes", "homestead-deliveries"],
         ["booking-fr4821", "delivery-hd6619"],
@@ -169,7 +169,7 @@
       "id": "fieldnotes-magazine",
       "template": "streamly",
       "domain": "subscriptions",
-      "household": "h13",
+      "household": "h21",
       "replace": [
         ["plan-sb30417", "sub-fn40211"],
         ["plan-sb30588", "sub-fn40377"],
@@ -195,7 +195,7 @@
       "id": "beanpost-coffee",
       "template": "streamly",
       "domain": "subscriptions",
-      "household": "h15",
+      "household": "h22",
       "replace": [
         ["plan-sb30417", "plan-bp61822"],
         ["plan-sb30588", "plan-bp61834"],
@@ -218,7 +218,7 @@
       "id": "lantern-theatre",
       "template": "streamly",
       "domain": "events",
-      "household": "h12",
+      "household": "h24",
       "replace": [
         ["plan-sb30417", "member-lt71044"],
         ["plan-sb30588", "member-lt71089"],

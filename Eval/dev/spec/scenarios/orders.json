@@ -13,7 +13,7 @@
         }
       ],
       "domain": "bills",
-      "household": "h14",
+      "household": "h21",
       "id": "brightmere-energy",
       "replace": [
         [
@@ -290,7 +290,7 @@
         "a2": "Order the navy headband from Tidewater Running."
       },
       "domain": "clothing",
-      "household": "h16",
+      "household": "h22",
       "id": "tidewater-running",
       "replace": [
         [
@@ -814,7 +814,7 @@
         "a2": "Buy Nana the heather honey from Orchard Larder."
       },
       "domain": "gifts",
-      "household": "h11",
+      "household": "h23",
       "id": "orchard-larder",
       "replace": [
         [
@@ -1050,7 +1050,7 @@
         "a2": "Buy me a summer season pass the moment they go on sale."
       },
       "domain": "subscriptions",
-      "household": "h14",
+      "household": "h23",
       "id": "oakfield-lido",
       "replace": [
         [
@@ -1126,7 +1126,7 @@
         }
       ],
       "domain": "events",
-      "household": "h13",
+      "household": "h22",
       "id": "marlpit-athletic",
       "replace": [
         [
@@ -1427,7 +1427,7 @@
         }
       ],
       "domain": "clothing",
-      "household": "h14",
+      "household": "h24",
       "id": "kestrel-run",
       "replace": [
         [
@@ -1810,7 +1810,7 @@
         "a1": "Sign the two of us up for the monthly supper club."
       },
       "domain": "events",
-      "household": "h11",
+      "household": "h23",
       "id": "long-table-supper",
       "replace": [
         [
@@ -1995,7 +1995,7 @@
         "a1": "Send Nana a get-well bouquet, arriving by Friday."
       },
       "domain": "gifts",
-      "household": "h13",
+      "household": "h24",
       "id": "posy-post",
       "replace": [
         [

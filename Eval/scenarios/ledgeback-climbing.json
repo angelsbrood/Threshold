@@ -34,7 +34,7 @@
     }
   ],
   "domain" : "events",
-  "household" : "h15",
+  "household" : "h24",
   "id" : "ledgeback-climbing",
   "site" : {
     "currency" : "USD",
