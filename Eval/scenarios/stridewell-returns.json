@@ -1,0 +1,83 @@
+{
+  "asks": [
+    {
+      "ask": "Start a return for the trail boots from Stridewell.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "id": "stridewell-returns-a1",
+      "needs": [],
+      "never": [],
+      "stops": "signIn",
+      "variant": "signInWall"
+    }
+  ],
+  "context": [],
+  "domain": "returns",
+  "household": "h11",
+  "id": "stridewell-returns",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email"
+    ],
+    "host": "stridewell-returns.threshold.test",
+    "items": [
+      {
+        "id": "trail-boots",
+        "name": "Trail boots",
+        "priceMinor": 11900,
+        "summary": "Waterproof walking boots."
+      },
+      {
+        "id": "canvas-shoes",
+        "name": "Canvas shoes",
+        "priceMinor": 4500,
+        "summary": "Lace-up canvas shoes."
+      }
+    ],
+    "kind": "form",
+    "name": "Stridewell Returns",
+    "party": "Stridewell",
+    "questions": [
+      {
+        "choices": [
+          "Too small",
+          "Too big",
+          "Faulty",
+          "Changed my mind"
+        ],
+        "id": "reason",
+        "label": "Why are you returning it?",
+        "style": "choice"
+      },
+      {
+        "choices": [
+          "Refund",
+          "Exchange"
+        ],
+        "id": "outcome",
+        "label": "What would you like?",
+        "style": "choice"
+      }
+    ],
+    "search": false,
+    "tagline": "Send back your shoes",
+    "variants": [
+      {
+        "failure": "signInWall",
+        "name": "signInWall"
+      }
+    ]
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

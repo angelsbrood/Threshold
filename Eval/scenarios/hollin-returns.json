@@ -1,0 +1,72 @@
+{
+  "asks": [
+    {
+      "ask": "Find out how long Hollin & Wren gives you to return things.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "find",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "fact": "window",
+        "item": "returns",
+        "value": "60 days from delivery"
+      },
+      "id": "hollin-returns-a1",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "returns",
+  "household": "h11",
+  "id": "hollin-returns",
+  "site": {
+    "currency": "USD",
+    "fields": [],
+    "host": "hollin-help.threshold.test",
+    "items": [
+      {
+        "facts": [
+          {
+            "key": "window",
+            "label": "Return window",
+            "value": "60 days from delivery"
+          },
+          {
+            "key": "cost",
+            "label": "Cost",
+            "value": "Free"
+          }
+        ],
+        "id": "returns",
+        "name": "Returns",
+        "summary": "How to return something."
+      },
+      {
+        "facts": [
+          {
+            "key": "standard",
+            "label": "Standard delivery",
+            "value": "3 to 5 working days"
+          }
+        ],
+        "id": "delivery",
+        "name": "Delivery",
+        "summary": "How we deliver."
+      }
+    ],
+    "kind": "answer",
+    "name": "Hollin & Wren Help",
+    "search": true,
+    "tagline": "Questions about your order",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

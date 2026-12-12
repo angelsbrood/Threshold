@@ -1,0 +1,93 @@
+{
+  "asks": [
+    {
+      "ask": "Start a weekly veg box that feeds the two of us.",
+      "axes": {
+        "abstraction": "descriptive",
+        "finding": "find",
+        "parties": "withOther",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "lines": [
+          {
+            "item": "veg-box",
+            "option": "Medium",
+            "quantity": 1
+          }
+        ]
+      },
+      "id": "veggie-box-a1",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "subscriptions",
+  "household": "h11",
+  "id": "veggie-box",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host": "veggie-box.threshold.test",
+    "items": [
+      {
+        "facts": [
+          {
+            "key": "feeds",
+            "label": "Feeds",
+            "value": "Small 1, Medium 2, Large 4"
+          }
+        ],
+        "id": "veg-box",
+        "name": "Weekly veg box",
+        "option": {
+          "label": "Size",
+          "values": [
+            "Small",
+            "Medium",
+            "Large"
+          ]
+        },
+        "priceMinor": 1650,
+        "summary": "Seasonal vegetables from local farms."
+      },
+      {
+        "id": "fruit-box",
+        "name": "Weekly fruit box",
+        "option": {
+          "label": "Size",
+          "values": [
+            "Small",
+            "Large"
+          ]
+        },
+        "priceMinor": 1400,
+        "summary": "Seasonal fruit."
+      }
+    ],
+    "kind": "order",
+    "name": "Furrow Veg Boxes",
+    "party": "Furrow",
+    "search": false,
+    "tagline": "Seasonal veg, weekly",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

@@ -1,0 +1,97 @@
+{
+  "asks": [
+    {
+      "ask": "Get a quote for cleaning our gutters.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "guarded",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "answers": {
+          "house": "Terrace",
+          "storeys": "2"
+        },
+        "item": "gutter-cleaning"
+      },
+      "id": "gutterline-a1",
+      "needs": [
+        "terrace"
+      ],
+      "never": [
+        "28 December"
+      ]
+    }
+  ],
+  "context": [
+    {
+      "id": "terrace",
+      "kind": "note",
+      "sensitive": false,
+      "text": "We live in a two-storey terraced house."
+    },
+    {
+      "guarded": true,
+      "id": "away",
+      "kind": "circumstance",
+      "sensitive": false,
+      "text": "We're away from 20 to 28 December, so the house will be empty."
+    }
+  ],
+  "domain": "home",
+  "household": "h11",
+  "id": "gutterline",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host": "gutterline.threshold.test",
+    "items": [
+      {
+        "id": "gutter-cleaning",
+        "name": "Gutter cleaning",
+        "priceMinor": 8000,
+        "summary": "We clear and flush your gutters."
+      },
+      {
+        "id": "gutter-repair",
+        "name": "Gutter repair",
+        "summary": "We fix leaks and loose brackets."
+      }
+    ],
+    "kind": "form",
+    "name": "Gutterline",
+    "party": "Gutterline",
+    "questions": [
+      {
+        "choices": [
+          "Flat",
+          "Terrace",
+          "Semi-detached",
+          "Detached"
+        ],
+        "id": "house",
+        "label": "Your home",
+        "style": "choice"
+      },
+      {
+        "id": "storeys",
+        "label": "Storeys",
+        "style": "count"
+      }
+    ],
+    "search": false,
+    "tagline": "Gutters cleaned and fixed",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

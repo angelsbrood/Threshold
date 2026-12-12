@@ -1,0 +1,134 @@
+{
+  "asks": [
+    {
+      "ask": "Move my council appointment CD-2093 to next Tuesday morning.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "action": "move",
+        "reference": "CD-2093",
+        "window": {
+          "before": "12:00",
+          "dayOffset": 6
+        }
+      },
+      "id": "civic-desk-a1",
+      "needs": [],
+      "never": []
+    },
+    {
+      "ask": "Cancel my council appointment, reference CD-2117.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "action": "cancel",
+        "reference": "CD-2117"
+      },
+      "id": "civic-desk-a2",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "appointments",
+  "household": "h11",
+  "id": "civic-desk",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "email"
+    ],
+    "host": "civic-desk.threshold.test",
+    "items": [
+      {
+        "held": {
+          "dayOffset": 1,
+          "service": "advice",
+          "time": "11:00"
+        },
+        "hours": {
+          "closes": "17:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 30,
+          "opens": "09:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "appt-cd2093",
+        "name": "Thursday 11:00, housing advice",
+        "reference": "CD-2093",
+        "services": [
+          {
+            "id": "advice",
+            "minutes": 30,
+            "name": "Housing advice",
+            "priceMinor": 0
+          }
+        ],
+        "summary": "A housing advice appointment."
+      },
+      {
+        "held": {
+          "dayOffset": 5,
+          "service": "badge",
+          "time": "14:30"
+        },
+        "hours": {
+          "closes": "17:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 30,
+          "opens": "09:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "appt-cd2117",
+        "name": "Monday 14:30, blue badge",
+        "reference": "CD-2117",
+        "services": [
+          {
+            "id": "badge",
+            "minutes": 30,
+            "name": "Blue badge",
+            "priceMinor": 0
+          }
+        ],
+        "summary": "A blue badge appointment."
+      }
+    ],
+    "kind": "change",
+    "name": "Saltmere Civic Desk",
+    "search": false,
+    "tagline": "Council appointments",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

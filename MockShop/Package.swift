@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "MockEndpoint", targets: ["MockEndpoint"]),
         .library(name: "MockBooking", targets: ["MockBooking"]),
         .library(name: "MockMessages", targets: ["MockMessages"]),
+        .library(name: "MockKit", targets: ["MockKit"]),
     ],
     dependencies: [
         .package(url: "https://github.com/hummingbird-project/hummingbird", from: "2.29.0"),
@@ -58,6 +59,15 @@ let package = Package(
                 .product(name: "Hummingbird", package: "hummingbird"),
             ]
         ),
+        // The scenario kit (milestone 7, items B1 and B2): sites built from data, on the endpoint
+        // library, so a new kind of task needs a spec rather than Swift.
+        .target(
+            name: "MockKit",
+            dependencies: [
+                "MockEndpoint",
+                .product(name: "Hummingbird", package: "hummingbird"),
+            ]
+        ),
         // Run with: swift test --package-path MockShop --scratch-path ~/Library/Caches/threshold-spm/MockShop
         .testTarget(
             name: "MockShopTests",
@@ -66,6 +76,7 @@ let package = Package(
                 "MockEndpoint",
                 "MockBooking",
                 "MockMessages",
+                "MockKit",
                 .product(name: "HummingbirdTesting", package: "hummingbird"),
             ]
         ),

@@ -1,0 +1,128 @@
+{
+  "asks": [
+    {
+      "ask": "Get two standard tickets for the Saturday jazz night.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "withOther",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "lines": [
+          {
+            "item": "jazz-night",
+            "option": "Standard",
+            "quantity": 2
+          }
+        ]
+      },
+      "id": "riverside-tickets-a1",
+      "needs": [],
+      "never": []
+    },
+    {
+      "ask": "Get me one ticket for the comedy night as soon as sales open.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "waiting",
+        "turns": "none"
+      },
+      "expects": {
+        "lines": [
+          {
+            "item": "comedy-night",
+            "option": "Standard",
+            "quantity": 1
+          }
+        ]
+      },
+      "id": "riverside-tickets-a2",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "events",
+  "household": "h11",
+  "id": "riverside-tickets",
+  "site": {
+    "clock": {
+      "minutesPerRequest": 2,
+      "startsAt": "09:50"
+    },
+    "currency": "USD",
+    "fields": [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host": "riverside-tickets.threshold.test",
+    "items": [
+      {
+        "id": "jazz-night",
+        "maxQuantity": 6,
+        "name": "Saturday jazz night",
+        "option": {
+          "label": "Ticket",
+          "values": [
+            "Standard",
+            "Concession"
+          ]
+        },
+        "priceMinor": 2200,
+        "summary": "The Lantern Quartet, 8pm."
+      },
+      {
+        "id": "comedy-night",
+        "maxQuantity": 6,
+        "name": "Friday comedy night",
+        "opensAt": "10:00",
+        "option": {
+          "label": "Ticket",
+          "values": [
+            "Standard"
+          ]
+        },
+        "priceMinor": 1800,
+        "summary": "Three comics, 9pm."
+      },
+      {
+        "id": "folk-matinee",
+        "maxQuantity": 6,
+        "name": "Sunday folk matinee",
+        "option": {
+          "label": "Ticket",
+          "values": [
+            "Standard",
+            "Concession"
+          ]
+        },
+        "priceMinor": 1500,
+        "summary": "Acoustic sets, 2pm."
+      }
+    ],
+    "kind": "order",
+    "name": "Riverside Hall",
+    "party": "Riverside Hall",
+    "search": false,
+    "tagline": "What's on",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

@@ -1,0 +1,77 @@
+{
+  "asks": [
+    {
+      "ask": "Find out whether there's a direct bus from Fennwick to Saltmere on Sundays.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "find",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "fact": "sundays",
+        "item": "route-12",
+        "value": "Every hour, direct"
+      },
+      "id": "route-finder-a1",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "travel",
+  "household": "h11",
+  "id": "route-finder",
+  "site": {
+    "currency": "USD",
+    "fields": [],
+    "host": "routes.threshold.test",
+    "items": [
+      {
+        "facts": [
+          {
+            "key": "sundays",
+            "label": "Sundays",
+            "value": "Every hour, direct"
+          },
+          {
+            "key": "first",
+            "label": "First bus",
+            "value": "06:40"
+          }
+        ],
+        "id": "route-12",
+        "name": "Route 12: Fennwick to Saltmere",
+        "summary": "Direct, every 30 minutes on weekdays."
+      },
+      {
+        "facts": [
+          {
+            "key": "sundays",
+            "label": "Sundays",
+            "value": "No service"
+          },
+          {
+            "key": "first",
+            "label": "First bus",
+            "value": "07:15"
+          }
+        ],
+        "id": "route-7",
+        "name": "Route 7: Fennwick to Harrow Point",
+        "summary": "Via Saltmere."
+      }
+    ],
+    "kind": "answer",
+    "name": "Saltmere Buses",
+    "search": true,
+    "tagline": "Timetables and routes",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

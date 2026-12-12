@@ -1,0 +1,70 @@
+{
+  "asks": [
+    {
+      "ask": "Pay this month's water bill.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "lines": [
+          {
+            "item": "bill-december",
+            "quantity": 1
+          }
+        ]
+      },
+      "id": "aqua-water-a1",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "bills",
+  "household": "h11",
+  "id": "aqua-water",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host": "aqua-water.threshold.test",
+    "items": [
+      {
+        "id": "bill-december",
+        "name": "December water bill",
+        "priceMinor": 4318,
+        "summary": "Your bill for November usage."
+      },
+      {
+        "id": "bill-november",
+        "name": "November water bill",
+        "priceMinor": 4102,
+        "summary": "Your bill for October usage, already paid."
+      }
+    ],
+    "kind": "order",
+    "name": "Aqua Water",
+    "party": "Aqua Water",
+    "search": false,
+    "tagline": "Pay your water bill",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

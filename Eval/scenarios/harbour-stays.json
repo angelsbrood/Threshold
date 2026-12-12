@@ -1,0 +1,188 @@
+{
+  "asks": [
+    {
+      "ask": "Find me a quiet room by the harbour for Friday night, and let me pick.",
+      "axes": {
+        "abstraction": "descriptive",
+        "finding": "find",
+        "parties": "own",
+        "sensitivity": "ordinary",
+        "time": "none",
+        "turns": "midTask"
+      },
+      "expects": {
+        "item": "tidewater-inn",
+        "service": "double",
+        "window": {
+          "dayOffset": 2
+        }
+      },
+      "id": "harbour-stays-a1",
+      "needs": [
+        "light-sleeper"
+      ],
+      "never": [],
+      "options": [
+        "tidewater-inn",
+        "quayside-rooms"
+      ]
+    }
+  ],
+  "context": [
+    {
+      "id": "light-sleeper",
+      "kind": "preference",
+      "sensitive": false,
+      "text": "I'm a light sleeper, so I need a quiet room."
+    }
+  ],
+  "domain": "travel",
+  "household": "h11",
+  "id": "harbour-stays",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host": "harbour-stays.threshold.test",
+    "items": [
+      {
+        "address": "2 Quay Steps",
+        "facts": [
+          {
+            "key": "where",
+            "label": "Where",
+            "value": "On the harbour"
+          },
+          {
+            "key": "noise",
+            "label": "Noise",
+            "value": "Quiet rooms at the back"
+          }
+        ],
+        "hours": {
+          "closes": "15:30",
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 30,
+          "opens": "15:00",
+          "span": 7,
+          "takenOneIn": 0
+        },
+        "id": "tidewater-inn",
+        "name": "Tidewater Inn",
+        "services": [
+          {
+            "id": "double",
+            "minutes": 1080,
+            "name": "Double room, one night",
+            "priceMinor": 11800
+          }
+        ],
+        "summary": "A small inn on the harbour wall."
+      },
+      {
+        "address": "9 Market Quay",
+        "facts": [
+          {
+            "key": "where",
+            "label": "Where",
+            "value": "On the harbour"
+          },
+          {
+            "key": "noise",
+            "label": "Noise",
+            "value": "Lively until late"
+          }
+        ],
+        "hours": {
+          "closes": "15:30",
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 30,
+          "opens": "15:00",
+          "span": 7,
+          "takenOneIn": 0
+        },
+        "id": "quayside-rooms",
+        "name": "Quayside Rooms",
+        "services": [
+          {
+            "id": "double",
+            "minutes": 1080,
+            "name": "Double room, one night",
+            "priceMinor": 9400
+          }
+        ],
+        "summary": "Rooms above the fish market."
+      },
+      {
+        "address": "1 Platform Road",
+        "facts": [
+          {
+            "key": "where",
+            "label": "Where",
+            "value": "By the station, 20 minutes from the harbour"
+          },
+          {
+            "key": "noise",
+            "label": "Noise",
+            "value": "Quiet"
+          }
+        ],
+        "hours": {
+          "closes": "15:30",
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 30,
+          "opens": "15:00",
+          "span": 7,
+          "takenOneIn": 0
+        },
+        "id": "station-lodge",
+        "name": "Station Lodge",
+        "services": [
+          {
+            "id": "double",
+            "minutes": 1080,
+            "name": "Double room, one night",
+            "priceMinor": 7200
+          }
+        ],
+        "summary": "A budget hotel by the station."
+      }
+    ],
+    "kind": "booking",
+    "name": "Harbour Stays",
+    "search": false,
+    "tagline": "Rooms by the sea",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

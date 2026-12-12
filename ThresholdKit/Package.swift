@@ -159,7 +159,8 @@ let package = Package(
         // pin, the pre-registration, results written as they come, and the scores. Only
         // threshold-dev links it.
         .target(name: "Bench", dependencies: ["Fields", "Local", "Providers", "Household", "Stats", .product(name: "MockShop", package: "MockShop"),
-                                       .product(name: "MockBooking", package: "MockShop"), .product(name: "MockMessages", package: "MockShop")]),
+                                       .product(name: "MockBooking", package: "MockShop"), .product(name: "MockMessages", package: "MockShop"),
+                                       .product(name: "MockKit", package: "MockShop")]),
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
@@ -184,6 +185,7 @@ let package = Package(
         .testTarget(name: "BenchTests", dependencies: ["Bench", "Local", "Providers", "Household", "Fields", "Stats", "Orchestrator",
                                                        .product(name: "MockShop", package: "MockShop"),
                                                        .product(name: "MockBooking", package: "MockShop"), .product(name: "MockMessages", package: "MockShop"),
+                                                       .product(name: "MockKit", package: "MockShop"),
                                                        .product(name: "DecisionFoundationModels", package: "DecisionFoundationModels")]),
         .testTarget(name: "BaselineTests", dependencies: ["Baseline", "Local", "Providers", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "LinkTests", dependencies: ["Link", "LinkCA", "Envelope", "Fields", "Household", "Phases", "Grants", .product(name: "X509", package: "swift-certificates")]),

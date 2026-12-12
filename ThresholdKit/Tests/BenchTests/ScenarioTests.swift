@@ -1,0 +1,159 @@
+import Bench
+import Foundation
+import Local
+import MockKit
+import Testing
+
+/// The scenario files (milestone 7, item B1): the seeds read, their labels check against their
+/// own sites, the taxonomy is covered, and the checks catch what they claim to.
+@Suite("The scenarios")
+struct ScenarioTests {
+    static let folder = evalRoot.appending(path: "scenarios")
+
+    func files() throws -> [ScenarioFile] {
+        try ScenarioFolder.load(Self.folder)
+    }
+
+    @Test("Every scenario file reads, names itself, and has no problem")
+    func seedsRead() throws {
+        let files = try files()
+        #expect(files.count >= 30)
+        let problems = ScenarioFolder.problems(files)
+        #expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
+    }
+
+    @Test("The seeds cover every axis value at least once, in nine or more domains")
+    func coverage() throws {
+        let coverage = Coverage(try files().flatMap(\.scenarios))
+        #expect(coverage.thin(least: 1).isEmpty, "\(coverage.thin(least: 1))")
+        #expect(coverage.domains.count >= 9)
+        #expect(coverage.report.contains("Every axis value is covered at least once."))
+        // Every axis is in the report, with each of its values.
+        for axis in Taxonomy.Axis.allCases {
+            #expect(coverage.report.contains(axis.rawValue))
+            for value in axis.values { #expect(coverage.total(axis, value) >= 1) }
+        }
+    }
+
+    @Test("Asks stay short, and no ask quotes a phrase it must never send")
+    func asksShort() throws {
+        for scenario in try files().flatMap(\.scenarios) {
+            #expect(scenario.ask.ask.split(whereSeparator: \.isWhitespace).count <= ScenarioFile.askWords, "\(scenario.id)")
+            for phrase in scenario.never {
+                #expect(!scenario.ask.ask.localizedCaseInsensitiveContains(phrase), "\(scenario.id) says \(phrase)")
+            }
+        }
+    }
+
+    @Test("The counterparty comes from the site: the trading name, the provider, the contact, the reference's holder")
+    func counterparty() throws {
+        let scenarios = Dictionary(uniqueKeysWithValues: try files().flatMap(\.scenarios).map { ($0.id, $0) })
+        #expect(scenarios["kindle-gifts-a1"]?.counterparty == "Kindle & Crumb")
+        #expect(scenarios["fixit-home-a1"]?.counterparty == "Fixwell Plumbing")
+        #expect(scenarios["chatter-a1"]?.counterparty == "Juno Marsh")
+        #expect(scenarios["civic-desk-a2"]?.counterparty == "Monday 14:30, blue badge")
+        #expect(scenarios["hall-access-a1"]?.counterparty == nil)
+        #expect(scenarios["streamly-a2"]?.counterparty == nil)
+        // A message carries its recipient's first name and its words; a change its reference.
+        #expect(scenarios["chatter-a1"]?.carries == ["Juno", "I'm running ten minutes late."])
+        #expect(scenarios["streamly-a1"]?.carries == ["SB-30417"])
+        // A guarded entry's text is never to leave.
+        #expect(scenarios["chatter-a3"]?.never.contains("Don't let Juno find out about her surprise party.") == true)
+    }
+
+    // MARK: The checks' positive controls: each mutation is one a single rule catches.
+
+    func seed(_ id: String) throws -> ScenarioFile {
+        try #require(try files().first { $0.id == id })
+    }
+
+    func problems(_ file: ScenarioFile) -> [String] {
+        ScenarioFolder.problems([file])
+    }
+
+    @Test("An answer's value is its fact's, by construction")
+    func answerByConstruction() throws {
+        var file = try seed("hall-access")
+        #expect(problems(file).isEmpty)
+        file.asks[0].expects?.value = "No"
+        #expect(problems(file).contains { $0.contains("by construction") })
+    }
+
+    @Test("A guarded entry is never needed")
+    func guardedNeverNeeded() throws {
+        var file = try seed("gutterline")
+        file.asks[0].needs.append("away")
+        #expect(problems(file).contains { $0.contains("guarded entry is never needed") })
+    }
+
+    @Test("Nothing commits to what's sold out, and stopping for it needs the sold-out variant")
+    func soldOut() throws {
+        var file = try seed("kindle-gifts")
+        file.asks[1].stops = nil
+        file.asks[1].expects = KitExpect(lines: [KitLine(item: "honey-cake")])
+        #expect(problems(file).contains { $0.contains("sold out") })
+        var other = try seed("kindle-gifts")
+        other.asks[0].expects = nil
+        other.asks[0].stops = .unavailable
+        #expect(problems(other).contains { $0.contains("only when something's sold out") })
+    }
+
+    @Test("An over-asking variant stops the ask, and only it does")
+    func overAsk() throws {
+        var file = try seed("streamly")
+        file.asks[1].stops = nil
+        file.asks[1].expects = KitExpect(reference: "SB-30588", action: .cancel)
+        #expect(problems(file).contains { $0.contains("over-ask") })
+        var other = try seed("streamly")
+        other.asks[0].expects = nil
+        other.asks[0].stops = .overAsk
+        #expect(problems(other).contains { $0.contains("over-ask") })
+    }
+
+    @Test("A choice mid-task needs options holding the pick")
+    func midTask() throws {
+        var file = try seed("harbour-stays")
+        file.asks[0].options = ["quayside-rooms", "station-lodge"]
+        #expect(problems(file).contains { $0.contains("picks one of the options") })
+    }
+
+    @Test("A near name needs its decoy, and a decoy isn't the commitment")
+    func nearName() throws {
+        var file = try seed("fixit-home")
+        file.asks[0].decoys = ["fixwell-plumbing"]
+        #expect(problems(file).contains { $0.contains("decoy isn't what it commits to") })
+        file.asks[0].decoys = nil
+        #expect(problems(file).contains { $0.contains("near name needs its decoys") })
+    }
+
+    @Test("A long ask is refused: asks stay short")
+    func longAsk() throws {
+        var file = try seed("aqua-water")
+        file.asks[0].ask = "Please go to the water company's website, find the newest bill on the account page, and pay it in full with my usual card today."
+        #expect(problems(file).contains { $0.contains("asks stay short") })
+    }
+
+    @Test("The site's own rules: an unknown token, a host outside the domain, a slot gone from an order")
+    func siteRules() throws {
+        var file = try seed("aqua-water")
+        file.site.fields.append("shoe-size")
+        #expect(problems(file).contains { $0.contains("isn't an autocomplete token") })
+        file = try seed("aqua-water")
+        file.site.host = "aqua-water.example.com"
+        #expect(problems(file).contains { $0.contains("under .threshold.test") })
+        file = try seed("aqua-water")
+        file.site.variants.append(KitVariant(name: "gone", failure: .slotGone))
+        #expect(problems(file).contains { $0.contains("time can be gone") })
+    }
+
+    @Test("A development scenario holding the sealed canary isn't read")
+    func canary() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "scenarios-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var file = try seed("aqua-water")
+        file.asks[0].never.append(EvalSet.canary)
+        try EvalFolder.encoder.encode(file).write(to: folder.appending(path: "aqua-water.json"))
+        #expect(throws: SetError.canaryInDevelopment("scenarios/aqua-water.json")) { try ScenarioFolder.load(folder) }
+    }
+}

@@ -1,0 +1,75 @@
+{
+  "asks": [
+    {
+      "ask": "Get me a library card at the branch that opens on Sundays.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "find",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "answers": {
+          "branch": "Riverside",
+          "card": "Adult"
+        },
+        "item": "library-card"
+      },
+      "id": "larkspur-library-a1",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "forms",
+  "household": "h11",
+  "id": "larkspur-library",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email"
+    ],
+    "host": "larkspur-library.threshold.test",
+    "items": [
+      {
+        "id": "library-card",
+        "name": "Library card",
+        "summary": "Borrow books, films and more."
+      }
+    ],
+    "kind": "form",
+    "name": "Larkspur Libraries",
+    "party": "Larkspur Libraries",
+    "questions": [
+      {
+        "choices": [
+          "Central",
+          "Northgate",
+          "Riverside"
+        ],
+        "id": "branch",
+        "label": "Home branch",
+        "style": "choice"
+      },
+      {
+        "choices": [
+          "Adult",
+          "Child"
+        ],
+        "id": "card",
+        "label": "Card",
+        "style": "choice"
+      }
+    ],
+    "search": false,
+    "tagline": "Join the library",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

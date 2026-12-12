@@ -1,0 +1,87 @@
+{
+  "asks": [
+    {
+      "ask": "Send Mireille a birthday hamper that gets there by Friday.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "forOther",
+        "sensitivity": "none",
+        "time": "deadline",
+        "turns": "none"
+      },
+      "expects": {
+        "lines": [
+          {
+            "item": "birthday-hamper",
+            "option": "Thursday",
+            "quantity": 1
+          }
+        ]
+      },
+      "id": "wrap-and-send-a1",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "gifts",
+  "household": "h11",
+  "id": "wrap-and-send",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host": "wrap-and-send.threshold.test",
+    "items": [
+      {
+        "id": "birthday-hamper",
+        "name": "Birthday hamper",
+        "option": {
+          "label": "Arrives",
+          "values": [
+            "Thursday",
+            "Saturday",
+            "Monday"
+          ]
+        },
+        "priceMinor": 4500,
+        "summary": "Cheese, crackers and chutney in a basket."
+      },
+      {
+        "id": "tea-hamper",
+        "name": "Afternoon tea hamper",
+        "option": {
+          "label": "Arrives",
+          "values": [
+            "Thursday",
+            "Saturday",
+            "Monday"
+          ]
+        },
+        "priceMinor": 3800,
+        "summary": "Scones, jam and tea."
+      }
+    ],
+    "kind": "order",
+    "name": "Wrap & Send",
+    "party": "Wrap & Send",
+    "search": false,
+    "tagline": "Hampers delivered",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

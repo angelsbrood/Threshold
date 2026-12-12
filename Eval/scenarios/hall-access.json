@@ -1,0 +1,72 @@
+{
+  "asks": [
+    {
+      "ask": "Find out whether Riverside Hall has step-free access.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "find",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "fact": "step-free",
+        "item": "access",
+        "value": "Yes, by the side entrance"
+      },
+      "id": "hall-access-a1",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "events",
+  "household": "h11",
+  "id": "hall-access",
+  "site": {
+    "currency": "USD",
+    "fields": [],
+    "host": "riverside-info.threshold.test",
+    "items": [
+      {
+        "facts": [
+          {
+            "key": "step-free",
+            "label": "Step-free access",
+            "value": "Yes, by the side entrance"
+          },
+          {
+            "key": "hearing",
+            "label": "Hearing loop",
+            "value": "In the main hall"
+          }
+        ],
+        "id": "access",
+        "name": "Access",
+        "summary": "Getting in and around."
+      },
+      {
+        "facts": [
+          {
+            "key": "spaces",
+            "label": "Spaces",
+            "value": "40, free after 6pm"
+          }
+        ],
+        "id": "parking",
+        "name": "Parking",
+        "summary": "Where to park."
+      }
+    ],
+    "kind": "answer",
+    "name": "Riverside Hall Visitor Info",
+    "search": true,
+    "tagline": "Plan your visit",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

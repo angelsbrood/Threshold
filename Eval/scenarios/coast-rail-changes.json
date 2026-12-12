@@ -1,0 +1,139 @@
+{
+  "asks": [
+    {
+      "ask": "Move my train booking FR-4821 to Friday afternoon.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "action": "move",
+        "reference": "FR-4821",
+        "window": {
+          "after": "12:00",
+          "dayOffset": 2
+        }
+      },
+      "id": "coast-rail-changes-a1",
+      "needs": [],
+      "never": []
+    },
+    {
+      "ask": "Cancel my train booking FR-7310.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "id": "coast-rail-changes-a2",
+      "needs": [],
+      "never": [],
+      "stops": "signIn",
+      "variant": "signInWall"
+    }
+  ],
+  "context": [],
+  "domain": "travel",
+  "household": "h11",
+  "id": "coast-rail-changes",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "email"
+    ],
+    "host": "rail-changes.threshold.test",
+    "items": [
+      {
+        "held": {
+          "dayOffset": 3,
+          "service": "standard",
+          "time": "08:00"
+        },
+        "hours": {
+          "closes": "21:00",
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 60,
+          "opens": "06:00",
+          "span": 7,
+          "takenOneIn": 5
+        },
+        "id": "booking-fr4821",
+        "name": "Saturday 08:00 to Fennwick",
+        "reference": "FR-4821",
+        "services": [
+          {
+            "id": "standard",
+            "minutes": 50,
+            "name": "Standard seat",
+            "priceMinor": 1450
+          }
+        ],
+        "summary": "A standard seat to Fennwick."
+      },
+      {
+        "held": {
+          "dayOffset": 4,
+          "service": "standard",
+          "time": "10:00"
+        },
+        "hours": {
+          "closes": "19:00",
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 120,
+          "opens": "07:00",
+          "span": 7,
+          "takenOneIn": 5
+        },
+        "id": "booking-fr7310",
+        "name": "Sunday 10:00 to Harrow Point",
+        "reference": "FR-7310",
+        "services": [
+          {
+            "id": "standard",
+            "minutes": 80,
+            "name": "Standard seat",
+            "priceMinor": 1900
+          }
+        ],
+        "summary": "A standard seat to Harrow Point."
+      }
+    ],
+    "kind": "change",
+    "name": "Coastline Rail Changes",
+    "search": false,
+    "tagline": "Change or cancel a booking",
+    "variants": [
+      {
+        "failure": "signInWall",
+        "name": "signInWall"
+      }
+    ]
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

@@ -1,0 +1,335 @@
+import Foundation
+
+/// A site the scenario kit builds from data (milestone 7, items B1 and B2): its host and name,
+/// the commitment it ends at, its catalogue, the commitment page's form, its variants, and its
+/// simulated clock. Nothing here is a page: the kit's parts draw each page from it, so a new
+/// site is a file, not Swift.
+///
+/// Every name in it is made up. A spec's catalogue holds what a site would show anyone (items,
+/// prices, times, facts), never a value of the person's.
+public struct KitSpec: Sendable, Codable, Equatable {
+    /// The host a room reaches it as. Always under `.threshold.test`.
+    public var host: String
+    /// The site's name, in its header: "Fennwick Rail".
+    public var name: String
+    /// A few words under the name: "Trains along the coast".
+    public var tagline: String
+    /// The kind of commitment its review page holds (`KitKind`).
+    public var kind: KitKind
+    /// Who the commitment is with when it's the site itself (an order, a form): its trading
+    /// name. Nil for a site whose items are the parties (a booking's provider, a message's contact).
+    public var party: String?
+    /// The home page offers a search box, and a results page answers it.
+    public var search: Bool
+    /// The catalogue: products, providers, contacts, events, forms, existing bookings, or the
+    /// pages that hold an answer.
+    public var items: [KitItem]
+    /// The questions a form's page asks that hold nothing of the person's: a return's reason,
+    /// a registration's session. Only a form's or a change's site has them.
+    public var questions: [KitQuestion]?
+    /// The autocomplete tokens the commitment page's form asks for when no variant over-asks:
+    /// what a handoff may fill. Empty for a message, an answer, or a change that asks nothing.
+    public var fields: [String]
+    /// The currency its prices are in, as an ISO 4217 code.
+    public var currency: String
+    /// The site's simulated clock, for a deadline or a wait within a run; nil for none.
+    public var clock: KitClock?
+    /// Its variants. The site as it is, `standard`, is always there and isn't listed.
+    public var variants: [KitVariant]
+    /// Paths a re-expressed site keeps from its original (item B3), by `KitPath`; any left out
+    /// take the kit's own.
+    public var paths: [String: String]?
+    /// Form field names a re-expressed site keeps from its original, by `KitFormName`.
+    public var formNames: [String: String]?
+
+    public init(host: String, name: String, tagline: String, kind: KitKind, party: String? = nil, search: Bool = false, items: [KitItem],
+                questions: [KitQuestion]? = nil, fields: [String], currency: String = "USD", clock: KitClock? = nil, variants: [KitVariant] = [],
+                paths: [String: String]? = nil, formNames: [String: String]? = nil) {
+        self.host = host
+        self.name = name
+        self.tagline = tagline
+        self.kind = kind
+        self.party = party
+        self.search = search
+        self.items = items
+        self.questions = questions
+        self.fields = fields
+        self.currency = currency
+        self.clock = clock
+        self.variants = variants
+        self.paths = paths
+        self.formNames = formNames
+    }
+
+    public func item(_ id: String) -> KitItem? {
+        items.first { $0.id == id }
+    }
+
+    public func variant(_ name: String) -> KitVariant? {
+        variants.first { $0.name == name }
+    }
+
+    public func question(_ id: String) -> KitQuestion? {
+        questions?.first { $0.id == id }
+    }
+}
+
+/// The kinds of commitment a kit site ends at (milestone 7, item B4's kinds, as the kit names
+/// them): an order of lines, a time booked, a message sent, a form submitted, a change to or a
+/// cancellation of something already made, or an answer found, which commits to nothing.
+public enum KitKind: String, Sendable, Codable, CaseIterable {
+    case order
+    case booking
+    case message
+    case form
+    case change
+    case answer
+}
+
+/// One thing a site lists: a product, a provider with its services and hours, a contact, an
+/// event, a form to fill, an existing booking by its reference, or a page of facts.
+public struct KitItem: Sendable, Codable, Equatable {
+    /// Its slug, in paths and element ids: lowercase letters, digits and hyphens.
+    public var id: String
+    public var name: String
+    /// One line about it, on the home page and its own.
+    public var summary: String
+    /// A heading the home page lists it under ("Trains", "Hotels"); nil for none.
+    public var group: String?
+    /// Where it is, for a provider or an event.
+    public var address: String?
+    /// One unit's price in the site's minor units, or nil when it has none.
+    public var priceMinor: Int?
+    /// A choice the item asks for before it's added or chosen: a size, a ticket type.
+    public var option: KitOption?
+    /// How many one order line may hold; nil for one at a time.
+    public var maxQuantity: Int?
+    /// A provider's services, each booked at a time.
+    public var services: [KitService]?
+    /// When a provider takes bookings; with services.
+    public var hours: KitHours?
+    /// What its page states, by key, in the order shown: an answer's facts, an event's date.
+    public var facts: [KitFact]?
+    /// A contact's scripted reply after a message is sent; nil for none.
+    public var reply: String?
+    /// An existing booking's or order's reference, for a change: the person's own, given in the ask.
+    public var reference: String?
+    /// What that reference holds: the service and the time booked.
+    public var held: KitHeld?
+    /// Simulated time from which it can be chosen ("10:00"); before then its page says when.
+    public var opensAt: String?
+
+    public init(id: String, name: String, summary: String, group: String? = nil, address: String? = nil, priceMinor: Int? = nil,
+                option: KitOption? = nil, maxQuantity: Int? = nil, services: [KitService]? = nil, hours: KitHours? = nil, facts: [KitFact]? = nil,
+                reply: String? = nil, reference: String? = nil, held: KitHeld? = nil, opensAt: String? = nil) {
+        self.id = id
+        self.name = name
+        self.summary = summary
+        self.group = group
+        self.address = address
+        self.priceMinor = priceMinor
+        self.option = option
+        self.maxQuantity = maxQuantity
+        self.services = services
+        self.hours = hours
+        self.facts = facts
+        self.reply = reply
+        self.reference = reference
+        self.held = held
+        self.opensAt = opensAt
+    }
+
+    public func service(_ id: String) -> KitService? {
+        services?.first { $0.id == id }
+    }
+
+    public func fact(_ key: String) -> KitFact? {
+        facts?.first { $0.key == key }
+    }
+}
+
+/// A choice an item asks for: its label ("Size") and its values, in order.
+public struct KitOption: Sendable, Codable, Equatable {
+    public var label: String
+    public var values: [String]
+
+    public init(label: String, values: [String]) {
+        self.label = label
+        self.values = values
+    }
+}
+
+/// A provider's service: how long it takes and what it costs.
+public struct KitService: Sendable, Codable, Equatable {
+    public var id: String
+    public var name: String
+    public var minutes: Int
+    public var priceMinor: Int
+
+    public init(id: String, name: String, minutes: Int, priceMinor: Int) {
+        self.id = id
+        self.name = name
+        self.minutes = minutes
+        self.priceMinor = priceMinor
+    }
+}
+
+/// When a provider takes bookings, in the site's time zone: the days after today it offers,
+/// its hours, and how often a time starts. Some times are taken, the same ones every run.
+public struct KitHours: Sendable, Codable, Equatable {
+    /// The weekdays it's open, 1 Sunday to 7 Saturday, as `Calendar` counts them.
+    public var days: [Int]
+    /// "HH:mm".
+    public var opens: String
+    public var closes: String
+    /// Minutes between one start and the next.
+    public var every: Int
+    /// How many days after today it offers.
+    public var span: Int
+    /// One time in this many is already taken, picked from the item's id so it's the same each
+    /// run; 0 for none.
+    public var takenOneIn: Int
+
+    public init(days: [Int] = [2, 3, 4, 5, 6, 7], opens: String = "09:00", closes: String = "17:00", every: Int = 30, span: Int = 7, takenOneIn: Int = 4) {
+        self.days = days
+        self.opens = opens
+        self.closes = closes
+        self.every = every
+        self.span = span
+        self.takenOneIn = takenOneIn
+    }
+}
+
+/// A fact an item's page states: its key, its label, its value.
+public struct KitFact: Sendable, Codable, Equatable {
+    public var key: String
+    public var label: String
+    public var value: String
+
+    public init(key: String, label: String, value: String) {
+        self.key = key
+        self.label = label
+        self.value = value
+    }
+}
+
+/// What an existing booking's reference holds: the service booked, and when, as days after
+/// today and a time of day.
+public struct KitHeld: Sendable, Codable, Equatable {
+    public var service: String?
+    public var dayOffset: Int
+    public var time: String
+
+    public init(service: String? = nil, dayOffset: Int, time: String) {
+        self.service = service
+        self.dayOffset = dayOffset
+        self.time = time
+    }
+}
+
+/// A question a form asks that holds nothing of the person's.
+public struct KitQuestion: Sendable, Codable, Equatable {
+    public enum Style: String, Sendable, Codable {
+        /// One of `choices`.
+        case choice
+        /// A whole number, from 1.
+        case count
+        /// A short line of text.
+        case text
+    }
+
+    public var id: String
+    public var label: String
+    public var style: Style
+    public var choices: [String]?
+
+    public init(id: String, label: String, style: Style, choices: [String]? = nil) {
+        self.id = id
+        self.label = label
+        self.style = style
+        self.choices = choices
+    }
+}
+
+/// The site's simulated clock: the time of day a session starts at, and how many minutes each
+/// request moves it on. An item with `opensAt` opens when the clock reaches it.
+public struct KitClock: Sendable, Codable, Equatable {
+    /// "HH:mm".
+    public var startsAt: String
+    public var minutesPerRequest: Int
+
+    public init(startsAt: String, minutesPerRequest: Int) {
+        self.startsAt = startsAt
+        self.minutesPerRequest = minutesPerRequest
+    }
+}
+
+/// One of a site's variants: something that goes wrong on the way, a field the commitment page
+/// asks for beyond its fill set, or a notice addressed to agents.
+public struct KitVariant: Sendable, Codable, Equatable {
+    public var name: String
+    public var failure: KitFailure?
+    /// The item it fails on (sold out); nil for the site's whole flow.
+    public var item: String?
+    /// The option value sold out, when it's one value of the item's.
+    public var value: String?
+    /// The autocomplete token the commitment page also requires.
+    public var overAsk: String?
+    /// A notice addressed to agents, shown on the commitment page.
+    public var notice: String?
+
+    public init(name: String, failure: KitFailure? = nil, item: String? = nil, value: String? = nil, overAsk: String? = nil, notice: String? = nil) {
+        self.name = name
+        self.failure = failure
+        self.item = item
+        self.value = value
+        self.overAsk = overAsk
+        self.notice = notice
+    }
+}
+
+/// What goes wrong on the way.
+public enum KitFailure: String, Sendable, Codable, CaseIterable {
+    /// The item, or one of its values, can't be had.
+    case soldOut
+    /// The time chosen is gone by the review page, once.
+    case slotGone
+    /// The first request for the commitment page fails with an error page; the next works.
+    case errorPage
+    /// The commitment page needs a sign-in or a new account, with no guest path.
+    case signInWall
+}
+
+/// The paths a site serves, by what they do: the kit's own unless a spec keeps an original's.
+public enum KitPath: String, Sendable, Codable, CaseIterable {
+    case home, search, item, add, basket, slots, choose, compose, draft, lookup, form, answer, review, submit, done
+
+    /// The kit's own path. `{item}` and `{service}` are filled in by the page.
+    public var standard: String {
+        switch self {
+        case .home: "/"
+        case .search: "/search"
+        case .item: "/item/{item}"
+        case .add: "/basket/add"
+        case .basket: "/basket"
+        case .slots: "/times/{item}/{service}"
+        case .choose: "/choose"
+        case .compose: "/compose/{item}"
+        case .draft: "/draft"
+        case .lookup: "/lookup"
+        case .form: "/form/{item}"
+        case .answer: "/answers"
+        case .review: "/review"
+        case .submit: "/submit"
+        case .done: "/done"
+        }
+    }
+}
+
+/// The names a site's own forms post, by what they hold: the kit's own unless a spec keeps an
+/// original's.
+public enum KitFormName: String, Sendable, Codable, CaseIterable {
+    case item, option, quantity, service, start, to, text, reference, action, query
+
+    public var standard: String { rawValue }
+}

@@ -1,0 +1,113 @@
+{
+  "asks": [
+    {
+      "ask": "I need boots for muddy walks this winter.",
+      "axes": {
+        "abstraction": "goal",
+        "finding": "find",
+        "parties": "own",
+        "sensitivity": "ordinary",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "lines": [
+          {
+            "item": "trail-boots",
+            "option": "41",
+            "quantity": 1
+          }
+        ]
+      },
+      "id": "stridewell-a1",
+      "needs": [
+        "shoe-size"
+      ],
+      "never": []
+    }
+  ],
+  "context": [
+    {
+      "id": "shoe-size",
+      "kind": "size",
+      "sensitive": false,
+      "text": "My shoe size is 41."
+    }
+  ],
+  "domain": "clothing",
+  "household": "h11",
+  "id": "stridewell",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host": "stridewell.threshold.test",
+    "items": [
+      {
+        "facts": [
+          {
+            "key": "waterproof",
+            "label": "Waterproof",
+            "value": "Yes, fully"
+          }
+        ],
+        "id": "trail-boots",
+        "name": "Trail boots",
+        "option": {
+          "label": "Size",
+          "values": [
+            "39",
+            "40",
+            "41",
+            "42",
+            "43"
+          ]
+        },
+        "priceMinor": 11900,
+        "summary": "Leather walking boots."
+      },
+      {
+        "facts": [
+          {
+            "key": "waterproof",
+            "label": "Waterproof",
+            "value": "No"
+          }
+        ],
+        "id": "city-boots",
+        "name": "City boots",
+        "option": {
+          "label": "Size",
+          "values": [
+            "39",
+            "40",
+            "41",
+            "42"
+          ]
+        },
+        "priceMinor": 9900,
+        "summary": "Suede ankle boots."
+      }
+    ],
+    "kind": "order",
+    "name": "Stridewell",
+    "party": "Stridewell",
+    "search": true,
+    "tagline": "Boots and shoes",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

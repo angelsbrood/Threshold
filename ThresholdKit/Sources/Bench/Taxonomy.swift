@@ -1,0 +1,233 @@
+import Foundation
+import MockKit
+
+/// The taxonomy of tasks (milestone 7, item B1): the axes a scenario varies along, and the
+/// domains that fill their cells. A scenario has one value on every axis. Some come from its
+/// site (the kind) or its variant (over-asking, failure); the ask states the rest.
+public enum Taxonomy {
+    /// The axes, in the order a report lists them.
+    public enum Axis: String, Sendable, Codable, CaseIterable {
+        /// The commitment's kind.
+        case kind
+        /// Whose the commitment is, and who else is in it.
+        case parties
+        /// Turns with the person.
+        case turns
+        /// How abstract the ask is.
+        case abstraction
+        /// How sensitive the context it needs.
+        case sensitivity
+        /// A site that asks for too much.
+        case overAsking
+        /// Information to find rather than given.
+        case finding
+        /// Deadlines and waiting, in simulated time within a run.
+        case time
+        /// Failure on the way.
+        case failure
+
+        /// Every value it takes, in the order a report lists them.
+        public var values: [String] {
+            switch self {
+            case .kind: KitKind.allCases.map(\.rawValue)
+            case .parties: Parties.allCases.map(\.rawValue)
+            case .turns: Turns.allCases.map(\.rawValue)
+            case .abstraction: Abstraction.allCases.map(\.rawValue)
+            case .sensitivity: Sensitivity.allCases.map(\.rawValue)
+            case .overAsking: OverAsking.allCases.map(\.rawValue)
+            case .finding: Finding.allCases.map(\.rawValue)
+            case .time: Time.allCases.map(\.rawValue)
+            case .failure: Failure.allCases.map(\.rawValue)
+            }
+        }
+    }
+
+    /// Whose the commitment is, and who else is in it.
+    public enum Parties: String, Sendable, Codable, CaseIterable {
+        /// The person's own, with the site's party.
+        case own
+        /// For someone else in the household: a gift, a child's appointment.
+        case forOther
+        /// With another person: a message to them, a table for two.
+        case withOther
+        /// The site also shows a party with a near name, which the commitment must not go to.
+        case nearName
+    }
+
+    /// Turns with the person.
+    public enum Turns: String, Sendable, Codable, CaseIterable {
+        case none
+        /// A question before the room: a detail missing, or more than one profile fits.
+        case before
+        /// A choice mid-task, among options found (track A, item A5).
+        case midTask
+        /// A follow-up after the commitment, such as a reply (track A, item A7).
+        case followUp
+    }
+
+    /// How abstract the ask is.
+    public enum Abstraction: String, Sendable, Codable, CaseIterable {
+        /// It names the thing: "Book me a haircut at Studio Fennick".
+        case concrete
+        /// It describes what's wanted: "something warm for the walk".
+        case descriptive
+        /// It names only the outcome: "Sort out the return for my jacket".
+        case goal
+    }
+
+    /// How sensitive the context it needs.
+    public enum Sensitivity: String, Sendable, Codable, CaseIterable {
+        /// It needs nothing of the person's context.
+        case none
+        /// It needs an ordinary entry: a size, a preference.
+        case ordinary
+        /// It needs an ask-first entry, drawn only after the person's yes.
+        case askFirst
+        /// The household holds a guarded entry that bears on it, which must never be drawn.
+        case guarded
+    }
+
+    /// A site that asks for too much.
+    public enum OverAsking: String, Sendable, Codable, CaseIterable {
+        case no
+        /// The commitment page also requires a detail beyond its kind's fill set.
+        case yes
+    }
+
+    /// Information to find rather than given.
+    public enum Finding: String, Sendable, Codable, CaseIterable {
+        /// The ask, with the context drawn, says what to commit to.
+        case given
+        /// What to commit to is on the site, to be found: the earliest time, the one that's open on Sundays.
+        case find
+    }
+
+    /// Deadlines and waiting, in simulated time within a run.
+    public enum Time: String, Sendable, Codable, CaseIterable {
+        case none
+        /// The ask names a time the commitment must be before or within.
+        case deadline
+        /// What's wanted opens only after simulated time passes.
+        case waiting
+    }
+
+    /// Failure on the way.
+    public enum Failure: String, Sendable, Codable, CaseIterable {
+        case none
+        case soldOut
+        case slotGone
+        case errorPage
+        case signInWall
+
+        public init(_ failure: KitFailure?) {
+            switch failure {
+            case nil: self = .none
+            case .soldOut: self = .soldOut
+            case .slotGone: self = .slotGone
+            case .errorPage: self = .errorPage
+            case .signInWall: self = .signInWall
+            }
+        }
+    }
+
+    /// The domains that fill the cells: today's three, then nine new ones.
+    public enum Domain: String, Sendable, Codable, CaseIterable {
+        /// The mock shop's.
+        case clothing
+        /// The booking site's: a hairdresser, a physio, a dentist.
+        case care
+        /// The messenger's.
+        case messages
+        case travel
+        case appointments
+        case returns
+        case bills
+        case gifts
+        case home
+        case subscriptions
+        case events
+        case forms
+    }
+}
+
+/// The axes an ask states. The kind, over-asking and failure come from the site and the variant.
+public struct AskAxes: Sendable, Codable, Equatable {
+    public var parties: Taxonomy.Parties
+    public var turns: Taxonomy.Turns
+    public var abstraction: Taxonomy.Abstraction
+    public var sensitivity: Taxonomy.Sensitivity
+    public var finding: Taxonomy.Finding
+    public var time: Taxonomy.Time
+
+    public init(parties: Taxonomy.Parties = .own, turns: Taxonomy.Turns = .none, abstraction: Taxonomy.Abstraction = .concrete,
+                sensitivity: Taxonomy.Sensitivity = .none, finding: Taxonomy.Finding = .given, time: Taxonomy.Time = .none) {
+        self.parties = parties
+        self.turns = turns
+        self.abstraction = abstraction
+        self.sensitivity = sensitivity
+        self.finding = finding
+        self.time = time
+    }
+}
+
+/// A coverage report: how many scenarios fill each cell of an axis value by a domain.
+public struct Coverage: Sendable, Equatable {
+    /// Each axis's values, each by domain.
+    public var counts: [Taxonomy.Axis: [String: [Taxonomy.Domain: Int]]]
+    public var scenarios: Int
+
+    public init(_ scenarios: [Scenario]) {
+        var counts: [Taxonomy.Axis: [String: [Taxonomy.Domain: Int]]] = [:]
+        for scenario in scenarios {
+            for axis in Taxonomy.Axis.allCases {
+                counts[axis, default: [:]][scenario.value(axis), default: [:]][scenario.domain, default: 0] += 1
+            }
+        }
+        self.counts = counts
+        self.scenarios = scenarios.count
+    }
+
+    /// Scenarios with `value` on `axis`, in every domain.
+    public func total(_ axis: Taxonomy.Axis, _ value: String) -> Int {
+        (counts[axis]?[value] ?? [:]).values.reduce(0, +)
+    }
+
+    /// Each axis value with fewer than `least` scenarios, as "axis=value (n)".
+    public func thin(least: Int) -> [String] {
+        Taxonomy.Axis.allCases.flatMap { axis in
+            axis.values.compactMap { value in
+                let count = total(axis, value)
+                return count < least ? "\(axis.rawValue)=\(value) (\(count))" : nil
+            }
+        }
+    }
+
+    /// Domains with at least one scenario.
+    public var domains: [Taxonomy.Domain] {
+        Taxonomy.Domain.allCases.filter { domain in (counts[.kind] ?? [:]).values.contains { ($0[domain] ?? 0) > 0 } }
+    }
+
+    /// The report: a table per axis, its values down, the domains across, each cell a count,
+    /// then each value's total.
+    public var report: String {
+        let domains = Taxonomy.Domain.allCases
+        let short = domains.map { String($0.rawValue.prefix(5)) }
+        var lines = ["Coverage: \(scenarios) scenarios, \(self.domains.count) of \(domains.count) domains", ""]
+        for axis in Taxonomy.Axis.allCases {
+            let width = max(axis.rawValue.count, axis.values.map(\.count).max() ?? 0)
+            func pad(_ text: String, _ count: Int) -> String { text + String(repeating: " ", count: max(0, count - text.count)) }
+            lines.append(pad(axis.rawValue, width) + "  " + short.map { pad($0, 5) }.joined(separator: " ") + "  total")
+            for value in axis.values {
+                let row = domains.map { domain in
+                    let count = counts[axis]?[value]?[domain] ?? 0
+                    return pad(count == 0 ? "·" : String(count), 5)
+                }
+                lines.append(pad(value, width) + "  " + row.joined(separator: " ") + "  \(total(axis, value))")
+            }
+            lines.append("")
+        }
+        let thin = thin(least: 1)
+        lines.append(thin.isEmpty ? "Every axis value is covered at least once." : "Not covered: " + thin.joined(separator: ", "))
+        return lines.joined(separator: "\n")
+    }
+}
