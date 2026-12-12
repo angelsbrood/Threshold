@@ -109,13 +109,18 @@ final class ScriptedProvider: StepProvider {
 
     /// The researcher's walk (milestone 7, A5): the three white tees, each opened through the
     /// address bar and put forward on its own page, then the end of its turn.
-    nonisolated static let researchMoves: [Move] = ["plain-white-t-shirt", "white-graphic-t-shirt", "white-long-sleeve-tee"].flatMap { slug -> [Move] in
-        [
-            .key("ctrl+l"),
-            .type("http://\(DemoShop.host)/product/\(slug)"),
-            .key("Enter"),
-            Move(page: "/product/\(slug)") { _ in ToolCall(name: "propose", arguments: [:]) },
-        ]
+    nonisolated static let researchMoves = researchMoves(host: DemoShop.host, pages: ["plain-white-t-shirt", "white-graphic-t-shirt", "white-long-sleeve-tee"].map { "/product/\($0)" })
+
+    /// The researcher's walk over `pages` on `host`: each one opened, and put forward there.
+    nonisolated static func researchMoves(host: String, pages: [String]) -> [Move] {
+        pages.flatMap { page -> [Move] in
+            [
+                .key("ctrl+l"),
+                .type("http://\(host)\(page)"),
+                .key("Enter"),
+                Move(page: page) { _ in ToolCall(name: "propose", arguments: [:]) },
+            ]
+        }
     }
 
     /// The buyer's walk from the pick's own page (`target`): size M, into the cart, and checkout.

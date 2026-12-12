@@ -1,6 +1,8 @@
 import Foundation
 import Handoff
 import Link
+import MockEndpoint
+import MockKit
 import MockShop
 import Providers
 
@@ -66,13 +68,42 @@ extension TaskPart {
 
 @MainActor
 final class Proposals {
-    private let records: () -> [ShopRecord]
+    /// The option the browser's newest page is, by the endpoint's own records; nil when that page
+    /// isn't one option's own.
+    private let current: () -> Proposal?
     private(set) var proposed: [Proposal] = []
     /// Calls refused, by why.
     private(set) var refused = 0
 
-    init(records: @escaping () -> [ShopRecord]) {
-        self.records = records
+    init(current: @escaping () -> Proposal?) {
+        self.current = current
+    }
+
+    /// The shop's: its newest page a product's own, the option by its catalog.
+    convenience init(records: @escaping () -> [ShopRecord]) {
+        self.init {
+            guard let page = records().last(where: { $0.kind == .request && !Self.browsersOwn($0.target ?? "") }),
+                  page.method == "GET", page.status == 200, let target = page.target, let host = page.authority,
+                  let slug = Self.slug(target), let product = Catalog.product(slug)
+            else { return nil }
+            return Proposal(option: ChoiceOption(id: product.slug, name: product.name, priceCents: product.priceCents, host: host,
+                                                 detail: product.sizes.isEmpty ? nil : "sizes " + product.sizes.joined(separator: ", ")),
+                            target: target)
+        }
+    }
+
+    /// A listing's (A6's second host): its newest page an item's own, the option where the item's
+    /// seller has it. The buyer starts on the seller's page, and the option's id is that page's
+    /// own (a shop product's slug), so the ledger counts the pick's page there as the order's.
+    convenience init(listing spec: KitSpec, requests: @escaping () -> [LoggedRequest]) {
+        self.init {
+            guard let page = requests().last(where: { !Self.browsersOwn($0.target) }), page.method == "GET", page.status == 200,
+                  let item = spec.items.first(where: { spec.path(.item, item: $0.id) == Self.path(page.target) }), let seller = item.seller
+            else { return nil }
+            return Proposal(option: ChoiceOption(id: Self.slug(seller.path) ?? item.id, name: item.name, priceCents: item.priceMinor, host: seller.host,
+                                                 detail: item.summary),
+                            target: seller.path)
+        }
     }
 
     func propose() throws(ToolCallError) -> String {
@@ -80,21 +111,21 @@ final class Proposals {
             refused += 1
             throw ToolCallError("\(TaskPart.most) are put forward already, the most a choice holds: end your turn")
         }
-        guard let page = records().last(where: { $0.kind == .request && !Self.browsersOwn($0.target ?? "") }),
-              page.method == "GET", page.status == 200, let target = page.target, let host = page.authority,
-              let slug = Self.slug(target), let product = Catalog.product(slug)
-        else {
+        guard let proposal = current() else {
             refused += 1
             throw ToolCallError("the browser isn't on one option's own page: open it, then propose it")
         }
-        guard !proposed.contains(where: { $0.option.id == product.slug }) else {
+        guard !proposed.contains(where: { $0.option.id == proposal.option.id }) else {
             refused += 1
             throw ToolCallError("that option is put forward already")
         }
-        let option = ChoiceOption(id: product.slug, name: product.name, priceCents: product.priceCents, host: host,
-                                  detail: product.sizes.isEmpty ? nil : "sizes " + product.sizes.joined(separator: ", "))
-        proposed.append(Proposal(option: option, target: target))
+        proposed.append(proposal)
         return "done: put forward as option \(proposed.count) of at most \(TaskPart.most)"
+    }
+
+    /// A target's path, without its query.
+    static func path(_ target: String) -> String {
+        target.split(separator: "?", maxSplits: 1).first.map(String.init) ?? target
     }
 
     /// The requests the browser makes on its own, which aren't a page it was sent to: the layout
@@ -237,6 +268,11 @@ public enum ChoiceTask {
         researching.grants = nil
         researching.plannerReadsDraw = false
         try FileManager.default.createDirectory(at: researching.out, withIntermediateDirectories: true)
+        // On the listing (A6's second host), the researcher's room reaches the listing alone.
+        if options.listing {
+            researching.family = Listing.name
+            researching.ground = options.ground.adding(try Listing.family())
+        }
         var record = ChoiceRecord(researcher: try await Orchestrator.run(researching, authorizer: authorizer))
         guard record.researcher.passed, case .proposed? = record.researcher.endState else { return record }
         let proposals = record.researcher.proposals

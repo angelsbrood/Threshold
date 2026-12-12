@@ -68,8 +68,11 @@ struct Run: AsyncParsableCommand {
     @Flag(help: "Leave the task out of the disclosure ledger (milestone 7, A6), which every run's task goes into otherwise: who learned what by class, across tasks.")
     var noLedger = false
 
-    @Option(help: "Split the task (milestone 7, A5): a researcher puts up to three options forward, the stand-in chooser picks the Nth (from 1), and a buyer buys it in a fresh room. Each part's report is in its own folder. The shop only; until the phone's sheet, the pick is the stand-in's.")
+    @Option(help: "Split the task (milestone 7, A5): a researcher puts up to three options forward, the stand-in chooser picks the Nth (from 1), and a buyer buys it in a fresh room. Each part's report is in its own folder. On the shop, or with --listing on the listing then the shop; the pick is the stand-in's.")
     var choose: Int?
+
+    @Flag(help: "With --choose: the researcher compares on the listing, list.threshold.test, whose items link out to the shop, and the buyer buys there from the pick's page (milestone 7, A6's second host). No host learns both what was looked at and the address, so the ledger's rule can hold.")
+    var listing = false
 
     @Option(help: "With a planning seat (K, I, Q or C): how often it oversees the executor, in steps. A writing overseer is also asked at the model's end of turn; at the signal the judgment is the gate. Default 5.")
     var overseeEvery: Int?
@@ -268,6 +271,7 @@ struct Run: AsyncParsableCommand {
         options.local = local
         options.ledger = noLedger ? nil : ThresholdPaths.ledger
         options.thread = thread.flatMap(UUID.init(uuidString:))
+        options.listing = listing
         try options.arrange(try resolvedArrangement())
         options.executorEffort = executorEffort
         if let overseeEvery { options.overseeEvery = overseeEvery }
@@ -316,6 +320,8 @@ struct Run: AsyncParsableCommand {
         if let choose {
             guard choose >= 1 else { throw ValidationError("--choose takes an option's number, from 1") }
             guard repeats == 1 else { throw ValidationError("--choose runs one split task: leave out --repeat") }
+        } else if listing {
+            throw ValidationError("--listing is where a split task's researcher compares: give --choose")
         }
         if let overseeEvery {
             guard overseeEvery >= 1 else { throw ValidationError("--oversee-every must be at least 1") }

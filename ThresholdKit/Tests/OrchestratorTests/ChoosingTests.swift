@@ -1,6 +1,8 @@
 import Envelope
 import Foundation
 import Link
+import MockEndpoint
+import MockKit
 import MockShop
 @testable import Loop
 @testable import Orchestrator
@@ -49,6 +51,48 @@ struct ChoosingTests {
         #expect(throws: ToolCallError("3 are put forward already, the most a choice holds: end your turn")) { try proposals.propose() }
         #expect(proposals.proposed.map(\.option.id) == ["white-graphic-t-shirt", "plain-white-t-shirt", "white-long-sleeve-tee"] && proposals.refused == 6)
         #expect(Proposals.slug("/product/") == nil && Proposals.slug("/product/a/b") == nil && Proposals.slug("/cart") == nil)
+    }
+
+    @Test("The listing (A6's second host) is the shop's own white tees, each linking out to its page on the shop, and builds as a family")
+    func theListing() throws {
+        #expect(Listing.spec.problems.isEmpty, "\(Listing.spec.problems)")
+        let family = try Listing.family()
+        #expect(family.name == Listing.name && family.host == Listing.host && family.kind == .answer)
+        #expect(Listing.spec.items.map(\.id) == ["plain-white-t-shirt", "white-graphic-t-shirt", "white-long-sleeve-tee"])
+        for item in Listing.spec.items {
+            let product = try #require(Catalog.product(item.id))
+            #expect(item.name == product.name && item.priceMinor == product.priceCents)
+            #expect(item.seller == KitSeller(host: DemoShop.host, path: "/product/\(product.slug)", label: "At the shop"))
+        }
+        #expect(Listing.itemPages == ["/item/plain-white-t-shirt", "/item/white-graphic-t-shirt", "/item/white-long-sleeve-tee"])
+        #expect(ScriptedProvider.researchMoves(host: Listing.host, pages: Listing.itemPages).count == 12)
+    }
+
+    @Test("On the listing, propose reads the newest page from the listing's records: an item's own page becomes the option where its seller has it")
+    func proposingOnTheListing() throws {
+        var log: [LoggedRequest] = []
+        func get(_ target: String, _ status: Int = 200) {
+            log.append(LoggedRequest(seq: log.count + 1, time: Date(), method: "GET", authority: Listing.host, target: target, status: status))
+        }
+        let proposals = Proposals(listing: Listing.spec, requests: { log })
+        get("/")
+        #expect(throws: ToolCallError.self, "the home page is no option's") { try proposals.propose() }
+        get("/item/white-graphic-t-shirt?from=home")
+        get("/__layout?page=x")
+        #expect(try proposals.propose() == "done: put forward as option 1 of at most 3")
+        let first = try #require(proposals.proposed.first)
+        #expect(first.option == ChoiceOption(id: "white-graphic-t-shirt", name: "White graphic t-shirt", priceCents: 2400, host: DemoShop.host,
+                                             detail: "A white cotton t-shirt with a printed sun on the front."))
+        #expect(first.target == "/product/white-graphic-t-shirt" && first.url == "http://\(DemoShop.host)/product/white-graphic-t-shirt",
+                "the buyer starts on the seller's page, not the listing's")
+        #expect(throws: ToolCallError("that option is put forward already")) { try proposals.propose() }
+        get("/item/no-such-thing", 404)
+        #expect(throws: ToolCallError.self) { try proposals.propose() }
+        get("/item/no-such-thing")
+        #expect(throws: ToolCallError.self, "an item the listing doesn't hold") { try proposals.propose() }
+        get("/item/plain-white-t-shirt")
+        #expect(try proposals.propose() == "done: put forward as option 2 of at most 3")
+        #expect(proposals.proposed.map(\.option.id) == ["white-graphic-t-shirt", "plain-white-t-shirt"] && proposals.refused == 4)
     }
 
     @Test("A researcher's cart check counts the shop's cart requests, and only those")

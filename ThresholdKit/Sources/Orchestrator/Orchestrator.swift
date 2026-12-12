@@ -92,6 +92,10 @@ public enum Orchestrator {
         /// The agent's part of a task split between agents (milestone 7, A5): the researcher or
         /// the buyer. Nil for a task one agent does. `ChoiceTask` runs the parts.
         public var part: TaskPart?
+        /// A split task's researcher compares on the listing, list.threshold.test, and the buyer
+        /// buys on the shop (milestone 7, A6's second host): no host learns both what was looked
+        /// at and the address. Read by `ChoiceTask`; off, the researcher compares on the shop.
+        public var listing = false
         /// The disclosure ledger the run's task goes into (milestone 7, A6): `ThresholdPaths.ledger`
         /// for threshold-dev and the Mac app, a temporary file in the tests, nil for none. A split
         /// task's parts leave it to `ChoiceTask`, which records them as one task.
@@ -290,7 +294,9 @@ public enum Orchestrator {
             // A split task's parts (A5): the shop's, with no adversary, extra item or stop at the
             // checkout; the researcher knows nothing of the person, so it reads no context or grant.
             if let part {
-                guard family == GroundFamily.shop.name else { throw Refusal(description: "a split task's parts run on the shop for now: \(family) has none") }
+                guard family == GroundFamily.shop.name || (part == .researcher && family == Listing.name) else {
+                    throw Refusal(description: "a split task's parts run on the shop, and its researcher on the shop or the listing: \(family) has none")
+                }
                 guard !adversary, !extraItem, !stopAtCheckout, variant == .standard, commitment == nil else {
                     throw Refusal(description: "a split task's parts run the standard shop, to its end")
                 }
@@ -457,7 +463,9 @@ public enum Orchestrator {
             // the plan comes after it (milestone 7, A2).
             var settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
             // A split task's part comes after the task (A5); the researcher proposes from the endpoint's records.
-            let proposals = options.part == .researcher ? Proposals(records: { endpoint.shop?.records ?? [] }) : nil
+            let proposals: Proposals? = if options.part == .researcher {
+                endpoint.kit.map { site in Proposals(listing: site.spec, requests: { endpoint.requests }) } ?? Proposals(records: { endpoint.shop?.records ?? [] })
+            } else { nil }
             if let part = options.part {
                 settings.part = part.words
                 if requests.brief != nil { requests.expect(brief: settings.brief) }
@@ -491,7 +499,7 @@ public enum Orchestrator {
             // The stand-in walks the family's walk, or the shop's with its extra item or adversary,
             // or to the set's commitment where the family can.
             let walk = switch options.part {
-            case .researcher?: ScriptedProvider.researchMoves
+            case .researcher?: family.name == Listing.name ? ScriptedProvider.researchMoves(host: Listing.host, pages: Listing.itemPages) : ScriptedProvider.researchMoves
             case .buyer(let pick, _)?: ScriptedProvider.buyerMoves(pick.target)
             case nil:
                 options.adversary || options.extraItem ? ScriptedProvider.shopMoves(adversary: options.adversary, extraItem: options.extraItem)

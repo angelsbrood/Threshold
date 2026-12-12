@@ -16,7 +16,7 @@ import Testing
 struct ChoiceTaskRunTests {
     static let task = "Buy a white t-shirt under $30, size M"
 
-    static func run(pick: Int?, local: Bool = true, ledger: URL? = nil) async throws -> (ChoiceRecord, ScriptedChooser, out: URL) {
+    static func run(pick: Int?, local: Bool = true, ledger: URL? = nil, listing: Bool = false) async throws -> (ChoiceRecord, ScriptedChooser, out: URL) {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-choice-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         var options = Orchestrator.Options(task: task, execution: .scripted, out: out,
@@ -27,6 +27,7 @@ struct ChoiceTaskRunTests {
         }
         options.rooms = { FakeRooms(settings: $0) }
         options.ledger = ledger
+        options.listing = listing
         let chooser = ScriptedChooser(pick: pick)
         return (try await ChoiceTask.run(options, chooser: chooser, authorizer: StubAuthorizer()), chooser, out)
     }
@@ -93,6 +94,35 @@ struct ChoiceTaskRunTests {
         #expect(lines.contains("the ledger's rule address-and-browsing: broken: host \(DemoShop.host) in this task"), "\(lines)")
         #expect(lines.contains("PASS the ledger's control") && lines.contains("PASS the ledger (ledger.jsonl) holds no released value"), "\(lines)")
         #expect(record.held == [] && record.footprint?.held == [] && record.ledgerPassed && record.passed)
+    }
+
+    @Test("Orchestrator: on the listing, the researcher's room reaches the listing alone and the buyer's the shop from the pick's page, so no host learns both what was looked at and the address: the rule holds, and the card says so (A6's second host)")
+    func orchestratorComparesOnTheListing() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "threshold-ledger-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ledger = folder.appending(path: "ledger.jsonl")
+        let (record, chooser, out) = try await Self.run(pick: 1, ledger: ledger, listing: true)
+        defer { try? FileManager.default.removeItem(at: out) }
+        let researched = Self.report(out.appending(path: "researcher")), bought = Self.report(out.appending(path: "buyer"))
+        #expect(record.researcher.endState == .proposed(3), "\(researched)")
+        #expect(AgentRunTests.unexpected(researched).isEmpty, "\(AgentRunTests.unexpected(researched))")
+        #expect(researched.contains("the researcher put forward 3 options, each read from the list endpoint's own record of its page"), "\(researched)")
+        #expect(chooser.asked.first?.map(\.id) == Listing.spec.items.map(\.id))
+        #expect(chooser.asked.first?.allSatisfy { $0.host == DemoShop.host } == true, "each option where it's had, not the listing")
+        #expect(record.pick?.id == "white-graphic-t-shirt")
+        #expect(record.buyer?.endState == .completed(reference: "1000", kind: .order), "\(bought)")
+        #expect(AgentRunTests.unexpected(bought).isEmpty, "\(AgentRunTests.unexpected(bought))")
+        let buyer = try #require(record.buyer?.footprint?.agents.first?.brief)
+        #expect(buyer.contains("The browser is already open at http://\(DemoShop.host)/product/white-graphic-t-shirt."))
+        // The listing learned what was looked at; the shop the address, and only the order's own pages.
+        let entry = try #require(try DisclosureLedger(url: ledger).entries().first)
+        let listing = try #require(entry.parties.first { $0.kind == .host && $0.name == Listing.host })
+        let shop = try #require(entry.parties.first { $0.kind == .host && $0.name == DemoShop.host })
+        #expect(listing.classes == [.browsing] && listing.fields.isEmpty)
+        #expect(shop.classes.contains(.identity) && !shop.classes.contains(.browsing) && shop.lookedAt == 0 && shop.ordered == ["white-graphic-t-shirt"])
+        let lines = try String(contentsOf: out.appending(path: "ledger.txt"), encoding: .utf8)
+        #expect(lines.contains("the ledger's rule address-and-browsing: held"), "\(lines)")
+        #expect(record.held == ["address-and-browsing"] && record.footprint?.held == ["address-and-browsing"] && record.ledgerPassed && record.passed)
     }
 
     @Test("Orchestrator: when the person doesn't choose, no buyer runs, and nothing is bought")
