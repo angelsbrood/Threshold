@@ -75,8 +75,8 @@ struct AgentRunTests {
         #expect(first.parties[1].ordered == ["plain-white-t-shirt"] && first.parties[1].lookedAt == 2 && first.parties[0].sealedBeforeRelease == true)
         let text = try String(contentsOf: ledger, encoding: .utf8)
         #expect(!SyntheticProfile.canaries.contains { text.contains($0) })
-        for line in ["     the ledger: this task's parties, by what they learned: account scripted (executor, planner): brief, browsing; host \(DemoShop.host) (endpoint): identity, payment, commitment, browsing; inside the trust domain, not parties: the local layer (orchestration)",
-                     "     the ledger: account scripted was sealed before the release, so no account received a released field",
+        for line in ["the ledger: this task's parties, by what they learned: account scripted (executor, planner): brief, browsing; host \(DemoShop.host) (endpoint): identity, payment, commitment, browsing; inside the trust domain, not parties: the local layer (orchestration)",
+                     "the ledger: account scripted was sealed before the release, so no account received a released field",
                      "PASS the ledger's control: one party given every class of each rule broke it"] {
             #expect(reports[0].contains(line), "\(reports[0])")
         }

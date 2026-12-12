@@ -1,4 +1,5 @@
 import Foundation
+import Local
 @testable import Orchestrator
 import Testing
 
@@ -14,6 +15,7 @@ struct ReplyRunTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let ledger = folder.appending(path: "ledger.jsonl")
         let first = UUID()
+        let started = Date()
         let (sent, report, _) = try await GeneralityTests.run(.messages, task: "Tell Ash I'm running ten minutes late, save me a seat.", ground: .standard) { options in
             options.ledger = ledger
             options.taskID = first
@@ -26,6 +28,8 @@ struct ReplyRunTests {
         #expect(!report.contains("see you soon"), "the reply's words stay in the endpoint's log")
 
         let (quiet, quietReport, _) = try await GeneralityTests.run(.messages, task: "Message Rowan: \"The parcel came this morning, thanks.\"", ground: .standard) { options in
+            // Without the task's commitment, the stand-in writes to Ash, who replies.
+            options.commitment = EvalSet.Commitment(message: EvalSet.MessageLine(contact: "rowan", text: "The parcel came this morning, thanks."))
             options.replyWindow = .milliseconds(800)
             options.ledger = ledger
         }
@@ -42,6 +46,6 @@ struct ReplyRunTests {
         #expect(answer.footprint?.thread == first, "the reply's card names the thread")
         let entries = try DisclosureLedger(url: ledger).entries()
         #expect(entries.map(\.task).first == first && entries.map(\.thread) == [nil, nil, first])
-        #expect(replied > Date(timeIntervalSinceNow: -120))
+        #expect(replied > started, "the reply's time is this run's, read from the messenger's log")
     }
 }

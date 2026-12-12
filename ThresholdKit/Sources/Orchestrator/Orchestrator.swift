@@ -628,8 +628,11 @@ public enum Orchestrator {
                     record.footprint = Footprint(agents: cards, draw: draw?.footprint, grants: grants?.footprint,
                                                  releases: handoff?.approvals.map(Footprint.Release.init) ?? [],
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false, answer: record.endState?.answer)
-                    // A reply's card says which task it answers (milestone 7, A7).
+                    // A reply's card says which task it answers, and a sent message's card when its
+                    // reply came (milestone 7, A7): the wait for it ran before the room closed.
+                    let replied = record.replied
                     record.footprint?.thread = options.thread
+                    record.footprint?.replied = replied
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
                     grants?.check(run, canary: options.grantCanary, folder: out, brief: requests.brief ?? settings.brief, footprint: record.footprint)
                     // Who learned what, by class, in the ledger across tasks (milestone 7, A6).
@@ -719,6 +722,7 @@ public enum Orchestrator {
                         // A refused step ends the run; what each process did is still reported.
                         if gate.sealedAt == nil, stoppedAt == nil { stoppedAt = Date(); stop = "a step ended the run" }
                         judgment?.close()
+                        for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() }
                         record.claude = claudes.flatMap(\.records)
                         for agent in agents { agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count).write() } }
                         throw error
@@ -768,8 +772,11 @@ public enum Orchestrator {
                             judged = stopped
                         }
                     }
-                    // Closed before any handoff: no released value reaches a local model.
+                    // Closed before any handoff: no released value reaches a local model. A local
+                    // agent's own wire closes here too when the run stopped short of the seal
+                    // (milestone 7, A3–A4); sealed, it's closed already.
                     judgment?.close()
+                    for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() }
                     if let judged, judged.reason == .answered {
                         // An answer (milestone 7, B4): its rows from the endpoint's own records,
                         // never the frame or a model's words; none there, and nothing reaches the card.
@@ -818,7 +825,6 @@ public enum Orchestrator {
                     // A sent message's reply (A7): that it came and when, from the endpoint's log.
                     if case .completed(_, .message)? = record.endState, let sent = endpoint.firstSignal {
                         record.replied = await Replies.wait(in: endpoint.logURL, after: sent, window: options.replyWindow)
-                        record.footprint?.replied = record.replied
                         if let replied = record.replied, let at = endpoint.requests.first(where: { $0.seq == sent })?.time {
                             run.note(String(format: "the messenger recorded the counterparty's reply %.1f s after the send: the card says that it came and when, never its words", replied.timeIntervalSince(at)))
                         } else {

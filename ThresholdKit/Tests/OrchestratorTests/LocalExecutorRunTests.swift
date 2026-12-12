@@ -199,6 +199,8 @@ struct LocalExecutorRunTests {
         #expect(record.endState == .loop(.overseerStopped), "\(report)")
         let wire = try #require(opened.wire)
         #expect(wire.isClosed, "the executor's wire is closed once the run ends, with no handoff")
+        let failures = AgentRunTests.unexpected(report)
+        #expect(!failures.contains { $0.contains("executor") || $0.contains("planner") || $0.contains("oMLX") }, "row 14 sees both wires closed before the run ended: \(failures)")
         let sent = try JSONLines<LocalWire.Record>.read(out.appending(path: OMLXExecutor.logName))
         #expect(sent.count == 2 && sent.allSatisfy { $0.outcome == .sent }, "two steps, then the checkpoint's stop: nothing after it")
         #expect(report.contains("0 go on, 0 step in, 1 stop"), "\(report)")
