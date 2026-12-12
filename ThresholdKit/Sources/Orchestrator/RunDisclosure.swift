@@ -11,10 +11,10 @@ enum RunDisclosure {
     /// What each party learned in the run: every outside agent's account (its brief, by the draw's
     /// entries and the brief's kept details, and the frames it was sent), each host the browser
     /// reached (what was released to it, and the pages it served), and Apple's push service.
-    static func entry(task: UUID, agents: [RunAgent], part: TaskPart?, proposed: [Proposal], layer: String?, drawn: [UUID], kept: Int,
+    static func entry(task: UUID, thread: UUID? = nil, agents: [RunAgent], part: TaskPart?, proposed: [Proposal], layer: String?, drawn: [UUID], kept: Int,
                       requests: [LoggedRequest], signal: Int?, host: String, shop: Bool, releases: [Footprint.Release], pushes: [String]) -> DisclosureEntry {
         let released = releases.map(\.approvedAt).min()
-        var entry = DisclosureEntry(task: task)
+        var entry = DisclosureEntry(task: task, thread: thread)
         if let layer { entry.addInside("\(layer) (orchestration)") }
         for agent in agents {
             let role = agent.role == .executor ? (part.map(\.role) ?? agent.role.rawValue) : agent.role.rawValue
@@ -87,6 +87,9 @@ enum RunDisclosure {
         }
         if entry.parties.contains(where: { $0.kind == .host && $0.pages > 0 }) {
             lines.append((nil, "the ledger counts what a host was looked at by: every page it served in any room but the order's own, its products' pages and the checkout path through the confirmation"))
+        }
+        if let thread = entry.thread {
+            lines.append((nil, "the ledger: this task replies on task \(thread.uuidString)'s thread, and is linked to it"))
         }
         let tasks = "the ledger's \(check.tasks) task\(check.tasks == 1 ? "" : "s")"
         for ruled in check.rules {

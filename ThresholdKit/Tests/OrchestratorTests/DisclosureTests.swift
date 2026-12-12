@@ -133,6 +133,10 @@ struct DisclosureTests {
         let broken = DisclosureEntry(parties: [Self.account(), Self.host(pages: 7, orderPages: 4)])
         #expect(RunDisclosure.lines(broken, check: DisclosureCheck.of(broken, all: [broken]), scan: scan, ledger: ledger)[2].text
             == "the ledger's rule address-and-browsing: broken: host shop.threshold.test in this task; host shop.threshold.test across the ledger's 1 task; the card says nothing of it")
+        let first = UUID()
+        let reply = DisclosureEntry(thread: first, parties: [Self.account()])
+        #expect(RunDisclosure.lines(reply, check: DisclosureCheck.of(reply, all: [reply]), scan: scan, ledger: ledger)[1].text
+            == "the ledger: this task replies on task \(first.uuidString)'s thread, and is linked to it")
         let research = DisclosureEntry(parties: [Self.account()])
         #expect(RunDisclosure.lines(research, check: DisclosureCheck.of(research, all: [research]), scan: scan, ledger: ledger)[1].text
             == "the ledger's rule address-and-browsing: not spoken of: no party in this task learned every one of identity with browsing")

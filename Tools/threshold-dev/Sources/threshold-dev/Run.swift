@@ -62,6 +62,9 @@ struct Run: AsyncParsableCommand {
     @Option(help: "With a local executor in the arrangement (I or Q in execution): its reasoning effort, off or a level oMLX takes, such as low or medium. Default: the model's own.")
     var executorEffort: String?
 
+    @Option(help: "The earlier task this one replies on (milestone 7, A7), by its id in the ledger: the ledger links them.")
+    var thread: String?
+
     @Flag(help: "Leave the task out of the disclosure ledger (milestone 7, A6), which every run's task goes into otherwise: who learned what by class, across tasks.")
     var noLedger = false
 
@@ -264,6 +267,7 @@ struct Run: AsyncParsableCommand {
         options.order = order
         options.local = local
         options.ledger = noLedger ? nil : ThresholdPaths.ledger
+        options.thread = thread.flatMap(UUID.init(uuidString:))
         try options.arrange(try resolvedArrangement())
         options.executorEffort = executorEffort
         if let overseeEvery { options.overseeEvery = overseeEvery }
@@ -308,6 +312,7 @@ struct Run: AsyncParsableCommand {
         if executorEffort != nil {
             guard case .local = engine else { throw ValidationError("--executor-effort is for a local executor: I or Q in --arrangement's execution seat") }
         }
+        if let thread, UUID(uuidString: thread) == nil { throw ValidationError("--thread takes a task's id from the ledger") }
         if let choose {
             guard choose >= 1 else { throw ValidationError("--choose takes an option's number, from 1") }
             guard repeats == 1 else { throw ValidationError("--choose runs one split task: leave out --repeat") }

@@ -100,6 +100,11 @@ public enum Orchestrator {
         public var taskID = UUID()
         /// The pushes Apple's service carried for the task, by kind, read at its end: the Mac app's.
         public var pushes: (@MainActor () -> [String])?
+        /// The earlier task this one replies on (milestone 7, A7): the ledger links them. Its brief
+        /// is written fresh from the person's words, as any task's.
+        public var thread: UUID?
+        /// How long a sent message's run waits for the counterparty's reply in the endpoint's log.
+        public var replyWindow: Duration = .seconds(3)
         /// The run's folder.
         public var out: URL
         /// The golden image, the rooms' folder and the VM's size. The run sets the egress and
@@ -618,7 +623,7 @@ public enum Orchestrator {
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
                     grants?.check(run, canary: options.grantCanary, folder: out, brief: requests.brief ?? settings.brief, footprint: record.footprint)
                     // Who learned what, by class, in the ledger across tasks (milestone 7, A6).
-                    let disclosure = RunDisclosure.entry(task: options.taskID, agents: agents, part: options.part, proposed: proposals?.proposed ?? [],
+                    let disclosure = RunDisclosure.entry(task: options.taskID, thread: options.thread, agents: agents, part: options.part, proposed: proposals?.proposed ?? [],
                                                          layer: options.local.map { _ in "the local layer" }, drawn: record.footprint?.draw?.brief ?? [],
                                                          kept: brief?.brief.kept.count ?? 0, requests: endpoint.requests, signal: endpoint.firstSignal,
                                                          host: family.host, shop: family.name == GroundFamily.shop.name,
@@ -799,6 +804,15 @@ public enum Orchestrator {
                         run.check(checked.matched, checked.text)
                         record.commitmentMatched = checked.matched
                         record.party = checked.party
+                    }
+                    // A sent message's reply (A7): that it came and when, from the endpoint's log.
+                    if case .completed(_, .message)? = record.endState, let sent = endpoint.firstSignal {
+                        record.replied = await Replies.wait(in: endpoint.logURL, after: sent, window: options.replyWindow)
+                        if let replied = record.replied, let at = endpoint.requests.first(where: { $0.seq == sent })?.time {
+                            run.note(String(format: "the messenger recorded the counterparty's reply %.1f s after the send: the card says that it came and when, never its words", replied.timeIntervalSince(at)))
+                        } else {
+                            run.note("no reply from the counterparty in the \(options.replyWindow) after the send")
+                        }
                     }
                     run.checkEgress(room)
                     run.note("")
@@ -984,6 +998,9 @@ public struct RunRecord {
     public var proposals: [Proposal] = []
     /// Who learned what in the run, by class (milestone 7, A6): its line in the ledger.
     public var disclosure: DisclosureEntry?
+    /// When the counterparty replied to a sent message, from the endpoint's log (A7); nil with no
+    /// reply in the window, or for another kind.
+    public var replied: Date?
 
     public init(folder: URL) {
         self.folder = folder
