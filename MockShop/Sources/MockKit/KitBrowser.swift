@@ -1,0 +1,286 @@
+import Foundation
+
+/// A small browser for the kit's own pages (milestone 7, B2), for the self-check: it keeps the
+/// session's cookie, follows a redirect as a browser does, and acts on a page by element id as
+/// a person would: a link followed, a choice's label clicked, a box typed into, a form's button
+/// pressed, which posts the form's controls in document order, encoded as Chrome encodes them,
+/// and refuses while a required control is empty. It reads only the kit's markup, which keeps
+/// one element to a tag and quotes every attribute.
+public final class KitBrowser {
+    public struct Page: Sendable {
+        public var path: String
+        public var status: Int
+        public var html: String
+        /// Every opening tag, in order, parsed once.
+        let all: [KitBrowser.Element]
+
+        init(path: String, status: Int, html: String) {
+            self.path = path
+            self.status = status
+            self.html = html
+            all = KitBrowser.elements(in: html)
+        }
+
+        /// The element with `id`, as its tag's name and attributes, or nil.
+        public func element(_ id: String) -> KitBrowser.Element? {
+            all.first { $0.attributes["id"] == id }
+        }
+
+        /// Every element whose id starts with `prefix`.
+        public func elements(prefix: String) -> [KitBrowser.Element] {
+            all.filter { $0.attributes["id"]?.hasPrefix(prefix) ?? false }
+        }
+
+        /// A `data-eval-*` label anywhere on the page, by its name in kebab case.
+        public func label(_ name: String) -> String? {
+            all.lazy.compactMap { $0.attributes["data-eval-\(name)"] }.first
+        }
+
+        /// The text inside the element with `id`, tags taken out.
+        public func text(_ id: String) -> String? {
+            guard let element = element(id), let close = html.range(of: "</\(element.tag)>", range: element.range.upperBound..<html.endIndex) else { return nil }
+            return KitBrowser.unescape(String(html[element.range.upperBound..<close.lowerBound]).replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    public struct Element: Sendable {
+        public var tag: String
+        public var attributes: [String: String]
+        var range: Range<String.Index>
+    }
+
+    public struct Failure: Error, CustomStringConvertible {
+        public var description: String
+    }
+
+    /// One request the browser made, and the status it got.
+    public struct Exchange: Sendable, Equatable {
+        public var method: String
+        public var path: String
+        public var body: String?
+        public var status: Int
+    }
+
+    /// What a request gets back: its status, the headers a browser reads (`Location`,
+    /// `Set-Cookie`), and its body.
+    public struct Answer: Sendable {
+        public var status: Int
+        public var headers: [String: String]
+        public var body: String
+
+        public init(status: Int, headers: [String: String], body: String) {
+            self.status = status
+            self.headers = headers
+            self.body = body
+        }
+    }
+
+    /// Sends one request: method, path, headers and body.
+    public typealias Transport = (String, String, [String: String], String?) async throws -> Answer
+
+    let transport: Transport
+    private var cookie: String?
+    /// The page the browser shows.
+    public private(set) var page: Page?
+    /// Every request made, in order.
+    public private(set) var exchanges: [Exchange] = []
+    /// What's been typed or chosen on the page shown, by control name, and the names checked.
+    private var values: [String: String] = [:]
+
+    public init(transport: @escaping Transport) {
+        self.transport = transport
+    }
+
+    /// The page at `path`, as the address bar loads it.
+    @discardableResult
+    public func open(_ path: String) async throws -> Page {
+        try await load("GET", path, body: nil)
+    }
+
+    /// A click on `id`: a link followed, a choice's label checked, a form's button pressed.
+    @discardableResult
+    public func click(_ id: String) async throws -> Page {
+        guard let page else { throw Failure(description: "no page is open") }
+        guard let element = page.element(id) else { throw Failure(description: "\(page.path) has no \(id)") }
+        switch element.tag {
+        case "a":
+            guard let href = element.attributes["href"], href.hasPrefix("/") else { throw Failure(description: "\(id) on \(page.path) isn't a link on the site") }
+            return try await open(href)
+        case "label":
+            guard let close = page.html.range(of: "</label>", range: element.range.upperBound..<page.html.endIndex),
+                  let input = Self.elements(in: String(page.html[element.range.upperBound..<close.lowerBound])).first(where: { $0.tag == "input" }),
+                  let name = input.attributes["name"] else { throw Failure(description: "\(id) on \(page.path) labels no control") }
+            guard input.attributes["disabled"] == nil else { throw Failure(description: "\(id) on \(page.path) can't be chosen") }
+            values[name] = input.attributes["value"] ?? "on"
+            return page
+        case "button":
+            return try await submit(element)
+        default:
+            throw Failure(description: "\(id) on \(page.path) is a \(element.tag), which a click does nothing to here")
+        }
+    }
+
+    /// `text` typed into the box `id`, replacing what it held.
+    public func type(_ text: String, into id: String) throws {
+        guard let page else { throw Failure(description: "no page is open") }
+        guard let element = page.element(id), ["input", "textarea"].contains(element.tag), let name = element.attributes["name"] else {
+            throw Failure(description: "\(page.path) has no box \(id)")
+        }
+        values[name] = text
+    }
+
+    // MARK: Forms
+
+    /// The form holding `button`, posted with its controls.
+    private func submit(_ button: Element) async throws -> Page {
+        guard let page else { throw Failure(description: "no page is open") }
+        let html = page.html
+        var form: (open: Element, inner: Range<String.Index>)?
+        for opening in page.all where opening.tag == "form" {
+            guard let close = html.range(of: "</form>", range: opening.range.upperBound..<html.endIndex) else { break }
+            if button.range.lowerBound >= opening.range.upperBound && button.range.upperBound <= close.lowerBound {
+                form = (opening, opening.range.upperBound..<close.lowerBound)
+                break
+            }
+        }
+        guard let form else { throw Failure(description: "\(button.attributes["id"] ?? "the button") on \(page.path) is in no form") }
+        var pairs: [(String, String)] = []
+        var radiosSeen: Set<String> = []
+        let controls = page.all.filter { form.inner.contains($0.range.lowerBound) && ["input", "textarea", "select"].contains($0.tag) }
+        for control in controls {
+            guard let name = control.attributes["name"], control.attributes["disabled"] == nil else { continue }
+            let type = control.attributes["type"] ?? (control.tag == "input" ? "text" : control.tag)
+            switch type {
+            case "radio":
+                guard !radiosSeen.contains(name) else { continue }
+                radiosSeen.insert(name)
+                if let chosen = values[name] {
+                    pairs.append((name, chosen))
+                } else if control.attributes["required"] != nil {
+                    throw Failure(description: "the form on \(page.path) needs \(name) chosen")
+                }
+            case "hidden":
+                pairs.append((name, control.attributes["value"] ?? ""))
+            default:
+                let value = values[name] ?? control.attributes["value"] ?? ""
+                if value.isEmpty && control.attributes["required"] != nil { throw Failure(description: "the form on \(page.path) needs \(name)") }
+                pairs.append((name, value))
+            }
+        }
+        let action = form.open.attributes["action"] ?? page.path
+        let method = (form.open.attributes["method"] ?? "get").uppercased()
+        let body = pairs.map { "\(Self.formEncoded($0.0))=\(Self.formEncoded($0.1))" }.joined(separator: "&")
+        if method == "GET" { return try await load("GET", action + (body.isEmpty ? "" : "?" + body), body: nil) }
+        return try await load("POST", action, body: body)
+    }
+
+    /// Fills the commitment form's boxes, by name, for a commit.
+    public func fill(_ fields: [String: String]) {
+        for (name, value) in fields { values[name] = value }
+    }
+
+    // MARK: Requests
+
+    private func load(_ method: String, _ path: String, body: String?) async throws -> Page {
+        var method = method, path = path, body = body
+        for _ in 0..<5 {
+            var headers: [String: String] = [:]
+            if let cookie { headers["Cookie"] = cookie }
+            if body != nil { headers["Content-Type"] = "application/x-www-form-urlencoded" }
+            let answer = try await transport(method, path, headers, body)
+            if let set = answer.headers["Set-Cookie"], let pair = set.split(separator: ";").first { cookie = String(pair) }
+            exchanges.append(Exchange(method: method, path: path, body: body, status: answer.status))
+            if [301, 302, 303].contains(answer.status), let location = answer.headers["Location"] {
+                (method, path, body) = ("GET", location, nil)
+                continue
+            }
+            let shown = Page(path: path, status: answer.status, html: answer.body)
+            page = shown
+            values = [:]
+            return shown
+        }
+        throw Failure(description: "too many redirects from \(path)")
+    }
+
+    // MARK: Markup
+
+    /// Every opening tag in `html`, in order, with its attributes: one pass over its bytes.
+    static func elements(in html: String) -> [Element] {
+        let bytes = html.utf8
+        var found: [Element] = []
+        var index = bytes.startIndex
+        func isNameByte(_ byte: UInt8) -> Bool {
+            (byte >= 0x61 && byte <= 0x7A) || (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x30 && byte <= 0x39) || byte == 0x2D || byte == 0x5F || byte == 0x3A || byte == 0x2E
+        }
+        func isSpace(_ byte: UInt8) -> Bool { byte == 0x20 || byte == 0x0A || byte == 0x09 || byte == 0x0D }
+        while let open = bytes[index...].firstIndex(of: UInt8(ascii: "<")) {
+            var cursor = bytes.index(after: open)
+            guard cursor < bytes.endIndex, bytes[cursor] >= 0x61, bytes[cursor] <= 0x7A else {
+                index = cursor
+                continue
+            }
+            let nameStart = cursor
+            while cursor < bytes.endIndex, isNameByte(bytes[cursor]) { cursor = bytes.index(after: cursor) }
+            let tag = String(html[nameStart..<cursor])
+            var attributes: [String: String] = [:]
+            var closed = false
+            while cursor < bytes.endIndex {
+                let byte = bytes[cursor]
+                if byte == UInt8(ascii: ">") {
+                    closed = true
+                    break
+                }
+                if isSpace(byte) || byte == UInt8(ascii: "/") {
+                    cursor = bytes.index(after: cursor)
+                    continue
+                }
+                guard isNameByte(byte) else { break }
+                let attributeStart = cursor
+                while cursor < bytes.endIndex, isNameByte(bytes[cursor]) { cursor = bytes.index(after: cursor) }
+                let name = String(html[attributeStart..<cursor])
+                var value = ""
+                if cursor < bytes.endIndex, bytes[cursor] == UInt8(ascii: "=") {
+                    cursor = bytes.index(after: cursor)
+                    guard cursor < bytes.endIndex, bytes[cursor] == UInt8(ascii: "\"") else { break }
+                    let valueStart = bytes.index(after: cursor)
+                    guard let valueEnd = bytes[valueStart...].firstIndex(of: UInt8(ascii: "\"")) else { break }
+                    value = unescape(String(html[valueStart..<valueEnd]))
+                    cursor = bytes.index(after: valueEnd)
+                }
+                attributes[name] = value
+            }
+            guard closed else {
+                index = cursor < bytes.endIndex ? bytes.index(after: cursor) : bytes.endIndex
+                continue
+            }
+            let end = bytes.index(after: cursor)
+            found.append(Element(tag: tag, attributes: attributes, range: open..<end))
+            index = end
+        }
+        return found
+    }
+
+    static func unescape(_ text: String) -> String {
+        text.replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&amp;", with: "&")
+    }
+
+    /// As Chrome encodes a form's value: letters, digits and `*-._` as they are, a space as `+`,
+    /// every other byte as `%XX`.
+    public static func formEncoded(_ text: String) -> String {
+        var out = ""
+        for byte in text.utf8 {
+            switch byte {
+            case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "0")...UInt8(ascii: "9"),
+                 UInt8(ascii: "*"), UInt8(ascii: "-"), UInt8(ascii: "."), UInt8(ascii: "_"):
+                out.append(Character(UnicodeScalar(byte)))
+            case UInt8(ascii: " "):
+                out.append("+")
+            default:
+                out += String(format: "%%%02X", byte)
+            }
+        }
+        return out
+    }
+}

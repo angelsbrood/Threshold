@@ -15,6 +15,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/hummingbird-project/hummingbird", from: "2.29.0"),
+        .package(url: "https://github.com/apple/swift-nio", from: "2.105.3"),
         // Already resolved through Hummingbird; named here because the shop quiets Hummingbird's logger.
         .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
         // Also through Hummingbird; named here because the shop stops its listeners gracefully.
@@ -66,6 +67,7 @@ let package = Package(
             dependencies: [
                 "MockEndpoint",
                 .product(name: "Hummingbird", package: "hummingbird"),
+                .product(name: "NIOEmbedded", package: "swift-nio"),
             ]
         ),
         // Run with: swift test --package-path MockShop --scratch-path ~/Library/Caches/threshold-spm/MockShop

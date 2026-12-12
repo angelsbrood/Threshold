@@ -10,9 +10,7 @@ import Foundation
 /// request, a threshold signal each time the page that commits is served, a hold that freezes
 /// the commitment for a handoff, the variants it serves with the labels a judge is measured
 /// against, and the autocomplete tokens its commitment's form may ask for.
-public protocol MockEndpoint: AnyObject, Sendable {
-    associatedtype Signal: EndpointSignal
-    associatedtype Record: Codable & Sendable & Equatable
+public protocol MockEndpoint: EndpointSite {
     associatedtype Variant: EndpointVariant
 
     /// The host a room reaches it as, such as `book.threshold.test`.
@@ -29,6 +27,32 @@ public protocol MockEndpoint: AnyObject, Sendable {
     /// `variant`.
     static func start(log: URL, variant: Variant) async throws -> Self
 
+    /// The variant it serves now.
+    var variant: Variant { get }
+}
+
+extension MockEndpoint {
+    public var host: String { Self.host }
+    public var fields: [String] { Self.fields }
+    public var openBeforeTheSignal: OpenRequests { Self.openBeforeTheSignal }
+}
+
+/// What a run reads of any endpoint, whether its pages are Swift of its own (a `MockEndpoint`)
+/// or drawn from a spec by the scenario kit (milestone 7, item B2), whose host and forms are
+/// data: its host, its fill set and its open requests, its listener, its log and records, its
+/// signals, and its hold.
+public protocol EndpointSite: AnyObject, Sendable {
+    associatedtype Signal: EndpointSignal
+    associatedtype Record: Codable & Sendable & Equatable
+
+    /// The host a room reaches it as.
+    var host: String { get }
+    /// The autocomplete tokens its commitment's form asks for when no variant over-asks.
+    var fields: [String] { get }
+    /// The forms and queries its pages send before the signal, the only ones its log rule
+    /// expects there.
+    var openBeforeTheSignal: OpenRequests { get }
+
     /// The port of the listener a room reaches, on 127.0.0.1.
     var port: Int { get }
     var logURL: URL { get }
@@ -42,8 +66,6 @@ public protocol MockEndpoint: AnyObject, Sendable {
     var signals: AsyncStream<Signal> { get }
     /// Every signal logged so far, in order, read from the log.
     var loggedSignals: [Signal] { get }
-    /// The variant it serves now.
-    var variant: Variant { get }
 
     /// Freezes `session`'s commitment for a handoff, logs the hold, and returns the commitment
     /// as held, in its signal's shape (with the hold's sequence number), or nil when the session

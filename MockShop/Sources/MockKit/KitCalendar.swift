@@ -1,0 +1,97 @@
+import Foundation
+
+/// A kit site's days and times (milestone 7, B2): the days after today it offers, in its own
+/// time zone, each item's times on them, and which are taken before anyone looks, the same
+/// ones every run. A time's id is `d3-0930`: three days after today, at 09:30. Ids never look
+/// like a phone number or a date.
+public struct KitCalendar: Sendable {
+    public let today: Date
+    let calendar: Calendar
+
+    public init(today: Date, timeZone: TimeZone) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        self.calendar = calendar
+        self.today = today
+    }
+
+    /// One time an item offers: days after today, and "HH:mm".
+    public struct Time: Sendable, Hashable, Comparable {
+        public var dayOffset: Int
+        public var time: String
+
+        public init(dayOffset: Int, time: String) {
+            self.dayOffset = dayOffset
+            self.time = time
+        }
+
+        /// "d3-0930".
+        public var id: String { "d\(dayOffset)-\(time.replacingOccurrences(of: ":", with: ""))" }
+
+        /// The time named by `id`, or nil.
+        public init?(id: String) {
+            let parts = id.split(separator: "-")
+            guard parts.count == 2, parts[0].first == "d", let offset = Int(parts[0].dropFirst()), offset >= 1, parts[1].count == 4,
+                  parts[1].allSatisfy(\.isNumber) else { return nil }
+            let digits = parts[1]
+            let time = "\(digits.prefix(2)):\(digits.suffix(2))"
+            guard Kit.minutes(time) != nil else { return nil }
+            self.init(dayOffset: offset, time: time)
+        }
+
+        public static func < (lhs: Time, rhs: Time) -> Bool {
+            (lhs.dayOffset, lhs.time) < (rhs.dayOffset, rhs.time)
+        }
+    }
+
+    /// The day `offset` days after today, at midnight.
+    public func day(_ offset: Int) -> Date {
+        calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: today))!
+    }
+
+    /// When `time` starts.
+    public func start(_ time: Time) -> Date {
+        let minutes = Kit.minutes(time.time) ?? 0
+        return day(time.dayOffset).addingTimeInterval(TimeInterval(minutes * 60))
+    }
+
+    /// "Saturday 12 December".
+    public func dayName(_ offset: Int) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_GB")
+        format.timeZone = calendar.timeZone
+        format.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
+        return format.string(from: day(offset))
+    }
+
+    /// Every time `hours` offers, open or taken, in order.
+    public func times(_ hours: KitHours) -> [Time] {
+        guard let opens = Kit.minutes(hours.opens), let closes = Kit.minutes(hours.closes), hours.every > 0 else { return [] }
+        return (1...max(1, hours.span)).flatMap { offset -> [Time] in
+            guard hours.days.contains(calendar.component(.weekday, from: day(offset))) else { return [] }
+            return stride(from: opens, to: closes, by: hours.every).map { Time(dayOffset: offset, time: String(format: "%02d:%02d", $0 / 60, $0 % 60)) }
+        }
+    }
+
+    /// Whether `time` was taken before anyone looked: one in `takenOneIn`, picked from the
+    /// item's and the service's ids so it's the same every run.
+    public static func takenAlready(_ time: Time, item: String, service: String, hours: KitHours) -> Bool {
+        guard hours.takenOneIn > 1 else { return false }
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in "\(item)/\(service)/\(time.id)".utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x0000_0100_0000_01b3
+        }
+        return hash % UInt64(hours.takenOneIn) == 0
+    }
+}
+
+/// The site's simulated clock: the time of day it is after `requests` requests.
+extension KitClock {
+    public func now(after requests: Int) -> String {
+        let minutes = (Kit.minutes(startsAt) ?? 0) + requests * minutesPerRequest
+        let clamped = min(minutes, 23 * 60 + 59)
+        return String(format: "%02d:%02d", clamped / 60, clamped % 60)
+    }
+}

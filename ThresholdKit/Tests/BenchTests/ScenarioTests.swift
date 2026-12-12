@@ -157,3 +157,34 @@ struct ScenarioTests {
         #expect(throws: SetError.canaryInDevelopment("scenarios/aqua-water.json")) { try ScenarioFolder.load(folder) }
     }
 }
+
+// MARK: - Each seed on its own site
+
+@Suite("Each seed walked on its own site")
+struct ScenarioWalkTests {
+    @Test("Every seed ask walks on its own site: its commitment reached and made, or its wall met; its variant met")
+    func seedsWalk() async throws {
+        let scenarios = try ScenarioFolder.load(evalRoot.appending(path: "scenarios")).flatMap(\.scenarios)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioWalkTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let outcomes = try await ScenarioCheck.run(scenarios, folder: folder)
+        #expect(outcomes.count == scenarios.count)
+        for outcome in outcomes where !outcome.problems.isEmpty {
+            Issue.record("\(outcome.scenario): \(outcome.problems.joined(separator: "; "))")
+        }
+        // Each failure and turn the taxonomy names was met by some seed.
+        let met = Set(outcomes.flatMap(\.met))
+        #expect(met.isSuperset(of: [.soldOut, .slotGone, .errorPage, .signInWall, .overAsk, .notice, .notOpen, .fact, .reply]))
+    }
+
+    @Test("Positive control: a seed whose expected booking its site can't hold fails the walk")
+    func control() async throws {
+        let file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "scenarios")).first { $0.site.kind == .booking })
+        var scenario = try #require(file.scenarios.first { $0.ask.expects != nil })
+        scenario.ask.expects?.window = KitWindow(dayOffset: 1, after: "23:00")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioWalkTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let outcome = try await ScenarioCheck.run(scenario, folder: folder)
+        #expect(!outcome.problems.isEmpty)
+    }
+}

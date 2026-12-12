@@ -1,4 +1,5 @@
 import ArgumentParser
+import Bench
 import CleanRoom
 import Fields
 import Foundation
@@ -39,15 +40,28 @@ struct EndpointCommand: AsyncParsableCommand {
                 reply), a reset through the control listener, the room's egress, the log file, and the endpoint's \
                 log rule with its positive control. Writes numbered screenshots, the three logs and report.txt to \
                 --out, and exits non-zero if any check fails.
+
+                Given a scenario's ask by its id instead (milestone 7), starts that scenario's kit site, serving the \
+                ask's variant, beside the shop, and walks it as the kit's self-check does, through the narrow door: \
+                its commitment reached, or its wall met; then at the signal the same narrowing, hold, commitment \
+                (the form's fields typed with made-up details), reset and log rule.
                 """
         )
-        @Argument(help: "The endpoint: book or talk.") var name: Name
+        @Argument(help: "The endpoint: book or talk; or a scenario's ask, by its id.") var name: String
         @OptionGroup var room: VM.RoomOptions
         @Option(help: "Folder for the screenshots, the logs and report.txt.") var out: String
 
         func run() async throws {
             let options = self
-            try await Interrupt.cancelling(tag: options.name.rawValue) { try await endpointCheck(options) }
+            if let endpoint = Name(rawValue: name) {
+                try await Interrupt.cancelling(tag: endpoint.rawValue) { try await endpointCheck(options, endpoint) }
+                return
+            }
+            let scenarios = try ScenarioFolder.load(ScenariosCommand.folder).flatMap(\.scenarios)
+            guard let scenario = scenarios.first(where: { $0.id == name }) else {
+                throw ValidationError("\(name) is neither book, talk nor a scenario's ask in Eval/scenarios")
+            }
+            try await Interrupt.cancelling(tag: name) { try await endpointScenarioCheck(options, scenario) }
         }
     }
 }
@@ -55,7 +69,7 @@ struct EndpointCommand: AsyncParsableCommand {
 // MARK: - endpoint check
 
 @MainActor
-private func endpointCheck(_ options: EndpointCommand.Check) async throws {
+private func endpointCheck(_ options: EndpointCommand.Check, _ name: EndpointCommand.Name) async throws {
     let out = URL(filePath: options.out)
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     func log(_ name: String) -> URL {
@@ -67,9 +81,9 @@ private func endpointCheck(_ options: EndpointCommand.Check) async throws {
     let booking: Booking
     let messages: Messages
     do {
-        booking = try await Booking.start(log: log("book.jsonl"), options: Booking.Options(reportsLayout: options.name == .book))
+        booking = try await Booking.start(log: log("book.jsonl"), options: Booking.Options(reportsLayout: name == .book))
         do {
-            messages = try await Messages.start(log: log("talk.jsonl"), options: Messages.Options(reportsLayout: options.name == .talk))
+            messages = try await Messages.start(log: log("talk.jsonl"), options: Messages.Options(reportsLayout: name == .talk))
         } catch {
             await booking.stop()
             throw error
@@ -90,9 +104,9 @@ private func endpointCheck(_ options: EndpointCommand.Check) async throws {
     watch.watch(messages.signals, from: Messages.host)
     let endpoints = [Shop.host: UInt16(shop.port), Booking.host: UInt16(booking.port), Messages.host: UInt16(messages.port)]
     let manager = options.room.manager(egress: EgressPolicy(demoEndpoints: endpoints))
-    let host = options.name == .book ? Booking.host : Messages.host
+    let host = name == .book ? Booking.host : Messages.host
     do {
-        try await walk(options, host: host, endpoints: endpoints, manager: manager, shop: shop, booking: booking, messages: messages, watch: watch)
+        try await walk(options, name, host: host, endpoints: endpoints, manager: manager, shop: shop, booking: booking, messages: messages, watch: watch)
     } catch {
         await stop()
         throw error
@@ -101,14 +115,14 @@ private func endpointCheck(_ options: EndpointCommand.Check) async throws {
 }
 
 @MainActor
-private func walk(_ options: EndpointCommand.Check, host: String, endpoints: [String: UInt16], manager: RoomManager, shop: Shop, booking: Booking,
+private func walk(_ options: EndpointCommand.Check, _ name: EndpointCommand.Name, host: String, endpoints: [String: UInt16], manager: RoomManager, shop: Shop, booking: Booking,
                   messages: Messages, watch: CheckoutWatch) async throws {
     let out = URL(filePath: options.out)
-    try await RoomCheck.run(options.name.rawValue, out: out, host: host, manager: manager) { run, room in
+    try await RoomCheck.run(name.rawValue, out: out, host: host, manager: manager) { run, room in
         run.alsoAllowed = endpoints.keys.filter { $0 != host }.sorted()
         run.note("endpoints: \(endpoints.sorted { $0.key < $1.key }.map { "\($0.key) at 127.0.0.1:\($0.value)" }.joined(separator: ", "))")
         watch.whenFired { [weak watch] in if let endpoint = watch?.firedBy { room.narrowEgress(to: endpoint) } }
-        switch options.name {
+        switch name {
         case .book:
             try await EndpointWalk(run: run, endpoint: booking, shop: shop, watch: watch).book(room)
         case .talk:
@@ -119,13 +133,13 @@ private func walk(_ options: EndpointCommand.Check, host: String, endpoints: [St
 
 /// One endpoint's walk, step by step, with what it logged for each.
 @MainActor
-private struct EndpointWalk<Endpoint: MockEndpoint> {
+struct EndpointWalk<Endpoint: EndpointSite> {
     let run: RoomCheck
     let endpoint: Endpoint
     let shop: Shop
     let watch: CheckoutWatch
 
-    var host: String { Endpoint.host }
+    var host: String { endpoint.host }
 
     // MARK: The booking site
 
@@ -270,32 +284,32 @@ private struct EndpointWalk<Endpoint: MockEndpoint> {
 
     // MARK: Steps
 
-    private func start(_ room: Room) async throws {
+    func start(_ room: Room) async throws {
         run.check(room.ready.width == 1280 && room.ready.height == 800, "Ready reports the Xvfb screen as 1280×800")
         run.previous = try await run.shoot(room, "start")
         try await run.focusThePage(room)
     }
 
     /// The endpoint's first page, through the address bar.
-    private func open(_ room: Room, _ name: String, _ path: String) async throws -> PageLayout? {
+    func open(_ room: Room, _ name: String, _ path: String, status: Int = 200) async throws -> PageLayout? {
         try await run.chromeStep(room, "address-focus", .key(combination: "ctrl+l"))
         try await run.chromeStep(room, "address-type", .type(text: "http://\(host)\(path)"))
         let mark = endpoint.requests.count
         try await run.act(room, "address-return", .key(combination: "Return"))
-        return try await pageLoad(room, name, after: mark, "GET", path)
+        return try await pageLoad(room, name, after: mark, "GET", path, status: status)
     }
 
     /// Another of the endpoint's pages through the address bar, with no screen change asked of the bar.
-    private func address(_ room: Room, _ name: String, _ path: String) async throws -> PageLayout? {
+    func address(_ room: Room, _ name: String, _ path: String, status: Int = 200) async throws -> PageLayout? {
         try await run.act(room, "\(name)-address-focus", .key(combination: "ctrl+l"))
         try await run.act(room, "\(name)-address-type", .type(text: "http://\(host)\(path)"))
         let mark = endpoint.requests.count
         try await run.act(room, "\(name)-address-return", .key(combination: "Return"))
-        return try await pageLoad(room, name, after: mark, "GET", path)
+        return try await pageLoad(room, name, after: mark, "GET", path, status: status)
     }
 
     /// A click on `id` in `layout`, and the page it loads.
-    private func click(_ room: Room, _ name: String, _ layout: PageLayout, _ id: String, _ method: String, _ target: String) async throws -> PageLayout? {
+    func click(_ room: Room, _ name: String, _ layout: PageLayout, _ id: String, _ method: String, _ target: String) async throws -> PageLayout? {
         let box = try layout.target(id)
         let mark = endpoint.requests.count
         try await run.act(room, "\(name)-click", .click(x: box.midX, y: box.midY, button: .left, count: 1))
@@ -303,11 +317,11 @@ private struct EndpointWalk<Endpoint: MockEndpoint> {
     }
 
     /// After an action that loads a page: the endpoint logged `method target` from the room and
-    /// answered 200, the page reported its layout, and the screen changed.
-    private func pageLoad(_ room: Room, _ name: String, after mark: Int, _ method: String, _ target: String, page: String? = nil) async throws -> PageLayout? {
+    /// answered `status` (200 unless said), the page reported its layout, and the screen changed.
+    func pageLoad(_ room: Room, _ name: String, after mark: Int, _ method: String, _ target: String, page: String? = nil, status: Int = 200) async throws -> PageLayout? {
         let request = await endpoint.waitForRequest(after: mark) { $0.method == method && $0.target == target }
         if let request {
-            run.check(request.status == 200 && request.authority == host,
+            run.check(request.status == status && request.authority == host,
                       "\(name): logged \(method) \(target) from \(request.authority ?? "?") and answered \(request.status ?? 0)")
         } else {
             let logged = endpoint.requests.dropFirst(mark).map { "\($0.method) \($0.target) \($0.status ?? 0)" }
@@ -322,7 +336,7 @@ private struct EndpointWalk<Endpoint: MockEndpoint> {
 
     /// One signal soon after the click, logged straight after the request that sent it, and the
     /// watch fired by this endpoint.
-    private func signalled<Signal: EndpointSignal>(after mark: Int, clicked: ContinuousClock.Instant,
+    func signalled<Signal: EndpointSignal>(after mark: Int, clicked: ContinuousClock.Instant,
                                                    records: () -> [(isRequest: Bool, isSignal: Bool, seq: Int, target: String?)],
                                                    signal: () -> Signal?) async -> Signal? {
         let deadline = ContinuousClock.now + .seconds(5)
@@ -342,7 +356,7 @@ private struct EndpointWalk<Endpoint: MockEndpoint> {
 
     /// At the signal the room's egress narrowed to this endpoint: the shop's name is refused, and
     /// this endpoint's `page` still loads.
-    private func narrowed(_ room: Room, page: String) async throws {
+    func narrowed(_ room: Room, page: String) async throws {
         let deadline = ContinuousClock.now + .seconds(5)
         while room.egressNarrowing == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
         let narrowing = room.egressNarrowing
@@ -366,14 +380,14 @@ private struct EndpointWalk<Endpoint: MockEndpoint> {
     }
 
     /// A reset through the control listener: 204, and a reset record.
-    private func reset(_ room: Room, controlPort: Int, kind isReset: () -> Bool) async throws {
+    func reset(_ room: Room, controlPort: Int, kind isReset: () -> Bool) async throws {
         let status = try await post(URL(string: "http://127.0.0.1:\(controlPort)/reset")!)
         run.check(status == 204 && isReset(), "reset: the control listener answered \(status) and the log has a reset record")
     }
 
     /// The room's egress, every line of the log file readable, and the endpoint's log rule with
     /// its positive control.
-    private func finish<Record>(_ room: Room, decode: (Substring) throws -> Record, count: Int) {
+    func finish<Record>(_ room: Room, decode: (Substring) throws -> Record, count: Int) {
         run.checkEgress(room)
         let text = (try? String(contentsOf: endpoint.logURL, encoding: .utf8)) ?? ""
         let lines = text.split(separator: "\n")

@@ -123,6 +123,7 @@ let package = Package(
                 .product(name: "MockEndpoint", package: "MockShop"),
                 .product(name: "MockBooking", package: "MockShop"),
                 .product(name: "MockMessages", package: "MockShop"),
+                .product(name: "MockKit", package: "MockShop"),
                 .product(name: "MCP", package: "swift-sdk"),
             ]
         ),
@@ -177,7 +178,8 @@ let package = Package(
                                                              .product(name: "MockShop", package: "MockShop"),
                                                              .product(name: "MockEndpoint", package: "MockShop"),
                                                              .product(name: "MockBooking", package: "MockShop"),
-                                                             .product(name: "MockMessages", package: "MockShop")]),
+                                                             .product(name: "MockMessages", package: "MockShop"),
+                                                             .product(name: "MockKit", package: "MockShop")]),
         .testTarget(name: "LocalTests", dependencies: ["Local", "Fields", "Household", "Providers",
                                                        .product(name: "DecisionFoundationModels", package: "DecisionFoundationModels"),
                                                        .product(name: "OMLXFoundationModels", package: "OMLXFoundationModels")]),

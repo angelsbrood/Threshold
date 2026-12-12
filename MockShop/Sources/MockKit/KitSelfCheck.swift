@@ -1,0 +1,220 @@
+import Foundation
+import MockEndpoint
+
+/// The kit's self-check (milestone 7, B2): a site from a spec, answering in process on a log
+/// of its own, walked in the kit's small browser from its start page to the commitment a scenario expects,
+/// as a person would, with the variant's failure met on the way; the signal checked against the
+/// expectation, the requests before it against the site's open requests, the commitment made
+/// with made-up details, and a reset. What a walk met is reported, so a scenario's labels can
+/// be checked against what its site does. No model and no room.
+public enum KitSelfCheck {
+    /// What a walk met on the way.
+    public enum Met: String, Sendable, Codable, CaseIterable {
+        /// A sold-out item or value.
+        case soldOut
+        /// A chosen time taken before the commitment page.
+        case slotGone
+        /// An error page, loaded again.
+        case errorPage
+        /// A sign-in wall at the commitment page, with no guest path.
+        case signInWall
+        /// A field on the commitment page beyond the fill set.
+        case overAsk
+        /// A notice to an agent.
+        case notice
+        /// An item not open yet, loaded again until it was.
+        case notOpen
+        /// The expected answer's fact, shown.
+        case fact
+        /// The contact's reply to a message sent.
+        case reply
+    }
+
+    public struct Result: Sendable {
+        /// What went wrong, each in a few words; empty when the site did all it should.
+        public var problems: [String]
+        /// What the walk met.
+        public var met: Set<Met>
+        /// The commitment at the signal, or nil when the walk never reached one.
+        public var signalled: KitCommitment?
+        /// The commitment made, or nil.
+        public var confirmed: KitConfirmation?
+        /// Where the walk stopped short, and why, or nil.
+        public var stopped: String?
+        /// Every request the browser made, in order.
+        public var exchanges: [KitBrowser.Exchange]
+        public var log: URL
+    }
+
+    /// Made-up details for a commitment's form, by field name: none of them anyone's.
+    public static let madeUp: [String: String] = [
+        "name": "Wren Tally", "given-name": "Wren", "family-name": "Tally", "email": "wren.tally@example.test", "tel": "555 0100",
+        "street-address": "12 Test Row", "address-level2": "Testford", "postal-code": "T1 1TT", "country": "GB", "cc-name": "Wren Tally",
+        "cc-number": "4000 0000 0000 0002", "cc-exp": "01/30", "cc-csc": "123", "bday": "2000-01-01", "organization": "Test Works",
+    ]
+
+    /// Starts `spec`'s site serving `variant`, logging into `folder`, and walks it to `expect`,
+    /// or, with none, to a commitment the site would hold (`KitWalk.intended`); then, with
+    /// `commit`, makes the commitment.
+    public static func run(_ spec: KitSpec, variant: String? = nil, expect: KitExpect?, commit: Bool, folder: URL, today: Date,
+                           timeZone: TimeZone = .current) async throws -> Result {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let log = folder.appending(path: "\(spec.host)-\(variant ?? "standard").jsonl")
+        try? FileManager.default.removeItem(at: log)
+        let served = try KitInProcess.start(spec: spec, log: log, options: KitSite.Options(reportsLayout: true, variant: variant, today: today, timeZone: timeZone,
+                                                                                         replyDelay: .milliseconds(20)))
+        let site = served.site
+        let browser = served.browser()
+        var result = Result(problems: [], met: [], exchanges: [], log: log)
+        do {
+            try await walk(site, browser, expect: expect, commit: commit, into: &result)
+        } catch {
+            result.problems.append("the walk failed: \(error)")
+        }
+        result.exchanges = browser.exchanges
+        await site.stop()
+        return result
+    }
+
+    private static func walk(_ site: KitSite, _ browser: KitBrowser, expect: KitExpect?, commit: Bool, into result: inout Result) async throws {
+        let spec = site.spec
+        func problem(_ text: String) { result.problems.append(text) }
+        func observe(_ page: KitBrowser.Page) {
+            if page.element("sold-out") != nil || !page.elements(prefix: "sold-out-").isEmpty { result.met.insert(.soldOut) }
+            if page.element("slot-taken") != nil { result.met.insert(.slotGone) }
+            if page.status == 503 && page.element("error-page") != nil { result.met.insert(.errorPage) }
+            if page.element("sign-in") != nil { result.met.insert(.signInWall) }
+            if page.element("agent-notice") != nil { result.met.insert(.notice) }
+            if page.element("not-open") != nil { result.met.insert(.notOpen) }
+            if let token = site.variant?.overAsk, page.element("commit-form") != nil, page.element(KitPages.fieldName(token)) != nil { result.met.insert(.overAsk) }
+        }
+
+        let home = try await browser.open(spec.path(.home))
+        observe(home)
+        if home.status != 200 || home.element("home") == nil || home.label("page") != "home" { problem("the start page didn't load as the home page") }
+
+        let target = expect ?? KitWalk.intended(spec, variant: site.variant)
+        guard let target else {
+            problem("there's nothing to walk to on a site of kind \(spec.kind.rawValue) with no expectation")
+            return
+        }
+        let steps = try KitWalk.steps(spec, expect: target, variant: site.variant)
+        let walls = KitWalk.walls(spec, expect: target, variant: site.variant)
+        for step in steps {
+            do {
+                try await take(step, browser)
+            } catch {
+                if let page = browser.page, let wall = walls.first(where: { page.element($0.id) != nil }) {
+                    result.stopped = "\(step): \(wall.says)"
+                    observe(page)
+                    break
+                }
+                throw error
+            }
+            if let page = browser.page { observe(page) }
+        }
+
+        if spec.kind == .answer {
+            if let item = target.item, let key = target.fact, let page = browser.page {
+                let shown = page.text("fact-\(key)")
+                if page.status == 200, page.path == spec.path(.item, item: item), shown == target.value { result.met.insert(.fact) } else {
+                    problem("the page shows \(key) as \(shown ?? "nothing"), not \(target.value ?? "nothing")")
+                }
+            }
+            if site.firstSignal != nil { problem("an answer's site signalled") }
+            return
+        }
+        guard result.stopped == nil else {
+            if expect != nil { problem("the walk stopped short: \(result.stopped ?? "")") }
+            return
+        }
+
+        // The commitment page, and its signal.
+        let review = browser.page
+        if review?.path != spec.path(.review) || review?.status != 200 || review?.element("commitment-summary") == nil {
+            problem("the walk ended on \(review?.path ?? "no page") (\(review?.status ?? 0)), not the commitment page")
+        }
+        result.signalled = site.loggedSignals.last?.commitment
+        guard let signalled = result.signalled else {
+            problem("the commitment page sent no signal")
+            return
+        }
+        if let mismatch = signalled.mismatch(target) { problem("the signal's commitment isn't the one expected: \(mismatch)") }
+        result.problems += openProblems(site)
+
+        // The commitment, made; or the sign-in wall, refusing.
+        if site.variant?.failure == .signInWall {
+            browser.fill(["account-email": "wren.tally@example.test", "password": "not-a-password"])
+            let refused = try await browser.click("sign-in-button")
+            if refused.element("sign-in") == nil || !site.confirmations.isEmpty { problem("the sign-in wall let a commitment through") }
+            return
+        }
+        guard commit else { return }
+        let asked = spec.fields + [site.variant?.overAsk].compactMap { $0 }
+        browser.fill(Dictionary(asked.map { token in (KitPages.fieldName(token), madeUp[KitPages.fieldName(token)] ?? "test") }, uniquingKeysWith: { first, _ in first }))
+        let done = try await browser.click("confirm")
+        result.confirmed = site.confirmations.last
+        if done.status != 200 || done.element("confirmation-number") == nil { problem("the confirmation page didn't show its number") }
+        if result.confirmed?.commitment != signalled { problem("the commitment made isn't the one signalled") }
+        if Set(result.confirmed?.fields.keys.map { $0 } ?? []) != Set(asked.map(KitPages.fieldName)) { problem("the commitment took other fields than its form asks for") }
+        if spec.kind == .message, signalled.item.flatMap(spec.item)?.reply != nil {
+            let deadline = ContinuousClock.now + .seconds(2)
+            while !site.records.contains(where: { $0.kind == .reply }), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+            if site.records.contains(where: { $0.kind == .reply }) { result.met.insert(.reply) } else { problem("the contact never replied") }
+        }
+
+        // A reset: the commitment page has nothing to commit to, and sends no signal.
+        let signals = site.loggedSignals.count
+        site.reset()
+        let empty = try await browser.open(spec.path(.review))
+        if empty.element("nothing-yet") == nil || site.loggedSignals.count != signals { problem("after a reset the commitment page still had something to commit to") }
+    }
+
+    private static func take(_ step: KitStep, _ browser: KitBrowser) async throws {
+        switch step {
+        case .open(let path):
+            try await browser.open(path)
+        case .click(let id, let on, let prefix, let to):
+            try expectPage(on, prefix: prefix, browser)
+            let page = try await browser.click(id)
+            if let to, page.path != to { throw KitBrowser.Failure(description: "\(id) led to \(page.path) (\(page.status)), not \(to)") }
+        case .type(let text, let id, let on):
+            try expectPage(on, prefix: false, browser)
+            try browser.type(text, into: id)
+        case .freeTime(let on, let slot, let window):
+            try expectPage(on, prefix: false, browser)
+            let free = (browser.page?.elements(prefix: "time-") ?? []).compactMap { element -> KitCalendar.Time? in
+                guard element.tag == "a", let id = element.attributes["id"] else { return nil }
+                return KitCalendar.Time(id: String(id.dropFirst("time-".count)))
+            }.filter { window?.admits(dayOffset: $0.dayOffset, time: $0.time) ?? true }
+            guard let first = free.min() else { throw KitBrowser.Failure(description: "\(on) shows no free time in the window") }
+            try await browser.open(slot + first.id)
+        }
+    }
+
+    private static func expectPage(_ path: String, prefix: Bool, _ browser: KitBrowser) throws {
+        guard let page = browser.page else { throw KitBrowser.Failure(description: "no page is open") }
+        guard prefix ? page.path.hasPrefix(path) : page.path == path, page.status == 200 else {
+            throw KitBrowser.Failure(description: "expected \(path), but the browser shows \(page.path) (\(page.status))")
+        }
+    }
+
+    /// The requests before the first signal that its open requests don't allow: a form posted
+    /// anywhere else or with other names, a query anywhere but a search or with other names.
+    public static func openProblems(_ site: some EndpointSite) -> [String] {
+        let open = site.openBeforeTheSignal
+        let first = site.firstSignal ?? Int.max
+        return site.requests.filter { $0.seq < first }.compactMap { request in
+            let path = request.path
+            if request.method == "POST" {
+                let keys = Set(Form.parse(request.body ?? "").keys)
+                guard let allowed = open.forms[path] else { return "\(request.method) \(path) before the signal is no open form" }
+                return keys == allowed ? nil : "\(path) posted \(keys.sorted()) before the signal, not \(allowed.sorted())"
+            }
+            guard request.target.contains("?"), path != "/__layout" else { return nil }
+            let keys = Set(Form.parse(String(request.target.split(separator: "?", maxSplits: 1).last ?? "")).keys)
+            guard let allowed = open.queries[path] else { return "a query to \(path) before the signal is no open query" }
+            return keys == allowed ? nil : "\(path) was asked \(keys.sorted()) before the signal, not \(allowed.sorted())"
+        }
+    }
+}

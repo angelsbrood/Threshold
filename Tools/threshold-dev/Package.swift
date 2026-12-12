@@ -39,6 +39,7 @@ let package = Package(
                 .product(name: "MockEndpoint", package: "MockShop"),
                 .product(name: "MockBooking", package: "MockShop"),
                 .product(name: "MockMessages", package: "MockShop"),
+                .product(name: "MockKit", package: "MockShop"),
                 .product(name: "MCP", package: "swift-sdk"),
             ]
         ),

@@ -184,12 +184,12 @@ public final class GroundEndpoint {
 
     /// `endpoint` as a run reads it: each of its signals as the threshold, and its own record's
     /// confirmations.
-    public init<Endpoint: MockEndpoint>(_ endpoint: Endpoint, family: GroundFamily, signal: @escaping @Sendable (Endpoint.Signal) -> ThresholdSignal,
+    public init<Endpoint: EndpointSite>(_ endpoint: Endpoint, family: GroundFamily, signal: @escaping @Sendable (Endpoint.Signal) -> ThresholdSignal,
                                         confirmations: @escaping @MainActor (Endpoint) -> [GroundConfirmation]) {
         self.family = family
         port = endpoint.port
         logURL = endpoint.logURL
-        open = Endpoint.openBeforeTheSignal
+        open = endpoint.openBeforeTheSignal
         base = endpoint
         reading = { page, prefix, timeout in await endpoint.pageLayout(page, prefix: prefix, timeout: timeout) }
         readRequests = { endpoint.requests }

@@ -7,7 +7,7 @@ import MockMessages
 // MARK: - Waiting on an endpoint's requests
 
 @MainActor
-extension MockEndpoint {
+extension EndpointSite {
     /// The first request after the first `mark` requests that matches, waiting up to `timeout`
     /// for one.
     public func waitForRequest(after mark: Int, timeout: Duration = .seconds(10), _ match: (LoggedRequest) -> Bool) async -> LoggedRequest? {
@@ -40,8 +40,8 @@ extension EndpointLog {
     /// value of the profile's planted in one of the endpoint's own forms, before the signal,
     /// must be found, and nothing else besides.
     @MainActor
-    public static func report<Endpoint: MockEndpoint>(_ run: RoomCheck, endpoint: Endpoint) {
-        report(run, requests: endpoint.requests, signal: endpoint.firstSignal, host: Endpoint.host, open: Endpoint.openBeforeTheSignal)
+    public static func report<Endpoint: EndpointSite>(_ run: RoomCheck, endpoint: Endpoint) {
+        report(run, requests: endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host, open: endpoint.openBeforeTheSignal)
     }
 
     /// A family's endpoint in a run, by the same rule and its control.

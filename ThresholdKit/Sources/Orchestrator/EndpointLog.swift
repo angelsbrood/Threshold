@@ -66,8 +66,8 @@ public enum EndpointLog {
     }
 
     /// An endpoint's requests, by its own rule.
-    static func check<Endpoint: MockEndpoint>(_ endpoint: Endpoint) -> (checked: Int, findings: [Finding]) {
-        check(endpoint.requests, signal: endpoint.firstSignal, host: Endpoint.host, open: Endpoint.openBeforeTheSignal)
+    static func check<Endpoint: EndpointSite>(_ endpoint: Endpoint) -> (checked: Int, findings: [Finding]) {
+        check(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host, open: endpoint.openBeforeTheSignal)
     }
 
     /// The shop's records, by the shop's rule.

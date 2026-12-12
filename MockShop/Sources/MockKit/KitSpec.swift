@@ -302,9 +302,9 @@ public enum KitFailure: String, Sendable, Codable, CaseIterable {
 
 /// The paths a site serves, by what they do: the kit's own unless a spec keeps an original's.
 public enum KitPath: String, Sendable, Codable, CaseIterable {
-    case home, search, item, add, basket, slots, choose, compose, draft, lookup, form, answer, review, submit, done
+    case home, search, item, add, basket, slots, slot, choose, compose, draft, lookup, change, form, answers, review, signIn, submit, done
 
-    /// The kit's own path. `{item}` and `{service}` are filled in by the page.
+    /// The kit's own path. `{item}`, `{service}` and `{time}` are filled in by the page.
     public var standard: String {
         switch self {
         case .home: "/"
@@ -313,13 +313,16 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
         case .add: "/basket/add"
         case .basket: "/basket"
         case .slots: "/times/{item}/{service}"
+        case .slot: "/time/{item}/{service}/{time}"
         case .choose: "/choose"
         case .compose: "/compose/{item}"
         case .draft: "/draft"
         case .lookup: "/lookup"
+        case .change: "/change"
         case .form: "/form/{item}"
-        case .answer: "/answers"
+        case .answers: "/answers"
         case .review: "/review"
+        case .signIn: "/sign-in"
         case .submit: "/submit"
         case .done: "/done"
         }

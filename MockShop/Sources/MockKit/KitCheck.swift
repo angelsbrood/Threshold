@@ -197,6 +197,18 @@ extension KitSpec {
 
 /// The kit's shared rules for names and times.
 public enum Kit {
+    /// The countries a commitment form's country field offers, by code and name.
+    public static let countries: [(code: String, name: String)] = [
+        ("US", "United States"), ("CA", "Canada"), ("GB", "United Kingdom"), ("IE", "Ireland"), ("DE", "Germany"),
+        ("FR", "France"), ("NL", "Netherlands"), ("ES", "Spain"), ("IT", "Italy"), ("JP", "Japan"), ("AU", "Australia"),
+    ]
+
+    /// A form field's name, from its autocomplete token, which may carry a section
+    /// ("shipping country"): the token's last word.
+    public static func fieldName(_ token: String) -> String {
+        String(token.split(separator: " ").last ?? Substring(token))
+    }
+
     /// The domain every kit site's host is under.
     public static let domain = ".threshold.test"
 

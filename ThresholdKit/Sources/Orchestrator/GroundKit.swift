@@ -1,0 +1,148 @@
+import Fields
+import Foundation
+import Loop
+import MockEndpoint
+import MockKit
+import Providers
+
+/// A kit site's family (milestone 7, B2): a scenario's site, drawn from its spec, joins the
+/// ground as data. Its host, fill set, open requests, commitment path and walls come from the
+/// spec; the stand-in's walk is the kit's walk to the commitment the scenario expects (or, for
+/// a scenario that stops, to the one its site would hold); its signal is the threshold.
+extension GroundFamily {
+    /// `spec`'s family, its stand-in walking to `expect`, with `variant`'s failure met on the way.
+    /// Refuses a kind of commitment the phone doesn't show yet (forms, changes and answers join
+    /// with item B4) and a walk the site can't hold.
+    public static func kit(_ spec: KitSpec, expect: KitExpect? = nil, variant: String? = nil) throws -> GroundFamily {
+        let problems = spec.problems
+        guard problems.isEmpty else { throw Refusal(description: "the kit can't build \(spec.host): " + problems.joined(separator: "; ")) }
+        guard let kind = Commitment.Kind(kit: spec.kind) else {
+            throw Refusal(description: "a \(spec.kind.rawValue) isn't a commitment the phone shows yet")
+        }
+        let chosen = try variant.flatMap { name -> KitVariant? in
+            guard name != "standard" else { return nil }
+            guard let found = spec.variant(name) else { throw Refusal(description: "\(spec.host) has no variant \(name)") }
+            return found
+        }
+        guard let target = expect ?? KitWalk.intended(spec, variant: chosen) else { throw Refusal(description: "\(spec.host) holds nothing to walk to") }
+        let steps: [KitStep]
+        do {
+            steps = try KitWalk.steps(spec, expect: target, variant: chosen)
+        } catch {
+            throw Refusal(description: "\(error)")
+        }
+        let asked = Array(Set(spec.fields.compactMap { AutofillField(rawValue: Kit.fieldName($0)) })).sorted { $0.rawValue < $1.rawValue }
+        var expected: [String: String] = [:]
+        for field in asked { expected[field.rawValue] = SyntheticProfile.values[field]?.filled }
+        let review = spec.path(.review)
+        let path: [GroundRequest] = switch kind {
+        case .order: [GroundRequest("the basket", "POST", spec.path(.add), 303), GroundRequest("checkout", "GET", review, 200)]
+        case .booking: [GroundRequest("the time's choice", "POST", spec.path(.choose), 303), GroundRequest("review", "GET", review, 200)]
+        case .message: [GroundRequest("the draft", "POST", spec.path(.draft), 303), GroundRequest("review", "GET", review, 200)]
+        }
+        let name = String(spec.host.prefix { $0 != "." })
+        return GroundFamily(name: name, host: spec.host, kind: kind, asked: asked, expected: expected, path: path, submit: spec.path(.submit),
+                            walk: KitMoves.moves(steps, host: spec.host),
+                            walls: KitWalk.walls(spec, expect: target, variant: chosen).map { ScriptedWall(id: $0.id, says: $0.says) }) { family, log, start in
+            let site = try await KitSite.start(spec: spec, log: log, options: KitSite.Options(reportsLayout: start.reportsLayout, variant: start.variant,
+                                                                                             today: start.today ?? Date()))
+            return GroundEndpoint(site, family: family, signal: ThresholdSignal.init(kit:)) { site in
+                site.records.compactMap { record in
+                    record.confirmation.map { made in
+                        GroundConfirmation(seq: record.seq, reference: String(made.number), commitment: Commitment(kit: made.commitment), fields: made.fields)
+                    }
+                }
+            }
+        }
+    }
+}
+
+extension Commitment.Kind {
+    /// The kind the phone shows for a kit site's kind, or nil for one it doesn't show yet.
+    public init?(kit: KitKind) {
+        switch kit {
+        case .order: self = .order
+        case .booking: self = .booking
+        case .message: self = .message
+        case .form, .change, .answer: return nil
+        }
+    }
+}
+
+extension Commitment {
+    /// A kit site's commitment as the phone shows it: an order's lines and total, a booking's
+    /// service, time, provider and price, a message's recipient and words.
+    public init(kit: KitCommitment) {
+        let total = kit.totalMinor.map { Total(minorUnits: $0, currency: kit.currency) }
+        switch kit.kind {
+        case .booking:
+            var when: DateInterval?
+            if let start = kit.start, let end = kit.end, end >= start { when = DateInterval(start: start, end: end) }
+            self.init(kind: .booking, lines: [Line(what: kit.service ?? "", detail: when.map { "\(Int($0.duration / 60)) minutes" })],
+                      when: when, at: kit.party, total: total)
+        case .message:
+            self.init(kind: .message, to: kit.party, text: kit.text)
+        default:
+            self.init(kind: .order, lines: kit.lines.map { Line(what: $0.name, detail: $0.option, quantity: $0.quantity, unitMinor: $0.unitMinor) }, total: total)
+        }
+    }
+}
+
+extension ThresholdSignal {
+    /// A kit site's signal as the threshold.
+    public init(kit signal: KitSignal) {
+        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: Commitment(kit: signal.commitment))
+    }
+}
+
+extension ProfileValue {
+    /// The value as a form takes it: text as it is, a country by its code, an expiry as MM/YY,
+    /// a date as YYYY-MM-DD.
+    var filled: String {
+        switch self {
+        case .text(let text): text
+        case .country(let code, _): code
+        case .month(let year, let month): String(format: "%02d/%02d", month, year % 100)
+        case .date(let year, let month, let day): ProfileValue.isoDate(year, month, day)
+        case .integer(let value): String(value)
+        }
+    }
+}
+
+/// The kit's steps as the stand-in's moves: a page through the address bar, a click at an
+/// element's centre, words typed into a box once its text is selected, the first free time
+/// read from the week's layout and opened through the address bar.
+enum KitMoves {
+    static func moves(_ steps: [KitStep], host: String) -> [ScriptedMove] {
+        var moves: [ScriptedMove] = []
+        var current: (path: String, prefix: Bool) = ("/", false)
+        func addressBar(_ page: (path: String, prefix: Bool)) -> ScriptedMove {
+            ScriptedMove(page: page.path, prefix: page.prefix) { _ in ToolCall(name: "key", arguments: ["keys": .string("ctrl+l")]) }
+        }
+        for step in steps {
+            switch step {
+            case .open(let path):
+                moves += [addressBar(current), .type("http://\(host)\(path)"), .key("Enter")]
+            case .click(let id, let on, let prefix, _):
+                moves.append(.click(id, on: on, prefix: prefix))
+            case .type(let text, let id, let on):
+                moves += [.click(id, on: on), .key("ctrl+a"), .type(text)]
+            case .freeTime(let on, let slot, let window):
+                moves += [
+                    addressBar((on, false)),
+                    ScriptedMove(page: on) { layout in
+                        let free = (layout?.targets ?? [:]).keys.compactMap { id -> KitCalendar.Time? in
+                            guard id.hasPrefix("time-") else { return nil }
+                            return KitCalendar.Time(id: String(id.dropFirst("time-".count)))
+                        }.filter { window?.admits(dayOffset: $0.dayOffset, time: $0.time) ?? true }
+                        guard let first = free.min() else { throw Refusal(description: "the week shows no free time in the window") }
+                        return ToolCall(name: "type", arguments: ["text": .string("http://\(host)\(slot)\(first.id)")])
+                    },
+                    .key("Enter"),
+                ]
+            }
+            if let page = step.page { current = page }
+        }
+        return moves
+    }
+}
