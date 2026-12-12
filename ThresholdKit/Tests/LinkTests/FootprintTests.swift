@@ -196,11 +196,50 @@ struct FootprintTests {
         #expect(try FrameCodec.encode(Self.card(withAChoice, text: String(repeating: "\u{01}", count: 2000))).count - 4 <= Int(LinkWire.maxFrameLength))
         let wire = try FrameCodec.encode(Self.card(footprint, text: String(repeating: "\u{01}", count: 2000)))
         #expect(wire.count - 4 <= Int(LinkWire.maxFrameLength))
-        #expect(footprint.agents.allSatisfy { $0.briefCut })
+        // Each brief is the longest beginning that fits its share: within a character of it.
+        let share = Footprint.briefBudget / roles.count
+        #expect(footprint.agents.allSatisfy { $0.briefCut && (share - 6...share).contains(Footprint.encodedLength($0.brief!)) },
+                "\(footprint.agents.map { Footprint.encodedLength($0.brief!) }) against \(share)")
         // Set afterwards, the agents share it too.
         var later = Self.footprint()
         later.agents = agents
         let laterWire = try FrameCodec.encode(Self.card(later))
         #expect(laterWire.count - 4 <= Int(LinkWire.maxFrameLength))
+    }
+
+    @Test("Every part at once fits the frame cap: six agents' escaped briefs, the largest answer in escaped characters, a choice and the ledger's ids")
+    func everyPartAtOnceFits() throws {
+        let escaped = String(repeating: "\"\u{01}\n", count: Footprint.briefLimit / 3)
+        let agents = (0..<6).map { _ in
+            Footprint.Agent(provider: "claude", brief: escaped, wroteBrief: true, sawNoValue: true, steps: 400, seconds: 99_999,
+                            role: "researcher", engine: "Qwen4-35B-A3B-oQ4e-mtp", inside: false, ownSeconds: 99_999)
+        }
+        let control = String(repeating: "\u{01}", count: Answer.textLimit)
+        let largest = Answer(kind: .answer, host: "brook-help.threshold.test", subject: control,
+                             rows: Array(repeating: TypedRow(label: control, value: control), count: Answer.rowLimit))
+        let answerLength = try JSONEncoder().encode(largest).count
+        let entries = (0..<40).map { _ in UUID() }
+        let release = Footprint.Release(endpoint: "http://book.threshold.test", profile: Self.two, fields: Array(AutofillField.allCases), fromDefault: Array(AutofillField.allCases),
+                                        commitment: Self.order, approvedAt: Date(timeIntervalSince1970: 1_800_000_000), faceID: true)
+        func fits(_ footprint: Footprint) throws {
+            let wire = try FrameCodec.encode(Self.card(footprint, text: String(repeating: "\u{01}", count: 2000)))
+            #expect(wire.count - 4 <= Int(LinkWire.maxFrameLength), "\(wire.count) bytes")
+            // The briefs share what the answer leaves of the budget, each within a character of its share.
+            let briefs = footprint.agents.map { Footprint.encodedLength($0.brief!) }
+            let share = (Footprint.briefBudget - answerLength) / agents.count
+            #expect(briefs.allSatisfy { (share - 6...share).contains($0) }, "\(briefs) against \(share)")
+        }
+        var footprint = Footprint(agents: agents, draw: .init(brief: entries, allowed: entries, profileSource: "answered"),
+                                  releases: [release, release, release], pushes: [.authorization, .authorization], roomErased: true, checksPassed: true,
+                                  answer: largest)
+        footprint.choice = Footprint.Choice(shown: 3, dropped: 3, topPriceCents: Int.max, picked: true)
+        footprint.held = ["address-and-browsing", "identity-and-calendar", "contact-and-browsing"]
+        try fits(footprint)
+        // An answer set afterwards takes its room from the briefs too.
+        var later = footprint
+        later.answer = nil
+        later.agents = agents
+        later.answer = largest
+        try fits(later)
     }
 }

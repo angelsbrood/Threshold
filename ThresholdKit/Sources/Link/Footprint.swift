@@ -112,13 +112,16 @@ public struct Footprint: Sendable, Equatable, Codable {
         func cut(toEncoded bytes: Int) -> Agent {
             guard let brief, Footprint.encodedLength(brief) > bytes else { return self }
             var copy = self
-            var cut = Substring(brief)
-            while !cut.isEmpty, Footprint.encodedLength(String(cut)) > bytes {
-                // Most of the way in one go, then a character at a time.
-                let over = Footprint.encodedLength(String(cut)) - bytes
-                cut = cut.dropLast(max(1, over / 2))
+            // The longest beginning that fits, found by halves: a character takes from one byte on
+            // the wire to six (a control character) or more, so a cut guessed from the overshoot
+            // could leave nothing.
+            let characters = Array(brief)
+            var fits = 0, over = characters.count
+            while over - fits > 1 {
+                let middle = (fits + over) / 2
+                if Footprint.encodedLength(String(characters[..<middle])) <= bytes { fits = middle } else { over = middle }
             }
-            copy.brief = String(cut)
+            copy.brief = String(characters[..<fits])
             copy.briefCut = true
             return copy
         }
@@ -217,12 +220,19 @@ public struct Footprint: Sendable, Equatable, Codable {
         (try? JSONEncoder().encode(text).count) ?? text.utf8.count * 6
     }
 
-    /// The agents with their briefs sharing `briefBudget`: briefs that fit a fair share keep
-    /// their length, and what they leave is shared among the rest, each cut to its share.
-    public static func sharingBriefs(_ agents: [Agent]) -> [Agent] {
+    /// What the agents' briefs may take together beside an answer (milestone 7, A2 with B4): the
+    /// budget less the answer's own encoded length, since the largest answer in characters the
+    /// wire escapes takes tens of KiB, and the card holds both.
+    static func briefRoom(beside answer: Answer?) -> Int {
+        briefBudget - (answer.flatMap { try? JSONEncoder().encode($0).count } ?? 0)
+    }
+
+    /// The agents with their briefs sharing `budget`: briefs that fit a fair share keep their
+    /// length, and what they leave is shared among the rest, each cut to its share.
+    public static func sharingBriefs(_ agents: [Agent], budget: Int = briefBudget) -> [Agent] {
         let lengths = agents.map { $0.brief.map(encodedLength) ?? 0 }
-        guard lengths.reduce(0, +) > briefBudget else { return agents }
-        var left = briefBudget
+        guard lengths.reduce(0, +) > budget else { return agents }
+        var left = budget
         var share = [Int?](repeating: nil, count: agents.count)
         var open = Array(agents.indices)
         // Water-filling: whoever fits the fair share of what's left keeps theirs.
@@ -242,9 +252,9 @@ public struct Footprint: Sendable, Equatable, Codable {
         return agents.indices.map { agents[$0].cut(toEncoded: share[$0] ?? lengths[$0]) }
     }
 
-    /// However they're set, the agents' briefs share `briefBudget`.
+    /// However they're set, the agents' briefs share `briefBudget`, less what an answer takes.
     public var agents: [Agent] {
-        didSet { agents = Self.sharingBriefs(agents) }
+        didSet { agents = Self.sharingBriefs(agents, budget: Self.briefRoom(beside: answer)) }
     }
     public var draw: Draw?
     /// The grants the run asked the phone for (milestone 6 grants, item 6): each one's kind and
@@ -258,7 +268,9 @@ public struct Footprint: Sendable, Equatable, Codable {
     public var checksPassed: Bool
     /// What the task found out, for a kind that commits to nothing (milestone 7, B4): typed rows
     /// from the endpoint's records, never a model's words or a page's text. Nil otherwise.
-    public var answer: Answer?
+    public var answer: Answer? {
+        didSet { agents = Self.sharingBriefs(agents, budget: Self.briefRoom(beside: answer)) }
+    }
     /// A choice mid-task (milestone 7, A5): by counts and a price, never a name. Nil without one.
     public var choice: Choice?
     /// The disclosure ledger's combination rules that it checked and that held, in the task and
@@ -282,10 +294,10 @@ public struct Footprint: Sendable, Equatable, Codable {
         }
     }
 
-    /// The agents' briefs share `briefBudget` (milestone 7, A2).
+    /// The agents' briefs share `briefBudget`, less what an answer takes (milestone 7, A2).
     public init(agents: [Agent], draw: Draw? = nil, grants: [GrantAsked]? = nil, releases: [Release] = [], pushes: [Push] = [], roomErased: Bool,
                 checksPassed: Bool, answer: Answer? = nil) {
-        self.agents = Self.sharingBriefs(agents)
+        self.agents = Self.sharingBriefs(agents, budget: Self.briefRoom(beside: answer))
         self.draw = draw
         self.grants = grants
         self.releases = releases
