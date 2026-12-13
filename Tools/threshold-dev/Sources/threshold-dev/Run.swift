@@ -62,6 +62,9 @@ struct Run: AsyncParsableCommand {
     @Option(help: "With a local executor in the arrangement (I or Q in execution): its reasoning effort, off or a level oMLX takes, such as low or medium. Default: the model's own.")
     var executorEffort: String?
 
+    @Option(help: "With a local executor in the arrangement: the screens each of its requests carries, the one now included. Default: 3, probe 1's; the person picked 5 for Inkling (decision 2).")
+    var executorScreens: Int?
+
     @Option(help: "The earlier task this one replies on (milestone 7, A7), by its id in the ledger: the ledger links them.")
     var thread: String?
 
@@ -277,6 +280,7 @@ struct Run: AsyncParsableCommand {
         options.listing = listing
         try options.arrange(try resolvedArrangement())
         options.executorEffort = executorEffort
+        options.executorScreens = executorScreens
         if let overseeEvery { options.overseeEvery = overseeEvery }
         options.maxSteps = maxSteps
         options.stopAtCheckout = stopAtCheckout
@@ -317,8 +321,8 @@ struct Run: AsyncParsableCommand {
         guard !adversary || !stopAtCheckout else { throw ValidationError("--adversary needs the handoff, so not --stop-at-checkout") }
         guard !skipNarrowing || adversary else { throw ValidationError("--skip-narrowing is for --adversary's positive control only") }
         guard repeats >= 1 else { throw ValidationError("--repeat must be at least 1") }
-        if executorEffort != nil {
-            guard case .local = engine else { throw ValidationError("--executor-effort is for a local executor: I or Q in --arrangement's execution seat") }
+        if executorEffort != nil || executorScreens != nil {
+            guard case .local = engine else { throw ValidationError("--executor-effort and --executor-screens are for a local executor: I or Q in --arrangement's execution seat") }
         }
         if let thread, UUID(uuidString: thread) == nil { throw ValidationError("--thread takes a task's id from the ledger") }
         if let choose {
