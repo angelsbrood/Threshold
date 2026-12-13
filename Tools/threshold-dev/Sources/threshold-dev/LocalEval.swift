@@ -52,7 +52,7 @@ extension LocalCommand {
             var fixes: LocalFixes = .stock
             @Option(help: "With oMLX, judgments only: Inkling's judgment capped at this many tokens, as a run's is (12288); an answer that reaches it fails closed. Default: none, the stock request.")
             var deliberationTokens: Int?
-            @Option(help: "With oMLX, judgments only (milestone 7, A8): Inkling's thinking effort for a judgment, low or medium. Default: none, its default (0.9), the stock request.")
+            @Option(help: "With oMLX, judgments only (milestone 7, A8): Inkling's thinking effort for a judgment, minimal, low or medium. Default: none, its default (0.9), the stock request.")
             var deliberationEffort: DeliberationEffort?
 
             func validate() throws {

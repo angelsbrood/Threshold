@@ -10,7 +10,7 @@ struct DeliberationEffortTests {
         try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.judgmentInkling, models: models)) as? [String: Any])
     }
 
-    @Test("Low and medium send Inkling's judgment its effort and nothing else; none is the stock request, and a run's is unchanged")
+    @Test("Minimal, low and medium send Inkling's judgment its effort and nothing else; none is the stock request, and a run's is unchanged")
     func sent() async throws {
         let stock = try await Self.body(OMLXModels())
         #expect(stock["reasoning_effort"] == nil)

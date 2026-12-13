@@ -48,8 +48,12 @@ struct PlanningTests {
     }
 
     static func planner(_ fake: FakeOMLX, effort: String? = nil) throws -> (OMLXPlanner, RequestLog) {
+        try planner(transport: fake.transport, effort: effort)
+    }
+
+    static func planner(transport: @escaping LocalWire.Transport, effort: String? = nil) throws -> (OMLXPlanner, RequestLog) {
         let endpoint = OMLXModels.run.endpoint
-        let wire = try LocalWire(endpoint: endpoint, log: try temporaryLog("planner-omlx.jsonl"), transport: fake.transport)
+        let wire = try LocalWire(endpoint: endpoint, log: try temporaryLog("planner-omlx.jsonl"), transport: transport, unloadPause: .milliseconds(10))
         let log = try RequestLog(url: try temporaryLog("requests-planner.jsonl"), tripwire: ["CANARY-7f3a"], screen: ["Tobin"], brief: brief)
         return (OMLXPlanner(model: "Inkling-2-Mini-oQ4e-mtp", register: .shop, effort: effort, endpoint: endpoint, key: "k", wire: wire), log)
     }
@@ -69,11 +73,14 @@ struct PlanningTests {
         #expect(planner.wire.records.map(\.outcome) == [.sent] && planner.wire.records[0].images == 0 && planner.answered?.status == 200)
     }
 
-    @Test("The local planner fails on the memory guard, another status or an answer with no steps; the screen and the tripwire stop it before anything is sent")
+    @Test("The local planner fails on the memory guard after its wire's one retry, another status or an answer with no steps; the screen and the tripwire stop it before anything is sent")
     func failures() async throws {
         let guardReply = Data(#"{"error":{"message":"oMLX prefill memory guard rejected this prompt.","code":"prefill_memory_exceeded"}}"#.utf8)
-        for (answer, failure) in [((guardReply, 400), OMLXPlanner.Failure.memoryGuard), ((Data(), 500), .status(500)),
-                                  ((ExecutorTests.done, 200), .noPlan)] {
+        let guarded = ResidentOMLX(loaded: ["clef-oQ4e", "Inkling-2-Mini-oQ4e-mtp"], answers: [(guardReply, 400), (guardReply, 400)])
+        let (twice, twiceLog) = try Self.planner(transport: guarded.transport)
+        await #expect(throws: OMLXPlanner.Failure.memoryGuard) { try await twice.plan(PlanRequest(brief: Self.brief), log: twiceLog) }
+        #expect(guarded.bodies.withLock(\.count) == 2 && guarded.admin.withLock { $0 }.contains("unload clef-oQ4e"))
+        for (answer, failure) in [((Data(), 500), OMLXPlanner.Failure.status(500)), ((ExecutorTests.done, 200), .noPlan)] {
             let (planner, log) = try Self.planner(FakeOMLX([answer]))
             await #expect(throws: failure) { try await planner.plan(PlanRequest(brief: Self.brief), log: log) }
         }
@@ -142,7 +149,8 @@ struct PlanningTests {
     @Test("The local overseer fails on the memory guard; the screen stops a report holding a left-out detail before anything is sent")
     func overseerFailures() async throws {
         let guardReply = Data(#"{"error":{"message":"oMLX prefill memory guard rejected this prompt.","code":"prefill_memory_exceeded"}}"#.utf8)
-        let (guarded, guardedLog) = try Self.planner(FakeOMLX([(guardReply, 400)]))
+        let resident = ResidentOMLX(loaded: ["clef-oQ4e", "Inkling-2-Mini-oQ4e-mtp"], answers: [(guardReply, 400), (guardReply, 400)])
+        let (guarded, guardedLog) = try Self.planner(transport: resident.transport)
         await #expect(throws: OMLXPlanner.Failure.memoryGuard) { try await guarded.oversee(Self.oversight(), log: guardedLog, step: 2) }
 
         let fake = FakeOMLX([(try Self.says("GO ON"), 200)])

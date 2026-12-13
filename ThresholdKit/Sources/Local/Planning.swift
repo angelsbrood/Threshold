@@ -91,7 +91,7 @@ public final class OMLXPlanner: PlanProvider, Overseer, ClosesAtTheSeal, LocalWi
 
         public var description: String {
             switch self {
-            case .memoryGuard: "oMLX's memory guard refused the planner's prompt; unloading models to make room is the person's call, so the run stops"
+            case .memoryGuard: "oMLX's memory guard refused the planner's prompt, again after the other models were unloaded, so the run stops"
             case .status(let status): "oMLX answered the planner with status \(status)"
             case .noPlan: "the planner's answer held no numbered steps"
             }
@@ -181,7 +181,7 @@ public final class OMLXPlanner: PlanProvider, Overseer, ClosesAtTheSeal, LocalWi
         for (field, value) in wire.headers { urlRequest.setValue(value, forHTTPHeaderField: field) }
         let (data, response) = try await session.data(for: urlRequest)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 400, OMLXExecutor.errorCode(data) == "prefill_memory_exceeded" { throw Failure.memoryGuard }
+        if LocalWire.MemoryRefusal(status: status, answer: data) == .memoryGuard { throw Failure.memoryGuard }
         guard status == 200 else { throw Failure.status(status) }
         return data
     }

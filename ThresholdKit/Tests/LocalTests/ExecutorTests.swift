@@ -7,7 +7,8 @@ import Testing
 
 /// The local executor (milestone 7, A3), against oMLX's answers as probe 1 recorded them, trimmed:
 /// Inkling's tool call with its reasoning, Qwen4's with words beside it, a call Qwen4 wrote as
-/// text, oMLX's unreadable tool call, and its memory guard. Nothing here reaches oMLX.
+/// text, oMLX's unreadable tool call, and its memory guard (whose unload and retry are
+/// `MemoryRetryTests`'). Nothing here reaches oMLX.
 @MainActor
 struct ExecutorTests {
     static let inklingCall = Data(#"{"id":"chatcmpl-1","object":"chat.completion","model":"Inkling-2-Mini-oQ4e-mtp","choices":[{"index":0,"message":{"role":"assistant","reasoning_content":"The brief asks for size L. Next: add to cart.","tool_calls":[{"id":"call_becb6897","type":"function","function":{"name":"click","arguments":"{\"x\":441,\"y\":441}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":2347,"completion_tokens":70,"total_tokens":2417,"completion_tokens_details":{"reasoning_tokens":36}}}"#.utf8)
@@ -167,15 +168,6 @@ struct ExecutorTests {
         #expect(!OMLXExecutor.writesACall("I'll wait (the page is loading) and look again."))
         #expect(!OMLXExecutor.writesACall("The cart holds one item; the checkout asks for the person's details."))
         #expect(!OMLXExecutor.writesACall("doubleclick(x: 1)"))
-    }
-
-    @Test("oMLX's memory guard ends the step without a retry or any unloading")
-    func memoryGuard() async throws {
-        let fake = FakeOMLX([(Self.memoryGuard, 400), (Self.qwenCall, 200)])
-        let (executor, log) = try Self.executor(fake)
-        await #expect(throws: OMLXExecutor.Failure.memoryGuard) { try await executor.step(Self.request(step: 12), log: log) }
-        #expect(fake.bodies.withLock(\.count) == 1 && log.records.count == 1 && executor.records.first?.reply == "memoryGuard")
-        #expect(OMLXExecutor.Failure.memoryGuard.description.contains("the person's call"))
     }
 
     @Test("Threshold's prefix comes off a tool's name; arguments given as an object read the same")

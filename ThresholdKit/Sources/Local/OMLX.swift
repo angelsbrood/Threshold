@@ -30,8 +30,8 @@ public struct OMLXModels: Sendable, Equatable {
     /// The most tokens Inkling may answer a judgment with (milestone 5, item 6): an answer that
     /// reaches it is cut short, and fails closed. Nil for the server's, as in the stock request.
     public var deliberationTokens: Int?
-    /// Inkling's thinking effort for a judgment (milestone 7, A8): low or medium, tried against
-    /// its default (0.9). Nil sends none, the stock request and a run's byte for byte; a run's
+    /// Inkling's thinking effort for a judgment (milestone 7, A8): minimal, low or medium, tried
+    /// against its default (0.9); the person picked minimal (decision 2, 2026-12-12). Nil sends none, the stock request and a run's byte for byte; a run's
     /// judge changes only through pre-registration v3.
     public var deliberationEffort: DeliberationEffort?
     /// The cost ratio a run's judgments are decided at by Bayes, before the rule (milestone 5,
@@ -485,13 +485,16 @@ struct GeneratedJudgment {
 }
 
 /// Inkling's thinking effort for a judgment (milestone 7, A8), as the brief's effort fixes send
-/// theirs: low (0.2 on its template's scale) or medium (0.7).
+/// theirs: low (0.2 on its template's scale) or medium (0.7); minimal, the fastest of the seats
+/// battery's ties (median 9.6 s), is sent as oMLX names it.
 public enum DeliberationEffort: String, Sendable, CaseIterable, Codable {
+    case minimal
     case low
     case medium
 
     var level: ContextOptions.ReasoningLevel {
         switch self {
+        case .minimal: .custom("minimal")
         case .low: .light
         case .medium: .moderate
         }

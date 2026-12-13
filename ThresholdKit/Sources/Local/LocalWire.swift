@@ -15,6 +15,12 @@ import Synchronization
 /// Each request is logged by its shape (model, path, size, hash, images, status, time, and the
 /// answer's token counts), never its body or the answer's, and a refused one is logged without
 /// its hash.
+///
+/// When oMLX refuses a request for want of memory, the wire unloads every other model and sends
+/// the same bytes once more (decision 2, 2026-12-12): oMLX 0.8.5 answers 507 "Cannot load"
+/// rather than evict a resident model, and 400 when its memory guard refuses a prompt. The
+/// unloads go to oMLX's admin routes, each checked as a request is, so none goes after the
+/// close; the request stays one record, which says so (`retried`, `unloaded`).
 public final class LocalWire: Sendable {
     public struct Record: Codable, Sendable, Equatable {
         public var time: Date
@@ -38,6 +44,33 @@ public final class LocalWire: Sendable {
         public var promptTokens: Int?
         public var outputTokens: Int?
         public var reasoningTokens: Int?
+        /// Why oMLX refused the request the first time, when the wire unloaded other models and
+        /// sent it once more; `status` is the second answer's. Nil when it went once.
+        public var retried: MemoryRefusal?
+        /// The models the wire unloaded before sending it again.
+        public var unloaded: [String]?
+    }
+
+    /// oMLX refusing a request for want of memory: its 507 "Cannot load" (projected memory over
+    /// its ceiling, with other models resident) or its memory guard's 400.
+    public enum MemoryRefusal: String, Codable, Sendable {
+        case cannotLoad
+        case memoryGuard
+
+        /// The refusal in oMLX's answer, or nil for any other.
+        public init?(status: Int, answer: Data) {
+            let text = String(decoding: answer.prefix(4000), as: UTF8.self)
+            if status == 507, text.contains("Cannot load") {
+                self = .cannotLoad
+            } else if status == 400, text.contains("prefill_memory_exceeded") || text.contains("memory guard") {
+                self = .memoryGuard
+            } else {
+                return nil
+            }
+        }
+
+        /// The status it came with.
+        public var status: Int { self == .cannotLoad ? 507 : 400 }
     }
 
     public enum Outcome: String, Codable, Sendable {
@@ -89,13 +122,16 @@ public final class LocalWire: Sendable {
     private let tripwire: LinkTripwire
     private let transport: Transport
     private let shut = Atomic<Bool>(false)
+    /// Between unloading models and asking oMLX whether they're out.
+    private let unloadPause: Duration
 
     /// A new wire logging to `log` (replaced if it exists; its folder must exist).
-    public init(endpoint: URL, log: URL, tripwire: LinkTripwire = .profile, transport: Transport? = nil) throws {
+    public init(endpoint: URL, log: URL, tripwire: LinkTripwire = .profile, transport: Transport? = nil, unloadPause: Duration = .seconds(5)) throws {
         self.endpoint = endpoint
         lines = try JSONLines(url: log)
         self.tripwire = tripwire
         self.transport = transport ?? Self.forwarding
+        self.unloadPause = unloadPause
         Self.register(self)
     }
 
@@ -165,18 +201,62 @@ public final class LocalWire: Sendable {
         forwarded.httpBodyStream = nil
         forwarded.httpBody = body
         do {
-            let (data, response) = try await transport(forwarded)
+            var (data, response) = try await transport(forwarded)
+            if let refusal = MemoryRefusal(status: response.statusCode, answer: data) {
+                record.retried = refusal
+                record.unloaded = await unloadOthers(than: record.model, like: forwarded)
+                // The close may have come while the models went out: then it isn't sent again.
+                if let refusal = check(forwarded, body: body) {
+                    record.outcome = refusal
+                    record.status = response.statusCode
+                    record.seconds = started.duration(to: .now).inSeconds
+                    lines.append(record)
+                    throw Refused(outcome: refusal)
+                }
+                (data, response) = try await transport(forwarded)
+            }
             record.status = response.statusCode
             record.seconds = started.duration(to: .now).inSeconds
             (record.promptTokens, record.outputTokens, record.reasoningTokens) = Self.usage(in: data)
             lines.append(record)
             return (data, response)
+        } catch let refused as Refused {
+            throw refused
         } catch {
             record.outcome = .failed
             record.seconds = started.duration(to: .now).inSeconds
             lines.append(record)
             throw error
         }
+    }
+
+    /// Unloads every model oMLX has loaded or is loading but `keep`, through its admin routes
+    /// with `request`'s headers, and waits until they're out (a minute at most). Each admin
+    /// request is checked as a model's is: after the close, none goes. Returns the models unloaded.
+    func unloadOthers(than keep: String?, like request: URLRequest) async -> [String] {
+        func call(_ method: String, _ path: String) async -> Data? {
+            var admin = request
+            admin.url = endpoint.appending(path: path)
+            admin.httpMethod = method
+            admin.httpBody = nil
+            guard check(admin, body: Data()) == nil else { return nil }
+            return try? await transport(admin).0
+        }
+        var unloaded: [String] = []
+        for round in 0..<12 {
+            guard let data = await call("GET", "models/status"),
+                  let models = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["models"] as? [[String: Any]]
+            else { break }
+            let others = models.filter { ($0["loaded"] as? Bool == true || $0["is_loading"] as? Bool == true) && $0["id"] as? String != keep }
+                .compactMap { $0["id"] as? String }
+            if others.isEmpty { break }
+            for id in others {
+                _ = await call("POST", "models/\(id)/unload")
+                if !unloaded.contains(id) { unloaded.append(id) }
+            }
+            if round < 11 { try? await Task.sleep(for: unloadPause) }
+        }
+        return unloaded
     }
 
     /// The token counts in an answer's `usage`: a JSON answer's own, or a streamed answer's last

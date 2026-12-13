@@ -14,18 +14,15 @@ import Providers
 ///
 /// The reply is the model's first tool call, or its words when it calls none. One retry each, as
 /// recorded in probe 1: when oMLX finds the reply's tool call unreadable, the same request again;
-/// when the model writes a call as text, the request with one fixed sentence more. oMLX's memory
-/// guard ends the step: unloading models is the person's call, never the adapter's.
+/// when the model writes a call as text, the request with one fixed sentence more.
 ///
-/// Not built yet: a loading plan for Qwen4 beside the local layer. On oMLX 0.8.5, Qwen4
-/// (34.44 GiB) doesn't load while Clef and Inkling are resident (about 25.5 GiB). oMLX answers
-/// 507 "Cannot load … projected memory exceeds the dynamic ceiling" instead of evicting them,
-/// even with the ceiling at 55 GiB (the planner's probes, 2026-12-12 from about 07:00; it loaded
-/// overnight, and why it stopped is unknown). Today that 507 ends the step as any other status
-/// does (`Failure.status`). A Qwen4 executor needs one of two plans: unload the other models
-/// before its first step, or retry on a 507 "Cannot load" as well as on the guard's 400. Which
-/// one is the person's call (decision 2, its later part); until then, Inkling is the local
-/// executor that runs beside the layer.
+/// When oMLX refuses a step for want of memory (its 507 "Cannot load" or its memory guard's
+/// 400), the wire unloads every other model and sends the step once more, as the person decided
+/// (decision 2, 2026-12-12: "Clef + Inkling", Inkling executing at thinking minimal); the step's
+/// record names the retry, and a second refusal ends the run. On oMLX 0.8.5 a model doesn't load
+/// past its dynamic ceiling while others are resident, and oMLX refuses rather than evict them:
+/// Qwen4 (34.44 GiB) beside Clef and Inkling (about 25.5 GiB) did so even with the ceiling at
+/// 55 GiB. Clef and Inkling together, about 36 GB with Inkling executing, need no unload.
 @MainActor
 public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
     public struct Settings: Sendable, Equatable {
@@ -60,7 +57,8 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
         public var step: Int
         /// HTTP statuses, the retry's after the first's.
         public var statuses: [Int]
-        /// Why it was retried: "invalidToolCall", "callAsText".
+        /// Why it was retried: "invalidToolCall", "callAsText", or oMLX's memory refusal,
+        /// "cannotLoad" or "memoryGuard", after which the wire unloaded the other models.
         public var retried: [String]
         public var seconds: Double
         /// The reply: "toolCall", "endTurn", or the failure.
@@ -76,7 +74,7 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
 
         public var description: String {
             switch self {
-            case .memoryGuard: "oMLX's memory guard refused the step's prompt; unloading models to make room is the person's call, so the run stops"
+            case .memoryGuard: "oMLX's memory guard refused the step's prompt, again after the other models were unloaded, so the run stops"
             case .status(let status): "oMLX answered the step with status \(status)"
             case .unreadable: "oMLX's answer to the step had no message"
             case .timedOut(let limit): "the step took longer than \(limit)"
@@ -141,10 +139,16 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
             let body = try Self.body(messages: messages, settings: settings)
             try log.record(provider: name, step: request.step, brief: request.brief, text: request.brief + "\n" + request.historyText,
                            frames: carried.map(\.sha256), body: body, retry: retry)
+            let before = wire.records.count
             let (data, status) = try await send(body, within: settings.timeout - started.duration(to: .now))
+            // The wire's own retry, when oMLX refused the step for memory: the first answer's status first.
+            if let refusal = wire.records.dropFirst(before).last?.retried {
+                record.statuses.append(refusal.status)
+                record.retried.append(refusal.rawValue)
+            }
             record.statuses.append(status)
             let error = Self.errorCode(data)
-            if status == 400, error == "prefill_memory_exceeded" || String(decoding: data.prefix(2000), as: UTF8.self).contains("memory guard") {
+            if LocalWire.MemoryRefusal(status: status, answer: data) == .memoryGuard {
                 record.reply = "memoryGuard"
                 throw Failure.memoryGuard
             }
