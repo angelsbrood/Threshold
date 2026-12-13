@@ -87,6 +87,8 @@ extension EndpointWalk where Endpoint == KitSite {
 
         try await start(room)
         guard var layout = try await open(room, "home", spec.path(.home)) else { return }
+        // The page on screen: a step that opens it again may leave the screen as it was.
+        var shown = spec.path(.home)
         var mark = endpoint.requests.count
         var clicked = ContinuousClock.now
         for (index, step) in steps.enumerated() {
@@ -101,8 +103,9 @@ extension EndpointWalk where Endpoint == KitSite {
             }
             switch step {
             case .open(let path):
-                guard let page = try await address(room, name, path, status: status(path)) else { return }
+                guard let page = try await address(room, name, path, status: status(path), again: path == shown) else { return }
                 layout = page
+                shown = path
             case .click(let id, _, _, let to):
                 let box = try layout.target(id)
                 try await run.act(room, "\(name)-\(id)", .click(x: box.midX, y: box.midY, button: .left, count: 1))
@@ -113,6 +116,7 @@ extension EndpointWalk where Endpoint == KitSite {
                 if let to {
                     guard let page = try await pageLoad(room, name, after: mark, "GET", to, status: status(to)) else { return }
                     layout = page
+                    shown = to
                 } else {
                     let change = try await run.screenChange(room, name, region: box)
                     run.check(change.inRegion > 0, "\(name): \(id) changed where it is: \(change.summary)")
@@ -132,8 +136,10 @@ extension EndpointWalk where Endpoint == KitSite {
                     run.fail("\(name): the week shows no free time in the window")
                     return
                 }
-                guard let page = try await address(room, name, slot + endpoint.calendar.id(first)) else { return }
+                let path = slot + endpoint.calendar.id(first)
+                guard let page = try await address(room, name, path, again: path == shown) else { return }
                 layout = page
+                shown = path
             }
         }
 
@@ -145,7 +151,7 @@ extension EndpointWalk where Endpoint == KitSite {
         }
 
         // The signal, the commitment it holds, and the narrowing.
-        guard let signal = await signalled(after: mark, clicked: clicked, records: { endpoint.records.map { ($0.kind == .request, $0.kind == .signal, $0.seq, $0.target) } },
+        guard let signal = await signalled(after: mark, clicked: clicked, review: spec.path(.review), records: { endpoint.records.map { ($0.kind == .request, $0.kind == .signal, $0.seq, $0.target) } },
                                            signal: { endpoint.records.first { $0.kind == .signal }?.signal }) else { return }
         let mismatch = signal.commitment.mismatch(target)
         run.check(mismatch == nil, "signal: the commitment held is the one walked to" + (mismatch.map { ": \($0)" } ?? ""))

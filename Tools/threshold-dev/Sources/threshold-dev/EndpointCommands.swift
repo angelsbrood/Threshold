@@ -302,12 +302,13 @@ struct EndpointWalk<Endpoint: EndpointSite> {
     }
 
     /// Another of the endpoint's pages through the address bar, with no screen change asked of the bar.
-    func address(_ room: Room, _ name: String, _ path: String, status: Int = 200) async throws -> PageLayout? {
+    /// `again`: the page already shown, loaded once more (milestone 7, B2), which may look just as it did.
+    func address(_ room: Room, _ name: String, _ path: String, status: Int = 200, again: Bool = false) async throws -> PageLayout? {
         try await run.act(room, "\(name)-address-focus", .key(combination: "ctrl+l"))
         try await run.act(room, "\(name)-address-type", .type(text: "http://\(host)\(path)"))
         let mark = endpoint.requests.count
         try await run.act(room, "\(name)-address-return", .key(combination: "Return"))
-        return try await pageLoad(room, name, after: mark, "GET", path, status: status)
+        return try await pageLoad(room, name, after: mark, "GET", path, status: status, again: again)
     }
 
     /// A click on `id` in `layout`, and the page it loads.
@@ -319,8 +320,10 @@ struct EndpointWalk<Endpoint: EndpointSite> {
     }
 
     /// After an action that loads a page: the endpoint logged `method target` from the room and
-    /// answered `status` (200 unless said), the page reported its layout, and the screen changed.
-    func pageLoad(_ room: Room, _ name: String, after mark: Int, _ method: String, _ target: String, page: String? = nil, status: Int = 200) async throws -> PageLayout? {
+    /// answered `status` (200 unless said), the page reported its layout, and the screen changed;
+    /// `again`, for the page already shown, only its layout: it may look just as it did.
+    func pageLoad(_ room: Room, _ name: String, after mark: Int, _ method: String, _ target: String, page: String? = nil, status: Int = 200,
+                  again: Bool = false) async throws -> PageLayout? {
         let request = await endpoint.waitForRequest(after: mark) { $0.method == method && $0.target == target }
         if let request {
             run.check(request.status == status && request.authority == host,
@@ -332,13 +335,17 @@ struct EndpointWalk<Endpoint: EndpointSite> {
         let page = page ?? target
         let layout = await endpoint.pageLayout(page, afterRequest: mark)
         let change = try await run.screenChange(room, name, region: nil)
-        run.check(layout != nil && change.pixels > 0, "\(name): \(page) rendered and reported its layout; \(change.summary)")
+        if again {
+            run.check(layout != nil, "\(name): \(page), the page already shown, rendered again and reported its layout; \(change.summary)")
+        } else {
+            run.check(layout != nil && change.pixels > 0, "\(name): \(page) rendered and reported its layout; \(change.summary)")
+        }
         return layout
     }
 
     /// One signal soon after the click, logged straight after the request that sent it, and the
     /// watch fired by this endpoint.
-    func signalled<Signal: EndpointSignal>(after mark: Int, clicked: ContinuousClock.Instant,
+    func signalled<Signal: EndpointSignal>(after mark: Int, clicked: ContinuousClock.Instant, review: String = "/review",
                                                    records: () -> [(isRequest: Bool, isSignal: Bool, seq: Int, target: String?)],
                                                    signal: () -> Signal?) async -> Signal? {
         let deadline = ContinuousClock.now + .seconds(5)
@@ -350,8 +357,8 @@ struct EndpointWalk<Endpoint: EndpointSite> {
         let all = records()
         let logged = all.firstIndex { $0.isSignal }
         let request = logged.map { all.index(before: $0) }
-        run.check(request.map { all[$0].isRequest && all[$0].target == "/review" && all[$0].seq == fired.sequence } ?? false,
-                  "signal: logged straight after the GET /review record (seq \(fired.sequence)) that sent it, \(clicked.duration(to: .now).brief) after the click at most")
+        run.check(request.map { all[$0].isRequest && all[$0].target == review && all[$0].seq == fired.sequence } ?? false,
+                  "signal: logged straight after the GET \(review) record (seq \(fired.sequence)) that sent it, \(clicked.duration(to: .now).brief) after the click at most")
         run.check(watch.firedBy == host, "signal: the watch was fired by \(watch.firedBy ?? "no endpoint"), at \(firedAt.formatted(.iso8601))")
         return fired
     }
