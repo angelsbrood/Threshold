@@ -142,6 +142,11 @@ public struct GroundFamily: Sendable {
     public var startURL: String { "http://\(host)/" }
     /// A kit site's family (milestone 7, B2), whose log is named as kit sites' are.
     public var fromKit = false
+    /// The site's own names, fixed before the run from its spec: its name and host, each item's
+    /// id and name, each service's id and name (milestone 7, B7). Row 18 doesn't look for a
+    /// left-out detail they hold, since a page can't be kept from the site's own words. Empty for
+    /// a family that isn't a kit site's.
+    public var catalog: [String] = []
 
     /// The endpoint's log in the run's folder: `shop.jsonl`, or a kit site's `<name>.kit.jsonl`.
     public var logName: String { name + (fromKit ? Self.kitLogSuffix : ".jsonl") }

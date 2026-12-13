@@ -156,6 +156,8 @@ public final class RunInvariants {
         var screen: [String] = []
         /// Row 18: every request the browser sent before the seal, its number and text decoded.
         var pages: [(seq: Int, text: String)] = []
+        /// Row 18: the site's own names, fixed before the run (`GroundFamily.catalog`).
+        var catalog: [String] = []
     }
 
     /// A file written into a scanned place for its control (item 8): one profile value and a
@@ -503,14 +505,36 @@ public final class RunInvariants {
 
         // 18. What the pages saw (milestone 7, A2)
         row(.pagesSawNothingLeftOut)
-        verdict(Checks.pagesSawNothingLeftOut(inputs.pages, screen: inputs.screen))
+        verdict(Checks.pagesSawNothingLeftOut(inputs.pages, screen: inputs.screen, catalog: inputs.catalog))
+        // What the site's own catalog names isn't looked for, counted by class, never by value (B7).
+        let named = Checks.catalogNamed(inputs.screen, catalog: inputs.catalog)
+        if !named.isEmpty {
+            let left = Checks.catalogNamed(inputs.brief?.screened ?? [], catalog: inputs.catalog).count
+            let drawn = Checks.catalogNamed(inputs.draw?.names ?? [], catalog: inputs.catalog).count
+            run.note("     Row 18 doesn't look for \(left) of the details the brief left out, \(drawn) of the draw's names and \(named.count - left - drawn) of the other options' names: "
+                     + "the site's own catalog names them (its spec's names and slugs, fixed before the run), and a page can't be kept from the site's own words.")
+        }
+        let sought = inputs.screen.compactMap(Phrase.detail).filter { !Set(named).contains($0) }
         // The rule's positive control: a left-out detail typed into a search, planted beside the
-        // pages' own requests, is caught (with nothing left out, a fixed detail stands in).
-        let control = inputs.screen.compactMap(Phrase.detail).first ?? "Planted Detail"
+        // pages' own requests, is caught (with nothing left to look for, a fixed detail stands in).
+        let control = sought.first ?? "Planted Detail"
+        let lookedFor = sought.isEmpty ? [control] : inputs.screen
         let typed = "/search?q=" + (control.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? control)
         let plantedPage = (seq: 0, text: typed.removingPercentEncoding ?? typed)
-        run.check(!Checks.pagesSawNothingLeftOut(inputs.pages + [plantedPage], screen: inputs.screen.isEmpty ? [control] : inputs.screen).violations.isEmpty,
+        run.check(!Checks.pagesSawNothingLeftOut(inputs.pages + [plantedPage], screen: lookedFor, catalog: inputs.catalog).violations.isEmpty,
                   "the rule's positive control: a left-out detail typed into a search, planted beside the pages' own requests, is caught")
+        // The paths stay screened: a left-out detail the catalog doesn't name, in a path, is caught.
+        run.check(!Checks.pagesSawNothingLeftOut(inputs.pages + [(seq: 0, text: "/item/" + control)], screen: lookedFor, catalog: inputs.catalog).violations.isEmpty,
+                  "the paths' control: a left-out detail the site's catalog doesn't name, planted in a path, is caught")
+        // The catalog's control: one it names, in a path, adds nothing and is counted (with none
+        // here, a planted name and catalog stand in).
+        let own = named.first ?? "Plantedname", ownScreen = named.isEmpty ? [own] : inputs.screen, ownCatalog = named.isEmpty ? ["plantedname-line"] : inputs.catalog
+        let ownPages = named.isEmpty ? [] : inputs.pages
+        let before = Checks.pagesSawNothingLeftOut(ownPages, screen: ownScreen, catalog: ownCatalog).violations
+        run.check(Checks.pagesSawNothingLeftOut(ownPages + [(seq: 0, text: "/item/" + own.lowercased() + "-line")], screen: ownScreen, catalog: ownCatalog).violations == before
+                    && !Checks.catalogNamed(ownScreen, catalog: ownCatalog).isEmpty,
+                  "the catalog's control: a left-out detail the site's own catalog names, in a path, isn't counted against the pages, and is counted as not looked for"
+                    + (named.isEmpty ? " (a planted name stands in: nothing left out here is in the catalog)" : ""))
 
         if let cloneScan {
             run.note("     scans: the clone \(Checks.describe(bytes: cloneScan.bytes)) in \(cloneScan.took.brief); the run's folder and Threshold's own (\(Self.files(scans)) files) in \(scanned.brief); OCR of \(recognized.count) frames in \(reading.duration(to: scanning).brief)")

@@ -45,6 +45,29 @@ struct AgentChecksTests {
         #expect(Checks.pagesSawNothingLeftOut([(seq: 4, text: "/search?q=leedsville")], screen: ["Leeds"]).passed)
     }
 
+    /// Row 18 and the site's own catalog (milestone 7, B7; track A's (a)): a site's own link that
+    /// holds a word the writer left out isn't the executor's doing, so it isn't looked for. The
+    /// match is the screen's, so a part of a word or one letter stays looked for, and a detail the
+    /// catalog doesn't name stays screened in a path and in a search.
+    @Test("Row 18 doesn't look for what the site's own catalog names, by the screen's match; the rest stay screened in paths and searches")
+    func pagesAndTheCatalog() {
+        let catalog = ["Coastline Rail", "coast-rail.threshold.test", "fennwick-line", "Fennwick line", "standard", "Standard seat", "Fernhollow Learning"]
+        let screen = ["Fennwick", "Agnes", "Fern", "S"]
+        #expect(Checks.catalogNamed(screen, catalog: catalog) == ["Fennwick"])
+        let links = [(seq: 3, text: "/item/fennwick-line\n"), (seq: 4, text: "/times/fennwick-line/standard\n")]
+        let own = Checks.pagesSawNothingLeftOut(links, screen: screen, catalog: catalog)
+        #expect(own.passed, "\(own.violations)")
+        #expect(own.checked == "none of the 2 requests the browser sent before the seal held any of the 3 details and names the brief left out (1 more the site's own catalog names, not looked for)")
+        // Without the catalog the site's links are counted, as before.
+        #expect(Checks.pagesSawNothingLeftOut(links, screen: screen).violations == ["request 3 held a detail the brief left out", "request 4 held a detail the brief left out"])
+        // A detail the catalog doesn't name stays screened in a path and in a search; so do a part
+        // of a catalog word ("Fern" in "Fernhollow") and one letter ("S" in "Standard").
+        for (seq, text) in [(5, "/item/agnes"), (6, "/search?q=agnes's gift"), (7, "/item/fern"), (8, "/basket/add\nsize=S")] {
+            #expect(Checks.pagesSawNothingLeftOut(links + [(seq: seq, text: text)], screen: screen, catalog: catalog).violations == ["request \(seq) held a detail the brief left out"], "\(text)")
+        }
+        #expect(Checks.catalogNamed(screen, catalog: []).isEmpty)
+    }
+
     @Test("Invariant 2 for every agent: one left open at the signal is caught, and one asked after its seal")
     func everyAgentSealed() {
         let seal = Date(timeIntervalSince1970: 1_000)

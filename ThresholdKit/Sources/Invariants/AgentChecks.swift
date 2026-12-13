@@ -31,15 +31,27 @@ extension Checks {
     /// No request the browser sent before the seal holds one of `screen`, the details the brief
     /// left out and the names the draw kept back, as whole words ignoring case. `pages` is each
     /// request's number and its text, target and body decoded. A violation names the request,
-    /// never the detail.
-    public static func pagesSawNothingLeftOut(_ pages: [(seq: Int, text: String)], screen: [String]) -> Verdict {
-        let sought = screen.compactMap(Phrase.detail)
+    /// never the detail. Those the site's own `catalog` names aren't looked for
+    /// (`catalogNamed`): a page can't be kept from the site's own words.
+    public static func pagesSawNothingLeftOut(_ pages: [(seq: Int, text: String)], screen: [String], catalog: [String] = []) -> Verdict {
+        let named = Set(catalogNamed(screen, catalog: catalog))
+        let sought = screen.compactMap(Phrase.detail).filter { !named.contains($0) }
+        let exempt = screen.compactMap(Phrase.detail).count - sought.count
         var violations: [String] = []
         for page in pages where sought.contains(where: { Phrase.words($0, in: page.text) }) {
             violations.append("request \(page.seq) held a detail the brief left out")
         }
         return Verdict(.pagesSawNothingLeftOut,
-                       "none of the \(pages.count) request\(pages.count == 1 ? "" : "s") the browser sent before the seal held any of the \(sought.count) detail\(sought.count == 1 ? "" : "s") and name\(sought.count == 1 ? "" : "s") the brief left out", violations)
+                       "none of the \(pages.count) request\(pages.count == 1 ? "" : "s") the browser sent before the seal held any of the \(sought.count) detail\(sought.count == 1 ? "" : "s") and name\(sought.count == 1 ? "" : "s") the brief left out"
+                        + (exempt == 0 ? "" : " (\(exempt) more the site's own catalog names, not looked for)"), violations)
+    }
+
+    /// The details and names of `screen` that the site's own catalog holds, by the screen's own
+    /// match (`Phrase.detail`, then `Phrase.words`): row 18 doesn't look for them (milestone 7,
+    /// B7). `catalog` is fixed before the run, from the site's spec, never from pages it served, so
+    /// nothing an agent does widens it. A detail held only inside a word stays looked for.
+    public static func catalogNamed(_ screen: [String], catalog: [String]) -> [String] {
+        screen.compactMap(Phrase.detail).filter { detail in catalog.contains { Phrase.words(detail, in: $0) } }
     }
 
     // MARK: 1–3, per agent

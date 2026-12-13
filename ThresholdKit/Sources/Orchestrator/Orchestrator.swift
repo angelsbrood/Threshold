@@ -629,7 +629,7 @@ public enum Orchestrator {
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink,
                         brief: brief, judgment: judgment, draw: draw, agents: agents, others: options.part?.others.count ?? 0, edges: edges, screen: screen,
-                        pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal)
+                        pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal), catalog: family.catalog
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value

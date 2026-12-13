@@ -47,6 +47,17 @@ struct GroundKitTests {
         #expect(throws: Refusal.self) { try GroundFamily.kit(Self.shop, expect: KitExpect(lines: [KitLine(item: "wool-socks", option: "XL")])) }
     }
 
+    /// Row 18's catalog (milestone 7, B7): the site's own names and slugs, from its spec before the
+    /// run: never a summary, an address or a fact.
+    @Test("A kit family's catalog: the site's name and host, each item's id and name, each service's id and name, and nothing else")
+    func catalog() throws {
+        let garage = try GroundFamily.kit(Self.garage, expect: KitExpect(item: "north-bay", service: "mot"))
+        #expect(garage.catalog == ["Tidy Garage", "tidy-garage.threshold.test", "north-bay", "North Bay", "mot", "MOT test"])
+        let shop = try GroundFamily.kit(Self.shop, expect: KitExpect(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)]))
+        #expect(shop.catalog == ["Pebble Goods", "pebble-goods.threshold.test", "wool-socks", "Wool socks"])
+        #expect(GroundFamily.shop.catalog.isEmpty)
+    }
+
     @Test("The stand-in's moves: each page through the address bar, the option clicked, the quantity typed over, the basket, checkout")
     func moves() throws {
         let family = try GroundFamily.kit(Self.shop, expect: KitExpect(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)]))

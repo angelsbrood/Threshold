@@ -70,6 +70,7 @@ extension GroundFamily {
             }
         }
         family.fromKit = true
+        family.catalog = [spec.name, spec.host] + spec.items.flatMap { item in [item.id, item.name] + (item.services ?? []).flatMap { [$0.id, $0.name] } }
         return family
     }
 }
