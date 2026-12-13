@@ -96,6 +96,9 @@ struct Run: AsyncParsableCommand {
     /// The execution seat's engine.
     var engine: Engine { (try? resolvedArrangement().execution) ?? provider?.engine ?? .scripted }
 
+    /// Whether Claude fills a seat: executing, or planning and overseeing (milestone 7, A4).
+    var claudeSeated: Bool { engine == .claude || (try? resolvedArrangement().planning) == .claude }
+
     @Option(help: "The task, as the person would state it. Or --eval-task.")
     var task: String?
 
@@ -290,9 +293,10 @@ struct Run: AsyncParsableCommand {
         options.draw = draw?.mode ?? .words
         options.contradictions = contradictions
         options.shopDetails = shopDetails
-        if engine == .claude {
-            // Every step goes in the ledger under milestone 7 (A2), whose budget counts its own lines,
-            // and a run starts only when that budget has room for the step limit.
+        if claudeSeated {
+            // Every request goes in the ledger under milestone 7 (A2), the planner's and overseer's
+            // as the executor's (A4), whose budget counts its own lines, and a run starts only when
+            // that budget has room for the step limit.
             let pass = out.path.hasPrefix(ThresholdPaths.runs.path + "/") ? String(out.path.dropFirst(ThresholdPaths.runs.path.count + 1)) : out.lastPathComponent
             options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: ThresholdPaths.claudeUse), pass: pass, cap: options.stepLimit,
                                                     milestoneCap: claudeMilestoneCap ?? ClaudeBudget.milestone7.cap, milestone: ClaudeBudget.milestone7.milestone)
@@ -328,7 +332,7 @@ struct Run: AsyncParsableCommand {
             guard let arrangement, (try? Arrangement.parse(arrangement, layer: Engine.localStandIns))?.planning != nil else { throw ValidationError("--oversee-every needs a planning seat in --arrangement") }
         }
         if let claudeMilestoneCap {
-            guard engine == .claude else { throw ValidationError("--claude-milestone-cap is for Claude in a seat") }
+            guard claudeSeated else { throw ValidationError("--claude-milestone-cap is for Claude in a seat") }
             guard claudeMilestoneCap > ClaudeBudget.milestone7.cap else { throw ValidationError("--claude-milestone-cap only raises milestone 7's \(ClaudeBudget.milestone7.cap)") }
         }
         guard variant == .standard || local == .omlx || (variant == .dateOfBirth && local == .scripted) else {
