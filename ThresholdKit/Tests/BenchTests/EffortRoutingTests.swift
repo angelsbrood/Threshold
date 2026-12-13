@@ -52,7 +52,12 @@ struct EffortRoutingTests {
             EffortRouting.Row(id: "b2", traits: Self.traits(notes: 1, people: 1), low: [], medium: []),
         ]
         #expect(EffortRouting.findings(rows)?.contains(where: \.separates) == false)
-        #expect(EffortRouting.report(rows).last == "no plain trait separates the misses: Clef decides (PLAN-M7, A8)")
+        let report = EffortRouting.report(rows)
+        #expect(report.last == "no plain trait separates the misses: Clef decides (PLAN-M7, A8)")
+        // A flag the fixed miss lacks routes every ask, and its row still names it, in full.
+        #expect(report.contains { $0.hasPrefix("  asked contradiction or not ") && $0.hasSuffix("routes 2/2, 1 of 1 asks low got right") })
+        #expect(!report.contains { $0.contains("always") })
+        #expect(report.contains { $0.hasPrefix("  kind order  ") }, "a kind given as data reads without an article (every ask here is an order)")
         let quiet = [EffortRouting.Row(id: "c1", traits: Self.traits(), low: [], medium: [])]
         #expect(EffortRouting.findings(quiet) == nil && EffortRouting.report(quiet).last == "no miss for medium to fix: nothing to route")
     }

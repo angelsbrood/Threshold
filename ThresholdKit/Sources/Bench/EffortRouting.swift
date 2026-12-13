@@ -51,13 +51,14 @@ public enum EffortRouting {
             Trait(name: name, value: value) { "\(name) ≥ \(Int($0))" }
         }
         func flag(_ name: String, _ value: @escaping @Sendable (DrawTraits) -> Bool) -> Trait {
-            Trait(name: name, value: { value($0) ? 1 : 0 }) { $0 > 0 ? name : "always" }
+            // A miss medium fixes without it routes every ask: the rule says so, and still names it.
+            Trait(name: name, value: { value($0) ? 1 : 0 }) { $0 > 0 ? name : "\(name) or not" }
         }
         return [score("conflict", \.conflict), score("missing", \.missing), score("ask", \.ask),
                 count("notes") { Double($0.notes) }, count("people") { Double($0.people) }]
             + ["profile", "ask-first", "missing", "contradiction"].map { part in flag("asked \(part)") { $0.parts.contains(part) } }
             + [flag("asked anything") { !$0.parts.isEmpty }]
-            + kinds.map { kind in flag("a \(kind)") { $0.kind == kind } }
+            + kinds.map { kind in flag("kind \(kind)") { $0.kind == kind } }
     }
 
     /// One trait's best rule: the lowest threshold that still routes every miss medium fixes,
@@ -115,8 +116,9 @@ public enum EffortRouting {
             return lines
         }
         lines.append("each trait's rule, sending every miss medium fixes to medium:")
+        let width = findings.map(\.rule.count).max()! + 2
         for finding in findings {
-            lines.append("  " + finding.rule.padding(toLength: 26, withPad: " ", startingAt: 0)
+            lines.append("  " + finding.rule.padding(toLength: width, withPad: " ", startingAt: 0)
                          + "routes \(finding.routed)/\(finding.asks), \(finding.hitsRouted) of \(finding.hits) asks low got right" + (finding.separates ? "  separates" : ""))
         }
         lines.append("")
