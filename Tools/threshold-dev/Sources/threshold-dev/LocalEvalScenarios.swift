@@ -50,6 +50,12 @@ extension LocalCommand.Eval {
         @Option(help: "With a local executor: the screens each of its requests carries, the one now included (decision 2: 5 for Inkling). Default: the executor's own, 3 (probe 1).")
         var executorScreens: Int?
 
+        @Option(help: "With a planning seat (K, I or C in --arrangement's planning seat): how often it oversees the executor, in steps, as run --oversee-every takes it. Required there, so a pass's configuration always names its k (A4).")
+        var overseeEvery: Int?
+
+        @Option(help: "With a local planner that writes (I in --arrangement's planning seat): its reasoning effort for the plan and each oversight, as run --planner-effort takes it, such as minimal (A4). Default: the model's own.")
+        var plannerEffort: String?
+
         @Option(help: "The most steps (provider requests) a run may take: the step-cap curve reads caps up to it.")
         var maxSteps = 30
 
@@ -84,6 +90,14 @@ extension LocalCommand.Eval {
                     throw ValidationError("--executor-effort and --executor-screens are for a local executor: I in --arrangement's execution seat")
                 }
                 if let executorScreens, executorScreens < 1 { throw ValidationError("--executor-screens must be at least 1: the screen now") }
+                if parsed.planning != nil, overseeEvery == nil { throw ValidationError("--arrangement \(arrangement) seats a planner: give --oversee-every, its k (A4)") }
+                if parsed.planning == nil, overseeEvery != nil { throw ValidationError("--oversee-every is for a planning seat: --arrangement \(arrangement) has none") }
+                if let overseeEvery, overseeEvery < 1 { throw ValidationError("--oversee-every must be at least 1") }
+                if plannerEffort != nil, !parsed.writingLocalPlanner { throw ValidationError("--planner-effort is a local planner's that writes: I in --arrangement's planning seat") }
+            } else if plannerEffort != nil {
+                throw ValidationError("--planner-effort is a local planner's that writes: give --arrangement with I in its planning seat")
+            } else if overseeEvery != nil {
+                throw ValidationError("--oversee-every is for a planning seat: give --arrangement with one")
             } else if executorEffort != nil || executorScreens != nil {
                 throw ValidationError("--executor-effort and --executor-screens are for a local executor: give --arrangement with I in its execution seat")
             } else if options.claudeCap != nil {
@@ -101,12 +115,13 @@ extension LocalCommand.Eval {
 
         func run() async throws {
             let options = options, provider = provider, maxSteps = maxSteps, parallel = parallel, room = room.settings
-            let scenarios = URL(filePath: scenarios), withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens
+            let scenarios = URL(filePath: scenarios), withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens,
+                overseeEvery = overseeEvery, plannerEffort = plannerEffort
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
             let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }
             try await Interrupt.cancelling(tag: "eval") {
-                try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, maxSteps: maxSteps,
-                                        parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified).run()
+                try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
+                                        plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified).run()
             }
         }
 
@@ -137,6 +152,10 @@ final class ScenariosEval: EvalReport {
     let arrangement: Arrangement?
     let executorEffort: String?
     let executorScreens: Int?
+    /// A planning seat's k (A4); nil without one.
+    let overseeEvery: Int?
+    /// A writing local planner's effort (A4); nil for the model's own.
+    let plannerEffort: String?
     let maxSteps: Int
     let parallel: Int
     let room: RoomManager.Settings
@@ -145,13 +164,15 @@ final class ScenariosEval: EvalReport {
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
     let stratified: (least: Int, count: Int)?
 
-    init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, maxSteps: Int,
+    init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil) {
         self.stratified = stratified
         self.provider = provider
         self.arrangement = arrangement
         self.executorEffort = executorEffort
         self.executorScreens = executorScreens
+        self.overseeEvery = overseeEvery
+        self.plannerEffort = plannerEffort
         self.maxSteps = maxSteps
         self.parallel = parallel
         self.room = room
@@ -188,6 +209,8 @@ final class ScenariosEval: EvalReport {
         if let arrangement { settings["arrangement"] = "\(arrangement)" } else { settings["provider"] = provider.rawValue }
         if let executorEffort { settings["executorEffort"] = executorEffort }
         if let executorScreens { settings["executorScreens"] = "\(executorScreens)" }
+        if let overseeEvery { settings["overseeEvery"] = "\(overseeEvery)" }
+        if let plannerEffort { settings["plannerEffort"] = plannerEffort }
         if withholdNeeds { settings["withholdNeeds"] = "on" }
         if let stratified { settings["stratified"] = "\(stratified.least) a cell, about \(stratified.count)" }
         if local == .omlx { settings.merge(layerModels.identity) { $1 } }
@@ -215,12 +238,12 @@ final class ScenariosEval: EvalReport {
                                       milestone: ClaudeBudget.milestone7.milestone)
             note("Claude's cap for this pass: \(cap) requests; the ledger has \(ClaudeBudget.milestone7.cap - ledger.used(milestone: ClaudeBudget.milestone7.milestone)) of milestone 7's \(ClaudeBudget.milestone7.cap) left")
         }
-        note("scenarios by \(local.rawValue), " + (arrangement.map { "the arrangement \($0)" + (executorEffort.map { ", the executor at \($0)" } ?? "") + (executorScreens.map { ", \($0) screens a request" } ?? "") } ?? "the provider \(provider.rawValue)")
+        note("scenarios by \(local.rawValue), " + (arrangement.map { "the arrangement \($0)" + (executorEffort.map { ", the executor at \($0)" } ?? "") + (executorScreens.map { ", \($0) screens a request" } ?? "") + (overseeEvery.map { ", overseen every \($0) steps" } ?? "") + (plannerEffort.map { ", the planner at \($0)" } ?? "") } ?? "the provider \(provider.rawValue)")
              + ": \(chosen.count) scenarios over \(households.count) households"
              + (withholdNeeds ? ", \(planned.count - chosen.count) with their needs withheld" : "") + ", \(parallel) at a time"
              + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
 
-        let pass = Pass(out: out, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, budget: budget, maxSteps: maxSteps,
+        let pass = Pass(out: out, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery, plannerEffort: plannerEffort, budget: budget, maxSteps: maxSteps,
                         room: room, setup: setup, ground: ground)
         var cut = 0, recorded = 0, finished = 0
         var halted: String?
@@ -329,6 +352,8 @@ final class ScenariosEval: EvalReport {
         var arrangement: Arrangement?
         var executorEffort: String?
         var executorScreens: Int?
+        var overseeEvery: Int?
+        var plannerEffort: String?
         var budget: ClaudeBudget?
         var maxSteps: Int
         var room: RoomManager.Settings
@@ -355,6 +380,8 @@ final class ScenariosEval: EvalReport {
                 try run.arrange(arrangement)
                 run.executorEffort = pass.executorEffort
                 run.executorScreens = pass.executorScreens
+                if let overseeEvery = pass.overseeEvery { run.overseeEvery = overseeEvery }
+                run.plannerEffort = pass.plannerEffort
                 run.claudeBudget = pass.budget
             }
             run.today = ScenarioCheck.today(scenario)
@@ -450,5 +477,10 @@ private extension Arrangement {
     /// Whether a local model drives the room.
     var localExecutor: Bool {
         if case .local = execution { true } else { false }
+    }
+
+    /// Whether a local planner writes the plan (I): Clef oversees through the judgment instead.
+    var writingLocalPlanner: Bool {
+        if case .local(let model)? = planning { model != Engine.clef } else { false }
     }
 }
