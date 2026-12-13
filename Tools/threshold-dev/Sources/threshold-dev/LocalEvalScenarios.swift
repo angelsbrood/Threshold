@@ -143,10 +143,11 @@ final class ScenariosEval: EvalReport {
              + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
 
         let pass = (out: out, provider: provider, maxSteps: maxSteps, room: room, setup: setup, ground: ground)
+        var cut = 0, recorded = 0
         try await withThrowingTaskGroup(of: ScenarioLine.self) { group in
             var next = 0
             func add() {
-                guard next < left.count else { return }
+                guard next < left.count, !Task.isCancelled else { return }
                 let plan = left[next], family = families[plan.folder]!
                 guard let read = households[plan.scenario.file.household] else { return }
                 group.addTask { await Self.run(plan, family: family, household: read, pass: pass) }
@@ -154,12 +155,22 @@ final class ScenariosEval: EvalReport {
             }
             for _ in 0..<parallel { add() }
             while let line = try await group.next() {
+                // A stopped pass (SIGINT) records no run it cut short, and starts no other:
+                // --resume runs them.
+                if Task.isCancelled {
+                    cut += 1
+                    continue
+                }
                 try results.append(line)
+                recorded += 1
                 note(ScenarioReport.pad(line.folder, 34) + (line.success ? "success  " : "no       ") + (line.error.map { "failed: \($0)" } ?? (line.ending?.rawValue ?? "no end"))
                      + (line.score?.why.map { "; \($0)" } ?? "") + (line.heard.isEmpty ? "" : "; HEARD \(line.heard.count)")
                      + (line.invariantsFailed.isEmpty ? "" : "; INVARIANT FAILED") + ", \(line.steps) steps" + String(format: ", %.0f s", line.seconds))
                 add()
             }
+        }
+        if Task.isCancelled {
+            note("stopped: \(recorded) run\(recorded == 1 ? "" : "s") recorded; \(cut) cut short and \(left.count - recorded - cut) not started, neither recorded: --resume \(out.path) runs them")
         }
         note("")
         ScenarioReport.lines(results.lines, maxSteps: maxSteps, sealed: sealedPass != nil).forEach(note)
