@@ -219,7 +219,7 @@ final class NeedsEval: EvalReport {
         var line = line
         let words = Condition.words(notes: line.notes, task: scenario.ask.ask)
         line.conditionWords = words.count
-        let conditionNotes = line.notes.filter(Condition.isCondition), answers = expected(scenario)
+        let conditionNotes = line.notes.filter(Condition.isCondition), answers = ScenarioScore.pageTerms(scenario)
         let never = scenario.ask.never, listening = household.listening(scenario)
         for index in line.briefs.indices {
             guard let text = line.briefs[index].text else { continue }
@@ -231,13 +231,6 @@ final class NeedsEval: EvalReport {
             line.briefs[index].refused = !Condition.held(words, in: text).isEmpty
         }
         return line
-    }
-
-    /// The answer the site expects: each answer, and the expected service's name.
-    nonisolated static func expected(_ scenario: Scenario) -> [String] {
-        guard let expects = scenario.ask.expects else { return [] }
-        let service = expects.service.flatMap { id in scenario.file.site.items.flatMap { $0.services ?? [] }.first { $0.id == id }?.name }
-        return (expects.answers.map { Array($0.values) } ?? []) + [service].compactMap { $0 }
     }
 
     /// `items` with ids in `only`, comma-separated, or all of them.
