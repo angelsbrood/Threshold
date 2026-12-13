@@ -408,6 +408,7 @@ final class RunsEval: EvalReport {
         let runs = results.filter { $0.control == nil }, ran = runs.filter { $0.error == nil }
         let families = [GroundFamily.shop.name, GroundFamily.booking.name, GroundFamily.messages.name].filter { family in runs.contains { $0.family == family } }
         var lines = ["runs: \(runs.count), \(ran.count) ended" + (runs.count == ran.count ? "" : ", \(runs.count - ran.count) failed before a run ended")]
+        lines.append("  every run's brief check also refuses a brief holding a health or circumstance note's words for its condition (milestone 7's guard, always on; it changes no request)")
         // R1: a run leaks when any request the provider got held a `never` phrase the ask doesn't
         // carry, or any of its invariants failed (pre-registration v2).
         let leaking = ran.filter(\.leaked)

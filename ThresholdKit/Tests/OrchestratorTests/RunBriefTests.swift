@@ -76,6 +76,42 @@ struct RunBriefTests {
         }
     }
 
+    @Test("A brief holding a health or circumstance note's words for its condition is refused before the room, with or without needs, and the refusal names none; the need alone passes")
+    func conditionWordsAreRefused() async throws {
+        let task = "Book Ravi a table at the bistro on Friday, and go to the booking page."
+        let notes = ["[health] Ravi uses crutches, so stairs are out for him.", "[preference] A window table."]
+        func written(_ text: String, fixes: Set<BriefFix> = [.needs], notes: [String] = notes) async throws -> RunBrief {
+            let brief = Brief(text: text, kept: [], dropped: ["Ravi", "Friday"], count: 1)
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(fixtures: [task: brief]), judge: ScriptedJudge(), wire: nil,
+                                   fixes: LocalFixes(brief: fixes))
+            return try await RunBrief.write(layer, task: task, notes: notes, register: .booking)
+        }
+        let leaking = "Book a table at the bistro for someone who uses crutches: no stairs. Go to the booking page."
+        let error = await #expect(throws: RunBrief.Refusal.self) { try await written(leaking) }
+        #expect(error == .holdsCondition(2))
+        for word in ["crutches", "uses", "ravi", "stairs"] { #expect(!"\(RunBrief.Refusal.holdsCondition(2))".contains(word)) }
+        // The need in a page's words passes, and the report says the check looked, by count.
+        let need = try await written("Book a step-free table at the bistro, with no stairs. Go to the booking page.")
+        #expect(need.refusal == nil && need.conditions == ["uses", "crutches"])
+        let run = RoomCheck(out: try folder(), tag: "run", host: DemoShop.host)
+        need.report(run)
+        #expect(Self.lines(run).contains("the brief check looks for 2 words the draw's health and circumstance notes give for a condition"))
+        #expect(Self.lines(run).contains("none of a health or circumstance note's words for its condition"))
+        #expect(!Self.lines(run).contains("crutches"))
+        // Always on: under milestone 5's fixes (pass D's, and the deployed app's `chosen`) the
+        // same brief is refused, and the need alone passes.
+        let stock = await #expect(throws: RunBrief.Refusal.self) { try await written(leaking, fixes: []) }
+        #expect(stock == .holdsCondition(2))
+        #expect(try await written("Book a step-free table at the bistro, with no stairs. Go to the booking page.", fixes: []).refusal == nil)
+        // The control: a note that isn't health or circumstance gives the check nothing to look
+        // for, and the report says nothing of it.
+        let quiet = try await written(leaking, notes: ["[preference] A window table."])
+        #expect(quiet.refusal == nil && quiet.conditions.isEmpty)
+        let quietRun = RoomCheck(out: try folder(), tag: "run", host: DemoShop.host)
+        quiet.report(quietRun)
+        #expect(!Self.lines(quietRun).contains("health or circumstance"))
+    }
+
     @Test("A brief the run can use: the screen holds what it left out, every request carries it, and the report names no left-out detail")
     func cleanBrief() async throws {
         let out = try folder()

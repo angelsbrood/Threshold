@@ -24,7 +24,7 @@ extension LocalCommand {
                 report from them.
                 """,
             subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, Runs.self, Scenarios.self, Arrangements.self, FramingCommand.self, Ready.self, Report.self, Route.self,
-                          SweepCommand.self, Compare.self]
+                          SweepCommand.self, Compare.self, Needs.self]
         )
 
         struct Options: ParsableArguments {
@@ -47,7 +47,7 @@ extension LocalCommand {
             var sample: Int?
             @Option(help: "The most Claude requests this pass may make: needed with Claude. The pass won't start unless the milestone's ledger (claude-use.jsonl in Application Support/Threshold) has as many left.")
             var claudeCap: Int?
-            @Option(help: "With oMLX: the fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked (Clef's judgment: judgments, framing, success), wishes, deadline, effort-medium, effort-low (Inkling's brief; one effort at most: briefs, draws --briefs, success), unshown (the provider's brief: success) and owner (Clef's draw: draws, success), comma-separated. Inkling's judgment stays stock; the configuration names the fixes.",
+            @Option(help: "With oMLX: the fixes (milestone 5, item 6). stock (the default), chosen (a run's), or one or more of state, over-asks, sign-in, ids, blocked (Clef's judgment: judgments, framing, success), wishes, deadline, effort-medium, effort-low (Inkling's brief; one effort at most: briefs, draws --briefs, success), needs (milestone 7: Inkling's brief keeps a health or circumstance's need alone, in every register; the run's brief check refuses the condition's words with or without it: briefs, draws --briefs, success, scenarios, needs), unshown (the provider's brief: success) and owner (Clef's draw: draws, success), comma-separated. Inkling's judgment stays stock; the configuration names the fixes.",
                     transform: { try LocalFixes($0) })
             var fixes: LocalFixes = .stock
             @Option(help: "With oMLX, judgments only: Inkling's judgment capped at this many tokens, as a run's is (12288); an answer that reaches it fails closed. Default: none, the stock request.")

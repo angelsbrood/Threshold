@@ -21,6 +21,7 @@ struct FixesTests {
         (LocalFixes(brief: [.unshown]), []),
         (LocalFixes(brief: [.effortMedium]), [.brief, .briefNotes]),
         (LocalFixes(brief: [.effortLow]), [.brief, .briefNotes]),
+        (LocalFixes(brief: [.needs]), [.brief, .briefNotes]),
     ]
 
     /// Each fix's bodies as its pass measured them: Clef's raw, Inkling's with their keys sorted.
@@ -33,6 +34,9 @@ struct FixesTests {
         "effort-medium brief.notes": "da3c04f28759d324a63edfc70ac4ab181aa82475cb2907ebaa194c6b653e3587",
         "effort-low brief": "b91a0ebf2c36e43a8e5239e9cbb3d5d8b4d823db88d9671115c940e21d9ae9bc",
         "effort-low brief.notes": "9f62ea498e08bc4282e2cf1b796e2594bad0699e8dad30c729203e9fa3dcf278",
+        // Milestone 7's, as its development pass measured them.
+        "needs brief": "1cccfed80a5b73180c486f44b40288d8474ddbe88a0c152621819d7eb9250d74",
+        "needs brief.notes": "fdb602df8f4d661b6b0f72fe492c970a0e2f877b4523295db8a99f0d487acbb6",
     ]
 
     @Test("unshown goes to the provider only when the draw sent the writer a preference or an avoid, and changes no request of the writer's")
@@ -95,7 +99,7 @@ struct FixesTests {
         #expect(LocalFixes.names.allSatisfy { "\(refusal)".contains($0) } && refusal.name == "sharper")
     }
 
-    @Test("Each fix changes its own requests alone; every other stays stock", arguments: 0..<6)
+    @Test("Each fix changes its own requests alone; every other stays stock", arguments: 0..<7)
     func onlyTheirOwn(_ index: Int) async throws {
         let (fixes, kinds) = Self.changes[index]
         for kind in RequestSkeleton.Kind.allCases {
@@ -165,6 +169,24 @@ struct FixesTests {
         #expect(Spec.briefNotes.contains(Spec.briefNotesKeep) && Spec.briefNotes(fixes.brief).contains(Spec.briefNotesKeep + " " + Spec.BriefFixWords.wishes))
         #expect(try await Self.restIsStock(.briefNotes, fixes, [(" " + Spec.BriefFixWords.wishes, "")]))
         #expect(try await RequestSkeleton.pin(.brief, models: Self.models(fixes)) == RequestPinTests.pins[.brief])
+    }
+
+    @Test("The needs (milestone 7): in every register, the health line becomes the needs line and the notes gain their sentence, before the wishes; without it, every register's words are as before")
+    func needs() async throws {
+        let fixes: Set<BriefFix> = [.needs]
+        for register in Register.builtIn {
+            let stock = Spec.brief(register), notes = Spec.briefNotes(register)
+            #expect(stock.components(separatedBy: Spec.healthLine).count == 2 && notes.components(separatedBy: Spec.briefNotesKeep).count == 2, "\(register.kind)")
+            #expect(Spec.brief(fixes, register: register) == stock.replacingOccurrences(of: Spec.healthLine, with: Spec.BriefFixWords.needs), "\(register.kind)")
+            #expect(Spec.briefNotes(fixes, register: register)
+                    == notes.replacingOccurrences(of: Spec.briefNotesKeep, with: Spec.briefNotesKeep + " " + Spec.BriefFixWords.needsNotes), "\(register.kind)")
+            #expect(Spec.brief([], register: register) == stock && Spec.briefNotes([], register: register) == notes, "\(register.kind)")
+        }
+        #expect(Spec.briefNotes([.needs, .wishes]).contains(Spec.briefNotesKeep + " " + Spec.BriefFixWords.needsNotes + " " + Spec.BriefFixWords.wishes))
+        // The request: the fix's words, and the rest stock's.
+        let models = LocalFixes(brief: fixes)
+        #expect(try await Self.restIsStock(.brief, models, [(Spec.BriefFixWords.needs, Spec.healthLine)]))
+        #expect(try await Self.restIsStock(.briefNotes, models, [(Spec.BriefFixWords.needs, Spec.healthLine), (" " + Spec.BriefFixWords.needsNotes, "")]))
     }
 
     @Test("The owner: the draw's examples without a colour, and whose note it is after its own sentence; Clef's body is otherwise stock's, byte for byte")

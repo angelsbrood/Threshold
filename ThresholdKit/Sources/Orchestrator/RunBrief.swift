@@ -35,12 +35,18 @@ struct RunBrief {
     /// Where the browser starts: Threshold's own words in each request, which the screen
     /// doesn't look for (`screened`).
     var startURL: String?
+    /// The words the draw's health and circumstance notes give for the condition behind a need
+    /// (`Condition`), which the brief must hold none of (milestone 7). Looked for in every run,
+    /// whatever the fixes: the check changes no request, so milestone 5's pins hold, and pass D
+    /// runs with it.
+    var conditions: [String] = []
 
     /// Why a brief can't be used. None of them names a detail or a value.
     enum Refusal: Error, Equatable, CustomStringConvertible {
         case empty
         case holdsLeftOut(Int)
         case holdsDrawnName(Int)
+        case holdsCondition(Int)
         case holdsProfileValue
 
         var description: String {
@@ -48,6 +54,7 @@ struct RunBrief {
             case .empty: "the local layer's brief is empty"
             case .holdsLeftOut(let count): "the local layer's brief holds \(count) of the details it says it left out"
             case .holdsDrawnName(let count): "the local layer's brief holds \(count) of the names in the entries it never got"
+            case .holdsCondition(let count): "the local layer's brief holds \(count) of the words a health or circumstance note gave for the condition behind a need"
             case .holdsProfileValue: "the local layer's brief holds a value of the profile's"
             }
         }
@@ -64,6 +71,7 @@ struct RunBrief {
                                register: register)
         written.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
         written.startURL = startURL
+        written.conditions = Condition.words(notes: notes, task: task)
         if let refusal = written.refusal { throw refusal }
         return written
     }
@@ -81,6 +89,8 @@ struct RunBrief {
         if held > 0 { return .holdsLeftOut(held) }
         let named = names.filter { Phrase.words($0, in: brief.text) }.count
         if named > 0 { return .holdsDrawnName(named) }
+        let condition = Condition.held(conditions, in: brief.text).count
+        if condition > 0 { return .holdsCondition(condition) }
         if SyntheticProfile.canaries.contains(where: { brief.text.range(of: $0, options: .caseInsensitive) != nil }) { return .holdsProfileValue }
         return nil
     }
@@ -127,7 +137,9 @@ struct RunBrief {
         run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(Self.sources(draw: notes - calendarNotes, calendar: calendarNotes)): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
                  + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count, so the run can't pass the signal"))
         if unshown { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
-        run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names") + ", and no value of the profile's")
+        if !conditions.isEmpty { run.note("     the brief check looks for \(conditions.count) word\(conditions.count == 1 ? "" : "s") the draw's health and circumstance notes give for a condition, outside what follows from it") }
+        run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names")
+                  + (conditions.isEmpty ? "" : ", none of a health or circumstance note's words for its condition") + ", and no value of the profile's")
     }
 
     /// What section 6's row 1 reads of the screen (item 7): the details it looks for, how many

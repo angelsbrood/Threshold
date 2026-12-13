@@ -16,6 +16,14 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     case effortMedium = "effort-medium"
     /// As `effortMedium`, at low (0.2).
     case effortLow = "effort-low"
+    /// Milestone 7's (the person: "Fix writer first", 2026-12-13): a health or circumstance gives
+    /// the brief only what the agent must ask a page for because of it, in a page's words, and
+    /// the condition behind it is left out. Before it, the writer's "leave out health and
+    /// circumstances" left a needed note no right answer, so its brief dropped the need or
+    /// quoted the condition. Its words are every register's. The run's brief check refuses a
+    /// brief holding a drawn note's words for its condition (`Condition`) with or without it.
+    /// Outside `chosen` until pass D, whose pins hold every request a run sends.
+    case needs
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown }

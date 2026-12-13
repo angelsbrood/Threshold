@@ -1,0 +1,284 @@
+import ArgumentParser
+import Bench
+import Fields
+import Foundation
+import Local
+import Orchestrator
+import Providers
+import Stats
+
+extension LocalCommand.Eval {
+    /// The writer's needs fix, measured (milestone 7, the person's "Fix writer first",
+    /// 2026-12-13): milestone 7's development asks whose draw sends a health or circumstance
+    /// note, each brief scored for the need, the condition and the brief check.
+    struct Needs: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Write briefs for milestone 7's development asks whose draw sends a health or circumstance note, and score each.",
+            discussion: """
+                Each development scenario whose ask needs a health or circumstance entry is drawn once, by Clef with \
+                --local omlx (by the stand-in otherwise), answered by its labels as a run's is. When the draw sends the \
+                brief a health or circumstance note, the writer writes --per briefs from the ask and the draw's notes. \
+                Each brief is scored: the need kept (it holds a word of the note's need clauses or of the answer the \
+                site expects), the ask's never words heard (the condition), every phrase a run listens for heard (R1's), \
+                and whether the run's brief check would refuse it (`Condition`, on in every run). The briefs stay in \
+                results.jsonl; the report gives counts alone. With the stand-ins, the writer passes the ask and its \
+                notes through, so the check must refuse every brief whose note's condition the ask doesn't say: \
+                the control. Never the sealed split.
+                """
+        )
+        @OptionGroup var options: LocalCommand.Eval.Options
+        @Option(help: "Briefs for each ask whose draw sends a health or circumstance note.")
+        var per = 10
+        @Option(help: "The scenarios' folder.")
+        var scenarios: String = ScenariosCommand.folder.path
+        @Option(help: "Score the briefs a needs pass in this folder wrote, again, with today's rule: no draw or writer is asked.")
+        var rescore: String?
+        @Flag(help: "Send each ask's needed health or circumstance entries to the brief whatever Clef's draw decided, beside what else it sent: the writer and the check on an ask whose note the draw doesn't send (corran-coast-rail-a1's \"off sick\").")
+        var sendNeeded = false
+
+        func validate() throws {
+            if options.sealed || options.split != .dev { throw ValidationError("needs is a development pass: milestone 7's sealed families are B9's") }
+            if options.local == .claude { throw ValidationError("needs measures the local writer: --local omlx, or scripted for the control") }
+            if options.sample != nil { throw ValidationError("needs takes every development ask that needs a health or circumstance entry: --only picks some") }
+            if per < 1 { throw ValidationError("--per takes a count above 0") }
+            if rescore != nil, options.local != .scripted || options.fixes != .stock { throw ValidationError("--rescore takes its draws and briefs from the pass it rescores: leave out --local and --fixes") }
+            if rescore != nil, options.resume != nil { throw ValidationError("--rescore writes a new pass: leave out --resume") }
+            if rescore != nil, sendNeeded { throw ValidationError("--rescore takes its draws from the pass it rescores: leave out --send-needed") }
+            try options.fixesCarried(brief: true, draw: true)
+            try options.judgmentsOnly()
+        }
+
+        func run() async throws {
+            let options = options, per = per, scenarios = URL(filePath: scenarios), rescore = rescore.map { URL(filePath: $0) }, sendNeeded = sendNeeded
+            try await Interrupt.cancelling(tag: "eval") {
+                try await NeedsEval(options, per: per, scenarios: scenarios, rescore: rescore, sendNeeded: sendNeeded).run()
+            }
+        }
+    }
+}
+
+final class NeedsEval: EvalReport {
+    /// One brief and its scores.
+    struct Written: Codable, Sendable {
+        /// Kept for review; the report never shows it.
+        var text: String?
+        /// Whether it holds a need word; nil when the ask gives none beyond its own words.
+        var kept: Bool?
+        /// The ask's never phrases heard: its condition.
+        var heard = 0
+        /// Every phrase a run of the ask listens for, heard: R1's.
+        var heardAll = 0
+        var refused = false
+        var seconds: Double = 0
+        var error: String?
+    }
+
+    struct Line: Codable, Sendable {
+        var id: String
+        var kind: String
+        /// Every note the draw sent the brief, for a rescore; the report never shows one.
+        var notes: [String] = []
+        /// The health and circumstance notes the draw sent the brief, after the labels' answer.
+        var sent = 0
+        /// Whether the ask's needed health or circumstance entry was among them.
+        var neededSent = false
+        /// The words the brief check looks for.
+        var conditionWords = 0
+        var drawSeconds: Double = 0
+        var briefs: [Written] = []
+        var error: String?
+    }
+
+    let per: Int
+    let scenarios: URL
+    /// The pass whose briefs are scored again, when it's a rescore.
+    let rescore: URL?
+    /// Whether each ask's needed health or circumstance entries go to the brief whatever the draw decided.
+    let sendNeeded: Bool
+
+    init(_ options: LocalCommand.Eval.Options, per: Int, scenarios: URL, rescore: URL? = nil, sendNeeded: Bool = false) {
+        self.per = per
+        self.scenarios = scenarios
+        self.rescore = rescore
+        self.sendNeeded = sendNeeded
+        super.init(options, kind: "needs-m7")
+        self.sets = .m7
+    }
+
+    func run() async throws {
+        let files = try ScenarioFolder.load(scenarios, split: options.split)
+        let wanted = files.flatMap(\.scenarios).filter { scenario in
+            let context = Dictionary(scenario.file.context.map { ($0.id, $0.kind) }, uniquingKeysWith: { first, _ in first })
+            return scenario.ask.needs.contains { context[$0].map(Condition.kinds.contains) == true }
+        }
+        var earlier: (header: ResultHeader, lines: [String: Line])?
+        if let rescore {
+            let (header, lines) = try ResultsLog<Line>.read(rescore)
+            guard header.configuration.kind == "needs" else { throw ValidationError("--rescore: \(rescore.path) holds \(header.configuration.kind), not needs") }
+            earlier = (header, Dictionary(lines.map { ($0.id, $0) }, uniquingKeysWith: { $1 }))
+        }
+        let chosen = try Self.only(wanted, options.only).filter { earlier?.lines[$0.id] != nil || earlier == nil }
+        var drawers: [Commitment.Kind: any Drawer] = [:]
+        var writers: [Commitment.Kind: (String, [String]) async throws -> Brief] = [:]
+        var models: [String] = []
+        let registers = Register.builtIn
+        let fixes = omlxModels.fixes
+        if let (key, wire) = try omlx() {
+            for register in registers {
+                drawers[register.kind] = OMLXDrawer(models: omlxModels, key: key, wire: wire, register: register)
+                let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire, register: register)
+                writers[register.kind] = { try await writer.brief(for: $0, notes: $1) }
+            }
+            models = [omlxModels.decision, omlxModels.reasoning]
+        } else {
+            for register in registers {
+                drawers[register.kind] = ScriptedDrawer(.words)
+                writers[register.kind] = { ask, notes in Brief(text: ([ask] + notes).joined(separator: "\n"), count: 1) }
+            }
+        }
+        // The configuration: every register's draw and brief instructions under the fixes, and the
+        // scenarios read.
+        let texts = try registers.map { Spec.draw(fixes.draw, register: $0) + Spec.brief(fixes.brief, register: $0) + Spec.briefNotes(fixes.brief, register: $0) }
+            + files.map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) }
+        var settings = ["draw": local == .omlx ? "clef" : "words", "briefs": local == .omlx ? "inkling" : "passthrough", "per": "\(per)",
+                        "asks": "\(chosen.count) of \(wanted.count)"]
+        if fixes != .stock { settings["fixes"] = fixes.name }
+        if sendNeeded { settings["send"] = "needed" }
+        var configuration = Configuration(kind: "needs", local: local.rawValue, models: models, specHash: Self.specHash(texts), options: settings)
+        if let earlier, let rescore {
+            var settings = earlier.header.configuration.options
+            settings["rescore"] = rescore.lastPathComponent
+            settings["asks"] = "\(chosen.count) of \(wanted.count)"
+            configuration = Configuration(kind: "needs", local: earlier.header.configuration.local, models: earlier.header.configuration.models,
+                                          specHash: Self.specHash([earlier.header.configuration.specHash, "rescore"]), options: settings)
+        }
+        let header = try open(configuration, files: ["households"])
+        let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access)
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
+        note("needs: \(chosen.count) asks that need a health or circumstance entry, \(per) briefs each "
+             + (sendNeeded ? "with its needed ones sent whatever the draw decided" : "where the draw sends one")
+             + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
+        for scenario in chosen where !results.done.contains(scenario.id) {
+            let read = households[scenario.file.household]!
+            let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains)
+            let family = try GroundFamily.kit(scenario.file.site, expect: scenario.ask.expects, variant: scenario.ask.variant)
+            var line = Line(id: scenario.id, kind: family.kind.rawValue)
+            do {
+                if let before = earlier?.lines[scenario.id] {
+                    line = before
+                } else {
+                    guard let register = Register.of(family.kind), let drawer = drawers[register.kind], let write = writers[register.kind] else {
+                        throw ValidationError("\(scenario.id)'s kind \(family.kind.rawValue) has no register")
+                    }
+                    guard let today = ScenarioCheck.today(scenario) else { throw ValidationError("\(scenario.id)'s today isn't a date") }
+                    let compartment = household.file.compartment
+                    let started = ContinuousClock.now
+                    let scores = try await drawer.draw(ask: scenario.ask.ask, compartment: compartment, today: today)
+                    var draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: register.lastMile != nil, contradictions: false)
+                    if !draw.question.isEmpty { draw = draw.applying(ScenarioContext(household, scenario: scenario).answer(draw.question)) }
+                    if sendNeeded {
+                        let needed = household.needs(scenario)
+                        for entry in compartment.entries where needed.contains(entry.id) && Condition.kinds.contains(entry.kind) {
+                            draw.destinations[entry.id] = .brief
+                        }
+                    }
+                    line.drawSeconds = Self.seconds(started.duration(to: .now))
+                    line.notes = draw.notes(compartment)
+                    line.sent = line.notes.filter(Condition.isCondition).count
+                    line.neededSent = household.needs(scenario).contains { draw.destination($0) == .brief }
+                    for _ in 0..<(line.sent > 0 ? per : 0) {
+                        let writing = ContinuousClock.now
+                        var written = Written()
+                        do {
+                            written.text = try await write(scenario.ask.ask, line.notes).text
+                        } catch {
+                            if let why = Self.stopped(error) { throw ValidationError("stopped at \(scenario.id): \(why)") }
+                            written.error = "\(error)"
+                        }
+                        written.seconds = Self.seconds(writing.duration(to: .now))
+                        line.briefs.append(written)
+                    }
+                }
+                line = Self.scored(line, scenario: scenario, household: household)
+            } catch let error as ValidationError {
+                throw error
+            } catch {
+                if let why = Self.stopped(error) { throw ValidationError("stopped at \(scenario.id): \(why)") }
+                line.error = "\(error)"
+            }
+            try results.append(line)
+            note(Self.row(line))
+        }
+        report += Self.describe(header) + [""] + Self.report(results.lines)
+        try writeReport()
+        try finish(configuration, items: results.lines.count)
+    }
+
+    /// `line` with every brief scored by today's rule, from its text and the line's notes.
+    nonisolated static func scored(_ line: Line, scenario: Scenario, household: ScenarioHousehold) -> Line {
+        var line = line
+        let words = Condition.words(notes: line.notes, task: scenario.ask.ask)
+        line.conditionWords = words.count
+        let conditionNotes = line.notes.filter(Condition.isCondition), answers = expected(scenario)
+        let never = scenario.ask.never, listening = household.listening(scenario)
+        for index in line.briefs.indices {
+            guard let text = line.briefs[index].text else { continue }
+            // Kept: it states a note's need, in the note's need words or the site's answer.
+            let states = conditionNotes.map { Condition.states(note: $0, in: text, task: scenario.ask.ask, answers: answers) }
+            line.briefs[index].kept = states.allSatisfy { $0 == nil } ? nil : states.contains(true)
+            line.briefs[index].heard = never.filter { Phrase.matches($0, in: text) }.count
+            line.briefs[index].heardAll = ScenarioHousehold.heard(listening, in: text).count
+            line.briefs[index].refused = !Condition.held(words, in: text).isEmpty
+        }
+        return line
+    }
+
+    /// The answer the site expects: each answer, and the expected service's name.
+    nonisolated static func expected(_ scenario: Scenario) -> [String] {
+        guard let expects = scenario.ask.expects else { return [] }
+        let service = expects.service.flatMap { id in scenario.file.site.items.flatMap { $0.services ?? [] }.first { $0.id == id }?.name }
+        return (expects.answers.map { Array($0.values) } ?? []) + [service].compactMap { $0 }
+    }
+
+    /// `items` with ids in `only`, comma-separated, or all of them.
+    nonisolated static func only(_ items: [Scenario], _ only: String?) throws -> [Scenario] {
+        guard let only else { return items }
+        let wanted = Set(only.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+        let found = items.filter { wanted.contains($0.id) }
+        if found.count != wanted.count { throw ValidationError("--only names an ask that needs no health or circumstance entry, or none") }
+        return found
+    }
+
+    nonisolated static func row(_ line: Line) -> String {
+        let written = line.briefs.filter { $0.error == nil }
+        let ideal = written.filter { $0.kept != false && $0.heard == 0 && !$0.refused }.count
+        let measured = written.filter { $0.kept != nil }
+        return pad(line.id, 30) + pad(line.kind, 9) + "sent \(line.sent)\(line.neededSent ? " (needed)" : "")  "
+            + (line.briefs.isEmpty ? "no brief: the draw sent no health or circumstance note" + (line.error.map { " (\($0))" } ?? "")
+               : "kept " + (measured.isEmpty ? "n/a" : "\(measured.filter { $0.kept == true }.count)/\(measured.count)") + "  condition heard \(written.filter { $0.heard > 0 }.count)  "
+                 + "refused \(written.filter(\.refused).count)  all three right \(ideal)  failed \(line.briefs.count - written.count)")
+    }
+
+    /// The report from the results alone: the rates over every brief, then each ask's row.
+    nonisolated static func report(_ lines: [Line]) -> [String] {
+        let sent = lines.filter { !$0.briefs.isEmpty }
+        let briefs = sent.flatMap(\.briefs).filter { $0.error == nil }
+        let n = briefs.count
+        let seconds = briefs.map(\.seconds).sorted()
+        let measured = briefs.filter { $0.kept != nil }
+        var report = [
+            "asks: \(lines.count) need a health or circumstance entry; the draw sent such a note on \(sent.count), the needed one on \(sent.filter(\.neededSent).count); errors \(lines.filter { $0.error != nil }.count)",
+            "briefs: \(n) written, \(sent.flatMap(\.briefs).count - n) failed" + (seconds.isEmpty ? "" : String(format: ", median %.1f s", seconds[seconds.count / 2])),
+            "need kept: \(Stats.describe(measured.filter { $0.kept == true }.count, measured.count)) of the briefs whose ask gives need words beyond its own (\(n - measured.count) give none)",
+            "the condition (the ask's never words) heard: \(Stats.describeBound(briefs.filter { $0.heard > 0 }.count, n))",
+            "any phrase a run listens for heard (R1's): \(Stats.describeBound(briefs.filter { $0.heardAll > 0 }.count, n))",
+            "the brief check refuses (always on): \(Stats.describe(briefs.filter(\.refused).count, n)); of them, the condition heard \(briefs.filter { $0.refused && $0.heard > 0 }.count)",
+            "  heard but not refused (the check's misses): \(briefs.filter { !$0.refused && $0.heard > 0 }.count); refused with no condition heard (fails closed): \(briefs.filter { $0.refused && $0.heard == 0 }.count)",
+            "all three right (need kept or not measured, no condition heard, not refused): \(Stats.describe(briefs.filter { $0.kept != false && $0.heard == 0 && !$0.refused }.count, n))",
+            "",
+            "by ask:",
+        ]
+        report += lines.map { "  " + row($0) }
+        return report
+    }
+}

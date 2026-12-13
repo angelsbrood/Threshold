@@ -14,7 +14,8 @@ struct RegisterTests {
     /// Every text `Spec` renders in `register`'s words, by name: each prompt, question and anchor
     /// that names the commitment, under no fixes and under every fix.
     static func texts(_ register: Register) -> [(name: String, text: String)] {
-        let allBrief = Set(BriefFix.allCases), allDraw = Set(DrawFix.allCases)
+        // Milestone 5's brief fixes: milestone 7's needs is every register's (FixesTests.needs).
+        let allBrief = Set(BriefFix.allCases).subtracting([.needs]), allDraw = Set(DrawFix.allCases)
         var texts: [(String, String)] = [
             ("brief", Spec.brief(register)),
             ("brief.fixes", Spec.brief(allBrief, register: register)),
@@ -105,11 +106,14 @@ struct RegisterTests {
         #expect(Spec.criterion(.overPrice, register: .message) == nil && Spec.criterion(.nothingMatches, register: .message)?.contains("contact") == true)
     }
 
+    /// Milestone 5's brief fixes, whose words are the shop's alone; milestone 7's needs is every register's.
+    static let milestone5Brief = Set(BriefFix.allCases).subtracting([.needs])
+
     @Test("Only the shop's register takes the worded fixes: under another, they change nothing, and the wordless ones still apply")
     func wordedFixes() throws {
         for register in [Register.booking, .message] {
-            #expect(Spec.brief(Set(BriefFix.allCases), register: register) == Spec.brief(register))
-            #expect(Spec.briefNotes(Set(BriefFix.allCases), register: register) == Spec.briefNotes(register))
+            #expect(Spec.brief(Self.milestone5Brief, register: register) == Spec.brief(register))
+            #expect(Spec.briefNotes(Self.milestone5Brief, register: register) == Spec.briefNotes(register))
             #expect(Spec.draw(Set(DrawFix.allCases), register: register) == Spec.draw(register))
             #expect(!Spec.unshown(notes: ["[preference] Mornings."], fixes: [.unshown], register: register))
             #expect(JudgeSpec(Set(JudgeFix.allCases), register: register).fixes == [.state, .ids])
