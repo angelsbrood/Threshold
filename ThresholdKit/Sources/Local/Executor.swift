@@ -101,12 +101,12 @@ public final class OMLXExecutor: StepProvider, ClosesAtTheSeal, LocalWired {
 
     /// A run's local executor: `model` on oMLX, through a new wire logging to `log`, with the
     /// local layer's key and endpoint when it has them, else Threshold's key from the keychain.
-    public static func make(model: String, effort: String?, tools: ToolSet.Role = .standard, layer: LocalLayer.Setup?, log: URL) throws -> OMLXExecutor {
+    public static func make(model: String, effort: String?, screens: Int = 3, tools: ToolSet.Role = .standard, layer: LocalLayer.Setup?, log: URL) throws -> OMLXExecutor {
         let (key, endpoint): (String, URL) = switch layer {
         case .omlx(let key, let models)?: (key, models.endpoint)
         case .scripted?, nil: (try LocalKey.login(), OMLXModels.run.endpoint)
         }
-        var settings = Settings(model: model, endpoint: endpoint, effort: effort)
+        var settings = Settings(model: model, endpoint: endpoint, effort: effort, screens: screens)
         settings.tools = tools
         return OMLXExecutor(settings: settings, key: key, wire: try LocalWire(endpoint: endpoint, log: log))
     }

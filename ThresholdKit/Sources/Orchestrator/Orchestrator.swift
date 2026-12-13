@@ -86,6 +86,9 @@ public enum Orchestrator {
         /// A local executor's reasoning effort (milestone 7, A3): "off", or a level oMLX takes, such
         /// as "medium". Nil: the model's default.
         public var executorEffort: String?
+        /// The screens each of a local executor's requests carries, the one now included (milestone 7,
+        /// B7: decision 2 gives Inkling 5). Nil: the executor's own, 3.
+        public var executorScreens: Int?
         /// How often the planning seat oversees the executor, in steps (milestone 7, A4: k, set from
         /// the development runs).
         public var overseeEvery = 5
@@ -287,9 +290,10 @@ public enum Orchestrator {
             case Engine.localStandIns, .local(Engine.clef): throw Refusal(description: "\(execution.name) can't drive a room: a local executor is a model that calls tools, such as Inkling or Qwen4")
             case .local, .claude, .openai, .scripted: break
             }
-            if executorEffort != nil {
-                guard case .local = execution else { throw Refusal(description: "an executor's effort is a local executor's: \(arrangement) has \(execution.name)") }
+            if executorEffort != nil || executorScreens != nil {
+                guard case .local = execution else { throw Refusal(description: "an executor's effort and screens are a local executor's: \(arrangement) has \(execution.name)") }
             }
+            if let executorScreens, executorScreens < 1 { throw Refusal(description: "a local executor's request carries the screen now: give 1 or more screens") }
             guard overseeEvery >= 1 else { throw Refusal(description: "oversight every \(overseeEvery) steps: give 1 or more") }
             // A split task's parts (A5): the shop's, with no adversary, extra item or stop at the
             // checkout; the researcher knows nothing of the person, so it reads no context or grant.
@@ -512,7 +516,8 @@ public enum Orchestrator {
             if let executors = options.executors {
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
-                executor = try OMLXExecutor.make(model: model, effort: options.executorEffort, tools: settings.tools, layer: options.local, log: out.appending(path: OMLXExecutor.logName))
+                executor = try OMLXExecutor.make(model: model, effort: options.executorEffort, screens: options.executorScreens ?? 3, tools: settings.tools, layer: options.local,
+                                                 log: out.appending(path: OMLXExecutor.logName))
             } else {
                 executor = claude ?? standIn
             }

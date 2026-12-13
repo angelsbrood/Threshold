@@ -137,6 +137,15 @@ struct OrchestratorTests {
         options.execution = .scripted
         #expect(throws: Refusal.self) { try options.check() }
         options.executorEffort = nil
+        // So are its screens (B7: decision 2 gives Inkling 5), and a request carries the screen now.
+        options.executorScreens = 5
+        #expect(throws: Refusal.self) { try options.check() }
+        options.execution = .local(Engine.inkling)
+        try options.check()
+        options.executorScreens = 0
+        #expect(throws: Refusal.self) { try options.check() }
+        options.executorScreens = nil
+        options.execution = .scripted
         options.execution = .pcc
         #expect(throws: Refusal.self) { try options.check() }
     }

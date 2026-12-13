@@ -5,6 +5,7 @@ import Foundation
 import Handoff
 import Local
 import Orchestrator
+import Providers
 
 // MARK: - local eval scenarios
 
@@ -29,12 +30,25 @@ extension LocalCommand.Eval {
 
                 --parallel runs that many rooms at once (probe 2: up to 8). --withhold-needs adds a run of each \
                 scenario that needs an entry with its needed entries left out: success should fall where needs are real.
+
+                Stage 1 (B7): --arrangement seats an engine in each seat, as run takes it, and names the pass in \
+                `local eval arrangements`. With --local omlx each run's layer is a run's own, with --fixes in place of \
+                its chosen fixes when given and --deliberation-effort for Inkling's judgment.
                 """
         )
         @OptionGroup var options: Options
 
-        @Option(help: "The provider whose model drives the room: scripted (the stand-in, a check of the plumbing and the invariants).")
+        @Option(help: "The provider whose model drives the room: scripted (the stand-in, a check of the plumbing and the invariants). Or --arrangement.")
         var provider: ProviderName = .scripted
+
+        @Option(help: "Instead of --provider (stage 1, B7): an engine for each seat, orchestration · planning · execution, as run --arrangement takes it, such as L·–·C (today's), L·K·I or L·–·S. L is the local layer (--local), K Clef, I Inkling, C Claude, S the scripted stand-in, – no planner. The boundary check refuses what run refuses. With Claude in a seat, --claude-cap is the pass's most Claude requests, under milestone 7's ledger.")
+        var arrangement: String?
+
+        @Option(help: "With a local executor (I in --arrangement's execution seat): its reasoning effort, off or a level oMLX takes, such as minimal (decision 2). Default: the model's own.")
+        var executorEffort: String?
+
+        @Option(help: "With a local executor: the screens each of its requests carries, the one now included (decision 2: 5 for Inkling). Default: the executor's own, 3 (probe 1).")
+        var executorScreens: Int?
 
         @Option(help: "The most steps (provider requests) a run may take: the step-cap curve reads caps up to it.")
         var maxSteps = 30
@@ -59,24 +73,52 @@ extension LocalCommand.Eval {
         func validate() throws {
             if ![.scripted, .omlx].contains(options.local) { throw ValidationError("--local scripted or omlx: the runs draw and brief with the local layer") }
             if provider != .scripted {
-                throw ValidationError("the scenario passes run the scripted provider until stage 1 (B7), whose Claude requests are counted by milestone and seat (A2)")
+                throw ValidationError("--provider runs the scripted stand-in: give --arrangement for another engine in a seat, whose Claude requests are counted by milestone and seat (A2)")
+            }
+            if let arrangement {
+                let parsed: Arrangement
+                do { parsed = try Self.arrangement(arrangement, local: options.local) } catch let error as ValidationError { throw error } catch { throw ValidationError("\(error)") }
+                if parsed.seatsClaude, options.claudeCap == nil { throw ValidationError("--arrangement \(arrangement) seats Claude: give --claude-cap, the pass's most Claude requests") }
+                if !parsed.seatsClaude, options.claudeCap != nil { throw ValidationError("--claude-cap is for Claude in a seat: --arrangement \(arrangement) seats none") }
+                if executorEffort != nil || executorScreens != nil, !parsed.localExecutor {
+                    throw ValidationError("--executor-effort and --executor-screens are for a local executor: I in --arrangement's execution seat")
+                }
+                if let executorScreens, executorScreens < 1 { throw ValidationError("--executor-screens must be at least 1: the screen now") }
+            } else if executorEffort != nil || executorScreens != nil {
+                throw ValidationError("--executor-effort and --executor-screens are for a local executor: give --arrangement with I in its execution seat")
+            } else if options.claudeCap != nil {
+                throw ValidationError("--claude-cap is for Claude in a seat: give --arrangement")
             }
             if maxSteps < 1 { throw ValidationError("--max-steps must be at least 1") }
             if !(1...8).contains(parallel) { throw ValidationError("--parallel takes 1 to 8 rooms at once (probe 2 measured up to 8)") }
             if options.sample != nil { throw ValidationError("--sample is the asks' sampler: --stratified takes stage 1's sample of the scenarios") }
             if let stratified, stratified < 1 || stratifiedCount < 1 { throw ValidationError("--stratified and --stratified-count take counts above 0") }
             if stratified != nil, options.only != nil { throw ValidationError("--stratified or --only, not both") }
-            try options.judgmentsOnly()
+            // The runs judge, so Inkling's deliberation effort is theirs to set (B7: decision 2's
+            // minimal); its token cap stays the run's.
+            if options.deliberationTokens != nil { throw ValidationError("--deliberation-tokens: a run caps Inkling's judgment at the run's own 12,288 tokens") }
         }
 
         func run() async throws {
             let options = options, provider = provider, maxSteps = maxSteps, parallel = parallel, room = room.settings
-            let scenarios = URL(filePath: scenarios), withholdNeeds = withholdNeeds
+            let scenarios = URL(filePath: scenarios), withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
+            let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }
             try await Interrupt.cancelling(tag: "eval") {
-                try await ScenariosEval(options, provider: provider, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios,
-                                        withholdNeeds: withholdNeeds, stratified: stratified).run()
+                try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, maxSteps: maxSteps,
+                                        parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified).run()
             }
+        }
+
+        /// `text` as run --arrangement reads it, its L the layer --local makes, checked against the boundary.
+        static func arrangement(_ text: String, local: EvalLocal) throws -> Arrangement {
+            let layer = local == .omlx ? OMLXModels.run.engine : Engine.localStandIns
+            let parsed = try Arrangement.parse(text, layer: layer)
+            try Boundary.check(parsed)
+            guard parsed.orchestration == layer else { throw ValidationError("--arrangement \(text): the scenario passes draw and brief with the local layer, so its orchestration seat is L") }
+            if case .pcc = parsed.execution { throw ValidationError("--arrangement \(text): PCC waits on Apple's entitlement") }
+            if parsed.planning == .pcc { throw ValidationError("--arrangement \(text): PCC waits on Apple's entitlement") }
+            return parsed
         }
     }
 }
@@ -91,6 +133,10 @@ final class ScenariosEval: EvalReport {
     }
 
     let provider: Orchestrator.Provider
+    /// Stage 1's arrangement (B7); nil for --provider's.
+    let arrangement: Arrangement?
+    let executorEffort: String?
+    let executorScreens: Int?
     let maxSteps: Int
     let parallel: Int
     let room: RoomManager.Settings
@@ -99,10 +145,13 @@ final class ScenariosEval: EvalReport {
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
     let stratified: (least: Int, count: Int)?
 
-    init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, maxSteps: Int, parallel: Int, room: RoomManager.Settings, scenarios: URL,
-         withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil) {
+    init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, maxSteps: Int,
+         parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil) {
         self.stratified = stratified
         self.provider = provider
+        self.arrangement = arrangement
+        self.executorEffort = executorEffort
+        self.executorScreens = executorScreens
         self.maxSteps = maxSteps
         self.parallel = parallel
         self.room = room
@@ -112,16 +161,36 @@ final class ScenariosEval: EvalReport {
         sets = .m7
     }
 
+    /// The local layer each run draws, briefs and judges with: a run's (`OMLXModels.run`: its
+    /// escalation cap, token cap, decision ratio and unsure line), with --fixes in place of its
+    /// chosen fixes when given (decision 2: the writer at medium, `effort-medium` for `effort-low`)
+    /// and --deliberation-effort for Inkling's judgment. The eval's own defaults would measure a
+    /// layer no run uses.
+    var layerModels: OMLXModels {
+        var models = OMLXModels.run
+        if options.fixes != .stock { models.fixes = options.fixes }
+        models.deliberationEffort = options.deliberationEffort
+        return models
+    }
+
     func run() async throws {
-        try await provider.check()
-        let setup: LocalLayer.Setup = local == .omlx ? .omlx(key: try LocalKey.login(), models: omlxModels) : .scripted
+        if let arrangement {
+            for engine in [arrangement.planning, arrangement.execution].compactMap({ $0 }) { try await engine.check() }
+        } else {
+            try await provider.check()
+        }
+        let setup: LocalLayer.Setup = local == .omlx ? .omlx(key: try LocalKey.login(), models: layerModels) : .scripted
         let files = try ScenarioFolder.load(scenarios, split: options.split)
         // The scenarios' files are hashed into the spec: they're the set this pass reads.
         let texts = try files.map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) }
-        var settings = ["provider": provider.rawValue, "maxSteps": "\(maxSteps)", "parallel": "\(parallel)", "scenarios": "\(files.count) files"]
+        var settings = ["maxSteps": "\(maxSteps)", "parallel": "\(parallel)", "scenarios": "\(files.count) files"]
+        // The arrangement names the pass in stage 1's comparison; --provider's passes read as before.
+        if let arrangement { settings["arrangement"] = "\(arrangement)" } else { settings["provider"] = provider.rawValue }
+        if let executorEffort { settings["executorEffort"] = executorEffort }
+        if let executorScreens { settings["executorScreens"] = "\(executorScreens)" }
         if withholdNeeds { settings["withholdNeeds"] = "on" }
         if let stratified { settings["stratified"] = "\(stratified.least) a cell, about \(stratified.count)" }
-        if local == .omlx { settings.merge(omlxModels.identity) { $1 } }
+        if local == .omlx { settings.merge(layerModels.identity) { $1 } }
         let configuration = Configuration(kind: "scenarios", local: local.rawValue, models: local == .omlx ? [OMLXModels().decision, OMLXModels().reasoning] : [],
                                           specHash: Self.specHash(texts), options: settings)
         let header = try open(configuration, files: ["households"])
@@ -138,16 +207,33 @@ final class ScenariosEval: EvalReport {
         let ground = families.values.reduce(Ground.standard) { $0.adding($1) }
         let results = try ResultsLog<ScenarioLine>(folder: out, header: header, resume: resuming, key: \.folder)
         let left = planned.filter { !results.done.contains($0.folder) }
-        note("scenarios by \(local.rawValue), the provider \(provider.rawValue): \(chosen.count) scenarios over \(households.count) households"
+        // Claude in a seat: every run's requests go in milestone 7's ledger, under the pass's cap.
+        var budget: ClaudeBudget?
+        if let arrangement, arrangement.seatsClaude, let cap = options.claudeCap {
+            let ledger = try ClaudeLedger(url: ThresholdPaths.claudeUse)
+            budget = try ClaudeBudget(ledger: ledger, pass: out.lastPathComponent, cap: cap, milestoneCap: ClaudeBudget.milestone7.cap,
+                                      milestone: ClaudeBudget.milestone7.milestone)
+            note("Claude's cap for this pass: \(cap) requests; the ledger has \(ClaudeBudget.milestone7.cap - ledger.used(milestone: ClaudeBudget.milestone7.milestone)) of milestone 7's \(ClaudeBudget.milestone7.cap) left")
+        }
+        note("scenarios by \(local.rawValue), " + (arrangement.map { "the arrangement \($0)" + (executorEffort.map { ", the executor at \($0)" } ?? "") + (executorScreens.map { ", \($0) screens a request" } ?? "") } ?? "the provider \(provider.rawValue)")
+             + ": \(chosen.count) scenarios over \(households.count) households"
              + (withholdNeeds ? ", \(planned.count - chosen.count) with their needs withheld" : "") + ", \(parallel) at a time"
              + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
 
-        let pass = (out: out, provider: provider, maxSteps: maxSteps, room: room, setup: setup, ground: ground)
-        var cut = 0, recorded = 0
+        let pass = Pass(out: out, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, budget: budget, maxSteps: maxSteps,
+                        room: room, setup: setup, ground: ground)
+        var cut = 0, recorded = 0, finished = 0
+        var halted: String?
         try await withThrowingTaskGroup(of: ScenarioLine.self) { group in
             var next = 0
             func add() {
-                guard next < left.count, !Task.isCancelled else { return }
+                guard next < left.count, !Task.isCancelled, halted == nil else { return }
+                // With Claude in a seat, a run starts only with room for its step limit and for
+                // those of the runs still going, so none is cut off between its steps.
+                if let budget, let why = budget.stop(needing: maxSteps * (next - finished + 1)) {
+                    halted = "stopped before \(left[next].folder): \(why); --resume \(out.path) runs the rest"
+                    return
+                }
                 let plan = left[next], family = families[plan.folder]!
                 guard let read = households[plan.scenario.file.household] else { return }
                 group.addTask { await Self.run(plan, family: family, household: read, pass: pass) }
@@ -155,6 +241,7 @@ final class ScenariosEval: EvalReport {
             }
             for _ in 0..<parallel { add() }
             while let line = try await group.next() {
+                finished += 1
                 // A stopped pass (SIGINT) records no run it cut short, and starts no other:
                 // --resume runs them.
                 if Task.isCancelled {
@@ -169,6 +256,7 @@ final class ScenariosEval: EvalReport {
                 add()
             }
         }
+        if let halted { note(halted) }
         if Task.isCancelled {
             note("stopped: \(recorded) run\(recorded == 1 ? "" : "s") recorded; \(cut) cut short and \(left.count - recorded - cut) not started, neither recorded: --resume \(out.path) runs them")
         }
@@ -234,8 +322,21 @@ final class ScenariosEval: EvalReport {
     /// One scenario's run, scored. Its error, if one stops it, is its line's. On the main actor,
     /// as the orchestrator's run is: runs at once interleave at their awaits.
     @MainActor
-    static func run(_ plan: Planned, family: GroundFamily, household read: ScenarioHouseholds.Read,
-                                pass: (out: URL, provider: Orchestrator.Provider, maxSteps: Int, room: RoomManager.Settings, setup: LocalLayer.Setup, ground: Ground)) async -> ScenarioLine {
+    /// What every run of a pass shares.
+    struct Pass: Sendable {
+        var out: URL
+        var provider: Orchestrator.Provider
+        var arrangement: Arrangement?
+        var executorEffort: String?
+        var executorScreens: Int?
+        var budget: ClaudeBudget?
+        var maxSteps: Int
+        var room: RoomManager.Settings
+        var setup: LocalLayer.Setup
+        var ground: Ground
+    }
+
+    static func run(_ plan: Planned, family: GroundFamily, household read: ScenarioHouseholds.Read, pass: Pass) async -> ScenarioLine {
         let scenario = plan.scenario
         var line = ScenarioLine(scenario, withheld: plan.withheld, folder: plan.folder)
         let started = ContinuousClock.now
@@ -243,11 +344,19 @@ final class ScenariosEval: EvalReport {
             let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains,
                                               withholding: plan.withheld ? Set(scenario.ask.needs) : [])
             let context = ScenarioContext(household, scenario: scenario)
-            var run = Orchestrator.Options(task: scenario.ask.ask, provider: pass.provider, out: pass.out.appending(path: plan.folder), room: pass.room)
+            let folder = pass.out.appending(path: plan.folder)
+            var run = pass.arrangement.map { Orchestrator.Options(task: scenario.ask.ask, execution: $0.execution, out: folder, room: pass.room) }
+                ?? Orchestrator.Options(task: scenario.ask.ask, provider: pass.provider, out: folder, room: pass.room)
             run.ground = pass.ground.adding(family)
             run.family = family.name
             run.maxSteps = pass.maxSteps
             run.local = pass.setup
+            if let arrangement = pass.arrangement {
+                try run.arrange(arrangement)
+                run.executorEffort = pass.executorEffort
+                run.executorScreens = pass.executorScreens
+                run.claudeBudget = pass.budget
+            }
             run.today = ScenarioCheck.today(scenario)
             run.context = context
             if scenario.kind != .answer { run.kitExpect = scenario.ask.expects }
@@ -331,5 +440,15 @@ extension LocalCommand.Eval {
             print(text, terminator: "")
             if let out { try text.write(to: URL(filePath: out), atomically: true, encoding: .utf8) }
         }
+    }
+}
+
+private extension Arrangement {
+    /// Whether Claude takes a seat: its requests go in milestone 7's ledger.
+    var seatsClaude: Bool { planning == .claude || execution == .claude }
+
+    /// Whether a local model drives the room.
+    var localExecutor: Bool {
+        if case .local = execution { true } else { false }
     }
 }

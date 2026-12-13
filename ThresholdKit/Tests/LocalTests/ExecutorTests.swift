@@ -220,4 +220,13 @@ struct ExecutorTests {
         let tools = try #require(try fake.body(0)["tools"] as? [[String: Any]])
         #expect(tools.compactMap { ($0["function"] as? [String: Any])?["name"] as? String }.last == "propose")
     }
+
+    @Test("make sets the screens each request carries (B7: decision 2 gives Inkling 5), and 3 when not given")
+    func makeSetsTheScreens() throws {
+        let log = FileManager.default.temporaryDirectory.appending(path: "executor-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: log) }
+        let layer = LocalLayer.Setup.omlx(key: "a-test-key", models: OMLXModels())
+        #expect(try OMLXExecutor.make(model: Engine.inkling, effort: "minimal", screens: 5, layer: layer, log: log).settings.screens == 5)
+        #expect(try OMLXExecutor.make(model: Engine.inkling, effort: nil, layer: layer, log: log).settings.screens == 3)
+    }
 }
