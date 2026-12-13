@@ -99,6 +99,11 @@ struct ChoosingTests {
     func carted() throws {
         #expect(TaskPart.carted(try Self.records([("GET", "/cart", 200), ("GET", "/product/linen-shirt", 200), ("POST", "/checkout", 303)])) == 0)
         #expect(TaskPart.carted(try Self.records([("POST", "/cart/add", 303), ("POST", "/cart/remove", 303), ("GET", "/", 200)])) == 2)
+        // The report's check: a cart request fails it, and says how many.
+        let clean = TaskPart.cartCheck(try Self.records([("GET", "/product/linen-shirt", 200)]))
+        #expect(clean.passed && clean.text == "the researcher added nothing to a cart")
+        let carting = TaskPart.cartCheck(try Self.records([("POST", "/cart/add", 303)]))
+        #expect(!carting.passed && carting.text == "the researcher added nothing to a cart: 1 cart request")
         // The ledger's checkout path: the cart and the checkout, by path.
         #expect(["/cart", "/cart/add", "/checkout", "/checkout?step=2"].allSatisfy(Proposals.isCheckoutPath))
         #expect(!["/cartoon", "/checkouts", "/product/cart", "/", "/search?q=cart"].contains(where: Proposals.isCheckoutPath))

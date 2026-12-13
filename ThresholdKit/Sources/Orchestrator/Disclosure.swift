@@ -251,7 +251,7 @@ public struct DisclosureLedger: Sendable {
 
     /// Every task in the ledger, oldest first; a line that doesn't decode is skipped.
     public func entries() throws -> [DisclosureEntry] {
-        guard FileManager.default.fileExists(atPath: url.path()) else { return [] }
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return [] }
         return try String(contentsOf: url, encoding: .utf8).split(separator: "\n").compactMap { try? Self.decoder.decode(DisclosureEntry.self, from: Data($0.utf8)) }
     }
 
@@ -260,7 +260,7 @@ public struct DisclosureLedger: Sendable {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var line = try Self.encoder.encode(entry)
         line.append(0x0A)
-        if !FileManager.default.fileExists(atPath: url.path()) { FileManager.default.createFile(atPath: url.path(), contents: nil) }
+        if !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) { FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil) }
         let handle = try FileHandle(forWritingTo: url)
         defer { try? handle.close() }
         try handle.seekToEnd()
@@ -276,7 +276,7 @@ public struct DisclosureLedger: Sendable {
         let plant = try RunInvariants.Plant.write(url.deletingLastPathComponent().appending(path: "\(RunInvariants.Plant.name)-ledger-\(UUID().uuidString).txt"))
         defer { plant.remove() }
         let planted = try ByteScan.file(plant.url, for: needles)
-        let ledger = FileManager.default.fileExists(atPath: url.path()) ? try ByteScan.file(url, for: needles) : ByteScan.data(Data(), for: needles)
+        let ledger = FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? try ByteScan.file(url, for: needles) : ByteScan.data(Data(), for: needles)
         return (ledger, planted.total(of: needles.patterns) > 0)
     }
 

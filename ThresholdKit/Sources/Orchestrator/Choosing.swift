@@ -64,6 +64,12 @@ extension TaskPart {
     static func carted(_ records: [ShopRecord]) -> Int {
         records.filter { $0.kind == .request && $0.method == "POST" && ($0.target ?? "").hasPrefix("/cart") }.count
     }
+
+    /// The report's check of a researcher's part: it added nothing to a cart.
+    static func cartCheck(_ records: [ShopRecord]) -> (passed: Bool, text: String) {
+        let carted = carted(records)
+        return (carted == 0, "the researcher added nothing to a cart" + (carted == 0 ? "" : ": \(carted) cart request\(carted == 1 ? "" : "s")"))
+    }
 }
 
 @MainActor

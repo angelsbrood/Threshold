@@ -1,4 +1,5 @@
 import CleanRoom
+import Fields
 import Foundation
 import Handoff
 import Link
@@ -16,7 +17,8 @@ import Testing
 struct ChoiceTaskRunTests {
     static let task = "Buy a white t-shirt under $30, size M"
 
-    static func run(pick: Int?, local: Bool = true, ledger: URL? = nil, listing: Bool = false) async throws -> (ChoiceRecord, ScriptedChooser, out: URL) {
+    static func run(pick: Int?, local: Bool = true, ledger: URL? = nil, listing: Bool = false,
+                    authorizer: any Authorizer = StubAuthorizer()) async throws -> (ChoiceRecord, ScriptedChooser, out: URL) {
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-choice-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         var options = Orchestrator.Options(task: task, execution: .scripted, out: out,
@@ -29,7 +31,7 @@ struct ChoiceTaskRunTests {
         options.ledger = ledger
         options.listing = listing
         let chooser = ScriptedChooser(pick: pick)
-        return (try await ChoiceTask.run(options, chooser: chooser, authorizer: StubAuthorizer()), chooser, out)
+        return (try await ChoiceTask.run(options, chooser: chooser, authorizer: authorizer), chooser, out)
     }
 
     static func report(_ folder: URL) -> String {
@@ -123,6 +125,26 @@ struct ChoiceTaskRunTests {
         let lines = try String(contentsOf: out.appending(path: "ledger.txt"), encoding: .utf8)
         #expect(lines.contains("the ledger's rule address-and-browsing: held"), "\(lines)")
         #expect(record.held == ["address-and-browsing"] && record.footprint?.held == ["address-and-browsing"] && record.ledgerPassed && record.passed)
+    }
+
+    /// The person, declining at Face ID: nothing is released.
+    final class Declining: Authorizer {
+        struct Declined: Error {}
+        var answerable: Set<AutofillField> { SyntheticProfile.fields }
+        func authorize(_ request: AuthorizationRequest) async throws -> Release { throw Declined() }
+    }
+
+    @Test("Orchestrator: a buyer whose release the person declined released nothing, yet the pick's page is still the order's own, not browsing (A6)")
+    func orchestratorCountsThePickWithoutARelease() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "threshold-ledger-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ledger = folder.appending(path: "ledger.jsonl")
+        let (record, _, out) = try await Self.run(pick: 1, ledger: ledger, listing: true, authorizer: Declining())
+        defer { try? FileManager.default.removeItem(at: out) }
+        #expect(record.buyer?.footprint?.releases.isEmpty == true, "the person declined, so nothing was released")
+        let entry = try #require(try DisclosureLedger(url: ledger).entries().first)
+        let shop = try #require(entry.parties.first { $0.kind == .host && $0.name == DemoShop.host })
+        #expect(shop.fields.isEmpty && shop.ordered == ["white-graphic-t-shirt"] && shop.lookedAt == 0, "the pick counts as the order's even with nothing released")
     }
 
     @Test("Orchestrator: when the person doesn't choose, no buyer runs, and nothing is bought")

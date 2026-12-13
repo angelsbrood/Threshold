@@ -722,7 +722,7 @@ public enum Orchestrator {
                         // A refused step ends the run; what each process did is still reported.
                         if gate.sealedAt == nil, stoppedAt == nil { stoppedAt = Date(); stop = "a step ended the run" }
                         judgment?.close()
-                        for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() }
+                        if gate.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
                         record.claude = claudes.flatMap(\.records)
                         for agent in agents { agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count).write() } }
                         throw error
@@ -733,8 +733,8 @@ public enum Orchestrator {
                         if case .modelEnded = outcome.endState, !proposals.proposed.isEmpty { record.endState = .proposed(proposals.proposed.count) }
                         run.note("the researcher put forward \(proposals.proposed.count) option\(proposals.proposed.count == 1 ? "" : "s"), each read from the \(family.name) endpoint's own record of its page"
                             + (proposals.refused > 0 ? "; \(proposals.refused) proposal\(proposals.refused == 1 ? "" : "s") refused" : ""))
-                        let carted = TaskPart.carted(endpoint.shop?.records ?? [])
-                        run.check(carted == 0, "the researcher added nothing to a cart" + (carted == 0 ? "" : ": \(carted) cart request\(carted == 1 ? "" : "s")"))
+                        let cart = TaskPart.cartCheck(endpoint.shop?.records ?? [])
+                        run.check(cart.passed, cart.text)
                     }
                     if gate.sealedAt == nil, stoppedAt == nil {
                         stoppedAt = Date()
@@ -774,9 +774,9 @@ public enum Orchestrator {
                     }
                     // Closed before any handoff: no released value reaches a local model. A local
                     // agent's own wire closes here too when the run stopped short of the seal
-                    // (milestone 7, A3–A4); sealed, it's closed already.
+                    // (milestone 7, A3–A4); sealed, the seal closed it.
                     judgment?.close()
-                    for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() }
+                    if gate.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
                     if let judged, judged.reason == .answered {
                         // An answer (milestone 7, B4): its rows from the endpoint's own records,
                         // never the frame or a model's words; none there, and nothing reaches the card.

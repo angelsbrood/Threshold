@@ -160,6 +160,33 @@ struct LocalExecutorRunTests {
         #expect(!report.contains("Choose size M, then go"), "the report names the answer's kind, never its line")
     }
 
+    /// An executor that presses a key at its first step and ends its turn at every one after,
+    /// each request logged as an adapter's is: the overseer sees a step before each end.
+    final class EndsItsTurn: StepProvider {
+        let name = "scripted"
+        func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+            _ = try log.record(provider: name, request: request, body: Data("{}".utf8))
+            return request.step == 1 ? .toolCall(ToolCall(name: "key", arguments: ["keys": .string("ctrl+l")])) : .endTurn("I've stopped here.")
+        }
+    }
+
+    @Test("Orchestrator: a writing overseer steps in once at the model's end of turn; the next end goes to the judgment, not to the overseer again (A4)")
+    func orchestratorOverseerStepsInOnceAtTheEnd() async throws {
+        let (_, report, out) = try await AgentRunTests.run("L·I·S") { options in
+            options.overseeEvery = 5
+            options.planners = { request in
+                let wire = try LocalWire(endpoint: OMLXModels.run.endpoint, log: request.folder.appending(path: OMLXPlanner.logName),
+                                         transport: Self.planning(["STEP IN: Go on to the checkout.", "STEP IN: Go on to the checkout."]))
+                return OMLXPlanner(model: Engine.inkling, register: .shop, endpoint: OMLXModels.run.endpoint, key: "k", wire: wire)
+            }
+            options.executors = { _ in EndsItsTurn() }
+        }
+        defer { try? FileManager.default.removeItem(at: out) }
+        let planned = try RequestLog.read(out.appending(path: RunAgent.requestLogName(.planner)))
+        #expect(planned.count == 2, "the plan, then one oversight at the first end of turn: \(planned.count) records")
+        #expect(report.contains("1 step in, 0 stop"), "\(report)")
+    }
+
     @Test("Orchestrator: the local overseer stops the run before the last page; the card says so, and nothing reaches the phone")
     func orchestratorOverseerStops() async throws {
         let (record, report, out) = try await Self.planned(["STOP"], every: 2)

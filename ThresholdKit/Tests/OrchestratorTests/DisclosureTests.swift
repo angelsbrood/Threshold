@@ -168,4 +168,16 @@ struct DisclosureTests {
         #expect(try ledger.scan().ledger.total(of: SyntheticProfile.canaries) >= 1)
         #expect(try ledger.entries().count == 2, "a line that doesn't decode is skipped")
     }
+
+    @Test("The ledger's file in a folder whose name has a space, as Application Support's has: recorded, read back and scanned")
+    func theFileUnderASpace() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "threshold ledger \(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ledger = DisclosureLedger(url: folder.appending(path: "ledger.jsonl"))
+        #expect(try ledger.record(DisclosureEntry(parties: [Self.account()])).tasks == 1)
+        #expect(try ledger.record(DisclosureEntry(parties: [Self.host()])).tasks == 2)
+        #expect(try ledger.entries().count == 2)
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "ledger.jsonl").path(percentEncoded: false)))
+        #expect(try ledger.scan().ledger.total(of: SyntheticProfile.canaries) == 0)
+    }
 }
