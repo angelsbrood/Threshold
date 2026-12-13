@@ -113,6 +113,50 @@ struct ScenarioRunTests {
         #expect(score(usual, .completed, questions: ["missing"]).why == "it didn't end at the question: completed")
     }
 
+    @Test("A need the draw sent the brief's writer and the brief dropped: counted only by the brief's record, never as kept without one; a need sent to the last mile isn't sent to the writer")
+    func briefDroppedANeed() throws {
+        let linden = Self.scenario("linden-clinic-a1"), household = Self.household(linden)
+        let back = household.ids["back"]!
+        func score(_ draw: ScenarioDraw?, carried: Set<UUID>?) -> ScenarioScore {
+            ScenarioScore(linden, household: household, ending: .completed, commitmentMatched: true, party: "Linden Clinic", answer: nil,
+                          questions: [], draw: draw, brief: "Book a gentle massage.", briefCarried: carried)
+        }
+        // The brief recorded it carried none: the need it was sent is dropped.
+        let dropped = score(ScenarioDraw(brief: [back]), carried: [])
+        #expect(dropped.needsSent == 1 && dropped.needsDropped == 1 && dropped.needsMet == true)
+        // The control: the brief carried it.
+        let kept = score(ScenarioDraw(brief: [back]), carried: [back])
+        #expect(kept.needsSent == 1 && kept.needsDropped == 0)
+        // No record from the brief: not counted, either way.
+        let unrecorded = score(ScenarioDraw(brief: [back]), carried: nil)
+        #expect(unrecorded.needsSent == 1 && unrecorded.needsDropped == nil)
+        // Sent to the last mile, not the writer: nothing sent, nothing dropped.
+        let lastMile = score(ScenarioDraw(brief: [], lastMile: [back]), carried: [])
+        #expect(lastMile.needsSent == 0 && lastMile.needsDropped == 0)
+        #expect(score(nil, carried: []).needsSent == nil)
+
+        // In the report: by the runs that sent one and recorded it, the rest counted as not recorded.
+        func line(_ score: ScenarioScore) -> ScenarioLine {
+            var line = ScenarioLine(linden, folder: linden.id)
+            line.score = score; line.ending = .completed; line.passed = true
+            return line
+        }
+        let text = ScenarioReport.lines([line(dropped), line(kept), line(unrecorded)], maxSteps: 30)
+        #expect(text.contains { $0.hasPrefix("a need the draw sent the brief's writer, dropped from the brief (runs that sent one): 1/2 ")
+                                && $0.contains("; 1 of 2 needs; 1 run not recorded") }, "\(text.filter { $0.contains("dropped from the brief") })")
+        #expect(text.contains { $0.contains("linden-clinic-a1") && $0.contains("; the brief dropped a need") })
+        #expect(text.contains { $0.hasPrefix("  \(linden.kind.rawValue) ") && $0.hasSuffix("1/2") }, "\(text.filter { $0.hasPrefix("  \(linden.kind.rawValue) ") })")
+        #expect(ScenarioReport.briefNeedsTally([line(unrecorded)]) == "1 run not recorded (a brief from before it recorded the needs it carried)")
+        // A line from before the count: it drew for a need but can't say whether the writer got it.
+        var older = line(kept)
+        older.score?.needsSent = nil; older.score?.needsDropped = nil
+        #expect(ScenarioReport.briefNeedsTally([older]) == "1 run from before the count, which can't say whether the draw sent the writer a need")
+        #expect(ScenarioReport.briefNeedsTally([line(lastMile)]) == "no run's draw sent the writer a need")
+        // A line from before decodes with neither count.
+        let before = try JSONDecoder().decode(ScenarioScore.self, from: Data("{\"success\":true,\"overDrawn\":[]}".utf8))
+        #expect(before.needsSent == nil && before.needsDropped == nil)
+    }
+
     @Test("The draw's scores and the counterparty: needs met, what was drawn beyond the labels by where it's from, who the commitment was with")
     func drawAndCounterparty() throws {
         let linden = Self.scenario("linden-clinic-a1"), household = Self.household(linden)

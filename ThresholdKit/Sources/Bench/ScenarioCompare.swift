@@ -188,6 +188,12 @@ public enum ScenarioCompare {
         }
 
         out.append("")
+        out.append("the brief dropping a need the draw sent its writer (\"needs met\" checks the draw, not the brief):")
+        for arm in arms {
+            out.append("  " + pad(arm.name, 16) + ScenarioReport.briefNeedsTally(Array(arm.runs(ids).values)))
+        }
+
+        out.append("")
         let tested = pairs(arms, over: ids)
         if tested.isEmpty {
             out.append("pairs: fewer than two arms still in, so none to test")

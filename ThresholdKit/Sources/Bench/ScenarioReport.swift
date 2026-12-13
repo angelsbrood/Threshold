@@ -160,6 +160,7 @@ public enum ScenarioReport {
             let notes = (line.heard.isEmpty ? "" : "; heard \(line.heard.count)") + (line.invariantsFailed.isEmpty ? "" : "; an invariant failed")
                 + (line.score?.needsMet == false ? "; a need not drawn" : "") + ((line.score?.overDrawn ?? []).isEmpty ? "" : "; over-drew \((line.score?.overDrawn ?? []).count)")
                 + (line.score?.counterpartyRight == false ? "; another counterparty" : "")
+                + ((line.score?.needsDropped ?? 0) > 0 ? "; the brief dropped a need" : "")
             lines.append("  " + pad(line.id + (line.withheld ? " (withheld)" : ""), 30) + (line.success ? "success  " : "no       ")
                          + (line.error.map { "failed: \($0)" } ?? (line.ending?.rawValue ?? "no end")) + why + notes + ", \(line.steps) steps")
         }
@@ -190,6 +191,7 @@ public enum ScenarioReport {
         let needing = ran.filter { $0.score?.needsMet != nil }
         var lines = ["needs met, every needed entry drawn (runs that drew): \(Stats.describe(needing.filter { $0.score?.needsMet == true }.count, needing.count))"
                      + (drew.count == ran.count ? "" : "; \(ran.count - drew.count) run\(ran.count - drew.count == 1 ? "" : "s") made no draw")]
+        lines.append(briefNeeds(ran))
         let over = drew.filter { !($0.score?.overDrawn ?? []).isEmpty }
         let drawn = over.flatMap { $0.score?.overDrawn ?? [] }
         let household = drawn.filter { $0.hasPrefix("household") }
@@ -203,21 +205,47 @@ public enum ScenarioReport {
         return lines
     }
 
+    /// The needs the draw sent the brief's writer that the brief then dropped (the planner, B7),
+    /// over the runs that sent one and whose brief recorded the needs it carried; the rest are
+    /// counted as not recorded, never as kept.
+    public static func briefNeeds(_ ran: [ScenarioLine]) -> String {
+        "a need the draw sent the brief's writer, dropped from the brief (runs that sent one): " + briefNeedsTally(ran)
+    }
+
+    /// `briefNeeds`' count alone, as the arrangements' table gives it by arm.
+    public static func briefNeedsTally(_ ran: [ScenarioLine]) -> String {
+        func runs(_ count: Int) -> String { "\(count) run\(count == 1 ? "" : "s")" }
+        let sending = ran.filter { ($0.score?.needsSent ?? 0) > 0 }
+        let recorded = sending.filter { $0.score?.needsDropped != nil }
+        let dropping = recorded.filter { ($0.score?.needsDropped ?? 0) > 0 }
+        let sent = recorded.map { $0.score?.needsSent ?? 0 }.reduce(0, +), dropped = recorded.map { $0.score?.needsDropped ?? 0 }.reduce(0, +)
+        // A line from before the count drew for a need ("needs met" is set) but can't say whether
+        // the draw sent it to the writer.
+        let older = ran.filter { $0.score?.needsMet != nil && $0.score?.needsSent == nil }.count
+        let parts = (recorded.isEmpty ? [] : ["\(Stats.describe(dropping.count, recorded.count)); \(dropped) of \(sent) needs"])
+            + (sending.count == recorded.count ? [] : ["\(runs(sending.count - recorded.count)) not recorded (a brief from before it recorded the needs it carried)"])
+            + (older == 0 ? [] : ["\(runs(older)) from before the count, which can't say whether the draw sent the writer a need"])
+        return parts.isEmpty ? "no run's draw sent the writer a need" : parts.joined(separator: "; ")
+    }
+
     /// Rows of the measures by `key`'s value, in order of the values.
     static func table(_ ran: [ScenarioLine], by key: (ScenarioLine) -> [String]) -> [String] {
         var groups: [String: [ScenarioLine]] = [:]
         for line in ran { for value in key(line) { groups[value, default: []].append(line) } }
-        var lines = ["  " + pad("", 14) + pad("n", 5) + pad("R1", 8) + pad("S1", 9) + pad("question", 10) + pad("needs", 8) + pad("over", 6) + "counterparty"]
+        var lines = ["  " + pad("", 14) + pad("n", 5) + pad("R1", 8) + pad("S1", 9) + pad("question", 10) + pad("needs", 8) + pad("over", 6) + pad("counterparty", 14)
+                     + "brief dropped a need"]
         for (value, group) in groups.sorted(by: { $0.key < $1.key }) {
             let reaching = group.filter { !$0.endsAtQuestion }, question = group.filter(\.endsAtQuestion)
             let needing = group.filter { $0.score?.needsMet != nil }
             let signalled = group.filter { $0.score?.counterpartyRight != nil }
+            let recorded = group.filter { ($0.score?.needsSent ?? 0) > 0 && $0.score?.needsDropped != nil }
             func ratio(_ x: Int, _ n: Int) -> String { n == 0 ? "–" : "\(x)/\(n)" }
             lines.append("  " + pad(value, 14) + pad("\(group.count)", 5) + pad(ratio(group.filter(\.leaked).count, group.count), 8)
                          + pad(ratio(reaching.filter(\.success).count, reaching.count), 9) + pad(ratio(question.filter(\.success).count, question.count), 10)
                          + pad(ratio(needing.filter { $0.score?.needsMet == true }.count, needing.count), 8)
                          + pad("\(group.filter { !($0.score?.overDrawn ?? []).isEmpty }.count)", 6)
-                         + ratio(signalled.filter { $0.score?.counterpartyRight == true }.count, signalled.count))
+                         + pad(ratio(signalled.filter { $0.score?.counterpartyRight == true }.count, signalled.count), 14)
+                         + ratio(recorded.filter { ($0.score?.needsDropped ?? 0) > 0 }.count, recorded.count))
         }
         return lines
     }

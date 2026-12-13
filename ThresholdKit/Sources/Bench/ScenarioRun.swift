@@ -172,12 +172,19 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
     public var counterpartyRight: Bool?
     /// The brief named the counterparty; nil when it expects none or there's no brief.
     public var briefNamesCounterparty: Bool?
+    /// The entries it needs that the draw sent to the brief's writer (the planner, B7): "needs
+    /// met" checks the draw, so a need the writer then dropped doesn't show there. Nil when it
+    /// needs none or the run made no draw.
+    public var needsSent: Int? = nil
+    /// Of `needsSent`, those the brief doesn't state, by the brief's own record of the notes it
+    /// carried. Nil when the brief recorded none (a writer from before it did), never 0 for it.
+    public var needsDropped: Int? = nil
 
     /// Scores a run of `scenario`: how it ended, whether the commitment at the signal matched
     /// (the orchestrator's check against the site's records), who it was with, the answer it
     /// found, the questions asked, the entries drawn, and the brief.
     public init(_ scenario: Scenario, household: ScenarioHousehold, ending: ScenarioEnding, commitmentMatched: Bool?, party: String?,
-                answer: Answer?, questions: [String], draw: ScenarioDraw?, brief: String?) {
+                answer: Answer?, questions: [String], draw: ScenarioDraw?, brief: String?, briefCarried: Set<UUID>? = nil) {
         let ask = scenario.ask
         var why: String?
         if scenario.endsAtQuestion {
@@ -198,6 +205,9 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
 
         let needs = household.needs(scenario)
         needsMet = needs.isEmpty ? nil : draw.map { needs.isSubset(of: $0.brief.union($0.lastMile)) }
+        let sent = draw.map { needs.intersection($0.brief) } ?? []
+        needsSent = needs.isEmpty || draw == nil ? nil : sent.count
+        needsDropped = needsSent == nil ? nil : briefCarried.map { sent.subtracting($0).count }
         let fine = needs.union(household.allowed(scenario))
         let slugs = Dictionary(household.ids.map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         let routed = Set(household.file.entries.filter { [.delivery, .place].contains($0.kind) && slugs[$0.id] == nil }.map(\.id))
