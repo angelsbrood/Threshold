@@ -118,8 +118,10 @@ public final class ClaudeLedger: Sendable {
 public final class ClaudeBudget: Sendable {
     /// The milestone's requests in all (decision 5), until the pre-registration holds it.
     public static let milestoneCap = 400
-    /// Milestone 7's requests in all: about 1,100, for stage 1 and track A (the person, 2026-12-10).
-    public static let milestone7 = (milestone: 7, cap: 1_100)
+    /// Milestone 7's requests in all, for stage 1 and track A: about 1,100 (the person,
+    /// 2026-12-10), raised to 1,250 so stage 1 runs at three scenarios a cell, about 1,150
+    /// (the person, 2026-12-12).
+    public static let milestone7 = (milestone: 7, cap: 1_250)
 
     public let ledger: ClaudeLedger
     public let pass: String

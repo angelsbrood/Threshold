@@ -114,7 +114,7 @@ struct Run: AsyncParsableCommand {
     @Option(help: "The run's folder. Default: a new folder in Application Support/Threshold/runs.")
     var out: String?
 
-    @Option(help: "With Claude in a seat: milestone 7's Claude requests in all, above the \(ClaudeBudget.milestone7.cap) the person set (2026-12-10). Only with the person's yes. Every step still goes in the ledger, under milestone 7 and its seat.")
+    @Option(help: "With Claude in a seat: milestone 7's Claude requests in all, above the \(ClaudeBudget.milestone7.cap) the person set. Only with the person's yes. Every step still goes in the ledger, under milestone 7 and its seat.")
     var claudeMilestoneCap: Int?
 
     @Option(name: .customLong("repeat"), help: "Runs to do one after another, each in a fresh room and its own folder (run-1, run-2 …), then a summary. The first failure stops them.")
