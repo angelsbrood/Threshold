@@ -472,8 +472,11 @@ class EvalReport {
             FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
             hashes.append(isFolder.boolValue ? try FileDigest.folder(url) : try FileDigest.hex(SHA256.self, of: url))
         }
+        // Milestone 7's sets have no pre-registration until B9's v3: a development pass on them
+        // records none. Every other pass, and any sealed one, reads its file or stops.
+        let unregistered = sets == .m7 && !options.sealed && !FileManager.default.fileExists(atPath: Preregistration.file(folder, sets).path)
         let header = ResultHeader(configuration: configuration, split: options.split, sealed: options.sealed, setHash: Self.setHash(hashes),
-                                  preregistrationHash: try Preregistration.hash(folder, sets), pin: pin)
+                                  preregistrationHash: unregistered ? "none" : try Preregistration.hash(folder, sets), pin: pin)
         for line in Self.describe(header) { note(line) }
         return header
     }
