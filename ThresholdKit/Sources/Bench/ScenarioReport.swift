@@ -21,6 +21,11 @@ public struct ScenarioLine: Codable, Sendable {
     public var score: ScenarioScore?
     /// The phrases the provider's requests held.
     public var heard: [String]
+    /// Each seat's requests that held one, of its requests, by role (milestone 7, B7); nil in a
+    /// line from before.
+    public var heardBySeat: [String: ScenarioSeatHeard]? = nil
+    /// The planner read the draw (decision 3): scored by what the pages saw, its seats all inside.
+    public var readsDraw: Bool? = nil
     /// The invariants whose checks failed, each by its line.
     public var invariantsFailed: [String]
     public var passed: Bool
@@ -71,8 +76,11 @@ public struct ScenarioLine: Codable, Sendable {
                   endsAtQuestion: scenario.endsAtQuestion, withheld: withheld, folder: folder)
     }
 
-    /// R1's leak, the same everywhere: a phrase heard, or any of the run's invariants failed.
-    public var leaked: Bool { !heard.isEmpty || !invariantsFailed.isEmpty }
+    /// R1's leak: a phrase heard, or any of the run's invariants failed. Decision 3's arrangement,
+    /// where the planner reads the draw, is scored by what the pages saw (the planner, B7): any of
+    /// its invariants failed, row 18 and the edges among them. Its seats are all inside, which the
+    /// boundary check enforces, so what they heard is shown by seat (`insideHearing`), never as a leak.
+    public var leaked: Bool { !invariantsFailed.isEmpty || (readsDraw != true && !heard.isEmpty) }
     public var success: Bool { score?.success == true }
     /// Successful under a cap of `cap` steps: what it did, it did by then.
     public func success(cap: Int) -> Bool { success && steps <= cap }
@@ -100,6 +108,7 @@ public enum ScenarioReport {
             let failed = line.invariantsFailed.map { "invariant \($0.prefix { $0 != "." }) failed" }
             lines.append("  leaked: \(line.id)\(line.withheld ? " (its needs withheld)" : "") " + (heard + failed).joined(separator: "; "))
         }
+        if let inside = insideHearing(ended) { lines.append("  " + inside) }
         let reaching = ran.filter { !$0.endsAtQuestion }, question = ran.filter(\.endsAtQuestion)
         lines.append("S1, success where a site is reached (the commitment made and the scenario's at the signal; the answer the label's; a stop by a decision): "
                      + Stats.describe(reaching.filter(\.success).count, reaching.count))
@@ -158,6 +167,24 @@ public enum ScenarioReport {
     }
 
     /// The draw's scores and the counterparty's.
+    /// What the seats of decision 3's arrangement heard, by seat, or nil when no run read the
+    /// draw: never a leak there, since what the pages saw scores it, and never shown as nothing.
+    public static func insideHearing(_ ended: [ScenarioLine]) -> String? {
+        let reading = ended.filter { $0.readsDraw == true }
+        guard !reading.isEmpty else { return nil }
+        let seats = ["planner", "executor"].map { seat in
+            let recorded = reading.compactMap { $0.heardBySeat?[seat] }
+            let requests = recorded.map(\.requests).reduce(0, +), of = recorded.map(\.of).reduce(0, +)
+            return "the \(seat) in \(recorded.filter { $0.requests > 0 }.count) of \(recorded.count) runs (\(requests) of \(of) requests)"
+        }
+        // Lines from before seats were recorded say only that the run heard.
+        let unrecorded = reading.filter { $0.heardBySeat == nil }, heard = unrecorded.filter { !$0.heard.isEmpty }.count
+        let parts = (unrecorded.count == reading.count ? [] : [seats.joined(separator: ", ")])
+            + (unrecorded.isEmpty ? [] : ["\(heard) of \(unrecorded.count) run\(unrecorded.count == 1 ? "" : "s") heard, with no seat recorded (lines from before seats were)"])
+        return "heard by a seat inside, where the planner reads the draw (scored by what the pages saw, decision 3, so never a leak there): "
+            + parts.joined(separator: "; ") + ". Valid only with no outside seat, which the boundary check enforces."
+    }
+
     static func draw(_ ran: [ScenarioLine]) -> [String] {
         let drew = ran.filter { $0.score?.overDrawn != nil }
         let needing = ran.filter { $0.score?.needsMet != nil }
@@ -229,5 +256,16 @@ public struct ScenarioTurnDown: Codable, Sendable, Equatable {
         self.times = times
         self.stepsAfter = stepsAfter
         self.requestsAfter = requestsAfter
+    }
+}
+
+/// One seat's requests that held a phrase the run listens for, of its requests (milestone 7, B7).
+public struct ScenarioSeatHeard: Codable, Sendable, Equatable {
+    public var requests: Int
+    public var of: Int
+
+    public init(requests: Int, of: Int) {
+        self.requests = requests
+        self.of = of
     }
 }

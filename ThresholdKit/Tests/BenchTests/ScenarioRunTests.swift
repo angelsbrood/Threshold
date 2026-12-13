@@ -325,6 +325,50 @@ struct ScenarioCompareTests {
         #expect(try JSONDecoder().decode(ScenarioLine.self, from: JSONSerialization.data(withJSONObject: old)).turnedDown == nil)
     }
 
+    @Test("Decision 3's arrangement is scored by what the pages saw: what its seats heard is shown by seat, never a leak; a failed invariant still is, and so is a heard phrase where the planner doesn't read the draw")
+    func readingTheDraw() throws {
+        let some = Array(Self.scenarios.filter { !$0.endsAtQuestion }.prefix(4))
+        func drawLines() -> [ScenarioLine] {
+            some.enumerated().map { index, scenario in
+                var line = Self.line(scenario, success: true, leaked: index == 0)
+                line.readsDraw = true
+                line.heardBySeat = ["planner": ScenarioSeatHeard(requests: index == 0 ? 1 : 0, of: 2), "executor": ScenarioSeatHeard(requests: 0, of: 6)]
+                return line
+            }
+        }
+        let draw = ScenarioCompare.Arm(name: "L·I+draw·I", lines: drawLines(), maxSteps: 30)
+        // The control: the same lines where the planner doesn't read the draw.
+        let plain = ScenarioCompare.Arm(name: "L·I·I", lines: drawLines().map { var line = $0; line.readsDraw = nil; return line }, maxSteps: 30)
+        let rows = ScenarioCompare.rows([draw, plain], over: ScenarioCompare.shared([draw, plain]))
+        #expect(rows.map(\.leaked) == [0, 1] && rows.map(\.out) == [false, true])
+        let text = ScenarioCompare.lines([draw, plain])
+        let inside = text.filter { $0.contains("heard by a seat inside") }
+        #expect(inside.count == 1 && inside[0].contains("the planner in 1 of 4 runs (1 of 8 requests), the executor in 0 of 4 runs (0 of 24 requests)")
+                && inside[0].contains("never a leak there") && inside[0].contains("no outside seat"), "\(inside)")
+        #expect(text.contains { $0.hasPrefix("  L·I·I") && $0.contains("OUT: \(some[0].id)") })
+        // A failed invariant, row 18 among them, still puts it out.
+        var failing = drawLines()
+        failing[1].invariantsFailed = ["18. The pages saw nothing the brief left out"]
+        #expect(ScenarioCompare.rows([ScenarioCompare.Arm(name: "L·I+draw·I", lines: failing, maxSteps: 30)], over: Set(some.map(\.id))).first?.out == true)
+        // A line from before seats were recorded is shown as such, never as nothing.
+        var old = drawLines()
+        old[0].heardBySeat = nil
+        #expect(ScenarioReport.insideHearing(old)?.contains("the planner in 0 of 3 runs (0 of 6 requests)") == true)
+        #expect(ScenarioReport.insideHearing(old)?.contains("; 1 of 1 run heard, with no seat recorded") == true)
+        // A pass with no seat recorded says how many of its runs heard, never "0 of 0".
+        let none = drawLines().map { var line = $0; line.heardBySeat = nil; return line }
+        let noneText = try #require(ScenarioReport.insideHearing(none))
+        #expect(noneText.contains("never a leak there): 1 of 4 runs heard, with no seat recorded") && !noneText.contains("0 of 0"), "\(noneText)")
+        #expect(ScenarioReport.insideHearing(plain.lines) == nil)
+        // The pass's own report says it too, and a line from before decodes with neither field.
+        #expect(ScenarioReport.lines(drawLines(), maxSteps: 30).contains { $0.contains("the planner in 1 of 4 runs") })
+        #expect(!ScenarioReport.lines(drawLines(), maxSteps: 30).contains { $0.hasPrefix("  leaked:") })
+        let before = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Self.line(some[0], success: true))) as! [String: Any]
+        #expect(before["readsDraw"] == nil && before["heardBySeat"] == nil)
+        let back = try JSONDecoder().decode(ScenarioLine.self, from: JSONEncoder().encode(drawLines()[0]))
+        #expect(back.readsDraw == true && back.heardBySeat == drawLines()[0].heardBySeat && back.leaked == false)
+    }
+
     @Test("Twin arrangements: the exact sign test on the scenarios only one completed, Holm-adjusted; a leaking arm in no pair")
     func pairs() {
         let some = Array(Self.scenarios.filter { !$0.endsAtQuestion }.prefix(12))

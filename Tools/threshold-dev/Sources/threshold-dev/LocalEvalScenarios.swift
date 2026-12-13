@@ -292,7 +292,15 @@ final class ScenariosEval: EvalReport {
 
     /// The report again from a pass's lines, as `local eval report` rebuilds it.
     nonisolated static func rebuilt(_ lines: [ScenarioLine], header: ResultHeader, folder: URL) -> [String] {
-        ScenarioReport.lines(lines, maxSteps: Int(header.configuration.options["maxSteps"] ?? "") ?? 30, sealed: header.sealed) + invariants(lines, in: folder)
+        let lines = flaggingTheDraw(lines, options: header.configuration.options)
+        return ScenarioReport.lines(lines, maxSteps: Int(header.configuration.options["maxSteps"] ?? "") ?? 30, sealed: header.sealed) + invariants(lines, in: folder)
+    }
+
+    /// A pass's lines, flagged when its arrangement is decision 3's, where the planner reads the
+    /// draw: R1 reads the flag from the line, and lines from before it say nothing (the planner, B7).
+    nonisolated static func flaggingTheDraw(_ lines: [ScenarioLine], options: [String: String]) -> [ScenarioLine] {
+        guard options["arrangement"].flatMap({ try? Arrangement.parse($0, layer: Engine.localStandIns) })?.plannerReadsDraw == true else { return lines }
+        return lines.map { var line = $0; line.readsDraw = true; return line }
     }
 
     /// Each invariant as the first run that ended reports it, with the positive control its runs
@@ -404,6 +412,8 @@ final class ScenariosEval: EvalReport {
             line.score = ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: record.commitmentMatched, party: record.party,
                                        answer: record.endState?.answer, questions: context.questions, draw: draw, brief: record.brief)
             line.heard = record.heard
+            line.heardBySeat = record.heardBySeat.isEmpty ? nil : record.heardBySeat.mapValues { ScenarioSeatHeard(requests: $0.requests, of: $0.of) }
+            line.readsDraw = record.readsDraw ? true : nil
             line.invariantsFailed = RunsEval.invariants(record.report.joined(separator: "\n")).filter { !$0.failed.isEmpty }.map(\.line)
             line.passed = record.passed
             // Each site's host and log read alike, so a check tallies across sites: named before
@@ -450,10 +460,11 @@ extension LocalCommand.Eval {
             var arms: [ScenarioCompare.Arm] = [], hashes: Set<String> = [], parallels: [String] = [], header = ["arrangements, \(folders.count) passes:"]
             for path in folders {
                 let folder = URL(filePath: path)
-                let (read, lines) = try ResultsLog<ScenarioLine>.read(folder)
+                var (read, lines) = try ResultsLog<ScenarioLine>.read(folder)
                 guard read.configuration.kind == "scenarios" else { throw ValidationError("\(path) is a \(read.configuration.kind) pass, not a scenarios one") }
                 var name = read.configuration.options["arrangement"] ?? folder.lastPathComponent
                 if arms.contains(where: { $0.name == name }) { name += " (\(folder.lastPathComponent))" }
+                lines = ScenariosEval.flaggingTheDraw(lines, options: read.configuration.options)
                 arms.append(ScenarioCompare.Arm(name: name, lines: lines, maxSteps: Int(read.configuration.options["maxSteps"] ?? "") ?? 30))
                 hashes.insert(read.configuration.specHash)
                 parallels.append(read.configuration.options["parallel"] ?? "1")

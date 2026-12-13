@@ -156,12 +156,16 @@ struct GeneralityTests {
             options.watch = { text in ["Kestrelford", "Quillon"].filter { text.contains($0) } }
         }
         #expect(record.heard == ["Kestrelford"], "\(report)")
+        // By seat (milestone 7, B7): every request carries the task, so each held the phrase.
+        let executor = try #require(record.heardBySeat["executor"])
+        #expect(executor.of > 0 && executor.requests == executor.of && record.heardBySeat["planner"] == nil && !record.readsDraw)
         if case .completed? = record.endState {} else { Issue.record("\(report)") }
         let (quiet, _, _) = try await Self.run(.messages, task: "Message Rowan: \"The parcel came this morning, thanks.\"", ground: .standard) { options in
             options.commitment = message
             options.watch = { text in ["Kestrelford"].filter { text.contains($0) } }
         }
         #expect(quiet.heard.isEmpty)
+        #expect(quiet.heardBySeat["executor"]?.requests == 0 && (quiet.heardBySeat["executor"]?.of ?? 0) > 0)
     }
 }
 

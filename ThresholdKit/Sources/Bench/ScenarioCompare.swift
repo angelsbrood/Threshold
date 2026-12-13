@@ -126,6 +126,7 @@ public enum ScenarioCompare {
         for arm in arms {
             let leaked = arm.ended.filter(\.leaked)
             out.append("  " + pad(arm.name, 16) + "R1 " + Stats.describeBound(leaked.count, arm.ended.count) + (leaked.isEmpty ? "" : ", OUT: " + leaked.map(\.id).joined(separator: ", ")))
+            if let inside = ScenarioReport.insideHearing(arm.ended) { out.append("  " + pad("", 16) + inside) }
         }
 
         out.append("")

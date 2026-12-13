@@ -63,6 +63,7 @@ public final class RequestLog: Sendable {
     private let tripped = Mutex<[Trip]>([])
     private let watch: (@Sendable (String) -> [String])?
     private let watched = Mutex<[String]>([])
+    private let heardIn = Mutex(0)
 
     public var url: URL { lines.url }
     public var records: [Record] { lines.records }
@@ -76,6 +77,8 @@ public final class RequestLog: Sendable {
     public var brief: String? { expected.withLock { $0 } }
     /// What the watch found in the requests sent, each once, in the order found.
     public var heard: [String] { watched.withLock { $0 } }
+    /// How many of the requests sent held something the watch listens for (milestone 7, B7).
+    public var heardRequests: Int { heardIn.withLock { $0 } }
 
     /// Starts a new log at `url`, replacing any file there. The folder must exist. A request is
     /// refused, never logged and never sent, when its bytes hold any of `tripwire` (UTF-8, such
@@ -142,6 +145,7 @@ public final class RequestLog: Sendable {
         lines.append(record)
         if let found = watch?(text), !found.isEmpty {
             watched.withLock { heard in heard += found.filter { !heard.contains($0) } }
+            heardIn.withLock { $0 += 1 }
         }
         return record
     }

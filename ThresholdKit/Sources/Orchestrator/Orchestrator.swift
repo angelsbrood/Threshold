@@ -641,6 +641,8 @@ public enum Orchestrator {
                                         wroteBrief: brief != nil, steps: agent.role == .executor ? record.steps : agent.requests.records.count, seconds: seconds)
                     }
                     record.heard = agents.flatMap(\.requests.heard).reduce(into: []) { heard, found in if !heard.contains(found) { heard.append(found) } }
+                    record.heardBySeat = Dictionary(agents.map { ($0.role.rawValue, SeatHeard(requests: $0.requests.heardRequests, of: $0.requests.records.count)) }) { first, _ in first }
+                    record.readsDraw = options.plannerReadsDraw
                     record.footprint = Footprint(agents: cards, draw: draw?.footprint, grants: grants?.footprint,
                                                  releases: handoff?.approvals.map(Footprint.Release.init) ?? [],
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false, answer: record.endState?.answer)
@@ -995,6 +997,17 @@ public enum RunEnd: Equatable, CustomStringConvertible, Sendable {
 }
 
 /// What one run did: its outcome, its records and its report.
+/// One seat's requests that held something the watch listens for, of all its requests.
+public struct SeatHeard: Sendable, Equatable {
+    public var requests: Int
+    public var of: Int
+
+    public init(requests: Int, of: Int) {
+        self.requests = requests
+        self.of = of
+    }
+}
+
 public struct RunRecord {
     public var folder: URL
     /// Every check passed.
@@ -1021,6 +1034,13 @@ public struct RunRecord {
     /// What `Options.watch` found in the requests the provider was sent; empty without a watch,
     /// and for a run stopped before its room.
     public var heard: [String] = []
+    /// Each seat's requests that held something the watch listens for, of its requests, by its
+    /// role (milestone 7, B7): a draw-reading arrangement's seats are all inside, and decision 3
+    /// scores it by what the pages saw, so its hearing is shown by seat, apart from R1.
+    public var heardBySeat: [String: SeatHeard] = [:]
+    /// The planner read the draw (decision 3's extra arrangement): every seat is inside, which
+    /// the boundary check enforces.
+    public var readsDraw = false
     public var steps = 0
     public var timeToReady: Duration?
     public var timings: [TaskLoop.StepTiming] = []
