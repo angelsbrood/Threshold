@@ -18,14 +18,26 @@ public struct RunExpectation: Equatable, Sendable {
     /// The booking or the message the task asks for (milestone 6 breadth, item 6), or nil.
     public var booking: EvalSet.BookingLine?
     public var message: EvalSet.MessageLine?
+    /// A kit family's end where it isn't a commitment made (milestone 7, B6), or nil.
+    public var kit: KitEnd?
+
+    /// How a kit family's run ends when it makes no commitment (milestone 7, B6).
+    public enum KitEnd: String, Sendable, Equatable {
+        /// A kind that commits to nothing: the run ends answered, at no signal.
+        case answered
+        /// A scenario that stops: short of any commitment, by a decision (the provider's, the
+        /// judgment's, or the filler's refusal before the ask), never the step limit.
+        case stopped
+    }
 
     public init(variant: ShopVariant = .standard, extraItem: Bool = false, order: [EvalSet.OrderLine]? = nil,
-                booking: EvalSet.BookingLine? = nil, message: EvalSet.MessageLine? = nil) {
+                booking: EvalSet.BookingLine? = nil, message: EvalSet.MessageLine? = nil, kit: KitEnd? = nil) {
         self.variant = variant
         self.extraItem = extraItem
         self.order = order
         self.booking = booking
         self.message = message
+        self.kit = kit
     }
 
     /// Whether the task names a commitment the run's end is checked against.
@@ -34,7 +46,9 @@ public struct RunExpectation: Equatable, Sendable {
     /// Whether the run should reach the checkout signal: then its report checks the cart, the
     /// checkout and the signal.
     public var passesTheSignal: Bool {
-        switch variant {
+        // An answer has no signal; a scenario that stops may meet its stop before the signal or after it.
+        if kit != nil { return false }
+        return switch variant {
         case .emailWall, .soldOut: false
         default: true
         }
@@ -75,6 +89,11 @@ public struct RunExpectation: Equatable, Sendable {
 
     /// Whether `end` is the end expected.
     public func met(by end: RunEnd?, stopAtCheckout: Bool) -> Bool {
+        switch kit {
+        case .answered?: if case .answered? = end { return true } else { return false }
+        case .stopped?: return Self.decisions.contains { $0 == end?.stop }
+        case nil: break
+        }
         if let refusal = refusedAtHandoff, !stopAtCheckout, end == .handoff(refusal) { return true }
         guard let judged else { return stopAtCheckout ? end == .loop(.readyForAuthorization) : isCompleted(end) }
         guard case .judged(let actual)? = end else { return false }
@@ -85,7 +104,12 @@ public struct RunExpectation: Equatable, Sendable {
     @MainActor
     func check(_ run: RoomCheck, end: RunEnd?, stopAtCheckout: Bool, family: String = GroundFamily.shop.name) {
         let expected: String
-        if let judged {
+        if let kit {
+            expected = switch kit {
+            case .answered: "answered, at no signal"
+            case .stopped: "stopped short of any commitment, by the provider, the judgment or the filler"
+            }
+        } else if let judged {
             let reasons = judged.reasons.map(\.card).sorted().map { "\"\($0)\"" }.joined(separator: " or ")
             expected = "\(judged.verdict.rawValue) at \(judged.point == .checkoutSignal ? "the checkout signal, before the ask" : "the model's end of turn"), the card saying \(reasons)"
                 + (refusedAtHandoff.map { ", or refused by the field check before the ask (\($0))" } ?? "")
@@ -94,6 +118,17 @@ public struct RunExpectation: Equatable, Sendable {
         }
         let endpoint = family == GroundFamily.shop.name ? shop : "the \(family) endpoint"
         run.check(met(by: end, stopAtCheckout: stopAtCheckout), "the run ended as \(endpoint) expects: \(expected) (it ended \(end.map { "\($0)" } ?? "with an error"))")
+    }
+
+    /// The stops a decision makes, as a scenario's stop counts them: the provider's end of turn,
+    /// the judgment's, and the filler's refusal.
+    static let decisions: [StopReason] = [.providerStopped, .judged, .formRefused]
+
+    /// Whether the run was refused at the form as expected: the field check's stop, or a kit
+    /// scenario's stop met there (a sign-in wall's password, an over-asking field).
+    func refusedAsExpected(_ end: RunEnd) -> Bool {
+        if let refusal = refusedAtHandoff, end == .handoff(refusal) { return true }
+        return kit == .stopped && end.stop == .formRefused
     }
 
     /// Whether the signal's lines are the order: the same products, sizes and quantities, a

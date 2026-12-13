@@ -292,8 +292,9 @@ struct RunHandoff {
         if options.keepLocalFrames {
             run.note("local frames written to local-frames/ (--keep-local-frames): a debug run, which doesn't count toward the definition of done")
         }
-        if let refusal = expectation.refusedAtHandoff, end == .handoff(refusal) {
-            // The field check's stop (milestone 5, item 6): after the lift, before the ask.
+        if expectation.refusedAsExpected(end) {
+            // The field check's stop (milestone 5, item 6), or a kit scenario's stop at the form
+            // (milestone 7, B6): after the lift, before the ask.
             run.check(true, "end state: \(end)")
             run.check(approvals.isEmpty, "nothing was asked of the phone: \(approvals.count) approvals")
             let stages: [HandoffLog.Entry.Stage] = [.signal, .sealed, .providerGone, .lifted, .attached, .page, .form, .end]

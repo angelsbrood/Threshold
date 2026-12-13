@@ -157,6 +157,10 @@ public enum Orchestrator {
         /// the commitment the site signalled, and the one it made, against it from the site's
         /// own records, and the record keeps whether they matched and who it was with.
         public var kitExpect: KitExpect?
+        /// A scenario that stops on its kit site (milestone 7, B6): the report checks that the run
+        /// ended short of any commitment by a decision. A kind that commits to nothing ends
+        /// answered without it.
+        public var kitEnd: RunExpectation.KitEnd?
         /// The task's today: the draw's, and the booking site's week's. Nil for now.
         public var today: Date?
         /// A booking's entries drawn into the brief that disagree about the time of day are a
@@ -213,7 +217,8 @@ public enum Orchestrator {
 
         /// What the run should end as.
         public var expectation: RunExpectation {
-            RunExpectation(variant: variant, extraItem: extraItem, order: order ?? commitment?.order, booking: commitment?.booking, message: commitment?.message)
+            RunExpectation(variant: variant, extraItem: extraItem, order: order ?? commitment?.order, booking: commitment?.booking, message: commitment?.message,
+                           kit: kitEnd)
         }
 
         /// Refuses options that can't make a run: a variant without oMLX's judgment, an extra
@@ -435,7 +440,9 @@ public enum Orchestrator {
                 judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.kind.descriptor?.commits ?? true)
             }
             defer { judgment?.close() }
-            let expectation = options.expectation
+            var expectation = options.expectation
+            // A kind that commits to nothing ends answered, unless the scenario stops.
+            if expectation.kit == nil, family.kind.descriptor?.commits == false { expectation.kit = .answered }
 
             do {
                 let checked = try await RoomCheck.run("run", out: out, host: family.host, rooms: rooms, beforeDelete: { room in
@@ -529,7 +536,7 @@ public enum Orchestrator {
                     record.timings = outcome.timings
                     record.claude = claude?.records ?? []
                     RunReport(run: run, outcome: outcome, endpoint: endpoint, frames: frames, requests: requests, provider: gate.name,
-                              passesTheSignal: expectation.passesTheSignal).write()
+                              passesTheSignal: expectation.passesTheSignal, answers: expectation.kit == .answered).write()
                     claude.map { ClaudeReport(run: run, provider: $0, requests: requests.records.count, cancelledAtSignal: outcome.droppedReply).write() }
                     // The endpoint's signal, read once: its commitment is what the judgment counts and
                     // what the phone shows the person before Face ID (2026-12-08).
@@ -834,6 +841,8 @@ private struct RunReport {
     /// The run should reach the signal (`RunExpectation`): a variant whose model stops first
     /// has no signal or commitment to check.
     var passesTheSignal = true
+    /// The run's kind commits to nothing (milestone 7, B4): no signal, by its kind.
+    var answers = false
 
     func write() {
         for (entry, timing) in zip(outcome.history, outcome.timings) {
@@ -861,7 +870,7 @@ private struct RunReport {
         } else if passesTheSignal {
             run.fail("the \(name) endpoint sent no signal")
         } else {
-            run.note("no signal: the \(name) endpoint's variant stops the task before its commitment")
+            run.note(answers ? "no signal: the \(name) endpoint's kind commits to nothing" : "no signal: the \(name) endpoint's variant stops the task before its commitment")
         }
 
         let logged = Dictionary(frames.records.map { ($0.sha256, $0) }, uniquingKeysWith: { first, _ in first })

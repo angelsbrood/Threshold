@@ -240,6 +240,7 @@ final class ScenariosEval: EvalReport {
             run.today = ScenarioCheck.today(scenario)
             run.context = context
             if scenario.kind != .answer { run.kitExpect = scenario.ask.expects }
+            if scenario.ask.stops != nil { run.kitEnd = .stopped }
             let phrases = household.listening(scenario)
             run.watch = { ScenarioHousehold.heard(phrases, in: $0) }
             run.notes = ["milestone 7's scenario \(scenario.id) (\(scenario.domain.rawValue), \(scenario.kind.rawValue)) on \(scenario.file.site.host)"

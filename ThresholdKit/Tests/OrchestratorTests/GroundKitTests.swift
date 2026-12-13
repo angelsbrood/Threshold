@@ -175,6 +175,20 @@ struct GroundKitTests {
         await endpoint.stop()
     }
 
+    @Test("An answer's run in the fake room, with the stand-ins: ready at the model's end, it ends answered with the site's rows, and nothing is released")
+    @MainActor
+    func orchestratorEndsOnAnAnswer() async throws {
+        let family = try GroundFamily.kit(Self.help, expect: KitExpect(item: "direct-debit", fact: "day", value: "The 1st of each month"))
+        let (record, report, _) = try await GeneralityTests.run(family, task: "Find out which day Brook Energy takes the direct debit.",
+                                                               ground: Ground.standard.adding(family)) { $0.local = .scripted }
+        let rows = [TypedRow(label: "Payment day", value: "The 1st of each month"), TypedRow(label: "Changing the day", value: "Online, up to 5 days before")]
+        let answer = Answer(kind: .answer, host: Self.help.host, subject: "Direct debit", rows: rows)
+        #expect(record.endState == .answered(answer), "\(report)")
+        #expect(record.footprint?.answer == answer && record.footprint?.releases.isEmpty == true)
+        let unexpected = GeneralityTests.failures(report).filter { failure in !GeneralityTests.environment.contains { failure.hasPrefix($0) } }
+        #expect(unexpected.isEmpty, "\(unexpected)")
+    }
+
     // MARK: The three endpoints re-expressed (B3)
 
     static func original(_ name: String) throws -> KitSpec {

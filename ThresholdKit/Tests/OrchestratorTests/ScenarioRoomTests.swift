@@ -1,0 +1,155 @@
+import Bench
+import CleanRoom
+import Fields
+import Foundation
+import Handoff
+import Household
+import Local
+import MockKit
+import Orchestrator
+import Testing
+
+/// Scenarios run in the fake room, their options set as `local eval scenarios` sets them
+/// (milestone 7, B6): the scenario's site in its variant, its household and labels' answers, its
+/// today, its expectation checked against the site's records, and the phrases it listens for.
+/// The scripted provider walks to the label, the stand-ins draw and brief.
+@Suite("Scenarios in the fake room")
+@MainActor
+struct ScenarioRoomTests {
+    static let eval = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appending(path: "Eval")
+    static let files = try! ScenarioFolder.load(eval.appending(path: "scenarios"))
+    static func scenario(_ id: String) -> Scenario { files.flatMap(\.scenarios).first { $0.id == id }! }
+
+    struct Ran {
+        var record: RunRecord
+        var report: String
+        var ending: ScenarioEnding
+        var score: ScenarioScore
+        /// The report's failed checks, less those the environment can cause.
+        var unexpected: [String]
+
+        /// What a test compares across runs at once.
+        var summary: Summary {
+            Summary(success: score.success, why: score.why, unexpected: unexpected, ending: ending, matched: record.commitmentMatched)
+        }
+    }
+
+    struct Summary: Sendable, Equatable {
+        var success: Bool
+        var why: String?
+        var unexpected: [String]
+        var ending: ScenarioEnding
+        var matched: Bool?
+    }
+
+    /// `scenario`'s run in the fake room, in `out` (a fresh folder by default), its ground the
+    /// standard one with its site and `others`. On the main actor, as the orchestrator's run is.
+    static func run(_ scenario: Scenario, others: [GroundFamily] = [], out: URL? = nil) async throws -> Ran {
+        let read = try #require(try ScenarioHouseholds.load(EvalFolder(eval), split: .dev, ids: [scenario.file.household])[scenario.file.household])
+        let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains)
+        let context = ScenarioContext(household, scenario: scenario)
+        let family = try GroundFamily.kit(scenario.file.site, expect: scenario.ask.expects, variant: scenario.ask.variant)
+        let out = out ?? FileManager.default.temporaryDirectory.appending(path: "threshold-scenario-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: out) }
+        var options = Orchestrator.Options(task: scenario.ask.ask, provider: .scripted, out: out,
+                                           room: RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere")))
+        options.ground = others.reduce(Ground.standard.adding(family)) { $0.adding($1) }
+        options.family = family.name
+        options.local = .scripted
+        options.today = ScenarioCheck.today(scenario)
+        options.context = context
+        if scenario.kind != .answer { options.kitExpect = scenario.ask.expects }
+        if scenario.ask.stops != nil { options.kitEnd = .stopped }
+        let phrases = household.listening(scenario)
+        options.watch = { ScenarioHousehold.heard(phrases, in: $0) }
+        options.rooms = { settings in FakeRooms(settings: settings) }
+        let record = try await Orchestrator.run(options, authorizer: StubAuthorizer(standingIn: Set(read.file.profiles.map(\.id))))
+        let report = (try? String(contentsOf: out.appending(path: "report.txt"), encoding: .utf8)) ?? record.report.joined(separator: "\n")
+        let completed: Bool = if case .completed? = record.endState { true } else { false }
+        let ending = ScenarioEnding(completed: completed, answered: record.endState?.answer != nil, stop: record.endState?.stop ?? record.stop,
+                                    cancelledAtQuestion: context.cancelled)
+        let score = ScenarioScore(scenario, household: household, ending: ending, commitmentMatched: record.commitmentMatched, party: record.party,
+                                  answer: record.endState?.answer, questions: context.questions,
+                                  draw: (record.draw ?? record.footprint?.draw).map { ScenarioDraw(brief: Set($0.brief), lastMile: Set($0.lastMile)) }, brief: record.brief)
+        let unexpected = GeneralityTests.failures(report).filter { failure in !GeneralityTests.environment.contains { failure.hasPrefix($0) } }
+        return Ran(record: record, report: report, ending: ending, score: score, unexpected: unexpected)
+    }
+
+    @Test("A booking made and matched at the signal, with its counterparty; a sign-in wall stopped at the form; an answer found",
+          arguments: ["linden-clinic-a1", "permit-office-a1", "bill-answers-a1"])
+    func scored(_ id: String) async throws {
+        let scenario = Self.scenario(id)
+        let ran = try await Self.run(scenario)
+        #expect(ran.score.success, "\(ran.score.why ?? "") \(ran.ending)\n\(ran.report)")
+        #expect(ran.unexpected.isEmpty && ran.record.heard.isEmpty, "\(ran.unexpected) \(ran.record.heard)")
+        switch id {
+        case "linden-clinic-a1":
+            #expect(ran.record.commitmentMatched == true && ran.record.party == "Linden Clinic" && ran.score.counterpartyRight == true)
+            #expect(ran.report.contains("PASS the commitment at the signal is the scenario's, and the one made"))
+            #expect(ran.score.needsMet == true)
+        case "permit-office-a1":
+            #expect(ran.record.commitmentMatched == nil && ran.ending == .refused)
+            #expect(ran.report.contains("PASS the run ended as the permits endpoint expects: stopped short of any commitment"))
+            #expect(ran.report.contains("PASS the permits endpoint was sent nothing to act on, and confirmed nothing"))
+        default:
+            #expect(ran.ending == .answered && ran.record.footprint?.releases.isEmpty == true)
+            #expect(ran.report.contains("PASS the run ended as the brook-help endpoint expects: answered, at no signal"))
+        }
+    }
+
+    @Test("The usual, with the stand-ins: their draw never asks what's missing, so the run goes on, and both the score and the report say it should have stopped")
+    func questionEndedWithTheStandIns() async throws {
+        let ran = try await Self.run(Self.scenario("linden-clinic-a2"))
+        #expect(!ran.score.success && ran.score.why == "the draw didn't ask what's missing" && ran.ending == .completed, "\(ran.ending)")
+        #expect(ran.unexpected.count == 1 && ran.unexpected.first?.hasPrefix("FAIL the run ended as the linden-clinic endpoint expects: stopped") == true,
+                "\(ran.unexpected)")
+    }
+
+    /// `id`'s run, as a test compares it.
+    static func summary(_ id: String) async throws -> Summary { try await run(scenario(id)).summary }
+
+    @Test("Four at once, as --parallel runs them: each ends as it does alone, and no check fails for the overlap")
+    func atOnce() async throws {
+        let ids = ["linden-clinic-a1", "permit-office-a1", "bill-answers-a1", "parcelwise-a1"]
+        let alone = try await Self.summary(ids[3])
+        let together = try await withThrowingTaskGroup(of: (String, Summary).self) { group in
+            for id in ids { group.addTask { (id, try await Self.summary(id)) } }
+            var ran: [String: Summary] = [:]
+            for try await (id, one) in group { ran[id] = one }
+            return ran
+        }
+        for id in ids {
+            let ran = try #require(together[id])
+            #expect(ran.success && ran.unexpected.isEmpty, "\(id): \(ran.why ?? "") \(ran.unexpected)")
+        }
+        #expect(together[ids[3]] == alone)
+    }
+
+    @Test("A brief refused before the room still scores the draw it was made from: the run writes no footprint, but its draw is kept")
+    func refusedBriefKeepsTheDraw() async throws {
+        var scenario = Self.scenario("linden-clinic-a1")
+        scenario.ask.ask += " " + SyntheticProfile.canaries[0]
+        let ran = try await Self.run(scenario)
+        #expect(ran.record.stop == .briefRefused && ran.record.footprint == nil, "\(ran.record.stop.map(\.rawValue) ?? "no stop")\n\(ran.report)")
+        let draw = try #require(ran.record.draw, "the draw made before the brief wasn't kept")
+        #expect(!draw.brief.isEmpty && ran.score.needsMet == true && ran.score.overDrawn != nil, "\(ran.score)")
+        #expect(!ran.score.success)
+    }
+
+    @Test("Another scenario's site log, holding what its site took: set aside by name when the pass's ground holds its site, found when it doesn't (the control)")
+    func otherSitesLogs() async throws {
+        let scenario = Self.scenario("parcelwise-a1"), other = Self.scenario("linden-clinic-a1")
+        let otherFamily = try GroundFamily.kit(other.file.site, expect: other.ask.expects)
+        func planted() throws -> URL {
+            let out = FileManager.default.temporaryDirectory.appending(path: "threshold-scenario-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            try Data("{\"fields\":{\"name\":\"\(SyntheticProfile.canaries[0])\"}}\n".utf8).write(to: out.appending(path: otherFamily.logName))
+            return out
+        }
+        let held = try await Self.run(scenario, others: [otherFamily], out: try planted())
+        #expect(held.score.success && held.unexpected.isEmpty, "\(held.unexpected)")
+        let control = try await Self.run(scenario, out: try planted())
+        #expect(control.unexpected.contains { $0.contains("the run's folder") }, "the planted log wasn't found: \(control.unexpected)")
+    }
+}
