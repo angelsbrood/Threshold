@@ -33,8 +33,11 @@ struct CardDetail: View {
                     }
                 }
                 Section("What happened") {
+                    // Each line carries the section's identifier, not the section: an identifier on
+                    // a container replaces its rows' own, and Reply's is needed.
                     ForEach(Array(happened(entry).enumerated()), id: \.offset) { _, line in
                         Text(line)
+                            .accessibilityIdentifier("detail.happened")
                     }
                     if let replied = entry.card?.footprint?.replied {
                         // That the counterparty replied, and when, never its words (decision 4),
@@ -42,6 +45,7 @@ struct CardDetail: View {
                         // Beside the line, since a row that's only a button audits as clipped.
                         HStack(alignment: .firstTextBaseline) {
                             Text(Self.replied(entry, at: replied))
+                                .accessibilityIdentifier("detail.replied")
                             Spacer()
                             Button {
                                 link.replying = entry.id
@@ -54,7 +58,6 @@ struct CardDetail: View {
                         }
                     }
                 }
-                .accessibilityIdentifier("detail.happened")
                 if let footprint = entry.card?.footprint {
                     Footprints(entry: entry, footprint: footprint, hidden: phase != .active)
                 }
@@ -140,7 +143,9 @@ struct CardDetail: View {
             if let result = card.result {
                 lines.append(LocalizedStringResource("The shop confirmed order \(result).", comment: "A task's detail: its end. The variable is the shop's order number."))
             } else {
-                lines.append(LocalizedStringResource("Done.", comment: "A task's detail: its end, with no order number."))
+                // As the card says it: "Done." alone repeats the title, and audits as unreadable.
+                lines.append(Self.completed(card, labels: link.vault.labels)
+                    ?? LocalizedStringResource("Done.", comment: "A task's detail: its end, with no order number."))
             }
         case .refused, .failed, .cancelled:
             if let reason = card.reason { lines.append(reason.line) }
@@ -148,6 +153,21 @@ struct CardDetail: View {
             break
         }
         return lines
+    }
+
+    /// A finished task's end in its kind's words, as its card's line says it (milestone 7, B4):
+    /// "Found “Direct debit”, from …", "Ordered 2 × Canvas tote bag, $36.00, to Home.", "Sent a
+    /// message to Ash.", or nil for a kind without them.
+    static func completed(_ card: LinkWire.Card, labels: [UUID: String]) -> LocalizedStringResource? {
+        if let answer = card.footprint?.answer, let completed = answer.kind.descriptor?.sheet.completed {
+            return KindWords.resource(completed, ["summary": answer.subject, "host": answer.host])
+        }
+        if let release = card.footprint?.releases.last, let commitment = release.commitment,
+           let completed = commitment.kind.descriptor?.sheet.completed {
+            let label = labels[release.profile] ?? String(localized: "a profile not on this iPhone")
+            return KindWords.resource(completed, commitment.words.merging(["summary": commitment.summary, "label": label]) { $1 })
+        }
+        return nil
     }
 
     /// An agent's row in What happened: what its part did, by its role and engine (milestone 7,

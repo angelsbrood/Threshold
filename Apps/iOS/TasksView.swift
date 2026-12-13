@@ -39,7 +39,6 @@ struct Composer: View {
                     HStack(alignment: .firstTextBaseline) {
                         Label {
                             Text(Self.inReply(to: first))
-                                .lineLimit(2)
                         } icon: {
                             Image(systemName: "arrowshape.turn.up.left")
                         }
@@ -55,6 +54,9 @@ struct Composer: View {
                             } icon: {
                                 Image(systemName: "xmark.circle.fill")
                             }
+                            // The glyph is small at the footnote size: a full-size target around it.
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
                         }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
@@ -376,17 +378,7 @@ struct CardRow: View {
         guard let card = entry.card else { return nil }
         switch card.state {
         case .completed:
-            // An answer, in its kind's words (milestone 7, B4): "Found “Direct debit”, from …".
-            if let answer = card.footprint?.answer, let completed = answer.kind.descriptor?.sheet.completed {
-                return KindWords.resource(completed, ["summary": answer.subject, "host": answer.host])
-            }
-            if let release = card.footprint?.releases.last, let commitment = release.commitment {
-                let label = link.vault.labels[release.profile] ?? String(localized: "a profile not on this iPhone")
-                // In the kind's words (milestone 7, B4): "Ordered 2 × Canvas tote bag, $36.00, to Home."
-                if let completed = commitment.kind.descriptor?.sheet.completed {
-                    return KindWords.resource(completed, commitment.words.merging(["summary": commitment.summary, "label": label]) { $1 })
-                }
-            }
+            if let completed = CardDetail.completed(card, labels: link.vault.labels) { return completed }
             if let reason = card.reason { return reason.line }
             // The confirmation's reference, such as an order's number (milestone 6 breadth).
             return card.result.map { LocalizedStringResource("Order \($0)", comment: "A finished card's line. The variable is the endpoint's confirmation reference, such as an order's number.") }
