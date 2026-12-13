@@ -27,13 +27,13 @@ struct RunBriefTests {
         return folder
     }
 
-    static func layer(_ brief: Brief) -> LocalLayer {
+    static func layer(_ brief: Brief, for task: String = task) -> LocalLayer {
         .scripted(briefs: ScriptedBriefWriter(fixtures: [task: brief]))
     }
 
     /// The request log as `Orchestrator.run` arms it.
     static func requests(_ out: URL, for brief: RunBrief) throws -> RequestLog {
-        try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries, screen: brief.screen,
+        try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries, screen: brief.screened,
                        brief: brief.requestBrief(startURL: startURL))
     }
 
@@ -140,6 +140,38 @@ struct RunBriefTests {
         #expect(verdict.violations == ["no request was recorded", "the screen stopped step 1's request"])
         #expect(!(verdict.checked + verdict.violations.joined()).contains("Tomasz"))
         _ = run
+    }
+
+    static let siteTask = "Sign Agnes up for Fernhollow's watercolour class for beginners."
+    static let siteURL = "http://fernhollow-learning.threshold.test/"
+
+    /// The first request of a run on a site the task names (milestone 7, B7): the writer left the
+    /// site's name out, but Threshold's own words carry it (where the browser starts), so does the
+    /// first step's line ("first"). Before, the screen stopped step 1 on them, and the run counted
+    /// as a leak though nothing was sent.
+    @Test("A detail Threshold's own words hold (the start URL, the first step's line) isn't screened, so step 1 goes; the rest still stop a request")
+    func ownWordsAreNotScreened() async throws {
+        let out = try folder()
+        let left = Brief(text: "Sign up for the beginner watercolour class.", kept: ["beginner watercolour class"], dropped: ["Agnes", "Fernhollow", "first"])
+        let brief = try await RunBrief.write(Self.layer(left, for: Self.siteTask), task: Self.siteTask, startURL: Self.siteURL)
+        #expect(brief.screen == ["Agnes", "Fernhollow", "first"] && brief.screened == ["Agnes"])
+        let told = brief.requestBrief(startURL: Self.siteURL)
+        let first = StepRequest(step: 1, instructions: "Threshold's instructions", brief: told, history: [], screenshot: Self.frame)
+        // The control: armed with everything the writer left out, the screen stops step 1.
+        let before = try RequestLog(url: out.appending(path: "before.jsonl"), tripwire: SyntheticProfile.canaries, screen: brief.screen, brief: told)
+        #expect(throws: RequestLog.Tripped.self) { try before.record(provider: "scripted", request: first, body: Data("{}".utf8)) }
+
+        let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries, screen: brief.screened, brief: told)
+        try requests.record(provider: "scripted", request: first, body: Data("{}".utf8))
+        let screening = brief.screening(requests)
+        #expect(screening.leftOut == 1 && screening.quoted == 1 && screening.stopsTheTask)
+        #expect(Checks.briefOnly(requests.records, trips: requests.trips, screenSize: requests.screenSize, brief: screening).passed)
+        // A name the writer left out, typed into a page, is still stopped unsent.
+        let typed = HistoryEntry(step: 1, call: ToolCall(name: "type", arguments: ["text": "Agnes"]), outcome: "done", screenshot: Self.frame)
+        #expect(throws: RequestLog.Tripped.self) {
+            try requests.record(provider: "scripted", request: StepRequest(step: 2, instructions: "Threshold's instructions", brief: told, history: [typed], screenshot: Self.frame),
+                                body: Data("{}".utf8))
+        }
     }
 
     @Test("A request whose brief isn't the local layer's fails the check, even when the screen has nothing to stop")

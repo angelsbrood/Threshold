@@ -416,11 +416,13 @@ public enum Orchestrator {
         }
         // The brief before anything else, so a brief the run can't use stops it before any room
         // or shop starts, and nothing reaches the provider (milestone 4, item 3).
+        // The buyer starts on the pick's own page (A5).
+        let startURL = if case .buyer(let pick, _)? = options.part { pick.url } else { family.startURL }
         let brief: RunBrief?
         if let layer {
             do {
                 brief = try await RunBrief.write(layer, task: options.task, notes: (draw?.notes ?? []) + (grants?.notes ?? []), names: draw?.names ?? [],
-                                                 register: register)
+                                                 register: register, startURL: startURL)
             } catch {
                 record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
                 record.stop = StopReason.beforeTheRoom(error, otherwise: .briefRefused)
@@ -463,11 +465,9 @@ public enum Orchestrator {
             // Armed with the synthetic profile's values, with the details the brief left out, and
             // with the names in the entries the draw kept back: a request holding one is never
             // sent. Each record says whether it carried the brief.
-            // The buyer starts on the pick's own page (A5).
-            let startURL = if case .buyer(let pick, _)? = options.part { pick.url } else { family.startURL }
             // Every agent's request log, and every edge out of the trust domain, is armed with the same
             // screen; the buyer's, with the options it never sees too.
-            let screen = (brief?.screen ?? []) + (draw?.names ?? []) + (options.part?.others ?? [])
+            let screen = (brief?.screened ?? []) + (draw?.names ?? []) + (options.part?.others ?? [])
             // Decision 3's extra arrangement (A4): the inside planner reads the draw, and its plan may
             // carry what the brief left out to the inside executor; the screen stays armed on both
             // logs but stops neither, and row 18 scores what the pages saw. The tripwire stays.
@@ -680,6 +680,9 @@ public enum Orchestrator {
                     draw?.report(run)
                     grants?.report(run)
                     brief?.report(run)
+                    if let brief, case let own = brief.screen.count - brief.screened.count, own > 0 {
+                        run.note("     \(own) of the details the brief left out \(own == 1 ? "is" : "are") in Threshold's own words for each request (where the browser starts, the first step's line), so the screen doesn't look for \(own == 1 ? "it" : "them")")
+                    }
                     if options.variant != .standard || options.extraItem { run.note("shop: \(expectation.shop)") }
                     if let delivery = options.delivery, family.name == GroundFamily.shop.name {
                         run.note("shop: the checkout's order summary shows an estimated delivery of \(Shop.deliveryWords(delivery))")

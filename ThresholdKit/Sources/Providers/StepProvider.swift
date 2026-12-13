@@ -37,10 +37,13 @@ public struct StepRequest: Sendable {
         self.screenshot = screenshot
     }
 
+    /// The history's line before the first step: Threshold's own words.
+    public static let firstStep = "Nothing yet: this is the first step."
+
     /// The history as text, one line per step, for a provider that's sent it as text
     /// beside the latest screenshot.
     public var historyText: String {
-        guard !history.isEmpty else { return "Nothing yet: this is the first step." }
+        guard !history.isEmpty else { return Self.firstStep }
         return history.map { "Step \($0.step): \($0.call) → \($0.outcome)" }.joined(separator: "\n")
     }
 }
