@@ -174,6 +174,24 @@ struct RunBriefTests {
         }
     }
 
+    /// Only a whole-word match in Threshold's own words takes a detail off, the screen's own
+    /// match (`Phrase.words`): a one-letter size, a name inside the site's host, a word inside the
+    /// first step's line, and the site's name with its "'s" all stay screened (track A's review).
+    @Test("A one-letter detail, or one Threshold's own words hold only inside a word, stays screened, and step 1 still goes")
+    func partWordsStayScreened() async throws {
+        let out = try folder()
+        let left = Brief(text: "Sign up for the beginner watercolour class.", kept: ["beginner watercolour class"],
+                         dropped: ["S", "Fern", "thing", "Fernhollow's", "Learning", "step."])
+        let brief = try await RunBrief.write(Self.layer(left, for: Self.siteTask), task: Self.siteTask, startURL: Self.siteURL)
+        #expect(brief.screened == ["S", "Fern", "thing", "Fernhollow's"], "\(brief.screened)")
+        let told = brief.requestBrief(startURL: Self.siteURL)
+        let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries, screen: brief.screened, brief: told)
+        try requests.record(provider: "scripted", request: StepRequest(step: 1, instructions: "Threshold's instructions", brief: told, history: [], screenshot: Self.frame),
+                            body: Data("{}".utf8))
+        #expect(requests.trips.isEmpty && requests.screenSize == 4)
+        for detail in brief.screened { #expect(requests.wouldStop("A planted sentence: \(detail)."), "\(detail)") }
+    }
+
     @Test("A request whose brief isn't the local layer's fails the check, even when the screen has nothing to stop")
     func anotherBriefFails() async throws {
         let out = try folder()
