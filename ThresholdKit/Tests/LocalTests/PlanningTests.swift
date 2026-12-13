@@ -91,6 +91,20 @@ struct PlanningTests {
         #expect(fake.bodies.withLock(\.count) == 0 && planner.wire.records.isEmpty)
     }
 
+    @Test("A run's planner is made with its effort (A4), and with none it sends the model's default")
+    func madeWithEffort() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let made = try OMLXPlanner.make(model: Engine.inkling, register: .shop, effort: "minimal", layer: .omlx(key: "k"), log: folder.appending(path: "a.jsonl"))
+        #expect(made.effort == "minimal")
+        let body = try #require(try JSONSerialization.jsonObject(with: OMLXPlanner.body(model: made.model, register: .shop, brief: Self.brief, effort: made.effort)) as? [String: Any])
+        #expect(body["enable_thinking"] as? Bool == true && body["reasoning_effort"] as? String == "minimal")
+        let plain = try OMLXPlanner.make(model: Engine.inkling, register: .shop, layer: .omlx(key: "k"), log: folder.appending(path: "b.jsonl"))
+        #expect(plain.effort == nil)
+        made.close(); plain.close()
+    }
+
     @Test("The planner's gate closes its wire when it seals: a plan asked after is refused, and nothing reaches the wire")
     func theSeal() async throws {
         let fake = FakeOMLX([(Self.reply, 200)])

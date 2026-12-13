@@ -65,6 +65,9 @@ struct Run: AsyncParsableCommand {
     @Option(help: "With a local executor in the arrangement: the screens each of its requests carries, the one now included. Default: 3, probe 1's; the person picked 5 for Inkling (decision 2).")
     var executorScreens: Int?
 
+    @Option(help: "With a local planning seat that writes (I or Q in planning): its reasoning effort for the plan and each oversight, off or a level oMLX takes, such as minimal. Default: the model's own.")
+    var plannerEffort: String?
+
     @Option(help: "The earlier task this one replies on (milestone 7, A7), by its id in the ledger: the ledger links them.")
     var thread: String?
 
@@ -281,6 +284,7 @@ struct Run: AsyncParsableCommand {
         try options.arrange(try resolvedArrangement())
         options.executorEffort = executorEffort
         options.executorScreens = executorScreens
+        options.plannerEffort = plannerEffort
         if let overseeEvery { options.overseeEvery = overseeEvery }
         options.maxSteps = maxSteps
         options.stopAtCheckout = stopAtCheckout

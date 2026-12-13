@@ -128,12 +128,12 @@ public final class OMLXPlanner: PlanProvider, Overseer, ClosesAtTheSeal, LocalWi
 
     /// A run's local planner: `model` on oMLX through a new wire logging to `log`, with the local
     /// layer's key and endpoint when it has them, else Threshold's key from the keychain.
-    public static func make(model: String, register: Register, layer: LocalLayer.Setup?, log: URL) throws -> OMLXPlanner {
+    public static func make(model: String, register: Register, effort: String? = nil, layer: LocalLayer.Setup?, log: URL) throws -> OMLXPlanner {
         let (key, endpoint): (String, URL) = switch layer {
         case .omlx(let key, let models)?: (key, models.endpoint)
         case .scripted?, nil: (try LocalKey.login(), OMLXModels.run.endpoint)
         }
-        return OMLXPlanner(model: model, register: register, endpoint: endpoint, key: key, wire: try LocalWire(endpoint: endpoint, log: log))
+        return OMLXPlanner(model: model, register: register, effort: effort, endpoint: endpoint, key: key, wire: try LocalWire(endpoint: endpoint, log: log))
     }
 
     public func close() {

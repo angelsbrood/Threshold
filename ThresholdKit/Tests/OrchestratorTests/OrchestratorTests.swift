@@ -145,6 +145,18 @@ struct OrchestratorTests {
         options.executorScreens = 0
         #expect(throws: Refusal.self) { try options.check() }
         options.executorScreens = nil
+        // A planner's effort (A4) is a local planner's that writes: not Clef's, which oversees
+        // through the judgment, nor Claude's, nor a run with no planner.
+        options.plannerEffort = "minimal"
+        #expect(throws: Refusal.self) { try options.check() }
+        options.planning = .local(Engine.inkling)
+        try options.check()
+        for engine in [Engine.local(Engine.clef), .claude] {
+            options.planning = engine
+            #expect(throws: Refusal.self) { try options.check() }
+        }
+        options.planning = nil
+        options.plannerEffort = nil
         options.execution = .scripted
         options.execution = .pcc
         #expect(throws: Refusal.self) { try options.check() }

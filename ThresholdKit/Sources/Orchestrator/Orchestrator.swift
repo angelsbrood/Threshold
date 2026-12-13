@@ -89,9 +89,15 @@ public enum Orchestrator {
         /// The screens each of a local executor's requests carries, the one now included (milestone 7,
         /// B7: decision 2 gives Inkling 5). Nil: the executor's own, 3.
         public var executorScreens: Int?
-        /// How often the planning seat oversees the executor, in steps (milestone 7, A4: k, set from
-        /// the development runs).
+        /// How often the planning seat oversees the executor, in steps (milestone 7, A4: k). The
+        /// development runs (2026-12-13, Inkling and Clef overseeing on three 8-step asks) ended
+        /// alike at 3 and 5, and 5 asks half as often.
         public var overseeEvery = 5
+        /// A local planning seat's reasoning effort, for its plan and its oversight (milestone 7,
+        /// A4): "off", or a level oMLX takes, such as "minimal". Nil: the model's default, which
+        /// for Inkling spent 23–50 s an oversight in the development runs, against about 4 s at
+        /// minimal, with the same outcomes.
+        public var plannerEffort: String?
         /// The agent's part of a task split between agents (milestone 7, A5): the researcher or
         /// the buyer. Nil for a task one agent does. `ChoiceTask` runs the parts.
         public var part: TaskPart?
@@ -283,6 +289,11 @@ public enum Orchestrator {
                 // Clef oversees through the local layer's judgment, and writes no plan.
                 if planners == nil, local == nil { throw Refusal(description: "Clef oversees through the local layer's judgment: \(arrangement) needs --local") }
             case .local?: break
+            }
+            if plannerEffort != nil {
+                guard case .local(let model)? = planning, model != Engine.clef else {
+                    throw Refusal(description: "a planner's effort is a local planner's that writes: \(arrangement) has \(planning?.name ?? "no planner")")
+                }
             }
             switch execution {
             case .pcc: throw Refusal(description: "PCC waits on Apple's entitlement")
@@ -539,7 +550,7 @@ public enum Orchestrator {
                 } else {
                     switch planning {
                     case .local(let model):
-                        made = try OMLXPlanner.make(model: model, register: register, layer: options.local, log: out.appending(path: OMLXPlanner.logName))
+                        made = try OMLXPlanner.make(model: model, register: register, effort: options.plannerEffort, layer: options.local, log: out.appending(path: OMLXPlanner.logName))
                     case .claude:
                         made = ClaudePlanner(provider: ClaudeProvider(settings: .init(executable: ThresholdPaths.claudeExecutable, configDirectory: ThresholdPaths.claudeConfig,
                                                                                       transcripts: out.appending(path: "claude-planner"), budget: options.claudeBudget,
