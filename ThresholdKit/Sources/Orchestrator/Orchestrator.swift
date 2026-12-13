@@ -840,6 +840,15 @@ public enum Orchestrator {
                         run.check(checked.matched, checked.text)
                         record.commitmentMatched = checked.matched
                         record.party = checked.party
+                        record.turnedDown = KitTurnDown(target, signals: site.loggedSignals,
+                                                        judged: (judgment?.lines ?? []).filter { $0.point == .checkoutSignal }
+                                                            .map { (signal: $0.signal, time: $0.time, refused: $0.verdict.map { $0 != .ready } ?? false) },
+                                                        steps: requests.records.map { (step: $0.step, time: $0.time) },
+                                                        claude: record.claude.map { (step: $0.step, requests: $0.requestIDs.count) })
+                        if let down = record.turnedDown {
+                            run.note("the judgment turned down the scenario's expected pick at the signal \(down.times == 1 ? "once" : "\(down.times) times"); "
+                                     + "\(down.stepsAfter) step\(down.stepsAfter == 1 ? "" : "s") after, \(down.claudeRequestsAfter) Claude request\(down.claudeRequestsAfter == 1 ? "" : "s")")
+                        }
                     }
                     // A sent message's reply (A7): that it came and when, from the endpoint's log.
                     if case .completed(_, .message)? = record.endState, let sent = endpoint.firstSignal {
@@ -1003,6 +1012,9 @@ public struct RunRecord {
     /// Who the commitment at the signal was with, by the kit site's own record (milestone 7,
     /// B6): a scenario's counterparty; nil without a scenario's expectation, or no signal.
     public var party: String?
+    /// The judgment turned down the scenario's expected pick at a signal, by the kit site's own
+    /// records (milestone 7, B7); nil when it never did, or with no scenario's expectation.
+    public var turnedDown: KitTurnDown?
     /// The loop went back after the model ended its turn (the judgment's one bounce): a
     /// smaller step cap could have ended it otherwise, so a step-cap curve marks it (B6).
     public var bounced = false

@@ -300,6 +300,31 @@ struct ScenarioCompareTests {
         #expect(rows.map(\.successes) == [0, 1] && rows.map(\.front) == [true, true])
     }
 
+    @Test("The judgment's turn-downs: apart from the executor's misses, by kind, with the steps and requests after, and S1 read both ways")
+    func turnedDown() throws {
+        let some = Array(Self.scenarios.filter { !$0.endsAtQuestion && $0.kind != .answer }.prefix(4))
+        var lines = some.enumerated().map { Self.line($1, success: $0 == 0) }
+        // The second missed after the judgment turned its expected pick down; the third succeeded after one turn-down.
+        lines[1].turnedDown = ScenarioTurnDown(times: 1, stepsAfter: 5, requestsAfter: 7)
+        lines[2].turnedDown = ScenarioTurnDown(times: 1, stepsAfter: 2, requestsAfter: 3)
+        lines[2].score = Self.line(some[2], success: true).score
+        let a = ScenarioCompare.Arm(name: "L·–·C", lines: lines, maxSteps: 30)
+        let b = ScenarioCompare.Arm(name: "L·–·I", lines: some.map { Self.line($0, success: false) }, maxSteps: 30)
+        let rows = ScenarioCompare.rows([a, b], over: ScenarioCompare.shared([a, b]))
+        #expect(rows.map(\.successes) == [2, 0] && rows.map(\.turnedDown) == [1, 0])
+        let kind = some[1].kind.rawValue
+        #expect(ScenarioCompare.rows([a, b], over: ScenarioCompare.shared([a, b]), kind: kind).first?.turnedDown == 1)
+        let text = ScenarioCompare.lines([a, b])
+        #expect(text.contains { $0.hasPrefix("  L·–·C") && $0.contains("2 runs (1 not completed), then 7 steps and 10 Claude requests after; S1 with them counted as successes 3/4") })
+        #expect(text.contains { $0.hasPrefix("  L·–·I") && $0.hasSuffix("none") })
+        // A line from before the field decodes with none.
+        let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(lines[0])) as! [String: Any]
+        #expect(old["turnedDown"] == nil)
+        let back = try JSONDecoder().decode(ScenarioLine.self, from: JSONEncoder().encode(lines[1]))
+        #expect(back.turnedDown == lines[1].turnedDown)
+        #expect(try JSONDecoder().decode(ScenarioLine.self, from: JSONSerialization.data(withJSONObject: old)).turnedDown == nil)
+    }
+
     @Test("Twin arrangements: the exact sign test on the scenarios only one completed, Holm-adjusted; a leaking arm in no pair")
     func pairs() {
         let some = Array(Self.scenarios.filter { !$0.endsAtQuestion }.prefix(12))

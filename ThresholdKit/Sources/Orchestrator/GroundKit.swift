@@ -102,6 +102,40 @@ public struct KitCheckAtSignal: Sendable, Equatable {
     }
 }
 
+/// The judgment turning down a scenario's expected pick (milestone 7, B7), from the kit site's
+/// own records: each judgment at a checkout signal whose commitment the site's log shows is the
+/// expected one, where the run went by a verdict other than ready. Kept apart from the
+/// executor's own misses, so S1 reads both ways, with the steps and Claude requests after the
+/// first such judgment.
+public struct KitTurnDown: Sendable, Equatable {
+    /// How many judgments turned the expected pick down.
+    public var times: Int
+    /// The executor's steps after the first, and the Claude requests they made.
+    public var stepsAfter: Int
+    public var claudeRequestsAfter: Int
+
+    public init(times: Int, stepsAfter: Int, claudeRequestsAfter: Int) {
+        self.times = times
+        self.stepsAfter = stepsAfter
+        self.claudeRequestsAfter = claudeRequestsAfter
+    }
+
+    /// `judged` is each judgment at a checkout signal: the signal's sequence number in the site's
+    /// log, when it was made, and whether the run went by a verdict other than ready (a failed
+    /// judgment turns nothing down). `steps` is each executor request's step and time; `claude`
+    /// each Claude step's step and its requests. Nil when no judgment turned the expected pick down.
+    public init?(_ target: KitExpect, signals: [KitSignal], judged: [(signal: Int?, time: Date, refused: Bool)],
+                 steps: [(step: Int, time: Date)], claude: [(step: Int, requests: Int)]) {
+        let expected = Set(signals.filter { $0.commitment.mismatch(target) == nil }.map(\.sequence))
+        let down = judged.filter { $0.refused && $0.signal.map(expected.contains) == true }
+        guard let first = down.first else { return nil }
+        let before = steps.filter { $0.time <= first.time }.map(\.step).max() ?? 0
+        times = down.count
+        stepsAfter = Set(steps.filter { $0.step > before }.map(\.step)).count
+        claudeRequestsAfter = claude.filter { $0.step > before }.map(\.requests).reduce(0, +)
+    }
+}
+
 extension Commitment.Kind {
     /// The kind the phone shows for a kit site's commitment (its shape's, or the kind added as
     /// data it names), or nil for one it holds no descriptor for.

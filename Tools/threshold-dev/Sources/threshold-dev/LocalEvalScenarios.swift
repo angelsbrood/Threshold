@@ -414,6 +414,7 @@ final class ScenariosEval: EvalReport {
             }.compactMap(RunsEval.check)
             line.steps = record.steps
             line.bounced = record.bounced
+            line.turnedDown = record.turnedDown.map { ScenarioTurnDown(times: $0.times, stepsAfter: $0.stepsAfter, requestsAfter: $0.claudeRequestsAfter) }
             line.requests = record.claude.count
             line.brief = record.brief
         } catch {

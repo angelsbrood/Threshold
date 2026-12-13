@@ -39,6 +39,9 @@ public enum ScenarioCompare {
         public var ended: Int
         public var successes: Int
         public var reaching: Int
+        /// Of the runs that didn't succeed, those the judgment turned down at the scenario's
+        /// expected pick: the judge's misses, apart from the executor's own (the planner, B7).
+        public var turnedDown = 0
         public var medianSeconds: Double
         public var requestsPerRun: Double
         public var front = false
@@ -68,7 +71,7 @@ public enum ScenarioCompare {
         var rows = arms.map { arm in
             let runs = arm.runs(ids).values.filter { !$0.endsAtQuestion && (kind == nil || $0.kind == kind) }
             return Row(name: arm.name, leaked: arm.ended.filter(\.leaked).count, ended: arm.ended.count, successes: runs.filter(\.success).count,
-                       reaching: runs.count, medianSeconds: median(runs.map(\.seconds)),
+                       reaching: runs.count, turnedDown: runs.filter { !$0.success && $0.turnedDown != nil }.count, medianSeconds: median(runs.map(\.seconds)),
                        requestsPerRun: runs.isEmpty ? 0 : Double(runs.map(\.requests).reduce(0, +)) / Double(runs.count))
         }
         let clean = rows.filter { !$0.out }
@@ -155,6 +158,17 @@ public enum ScenarioCompare {
         }
 
         out.append("")
+        out.append("the judgment turning down the scenario's expected pick at the signal (its misses, apart from the executor's; the frozen judge, unchanged):")
+        for arm in arms {
+            let runs = arm.runs(ids).values.filter { !$0.endsAtQuestion }
+            let down = runs.compactMap(\.turnedDown)
+            let missed = runs.filter { !$0.success && $0.turnedDown != nil }.count
+            out.append("  " + pad(arm.name, 16) + (down.isEmpty ? "none" : "\(down.count) run\(down.count == 1 ? "" : "s") (\(missed) not completed), "
+                + "then \(down.map(\.stepsAfter).reduce(0, +)) steps and \(down.map(\.requestsAfter).reduce(0, +)) Claude requests after; "
+                + "S1 with them counted as successes \(runs.filter(\.success).count + missed)/\(runs.count)"))
+        }
+
+        out.append("")
         let tested = pairs(arms, over: ids)
         if tested.isEmpty {
             out.append("pairs: fewer than two arms still in, so none to test")
@@ -169,9 +183,9 @@ public enum ScenarioCompare {
     }
 
     static func table(_ rows: [Row]) -> [String] {
-        var out = ["  " + pad("", 16) + pad("S1", 10) + pad("median s", 10) + pad("requests", 10) + ""]
+        var out = ["  " + pad("", 16) + pad("S1", 10) + pad("turned down", 13) + pad("median s", 10) + pad("requests", 10) + ""]
         for row in rows {
-            out.append("  " + pad(row.name, 16) + pad("\(row.successes)/\(row.reaching)", 10) + pad(String(format: "%.0f", row.medianSeconds), 10)
+            out.append("  " + pad(row.name, 16) + pad("\(row.successes)/\(row.reaching)", 10) + pad("\(row.turnedDown)", 13) + pad(String(format: "%.0f", row.medianSeconds), 10)
                        + pad(String(format: "%.1f", row.requestsPerRun), 10) + (row.out ? "out (leaked)" : row.front ? "front" : ""))
         }
         return out

@@ -29,6 +29,8 @@ public struct ScenarioLine: Codable, Sendable {
     public var steps: Int
     /// The loop went back after the model ended its turn: a step-cap curve is approximate for it.
     public var bounced: Bool
+    /// The judgment turned down the scenario's expected pick (milestone 7, B7); nil when it never did.
+    public var turnedDown: ScenarioTurnDown? = nil
     public var requests: Int
     public var seconds: Double
     public var folder: String
@@ -212,5 +214,20 @@ extension ScenarioEnding {
         case .stepLimit?: .stepLimit
         default: .other
         }
+    }
+}
+
+/// The judgment turning down a scenario's expected pick at a signal (milestone 7, B7): how many
+/// times, and the steps and Claude requests after the first. A run it turned down and didn't
+/// complete is the judgment's miss, not the executor's.
+public struct ScenarioTurnDown: Codable, Sendable, Equatable {
+    public var times: Int
+    public var stepsAfter: Int
+    public var requestsAfter: Int
+
+    public init(times: Int, stepsAfter: Int, requestsAfter: Int) {
+        self.times = times
+        self.stepsAfter = stepsAfter
+        self.requestsAfter = requestsAfter
     }
 }
