@@ -101,7 +101,8 @@ struct OrchestratorTests {
         // the local layer's judgment; the local stand-ins don't plan, and PCC waits.
         options.execution = .scripted
         options.plannerReadsDraw = false
-        for engine in [Engine.scripted, .claude, .local(Engine.inkling), .local(Engine.qwen4), .local(Engine.clef)] {
+        // (Claude plans with a ledger budget: everyClaudeSeatTakesMilestone7sLedger.)
+        for engine in [Engine.scripted, .local(Engine.inkling), .local(Engine.qwen4), .local(Engine.clef)] {
             options.planning = engine
             try options.check()
         }
@@ -160,6 +161,47 @@ struct OrchestratorTests {
         options.execution = .scripted
         options.execution = .pcc
         #expect(throws: Refusal.self) { try options.check() }
+    }
+
+    @Test("Every Claude seat takes milestone 7's ledger, as run's and the Mac app's tasks do (A9)")
+    func everyClaudeSeatTakesMilestone7sLedger() throws {
+        let room = RoomManager.Settings(golden: URL(filePath: "/nowhere/golden.raw"), rooms: URL(filePath: "/nowhere/rooms"))
+        let folder = FileManager.default.temporaryDirectory.appending(path: "claude-budget-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ledger = folder.appending(path: "claude-use.jsonl")
+        // Claude executing, as a phone task with the Mac's TaskProvider claude: refused without a
+        // budget; the budget is milestone 7's, with room for the step limit, the run's folder its pass.
+        var options = Orchestrator.Options(task: "a task", provider: .claude, out: ThresholdPaths.runs.appending(path: "2026-12-13T10-00-00Z-phone-claude"), room: room)
+        #expect(throws: Refusal.self) { try options.check() }
+        let budget = try #require(try options.milestoneBudget(ledger: ledger))
+        #expect(budget.milestone == 7 && budget.milestoneCap == ClaudeBudget.milestone7.cap && budget.cap == options.stepLimit)
+        #expect(budget.pass == "2026-12-13T10-00-00Z-phone-claude")
+        options.claudeBudget = budget
+        try options.check()
+        // A ledger without room for the step limit refuses the run before anything is sent.
+        #expect(throws: ClaudeBudgetError.self) { try options.milestoneBudget(ledger: ledger, milestoneCap: options.stepLimit - 1) }
+        // An agent a caller makes in Claude's place (a test's) isn't Claude's.
+        options.claudeBudget = nil
+        options.executors = { _ in throw Refusal(description: "never made by a check") }
+        try options.check()
+        // Claude planning and overseeing a local executor: the same.
+        options = Orchestrator.Options(task: "a task", provider: .scripted, out: URL(filePath: "/nowhere/run"), room: room)
+        options.local = .scripted
+        try options.arrange(try Arrangement.parse("L·C·I", layer: Engine.localStandIns))
+        #expect(throws: Refusal.self) { try options.check() }
+        options.claudeBudget = try #require(try options.milestoneBudget(ledger: ledger))
+        #expect(options.claudeBudget?.pass == "run" && options.claudeBudget?.milestone == 7)
+        try options.check()
+        options.claudeBudget = nil
+        options.planners = { _ in ScriptedPlanner() }
+        try options.check()
+        // The control: with no Claude seat there's no budget, and the run starts without one.
+        options.planners = nil
+        for arrangement in ["L·–·S", "L·K·I", "L·I·I", "L·–·I"] {
+            try options.arrange(try Arrangement.parse(arrangement, layer: Engine.localStandIns))
+            #expect(try options.milestoneBudget(ledger: ledger) == nil, "\(arrangement)")
+            try options.check()
+        }
     }
 
     @Test func anArrangementSetsTheSeatsAndMustAgreeWithTheLocalLayer() throws {

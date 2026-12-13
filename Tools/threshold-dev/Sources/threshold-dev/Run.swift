@@ -301,14 +301,9 @@ struct Run: AsyncParsableCommand {
         options.draw = draw?.mode ?? .words
         options.contradictions = contradictions
         options.shopDetails = shopDetails
-        if claudeSeated {
-            // Every request goes in the ledger under milestone 7 (A2), the planner's and overseer's
-            // as the executor's (A4), whose budget counts its own lines, and a run starts only when
-            // that budget has room for the step limit.
-            let pass = out.path.hasPrefix(ThresholdPaths.runs.path + "/") ? String(out.path.dropFirst(ThresholdPaths.runs.path.count + 1)) : out.lastPathComponent
-            options.claudeBudget = try ClaudeBudget(ledger: ClaudeLedger(url: ThresholdPaths.claudeUse), pass: pass, cap: options.stepLimit,
-                                                    milestoneCap: claudeMilestoneCap ?? ClaudeBudget.milestone7.cap, milestone: ClaudeBudget.milestone7.milestone)
-        }
+        // Every Claude request goes in the ledger under milestone 7 and its seat (A2, A4), and a
+        // run starts only when the budget has room for its step limit, as the Mac app's tasks (A9).
+        options.claudeBudget = try options.milestoneBudget(milestoneCap: claudeMilestoneCap ?? ClaudeBudget.milestone7.cap)
         return options
     }
 

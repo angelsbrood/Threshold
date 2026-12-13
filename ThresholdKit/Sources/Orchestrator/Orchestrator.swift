@@ -306,6 +306,12 @@ public enum Orchestrator {
             }
             if let executorScreens, executorScreens < 1 { throw Refusal(description: "a local executor's request carries the screen now: give 1 or more screens") }
             guard overseeEvery >= 1 else { throw Refusal(description: "oversight every \(overseeEvery) steps: give 1 or more") }
+            // Every Claude agent's requests go in the ledger (A9): a run that would make one,
+            // executing or planning, starts only with a budget (`milestoneBudget`). An agent a
+            // caller makes in its place (a test's) isn't Claude's.
+            if claudeBudget == nil, (execution == .claude && executors == nil) || (planning == .claude && planners == nil) {
+                throw Refusal(description: "\(arrangement) seats Claude, and every Claude request goes in the ledger: the run needs a Claude budget")
+            }
             // A split task's parts (A5): the shop's, with no adversary, extra item or stop at the
             // checkout; the researcher knows nothing of the person, so it reads no context or grant.
             if let part {

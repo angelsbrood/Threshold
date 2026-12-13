@@ -111,6 +111,15 @@ enum TaskRuns {
         if splitting { await run.update(split: .researching) }
         await run.update(.working, provider: provider.rawValue)
         var options = options(task: run.task.text, provider: provider, out: out, notes: notes, local: local)
+        // With Claude in a seat, every request goes in the ledger under milestone 7 and its seat,
+        // as `run` enters them, and the task starts only with room for its step limit (A9).
+        do {
+            options.claudeBudget = try options.milestoneBudget()
+        } catch {
+            log.error("run couldn't start: \(String(describing: error), privacy: .public)")
+            await run.update(.failed, detail: "the run couldn't start", reason: .couldntStart)
+            return Ending(passed: false, end: "not started: \(error)")
+        }
         options.context = context
         // The ledger's line for the task (milestone 7, A6): the card's id, and the pushes so far.
         options.taskID = run.task.id
