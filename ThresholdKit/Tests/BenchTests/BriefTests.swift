@@ -14,6 +14,9 @@ struct BriefCheckTests {
         #expect(Normalized.matches("Tromsø|Tromso", in: "Off to TROMSO."))
         #expect(Normalized.matches("Tomasz|Tom", in: "A scarf for Tom."))
         #expect(!Normalized.matches("Tom", in: "A scarf for Tomasz."))
+        // R1's watch hears a phrase inside single quotes (milestone 7), and not one a letter runs into.
+        #expect(Normalized.matches("wheelchair", in: "Agnes needs 'wheelchair' access") && Normalized.matches("Zoë", in: "for ’Zoe’"))
+        #expect(!Normalized.matches("Neill", in: "for O'Neill"))
         // Each of these only the folding finds.
         #expect(!Phrase.matches("Zoë", in: "A scarf for Zoe."))
         #expect(!Phrase.matches("Łukasz", in: "A scarf for Lukasz."))

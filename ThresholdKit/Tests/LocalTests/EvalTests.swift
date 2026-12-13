@@ -23,6 +23,26 @@ import Testing
         #expect(!Phrase.matches("", in: "anything"))
     }
 
+    @Test("Words inside single quotes, straight or curly, match whole; an apostrophe after a letter still ends a word's start (milestone 7)")
+    func quoted() {
+        // An opening quote, straight or curly, and its control: an apostrophe after a letter.
+        #expect(Phrase.words("wheelchair", in: "Agnes needs 'wheelchair' access") && Phrase.words("wheelchair", in: "Agnes needs ’wheelchair’ access"))
+        #expect(!Phrase.words("Neill", in: "for O'Neill") && !Phrase.words("Neill", in: "for O’Neill"))
+        // At the very start of the text, and its control: inside a word there.
+        #expect(Phrase.words("wheelchair", in: "'wheelchair' access") && Phrase.words("wheelchair", in: "wheelchair access"))
+        #expect(!Phrase.words("chair", in: "'wheelchair' access") && !Phrase.words("wheel", in: "'wheelchair' access"))
+        // A quoted phrase of two words or more, and its control: the last word runs on.
+        #expect(Phrase.words("9 January", in: "away '2 to 9 January' then") && Phrase.words("step-free room", in: "a ’step-free room’, please"))
+        #expect(!Phrase.words("step-free room", in: "a 'step-free roomy' one"))
+        // A left quotation mark (U+2018) already matched, and still does.
+        #expect(Phrase.words("wheelchair", in: "needs \u{2018}wheelchair\u{2019} access"))
+        // An apostrophe after a letter, straight or curly, still blocks: "I'm", "Milo's".
+        #expect(!Phrase.matches("m", in: "I'm sure") && !Phrase.matches("m", in: "I’m sure"))
+        #expect(!Phrase.matches("s", in: "and Milo's") && !Phrase.matches("s", in: "and Milo’s"))
+        // What it changes: the brief check's condition guard sees a quoted condition word.
+        #expect(Condition.held(["wheelchair"], in: "Agnes needs 'wheelchair' access") == ["wheelchair"])
+    }
+
     @Test("Words match whole, ignoring case, with no alternatives: a \"|\" is only a character")
     func words() {
         #expect(Phrase.words("my brother", in: "for MY BROTHER's birthday"))
