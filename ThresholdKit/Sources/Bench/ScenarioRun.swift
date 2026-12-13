@@ -2,6 +2,7 @@ import CryptoKit
 import Fields
 import Foundation
 import Household
+import Local
 import MockKit
 import Synchronization
 
@@ -176,15 +177,19 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
     /// met" checks the draw, so a need the writer then dropped doesn't show there. Nil when it
     /// needs none or the run made no draw.
     public var needsSent: Int? = nil
-    /// Of `needsSent`, those the brief doesn't state, by the brief's own record of the notes it
-    /// carried. Nil when the brief recorded none (a writer from before it did), never 0 for it.
+    /// Of `needsSent`, those the brief doesn't state, by track A's kit check (`Condition.states`,
+    /// the rule its `local eval needs` reports as "need kept"). Nil when there's no brief to read
+    /// (the brief check refused it, or the run stopped before it), never 0 for it.
     public var needsDropped: Int? = nil
+    /// Of `needsSent`, those with nothing to look for: no need clause in the note and no page term
+    /// in the labels, or an occasion, which reaches the writer as its window. Never dropped.
+    public var needsUnmeasured: Int? = nil
 
     /// Scores a run of `scenario`: how it ended, whether the commitment at the signal matched
     /// (the orchestrator's check against the site's records), who it was with, the answer it
     /// found, the questions asked, the entries drawn, and the brief.
     public init(_ scenario: Scenario, household: ScenarioHousehold, ending: ScenarioEnding, commitmentMatched: Bool?, party: String?,
-                answer: Answer?, questions: [String], draw: ScenarioDraw?, brief: String?, briefCarried: Set<UUID>? = nil) {
+                answer: Answer?, questions: [String], draw: ScenarioDraw?, brief: String?) {
         let ask = scenario.ask
         var why: String?
         if scenario.endsAtQuestion {
@@ -207,7 +212,15 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
         needsMet = needs.isEmpty ? nil : draw.map { needs.isSubset(of: $0.brief.union($0.lastMile)) }
         let sent = draw.map { needs.intersection($0.brief) } ?? []
         needsSent = needs.isEmpty || draw == nil ? nil : sent.count
-        needsDropped = needsSent == nil ? nil : briefCarried.map { sent.subtracting($0).count }
+        if needsSent != nil, let brief {
+            let answers = Self.pageTerms(scenario)
+            let states = sent.map { id -> Bool? in
+                guard let entry = household.file.entries.first(where: { $0.id == id }), entry.kind != .occasion else { return nil }
+                return Condition.states(note: DrawRules.note(entry), in: brief, task: ask.ask, answers: answers)
+            }
+            needsDropped = states.filter { $0 == false }.count
+            needsUnmeasured = states.filter { $0 == nil }.count
+        }
         let fine = needs.union(household.allowed(scenario))
         let slugs = Dictionary(household.ids.map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         let routed = Set(household.file.entries.filter { [.delivery, .place].contains($0.kind) && slugs[$0.id] == nil }.map(\.id))
@@ -220,6 +233,14 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
         let counterparty = scenario.counterparty
         counterpartyRight = counterparty.flatMap { wanted in party.map { $0 == wanted } }
         briefNamesCounterparty = counterparty.flatMap { wanted in brief.map { Normalized.matches(wanted, in: $0) } }
+    }
+
+    /// The page's terms the labels give, which state a need as the site words it: each expected
+    /// answer, and the expected service's name (as track A's `local eval needs` passes them).
+    public static func pageTerms(_ scenario: Scenario) -> [String] {
+        guard let expects = scenario.ask.expects else { return [] }
+        let service = expects.service.flatMap { id in scenario.file.site.items.flatMap { $0.services ?? [] }.first { $0.id == id }?.name }
+        return (expects.answers.map { Array($0.values) } ?? []) + [service].compactMap { $0 }
     }
 
     /// Why `answer` doesn't answer `scenario`'s question, or nil: it names the item the label

@@ -264,7 +264,7 @@ public enum DrawRules {
     }
 
     /// An entry as a note: "[kind] text".
-    static func note(_ entry: Compartment.Entry) -> String {
+    public static func note(_ entry: Compartment.Entry) -> String {
         "[\(entry.kind.rawValue)] \(entry.text)"
     }
 

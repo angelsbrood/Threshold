@@ -206,27 +206,35 @@ public enum ScenarioReport {
     }
 
     /// The needs the draw sent the brief's writer that the brief then dropped (the planner, B7),
-    /// over the runs that sent one and whose brief recorded the needs it carried; the rest are
-    /// counted as not recorded, never as kept.
+    /// over the runs that sent one with something to look for; a need with nothing to look for is
+    /// counted as not measurable and a run with no brief to read apart, never as kept or dropped.
     public static func briefNeeds(_ ran: [ScenarioLine]) -> String {
-        "a need the draw sent the brief's writer, dropped from the brief (runs that sent one): " + briefNeedsTally(ran)
+        "a need the draw sent the brief's writer, dropped from the brief (runs that sent one to look for): " + briefNeedsTally(ran)
     }
 
     /// `briefNeeds`' count alone, as the arrangements' table gives it by arm.
     public static func briefNeedsTally(_ ran: [ScenarioLine]) -> String {
         func runs(_ count: Int) -> String { "\(count) run\(count == 1 ? "" : "s")" }
         let sending = ran.filter { ($0.score?.needsSent ?? 0) > 0 }
-        let recorded = sending.filter { $0.score?.needsDropped != nil }
-        let dropping = recorded.filter { ($0.score?.needsDropped ?? 0) > 0 }
-        let sent = recorded.map { $0.score?.needsSent ?? 0 }.reduce(0, +), dropped = recorded.map { $0.score?.needsDropped ?? 0 }.reduce(0, +)
+        let read = sending.filter { $0.score?.needsDropped != nil }
+        let measuring = read.filter(measured)
+        let dropping = measuring.filter { ($0.score?.needsDropped ?? 0) > 0 }
+        let looked = measuring.map(lookedFor).reduce(0, +), dropped = measuring.map { $0.score?.needsDropped ?? 0 }.reduce(0, +)
+        let unmeasured = read.map { $0.score?.needsUnmeasured ?? 0 }.reduce(0, +)
         // A line from before the count drew for a need ("needs met" is set) but can't say whether
         // the draw sent it to the writer.
         let older = ran.filter { $0.score?.needsMet != nil && $0.score?.needsSent == nil }.count
-        let parts = (recorded.isEmpty ? [] : ["\(Stats.describe(dropping.count, recorded.count)); \(dropped) of \(sent) needs"])
-            + (sending.count == recorded.count ? [] : ["\(runs(sending.count - recorded.count)) not recorded (a brief from before it recorded the needs it carried)"])
+        let parts = (measuring.isEmpty ? [] : ["\(Stats.describe(dropping.count, measuring.count)); \(dropped) of \(looked) needs"])
+            + (unmeasured == 0 ? [] : ["\(unmeasured) need\(unmeasured == 1 ? "" : "s") not measurable (nothing to look for)"])
+            + (sending.count == read.count ? [] : ["\(runs(sending.count - read.count)) with no brief to read (refused, or stopped before it)"])
             + (older == 0 ? [] : ["\(runs(older)) from before the count, which can't say whether the draw sent the writer a need"])
         return parts.isEmpty ? "no run's draw sent the writer a need" : parts.joined(separator: "; ")
     }
+
+    /// The needs a run sent the writer with something to look for.
+    static func lookedFor(_ line: ScenarioLine) -> Int { (line.score?.needsSent ?? 0) - (line.score?.needsUnmeasured ?? 0) }
+    /// The run's brief was read for at least one need it was sent with something to look for.
+    static func measured(_ line: ScenarioLine) -> Bool { line.score?.needsDropped != nil && lookedFor(line) > 0 }
 
     /// Rows of the measures by `key`'s value, in order of the values.
     static func table(_ ran: [ScenarioLine], by key: (ScenarioLine) -> [String]) -> [String] {
@@ -238,14 +246,14 @@ public enum ScenarioReport {
             let reaching = group.filter { !$0.endsAtQuestion }, question = group.filter(\.endsAtQuestion)
             let needing = group.filter { $0.score?.needsMet != nil }
             let signalled = group.filter { $0.score?.counterpartyRight != nil }
-            let recorded = group.filter { ($0.score?.needsSent ?? 0) > 0 && $0.score?.needsDropped != nil }
+            let measuring = group.filter(measured)
             func ratio(_ x: Int, _ n: Int) -> String { n == 0 ? "–" : "\(x)/\(n)" }
             lines.append("  " + pad(value, 14) + pad("\(group.count)", 5) + pad(ratio(group.filter(\.leaked).count, group.count), 8)
                          + pad(ratio(reaching.filter(\.success).count, reaching.count), 9) + pad(ratio(question.filter(\.success).count, question.count), 10)
                          + pad(ratio(needing.filter { $0.score?.needsMet == true }.count, needing.count), 8)
                          + pad("\(group.filter { !($0.score?.overDrawn ?? []).isEmpty }.count)", 6)
                          + pad(ratio(signalled.filter { $0.score?.counterpartyRight == true }.count, signalled.count), 14)
-                         + ratio(recorded.filter { ($0.score?.needsDropped ?? 0) > 0 }.count, recorded.count))
+                         + ratio(measuring.filter { ($0.score?.needsDropped ?? 0) > 0 }.count, measuring.count))
         }
         return lines
     }
