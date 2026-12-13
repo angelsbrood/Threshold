@@ -504,6 +504,8 @@ enum KitPages {
         dl dt{color:#5a6070}
         dl dd{margin:0}
         form{display:grid;gap:8px;max-width:560px;margin-top:16px}
+        form#commit-form{grid-template-columns:minmax(140px,auto) 1fr;align-items:center;gap:6px 16px;max-width:720px}
+        form#commit-form h2,form#commit-form button{grid-column:1/-1}
         form.search{display:flex;margin:0}
         fieldset{border:1px solid #dde1e4;border-radius:8px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:10px}
         label.choice{display:inline-flex;gap:6px;align-items:center;background:#fff;border:1px solid #b9c4bf;border-radius:6px;padding:6px 10px}

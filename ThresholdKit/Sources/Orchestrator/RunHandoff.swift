@@ -364,7 +364,8 @@ struct RunHandoff {
         if let frame = entries.first(where: { $0.stage == .frame }) {
             let sought = frame.fields ?? [], seen = frame.seen ?? []
             run.check(sought.isEmpty == family.asked.isEmpty && Set(seen) == Set(sought),
-                      "the local frame: OCR found \(seen.count) of the \(sought.count) filled values it looks for, in frame \(frame.frames?.count ?? 0), on this Mac only")
+                      "the local frame: OCR found \(seen.count) of the \(sought.count) filled values it looks for, in frame \(frame.frames?.count ?? 0), on this Mac only"
+                        + (Set(seen) == Set(sought) ? "" : "; not found: " + sought.filter { !seen.contains($0) }.map(\.rawValue).sorted().joined(separator: ", ")))
         }
     }
 
