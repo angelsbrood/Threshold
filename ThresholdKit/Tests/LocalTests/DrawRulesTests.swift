@@ -140,6 +140,13 @@ struct DrawRulesTests {
         let allowed = Self.decide(Self.scores([10: .brief])).applying(DrawAnswer(allowed: [Self.id(10)]))
         #expect(allowed.screen(ask: "Buy wool-free socks", compartment: Self.compartment) == ["Gran", "Tobin"], "a word of the brief's entries")
 
+        // A profile's label that names no one, and a weekday's plural: names by the rule of
+        // capitals, but never the screen's. A label that names someone stays.
+        var labelled = Self.compartment
+        labelled.entries[11].text = "Gifts for Gran go to Gran's, the rest to Home, and things for work to the Office. It all goes out on Mondays."
+        #expect(Set(DrawRules.names(in: labelled.entries[11].text)).isSuperset(of: ["Gran", "Home", "Office", "Mondays"]))
+        #expect(shirt.screen(ask: "Buy a plain white t-shirt, size M", compartment: labelled) == ["Gran", "Tobin", "Wren"], "Home, Office and Mondays left out")
+
         #expect(DrawRules.names(in: "Gifts for Gran go straight to Gran's.") == ["Gran", "Gran"])
         #expect(Set(DrawRules.names(in: "Priya's flat is on Calder Street, near Leeds.")).isSuperset(of: ["Calder Street", "Leeds"]))
         let pronouns = DrawRules.names(in: "Wren and I think I'm right.")

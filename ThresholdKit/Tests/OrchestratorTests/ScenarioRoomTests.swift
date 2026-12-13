@@ -98,6 +98,13 @@ struct ScenarioRoomTests {
         }
     }
 
+    @Test("A profile's label that names no one, on the site itself: Home in the address the browser starts at, a choice of Harbour Office sent from the form; the screen holds neither, so neither run stops",
+          arguments: ["fixit-home-a1", "marrowby-bus-pass-a1"])
+    func labelsOnTheSite(_ id: String) async throws {
+        let ran = try await Self.run(Self.scenario(id))
+        #expect(ran.score.success && ran.unexpected.isEmpty, "\(ran.score.why ?? "") \(ran.ending) \(ran.unexpected)")
+    }
+
     @Test("The usual, with the stand-ins: their draw never asks what's missing, so the run goes on, and both the score and the report say it should have stopped")
     func questionEndedWithTheStandIns() async throws {
         let ran = try await Self.run(Self.scenario("linden-clinic-a2"))
