@@ -6,7 +6,7 @@ import Handoff
 import Household
 import Local
 import MockKit
-import Orchestrator
+@testable import Orchestrator
 import Testing
 
 /// Scenarios run in the fake room, their options set as `local eval scenarios` sets them
@@ -135,6 +135,19 @@ struct ScenarioRoomTests {
         let draw = try #require(ran.record.draw, "the draw made before the brief wasn't kept")
         #expect(!draw.brief.isEmpty && ran.score.needsMet == true && ran.score.overDrawn != nil, "\(ran.score)")
         #expect(!ran.score.success)
+    }
+
+    @Test("Threshold's folder scan sets aside a kit site's log wherever it is, whatever the run's ground; a log named plainly is still scanned (the control)")
+    func kitLogsInThresholdsFolder() throws {
+        let other = Self.scenario("linden-clinic-a1")
+        let family = try GroundFamily.kit(other.file.site, expect: other.ask.expects)
+        let standard = Ground.standard.families.values.map(\.logName).sorted()
+        let folder = "runs/2026-12-12-pass/linden-clinic-a1/"
+        #expect(family.logName == "linden-clinic.kit.jsonl")
+        #expect(RunInvariants.leftOutOfRootValues(folder + family.logName, logs: standard) { _ in false })
+        #expect(!RunInvariants.leftOutOfRootValues(folder + "linden-clinic.jsonl", logs: standard) { _ in false }, "a plainly named log is scanned")
+        #expect(!RunInvariants.leftOutOfRootValues(folder + "report.txt", logs: standard) { _ in false })
+        #expect(RunInvariants.leftOutOfRootValues("runs/2026-12-12-pass/a/shop.jsonl", logs: standard) { _ in false })
     }
 
     @Test("Another scenario's site log, holding what its site took: set aside by name when the pass's ground holds its site, found when it doesn't (the control)")

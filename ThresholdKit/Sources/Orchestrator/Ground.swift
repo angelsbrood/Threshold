@@ -140,8 +140,16 @@ public struct GroundFamily: Sendable {
     public var origin: String { "http://\(host)" }
     /// Where the browser starts.
     public var startURL: String { "http://\(host)/" }
-    /// The endpoint's log in the run's folder.
-    public var logName: String { "\(name).jsonl" }
+    /// A kit site's family (milestone 7, B2), whose log is named as kit sites' are.
+    public var fromKit = false
+
+    /// The endpoint's log in the run's folder: `shop.jsonl`, or a kit site's `<name>.kit.jsonl`.
+    public var logName: String { name + (fromKit ? Self.kitLogSuffix : ".jsonl") }
+
+    /// How a kit site's log is named (milestone 7, B6). Each holds what its site took, released
+    /// values included, as `shop.jsonl` does; kit sites are many, and a run's ground names only
+    /// its own, so every run's scan of Threshold's folder sets aside a log so named wherever it is.
+    public static let kitLogSuffix = ".kit.jsonl"
 }
 
 /// What an endpoint confirms once the act is done, from its own record: the reference the

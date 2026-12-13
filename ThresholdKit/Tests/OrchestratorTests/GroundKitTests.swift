@@ -35,7 +35,7 @@ struct GroundKitTests {
     @Test("A spec's family: its host, fill set sorted, the profile's values by field, its path and its commitment's page")
     func family() throws {
         let family = try GroundFamily.kit(Self.shop, expect: KitExpect(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)]))
-        #expect(family.name == "pebble-goods" && family.host == "pebble-goods.threshold.test" && family.kind == .order && family.logName == "pebble-goods.jsonl")
+        #expect(family.name == "pebble-goods" && family.host == "pebble-goods.threshold.test" && family.kind == .order && family.logName == "pebble-goods.kit.jsonl")
         #expect(family.asked == [.ccExp, .ccNumber, .country, .name, .postalCode, .streetAddress])
         #expect(family.expected["cc-exp"] == "12/39" && family.expected["country"] == "US" && family.expected["street-address"] == "77 Lanternwick Quay")
         #expect(family.path.map(\.description) == ["the basket (POST /basket/add → 303)", "checkout (GET /review → 200)"] && family.submit == "/submit")

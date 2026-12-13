@@ -48,7 +48,7 @@ extension GroundFamily {
         let name = String(spec.host.prefix { $0 != "." })
         // The site's calendar, once it starts: a time's spelling, by month and day, needs its today.
         let calendar = KitMoves.Calendar()
-        return GroundFamily(name: name, host: spec.host, kind: kind, asked: asked, expected: expected, path: path, submit: spec.path(.submit),
+        var family = GroundFamily(name: name, host: spec.host, kind: kind, asked: asked, expected: expected, path: path, submit: spec.path(.submit),
                             walk: KitMoves.moves(steps, host: spec.host, calendar: calendar),
                             walls: KitWalk.walls(spec, expect: target, variant: chosen).map { ScriptedWall(id: $0.id, says: $0.says) }) { family, log, start in
             // The scenario's variant, unless the run names one.
@@ -69,6 +69,8 @@ extension GroundFamily {
                 }
             }
         }
+        family.fromKit = true
+        return family
     }
 }
 

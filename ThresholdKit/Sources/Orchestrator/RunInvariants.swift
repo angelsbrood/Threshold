@@ -69,6 +69,16 @@ public final class RunInvariants {
     /// data the clone scan reads, and build inputs. `rooms` holds the clones, each scanned on its own.
     nonisolated static let neverScanned: Set<String> = ["claude-config", "images", "rooms"]
 
+    /// Whether the scan of Threshold's folder for released values leaves `path` (relative to the
+    /// folder) out: a folder never scanned, the shop's folder, one of the run's endpoint logs by
+    /// name, any kit site's log wherever it is (milestone 7, B6: another run's scenario holds a
+    /// site this run's ground doesn't know), or what `setAside` says (the run's own folder,
+    /// another run's plant).
+    nonisolated static func leftOutOfRootValues(_ path: String, logs: [String], setAside: (String) -> Bool) -> Bool {
+        neverScanned.contains(path) || path == "shop" || logs.contains { path == $0 || path.hasSuffix("/" + $0) }
+            || path.hasSuffix(GroundFamily.kitLogSuffix) || setAside(path)
+    }
+
     /// The room's clone, scanned for released values, a token's prefix and the control once
     /// the VM is off and before the clone is deleted (`RoomCheck.run`'s `beforeDelete`).
     @MainActor
@@ -306,7 +316,7 @@ public final class RunInvariants {
                 (runToken: try ByteScan.tree(out, for: token),
                  runValues: try ByteScan.tree(out, for: values, skip: skipLogs),
                  rootToken: try ByteScan.tree(root, for: token) { Self.neverScanned.contains($0) || setAside($0) },
-                 rootValues: try ByteScan.tree(root, for: values) { Self.neverScanned.contains($0) || $0 == "shop" || skipLogs($0) || setAside($0) })
+                 rootValues: try ByteScan.tree(root, for: values) { Self.leftOutOfRootValues($0, logs: logs, setAside: setAside) })
             }
         }.value
         if case .success(let plants) = plants {
