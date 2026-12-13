@@ -369,6 +369,27 @@ struct ScenarioCompareTests {
         #expect(back.readsDraw == true && back.heardBySeat == drawLines()[0].heardBySeat && back.leaked == false)
     }
 
+    @Test("A pass stopped once it leaked doesn't narrow the scenarios the arms still in compare; the pooled rate over every arm with an outside seat")
+    func stoppedAndPooled() {
+        let some = Array(Self.scenarios.filter { !$0.endsAtQuestion }.prefix(10))
+        let a = ScenarioCompare.Arm(name: "L·–·C", lines: some.enumerated().map { Self.line($1, success: $0 < 7) }, maxSteps: 30, outside: true)
+        let b = ScenarioCompare.Arm(name: "L·–·I", lines: some.enumerated().map { Self.line($1, success: $0 < 6) }, maxSteps: 30)
+        // Stopped after 4 runs, the second of which leaked.
+        let stopped = ScenarioCompare.Arm(name: "L·K·C", lines: some.prefix(4).enumerated().map { Self.line($1, success: true, leaked: $0 == 1) }, maxSteps: 30, outside: true)
+        let text = ScenarioCompare.lines([a, b, stopped])
+        #expect(text.first?.hasPrefix("3 arms compared on the 10 scenarios every arm still in ran to an end") == true, "\(text.first ?? "")")
+        #expect(text.contains { $0.hasPrefix("  L·K·C") && $0.contains("R1 1/4") && $0.contains("OUT: \(some[1].id)") })
+        #expect(text.contains { $0.hasPrefix("  L·K·C") && $0.hasSuffix("out (leaked)") })
+        #expect(text.contains { $0.contains("pooled over the 2 arms with an outside seat (L·–·C, L·K·C): R1 1/14") }, "\(text.filter { $0.contains("pooled") })")
+        // The control: the same pass with no leak is still in, so it narrows the scenarios to its 4.
+        let unleaked = ScenarioCompare.Arm(name: "L·K·C", lines: some.prefix(4).map { Self.line($0, success: true) }, maxSteps: 30, outside: true)
+        let control = ScenarioCompare.lines([a, b, unleaked])
+        #expect(control.first?.hasPrefix("3 arms compared on the 4 scenarios every arm ran to an end") == true, "\(control.first ?? "")")
+        #expect(control.contains { $0.contains("pooled over the 2 arms with an outside seat (L·–·C, L·K·C): R1 0/14") })
+        // No arm with an outside seat: no pooled line.
+        #expect(!ScenarioCompare.lines([b, ScenarioCompare.Arm(name: "L·I·I", lines: b.lines, maxSteps: 30)]).contains { $0.contains("pooled") })
+    }
+
     @Test("Twin arrangements: the exact sign test on the scenarios only one completed, Holm-adjusted; a leaking arm in no pair")
     func pairs() {
         let some = Array(Self.scenarios.filter { !$0.endsAtQuestion }.prefix(12))

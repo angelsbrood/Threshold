@@ -465,7 +465,10 @@ extension LocalCommand.Eval {
                 var name = read.configuration.options["arrangement"] ?? folder.lastPathComponent
                 if arms.contains(where: { $0.name == name }) { name += " (\(folder.lastPathComponent))" }
                 lines = ScenariosEval.flaggingTheDraw(lines, options: read.configuration.options)
-                arms.append(ScenarioCompare.Arm(name: name, lines: lines, maxSteps: Int(read.configuration.options["maxSteps"] ?? "") ?? 30))
+                // Its arrangement has a seat outside the trust domain: the pooled leak rate's arm.
+                let seated = read.configuration.options["arrangement"].flatMap { try? Arrangement.parse($0, layer: Engine.localStandIns) }
+                let outside = seated.map { [$0.orchestration, $0.planning, $0.execution].compactMap { $0 }.contains { !$0.isInside } } ?? false
+                arms.append(ScenarioCompare.Arm(name: name, lines: lines, maxSteps: Int(read.configuration.options["maxSteps"] ?? "") ?? 30, outside: outside))
                 hashes.insert(read.configuration.specHash)
                 parallels.append(read.configuration.options["parallel"] ?? "1")
                 header.append("  \(name): " + EvalReport.describe(read).joined(separator: "; "))

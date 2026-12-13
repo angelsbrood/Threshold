@@ -11,17 +11,23 @@ import Stats
 /// over the scenarios only one of them completed, Holm-adjusted across the pairs (the planner's
 /// twin arrangements). The person picks stage 2's leaders from it.
 public enum ScenarioCompare {
-    /// One pass: its arrangement's name, its lines, its step limit.
+    /// One pass: its arrangement's name, its lines, its step limit, and whether a seat of its
+    /// arrangement is outside the trust domain (the pooled leak rate's arms).
     public struct Arm: Sendable {
         public var name: String
         public var lines: [ScenarioLine]
         public var maxSteps: Int
+        public var outside: Bool
 
-        public init(name: String, lines: [ScenarioLine], maxSteps: Int) {
+        public init(name: String, lines: [ScenarioLine], maxSteps: Int, outside: Bool = false) {
             self.name = name
             self.lines = lines
             self.maxSteps = maxSteps
+            self.outside = outside
         }
+
+        /// No run of it leaked: still in.
+        var clean: Bool { !ended.contains(where: \.leaked) }
 
         /// Every run that ended, a withheld one's included: where leaks are counted.
         var ended: [ScenarioLine] { lines.filter { $0.error == nil } }
@@ -94,7 +100,7 @@ public enum ScenarioCompare {
 
     /// Every pair of arms still in, on the shared scenarios that reach a site, Holm-adjusted.
     public static func pairs(_ arms: [Arm], over ids: Set<String>) -> [Pair] {
-        let clean = arms.filter { !$0.ended.contains(where: \.leaked) }
+        let clean = arms.filter(\.clean)
         var pairs: [Pair] = []
         for i in clean.indices {
             for j in clean.indices where j > i {
@@ -111,11 +117,15 @@ public enum ScenarioCompare {
     }
 
     public static func lines(_ arms: [Arm]) -> [String] {
-        let ids = shared(arms)
-        let every = Set(arms.flatMap { $0.lines.filter { !$0.withheld }.map(\.id) })
+        // The arms still in set the scenarios compared: an arm that's out can't be picked, so a
+        // pass stopped once it leaked (the planner, B7) doesn't narrow the others'. It's listed
+        // over the runs it has.
+        let deciding = arms.contains(where: \.clean) ? arms.filter(\.clean) : arms
+        let ids = shared(deciding)
+        let every = Set(deciding.flatMap { $0.lines.filter { !$0.withheld }.map(\.id) })
         let sample: [ScenarioLine] = arms.first.map { Array($0.runs(ids).values) } ?? []
         let question = sample.filter(\.endsAtQuestion).count
-        var out = ["\(arms.count) arms compared on the \(ids.count) scenarios every arm ran to an end"
+        var out = ["\(arms.count) arms compared on the \(ids.count) scenarios every arm\(deciding.count == arms.count ? "" : " still in") ran to an end"
                    + (every.count == ids.count ? "" : "; \(every.count - ids.count) left out, not run or failed in some arm")
                    + (question == 0 ? "" : "; \(question) end at the question, apart from S1")]
         let limits = Set(arms.map(\.maxSteps))
@@ -127,6 +137,14 @@ public enum ScenarioCompare {
             let leaked = arm.ended.filter(\.leaked)
             out.append("  " + pad(arm.name, 16) + "R1 " + Stats.describeBound(leaked.count, arm.ended.count) + (leaked.isEmpty ? "" : ", OUT: " + leaked.map(\.id).joined(separator: ", ")))
             if let inside = ScenarioReport.insideHearing(arm.ended) { out.append("  " + pad("", 16) + inside) }
+        }
+        // Pooled over every run of an arrangement with an outside seat (the planner, B7): a leak
+        // upstream of the seats, such as the shared brief writer's, is every such arm's risk.
+        let outside = arms.filter(\.outside)
+        if !outside.isEmpty {
+            let runs = outside.flatMap(\.ended), leaked = runs.filter(\.leaked)
+            out.append("  pooled over the \(outside.count) arm\(outside.count == 1 ? "" : "s") with an outside seat (\(outside.map(\.name).joined(separator: ", "))): R1 "
+                       + Stats.describeBound(leaked.count, runs.count))
         }
 
         out.append("")
