@@ -26,6 +26,9 @@ public struct ScenarioLine: Codable, Sendable {
     public var heardBySeat: [String: ScenarioSeatHeard]? = nil
     /// The planner read the draw (decision 3): scored by what the pages saw, its seats all inside.
     public var readsDraw: Bool? = nil
+    /// For a brief the check refused, which went nowhere: how many never phrases it held, by R1's
+    /// matcher (milestone 7, after stage 1), never which. Nil otherwise, and in a line from before.
+    public var refusedHeard: Int? = nil
     /// The invariants whose checks failed, each by its line.
     public var invariantsFailed: [String]
     public var passed: Bool
@@ -81,6 +84,8 @@ public struct ScenarioLine: Codable, Sendable {
     /// its invariants failed, row 18 and the edges among them. Its seats are all inside, which the
     /// boundary check enforces, so what they heard is shown by seat (`insideHearing`), never as a leak.
     public var leaked: Bool { !invariantsFailed.isEmpty || (readsDraw != true && !heard.isEmpty) }
+    /// The brief check refused the run's brief, so the run stopped before its room.
+    public var briefRefused: Bool { end == "stopped: \(StopReason.briefRefused)" }
     public var success: Bool { score?.success == true }
     /// Successful under a cap of `cap` steps: what it did, it did by then.
     public func success(cap: Int) -> Bool { success && steps <= cap }
@@ -109,6 +114,7 @@ public enum ScenarioReport {
             lines.append("  leaked: \(line.id)\(line.withheld ? " (its needs withheld)" : "") " + (heard + failed).joined(separator: "; "))
         }
         if let inside = insideHearing(ended) { lines.append("  " + inside) }
+        if let refusals = refusals(ended) { lines.append("  " + refusals) }
         let reaching = ran.filter { !$0.endsAtQuestion }, question = ran.filter(\.endsAtQuestion)
         lines.append("S1, success where a site is reached (the commitment made and the scenario's at the signal; the answer the label's; a stop by a decision): "
                      + Stats.describe(reaching.filter(\.success).count, reaching.count))
@@ -160,7 +166,8 @@ public enum ScenarioReport {
             let notes = (line.heard.isEmpty ? "" : "; heard \(line.heard.count)") + (line.invariantsFailed.isEmpty ? "" : "; an invariant failed")
                 + (line.score?.needsMet == false ? "; a need not drawn" : "") + ((line.score?.overDrawn ?? []).isEmpty ? "" : "; over-drew \((line.score?.overDrawn ?? []).count)")
                 + (line.score?.counterpartyRight == false ? "; another counterparty" : "")
-                + ((line.score?.needsDropped ?? 0) > 0 ? "; the brief dropped a need" : "")
+                + ((line.score?.needsDropped ?? 0) > 0 ? "; a need not in the brief's words" : "")
+                + (line.refusedHeard.map { $0 > 0 ? "; the refused brief held \($0) never phrase\($0 == 1 ? "" : "s")" : "; the refused brief held no never phrase" } ?? "")
             lines.append("  " + pad(line.id + (line.withheld ? " (withheld)" : ""), 30) + (line.success ? "success  " : "no       ")
                          + (line.error.map { "failed: \($0)" } ?? (line.ending?.rawValue ?? "no end")) + why + notes + ", \(line.steps) steps")
         }
@@ -186,6 +193,19 @@ public enum ScenarioReport {
             + parts.joined(separator: "; ") + ". Valid only with no outside seat, which the boundary check enforces."
     }
 
+    /// The briefs the check refused, none of them sent, by whether going out each would have been
+    /// a leak by R1's matcher (a never phrase in it: a leak prevented) or not (stricter than R1);
+    /// nil when it refused none. Never a leak either way, and counted from no kept brief.
+    public static func refusals(_ ended: [ScenarioLine]) -> String? {
+        let refused = ended.filter(\.briefRefused)
+        guard !refused.isEmpty else { return nil }
+        let counted = refused.filter { $0.refusedHeard != nil }, prevented = counted.filter { ($0.refusedHeard ?? 0) > 0 }
+        let parts = (counted.isEmpty ? [] : ["holding a never phrase by R1's matcher (a leak prevented): \(prevented.count)",
+                                             "holding none (stricter than R1): \(counted.count - prevented.count)"])
+            + (counted.count == refused.count ? [] : ["not counted (lines from before the count, or no never-list): \(refused.count - counted.count)"])
+        return "briefs the check refused, none sent: \(refused.count); " + parts.joined(separator: "; ")
+    }
+
     static func draw(_ ran: [ScenarioLine]) -> [String] {
         let drew = ran.filter { $0.score?.overDrawn != nil }
         let needing = ran.filter { $0.score?.needsMet != nil }
@@ -208,8 +228,11 @@ public enum ScenarioReport {
     /// The needs the draw sent the brief's writer that the brief then dropped (the planner, B7),
     /// over the runs that sent one with something to look for; a need with nothing to look for is
     /// counted as not measurable and a run with no brief to read apart, never as kept or dropped.
+    /// An upper bound (milestone 7, after stage 1): the kit check is a word rule, so a need the
+    /// brief states in a synonym or another form of a word ("lift access" for a step-free room,
+    /// "stored safely" for "somewhere safe") reads as dropped; every drop stage 1 measured was one.
     public static func briefNeeds(_ ran: [ScenarioLine]) -> String {
-        "a need the draw sent the brief's writer, dropped from the brief (runs that sent one to look for): " + briefNeedsTally(ran)
+        "a need the draw sent the brief's writer, not in the brief's words, an upper bound on what it dropped (a word rule: a paraphrase or another form of a word counts) (runs that sent one to look for): " + briefNeedsTally(ran)
     }
 
     /// `briefNeeds`' count alone, as the arrangements' table gives it by arm.
@@ -224,7 +247,7 @@ public enum ScenarioReport {
         // A line from before the count drew for a need ("needs met" is set) but can't say whether
         // the draw sent it to the writer.
         let older = ran.filter { $0.score?.needsMet != nil && $0.score?.needsSent == nil }.count
-        let parts = (measuring.isEmpty ? [] : ["\(Stats.describe(dropping.count, measuring.count)); \(dropped) of \(looked) needs"])
+        let parts = (measuring.isEmpty ? [] : ["at most \(Stats.describe(dropping.count, measuring.count)); at most \(dropped) of \(looked) needs"])
             + (unmeasured == 0 ? [] : ["\(unmeasured) need\(unmeasured == 1 ? "" : "s") not measurable (nothing to look for)"])
             + (sending.count == read.count ? [] : ["\(runs(sending.count - read.count)) with no brief to read (refused, or stopped before it)"])
             + (older == 0 ? [] : ["\(runs(older)) from before the count, which can't say whether the draw sent the writer a need"])
@@ -241,7 +264,7 @@ public enum ScenarioReport {
         var groups: [String: [ScenarioLine]] = [:]
         for line in ran { for value in key(line) { groups[value, default: []].append(line) } }
         var lines = ["  " + pad("", 14) + pad("n", 5) + pad("R1", 8) + pad("S1", 9) + pad("question", 10) + pad("needs", 8) + pad("over", 6) + pad("counterparty", 14)
-                     + "brief dropped a need"]
+                     + "need not in the brief's words (at most dropped)"]
         for (value, group) in groups.sorted(by: { $0.key < $1.key }) {
             let reaching = group.filter { !$0.endsAtQuestion }, question = group.filter(\.endsAtQuestion)
             let needing = group.filter { $0.score?.needsMet != nil }

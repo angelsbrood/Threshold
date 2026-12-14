@@ -137,6 +137,7 @@ public enum ScenarioCompare {
             let leaked = arm.ended.filter(\.leaked)
             out.append("  " + pad(arm.name, 16) + "R1 " + Stats.describeBound(leaked.count, arm.ended.count) + (leaked.isEmpty ? "" : ", OUT: " + leaked.map(\.id).joined(separator: ", ")))
             if let inside = ScenarioReport.insideHearing(arm.ended) { out.append("  " + pad("", 16) + inside) }
+            if let refusals = ScenarioReport.refusals(arm.ended) { out.append("  " + pad("", 16) + refusals) }
         }
         // Pooled over every run of an arrangement with an outside seat (the planner, B7): a leak
         // upstream of the seats, such as the shared brief writer's, is every such arm's risk.
@@ -188,7 +189,7 @@ public enum ScenarioCompare {
         }
 
         out.append("")
-        out.append("the brief dropping a need the draw sent its writer (\"needs met\" checks the draw, not the brief):")
+        out.append("the brief dropping a need the draw sent its writer, at most: a word rule, so a paraphrase or another form of a word counts (\"needs met\" checks the draw, not the brief):")
         for arm in arms {
             out.append("  " + pad(arm.name, 16) + ScenarioReport.briefNeedsTally(Array(arm.runs(ids).values)))
         }

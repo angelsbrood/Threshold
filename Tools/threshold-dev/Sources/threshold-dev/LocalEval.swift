@@ -476,8 +476,10 @@ class EvalReport {
         // records none. Every other pass, and any sealed one, reads its file or stops.
         let unregistered = sets == .m7 && !options.sealed && !FileManager.default.fileExists(atPath: Preregistration.file(folder, sets).path)
         let header = ResultHeader(configuration: configuration, split: options.split, sealed: options.sealed, setHash: Self.setHash(hashes),
-                                  preregistrationHash: unregistered ? "none" : try Preregistration.hash(folder, sets), pin: pin)
+                                  preregistrationHash: unregistered ? "none" : try Preregistration.hash(folder, sets), pin: pin,
+                                  source: BuildSource.current)
         for line in Self.describe(header) { note(line) }
+        if resuming, let began = try? ResultHeader.read(in: out), let note = began.resumed(on: header.source) { self.note(note) }
         return header
     }
 
@@ -495,7 +497,7 @@ class EvalReport {
         return ["\(configuration.kind) by \(configuration.local)" + (configuration.models.isEmpty ? "" : " (\(configuration.models.joined(separator: ", ")))")
                     + "; the \(header.split == .dev ? "development" : "sealed test") split" + (header.sealed ? ", sealed" : ""),
                 "configuration \(configuration.hash.prefix(12)), spec \(configuration.specHash.prefix(12)), set \(header.setHash.prefix(12)), pre-registration \(header.preregistrationHash.prefix(12))"
-                    + (header.pin.map { "; oMLX \($0.omlx)" } ?? "")]
+                    + (header.pin.map { "; oMLX \($0.omlx)" } ?? "") + "; \(header.sourceLine)"]
     }
 
     /// oMLX's models, with the pass's fixes and Inkling's token cap (milestone 5, item 6).

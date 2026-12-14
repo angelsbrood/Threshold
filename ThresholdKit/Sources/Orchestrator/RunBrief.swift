@@ -64,6 +64,14 @@ struct RunBrief {
     /// can't use. `names` are the draw's screen's.
     static func write(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .shop,
                       startURL: String? = nil) async throws -> RunBrief {
+        let written = try await written(layer, task: task, notes: notes, names: names, register: register, startURL: startURL)
+        if let refusal = written.refusal { throw refusal }
+        return written
+    }
+
+    /// The brief for `task`, checked by no one yet: `write` and the run check it before it goes.
+    static func written(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .shop,
+                        startURL: String? = nil) async throws -> RunBrief {
         let started = ContinuousClock.now
         let brief = try await layer.briefs.brief(for: task, notes: notes)
         var written = RunBrief(brief: brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task,
@@ -72,8 +80,14 @@ struct RunBrief {
         written.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
         written.startURL = startURL
         written.conditions = Condition.words(notes: notes, task: task)
-        if let refusal = written.refusal { throw refusal }
         return written
+    }
+
+    /// Of the phrases `watch` listens for (a set's never-list, by R1's matcher), how many the
+    /// brief holds: for a refused brief, whether going out it would have been a leak by R1
+    /// (milestone 7, after stage 1). A count, so the brief's words are kept nowhere.
+    func heard(by watch: (String) -> [String]) -> Int {
+        Set(watch(providerText)).count
     }
 
     /// " and the draw's 2 notes", " and the calendar's 1 note", or both.

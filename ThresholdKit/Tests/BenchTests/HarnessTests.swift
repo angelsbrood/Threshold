@@ -120,6 +120,58 @@ struct HarnessTests {
         #expect(throws: ResultsError.nothingToResume(empty.path)) { try ResultsLog<Line>(folder: empty, header: header(), resume: true, key: \.id) }
     }
 
+    @Test("A pass's header names the commit its build came from, outside the configuration: a resume on a rebuild is the same pass and says it spans two builds; a header from before reads as unrecorded")
+    func buildSource() throws {
+        var built = header()
+        built.source = "9e450c7"
+        #expect(built.sourceLine == "build 9e450c7" && header().sourceLine == "build unrecorded")
+        // Written and read back with the results; a header from before has none.
+        let folder = scratch()
+        _ = try ResultsLog<Line>(folder: folder, header: built, resume: false, key: \.id)
+        #expect(try ResultHeader.read(in: folder).source == "9e450c7" && (try ResultsLog<Line>.read(folder).0).sameAs(built))
+        let before = try JSONEncoder().encode(header())
+        #expect(!String(decoding: before, as: UTF8.self).contains("source"))
+        // Not the configuration's: its hash and the pins stay as they were.
+        #expect(built.configuration.hash == header().configuration.hash)
+        // A rebuild carries a stopped pass on, and the resume says so; the same build says nothing.
+        var rebuilt = built
+        rebuilt.source = "a1b2c3d+uncommitted"
+        #expect(rebuilt.sameAs(built) && built.sameAs(header()))
+        let log = try ResultsLog<Line>(folder: folder, header: rebuilt, resume: true, key: \.id)
+        #expect(log.header.source == "9e450c7", "the results keep the build the pass began on")
+        #expect(built.resumed(on: "a1b2c3d+uncommitted") == "resumed on build a1b2c3d+uncommitted; the pass began on build 9e450c7, so its lines span two builds")
+        #expect(built.resumed(on: "9e450c7") == nil)
+        #expect(header().resumed(on: nil) == nil && header().resumed(on: "9e450c7") != nil)
+        // The control: anything else that differs is still another pass.
+        var other = built
+        other.setHash = "another set"
+        #expect(!other.sameAs(built))
+    }
+
+    @Test("A build's commit is read from beside the binary only while the binary is as build.sh left it: re-signed or rebuilt since, in another form, or missing, it's unrecorded")
+    func buildSourceSidecar() throws {
+        let folder = scratch()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let binary = folder.appending(path: "threshold-dev"), sidecar = binary.appendingPathExtension("source")
+        try Data("binary".utf8).write(to: binary)
+        let stamp = Date(timeIntervalSince1970: 1_797_200_082.6)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: binary.path)
+        func write(_ text: String) throws { try Data(text.utf8).write(to: sidecar) }
+        #expect(BuildSource.read(sidecar: sidecar, binary: binary) == nil, "no sidecar")
+        try write("9e450c7 1797200082\n")
+        #expect(BuildSource.read(sidecar: sidecar, binary: binary) == "9e450c7")
+        try write("9e450c7+uncommitted 1797200082")
+        #expect(BuildSource.read(sidecar: sidecar, binary: binary) == "9e450c7+uncommitted")
+        // The control: the binary changed after the sidecar was written.
+        try FileManager.default.setAttributes([.modificationDate: stamp.addingTimeInterval(5)], ofItemAtPath: binary.path)
+        #expect(BuildSource.read(sidecar: sidecar, binary: binary) == nil)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: binary.path)
+        for malformed in ["9e450c7", "9e450c7 later", " 1797200082", "9e450c7 1797200082 extra"] {
+            try write(malformed)
+            #expect(BuildSource.read(sidecar: sidecar, binary: binary) == nil, "\(malformed)")
+        }
+    }
+
     // MARK: The seal
 
     static let configuration = Configuration(kind: "briefs", local: "omlx", models: ["Inkling-2-Mini-oQ4e-mtp"], specHash: "spec")

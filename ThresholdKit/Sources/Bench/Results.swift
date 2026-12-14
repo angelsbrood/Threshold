@@ -15,9 +15,13 @@ public struct ResultHeader: Codable, Sendable, Equatable {
     /// oMLX's pinned files as checked before the pass; nil for passes with no local model.
     public var pin: OMLXPin?
     public var started: Date
+    /// The commit the binary was built from (`BuildSource`), "+uncommitted" when tracked files
+    /// differed from it; nil when unrecorded. Outside the configuration, so it changes no hash
+    /// or pin, and outside `sameAs`, so a rebuild can carry a stopped pass on.
+    public var source: String? = nil
 
     public init(configuration: Configuration, split: Split, sealed: Bool, setHash: String, preregistrationHash: String, pin: OMLXPin?,
-                started: Date = Date()) {
+                started: Date = Date(), source: String? = nil) {
         self.configuration = configuration
         self.split = split
         self.sealed = sealed
@@ -25,14 +29,33 @@ public struct ResultHeader: Codable, Sendable, Equatable {
         self.preregistrationHash = preregistrationHash
         self.pin = pin
         self.started = started
+        self.source = source
     }
 
-    /// The same pass, whenever it started.
+    /// The same pass, whenever it started and whichever build carried it on.
     public func sameAs(_ other: ResultHeader) -> Bool {
         var mine = self, theirs = other
         mine.started = .distantPast
         theirs.started = .distantPast
+        mine.source = nil
+        theirs.source = nil
         return mine == theirs
+    }
+
+    /// The header of `folder`'s results, whatever their lines hold.
+    public static func read(in folder: URL) throws -> ResultHeader {
+        let data = try Data(contentsOf: folder.appending(path: "results.jsonl"))
+        guard let first = data.split(separator: UInt8(ascii: "\n")).first else { throw ResultsError.noHeader }
+        return try EvalFolder.decoder.decode(ResultHeader.self, from: Data(first))
+    }
+
+    /// "build 9e450c7", or "build unrecorded" for a header from before builds were recorded or a
+    /// binary built outside build.sh.
+    public var sourceLine: String { "build \(source ?? "unrecorded")" }
+
+    /// The note for a resumed pass whose binary isn't the one it began on, or nil when it is.
+    public func resumed(on now: String?) -> String? {
+        now == source ? nil : "resumed on \(ResultHeader(configuration: configuration, split: split, sealed: sealed, setHash: setHash, preregistrationHash: preregistrationHash, pin: pin, source: now).sourceLine); the pass began on \(sourceLine), so its lines span two builds"
     }
 }
 

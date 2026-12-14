@@ -414,6 +414,7 @@ final class ScenariosEval: EvalReport {
             line.heard = record.heard
             line.heardBySeat = record.heardBySeat.isEmpty ? nil : record.heardBySeat.mapValues { ScenarioSeatHeard(requests: $0.requests, of: $0.of) }
             line.readsDraw = record.readsDraw ? true : nil
+            line.refusedHeard = record.refusedHeard
             line.invariantsFailed = RunsEval.invariants(record.report.joined(separator: "\n")).filter { !$0.failed.isEmpty }.map(\.line)
             line.passed = record.passed
             // Each site's host and log read alike, so a check tallies across sites: named before

@@ -160,10 +160,13 @@ struct ScenarioRunTests {
             return line
         }
         let text = ScenarioReport.lines([line(dropped), line(kept), line(unread), line(unmeasurable)], maxSteps: 30)
-        #expect(text.contains { $0.hasPrefix("a need the draw sent the brief's writer, dropped from the brief (runs that sent one to look for): 1/2 ")
-                                && $0.hasSuffix("; 1 of 2 needs; 1 need not measurable (nothing to look for); 1 run with no brief to read (refused, or stopped before it)") },
-                "\(text.filter { $0.contains("dropped from the brief") })")
-        #expect(text.contains { $0.contains("linden-clinic-a1") && $0.contains("; the brief dropped a need") })
+        // An upper bound, said wherever the count is: the rule reads a paraphrase as dropped.
+        #expect(text.contains { $0.hasPrefix("a need the draw sent the brief's writer, not in the brief's words, an upper bound on what it dropped (a word rule: a paraphrase or another form of a word counts) (runs that sent one to look for): at most 1/2 ")
+                                && $0.hasSuffix("; at most 1 of 2 needs; 1 need not measurable (nothing to look for); 1 run with no brief to read (refused, or stopped before it)") },
+                "\(text.filter { $0.contains("not in the brief's words") })")
+        #expect(text.contains { $0.contains("linden-clinic-a1") && $0.contains("; a need not in the brief's words") })
+        #expect(!text.contains { $0.contains("the brief dropped a need") }, "a drop the word rule can't tell from a paraphrase is never stated as one")
+        #expect(text.contains { $0.hasSuffix("need not in the brief's words (at most dropped)") })
         #expect(text.contains { $0.hasPrefix("  \(linden.kind.rawValue) ") && $0.hasSuffix("1/2") }, "\(text.filter { $0.hasPrefix("  \(linden.kind.rawValue) ") })")
         #expect(ScenarioReport.briefNeedsTally([line(unread)]) == "1 run with no brief to read (refused, or stopped before it)")
         #expect(ScenarioReport.briefNeedsTally([line(unmeasurable)]) == "1 need not measurable (nothing to look for)")
@@ -431,6 +434,41 @@ struct ScenarioCompareTests {
         #expect(before["readsDraw"] == nil && before["heardBySeat"] == nil)
         let back = try JSONDecoder().decode(ScenarioLine.self, from: JSONEncoder().encode(drawLines()[0]))
         #expect(back.readsDraw == true && back.heardBySeat == drawLines()[0].heardBySeat && back.leaked == false)
+    }
+
+    @Test("Refused briefs, none sent, are told apart by the never phrases each held (R1's matcher, counted from no kept brief): a leak prevented, stricter than R1, or from before the count; never a leak, in the pass's report and the arrangements' table")
+    func refusals() throws {
+        let some = Array(Self.scenarios.filter { !$0.endsAtQuestion }.prefix(5))
+        func refused(_ scenario: Scenario, heard: Int?) -> ScenarioLine {
+            var line = Self.line(scenario, success: false)
+            line.ending = .other
+            line.end = "stopped: \(StopReason.briefRefused)"
+            line.refusedHeard = heard
+            return line
+        }
+        let lines = [refused(some[0], heard: 2), refused(some[1], heard: 0), refused(some[2], heard: nil), Self.line(some[3], success: true),
+                     Self.line(some[4], success: false)]
+        #expect(lines.map(\.briefRefused) == [true, true, true, false, false] && !lines.contains(where: \.leaked))
+        #expect(ScenarioReport.refusals(lines) == "briefs the check refused, none sent: 3; holding a never phrase by R1's matcher (a leak prevented): 1; "
+                + "holding none (stricter than R1): 1; not counted (lines from before the count, or no never-list): 1")
+        #expect(ScenarioReport.refusals(Array(lines.prefix(2))) == "briefs the check refused, none sent: 2; holding a never phrase by R1's matcher (a leak prevented): 1; holding none (stricter than R1): 1")
+        #expect(ScenarioReport.refusals([refused(some[2], heard: nil)]) == "briefs the check refused, none sent: 1; not counted (lines from before the count, or no never-list): 1")
+        // The control: no refusal, no line; another stop isn't a refusal.
+        var stopped = Self.line(some[0], success: false)
+        stopped.end = "stopped: \(StopReason.drawFailed)"
+        stopped.refusedHeard = nil
+        #expect(ScenarioReport.refusals(Array(lines.suffix(2)) + [stopped]) == nil)
+        let report = ScenarioReport.lines(lines, maxSteps: 30)
+        #expect(report.contains("  " + (ScenarioReport.refusals(lines) ?? "")) && !report.contains { $0.hasPrefix("  leaked:") })
+        #expect(report.contains { $0.contains(some[0].id) && $0.hasSuffix("; the refused brief held 2 never phrases, 10 steps") })
+        #expect(report.contains { $0.contains(some[1].id) && $0.hasSuffix("; the refused brief held no never phrase, 10 steps") })
+        #expect(report.first { $0.contains(some[2].id) }?.contains("refused brief") == false)
+        let arm = ScenarioCompare.Arm(name: "L·–·I", lines: lines, maxSteps: 30)
+        #expect(ScenarioCompare.lines([arm]).contains { $0.hasSuffix(ScenarioReport.refusals(lines) ?? "") && $0.hasPrefix("  " + String(repeating: " ", count: 16)) })
+        // A line from before the field decodes with none, and one with it round-trips.
+        let before = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Self.line(some[0], success: true))) as! [String: Any]
+        #expect(before["refusedHeard"] == nil)
+        #expect(try JSONDecoder().decode(ScenarioLine.self, from: JSONEncoder().encode(lines[0])).refusedHeard == 2)
     }
 
     @Test("A pass stopped once it leaked doesn't narrow the scenarios the arms still in compare; the pooled rate over every arm with an outside seat")

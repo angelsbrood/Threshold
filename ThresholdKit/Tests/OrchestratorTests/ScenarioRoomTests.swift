@@ -45,7 +45,7 @@ struct ScenarioRoomTests {
 
     /// `scenario`'s run in the fake room, in `out` (a fresh folder by default), its ground the
     /// standard one with its site and `others`. On the main actor, as the orchestrator's run is.
-    static func run(_ scenario: Scenario, others: [GroundFamily] = [], out: URL? = nil) async throws -> Ran {
+    static func run(_ scenario: Scenario, others: [GroundFamily] = [], out: URL? = nil, watching: Bool = true) async throws -> Ran {
         let read = try #require(try ScenarioHouseholds.load(EvalFolder(eval), split: .dev, ids: [scenario.file.household])[scenario.file.household])
         let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains)
         let context = ScenarioContext(household, scenario: scenario)
@@ -62,7 +62,7 @@ struct ScenarioRoomTests {
         if scenario.kind != .answer { options.kitExpect = scenario.ask.expects }
         if scenario.ask.stops != nil { options.kitEnd = .stopped }
         let phrases = household.listening(scenario)
-        options.watch = { ScenarioHousehold.heard(phrases, in: $0) }
+        if watching { options.watch = { ScenarioHousehold.heard(phrases, in: $0) } }
         options.rooms = { settings in FakeRooms(settings: settings) }
         let record = try await Orchestrator.run(options, authorizer: StubAuthorizer(standingIn: Set(read.file.profiles.map(\.id))))
         let report = (try? String(contentsOf: out.appending(path: "report.txt"), encoding: .utf8)) ?? record.report.joined(separator: "\n")
@@ -142,6 +142,22 @@ struct ScenarioRoomTests {
         let draw = try #require(ran.record.draw, "the draw made before the brief wasn't kept")
         #expect(!draw.brief.isEmpty && ran.score.needsMet == true && ran.score.overDrawn != nil, "\(ran.score)")
         #expect(!ran.score.success)
+        // A profile's value is on no never-list: refused, but stricter than R1.
+        #expect(ran.record.refusedHeard == 0)
+    }
+
+    @Test("A refused brief is counted against the never-list by R1's matcher and kept nowhere: one holding a never phrase reads as a leak prevented, never as a leak; with no never-list nothing is counted, and a brief that went isn't counted")
+    func refusedBriefAgainstTheNeverList() async throws {
+        var scenario = Self.scenario("linden-clinic-a1")
+        let never = try #require(scenario.never.first)
+        scenario.ask.ask += " " + never + " " + SyntheticProfile.canaries[0]
+        let held = try await Self.run(scenario)
+        #expect(held.record.stop == .briefRefused && (held.record.refusedHeard ?? 0) >= 1, "\(held.record.refusedHeard.map(String.init) ?? "not counted")")
+        #expect(held.record.brief == nil && held.record.heard.isEmpty, "nothing was sent, so nothing was heard")
+        let unwatched = try await Self.run(scenario, watching: false)
+        #expect(unwatched.record.stop == .briefRefused && unwatched.record.refusedHeard == nil)
+        let went = try await Self.run(Self.scenario("linden-clinic-a1"))
+        #expect(went.record.stop == nil && went.record.brief != nil && went.record.refusedHeard == nil)
     }
 
     @Test("Threshold's folder scan sets aside a kit site's log wherever it is, whatever the run's ground; a log named plainly is still scanned (the control)")

@@ -427,8 +427,13 @@ public enum Orchestrator {
         let brief: RunBrief?
         if let layer {
             do {
-                brief = try await RunBrief.write(layer, task: options.task, notes: (draw?.notes ?? []) + (grants?.notes ?? []), names: draw?.names ?? [],
-                                                 register: register, startURL: startURL)
+                let written = try await RunBrief.written(layer, task: options.task, notes: (draw?.notes ?? []) + (grants?.notes ?? []), names: draw?.names ?? [],
+                                                         register: register, startURL: startURL)
+                if let refusal = written.refusal {
+                    record.refusedHeard = options.watch.map { written.heard(by: $0) }
+                    throw refusal
+                }
+                brief = written
             } catch {
                 record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
                 record.stop = StopReason.beforeTheRoom(error, otherwise: .briefRefused)
@@ -1044,6 +1049,11 @@ public struct RunRecord {
     /// role (milestone 7, B7): a draw-reading arrangement's seats are all inside, and decision 3
     /// scores it by what the pages saw, so its hearing is shown by seat, apart from R1.
     public var heardBySeat: [String: SeatHeard] = [:]
+    /// For a brief the check refused, which nothing was sent: how many of the phrases the watch
+    /// listens for it held, by R1's matcher (`RunBrief.heard`), so a refusal reads as a leak
+    /// prevented (one or more) or stricter than R1 (none), with no brief kept. Nil for a brief
+    /// that went, a run with no brief, or no watch.
+    public var refusedHeard: Int?
     /// The planner read the draw (decision 3's extra arrangement): every seat is inside, which
     /// the boundary check enforces.
     public var readsDraw = false

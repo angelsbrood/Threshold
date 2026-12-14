@@ -84,6 +84,12 @@ case ${1:-} in
     # build's code hash, and lasts across rebuilds. Ad hoc otherwise.
     identity=$(security find-identity -v -p codesigning | awk '/"Apple Development: / { print $2; exit }')
     codesign --force --sign "${identity:--}" --entitlements "$repo/Tools/threshold-dev/threshold-dev.entitlements" "$bin" >&2
+    # The commit this binary came from, for a pass's header (BuildSource): "+uncommitted" when
+    # any file git doesn't ignore differed from it, and the binary's time after signing, so a
+    # binary rebuilt or re-signed outside this script reads as unrecorded.
+    source=$(git -C "$repo" rev-parse --short HEAD)
+    [[ -z $(git -C "$repo" status --porcelain) ]] || source+="+uncommitted"
+    print -r -- "$source $(stat -f %m "$bin")" > "$bin.source"
     print -r -- "$bin"
     ;;
   guest)
