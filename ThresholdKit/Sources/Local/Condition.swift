@@ -29,6 +29,13 @@ import Providers
 /// carry those. A need the brief words with a note's condition word is refused, which fails
 /// closed: "off sick" from "I'm off work on sick leave", or "a quiet room" from "in a busy room
 /// she can't follow", whose "room" comes before the cue.
+///
+/// A note that is only the reason a form may ask for ("Money's tight while Oskar is on unpaid
+/// leave") has no need clause, so every word it counts is a condition word. Nothing in the note
+/// tells its reason from its condition: "unpaid leave" has the same shape as "money's tight",
+/// and the check runs before any page is seen. So the rule doesn't exempt any of them; the
+/// writer keeps the general kind of reason instead, as a form would list it ("lower income"),
+/// in words the note doesn't use (`BriefFix.needs`).
 public enum Condition {
     /// The kinds whose notes it reads, in `DrawRules.note`'s form: "[health] …".
     public static let kinds: [ContextEntry.Kind] = [.health, .circumstance]
@@ -136,14 +143,17 @@ public enum Condition {
     /// Where a reason starts again, ending a need clause.
     static let reasons: Set<String> = ["because", "since", "due", "after", "following"]
 
-    /// Function words: articles, pronouns, auxiliaries, conjunctions and prepositions.
+    /// Function words: articles, pronouns, auxiliaries, conjunctions and prepositions, and the
+    /// light verbs that only say a person has something ("has", "gets", "uses"): in "uses a
+    /// wheelchair" the condition is the wheelchair, and a need that says "can't use stairs" holds
+    /// none of it.
     static let function: Set<String> = [
         "the", "and", "but", "for", "nor", "yet", "with", "from", "into", "onto", "upon", "about", "than", "then", "that", "this",
         "these", "those", "what", "which", "who", "whom", "whose", "when", "where", "while", "until", "till", "unless", "though",
         "although", "also", "too", "very", "just", "even", "still", "more", "most", "less", "least", "much", "many", "any", "some",
         "all", "each", "every", "own", "other", "such", "her", "hers", "him", "his", "she", "they", "them", "their", "theirs", "our",
         "ours", "you", "your", "yours", "its", "are", "was", "were", "been", "being", "has", "have", "had", "having", "got", "get",
-        "gets", "getting", "going", "does", "did", "doing", "done", "can", "could", "will", "would", "shall", "should", "may", "might", "out",
+        "gets", "getting", "going", "use", "uses", "used", "using", "does", "did", "doing", "done", "can", "could", "will", "would", "shall", "should", "may", "might", "out",
         "off", "over", "under", "again", "once", "here", "there", "now", "well", "really", "quite", "rather", "one", "ones",
     ]
     /// Time words: months, days and spans.

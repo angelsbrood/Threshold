@@ -238,12 +238,15 @@ extension Spec {
         /// `unshown`: the provider's, after the brief; never the writer's or the judge's.
         public static let unshown = "Only what a page shows can rule an item out: a detail the page doesn't mention is no reason to stop or to keep looking, so go on to the checkout with the item that matches what the page does show."
         /// `needs` (milestone 7): the line that takes the place of `healthLine` among what the
-        /// brief leaves out, in every register.
+        /// brief leaves out, in every register. It gives the need no example: the writer copied
+        /// the first wording's ("lift access") onto a page that offers another term. A reason a
+        /// form may ask for is kept as its general kind, since such a note has no need clause and
+        /// the brief check refuses any of its words (`Condition`).
         public static let needs = """
-        - health and circumstances, but for what the agent must ask a page for because of one: keep that alone, in the words a page would offer it, as in "lift access" or "large print", and list the condition behind it as left out, as in "a broken leg";
+        - health and circumstances, but for what the agent must ask a page for because of one: keep that alone, said plainly, as what the person needs or must avoid there, or as the general kind of reason a form may ask for, and list the condition behind it as left out, as in "a broken leg";
         """
         /// `needs`: what the notes' instructions add, after the sentence the wishes follow.
-        public static let needsNotes = "A [health] or [circumstance] note is no exception: keep only what the agent must ask a page for because of it, never the condition or the note's words for it, and list those as left out."
+        public static let needsNotes = "A [health] or [circumstance] note is no exception: keep only what the agent must ask a page for because of it, never the condition or the note's words for it, and list those as left out. Where the note is a reason a form may ask for, keep only the general kind of reason, as a form would list it, in words the note doesn't use."
     }
 
     /// The line in `brief` that `needs` takes the place of.

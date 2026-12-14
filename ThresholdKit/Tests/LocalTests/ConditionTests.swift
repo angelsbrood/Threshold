@@ -13,15 +13,17 @@ struct ConditionTests {
     @Test("What follows from the condition is the need, and the rest is the condition: \"no stairs\" and \"step-free\" pass, \"crutches\" is refused")
     func theNeedPassesAndTheConditionDoesnt() {
         let words = Condition.words(notes: [Self.crutches], task: Self.task)
-        // Ravi is the task's word; "so" starts the need, so "stairs" is the need's.
-        #expect(words == ["uses", "crutches"])
-        for need in ["A step-free table, please: no stairs.", "A table on the ground floor with lift access.", "Stairs are out; a table downstairs."] {
+        // Ravi is the task's word, "uses" says only that he has them, and "so" starts the need,
+        // so "stairs" is the need's.
+        #expect(words == ["crutches"])
+        for need in ["A step-free table, please: no stairs.", "A table on the ground floor with lift access.", "Stairs are out; a table downstairs.",
+                     "A table he can reach without stairs, since he can't use them."] {
             #expect(Condition.held(words, in: need).isEmpty, "\(need)")
         }
         // The control: the condition, in the brief's words or plural or singular.
         #expect(Condition.held(words, in: "A table for someone on crutches, no stairs.") == ["crutches"])
         #expect(Condition.held(words, in: "A crutch-friendly table.") == ["crutches"])
-        #expect(Condition.held(words, in: "He USES CRUTCHES.") == ["uses", "crutches"])
+        #expect(Condition.held(words, in: "He USES CRUTCHES.") == ["crutches"])
     }
 
     @Test("Every cue starts a need, and a reason word ends it: the condition after \"since\" is a condition again")
@@ -80,7 +82,7 @@ struct ConditionTests {
         #expect(Condition.isCondition(Self.crutches) && Condition.isCondition("[circumstance] Between jobs."))
         #expect(Condition.words(notes: ["[preference] Loud music.", "[avoid] No nylon.", "[size] Medium."], task: "Buy a shirt.").isEmpty)
         #expect(Condition.words(notes: ["[preference] Window seats.", Self.crutches, "[circumstance] Ravi is between jobs."], task: Self.task)
-                == ["uses", "crutches", "between", "jobs"])
+                == ["crutches", "between", "jobs"])
     }
 
     @Test("The two named cases: \"a quiet room\" passes for a light sleeper but not where the note's condition says \"room\", and \"off sick\" is refused: the rule's costs")
@@ -104,5 +106,19 @@ struct ConditionTests {
         #expect(leave == ["work", "sick", "leave"])
         #expect(Condition.held(leave, in: "Reason: Off sick, for two months.") == ["sick"])
         #expect(Condition.held(leave, in: "Reason: illness, for two months.").isEmpty)
+    }
+
+    @Test("A note that is only a form's reason has no need clause: each of its words is refused, its general kind passes, and its sensitive words stay refused")
+    func aFormsReason() {
+        let words = Condition.words(notes: ["[circumstance] Money's short while Wren is between jobs."], task: "Ask the water company for a payment break.")
+        #expect(words == ["money", "short", "wren", "between", "jobs"])
+        #expect(Condition.needWords(note: "[circumstance] Money's short while Wren is between jobs.").isEmpty)
+        // The note's own words for the reason are refused, like any condition word.
+        #expect(Condition.held(words, in: "Say money is short at the moment.") == ["money", "short"])
+        // The general kind of reason, as a form would list it, holds none of them.
+        #expect(Condition.held(words, in: "Give the reason as lower income, for two months.").isEmpty)
+        #expect(Condition.held(words, in: "Give the reason as a drop in income.").isEmpty)
+        // The control: what the note says behind the reason is refused too.
+        #expect(Condition.held(words, in: "Say Wren is between jobs.") == ["wren", "between", "jobs"])
     }
 }

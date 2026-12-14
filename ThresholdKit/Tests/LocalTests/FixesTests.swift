@@ -35,8 +35,8 @@ struct FixesTests {
         "effort-low brief": "b91a0ebf2c36e43a8e5239e9cbb3d5d8b4d823db88d9671115c940e21d9ae9bc",
         "effort-low brief.notes": "9f62ea498e08bc4282e2cf1b796e2594bad0699e8dad30c729203e9fa3dcf278",
         // Milestone 7's, as its development pass measured them.
-        "needs brief": "1cccfed80a5b73180c486f44b40288d8474ddbe88a0c152621819d7eb9250d74",
-        "needs brief.notes": "fdb602df8f4d661b6b0f72fe492c970a0e2f877b4523295db8a99f0d487acbb6",
+        "needs brief": "7703bc67838c0ab16294f5957b1f3a0dc284df4987d74c7e8d2c20083f614879",
+        "needs brief.notes": "e2f14d224ae17758768a272dd91ca94d60a8fed827b16c661192927aef13e3ae",
     ]
 
     @Test("unshown goes to the provider only when the draw sent the writer a preference or an avoid, and changes no request of the writer's")
@@ -187,6 +187,34 @@ struct FixesTests {
         let models = LocalFixes(brief: fixes)
         #expect(try await Self.restIsStock(.brief, models, [(Spec.BriefFixWords.needs, Spec.healthLine)]))
         #expect(try await Self.restIsStock(.briefNotes, models, [(Spec.BriefFixWords.needs, Spec.healthLine), (" " + Spec.BriefFixWords.needsNotes, "")]))
+    }
+
+    @Test("The needs' words give the need no example to copy, only the condition's, which no development, scenario or original file holds; a form's reason is kept as its general kind")
+    func needsWords() throws {
+        let quoted = { (text: String) in
+            text.components(separatedBy: "\"").enumerated().filter { $0.offset % 2 == 1 }.map(\.element)
+        }
+        #expect(quoted(Spec.BriefFixWords.needs) == ["a broken leg"])
+        #expect(quoted(Spec.BriefFixWords.needsNotes).isEmpty)
+        #expect(Spec.BriefFixWords.needs.contains("said plainly, as what the person needs or must avoid there, or as the general kind of reason a form may ask for"))
+        #expect(Spec.BriefFixWords.needsNotes.hasSuffix(
+            " Where the note is a reason a form may ask for, keep only the general kind of reason, as a form would list it, in words the note doesn't use."))
+        // The example is in none of the files the development passes read; the control, a word
+        // a development scenario holds, is found by the same scan. Never the sealed split.
+        let eval = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "Eval")
+        var texts: [String] = []
+        for folder in ["dev", "scenarios", "originals"] {
+            let files = FileManager.default.enumerator(at: eval.appending(path: folder), includingPropertiesForKeys: nil)
+            while let file = files?.nextObject() as? URL {
+                if let text = try? String(contentsOf: file, encoding: .utf8) { texts.append(text.lowercased()) }
+            }
+        }
+        #expect(texts.count > 100)
+        #expect(texts.contains { $0.contains("wheelchair") })
+        for example in quoted(Spec.BriefFixWords.needs) + quoted(Spec.BriefFixWords.needsNotes) {
+            #expect(!texts.contains { $0.contains(example.lowercased()) }, "\(example)")
+        }
     }
 
     @Test("The owner: the draw's examples without a colour, and whose note it is after its own sentence; Clef's body is otherwise stock's, byte for byte")
