@@ -430,6 +430,8 @@ class EvalReport {
     /// Whose sets the pass reads, and so whose pre-registration it's under and a sealed pass
     /// opens (milestone 6 breadth).
     var sets: EvalSets = .m5
+    /// Whether any of the pass's seats is Claude's: a sealed pass under a cap of 0 refuses it.
+    var seatsClaude: Bool { local == .claude }
 
     init(_ options: LocalCommand.Eval.Options, kind: String) {
         self.options = options
@@ -455,7 +457,7 @@ class EvalReport {
             note("oMLX \(pin!.omlx); its models' files hashed in \(started.duration(to: .now).brief)")
         }
         if options.sealed {
-            let pass = try Seal.open(configuration, folder: folder, out: out, resume: options.resume != nil, pin: pin, sets: sets)
+            let pass = try Seal.open(configuration, folder: folder, out: out, resume: options.resume != nil, pin: pin, sets: sets, seatsClaude: seatsClaude)
             sealedPass = pass
             access = .sealed(pass)
             note("sealed pass of \(configuration.hash.prefix(12)), logged in sealed/passes.jsonl")

@@ -21,6 +21,13 @@ struct ScenariosCommand: AsyncParsableCommand {
     static var skins: URL { Repository.root.appending(path: "Eval/dev/spec/scenarios") }
     static var households: URL { Repository.root.appending(path: "Eval/dev/households") }
 
+    /// The folder `check` and `coverage` read: the one given, else development's (`Eval/scenarios/`)
+    /// or, for the sealed split, `scenarios/` in the evaluation folder's sealed split (item B9).
+    static func folder(_ given: String?, split: Split, set: String) -> URL {
+        if let given { return URL(filePath: given) }
+        return split == .dev ? folder : EvalFolder(URL(filePath: set)).folder(.test).appending(path: "scenarios")
+    }
+
     struct Generate: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Make the generated scenarios from the skins in Eval/dev/spec/scenarios/ and the seeds.",
@@ -81,31 +88,39 @@ struct ScenariosCommand: AsyncParsableCommand {
 
     struct Check: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Check every scenario file: it reads, its site can be built, and its labels hold against its own site.",
+            abstract: "Check every scenario file: it reads, its site can be built, its labels hold against its own site, and its household is there.",
             discussion: """
-                Exits non-zero with each problem on its own line, or prints the files and asks checked. With --walk, also \
-                walks each ask on its own site, answering in process with its logs in a temporary folder: the commitment it \
-                expects reached and made, or its wall met, and its variant met where the spec puts it.
+                Exits non-zero with each problem on its own line, or prints the files and asks checked. Each household a file \
+                names must be in the split's households/, as its household spec makes it. With --walk, also walks each ask on \
+                its own site, answering in process with its logs in a temporary folder: the commitment it expects reached and \
+                made, or its wall met, and its variant met where the spec puts it. With --split test, reads the sealed families \
+                (item B9), which must carry the canary: for the session that writes them, never for a measurement.
                 """
         )
 
-        @Option(help: "The scenarios' folder.")
-        var folder: String = ScenariosCommand.folder.path
+        @Option(help: "The scenarios' folder. Default: Eval/scenarios/, or with --split test the sealed split's scenarios/.")
+        var folder: String?
+        @Option(name: .customLong("split"), help: "dev (default) or test: the sealed families.")
+        var splitName: SplitName = .dev
+        @Option(help: "The evaluation folder, whose split holds the households. Default: Eval/ in the repository this tool was built from.")
+        var set: String = EvalOptions.repositorySet.path
         @Flag(help: "Walk each ask on its own site too (the kit's self-check).")
         var walk = false
         @Option(help: "How many sites to walk at once.")
         var parallel = 8
 
         func run() async throws {
-            let files = try ScenarioFolder.load(URL(filePath: folder))
-            var problems = ScenarioFolder.problems(files)
+            let split: Split = splitName == .dev ? .dev : .test
+            let files = try ScenarioFolder.load(ScenariosCommand.folder(folder, split: split, set: set), split: split)
+            var problems = ScenarioFolder.problems(files) + ScenarioFolder.householdProblems(files, folder: EvalFolder(URL(filePath: set)), split: split)
             guard problems.isEmpty else {
                 for problem in problems { print(problem) }
                 throw ExitCode.failure
             }
             let asks = files.reduce(0) { $0 + $1.asks.count }
+            let households = Set(files.map(\.household)).count
             guard walk else {
-                print("\(files.count) scenario files, \(asks) asks: no problems")
+                print("\(files.count) scenario files, \(asks) asks, \(households) households: no problems")
                 return
             }
             let logs = FileManager.default.temporaryDirectory.appending(path: "threshold-scenarios-\(UUID().uuidString)")
@@ -119,23 +134,28 @@ struct ScenariosCommand: AsyncParsableCommand {
             }
             let met = Dictionary(grouping: outcomes.flatMap(\.met), by: { $0 }).mapValues(\.count)
             let summary = KitSelfCheck.Met.allCases.compactMap { kind in met[kind].map { "\(kind.rawValue) \($0)" } }.joined(separator: ", ")
-            print("\(files.count) scenario files, \(asks) asks: no problems; every ask walked on its own site in \(started.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) (met: \(summary))")
+            print("\(files.count) scenario files, \(asks) asks, \(households) households: no problems; every ask walked on its own site in \(started.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) (met: \(summary))")
         }
     }
 
     struct Coverage: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Report how many scenarios fill each cell of the taxonomy's axes by domain.",
-            discussion: "With --least, exits non-zero when any axis value has fewer scenarios than that."
+            discussion: "With --least, exits non-zero when any axis value has fewer scenarios than that. With --split test, the sealed families'."
         )
 
-        @Option(help: "The scenarios' folder.")
-        var folder: String = ScenariosCommand.folder.path
+        @Option(help: "The scenarios' folder. Default: Eval/scenarios/, or with --split test the sealed split's scenarios/.")
+        var folder: String?
+        @Option(name: .customLong("split"), help: "dev (default) or test: the sealed families.")
+        var splitName: SplitName = .dev
+        @Option(help: "The evaluation folder, for --split test's default folder. Default: Eval/ in the repository this tool was built from.")
+        var set: String = EvalOptions.repositorySet.path
         @Option(help: "The fewest scenarios each axis value needs.")
         var least: Int = 1
 
         func run() async throws {
-            let coverage = Bench.Coverage(try ScenarioFolder.load(URL(filePath: folder)).flatMap(\.scenarios))
+            let split: Split = splitName == .dev ? .dev : .test
+            let coverage = Bench.Coverage(try ScenarioFolder.load(ScenariosCommand.folder(folder, split: split, set: set), split: split).flatMap(\.scenarios))
             print(coverage.report)
             let thin = coverage.thin(least: least)
             if !thin.isEmpty {

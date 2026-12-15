@@ -78,6 +78,7 @@ extension LocalCommand.Eval {
 
         func validate() throws {
             if ![.scripted, .omlx].contains(options.local) { throw ValidationError("--local scripted or omlx: the runs draw and brief with the local layer") }
+            if options.sealed, stratified != nil { throw ValidationError("a sealed pass takes every sealed family: leave out --stratified") }
             if provider != .scripted {
                 throw ValidationError("--provider runs the scripted stand-in: give --arrangement for another engine in a seat, whose Claude requests are counted by milestone and seat (A2)")
             }
@@ -150,6 +151,7 @@ final class ScenariosEval: EvalReport {
     let provider: Orchestrator.Provider
     /// Stage 1's arrangement (B7); nil for --provider's.
     let arrangement: Arrangement?
+    override var seatsClaude: Bool { arrangement?.seatsClaude == true }
     let executorEffort: String?
     let executorScreens: Int?
     /// A planning seat's k (A4); nil without one.
@@ -216,6 +218,7 @@ final class ScenariosEval: EvalReport {
         if local == .omlx { settings.merge(layerModels.identity) { $1 } }
         let configuration = Configuration(kind: "scenarios", local: local.rawValue, models: local == .omlx ? [OMLXModels().decision, OMLXModels().reasoning] : [],
                                           specHash: Self.specHash(texts), options: settings)
+        if options.sealed { try Seal.checkFamilies(files.map { "\($0.id).json" }, in: scenarios, folder: folder, sets: sets) }
         let header = try open(configuration, files: ["households"])
         let all = files.flatMap(\.scenarios)
         let chosen = try stratified.map { ScenarioSample.stratified(all, least: $0.least, count: $0.count) } ?? Self.only(all, options.only)

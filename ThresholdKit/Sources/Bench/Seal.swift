@@ -13,7 +13,8 @@ public struct SealedPass: Sendable, Equatable {
 
 /// The seal on the test split (RESEARCH-M5 section 7.1, PLAN-M5 decision 8). A sealed pass
 /// opens only when:
-/// - the pre-registration is frozen, and the sealed files are the ones it pins;
+/// - the pre-registration is frozen, and the sealed files are the ones it pins, each there;
+/// - a pass that seats Claude is under a pre-registration whose cap allows Claude (v3's is 0);
 /// - for a pass with local models, oMLX's files are the pinned ones;
 /// - this configuration has no sealed pass logged, unless it's resuming its own.
 /// Every pass is logged in `sealed/passes.jsonl`, when it starts and when it ends.
@@ -34,14 +35,18 @@ public enum Seal {
     }
 
     /// Opens a sealed pass of `configuration` writing to `out`. `pin` is oMLX's files as they
-    /// are now, or nil for a pass with no local model.
-    public static func open(_ configuration: Configuration, folder: EvalFolder, out: URL, resume: Bool, pin: OMLXPin?, sets: EvalSets = .m5) throws -> SealedPass {
+    /// are now, or nil for a pass with no local model. `seatsClaude` says whether any of the
+    /// pass's seats is Claude's.
+    public static func open(_ configuration: Configuration, folder: EvalFolder, out: URL, resume: Bool, pin: OMLXPin?, sets: EvalSets = .m5,
+                            seatsClaude: Bool = false) throws -> SealedPass {
         guard folder.sealedPresent else { throw SealError.noSealedSets }
         let preregistration = try Preregistration.load(folder, sets)
         guard preregistration.isFrozen else { throw SealError.notFrozen }
+        if seatsClaude, preregistration.claudeCap == 0 { throw SealError.claudeSeated }
         for (name, hash) in preregistration.sealedFiles.sorted(by: { $0.key < $1.key }) {
-            guard let data = try? Data(contentsOf: folder.folder(.test).appending(path: name)), Digest.sha256(data) == hash
-            else { throw SealError.sealedFileChanged(name) }
+            let url = folder.folder(.test).appending(path: name)
+            guard FileManager.default.fileExists(atPath: url.path) else { throw SealError.sealedFileMissing(name) }
+            guard let data = try? Data(contentsOf: url), Digest.sha256(data) == hash else { throw SealError.sealedFileChanged(name) }
         }
         if let pin {
             guard let pinned = try OMLXPin.load(folder) else { throw SealError.noPin }
@@ -57,6 +62,20 @@ public enum Seal {
         try append(Entry(time: Date(), event: "started", configurationHash: hash, configuration: configuration, out: out.path,
                          preregistrationHash: preregistrationHash), to: logFile(folder))
         return SealedPass(configurationHash: hash, out: out.path, preregistrationHash: preregistrationHash, log: logFile(folder))
+    }
+
+    /// A sealed pass of scenarios (item B9) reads the sealed split's `scenarios/`, and there
+    /// only families its pre-registration pins: one written after the pins, or a folder
+    /// elsewhere, would be measured unpinned. `names` are the files it read. Checked before the
+    /// seal opens, so a refusal doesn't use up the configuration's one pass.
+    public static func checkFamilies(_ names: [String], in scenarios: URL, folder: EvalFolder, sets: EvalSets) throws {
+        let sealed = folder.folder(.test).appending(path: "scenarios")
+        guard scenarios.resolvingSymlinksInPath().standardizedFileURL.path == sealed.resolvingSymlinksInPath().standardizedFileURL.path else {
+            throw SealError.familiesElsewhere(scenarios.path)
+        }
+        let pinned = Set(try Preregistration.load(folder, sets).sealedFiles.keys)
+        let unpinned = names.map { "scenarios/\($0)" }.filter { !pinned.contains($0) }.sorted()
+        guard unpinned.isEmpty else { throw SealError.familiesUnpinned(unpinned) }
     }
 
     /// Logs the pass's end, with how many items it measured.
@@ -85,6 +104,10 @@ public enum SealError: Error, Equatable, CustomStringConvertible {
     case noSealedSets
     case notFrozen
     case sealedFileChanged(String)
+    case sealedFileMissing(String)
+    case claudeSeated
+    case familiesElsewhere(String)
+    case familiesUnpinned([String])
     case noPin
     case pinMismatch([String])
     case alreadyRun(Date)
@@ -94,6 +117,10 @@ public enum SealError: Error, Equatable, CustomStringConvertible {
         case .noSealedSets: "there are no sealed sets on this Mac (Eval/sealed/)"
         case .notFrozen: "the pre-registration isn't frozen (Eval/preregistration.json): no sealed pass before it is"
         case .sealedFileChanged(let name): "sealed/\(name) isn't the file the pre-registration pins"
+        case .sealedFileMissing(let name): "sealed/\(name) is missing: the pre-registration pins it, so no sealed pass starts without it"
+        case .claudeSeated: "the pre-registration allows Claude no requests (its cap is 0), so a sealed pass that seats Claude isn't run"
+        case .familiesElsewhere(let path): "a sealed pass reads the families in the sealed split's scenarios/, not \(path)"
+        case .familiesUnpinned(let names): "the pre-registration doesn't pin \(names.map { "sealed/\($0)" }.joined(separator: ", ")): a family written after the pins isn't measured"
         case .noPin: "oMLX has no pin (Eval/omlx-pin.json): run `threshold-dev local pin` at the person's moment"
         case .pinMismatch(let what): "oMLX's files aren't the pinned ones: \(what.joined(separator: "; "))"
         case .alreadyRun(let date): "this configuration had its sealed pass on \(date.formatted(.iso8601)); each sees the test once"

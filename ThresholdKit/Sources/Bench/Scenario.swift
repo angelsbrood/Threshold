@@ -384,6 +384,21 @@ public enum ScenarioFolder {
         if Set(asks).count != asks.count { found.append("two files' asks share an id") }
         return found
     }
+
+    /// Each household `files` name that `split` doesn't hold, or that no household spec makes
+    /// as it is, with the files that name it. A sealed household is read for inspection, as its
+    /// generator reads it, never for a measurement.
+    public static func householdProblems(_ files: [ScenarioFile], folder: EvalFolder, split: Split) -> [String] {
+        let access: SetAccess = split == .dev ? .development : .inspection
+        return Dictionary(grouping: files, by: \.household).sorted { $0.key < $1.key }.compactMap { household, naming in
+            do {
+                _ = try ScenarioHouseholds.load(folder, split: split, ids: [household], access: access)
+                return nil
+            } catch {
+                return "\(naming.map(\.id).sorted().joined(separator: ", ")): \(error)"
+            }
+        }
+    }
 }
 
 public enum ScenarioError: Error, Equatable, CustomStringConvertible {

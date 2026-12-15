@@ -216,7 +216,7 @@ struct HarnessTests {
         _ = try Seal.open(Configuration(kind: "briefs", local: "scripted", specHash: "spec"), folder: folder, out: scratch(), resume: false, pin: nil)
     }
 
-    @Test("The seal refuses: no sealed sets, a draft pre-registration, a sealed file it doesn't pin, no pin, another pin")
+    @Test("The seal refuses: no sealed sets, a draft pre-registration, a sealed file it doesn't pin or that's missing, a Claude seat under a cap of 0, no pin, another pin")
     func sealRefuses() throws {
         let empty = EvalFolder(scratch())
         #expect(throws: SealError.noSealedSets) { try Seal.open(Self.configuration, folder: empty, out: scratch(), resume: false, pin: Self.pin) }
@@ -232,6 +232,22 @@ struct HarnessTests {
             try Seal.open(Self.configuration, folder: changed, out: scratch(), resume: false, pin: Self.pin)
         }
 
+        // A pinned file that's gone is missing, said apart from one changed (B9's deletion).
+        let missing = try sealable()
+        try FileManager.default.removeItem(at: missing.folder(.test).appending(path: "briefs.json"))
+        #expect(throws: SealError.sealedFileMissing("briefs.json")) {
+            try Seal.open(Self.configuration, folder: missing, out: scratch(), resume: false, pin: Self.pin)
+        }
+
+        // Under a cap of 0 (v3's), a pass that seats Claude is refused.
+        let capped = try sealable()
+        var pre = try Preregistration.load(capped)
+        pre.claudeCap = 0
+        try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(capped))
+        #expect(throws: SealError.claudeSeated) {
+            try Seal.open(Self.configuration, folder: capped, out: scratch(), resume: false, pin: Self.pin, seatsClaude: true)
+        }
+
         let unpinned = try sealable()
         try FileManager.default.removeItem(at: OMLXPin.file(unpinned))
         #expect(throws: SealError.noPin) { try Seal.open(Self.configuration, folder: unpinned, out: scratch(), resume: false, pin: Self.pin) }
@@ -244,7 +260,10 @@ struct HarnessTests {
             try Seal.open(Self.configuration, folder: moved, out: scratch(), resume: false, pin: now)
         }
         // None of the refusals logged a pass.
-        for folder in [draft, changed, unpinned, moved] { #expect(try Seal.log(folder).isEmpty) }
+        for folder in [draft, changed, missing, capped, unpinned, moved] { #expect(try Seal.log(folder).isEmpty) }
+        // Under a cap of 0, a pass with no Claude seat opens, and under a cap above 0 one with a Claude seat does.
+        _ = try Seal.open(Self.configuration, folder: capped, out: scratch(), resume: false, pin: Self.pin)
+        _ = try Seal.open(Self.configuration, folder: try sealable(), out: scratch(), resume: false, pin: Self.pin, seatsClaude: true)
     }
 
     // MARK: The pin
