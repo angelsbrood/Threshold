@@ -30,6 +30,8 @@ xcuserdata/
 
 # Debug artifacts: frame, request and shop logs
 *.jsonl
+# … but the suite's record is kept: each milestone's run, committed with its record
+!Eval/suite-record.jsonl
 logs/
 
 # Key material and secrets
