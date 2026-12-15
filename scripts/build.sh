@@ -405,7 +405,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # counts, and row 14 on a local executor's own wire with its control. On oMLX, read the
     # shared log for a measured pass first, and shut the Simulator down after.
     # TASK_SIM_JUDGE=scripted uses the phone's scripted judge, for a Simulator without Apple's
-    # on-device model.
+    # on-device model. TASK_SIM_ROUTE=flat|kind-first routes each task on the development site
+    # book first (milestone 8, B2); off, the default, runs it on the shop.
     device=$(simulator)
     bin=$("$0" host)
     app=$("$0" ios-app simulator)
@@ -415,6 +416,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     arrangement=${TASK_SIM_ARRANGEMENT:-L·–·I}
     layer=${TASK_SIM_LOCAL:-omlx}
     count=${TASK_SIM_COUNT:-$([[ $layer == scripted ]] && echo 2 || echo 1)}
+    route=${TASK_SIM_ROUTE:-off}
     judge=()
     [[ ${TASK_SIM_JUDGE:-model} == scripted ]] && judge=(-ThresholdScriptedJudge)
     xcrun simctl boot "$device" 2>/dev/null || true
@@ -422,7 +424,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     xcrun simctl install "$device" "$app" >&2
     xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
     xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChanged
-    coproc "$bin" link serve --test --enroll --tasks --task-arrangement "$arrangement" --task-local "$layer" --out "$material" 2>"$material/server.txt"
+    coproc "$bin" link serve --test --enroll --tasks --task-arrangement "$arrangement" --task-local "$layer" --task-route "$route" --out "$material" 2>"$material/server.txt"
     server=$!
     trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
     read -r -t 30 -p payload || { print -u2 "No pairing code came from threshold-dev link serve --test --enroll --tasks."; exit 1; }

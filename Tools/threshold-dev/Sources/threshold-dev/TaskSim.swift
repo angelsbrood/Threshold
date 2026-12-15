@@ -29,9 +29,13 @@ enum TaskSim {
 
     /// The runner, with one queue for the server's life, as the Mac app's.
     private static var runner: PhoneTask?
+    /// The route each task's turn takes (`link serve --task-route`); nil: the shop.
+    private static var routing: RunRoute.Setup?
 
     /// Makes the runner, before the desk takes a task.
-    static func prepare(out: URL, tell: @escaping @Sendable (String) -> Void) throws {
+    static func prepare(out: URL, routing: RunRoute.Setup?, tell: @escaping @Sendable (String) -> Void) throws {
+        if let routing { tell("TASK routing on: \(routing.book.sites.count) sites, Clef's \(routing.shape.rawValue) shape on oMLX (the stand-in with --task-local scripted)") }
+        Self.routing = routing
         runner = PhoneTask(queue: RunQueue(), room: try VM.RoomOptions.parse([]).settings, ledger: out.appending(path: "ledger.jsonl"), servesTheLink: false,
                            linkLog: out.appending(path: "link.jsonl"),
                            key: { try LocalKey.login() }, notice: { tell("TASK note: \($0)") }, error: { tell("TASK note: \($0)") })
@@ -53,7 +57,7 @@ enum TaskSim {
         let ending = await runner.run(run, turn: {
             let stamped = out.appending(path: "run-\(ThresholdPaths.stamp())-\(arrangement.folderName)")
             folder = stamped
-            return PhoneTask.Turn(arrangement: arrangement, out: stamped)
+            return PhoneTask.Turn(arrangement: arrangement, out: stamped, routing: routing)
         }, notes: notes, releaseKey: { releaseKey })
         let report = folder.flatMap { try? String(contentsOf: $0.appending(path: "report.txt"), encoding: .utf8) } ?? ""
         let lines = report.split(separator: "\n")
@@ -61,6 +65,8 @@ enum TaskSim {
         // Row 14 on a local executor's own wire, with its control (milestone 7, A3–A4).
         let wire = lines.first { $0.contains("the local executor's wire") }
         let row14 = wire.map { $0.hasPrefix("PASS ") ? "passed, its control refused" : "failed" } ?? "not in the report"
+        // The route's line names the site and how sure (milestone 8, B2), never the ask.
+        if let route = lines.first(where: { $0.hasPrefix("route: ") }) { tell("TASK \(route)") }
         tell("TASK \(ending.passed ? "passed" : "failed") on \(arrangement): \(ending.end)" + (ending.firstFailure.map { "; first failure: \($0)" } ?? "")
              + "; \(passes) PASS, \(fails) FAIL; row 14 on the executor's wire: \(arrangement.seats.execution.isInside ? row14 : "no local executor"); report in \(folder?.path ?? "no folder")")
     }

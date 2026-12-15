@@ -232,6 +232,9 @@ public enum Orchestrator {
         public var watch: (@Sendable (String) -> [String])?
         /// The families a run can reach.
         public var ground = Ground.standard
+        /// Route the task to a site of a book, or to none, before anything else (milestone 8,
+        /// B2): the site's family replaces `family`. Nil: `family` as given.
+        public var routing: RunRoute.Setup?
         /// Where the run's room comes from, given its settings (egress included): nil for a
         /// clean room (`RoomManager`), a fake in the tests (milestone 6 breadth, item 4).
         public var rooms: (@MainActor (RoomManager.Settings) -> any RoomOpener)?
@@ -396,6 +399,42 @@ public enum Orchestrator {
             record.total = started.duration(to: .now)
             return record
         }
+        // The route before anything else (milestone 8, B2): the site the ask is for, by the local
+        // layer, whose wire it opens; on none, the run stops before it reads any context, and
+        // nothing is sent anywhere.
+        var options = options
+        var route: RunRoute?
+        var routeWire: LocalWire?
+        defer { routeWire?.close() }
+        if let routing = options.routing {
+            let router: any SiteRouter
+            if let given = routing.router {
+                router = given
+            } else if let local = options.local {
+                (router, routeWire) = try local.siteRouter(log: out.appending(path: "local.jsonl"), shape: routing.shape)
+            } else {
+                router = ScriptedSiteRouter()
+            }
+            do {
+                let routed = try await RunRoute.run(ask: options.task, setup: routing, router: router, wire: routeWire)
+                options.ground = options.ground.adding(routed.family)
+                options.family = routed.family.name
+                route = routed
+            } catch let none as RunRoute.NoSite {
+                routeWire?.close()
+                record.report = RunRoute.stoppedAtNone(none, router: router.name, out: out, opening: opening(options), requests: routeWire?.records.count ?? 0)
+                record.stop = .noSite
+                record.passed = true
+                record.total = started.duration(to: .now)
+                return record
+            } catch {
+                record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options), check: "the local layer routed the ask to a site")
+                record.stop = StopReason.beforeTheRoom(error, otherwise: .couldntStart)
+                record.total = started.duration(to: .now)
+                return record
+            }
+        }
+        record.route = route.map { $0.family.host }
         var context: RunContext?
         if let source = options.context {
             do { context = try await RunContext.read(source) } catch { return stopped(error, otherwise: .contextUnavailable) }
@@ -405,7 +444,7 @@ public enum Orchestrator {
         guard let register = Register.of(family.kind) else {
             throw Refusal(description: "\(family.kind.article) has no register of words for the local layer")
         }
-        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register)
+        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register, wire: routeWire)
         defer { layer?.close() }
         let draw: RunDraw?
         if let source = options.context, let context {
@@ -656,7 +695,7 @@ public enum Orchestrator {
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink, linkLog: options.linkLog,
-                        brief: brief, judgment: judgment, draw: draw, agents: agents, edges: edges, screen: runScreen,
+                        brief: brief, judgment: judgment, draw: draw, route: route, agents: agents, edges: edges, screen: runScreen,
                         pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal), catalog: family.catalog
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
@@ -706,6 +745,7 @@ public enum Orchestrator {
                         // whose signal it was, and its open tunnels anywhere else are cut (work item 6).
                         checkout.whenFired { [weak checkout] in if let endpoint = checkout?.firedBy { room.narrowEgress(to: endpoint) } }
                     }
+                    route?.report(run)
                     draw?.context.report(run)
                     draw?.report(run)
                     grants?.report(run)
@@ -1089,6 +1129,9 @@ public struct RunRecord {
     public var stop: StopReason?
     /// Who learned what, for the card (milestone 6, item 5); nil for a run stopped before its room.
     public var footprint: Footprint?
+    /// The site the route picked, by its host (milestone 8, B2); nil for a run not routed, or
+    /// routed to none (whose stop is `noSite`).
+    public var route: String?
     /// The draw as it was made, before the brief: kept for a run the brief or anything after
     /// stops before its room, which writes no footprint (milestone 7, B6); nil with no draw.
     public var draw: Footprint.Draw?

@@ -24,7 +24,18 @@ targets:
   Threshold-macOS:
     type: application
     platform: macOS
-    sources: [macOS]
+    sources:
+      - macOS
+      # The site book a phone's task is routed on (milestone 8, B2): the development kit's
+      # sites and the three originals, never anything of the sealed split's.
+      - path: ../Eval/scenarios
+        type: folder
+        buildPhase: resources
+        group: Site book
+      - path: ../Eval/originals
+        type: folder
+        buildPhase: resources
+        group: Site book
     dependencies:
       - package: ThresholdKit
         product: Orchestrator

@@ -45,7 +45,10 @@ struct ScenarioRoomTests {
 
     /// `scenario`'s run in the fake room, in `out` (a fresh folder by default), its ground the
     /// standard one with its site and `others`. On the main actor, as the orchestrator's run is.
-    static func run(_ scenario: Scenario, others: [GroundFamily] = [], out: URL? = nil, watching: Bool = true) async throws -> Ran {
+    /// With `routing`, the run routes the task itself (milestone 8, B2), and the scenario's
+    /// family is the route's to pick; `opened` is told each room the run opened.
+    static func run(_ scenario: Scenario, others: [GroundFamily] = [], out: URL? = nil, watching: Bool = true, routing: RunRoute.Setup? = nil,
+                    opened: ((Int) -> Void)? = nil) async throws -> Ran {
         let read = try #require(try ScenarioHouseholds.load(EvalFolder(eval), split: .dev, ids: [scenario.file.household])[scenario.file.household])
         let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains)
         let context = ScenarioContext(household, scenario: scenario)
@@ -54,8 +57,13 @@ struct ScenarioRoomTests {
         defer { try? FileManager.default.removeItem(at: out) }
         var options = Orchestrator.Options(task: scenario.ask.ask, provider: .scripted, out: out,
                                            room: RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere")))
-        options.ground = others.reduce(Ground.standard.adding(family)) { $0.adding($1) }
-        options.family = family.name
+        if let routing {
+            options.ground = others.reduce(Ground.standard) { $0.adding($1) }
+            options.routing = routing
+        } else {
+            options.ground = others.reduce(Ground.standard.adding(family)) { $0.adding($1) }
+            options.family = family.name
+        }
         options.local = .scripted
         options.today = ScenarioCheck.today(scenario)
         options.context = context
@@ -63,8 +71,14 @@ struct ScenarioRoomTests {
         if scenario.ask.stops != nil { options.kitEnd = .stopped }
         let phrases = household.listening(scenario)
         if watching { options.watch = { ScenarioHousehold.heard(phrases, in: $0) } }
-        options.rooms = { settings in FakeRooms(settings: settings) }
+        var rooms: [FakeRooms] = []
+        options.rooms = { settings in
+            let made = FakeRooms(settings: settings)
+            rooms.append(made)
+            return made
+        }
         let record = try await Orchestrator.run(options, authorizer: StubAuthorizer(standingIn: Set(read.file.profiles.map(\.id))))
+        opened?(rooms.map(\.opened.count).reduce(0, +))
         let report = (try? String(contentsOf: out.appending(path: "report.txt"), encoding: .utf8)) ?? record.report.joined(separator: "\n")
         let completed: Bool = if case .completed? = record.endState { true } else { false }
         let ending = ScenarioEnding(completed: completed, answered: record.endState?.answer != nil, stop: record.endState?.stop ?? record.stop,

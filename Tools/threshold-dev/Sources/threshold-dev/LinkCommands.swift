@@ -105,6 +105,8 @@ struct LinkCommand: AsyncParsableCommand {
         @Option(help: "With --tasks: the seats, as run --arrangement writes them. Default: the leader's, \(Leader.arrangement).")
         var taskArrangement: String = Leader.arrangement
         @Option(help: "With --tasks: what L stands for, omlx (the default) or scripted (the stand-ins).") var taskLocal: String = LocalLayer.Mode.omlx.rawValue
+        @Option(help: "With --tasks: route each task to a site of the development book (Eval/scenarios and Eval/originals), or none (milestone 8, B2): off (the shop, the default), flat or kind-first, Clef's shape on oMLX.")
+        var taskRoute: String = "off"
 
         func run() async throws {
             guard test else { throw ValidationError("only --test is served here; Threshold for macOS serves the real link") }
@@ -123,12 +125,16 @@ struct LinkCommand: AsyncParsableCommand {
             } catch {
                 throw ValidationError("--task-arrangement \(taskArrangement) with --task-local \(taskLocal): \(error)")
             }
+            guard taskRoute == "off" || (tasks && OMLXSiteRouter.Shape(rawValue: taskRoute) != nil) else {
+                throw ValidationError("--task-route is off, flat or kind-first, with --tasks")
+            }
+            let routing = try OMLXSiteRouter.Shape(rawValue: taskRoute).map { RunRoute.Setup(book: try SiteBook.development(EvalOptions.repositorySet), shape: $0) }
             let grant = grant ? GrantOnce.Setup(control: control, provider: grantProvider, local: grantLocal, claudeMilestoneCap: claudeMilestoneCap, source: source) : nil
             let out = URL(filePath: out, directoryHint: .isDirectory)
             let port = port
             let enroll = enroll
             let ask = ask
-            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, grant: grant, tasks: arrangement) }
+            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, grant: grant, tasks: arrangement, routing: routing) }
         }
     }
 
@@ -199,7 +205,7 @@ private func sayOnStderr(_ line: String) {
 }
 
 @MainActor
-private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: GrantOnce.Setup? = nil, tasks: TaskArrangement? = nil) async throws {
+private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: GrantOnce.Setup? = nil, tasks: TaskArrangement? = nil, routing: RunRoute.Setup? = nil) async throws {
     let tell: @Sendable (String) -> Void = { line in if enroll { sayOnStderr(line) } else { say(line) } }
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     let test = try TestCA()
@@ -219,7 +225,7 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: Grant
     let pairedLast = TaskSim.Paired()
     let desk: LinkDesk?
     if let tasks {
-        try await TaskSim.prepare(out: out, tell: tell)
+        try await TaskSim.prepare(out: out, routing: routing, tell: tell)
         desk = LinkDesk(notify: { _ in }, runner: { run in
             await TaskSim.run(run, arrangement: tasks, releaseKey: pairedLast.releaseKey, out: out, tell: tell)
         })

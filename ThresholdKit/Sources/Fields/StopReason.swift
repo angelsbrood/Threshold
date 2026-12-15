@@ -19,6 +19,9 @@ public enum StopReason: String, Sendable, Codable, CaseIterable {
     case withdrawn
     /// The iPhone couldn't give the run the person's context.
     case contextUnavailable = "context-unavailable"
+    /// No site Threshold knows fits the ask (milestone 8, B2): the local layer routed it to
+    /// none, so nothing was sent anywhere. A phone from before it reads `other`.
+    case noSite = "no-site"
     /// The local layer's brief didn't pass its check, so the provider was told nothing.
     case briefRefused = "brief-refused"
     /// The local layer couldn't write the brief: its writer failed (milestone 8, A4). Before, it

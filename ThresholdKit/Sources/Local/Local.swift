@@ -314,9 +314,10 @@ public struct LocalLayer: Sendable {
     }
 
     /// Inkling and Clef through oMLX, every request passing a new wire that logs to `log`, in
-    /// `register`'s words (milestone 6 breadth).
-    public static func omlx(key: String, log: URL, models: OMLXModels = OMLXModels(), register: Register = .shop) throws -> LocalLayer {
-        let wire = try LocalWire(endpoint: models.endpoint, log: log)
+    /// `register`'s words (milestone 6 breadth). Or through `wire`, when the run opened it first
+    /// (milestone 8, B2: the route's request goes through it before the register is known).
+    public static func omlx(key: String, log: URL, models: OMLXModels = OMLXModels(), register: Register = .shop, wire: LocalWire? = nil) throws -> LocalLayer {
+        let wire = try wire ?? LocalWire(endpoint: models.endpoint, log: log)
         return LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: key, wire: wire, register: register),
                           judge: OMLXJudge(models: models, key: key, wire: wire, register: register),
                           drawer: OMLXDrawer(models: models, key: key, wire: wire, register: register), wire: wire, fixes: models.fixes)
@@ -346,10 +347,24 @@ public struct LocalLayer: Sendable {
         /// The layer, with oMLX's requests logged to `log` and in `register`'s words. The
         /// stand-ins draw as `draw` says, and have no words; their judge knows only whether the
         /// register's kind commits to something.
-        public func layer(log: URL, draw: ScriptedDrawer.Mode = .words, register: Register = .shop) throws -> LocalLayer {
+        public func layer(log: URL, draw: ScriptedDrawer.Mode = .words, register: Register = .shop, wire: LocalWire? = nil) throws -> LocalLayer {
             switch self {
             case .scripted: .scripted(judge: ScriptedJudge(commits: register.kind.descriptor?.commits ?? true), drawer: ScriptedDrawer(draw))
-            case .omlx(let key, let models): try .omlx(key: key, log: log, models: models, register: register)
+            case .omlx(let key, let models): try .omlx(key: key, log: log, models: models, register: register, wire: wire)
+            }
+        }
+
+        /// The layer's router (milestone 8, B2), opened before the layer, since the site it picks
+        /// sets the layer's register: Clef in `shape` through the layer's wire, opened here and
+        /// logging to `log`, which the layer then takes (`layer(…wire:)`); or the stand-in, with
+        /// no wire.
+        public func siteRouter(log: URL, shape: OMLXSiteRouter.Shape = .flat) throws -> (router: any SiteRouter, wire: LocalWire?) {
+            switch self {
+            case .scripted:
+                return (ScriptedSiteRouter(), nil)
+            case .omlx(let key, let models):
+                let wire = try LocalWire(endpoint: models.endpoint, log: log)
+                return (OMLXSiteRouter(models: models, key: key, wire: wire, shape: shape), wire)
             }
         }
 

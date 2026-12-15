@@ -142,12 +142,16 @@ public struct PhoneTask {
         public var split = false
         /// With `split`: the researcher compares on the listing (A6's second host).
         public var listing = false
+        /// The book the task is routed on, to one of its sites or none (milestone 8, B2). Nil, or
+        /// a split task: the shop, as before routing.
+        public var routing: RunRoute.Setup?
 
-        public init(arrangement: TaskArrangement, out: URL, split: Bool = false, listing: Bool = false) {
+        public init(arrangement: TaskArrangement, out: URL, split: Bool = false, listing: Bool = false, routing: RunRoute.Setup? = nil) {
             self.arrangement = arrangement
             self.out = out
             self.split = split
             self.listing = listing
+            self.routing = routing
         }
     }
 
@@ -266,9 +270,11 @@ public struct PhoneTask {
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
         let result: Outcome
         if read.split {
+            // A split task's parts run on the shop and the listing: no route.
             options.listing = read.listing
             result = await split(options, chooser: LinkChooser(run: run), authorizer: authorizer)
         } else {
+            options.routing = read.routing
             result = await self.run(options, authorizer: authorizer)
         }
         // Who learned what, with the notices Apple's push service carried for the task.
@@ -333,6 +339,8 @@ public struct PhoneTask {
         case nil:
             // Stopped before the room (the context, the brief) or short of an end: the card says why.
             if Task.isCancelled { return (ending, .cancelled, nil, nil, nil, footprint) }
+            // No site fits the ask (B2): Refused, a decision, and nothing was sent.
+            if record.stop == .noSite { return (ending, .refused, nil, "no site Threshold knows fits the task", .noSite, footprint) }
             return (ending, .failed, nil, record.firstFailure ?? "the run ended without an end state", record.stop ?? .noEndState, footprint)
         }
     }

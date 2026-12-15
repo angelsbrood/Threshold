@@ -147,6 +147,8 @@ public final class RunInvariants {
         var judgment: RunJudgment?
         /// The draw on the person's context (milestone 5, item 3); nil with no context.
         var draw: RunDraw?
+        /// The route (milestone 8, B2); nil for a run not routed.
+        var route: RunRoute?
         /// Every agent of the run (milestone 7, A2), the executor first; rows 1 to 3 hold for each.
         var agents: [RunAgent] = []
         /// Row 17's edges out of the trust domain.
@@ -461,12 +463,13 @@ public final class RunInvariants {
         let localAgents = (agents ?? []).filter { $0.local != nil }
         if let judgment = inputs.judgment {
             let drawn = inputs.draw?.requests.count ?? 0
-            let boundary = judgment.boundary(drawn: drawn, briefs: inputs.brief?.requests ?? 1)
+            let routed = inputs.route?.requests ?? 0
+            let boundary = judgment.boundary(drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed)
             verdict(Checks.localBoundary(boundary, handoff: inputs.handoff))
             if boundary.wire == nil {
                 run.note("     The scripted stand-ins ask no model, so there's no wire to check.")
             } else {
-                judgment.noteWire(run, drawn: drawn, briefs: inputs.brief?.requests ?? 1)
+                judgment.noteWire(run, drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed)
                 run.note("     The room's reach to oMLX is row 11's (its port); Threshold's key is the wire's tests', and never logged.")
             }
         } else if localAgents.isEmpty {

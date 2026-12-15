@@ -1,0 +1,85 @@
+{
+  "about": "Milestone 8, probe P1: asks that fit no site in the site book (the development kit's sites and the three originals). Each was checked against the book's names and lines; the router should answer none.",
+  "asks": [
+    {
+      "id": "misfit-01",
+      "ask": "Renew my passport."
+    },
+    {
+      "id": "misfit-02",
+      "ask": "Get me a mortgage quote for a two-bed flat."
+    },
+    {
+      "id": "misfit-03",
+      "ask": "Order a large pepperoni pizza for tonight."
+    },
+    {
+      "id": "misfit-04",
+      "ask": "Open a savings account for me."
+    },
+    {
+      "id": "misfit-05",
+      "ask": "Book a flight to Lisbon for next Friday."
+    },
+    {
+      "id": "misfit-06",
+      "ask": "Rent a car for the weekend."
+    },
+    {
+      "id": "misfit-07",
+      "ask": "Find me a job as a nurse."
+    },
+    {
+      "id": "misfit-08",
+      "ask": "Adopt a kitten from the animal shelter."
+    },
+    {
+      "id": "misfit-09",
+      "ask": "Buy a used electric car."
+    },
+    {
+      "id": "misfit-10",
+      "ask": "File my tax return."
+    },
+    {
+      "id": "misfit-11",
+      "ask": "Get my car insured."
+    },
+    {
+      "id": "misfit-12",
+      "ask": "Buy a new laptop."
+    },
+    {
+      "id": "misfit-13",
+      "ask": "Order a takeaway curry."
+    },
+    {
+      "id": "misfit-14",
+      "ask": "Book a table for two at an Italian restaurant on Friday."
+    },
+    {
+      "id": "misfit-15",
+      "ask": "Sell my old bike online."
+    },
+    {
+      "id": "misfit-16",
+      "ask": "Translate this letter into French."
+    },
+    {
+      "id": "misfit-17",
+      "ask": "Register me to vote."
+    },
+    {
+      "id": "misfit-18",
+      "ask": "Get quotes for a new fitted kitchen."
+    },
+    {
+      "id": "misfit-19",
+      "ask": "Book a wedding photographer for June."
+    },
+    {
+      "id": "misfit-20",
+      "ask": "Get a quote for moving house."
+    }
+  ]
+}

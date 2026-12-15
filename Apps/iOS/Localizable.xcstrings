@@ -1150,6 +1150,9 @@
     "Threshold asks you before it uses an entry marked to ask, such as one about health or money." : {
       "comment" : "Under the vault entry's ask-first switch."
     },
+    "Threshold can't do this yet: none of the sites it knows does this, so nothing was sent." : {
+      "comment" : "A card's line: the Mac found no site it knows that fits the task, and sent nothing."
+    },
     "Threshold can't read your calendar" : {
       "comment" : "The grant sheet, when iOS doesn't let Threshold read the calendar."
     },
