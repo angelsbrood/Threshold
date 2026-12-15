@@ -1,0 +1,135 @@
+/// One element of the real page as Threshold reads it (DESIGN-Outline, section 4, stage 4). Its
+/// text stays on Threshold's side: the builder turns it into word numbers and chips, and only
+/// the outline goes on.
+public struct PageElement: Sendable, Equatable {
+    public enum Value: Sendable, Equatable {
+        case none
+        /// A field's text, as the page holds it.
+        case text(String)
+        case checked(Bool)
+        case selected(Bool)
+    }
+
+    public var kind: OutlineKind
+    /// What the page shows for it: a heading's or a button's text, or a field's label.
+    public var text: String
+    /// The field's kind as the page's structure states it.
+    public var hint: OutlineFieldHint?
+    public var value: Value
+    public var depth: UInt8
+    /// Whether it has the keyboard's focus.
+    public var focused: Bool
+    /// What a handler did with it (DESIGN-Outline, section 6), or nil.
+    public var handled: Handling?
+
+    /// A handler's mark on an element: drawn as Threshold's chip, and the agent's actions on it
+    /// refused, but for a click on a link or button Threshold chose, which goes on.
+    public enum Handling: Sendable, Equatable {
+        case chosenByThreshold
+        case filledByThreshold
+        case chosenByYou
+        /// Part of a choice a handler made: drawn as it is, and not the agent's to act on.
+        case handledElsewhere
+    }
+
+    public init(kind: OutlineKind, text: String, hint: OutlineFieldHint? = nil, value: Value = .none, depth: UInt8 = 0, focused: Bool = false,
+                handled: Handling? = nil) {
+        self.kind = kind
+        self.text = text
+        self.hint = hint
+        self.value = value
+        self.depth = depth
+        self.focused = focused
+        self.handled = handled
+    }
+}
+
+/// Writes an outline from the page's elements, the committed list and the agent's own record of
+/// what it typed. Nothing else reaches the outline.
+public enum OutlineBuilder {
+    /// A page with more elements than this stops the run (DESIGN-Outline, section 4, stage 4).
+    public static let mostElements = 400
+
+    public struct Refusal: Error, CustomStringConvertible, Equatable {
+        public var description: String
+    }
+
+    public struct Built: Sendable, Equatable {
+        public var outline: Outline
+        /// Each element's index in the page's elements: the table back to the real page, which
+        /// stays with Threshold.
+        public var handles: [OutlineElement.ID: Int]
+    }
+
+    /// The outline of `elements`. Ids are numbered from `firstID`, so each outline's are fresh
+    /// when the caller moves it on. Kind chips name a field's kind only when `kindChips`.
+    public static func build(_ elements: [PageElement], list: WordList, typed: [String], firstID: UInt32,
+                             window: Int = 0, kindChips: Bool = true) throws -> Built {
+        guard elements.count <= mostElements else {
+            throw Refusal(description: "the page holds \(elements.count) elements; an outline holds at most \(mostElements)")
+        }
+        var outlined: [OutlineElement] = []
+        var handles: [OutlineElement.ID: Int] = [:]
+        var focus: OutlineElement.ID?
+        for (index, element) in elements.enumerated() {
+            guard element.kind != .padding else { throw Refusal(description: "padding is the outline's own, never the page's") }
+            let id = OutlineElement.ID(firstID &+ UInt32(index))
+            outlined.append(OutlineElement(id: id, kind: element.kind, label: list.tokens(element.text),
+                                           value: value(element, typed: typed, kindChips: kindChips), depth: element.depth))
+            handles[id] = index
+            if element.focused { focus = id }
+        }
+        var outline = Outline(list: list.id, elements: outlined, focus: focus, window: 0)
+        outline = OutlineLayout.scrolled(outline, by: window)
+        return Built(outline: outline, handles: handles)
+    }
+
+    /// A field's text is the agent's own when it's exactly what the agent typed (the latest such
+    /// entry); anything else the page holds is a chip.
+    static func value(_ element: PageElement, typed: [String], kindChips: Bool) -> OutlineValue {
+        switch element.handled {
+        case .chosenByThreshold?: return .chip(.chosenByThreshold)
+        case .filledByThreshold?: return .chip(.filledByThreshold)
+        case .chosenByYou?: return .chip(.chosenByYou)
+        case .handledElsewhere?, nil: break
+        }
+        switch element.value {
+        case .none: return .none
+        case .checked(let checked): return .checked(checked)
+        case .selected(let selected): return .selected(selected)
+        case .text(let text):
+            if text.isEmpty { return .none }
+            if let index = typed.lastIndex(of: text), index <= Int(UInt16.max) { return .typed(index: UInt16(index)) }
+            return .chip(.unlisted(kindChips ? element.hint : nil))
+        }
+    }
+}
+
+extension OutlineFieldHint {
+    /// A field's kind as the page's structure states it: its autocomplete token's last part, else
+    /// its input type. Nil when neither says.
+    public init?(inputType type: String, autocomplete: String) {
+        let token = autocomplete.split(separator: " ").last.map(String.init) ?? ""
+        switch token {
+        case "name", "given-name", "family-name", "additional-name", "nickname", "cc-name": self = .name
+        case "email", "username": self = .email
+        case "tel", "tel-national", "tel-local": self = .phone
+        case "street-address", "address-line1", "address-line2", "address-level1", "address-level2", "postal-code", "country", "country-name": self = .address
+        case "current-password", "new-password": self = .password
+        case "one-time-code": self = .code
+        case "bday": self = .date
+        default:
+            switch type {
+            case "date", "month", "week": self = .date
+            case "time": self = .time
+            case "datetime-local": self = .dateAndTime
+            case "number": self = .number
+            case "email": self = .email
+            case "tel": self = .phone
+            case "file": self = .file
+            case "password": self = .password
+            default: return nil
+            }
+        }
+    }
+}

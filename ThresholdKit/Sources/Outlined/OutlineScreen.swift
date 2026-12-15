@@ -1,0 +1,228 @@
+import CryptoKit
+import Envelope
+import Foundation
+import Loop
+import Outline
+
+/// The screen an agent drives on a site behind a sign-in (DESIGN-Outline, section 4): each
+/// screenshot is a picture Threshold drew from the page's outline, and each action goes to
+/// Threshold, which maps it to the real element and applies it in its own room. The loop, the
+/// tools and the providers don't change.
+///
+/// Each acting step is synchronous: act, apply, settle, read, build, draw. Only then does the
+/// next screenshot exist.
+@MainActor
+public final class OutlineScreen: Screen {
+    /// Ends the run: the site went somewhere it mustn't, or the page can't be outlined.
+    public struct Stop: Error, CustomStringConvertible, Equatable {
+        public var description: String
+    }
+
+    /// One step, as the outline's log keeps it: counts and kinds, never a string.
+    public struct StepRecord: Sendable, Equatable, Codable {
+        public enum Act: String, Sendable, Codable {
+            case click, focus, type, key, scroll, move, wait, refused
+        }
+
+        public var act: Act
+        /// The row of the element acted on, from the window's top, or nil.
+        public var row: Int?
+        public var navigated: Bool
+        public var elements: Int
+        public var unlistedTokens: Int
+        public var chips: Int
+        /// The picture's hash.
+        public var picture: String
+        public var milliseconds: Int
+    }
+
+    public let width = OutlineLayout.width
+    public let height = OutlineLayout.height
+    public let list: WordList
+    /// The site's origin: a page anywhere else stops the run.
+    public let origin: String
+    public let kindChips: Bool
+    /// Wheel steps to outline rows: one step is three rows.
+    public static let rowsPerScrollStep = 3
+
+    private let site: any OutlineSite
+    public private(set) var outline: Outline?
+    private var handles: [OutlineElement.ID: Int] = [:]
+    /// Threshold's own read of the page the outline was built from: its words stay on Threshold's
+    /// side, for the handlers and the probes.
+    public private(set) var read: PageRead?
+    /// The agent's own record of what it typed, in order.
+    public private(set) var typed: [String] = []
+    /// The hash of every picture drawn, in order: every frame an agent is sent is one of these.
+    public private(set) var drawn: [String] = []
+    public private(set) var steps: [StepRecord] = []
+    private var picture: Data?
+    private var nextID: UInt32 = 1
+
+    public init(site: some OutlineSite, list: WordList, origin: String, kindChips: Bool = true) {
+        self.site = site
+        self.list = list
+        self.origin = origin
+        self.kindChips = kindChips
+    }
+
+    /// The outline's element for element `index` of the latest read: for a probe's scripted walk
+    /// and for tests, which know the real page.
+    public func element(atRead index: Int) -> OutlineElement? {
+        guard let id = handles.first(where: { $0.value == index })?.key else { return nil }
+        return outline?.element(id)
+    }
+
+    public func screenshot() async throws -> Door.Image {
+        if picture == nil { try await rebuild(navigated: true) }
+        return Door.Image(width: width, height: height, png: picture!)
+    }
+
+    @discardableResult
+    public func act(_ action: Door.Action) async throws -> Door.ActResult {
+        let started = ContinuousClock.now
+        try action.validate(width: width, height: height)
+        if outline == nil { try await rebuild(navigated: true) }
+        guard let outline else { throw Stop(description: "no outline") }
+        var act = StepRecord.Act.refused
+        var row: Int?
+        do {
+            switch action {
+            case .move:
+                act = .move
+            case .click(let x, let y, let button, let count):
+                guard button == .left, count == 1 else { throw Door.ActionError("Threshold's outline takes single left clicks only") }
+                guard let element = OutlineLayout.hit(outline, x: x, y: y), let index = handles[element.id] else {
+                    throw Door.ActionError("there's nothing there to click")
+                }
+                row = OutlineLayout.rows(outline).firstIndex { $0.element.id == element.id }
+                try clickable(read?.elements[index])
+                if case .field = element.kind {
+                    act = .focus
+                    try await site.focus(index)
+                } else {
+                    act = .click
+                    try await site.click(index)
+                }
+                try await rebuild(navigated: try await site.settle())
+            case .type(let text):
+                try typable(outline)
+                act = .type
+                try await site.insert(text)
+                typed.append(text)
+                try await rebuild(navigated: try await site.settle())
+            case .key(let combination):
+                guard let key = OutlineKey(combination: combination) else {
+                    throw Door.ActionError("Threshold's outline takes only Tab, shift+Tab, Return, BackSpace, Delete, space, Escape and the arrow keys")
+                }
+                act = .key
+                try await site.press(key)
+                try await rebuild(navigated: try await site.settle())
+            case .scroll(_, _, let direction, let amount):
+                let rows = amount * Self.rowsPerScrollStep
+                switch direction {
+                case .down: self.outline = OutlineLayout.scrolled(outline, by: rows)
+                case .up: self.outline = OutlineLayout.scrolled(outline, by: -rows)
+                case .left, .right: throw Door.ActionError("an outline doesn't scroll sideways")
+                }
+                act = .scroll
+                try draw()
+            case .drag:
+                throw Door.ActionError("an outline can't be dragged on")
+            case .wait(let milliseconds):
+                act = .wait
+                try await Task.sleep(for: .milliseconds(milliseconds))
+                try await rebuild(navigated: try await site.settle())
+            }
+        } catch let refusal as Door.ActionError {
+            record(.refused, row: nil, started: started)
+            throw refusal
+        }
+        record(act, row: row, started: started)
+        return Door.ActResult(milliseconds: Self.milliseconds(since: started))
+    }
+
+    /// A handler's element isn't the agent's to act on, but for a link or button Threshold chose,
+    /// which the agent clicks to go on (DESIGN-Outline, section 6).
+    private func clickable(_ element: PageElement?) throws {
+        switch element?.handled {
+        case nil: return
+        case .chosenByThreshold? where element?.kind == .link || element?.kind == .button: return
+        case .filledByThreshold?: throw Door.ActionError("Threshold fills this field")
+        default: throw Door.ActionError("Threshold handles this choice")
+        }
+    }
+
+    /// The agent types only into the focused field whose label is all listed words and whose
+    /// kind isn't a password (DESIGN-Outline, section 4's tools).
+    private func typable(_ outline: Outline) throws {
+        guard let focus = outline.focus, let element = outline.element(focus), case .field(let kind) = element.kind,
+              let index = handles[focus], let read else {
+            throw Door.ActionError("no field has the focus: click one first")
+        }
+        guard kind == .text || kind == .number else { throw Door.ActionError("this field isn't one to type in") }
+        guard read.elements[index].hint != .password, read.elements[index].handled == nil else { throw Door.ActionError("Threshold fills this field") }
+        guard !element.label.isEmpty, element.label.allSatisfy({ $0 != .unlisted }) else {
+            throw Door.ActionError("Threshold can't show you what this field is for")
+        }
+    }
+
+    /// Reads the real page, writes its outline and draws it. A new page starts at its top.
+    private func rebuild(navigated: Bool) async throws {
+        let page = try await site.read()
+        guard page.origin == origin else { throw Stop(description: "a page off the site's origin") }
+        let samePage = !navigated && page.path == read?.path
+        let built: OutlineBuilder.Built
+        do {
+            built = try OutlineBuilder.build(page.elements, list: list, typed: typed, firstID: nextID,
+                                             window: samePage ? outline?.window ?? 0 : 0, kindChips: kindChips)
+        } catch let refusal as OutlineBuilder.Refusal {
+            throw Stop(description: refusal.description)
+        }
+        nextID &+= UInt32(max(page.elements.count, 1))
+        read = page
+        outline = built.outline
+        handles = built.handles
+        lastNavigated = navigated
+        try draw()
+    }
+
+    private var lastNavigated = false
+
+    private func draw() throws {
+        guard let outline else { return }
+        let png = try OutlineRenderer.png(outline, list: list, typed: typed)
+        picture = png
+        drawn.append(SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined())
+    }
+
+    static func milliseconds(since started: ContinuousClock.Instant) -> Int {
+        let took = started.duration(to: .now)
+        return Int(took.components.seconds * 1000 + took.components.attoseconds / 1_000_000_000_000_000)
+    }
+
+    private func record(_ act: StepRecord.Act, row: Int?, started: ContinuousClock.Instant) {
+        let elements = outline?.elements ?? []
+        let unlisted = elements.reduce(0) { $0 + $1.label.filter { $0 == .unlisted }.count }
+        let chips = elements.filter { if case .chip = $0.value { true } else { false } }.count
+        steps.append(StepRecord(act: act, row: row, navigated: act == .refused ? false : lastNavigated, elements: elements.count,
+                                unlistedTokens: unlisted, chips: chips, picture: drawn.last ?? "",
+                                milliseconds: Self.milliseconds(since: started)))
+        lastNavigated = false
+    }
+}
+
+extension OutlineScreen {
+    /// The provider's instructions on an outlined site (DESIGN-Outline, section 4): the standard
+    /// words, then three sentences on the outline. The standard ones stay as they're pinned.
+    public static func instructions(width: Int, height: Int) -> String {
+        TaskLoop.standardInstructions(width: width, height: height) + " " + outlineSentences
+    }
+
+    /// The three sentences an outlined site's instructions add.
+    public static let outlineSentences = """
+        The screenshot is an outline of the page that Threshold drew, not the page itself. \
+        "▢" marks words Threshold can't show you. \
+        "filled by Threshold" and "chosen by Threshold" mark what Threshold handles: leave those alone, but follow a link or button chosen by Threshold to go on.
+        """
+}

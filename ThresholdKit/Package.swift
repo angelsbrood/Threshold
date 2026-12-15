@@ -29,6 +29,8 @@ let package = Package(
         .library(name: "Baseline", targets: ["Baseline"]),
         .library(name: "Stats", targets: ["Stats"]),
         .library(name: "Bench", targets: ["Bench"]),
+        .library(name: "Outline", targets: ["Outline"]),
+        .library(name: "Outlined", targets: ["Outlined"]),
     ],
     dependencies: [
         // The demo endpoint, which Orchestrator starts for each run. Threshold for macOS links it
@@ -165,6 +167,14 @@ let package = Package(
                                        .product(name: "MockBooking", package: "MockShop"), .product(name: "MockMessages", package: "MockShop"),
                                        .product(name: "MockKit", package: "MockShop")]),
 
+        // The outline (milestone 8, track C): what an agent sees of a page behind a sign-in, as a
+        // value that holds no string, its committed word lists, its layout and its renderer.
+        // CoreGraphics and CoreText only; the iPhone app never links it.
+        .target(name: "Outline"),
+        // The outlined site (milestone 8, track C): the screen an agent drives there, which draws
+        // the outline and maps each action to the real page in Threshold's room, over the pipe.
+        .target(name: "Outlined", dependencies: ["Outline", "Loop", "CleanRoom", "Envelope"]),
+
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
         .testTarget(name: "EnvelopeTests", dependencies: ["Envelope"]),
@@ -187,6 +197,8 @@ let package = Package(
                                                        .product(name: "OMLXFoundationModels", package: "OMLXFoundationModels"),
                                                        .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "StatsTests", dependencies: ["Stats"]),
+        .testTarget(name: "OutlineTests", dependencies: ["Outline"]),
+        .testTarget(name: "OutlinedTests", dependencies: ["Outlined", "Outline", "Loop", "Envelope"]),
         .testTarget(name: "BenchTests", dependencies: ["Bench", "Local", "Providers", "Household", "Fields", "Stats", "Orchestrator",
                                                        .product(name: "MockShop", package: "MockShop"),
                                                        .product(name: "MockBooking", package: "MockShop"), .product(name: "MockMessages", package: "MockShop"),

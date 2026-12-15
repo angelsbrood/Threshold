@@ -35,6 +35,8 @@ let package = Package(
                 .product(name: "Baseline", package: "ThresholdKit"),
                 .product(name: "Bench", package: "ThresholdKit"),
                 .product(name: "Stats", package: "ThresholdKit"),
+                .product(name: "Outline", package: "ThresholdKit"),
+                .product(name: "Outlined", package: "ThresholdKit"),
                 .product(name: "MockShop", package: "MockShop"),
                 .product(name: "MockEndpoint", package: "MockShop"),
                 .product(name: "MockBooking", package: "MockShop"),

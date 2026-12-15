@@ -1,0 +1,76 @@
+import Outline
+
+/// The real page behind an outline (DESIGN-Outline, section 4): Threshold's room over the
+/// DevTools pipe, or a test's fake. Its elements are named by their index in its latest read,
+/// which a new read replaces.
+@MainActor
+public protocol OutlineSite: AnyObject {
+    /// The page as it is now: where it is, and its elements in reading order.
+    func read() async throws -> PageRead
+    /// A trusted click at the element's centre, after it's scrolled into view.
+    func click(_ element: Int) async throws
+    /// The keyboard's focus to a field.
+    func focus(_ element: Int) async throws
+    /// Text into the focused field, over what it held.
+    func insert(_ text: String) async throws
+    func press(_ key: OutlineKey) async throws
+    /// Returns once the page has settled after an action; reports whether it navigated.
+    @discardableResult
+    func settle() async throws -> Bool
+}
+
+/// One read of the real page.
+public struct PageRead: Sendable, Equatable {
+    /// The page's origin, which must stay the site's.
+    public var origin: String
+    /// The page's path, which tells one page from the next.
+    public var path: String
+    public var elements: [PageElement]
+
+    public init(origin: String, path: String, elements: [PageElement]) {
+        self.origin = origin
+        self.path = path
+        self.elements = elements
+    }
+}
+
+/// The keys an outline takes (DESIGN-Outline, section 4): everything else is refused, ctrl+l,
+/// ctrl+t and alt+Left among them.
+public enum OutlineKey: String, Sendable, CaseIterable {
+    case tab = "Tab"
+    case shiftTab = "shift+Tab"
+    case returnKey = "Return"
+    case backSpace = "BackSpace"
+    case delete = "Delete"
+    case space = "space"
+    case escape = "Escape"
+    case up = "Up"
+    case down = "Down"
+    case left = "Left"
+    case right = "Right"
+
+    /// The key a combination names, as the room's door spells it, or nil when it isn't one an
+    /// outline takes.
+    public init?(combination: String) {
+        let aliases = ["Enter": "Return", "KP_Enter": "Return", "Backspace": "BackSpace", "ISO_Left_Tab": "shift+Tab", "Esc": "Escape"]
+        self.init(rawValue: aliases[combination] ?? combination)
+    }
+
+    /// What DevTools' `Input.dispatchKeyEvent` needs: the key, its code, its Windows key code,
+    /// the text it types, and its modifiers.
+    public var event: (key: String, code: String, keyCode: Int, text: String?, modifiers: Int) {
+        switch self {
+        case .tab: ("Tab", "Tab", 9, nil, 0)
+        case .shiftTab: ("Tab", "Tab", 9, nil, 8)
+        case .returnKey: ("Enter", "Enter", 13, "\r", 0)
+        case .backSpace: ("Backspace", "Backspace", 8, nil, 0)
+        case .delete: ("Delete", "Delete", 46, nil, 0)
+        case .space: (" ", "Space", 32, " ", 0)
+        case .escape: ("Escape", "Escape", 27, nil, 0)
+        case .up: ("ArrowUp", "ArrowUp", 38, nil, 0)
+        case .down: ("ArrowDown", "ArrowDown", 40, nil, 0)
+        case .left: ("ArrowLeft", "ArrowLeft", 37, nil, 0)
+        case .right: ("ArrowRight", "ArrowRight", 39, nil, 0)
+        }
+    }
+}

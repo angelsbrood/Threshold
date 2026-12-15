@@ -1,0 +1,197 @@
+import CryptoKit
+import Envelope
+import Foundation
+import Loop
+import Outline
+@testable import Outlined
+import Testing
+
+/// The outline screen against a fake site (DESIGN-Outline, section 4): what each tool does on an
+/// outline, what's refused, and that every picture an agent gets is one Threshold drew.
+@MainActor
+struct OutlineScreenTests {
+    /// A two-page site: a home page with a heading, a link and a form, and a page it links to.
+    final class FakeSite: OutlineSite {
+        var origin = "http://portal.test"
+        var path = "/"
+        var reads = 0
+        var calls: [String] = []
+        var fieldValue = ""
+        var focused: Int?
+        var handled: [Int: PageElement.Handling] = [:]
+
+        func elements() -> [PageElement] {
+            if path == "/" {
+                return [
+                    PageElement(kind: .heading(level: 1), text: "Book an appointment"),
+                    PageElement(kind: .text, text: "With Ferrowyn Clinic"),
+                    PageElement(kind: .link, text: "Next", focused: focused == 2),
+                    PageElement(kind: .field(.text), text: "Reference", value: .text(fieldValue), focused: focused == 3),
+                    PageElement(kind: .field(.text), text: "Ferrowyn number", value: .text(""), focused: focused == 4),
+                    PageElement(kind: .field(.text), text: "Password", hint: .password, value: .text(""), focused: focused == 5),
+                    PageElement(kind: .button, text: "Continue"),
+                ]
+            }
+            return [PageElement(kind: .heading(level: 1), text: "Review"), PageElement(kind: .button, text: "Confirm")]
+        }
+
+        func read() async throws -> PageRead {
+            reads += 1
+            var elements = elements()
+            for (index, handling) in handled where elements.indices.contains(index) { elements[index].handled = handling }
+            return PageRead(origin: origin, path: path, elements: elements)
+        }
+
+        func click(_ element: Int) async throws {
+            calls.append("click \(element)")
+            if path == "/", element == 2 { path = "/review" }
+        }
+
+        func focus(_ element: Int) async throws {
+            calls.append("focus \(element)")
+            focused = element
+        }
+
+        func insert(_ text: String) async throws {
+            calls.append("insert")
+            if focused == 3 { fieldValue = text }
+        }
+
+        func press(_ key: OutlineKey) async throws { calls.append("press \(key.rawValue)") }
+
+        var navigatedSinceRead = false
+        func settle() async throws -> Bool { false }
+    }
+
+    static func probeList() throws -> WordList {
+        try WordList(id: .probe, text: "book\nan\nappointment\nwith\nnext\nreference\ncontinue\nreview\nconfirm\npassword\nnumber\n")
+    }
+
+    /// The centre of the row the element with `index` sits on.
+    static func point(_ screen: OutlineScreen, _ index: Int) throws -> (x: Int, y: Int) {
+        let outline = try #require(screen.outline)
+        let row = try #require(OutlineLayout.rows(outline).first { $0.element.id == outline.elements[index].id })
+        return (Int(row.target.midX), Int(row.target.midY))
+    }
+
+    static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+    @Test("The first screenshot reads the page and draws it; every picture sent is one drawn")
+    func firstPicture() async throws {
+        let site = FakeSite()
+        let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        let image = try await screen.screenshot()
+        #expect(image.width == 1280 && image.height == 800)
+        #expect(site.reads == 1 && screen.drawn == [Self.hash(image.png)])
+        #expect(try await screen.screenshot() == image, "a screenshot alone reads nothing new")
+        #expect(site.reads == 1)
+    }
+
+    @Test("A click on a link clicks the real element; the new page is read and drawn")
+    func clickLink() async throws {
+        let site = FakeSite()
+        let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        let at = try Self.point(screen, 2)
+        try await screen.act(.click(x: at.x, y: at.y, button: .left, count: 1))
+        #expect(site.calls == ["click 2"])
+        #expect(site.path == "/review" && screen.outline?.elements.count == 2)
+        let image = try await screen.screenshot()
+        #expect(screen.drawn.last == Self.hash(image.png) && screen.drawn.count == 2)
+        #expect(screen.steps.map(\.act) == [.click])
+    }
+
+    @Test("Refused: a point on no actionable element, other clicks, a drag, keys outside the outline's")
+    func refusals() async throws {
+        let site = FakeSite()
+        let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        let heading = try Self.point(screen, 0), link = try Self.point(screen, 2)
+        await #expect(throws: Door.ActionError("there's nothing there to click")) { try await screen.act(.click(x: heading.x, y: heading.y, button: .left, count: 1)) }
+        await #expect(throws: Door.ActionError.self) { try await screen.act(.click(x: link.x, y: link.y, button: .right, count: 1)) }
+        await #expect(throws: Door.ActionError.self) { try await screen.act(.click(x: link.x, y: link.y, button: .left, count: 2)) }
+        await #expect(throws: Door.ActionError.self) { try await screen.act(.drag(fromX: 10, fromY: 10, toX: 20, toY: 20)) }
+        for combination in ["ctrl+l", "ctrl+t", "alt+Left", "F12", "ctrl+shift+i"] {
+            await #expect(throws: Door.ActionError.self) { try await screen.act(.key(combination: combination)) }
+        }
+        await #expect(throws: Door.ActionError.self) { try await screen.act(.scroll(x: 10, y: 100, direction: .left, amount: 1)) }
+        #expect(site.calls.isEmpty, "nothing reached the page")
+        #expect(screen.steps.allSatisfy { $0.act == .refused })
+        try await screen.act(.key(combination: "Tab"))
+        try await screen.act(.key(combination: "shift+Tab"))
+        #expect(site.calls == ["press Tab", "press shift+Tab"])
+    }
+
+    @Test("Typing: only into the focused field whose label is all listed words; the agent's words come back")
+    func typing() async throws {
+        let site = FakeSite()
+        let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        await #expect(throws: Door.ActionError.self, "no focus") { try await screen.act(.type(text: "AB12")) }
+
+        let unlisted = try Self.point(screen, 4)
+        try await screen.act(.click(x: unlisted.x, y: unlisted.y, button: .left, count: 1))
+        await #expect(throws: Door.ActionError("Threshold can't show you what this field is for")) { try await screen.act(.type(text: "AB12")) }
+
+        let password = try Self.point(screen, 5)
+        try await screen.act(.click(x: password.x, y: password.y, button: .left, count: 1))
+        await #expect(throws: Door.ActionError("Threshold fills this field")) { try await screen.act(.type(text: "AB12")) }
+
+        let reference = try Self.point(screen, 3)
+        try await screen.act(.click(x: reference.x, y: reference.y, button: .left, count: 1))
+        try await screen.act(.type(text: "AB12"))
+        #expect(site.calls == ["focus 4", "focus 5", "focus 3", "insert"])
+        #expect(screen.typed == ["AB12"])
+        #expect(screen.outline?.elements[3].value == .typed(index: 0), "the agent's own words, by index")
+
+        site.fieldValue = "AB12 changed by the site"
+        try await screen.act(.wait(milliseconds: 0))
+        #expect(screen.outline?.elements[3].value == .chip(.unlisted(nil)), "text the agent didn't send is a chip")
+    }
+
+    @Test("A handler's elements: a chosen link goes on; anything else handled is refused")
+    func handled() async throws {
+        let site = FakeSite()
+        site.handled = [2: .chosenByThreshold, 3: .filledByThreshold, 6: .handledElsewhere]
+        let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        #expect(screen.outline?.elements[2].value == .chip(.chosenByThreshold) && screen.outline?.elements[3].value == .chip(.filledByThreshold))
+        let field = try Self.point(screen, 3), button = try Self.point(screen, 6)
+        await #expect(throws: Door.ActionError("Threshold fills this field")) { try await screen.act(.click(x: field.x, y: field.y, button: .left, count: 1)) }
+        await #expect(throws: Door.ActionError("Threshold handles this choice")) { try await screen.act(.click(x: button.x, y: button.y, button: .left, count: 1)) }
+        #expect(site.calls.isEmpty)
+        let link = try Self.point(screen, 2)
+        try await screen.act(.click(x: link.x, y: link.y, button: .left, count: 1))
+        #expect(site.calls == ["click 2"] && site.path == "/review")
+    }
+
+    @Test("Scrolling moves the outline's window and reads nothing")
+    func scrolling() async throws {
+        let site = FakeSite()
+        let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        try await screen.act(.scroll(x: 100, y: 100, direction: .down, amount: 1))
+        #expect(site.reads == 1 && screen.outline?.window == 0, "seven rows fit in the window: nothing to scroll")
+        #expect(screen.drawn.count == 2)
+    }
+
+    @Test("A page off the site's origin stops the run")
+    func offOrigin() async throws {
+        let site = FakeSite()
+        let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        site.origin = "http://elsewhere.test"
+        await #expect(throws: OutlineScreen.Stop.self) { try await screen.act(.wait(milliseconds: 0)) }
+    }
+
+    @Test("Each outline's ids are fresh")
+    func freshIDs() async throws {
+        let site = FakeSite()
+        let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        let first = Set(try #require(screen.outline).elements.map(\.id))
+        try await screen.act(.wait(milliseconds: 0))
+        let second = Set(try #require(screen.outline).elements.map(\.id))
+        #expect(first.isDisjoint(with: second))
+    }
+}
