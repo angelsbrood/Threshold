@@ -192,7 +192,7 @@ struct Composer: View {
     }
 
     static func holds(_ field: AutofillField) -> LocalizedStringResource {
-        LocalizedStringResource("This has your \(field.nameInSentence) in it. Take it out: Threshold fills it in from your vault when a shop asks, after your Face ID.",
+        LocalizedStringResource("This has your \(field.nameInSentence) in it. Take it out: Threshold fills it in from your vault when a site asks, after your Face ID.",
                                 comment: "Under the composer, as a task is typed. The variable is a vault field's name, mid-sentence, such as \"street address\".")
     }
 
@@ -220,12 +220,12 @@ extension PhoneLink.Sent {
     var words: LocalizedStringResource {
         switch self {
         case .sent:
-            LocalizedStringResource("Sent. Threshold may ask you something before it orders.", comment: "Siri's reply when a task reached the Mac.")
+            LocalizedStringResource("Sent. Threshold may ask you something first.", comment: "Siri's reply when a task reached the Mac.")
         case .holds(let field?):
-            LocalizedStringResource("Your \(field.nameInSentence) is in this task. Take it out: Threshold fills it in from your vault when a shop asks, after your Face ID.",
+            LocalizedStringResource("Your \(field.nameInSentence) is in this task. Take it out: Threshold fills it in from your vault when a site asks, after your Face ID.",
                                     comment: "Why a task wasn't sent. The variable is a vault field's name, mid-sentence, such as \"email\".")
         case .holds(nil):
-            LocalizedStringResource("Something from your vault is in this task. Take it out: Threshold fills it in when a shop asks, after your Face ID.",
+            LocalizedStringResource("Something from your vault is in this task. Take it out: Threshold fills it in when a site asks, after your Face ID.",
                                     comment: "Why a task wasn't sent, when the field can't be named.")
         case .unpaired:
             "Pair with your Mac first, in Threshold's settings."
@@ -402,7 +402,7 @@ struct CardRow: View {
             if let completed = CardDetail.completed(card, labels: link.vault.labels) { return completed }
             if let reason = card.reason { return reason.line }
             // The confirmation's reference, such as an order's number (milestone 6 breadth).
-            return card.result.map { LocalizedStringResource("Order \($0)", comment: "A finished card's line. The variable is the endpoint's confirmation reference, such as an order's number.") }
+            return card.result.map { LocalizedStringResource("Confirmed: reference \($0)", comment: "A finished card's line. The variable is the site's confirmation reference, such as an order's or a booking's number.") }
         case .refused, .failed:
             return card.reason?.line ?? card.detail.map { LocalizedStringResource(stringLiteral: $0) }
         case .cancelled:
@@ -410,7 +410,7 @@ struct CardRow: View {
         case .working:
             return card.provider.map { LocalizedStringResource("\(CardDetail.name(of: $0)) is working on it.", comment: "A running card's line. The variable names the agent.") }
         case .waitingForYou:
-            return LocalizedStringResource("Your order is ready to check and send.", comment: "A card whose release waits for Face ID.")
+            return LocalizedStringResource("Ready to check and send with Face ID.", comment: "A card whose order, booking, message or form waits for the person's Face ID.")
         case .accepted:
             // Waiting its turn behind another run (milestone 8, B1): why it hasn't started.
             return card.queued == true ? LocalizedStringResource("Your Mac runs one task at a time.", comment: "A card's line while it waits its turn behind another task.") : nil

@@ -19,11 +19,11 @@ final class TasksUITests: XCTestCase {
         send("Buy a 26 cm cast iron pan", in: app)
         let card = card("cast iron pan", in: app)
         XCTAssert(card.waitForExistence(timeout: 5), "the task has a card")
-        XCTAssert(wait(for: card, toSay: "Done", "Order 1000"), "the card says it's done, with the order: \(card.label)")
+        XCTAssert(wait(for: card, toSay: "Done", "reference 1000"), "the card says it's done, with the order: \(card.label)")
         XCTAssertFalse((input(in: app).value as? String ?? "").contains("cast iron"), "the input is empty again")
         // The provider is in the detail now, not on the card (milestone 6, item 5).
         XCTAssertFalse(card.label.contains("scripted"), "\(card.label)")
-        XCTAssert(detail(of: card, in: app, says: "The scripted agent worked for", "The shop confirmed order 1000."))
+        XCTAssert(detail(of: card, in: app, says: "The scripted agent worked for", "reference 1000."))
     }
 
     func testATaskHoldingTheVaultsEmailIsRefusedNamingTheField() {
@@ -114,14 +114,14 @@ final class TasksUITests: XCTestCase {
     func testCardsSurviveARelaunch() {
         var app = launch(.linked, fresh: true)
         send("Buy a bread knife", in: app)
-        XCTAssert(wait(for: card("bread knife", in: app), toSay: "Done", "Order 1000"))
+        XCTAssert(wait(for: card("bread knife", in: app), toSay: "Done", "reference 1000"))
         app.terminate()
 
         // With no Mac at all, the card can come only from the phone's own file.
         app = launch(.unreachable, fresh: false)
         let card = card("bread knife", in: app)
         XCTAssert(card.waitForExistence(timeout: 5), "the card is still there after a relaunch")
-        XCTAssert(wait(for: card, toSay: "Done", "Order 1000"), "and still says how it ended: \(card.label)")
+        XCTAssert(wait(for: card, toSay: "Done", "reference 1000"), "and still says how it ended: \(card.label)")
     }
 
     // MARK: - The context and the draw's question (milestone 5, item 2)
@@ -133,7 +133,7 @@ final class TasksUITests: XCTestCase {
         let app = launch(.linked, fresh: true, extra: household)
         send("Buy a 26 cm cast iron pan", in: app)
         let card = card("cast iron pan", in: app)
-        XCTAssert(wait(for: card, toSay: "Done", "Order 1000"), "\(card.label)")
+        XCTAssert(wait(for: card, toSay: "Done", "reference 1000"), "\(card.label)")
         XCTAssert(detail(of: card, in: app, says: "Your Mac read your notes and used none.", "It used Home.",
                          "It read 13 notes to understand the task, and used 0."), "nothing drawn, and the default profile")
     }
@@ -149,7 +149,7 @@ final class TasksUITests: XCTestCase {
         studio.tap()
         XCTAssert(wait(until: !studio.isHittable), "one tap answered it, and the sheet went")
         let lamp = card("lamp", in: app)
-        XCTAssert(wait(for: lamp, toSay: "Done", "Order 1000"))
+        XCTAssert(wait(for: lamp, toSay: "Done", "reference 1000"))
         XCTAssert(detail(of: lamp, in: app, says: "You chose Studio."), "the detail shows the profile chosen")
     }
 
@@ -262,11 +262,11 @@ final class TasksUITests: XCTestCase {
     }
 
     /// When the task may need something the vault doesn't hold (milestone 5, item 3), the sheet
-    /// says so, and Go On Without a Size answers it alone in one tap. Asked with the profile,
+    /// says so, and Go On Without It answers it alone in one tap. Asked with the profile,
     /// the line shows and the profile's tap answers both: there's no Go On.
     func testGoOnAnswersAMissingQuestionInOneTap() {
         let app = launch(.linked, fresh: true, extra: household)
-        var line = app.staticTexts["Your notes don't have a size for this, so the task goes on without one."]
+        var line = app.staticTexts["Your notes don't have a detail this task needs, so it goes on without it."]
         send("Buy a lamp, with a question, missing", in: app)
         let studio = profileButton("Studio", in: app)
         XCTAssert(studio.waitForExistence(timeout: 8) && studio.isHittable && line.exists, "the control: the sheet and its missing line are in front")
@@ -278,14 +278,14 @@ final class TasksUITests: XCTestCase {
         XCTAssert(detail(of: lamp, in: app, says: "You chose Studio.", "It went on without a detail your vault doesn't have."))
 
         send("Buy wool socks, missing", in: app)
-        line = app.staticTexts["Your notes don't have a size for this."]
+        line = app.staticTexts["Your notes don't have a detail this task needs."]
         let goOn = app.buttons["question.goOn"]
         XCTAssert(goOn.waitForExistence(timeout: 8) && goOn.isHittable && line.exists, "Go On is in front, under the line")
         XCTAssertFalse(app.buttons["question.send"].exists, "missing alone has no Send")
         goOn.tap()
         XCTAssert(wait(until: !goOn.isHittable), "one tap answered it, and the sheet went")
         let socks = card("wool socks", in: app)
-        XCTAssert(wait(for: socks, toSay: "Done", "Order 1000"), "the task went on")
+        XCTAssert(wait(for: socks, toSay: "Done", "reference 1000"), "the task went on")
         XCTAssert(detail(of: socks, in: app, says: "It used Home.", "It went on without a detail your vault doesn't have."))
     }
 

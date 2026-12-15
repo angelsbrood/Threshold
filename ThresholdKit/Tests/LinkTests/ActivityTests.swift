@@ -39,6 +39,17 @@ struct ActivityTests {
     /// A task split between agents (milestone 7, A5) counts its own five steps: the researcher,
     /// the choice, the buyer (its notes and its question too), Face ID, done. A shop task's are
     /// as they were.
+    /// Milestone 8, B3: an answer releases nothing, so it never reaches Face ID's step; it goes
+    /// from working to done, and done is the last of the four, so the bar shows step 3 passed,
+    /// not skipped, and the activity never names the kind.
+    @Test func anAnswerPassesStepThreeOnItsWayToDone() {
+        let answer: [TaskPhase] = [.reading, .working, .done]
+        let steps = answer.map { TaskActivityState(phase: $0).step }
+        #expect(steps == [1, 2, 4])
+        #expect(TaskActivityState(phase: .done).step == TaskActivityState(phase: .done).steps, "done fills the bar: every step before it counts as passed")
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { ($0 ?? 0) < ($1 ?? 0) }, "never back a step")
+    }
+
     @Test func aSplitTaskCountsItsOwnSteps() {
         #expect(TaskActivityState(phase: .working).steps == 4)
         #expect(TaskActivityState(phase: .working, split: .researching).steps == 5)

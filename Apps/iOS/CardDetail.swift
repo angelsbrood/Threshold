@@ -141,7 +141,13 @@ struct CardDetail: View {
         switch card.state {
         case .completed:
             if let result = card.result {
-                lines.append(LocalizedStringResource("The shop confirmed order \(result).", comment: "A task's detail: its end. The variable is the shop's order number."))
+                // Whoever made the commitment, by its address (milestone 8, B3): a shop, a clinic, a messenger.
+                if let endpoint = footprint?.releases.last?.endpoint {
+                    let name = URL(string: endpoint)?.host() ?? endpoint
+                    lines.append(LocalizedStringResource("\(name) confirmed it: reference \(result).", comment: "A task's detail: its end. The first variable is the site's address, the second its confirmation reference, such as an order's or a booking's number."))
+                } else {
+                    lines.append(LocalizedStringResource("Confirmed: reference \(result).", comment: "A task's detail: its end. The variable is the site's confirmation reference, such as an order's or a booking's number."))
+                }
             } else {
                 // As the card says it: "Done." alone repeats the title, and audits as unreadable.
                 lines.append(Self.completed(card, labels: link.vault.labels)
@@ -243,7 +249,9 @@ struct CardDetail: View {
         switch provider {
         case "claude": LocalizedStringResource("Claude", comment: "The agent's name.")
         case "scripted": LocalizedStringResource("The scripted agent", comment: "The test agent that runs a fixed walk on the Mac.")
-        default: LocalizedStringResource("The agent", comment: "An agent the phone doesn't name.")
+        case "openai", "pcc": LocalizedStringResource("The agent", comment: "An agent the phone doesn't name.")
+        // Any other is a model on the Mac (milestone 8, B3): what it sees stays in the house.
+        default: LocalizedStringResource("An agent on your Mac", comment: "The agent's name when it's a model running on the person's Mac, such as on a card: An agent on your Mac is working on it.")
         }
     }
 }

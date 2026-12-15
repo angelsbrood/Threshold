@@ -415,7 +415,7 @@ extension ReleaseReview.Ending {
     func words(host: String, kind: Commitment.Kind) -> LocalizedStringResource {
         let sheet = kind.descriptor?.sheet
         return switch self {
-        case .sent: LocalizedStringResource("Sent to \(host)", comment: "The release sheet, a moment after sending. The variable is the shop's address.")
+        case .sent: LocalizedStringResource("Sent to \(host)", comment: "The release sheet, a moment after sending. The variable is the site's address.")
         case .notSent: KindWords.resource(sheet?.notSent ?? "Not sent. {host} got nothing.", ["host": host])
         case .withdrawn: LocalizedStringResource("Your Mac stopped this request.", comment: "The release sheet, when the Mac withdrew the ask.")
         case .expired: KindWords.resource(sheet?.expired ?? "This request expired.", ["host": host])
@@ -723,8 +723,8 @@ struct AskedFields: View {
     }
 
     private var whoSees: some View {
-        Text("\(Text(agent)) never sees these. They go straight to the shop from a fresh browser on your Mac.",
-             comment: "Who sees the details. The variable names the agent, such as Claude.")
+        Text("\(Text(agent)) never sees these. They go straight to \(URL(string: ask.endpoint)?.host() ?? ask.endpoint) from a fresh browser on your Mac.",
+             comment: "Who sees the details. The first variable names the agent, such as Claude; the second is the site's address.")
     }
 
     private func rows(_ title: String, _ values: [LinkWire.ReleasedValue], _ fields: [AutofillField]) -> some View {

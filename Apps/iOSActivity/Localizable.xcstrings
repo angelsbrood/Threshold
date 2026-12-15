@@ -27,8 +27,8 @@
     "Open Threshold to answer." : {
       "comment" : "The Live Activity's line when a question waits."
     },
-    "Open Threshold to check your order and send it." : {
-      "comment" : "The Live Activity's line when the order waits for Face ID."
+    "Open Threshold to check it and send it." : {
+      "comment" : "The Live Activity's line when an order, booking, message or form waits for Face ID. It never says which."
     },
     "Open Threshold to see what happened." : {
       "comment" : "The Live Activity's line once the task failed."
@@ -43,7 +43,7 @@
       "comment" : "A task's phase on the Lock Screen: the Mac reads the person's notes for it."
     },
     "Ready for Face ID" : {
-      "comment" : "A task's phase on the Lock Screen: the order waits for the person's Face ID."
+      "comment" : "A task's phase on the Lock Screen: what's to be sent waits for the person's Face ID."
     },
     "Stopped" : {
       "comment" : "A task's phase on the Lock Screen: refused, declined or cancelled."

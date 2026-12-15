@@ -83,7 +83,7 @@ struct SendTaskIntent: AppIntent, ProgressReportingIntent {
                 } catch {
                     return Self.notTold
                 }
-                return LocalizedStringResource("Okay. The task stops, and nothing is ordered.", comment: "Siri's reply after the person stops the task.")
+                return LocalizedStringResource("Okay. The task stops, and nothing is sent.", comment: "Siri's reply after the person stops the task.")
             }
             answer = asked.answer()
         } else {
@@ -95,14 +95,14 @@ struct SendTaskIntent: AppIntent, ProgressReportingIntent {
         } catch {
             return Self.notTold
         }
-        return LocalizedStringResource("Got it. Threshold may still ask you something before it orders.", comment: "Siri's reply after the person answers the question in Siri.")
+        return LocalizedStringResource("Got it. Threshold may still ask you something before anything is sent.", comment: "Siri's reply after the person answers the question in Siri.")
     }
 
-    /// Each profile's label, or for a missing size alone, Go On Without a Size and Stop This
-    /// Task; then Cancel, which the system places.
+    /// Each profile's label, or for a missing detail alone, Go On Without It and Stop This Task;
+    /// then Cancel, which the system places.
     nonisolated private static func options(_ asked: SiriQuestion) -> [IntentChoiceOption] {
         guard !asked.choices.isEmpty else {
-            return [IntentChoiceOption(title: "Go On Without a Size"), IntentChoiceOption(title: "Stop This Task", style: .destructive), .cancel]
+            return [IntentChoiceOption(title: LocalizedStringResource("Go On Without It", comment: "Siri's choice when the vault lacks a detail the task needs, such as a size: the task goes on without it.")), IntentChoiceOption(title: "Stop This Task", style: .destructive), .cancel]
         }
         // Each label is its own key, not an argument to one: the system hands the pick back by
         // the title's key, and with one key for all ("%@") every pick came back as the first
@@ -118,11 +118,11 @@ struct SendTaskIntent: AppIntent, ProgressReportingIntent {
             IntentDialog(LocalizedStringResource("Your calendar didn't give a date for this. Go on without one?",
                                                  comment: "Siri's question when the calendar gave no date for the task, such as an event's."))
         } else if asked.choices.isEmpty {
-            IntentDialog(LocalizedStringResource("Your notes don't have a size for this. Go on without one?",
-                                                 comment: "Siri's question when the vault lacks a detail, such as a size."))
+            IntentDialog(LocalizedStringResource("Your notes don't have a detail this task needs. Go on without it?",
+                                                 comment: "Siri's question when the vault lacks a detail the task needs, such as a size or a usual appointment."))
         } else if asked.missing {
-            IntentDialog(LocalizedStringResource("Where should this go? Your notes don't have a size, so it goes on without one.",
-                                                 comment: "Siri's question for the delivery profile, when the vault also lacks a detail, such as a size."))
+            IntentDialog(LocalizedStringResource("Where should this go? Your notes don't have a detail this task needs, so it goes on without it.",
+                                                 comment: "Siri's question for the delivery profile, when the vault also lacks a detail the task needs, such as a size."))
         } else {
             IntentDialog(LocalizedStringResource("Where should this go?", comment: "Siri's question for the delivery profile."))
         }

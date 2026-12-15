@@ -118,7 +118,7 @@ final class MomentsShots: XCTestCase {
         send("Buy a lamp that will fail a check", in: app)
         send("Buy a rug and hold there", in: app)
         send("Buy a 26 cm cast iron pan", in: app)
-        XCTAssert(wait(until: card("cast iron pan", in: app).label.contains("Order 1000")))
+        XCTAssert(wait(until: card("cast iron pan", in: app).label.contains("reference 1000")))
         // The cards run oldest first, the newest by the composer: at the largest sizes the rug
         // is above the fold, and a lazy stack makes only what shows.
         XCTAssert(reveal(card("rug", in: app), in: app, down: true))
@@ -525,7 +525,7 @@ final class MomentsShots: XCTestCase {
         XCTAssert(grant(in: app))
         allow(in: app)
         let gift = card("gift card", in: app)
-        XCTAssert(wait(seconds: 12, until: gift.label.contains("Order 1000")))
+        XCTAssert(wait(seconds: 12, until: gift.label.contains("reference 1000")))
         XCTAssert(reveal(gift, in: app, down: true))
         gift.tap()
         // The calendar's line in What happened, from the broker's counts.
@@ -890,7 +890,7 @@ final class MomentsShots: XCTestCase {
     func test54ActivityDone() {
         let app = launch(.linked, extra: household)
         send("Buy a 26 cm cast iron pan", in: app)
-        XCTAssert(wait(until: card("cast iron pan", in: app).label.contains("Order 1000")))
+        XCTAssert(wait(until: card("cast iron pan", in: app).label.contains("reference 1000")))
         XCUIDevice.shared.press(.home)
         XCTAssert(springboard.wait(for: .runningForeground, timeout: 5))
         pullDown()

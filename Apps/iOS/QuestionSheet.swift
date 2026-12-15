@@ -40,7 +40,7 @@ final class QuestionPrompt: Identifiable {
 /// use, and whether it goes on without a detail the vault doesn't hold. The question names ids
 /// only; the sheet shows this iPhone's own labels and words, labels alone for the profiles
 /// before any Face ID (decision 5). Its title is the question. One part is one tap where it
-/// can be: a profile, Use It or Don't Use It, Go On Without a Size. Several parts are answered
+/// can be: a profile, Use It or Don't Use It, Go On Without It. Several parts are answered
 /// together with Send, which, tapped before each has an answer, says what's left. Not Now, or swiping the sheet down, puts it off:
 /// the card then says it needs an answer, and a tap opens it again. Stop This Task stops the
 /// task, and the Mac withdraws the question. While Threshold isn't in front, the task's and
@@ -156,7 +156,7 @@ struct QuestionSheet: View {
         case (false, false):
             return question.missingDate
                 ? LocalizedStringResource("Go on without a date?", comment: "The question sheet's title when the calendar gave no date for the task, such as an event's.")
-                : LocalizedStringResource("Go on without a size?", comment: "The question sheet's title when the vault lacks a detail, such as a size.")
+                : LocalizedStringResource("Go on without it?", comment: "The question sheet's title when the vault lacks a detail the task needs, such as a size or a usual appointment. The line under it says so.")
         }
     }
 
@@ -332,15 +332,15 @@ struct QuestionSheet: View {
             .accessibilityHidden(true)
     }
 
-    /// The task may need something the vault doesn't hold. Alone, Go On Without a Size answers it.
+    /// The task may need something the vault doesn't hold. Alone, Go On Without It answers it.
     @ViewBuilder private var missing: some View {
         Section {
             if question.missingDate {
                 Text("Your calendar didn't give a date for this, so the task goes on without one.", comment: "The question sheet, when the calendar gave no date for the task.")
             } else if needs.profile || needs.notes {
-                Text("Your notes don't have a size for this, so the task goes on without one.")
+                Text("Your notes don't have a detail this task needs, so it goes on without it.", comment: "The question sheet, when the vault lacks a detail the task needs, such as a size, and the profile's tap answers both.")
             } else {
-                Text("Your notes don't have a size for this.")
+                Text("Your notes don't have a detail this task needs.", comment: "The question sheet, when the vault lacks a detail the task needs, such as a size or a usual appointment.")
             }
         }
     }
@@ -460,7 +460,7 @@ struct QuestionSheet: View {
                         if question.missingDate {
                             Text("Go On Without a Date", comment: "The question sheet's button when the calendar gave no date for the task.")
                         } else {
-                            Text("Go On Without a Size")
+                            Text("Go On Without It", comment: "The question sheet's button when the vault lacks a detail the task needs: the task goes on without it.")
                         }
                     }
                     .frame(maxWidth: .infinity)

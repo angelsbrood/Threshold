@@ -45,7 +45,7 @@ struct VaultSection: View {
         } header: {
             Text("Vault")
         } footer: {
-            Text("What Threshold knows about you, and your delivery profiles. Pairing again keeps what you wrote.")
+            Text("What Threshold knows about you, and your profiles. Pairing again keeps what you wrote.", comment: "Settings, under Vault.")
         }
     }
 }
@@ -144,9 +144,9 @@ private struct ProfilesSection: View {
             }
             .accessibilityIdentifier("profile.add")
         } header: {
-            Text("Delivery profiles")
+            Text("Profiles", comment: "The vault: the heading of the profiles (name, address and so on, kept behind Face ID), used for an order's delivery or a booking's or form's contact details.")
         } footer: {
-            Text("A profile's values are kept behind Face ID. A checkout uses the default profile unless you choose another for the task, and the default fills in what that one lacks.")
+            Text("A profile's values are kept behind Face ID: where an order goes, and whose details a booking or form carries. A task uses the default profile unless you choose another for it, and the default fills in what that one lacks.", comment: "Under the vault's profiles.")
         }
     }
 }
