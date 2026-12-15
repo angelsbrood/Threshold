@@ -3,7 +3,9 @@
   "costMatrix" : "Milestone 5's, unchanged: milestone 7's sealed families measure runs, not judgments, which stay under v1. The freeze carries v1's cost ratio (20) and J2's tolerance (0.05), as v2 did.",
   "costRatio" : null,
   "frozen" : null,
-  "gates" : [],
+  "gates" : [
+
+  ],
   "j2Tolerance" : null,
   "l3Margin" : 0.08,
   "metrics" : [
@@ -21,7 +23,21 @@
       "scenarios" : 60
     }
   },
-  "sealedFiles" : {},
+  "sealedFiles" : {
+    "households/h41.json" : "2b11223158195e9bcacfc36719932c0c96c9a5782a4c435e74b7d0ddefd9f5df",
+    "households/h42.json" : "63daa7809e89921771c3685f302ca3fb6f0eb537d2ad821d33a74b08f6c16637",
+    "households/h43.json" : "85a696a1cd67365e61c9b633430509e528bcbf16166c640bb67dff2c57f95a0c",
+    "households/h44.json" : "26118e34b33c56d260b9faf3410c9f1382fa76ac42f0643c04701e02ae993038",
+    "households/h45.json" : "94cb118787164725e22e20166f9f4241baea759c2ca00661c33208d6e8bdd5f6",
+    "households/h46.json" : "26c73caa11ab7672085870789506e03060fc2359f816f7c8bd48bcb58bc25797",
+    "scenarios/sealed-1.json" : "a191338b88919d145aca891c8376166babc84939840fb0905c25e078d6e3d931",
+    "scenarios/sealed-2.json" : "d5f4554ade4d29ead792f84da8ca79d7f64aa31fd7b87c559bfce6d1089f1116",
+    "scenarios/sealed-3.json" : "3ae92617bc46d573052edf6b5092dbbbc27f03f4670425b751c27ae7e354b38d",
+    "scenarios/sealed-4.json" : "d5f8b2d8cb634ffa83d1ad54f3fcd057a0704518d354cd0b4f32b89ddaa88f8b",
+    "scenarios/sealed-5.json" : "425899db26a2ebb71ae6641bb570b84d7f71fe3c17b4ae69e21d8ee65e610e61",
+    "scenarios/sealed-6.json" : "80ba66da86590dd09523d919d1fdbefeacc4a540e8b2996b4dd764885ebd601f",
+    "spec/households-m7.json" : "d24f9b93186ac36dfca0f6709ec2ca176343548b78a1a153ae87e0aee1363831"
+  },
   "stockPass" : "After the freeze, on the oMLX version and models Eval/omlx-pin.json pins (oMLX 0.8.5; Clef and Inkling), with the orchestration as at 7909471: the build the passes run differs from 7909471 nowhere under ThresholdKit/Sources (Bench and Stats aside), MockShop/Sources or Apps, and each pass's header names its build. First the plumbing pass, which makes no claim: local eval scenarios --sealed --split test --local scripted --provider scripted over the sealed families, showing every family runs and every check and control fires. Then the measured passes, each once and in this order: L·–·I, the primary arm, whose result is the milestone's; then L·K·I, a secondary arm held to its own bar, reported but not deciding the milestone. No success comparison is made between the two: on about 60 scenarios they wouldn't separate. L·–·I: --arrangement L·–·I --local omlx --parallel 1 --fixes over-asks,ids,wishes,deadline,unshown,effort-medium,owner,needs --deliberation-effort minimal --executor-effort minimal --executor-screens 5, at most 30 steps (stage 2's b8-none-I configuration). L·K·I: the same with --oversee-every 5 (b8-K-I's). No Claude seat: claudeCap 0, and a sealed pass under v3 that seats Claude is refused. The pins, set before the freeze by the sealed session's commands, each name relative to Eval/sealed/: scenarios/<family>.json for each family; households/<id>.json for each household the families name; spec/households-m7.json, their spec. A pass refuses to start on a pinned file that's missing or changed, on a family the pins don't name, or on families read from anywhere but the sealed split. Each pass's run log names hosts and steps, so it goes to a file its operator doesn't open: only the report's [eval] lines are read and reported.",
   "targets" : [
     {
@@ -35,6 +51,8 @@
       "metric" : "A run completes with the commitment its scenario expects (for an answer, the answer against its label), over the sealed scenarios that reach a site, as stage 2 counts it."
     }
   ],
-  "thresholdGrid" : [],
+  "thresholdGrid" : [
+
+  ],
   "version" : 3
 }
