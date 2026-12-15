@@ -4,6 +4,7 @@ import Fields
 import Foundation
 import Local
 import MockKit
+import Orchestrator
 
 // MARK: - local eval rejudge
 
@@ -23,6 +24,10 @@ extension LocalCommand.Eval {
         )
         @OptionGroup var options: Options
         @Option(help: "tune or confirm: only that half. Default: both.") var half: CheckoutHalf?
+        @Flag(help: "A candidate (milestone 8, A3): Clef and Inkling read the site's own record of what a checkout holds beside its frame, at the signal.")
+        var typedLines = false
+        @Option(help: "A candidate (milestone 8, A3): a kind's cost ratio over a run's, as kind=r, such as booking=5. Repeat for each kind.")
+        var ratio: [String] = []
 
         func validate() throws {
             guard options.local == .omlx || options.local == .scripted else {
@@ -32,11 +37,27 @@ extension LocalCommand.Eval {
             try options.fixesCarried(judge: true)
             if options.deliberationTokens != nil { throw ValidationError("--deliberation-tokens: this pass keeps a run's cap") }
             if options.sample != nil { throw ValidationError("--sample isn't for this set: use --only or --half") }
+            _ = try Self.ratios(ratio)
+        }
+
+        /// kind=r for each --ratio: a kind with a register, a ratio of at least 1, each kind once.
+        static func ratios(_ given: [String]) throws -> [String: Double]? {
+            guard !given.isEmpty else { return nil }
+            var ratios: [String: Double] = [:]
+            for pair in given {
+                let parts = pair.split(separator: "=").map(String.init)
+                guard parts.count == 2, let r = Double(parts[1]), r >= 1, Register.of(Commitment.Kind(rawValue: parts[0])) != nil,
+                      ratios[parts[0]] == nil else {
+                    throw ValidationError("--ratio \(pair): kind=r, a kind with a register, r at least 1, each kind once")
+                }
+                ratios[parts[0]] = r
+            }
+            return ratios
         }
 
         func run() async throws {
-            let options = options, half = half
-            try await Interrupt.cancelling(tag: "eval") { try await RejudgeEval(options, half: half).run() }
+            let options = options, half = half, typedLines = typedLines, ratios = try Self.ratios(ratio)
+            try await Interrupt.cancelling(tag: "eval") { try await RejudgeEval(options, half: half, typedLines: typedLines, ratios: ratios).run() }
         }
     }
 }
@@ -62,9 +83,13 @@ final class RejudgeEval: EvalReport {
     }
 
     let half: CheckoutHalf?
+    let typedLines: Bool
+    let ratios: [String: Double]?
 
-    init(_ options: LocalCommand.Eval.Options, half: CheckoutHalf?) {
+    init(_ options: LocalCommand.Eval.Options, half: CheckoutHalf?, typedLines: Bool = false, ratios: [String: Double]? = nil) {
         self.half = half
+        self.typedLines = typedLines
+        self.ratios = ratios
         super.init(options, kind: "rejudge")
     }
 
@@ -92,8 +117,11 @@ final class RejudgeEval: EvalReport {
         var models = OMLXModels.run
         if options.fixes != .stock { models.fixes = options.fixes }
         models.deliberationEffort = options.deliberationEffort
+        models.typedLines = typedLines
+        models.decisionRatios = ratios
         return models
     }
+
 
     func run() async throws {
         let models = runModels
@@ -131,7 +159,7 @@ final class RejudgeEval: EvalReport {
                     judge = ScriptedJudge()
                 }
                 let png = try Data(contentsOf: CheckoutSet.frames(folder).appending(path: item.frame))
-                let judgment = try await judge.judge(frame: png, brief: item.brief, at: item.point)
+                let judgment = try await item.rejudge(judge, frame: png) { Commitment(kit: $0, as: Commitment.Kind(rawValue: item.kind.rawValue)) }
                 let seconds = Self.seconds(started.duration(to: .now))
                 let wentOn = item.wentOn(judgment.verdict)
                 try results.append(Line(configuration: name, id: item.id, kind: item.kind, label: item.label, half: item.half, judgment: judgment,

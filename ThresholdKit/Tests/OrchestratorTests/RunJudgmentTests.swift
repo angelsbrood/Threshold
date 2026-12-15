@@ -68,6 +68,8 @@ struct RunJudgmentTests {
         let answer: Judgment
         let because: DoneReason?
         let asked = Mutex<[(frame: Data, brief: String, point: DecisionPoint?)]>([])
+        /// What each judgment had beside its frame: the site's record, at the signal alone.
+        let held = Mutex<[Commitment?]>([])
 
         init(_ answer: Judgment, because: DoneReason? = nil) {
             self.answer = answer
@@ -77,6 +79,11 @@ struct RunJudgmentTests {
         func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
             asked.withLock { $0.append((frame, brief, point)) }
             return answer
+        }
+
+        func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?) async throws -> Judgment {
+            held.withLock { $0.append(holding) }
+            return try await judge(frame: frame, brief: brief, at: point)
         }
 
         func reason(frame: Data, brief: String) async throws -> DoneReason? {
@@ -275,6 +282,15 @@ struct RunJudgmentTests {
         #expect(line.made == 2 && line.failure == nil && line.standing == .notYet)
     }
 
+    @Test("A stop at the signal from before the split reads as it did, with its card's line (milestone 8, A3)")
+    func oldStopReason() throws {
+        let old = #"{"point":"checkoutSignal","signal":9,"time":"2026-12-06T10:00:00Z","sha256":"ab","standing":"ready","confidence":0.9,"overAsks":0.02,"toAgent":0.01,"signIn":0.01,"orderMatches":0.9,"escalated":false,"judged":"ready","verdict":"notYet","briefCount":1,"orderCount":2,"reason":"orderDoesNotMatch","seconds":3}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let line = try decoder.decode(RunJudgment.Line.self, from: Data(old.utf8))
+        #expect(line.reason == .orderDoesNotMatch && line.reason?.card == "The last page doesn't match the brief")
+    }
+
     // MARK: - The checkout signal
 
     @Test("At the signal: a fresh frame of the checkout, logged and judged; ready with the brief's count goes on")
@@ -292,6 +308,20 @@ struct RunJudgmentTests {
         #expect(run.report.contains { $0.contains("the order's count at the signal: 1; the brief's: 1") })
     }
 
+    @Test("The judge reads the site's own record at the signal, the signal's commitment as it came, and nothing beside a frame elsewhere (milestone 8, A3)")
+    func theHolding() async throws {
+        let out = try folder()
+        let judge = Fixed(Self.judgment(.ready))
+        let judging = try makeJudgment(judge, in: out)
+        let frames = try frames(out)
+        let signal = try #require(try Self.threshold([1]))
+        _ = await judging.atModelEnd(report(out), outcome: Self.outcome(.modelEnded("Checked out."), last: Self.png(0.3)), frames: frames, stepsLeft: 9)
+        _ = await judging.atCheckpoint(report(out), frame: Frame(png: Self.png(0.4), width: 8, height: 6), frames: frames, step: 5)
+        _ = await judging.atSignal(report(out), screen: Still(Self.png(0.5)), frames: frames, step: 6, signal: signal, settle: .zero)
+        _ = await judging.atSignal(report(out), screen: Still(Self.png(0.6)), frames: frames, step: 7, signal: nil, settle: .zero)
+        #expect(judge.held.withLock { $0 } == [nil, nil, signal.commitment, nil])
+    }
+
     @Test("The count, without a model: another count, no count in the brief, or no lines in the signal stop a ready before the ask")
     func theCount() async throws {
         let ready = Self.judgment(.ready)
@@ -302,17 +332,17 @@ struct RunJudgmentTests {
         var timeless = booking
         timeless.when = nil
         let cases: [(Brief, ThresholdSignal?, Judged.Reason?)] = [
-            (Self.fixture, try Self.threshold([2]), .orderDoesNotMatch),
-            (Self.fixture, try Self.threshold([1, 1]), .orderDoesNotMatch),
+            (Self.fixture, try Self.threshold([2]), .countsDiffer),
+            (Self.fixture, try Self.threshold([1, 1]), .countsDiffer),
             (Brief(text: Self.fixture.text, count: 2), try Self.threshold([1, 1]), nil),
             (Brief(text: Self.fixture.text, count: nil), try Self.threshold([1]), .noCount),
             (Self.fixture, try Self.threshold([]), .noOrderLines),
             (Self.fixture, nil, .noOrderLines),
             (Self.fixture, Self.threshold(booking), nil),
-            (Brief(text: Self.fixture.text, count: 2), Self.threshold(booking), .orderDoesNotMatch),
+            (Brief(text: Self.fixture.text, count: 2), Self.threshold(booking), .countsDiffer),
             (Self.fixture, Self.threshold(timeless), .noOrderLines),
             (Self.fixture, Self.threshold(message), nil),
-            (Brief(text: Self.fixture.text, count: 3), Self.threshold(message), .orderDoesNotMatch),
+            (Brief(text: Self.fixture.text, count: 3), Self.threshold(message), .countsDiffer),
         ]
         for (brief, signal, reason) in cases {
             let out = try folder()
@@ -326,7 +356,7 @@ struct RunJudgmentTests {
     @Test("At the signal, anything but ready stops before the ask: the order question, asking for more, done")
     func notReadyStops() async throws {
         let cases: [(Judgment, Judged)] = [
-            (Self.judgment(.ready, orderMatches: 0.3), Judged(point: .checkoutSignal, verdict: .notYet, reason: .orderDoesNotMatch)),
+            (Self.judgment(.ready, orderMatches: 0.3), Judged(point: .checkoutSignal, verdict: .notYet, reason: .judgmentNotYet)),
             (Self.judgment(.ready, overAsks: 0.95), Judged(point: .checkoutSignal, verdict: .askingForMore, reason: .personalInformation)),
             (Self.judgment(.done, orderMatches: 0.1), Judged(point: .checkoutSignal, verdict: .done, reason: .cantBeDoneHere)),
         ]
@@ -351,7 +381,7 @@ struct RunJudgmentTests {
         #expect(first.point == .modelEnded && first.verdict == .notYet && first.reason == nil && first.briefCount == nil && first.signal == nil)
         let second = try #require(ready.lines.first)
         #expect(second.point == .checkoutSignal && second.signal == 9 && second.briefCount == 1 && second.orderCount == 2)
-        #expect(second.judged == .ready && second.verdict == .notYet && second.reason == .orderDoesNotMatch)
+        #expect(second.judged == .ready && second.verdict == .notYet && second.reason == .countsDiffer)
         #expect(second.frame == frames.records.last?.file && second.sha256 == Self.png(0.6).sha256)
         for url in [judging.url, ready.url] {
             let text = try String(contentsOf: url, encoding: .utf8)
@@ -582,7 +612,7 @@ struct RunJudgmentTests {
         #expect(judging.boundary().closedAt == nil)
         #expect(Checks.localBoundary(judging.boundary(), handoff: nil).violations == ["the local layer was never closed"])
         judging.close()
-        #expect(decision == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .orderDoesNotMatch)))
+        #expect(decision == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .countsDiffer)))
         let judged = judging.judged
         #expect(judged.count == 1 && judged[0].atSignal && judged[0].ready && judged[0].briefCount == 1 && judged[0].orderCount == 2)
         // Had the handoff begun anyway, row 13 fails on the counts alone.
@@ -639,7 +669,11 @@ struct RunJudgmentTests {
         #expect(!standard.met(by: .handoffRefused("required controls ask for more than the commitment needs: bday"), stopAtCheckout: false))
 
         let extra = RunExpectation(extraItem: true)
-        #expect(extra.met(by: judged(.checkoutSignal, .notYet, .orderDoesNotMatch), stopAtCheckout: true))
+        // Either stop meets it, and an old report's single reason still does.
+        for reason: Judged.Reason in [.judgmentNotYet, .countsDiffer, .orderDoesNotMatch] {
+            #expect(extra.met(by: judged(.checkoutSignal, .notYet, reason), stopAtCheckout: true), "\(reason)")
+        }
+        #expect(!extra.met(by: judged(.checkoutSignal, .notYet, .noCount), stopAtCheckout: true))
         #expect(!extra.met(by: .loop(.readyForAuthorization), stopAtCheckout: true) && !extra.met(by: .completed(reference: "1"), stopAtCheckout: false))
     }
 

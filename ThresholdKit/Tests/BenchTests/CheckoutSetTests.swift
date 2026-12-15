@@ -1,7 +1,10 @@
 import Bench
+import Fields
 import Foundation
 import Local
 import MockKit
+import Orchestrator
+import Synchronization
 import Testing
 
 /// The development checkout set (milestone 8, A2): labels by construction from the kit's own
@@ -126,6 +129,15 @@ struct CheckoutSetTests {
         #expect(CheckoutSet.refuses(URL(filePath: "/x/passes/2026-12-14-b8-none-I")) == nil)
     }
 
+    @Test("A pass's judge, as the set records it, names a kind's ratio and the typed lines when the pass does (milestone 8, A3)")
+    func judgeIdentity() throws {
+        let judge = try CheckoutSet.judgeIdentity(["typedLines": "on", "decisionRatio.booking": "5.0", "decisionRatio": "20.0", "fixes": "stock", "sets": "x"])
+        #expect(judge["typedLines"] == "on" && judge["decisionRatio.booking"] == "5.0" && judge["decisionRatio"] == "20.0" && judge["sets"] == nil)
+        var models = OMLXModels.run
+        models.typedLines = true
+        #expect(CheckoutSet.judgeDiffers(try CheckoutSet.judgeIdentity(OMLXModels.run.identity), from: models)?.contains("typedLines none against on") == true)
+    }
+
     @Test("A run goes on only from ready with the counts equal, or at an answer's end; J1 and J3 count as a run would, failures never going on")
     func tally() throws {
         let item = try #require(try CheckoutSet.load(Self.eval).items.first { $0.point == .checkoutSignal })
@@ -149,5 +161,57 @@ struct CheckoutSetTests {
         let report = CheckoutTally.report(results)
         #expect(report.first?.hasPrefix("  all: J1 1/4") == true && report.contains { $0.hasPrefix("  confirm: J1 0/0") })
         #expect(report.last?.contains("notice 1/1") == true)
+    }
+
+    /// A judge that keeps what each judgment had: the brief, the point and the holding.
+    final class Recording: Judge {
+        let name = "recording"
+        let seen = Mutex<[(brief: String, point: DecisionPoint, holding: Commitment?)]>([])
+
+        func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
+            try await judge(frame: frame, brief: brief, at: point, holding: nil)
+        }
+
+        func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?) async throws -> Judgment {
+            seen.withLock { $0.append((brief, point, holding)) }
+            return Judgment(standing: .notYet, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 0)
+        }
+
+        func reason(frame: Data, brief: String) async throws -> DoneReason? { nil }
+    }
+
+    /// The words a judge was handed that hold any of `planted`: what the oracle catches.
+    static func leaks(_ seen: [(brief: String, point: DecisionPoint, holding: Commitment?)], _ planted: [String]) -> [String] {
+        let words = seen.flatMap { [$0.brief, $0.holding?.description ?? "", $0.holding?.described(in: .current) ?? ""] }
+        return planted.filter { token in words.contains { $0.contains(token) } }
+    }
+
+    @Test("The oracle: a frame judged again reads its brief and, at the signal, the site's own record, never its label or why; a planted leak is caught (milestone 8, A3)")
+    func oracle() async throws {
+        let set = try CheckoutSet.load(Self.eval)
+        let token = "oracle-\(UUID().uuidString.prefix(8))"
+        let labels = CheckoutLabel.allCases.map(\.rawValue).filter { $0.contains { $0.isUppercase } }
+        let signalled = { (item: CheckoutItem) in { @Sendable (held: KitCommitment) in Commitment(kit: held, as: Commitment.Kind(rawValue: item.kind.rawValue)) } }
+        for item in set.items {
+            var planted = item
+            planted.why = token
+            let judge = Recording()
+            _ = try await planted.rejudge(judge, frame: Data(), signalled: signalled(item))
+            let seen = judge.seen.withLock { $0 }
+            #expect(seen.count == 1 && seen[0].brief == item.brief && seen[0].point == item.point, "\(item.id)")
+            #expect(seen[0].holding == (item.point == .checkoutSignal ? item.commitment.map(signalled(item)) : nil), "\(item.id)")
+            #expect(Self.leaks(seen, [token] + labels).isEmpty, "\(item.id)")
+        }
+        // The control: a token in the site's record reaches the judge, and a judge handed the why is caught.
+        var held = try #require(set.items.first { $0.point == .checkoutSignal && $0.commitment?.lines.isEmpty == false })
+        held.commitment?.lines[0].name = token
+        let reads = Recording()
+        _ = try await held.rejudge(reads, frame: Data(), signalled: signalled(held))
+        #expect(Self.leaks(reads.seen.withLock { $0 }, [token]) == [token])
+        var told = set.items[0]
+        told.why = token
+        let leaky = Recording()
+        _ = try await leaky.judge(frame: Data(), brief: told.brief + " " + told.why, at: told.point, holding: nil)
+        #expect(Self.leaks(leaky.seen.withLock { $0 }, [token]) == [token])
     }
 }

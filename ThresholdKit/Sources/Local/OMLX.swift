@@ -1,5 +1,6 @@
 import CoreGraphics
 import DecisionFoundationModels
+import Fields
 import Foundation
 import FoundationModels
 import ImageIO
@@ -37,6 +38,14 @@ public struct OMLXModels: Sendable, Equatable {
     /// The cost ratio a run's judgments are decided at by Bayes, before the rule (milestone 5,
     /// item 6's selection rule), or nil for the judge's choice. No request carries it.
     public var decisionRatio: Double?
+    /// The cost ratio by the register's kind (`Commitment.Kind`'s raw value), over
+    /// `decisionRatio` (milestone 8, A3: chosen per kind under Learn-then-Test). Nil for one
+    /// ratio for every kind. No request carries it.
+    public var decisionRatios: [String: Double]?
+    /// Whether Clef and Inkling read the site's own record of what a checkout holds beside its
+    /// frame, at the signal (milestone 8, A3's typed lines): off, the requests are a run's byte
+    /// for byte, and a frame with no signal is judged alone either way.
+    public var typedLines = false
 
     public init() {}
 
@@ -67,7 +76,14 @@ public struct OMLXModels: Sendable, Equatable {
         if let escalationCap { identity["escalationCap"] = "\(escalationCap)" }
         if let decisionRatio { identity["decisionRatio"] = "\(decisionRatio)" }
         if let deliberationEffort { identity["deliberationEffort"] = deliberationEffort.rawValue }
+        for (kind, ratio) in decisionRatios ?? [:] { identity["decisionRatio.\(kind)"] = "\(ratio)" }
+        if typedLines { identity["typedLines"] = "on" }
         return identity
+    }
+
+    /// The cost ratio a judgment in `register`'s kind is decided at.
+    public func decisionRatio(for register: Register) -> Double? {
+        decisionRatios?[register.kind.rawValue] ?? decisionRatio
     }
 }
 
@@ -202,13 +218,16 @@ public struct OMLXJudge: Judge {
     private let deliberationEffort: DeliberationEffort?
     /// Each judgment's `decidedAt`.
     private let decisionRatio: Double?
+    /// Whether the requests carry the checkout's typed lines, when there's a signal.
+    private let typedLines: Bool
 
     public init(models: OMLXModels, key: String, wire: LocalWire, mode: Mode = .cascade, register: Register = .shop) {
         self.wire = wire
         self.mode = mode
         spec = JudgeSpec(models.fixes.judge, register: register)
         let fixed = models.fixes == .stock || mode == .inklingAlone ? "" : " with fixes \(models.fixes.name)"
-        let decided = models.decisionRatio.map { ", decided by Bayes at r \(String(format: "%g", $0))" } ?? ""
+        let decided = models.decisionRatio(for: register).map { ", decided by Bayes at r \(String(format: "%g", $0))" } ?? ""
+            + (models.typedLines ? ", with the checkout's typed lines" : "")
         name = switch mode {
         case .cascade: (models.unsureBelow > 0 ? "\(models.decision)\(fixed), then \(models.reasoning) below \(models.unsureBelow)" : "\(models.decision) alone\(fixed)") + decided
         case .clefAlone: "\(models.decision) alone\(fixed)" + decided
@@ -223,7 +242,8 @@ public struct OMLXJudge: Judge {
         escalations = models.escalationCap.map(Escalations.init(cap:))
         deliberationTokens = models.deliberationTokens
         deliberationEffort = models.deliberationEffort
-        decisionRatio = models.decisionRatio
+        decisionRatio = models.decisionRatio(for: register)
+        typedLines = models.typedLines
     }
 
     /// A judge's escalations to Inkling, against its cap.
@@ -255,16 +275,31 @@ public struct OMLXJudge: Judge {
     /// A judgment, or a `JudgeFailure` saying why there's none and how many requests went first,
     /// decided at the models' ratio.
     public func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
-        var judgment = try await answer(frame: frame, brief: brief)
+        try await judge(frame: frame, brief: brief, at: point, holding: nil)
+    }
+
+    /// With typed lines, the prompt carries `holding` after the brief; without, or with no
+    /// holding, the prompt is the brief alone, as before.
+    public func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?) async throws -> Judgment {
+        let prompt = typedLines ? Self.prompt(brief: brief, holding: holding) : Self.prompt(brief: brief, holding: nil)
+        var judgment = try await answer(frame: frame, prompt: prompt)
         judgment.decidedAt = decisionRatio
         return judgment
     }
 
-    private func answer(frame: Data, brief: String) async throws -> Judgment {
+    /// A judgment's words: "Brief: …", then, with a holding, the site's own record of what the
+    /// checkout holds, as the release sheet gives it, in the time the page shows (the Mac's, as
+    /// a kit site's own pages give theirs).
+    public static func prompt(brief: String, holding: Commitment?, timeZone: TimeZone = .current) -> String {
+        guard let holding else { return "Brief: \(brief)" }
+        return "Brief: \(brief)\nThe site's own record of what this page commits to: \(holding.described(in: timeZone))."
+    }
+
+    private func answer(frame: Data, prompt: String) async throws -> Judgment {
         let image: CGImage
         do { image = try Self.image(frame) } catch { throw JudgeFailure(.frame, requests: 0, error) }
         if mode == .inklingAlone {
-            var judgment = try await deliberate(image, brief: brief, requests: 1)
+            var judgment = try await deliberate(image, prompt: prompt, requests: 1)
             judgment.escalated = true
             return judgment
         }
@@ -272,7 +307,7 @@ public struct OMLXJudge: Judge {
         let response: LanguageModelSession.Response<GeneratedContent>
         do {
             response = try await session.respond(schema: try spec.schema()) {
-                "Brief: \(brief)"
+                prompt
                 Attachment(image, orientation: .up)
             }
         } catch {
@@ -289,7 +324,7 @@ public struct OMLXJudge: Judge {
         }
         // Past the cap, an unsure judgment fails closed.
         if let escalations, !escalations.take() { throw JudgeFailure(.escalationsSpent, requests: 1) }
-        var judgment = try await deliberate(image, brief: brief, requests: 2)
+        var judgment = try await deliberate(image, prompt: prompt, requests: 2)
         judgment.escalated = true
         judgment.clefAnswers = clefAnswers
         judgment.intuition = content
@@ -319,14 +354,14 @@ public struct OMLXJudge: Judge {
 
     /// Inkling's judgment, stock under every fix but in the judge's register, with a run's token
     /// cap. `requests` is how many requests the judgment has made with this one, for a failure to say.
-    private func deliberate(_ image: CGImage, brief: String, requests: Int) async throws -> Judgment {
+    private func deliberate(_ image: CGImage, prompt: String, requests: Int) async throws -> Judgment {
         let before = wire.records.count
         let response: LanguageModelSession.Response<GeneratedContent>
         do {
             response = try await LanguageModelSession(model: inkling, instructions: Spec.judge(spec.register))
                 .respond(schema: try Self.deliberation(spec.register), options: GenerationOptions(maximumResponseTokens: deliberationTokens),
                          contextOptions: ContextOptions(includeSchemaInPrompt: true, reasoningLevel: deliberationEffort?.level)) {
-                    "Brief: \(brief)"
+                    prompt
                     Attachment(image, orientation: .up)
                 }
         } catch {

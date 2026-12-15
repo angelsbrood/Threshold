@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Providers
 
@@ -203,6 +204,10 @@ public protocol Judge: Sendable {
     var name: String { get }
     /// `frame` is the PNG the loop took. Never one from after the handoff.
     func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment
+    /// The same, with the site's own record of what the checkout holds at its signal, the
+    /// commitment the release sheet shows (milestone 8, A3's typed lines): never the scenario's
+    /// expectation or a label. A judge that doesn't read it judges the frame alone, as before.
+    func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?) async throws -> Judgment
     /// Why the task can't go further, asked only of a frame judged "done". Nil when the judge
     /// isn't sure, and the card gives the general reason.
     func reason(frame: Data, brief: String) async throws -> DoneReason?
@@ -213,6 +218,10 @@ public protocol Judge: Sendable {
 
 extension Judge {
     public var asksReasons: Bool { true }
+
+    public func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?) async throws -> Judgment {
+        try await judge(frame: frame, brief: brief, at: point)
+    }
 }
 
 /// The local layer a run uses: its brief writer and judge, and, for oMLX, the wire every

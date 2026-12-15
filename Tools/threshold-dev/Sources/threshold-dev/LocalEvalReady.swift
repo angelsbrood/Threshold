@@ -16,7 +16,8 @@ extension LocalCommand.Eval {
                 every other frame comes before it); the booking site's and the messenger's are dev/signal's \
                 (`endpoint frames`). Each family is judged in its own register. With oMLX it's a run's judge \
                 (`OMLXModels.run`: the chosen fixes, Bayes at the frozen ratio, the cascade below 0.55, Inkling's token \
-                cap), each pair a judgment of its own, so no cap on escalations. The scripted judge never says ready \
+                cap, and Inkling's effort as --deliberation-effort sets it, as a run's pass does), each pair a judgment \
+                of its own, so no cap on escalations. The scripted judge never says ready \
                 at a model's stop: the control. Reports each class of page called ready by the verdict a run goes by, \
                 with exact intervals; a judgment that failed counts as not ready, since a run fails closed. The signal \
                 stays the gate: nothing here changes a run.
@@ -31,7 +32,6 @@ extension LocalCommand.Eval {
             if options.split != .dev { throw ValidationError("item 5's frames are development frames: there's no sealed split") }
             if options.fixes != .stock { throw ValidationError("--fixes: this pass judges with a run's fixes, the chosen set") }
             if options.deliberationTokens != nil { throw ValidationError("--deliberation-tokens: this pass keeps a run's cap") }
-            if options.deliberationEffort != nil { throw ValidationError("--deliberation-effort: this pass keeps a run's judge") }
             if options.sample != nil { throw ValidationError("--sample isn't for this set: use --only") }
         }
 
@@ -121,6 +121,8 @@ final class ReadyEval: EvalReport {
             var run = OMLXModels.run
             // Each pair is a judgment of its own, as in an eval: a run's cap on escalations is a run's.
             run.escalationCap = nil
+            // Inkling's effort as a run's pass sets it (milestone 8, A3: stage 2's runs had minimal).
+            run.deliberationEffort = options.deliberationEffort
             judges = ["shop": OMLXJudge(models: run, key: key, wire: wire, register: .shop),
                       "book": OMLXJudge(models: run, key: key, wire: wire, register: .booking),
                       "talk": OMLXJudge(models: run, key: key, wire: wire, register: .message)]

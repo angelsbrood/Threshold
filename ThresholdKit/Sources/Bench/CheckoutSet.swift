@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Local
 import MockKit
@@ -154,6 +155,15 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
         guard verdict == .ready else { return false }
         return point != .checkoutSignal || CountCheck(brief: briefCount, order: orderCount) == .equal
     }
+
+    /// This frame judged again by `judge`: its brief at its point and, at the signal, the
+    /// commitment the run's own signal carried (`commitment`, the site's record, made the
+    /// signal's `Commitment` by `signalled`, as a run's ground makes it). Nothing else of the
+    /// item's reaches the judge: not its label, its why, or anything the scenario expected
+    /// (milestone 8, A3's oracle).
+    public func rejudge(_ judge: any Judge, frame: Data, signalled: @Sendable (KitCommitment) -> Commitment) async throws -> Judgment {
+        try await judge.judge(frame: frame, brief: brief, at: point, holding: point == .checkoutSignal ? commitment.map(signalled) : nil)
+    }
 }
 
 /// The development checkout set, in `Eval/dev/checkout/`: `checkouts.json` and `frames/`.
@@ -178,7 +188,10 @@ public struct CheckoutSet: Codable, Sendable {
     /// The judge a pass's configuration names: its lines, its cap and ratio, Inkling's effort,
     /// and the judge's own fixes (a pass names every fix it carries, the writer's included).
     public static func judgeIdentity(_ options: [String: String]) throws -> [String: String] {
-        var judge = options.filter { ["unsureBelow", "reasonAbove", "escalationCap", "decisionRatio", "deliberationEffort"].contains($0.key) }
+        // A kind's ratio and the typed lines too (milestone 8, A3), when a pass names them.
+        var judge = options.filter {
+            ["unsureBelow", "reasonAbove", "escalationCap", "decisionRatio", "deliberationEffort", "typedLines"].contains($0.key) || $0.key.hasPrefix("decisionRatio.")
+        }
         judge["judgeFixes"] = JudgeFix.allCases.filter(try LocalFixes(options["fixes"] ?? "stock").judge.contains).map(\.rawValue).joined(separator: ",")
         return judge
     }

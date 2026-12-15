@@ -24,7 +24,13 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
         /// Done, when the judge wasn't sure why.
         case cantBeDoneHere
         // Not yet.
+        /// Before milestone 8, either of the next two: old reports still read.
         case orderDoesNotMatch
+        /// At the signal, the judgment said not yet: the page isn't the brief's, or the decision
+        /// at the cost ratio didn't find it ready (milestone 8, A3).
+        case judgmentNotYet
+        /// At the signal, the judgment said ready and the commitment's count isn't the brief's.
+        case countsDiffer
         case noCount
         case noOrderLines
         case notFinished
@@ -50,6 +56,8 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
             case .overPrice: "Over the brief's price limit"
             case .cantBeDoneHere: "It can't be done on this site"
             case .orderDoesNotMatch: "The last page doesn't match the brief"
+            case .judgmentNotYet: "The local layer didn't find the last page ready"
+            case .countsDiffer: "The last page's count isn't the brief's"
             case .noCount: "The brief didn't say how many"
             case .noOrderLines: "The last page didn't list what it commits to"
             case .notFinished: "The agent stopped before finishing"
@@ -244,7 +252,7 @@ final class RunJudgment {
             return .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))
         }
         guard let (judgment, seconds) = await judge(run, png: png, which: "a fresh frame of the checkout", at: .checkoutSignal, frames: frames,
-                                                    signal: signal?.sequence) else {
+                                                    signal: signal?.sequence, holding: signal?.commitment) else {
             return .stop(Judged(point: .checkoutSignal, verdict: nil, reason: .notJudged))
         }
         let orderCount = signal?.commitment.count
@@ -255,11 +263,11 @@ final class RunJudgment {
             decision = switch CountCheck(brief: count, order: orderCount) {
             case .noBriefCount: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noCount))
             case .noOrderLines: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noOrderLines))
-            case .differs: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .orderDoesNotMatch))
+            case .differs: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .countsDiffer))
             case .equal: .goOn
             }
         case .notYet:
-            decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .orderDoesNotMatch))
+            decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .judgmentNotYet))
         case .askingForMore:
             decision = .stop(Judged(point: .checkoutSignal, verdict: .askingForMore, reason: Judged.Reason(askingForMore: judgment)))
         case .done:
@@ -353,11 +361,11 @@ final class RunJudgment {
     /// any ask whose card says the page couldn't be judged, and the failure is a line of its
     /// own, with the requests it made (milestone 5, item 6).
     private func judge(_ run: RoomCheck, png: Data, which: String, at point: DecisionPoint, frames: FrameLog, signal: Int?,
-                       checkpoint: Int? = nil) async -> (Judgment, Double)? {
+                       holding: Commitment? = nil, checkpoint: Int? = nil) async -> (Judgment, Double)? {
         let started = ContinuousClock.now
         let when = checkpoint.map { "overseeing after step \($0)" } ?? (point == .checkoutSignal ? "at the checkout signal" : "when the model ended its turn")
         do {
-            let judgment = try await layer.judge.judge(frame: png, brief: brief, at: point)
+            let judgment = try await layer.judge.judge(frame: png, brief: brief, at: point, holding: holding)
             let took = started.duration(to: .now)
             run.note("     judgment by \(layer.judge.name) \(when), of \(which): \(judgment.summary); \(judgment.escalated ? "escalated" : "not escalated"), in \(took.brief)")
             return (judgment, Self.seconds(took))

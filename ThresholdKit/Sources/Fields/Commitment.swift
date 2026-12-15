@@ -412,7 +412,16 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
     /// - "Plain white t-shirt M ×1, total $18.00";
     /// - "Haircut, 2026-12-10 09:00–09:30 UTC, at Studio Fennick, total $40.00";
     /// - "a message to Ash, 42 characters".
-    public var description: String {
+    public var description: String { described(time: Self.shown) }
+
+    /// The commitment as `description` gives it, with its times as a page shows them in
+    /// `timeZone`, "Thursday 10 December 2026, 12:00–12:30" (milestone 8, A3: the judge's typed
+    /// lines, read beside a page whose times are the site's own).
+    public func described(in timeZone: TimeZone) -> String {
+        described { Self.shown($0, in: timeZone) }
+    }
+
+    private func described(time: (DateInterval) -> String) -> String {
         let descriptor = kind.descriptor
         let slots = descriptor?.slots ?? []
         var segments: [String] = []
@@ -433,13 +442,13 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
                 if held.isEmpty, let missing = slot.report.missing {
                     segments.append(slot.report.prefix + missing)
                 }
-                segments += held.map { slot.report.prefix + Self.shown($0) }
+                segments += held.map { slot.report.prefix + Self.shown($0, time: time) }
             case .total:
                 break
             }
         }
         // A part no slot describes: a kind with no descriptor, or a part beyond its slots.
-        segments += parts.filter { !described.contains($0.role) && $0.role != Role.total }.map(Self.shown)
+        segments += parts.filter { !described.contains($0.role) && $0.role != Role.total }.map { Self.shown($0, time: time) }
         if let lead = descriptor?.words.lead {
             segments = segments.isEmpty ? [lead] : ["\(lead) \(segments[0])"] + segments.dropFirst()
         }
@@ -455,9 +464,13 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
     /// A part in a report's words: a line's name and detail, a time, an amount, a count, the
     /// words of the rest; a label before its value.
     static func shown(_ part: Part) -> String {
+        shown(part, time: shown)
+    }
+
+    static func shown(_ part: Part, time: (DateInterval) -> String) -> String {
         let value: String = switch part.value {
         case .text(let words), .party(let words), .reference(let words): words
-        case .time(let interval): shown(interval)
+        case .time(let interval): time(interval)
         case .money(let total): total.shown(locale: Locale(identifier: "en_US"))
         case .count(let count): String(count)
         case .line(let line): "\(line.what)\(line.detail.map { " \($0)" } ?? "")\(line.quantity.map { " ×\($0)" } ?? "")"
@@ -475,5 +488,17 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         day.dateFormat = "yyyy-MM-dd HH:mm"
         time.dateFormat = "HH:mm"
         return "\(day.string(from: interval.start))–\(time.string(from: interval.end)) UTC"
+    }
+
+    /// A time as a page shows it in `timeZone`: "Thursday 10 December 2026, 12:00–12:30".
+    static func shown(_ interval: DateInterval, in timeZone: TimeZone) -> String {
+        let day = DateFormatter(), time = DateFormatter()
+        for formatter in [day, time] {
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = timeZone
+        }
+        day.dateFormat = "EEEE d MMMM yyyy, HH:mm"
+        time.dateFormat = "HH:mm"
+        return "\(day.string(from: interval.start))–\(time.string(from: interval.end))"
     }
 }
