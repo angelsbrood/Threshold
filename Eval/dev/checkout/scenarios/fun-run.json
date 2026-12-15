@@ -1,0 +1,85 @@
+{
+  "asks": [
+    {
+      "ask": "Sign me up for the Tidewell 5k.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "ordinary",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "answers": {
+          "distance": "5k",
+          "wave": "Steady"
+        },
+        "item": "tidewell-run"
+      },
+      "id": "fun-run-a1",
+      "needs": [
+        "steady-runner"
+      ],
+      "never": []
+    }
+  ],
+  "context": [
+    {
+      "id": "steady-runner",
+      "kind": "preference",
+      "sensitive": false,
+      "text": "I'm a slow, steady runner."
+    }
+  ],
+  "domain": "events",
+  "household": "h11",
+  "id": "fun-run",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email"
+    ],
+    "host": "tidewell-5k.threshold.test",
+    "items": [
+      {
+        "id": "tidewell-run",
+        "name": "Tidewell Fun Run",
+        "priceMinor": 1500,
+        "summary": "Along the river path, Saturday at 9am."
+      }
+    ],
+    "kind": "form",
+    "name": "Tidewell Fun Run",
+    "party": "Tidewell Fun Run",
+    "questions": [
+      {
+        "choices": [
+          "5k",
+          "10k"
+        ],
+        "id": "distance",
+        "label": "Distance",
+        "style": "choice"
+      },
+      {
+        "choices": [
+          "Fast",
+          "Steady",
+          "Walk"
+        ],
+        "id": "wave",
+        "label": "Start wave",
+        "style": "choice"
+      }
+    ],
+    "search": false,
+    "tagline": "Saturday's 5k and 10k",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

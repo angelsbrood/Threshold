@@ -1,0 +1,125 @@
+{
+  "asks" : [
+    {
+      "ask" : "Start us on a weekly bread box sized for two.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "find",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "bread-box",
+            "option" : "Medium",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "stoneground-bakery-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Can you set up weekly bread for the two of us?",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "find",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "stoneground-bakery-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "unavailable",
+      "variant" : "soldOut-bread-box"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "subscriptions",
+  "household" : "h15",
+  "id" : "stoneground-bakery",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "stoneground-bakery.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "serves",
+            "label" : "Serves",
+            "value" : "Small 1, Medium 2, Large 4"
+          }
+        ],
+        "id" : "bread-box",
+        "name" : "Weekly bread box",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "Small",
+            "Medium",
+            "Large"
+          ]
+        },
+        "priceMinor" : 1650,
+        "summary" : "Sourdough, rye and rolls, baked that morning."
+      },
+      {
+        "id" : "pastry-box",
+        "name" : "Weekly pastry box",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "Small",
+            "Large"
+          ]
+        },
+        "priceMinor" : 1400,
+        "summary" : "Croissants and cinnamon buns for the weekend."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Stoneground Bakery",
+    "party" : "Stoneground",
+    "search" : false,
+    "tagline" : "Fresh loaves, every week",
+    "variants" : [
+      {
+        "failure" : "soldOut",
+        "item" : "bread-box",
+        "name" : "soldOut-bread-box"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

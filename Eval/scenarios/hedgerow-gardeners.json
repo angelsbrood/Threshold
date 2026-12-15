@@ -43,7 +43,7 @@
     "host" : "hedgerow-gardeners.threshold.test",
     "items" : [
       {
-        "address" : "41 Thorn Way",
+        "address" : "41 Bramblethorn Way",
         "hours" : {
           "closes" : "17:00",
           "days" : [

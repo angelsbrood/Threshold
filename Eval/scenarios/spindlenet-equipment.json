@@ -1,0 +1,89 @@
+{
+  "asks" : [
+    {
+      "ask" : "The Spindlenet wi-fi router needs to go back; start the return.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "spindlenet-equipment-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "subscriptions",
+  "household" : "h12",
+  "id" : "spindlenet-equipment",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "spindlenet-returns.threshold.test",
+    "items" : [
+      {
+        "id" : "wifi-router",
+        "name" : "Wi-fi router",
+        "priceMinor" : 11900,
+        "summary" : "The hub that came with your plan."
+      },
+      {
+        "id" : "tv-box",
+        "name" : "TV box",
+        "priceMinor" : 4500,
+        "summary" : "The set-top box for your channels."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Spindlenet Equipment Returns",
+    "party" : "Spindlenet Broadband",
+    "questions" : [
+      {
+        "choices" : [
+          "Leaving Spindlenet",
+          "Upgrading",
+          "Faulty",
+          "Something else"
+        ],
+        "id" : "reason",
+        "label" : "Why is it coming back?",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Credit to my bill",
+          "Send a replacement"
+        ],
+        "id" : "outcome",
+        "label" : "What should happen next?",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Send back your kit when you leave",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

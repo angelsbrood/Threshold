@@ -1,0 +1,101 @@
+{
+  "asks" : [
+    {
+      "ask" : "Set up a weekly milk delivery that's enough for the two of us.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "find",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "milk-round",
+            "option" : "Medium",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "meadowgold-dairy-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "subscriptions",
+  "household" : "h14",
+  "id" : "meadowgold-dairy",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "meadowgold-dairy.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "serves",
+            "label" : "Serves",
+            "value" : "Small 1, Medium 2, Large 4"
+          }
+        ],
+        "id" : "milk-round",
+        "name" : "Weekly milk round",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "Small",
+            "Medium",
+            "Large"
+          ]
+        },
+        "priceMinor" : 1650,
+        "summary" : "Whole milk in glass bottles, left on the step."
+      },
+      {
+        "id" : "eggs-butter",
+        "name" : "Weekly eggs and butter",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "Small",
+            "Large"
+          ]
+        },
+        "priceMinor" : 1400,
+        "summary" : "Free-range eggs and salted butter."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Meadowgold Dairy",
+    "party" : "Meadowgold",
+    "search" : false,
+    "tagline" : "Milk on your doorstep",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

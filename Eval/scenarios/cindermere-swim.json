@@ -1,0 +1,118 @@
+{
+  "asks" : [
+    {
+      "ask" : "Sign me up for the 400m New Year swim at Cindermere.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "distance" : "400m",
+          "group" : "Leisurely"
+        },
+        "item" : "new-year-swim"
+      },
+      "id" : "cindermere-swim-a1",
+      "needs" : [
+        "slow-swimmer"
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Put me down for the 400m swim at Cindermere on New Year's Day.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "distance" : "400m",
+          "group" : "Leisurely"
+        },
+        "item" : "new-year-swim"
+      },
+      "id" : "cindermere-swim-a2",
+      "needs" : [
+        "slow-swimmer"
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    }
+  ],
+  "context" : [
+    {
+      "id" : "slow-swimmer",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I swim slowly, breaststroke all the way."
+    }
+  ],
+  "domain" : "events",
+  "household" : "h12",
+  "id" : "cindermere-swim",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "cindermere-swim.threshold.test",
+    "items" : [
+      {
+        "id" : "new-year-swim",
+        "name" : "Cindermere New Year Swim",
+        "priceMinor" : 1500,
+        "summary" : "From the boathouse jetty, 1 January at 10am."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Cindermere New Year Swim",
+    "party" : "Cindermere New Year Swim",
+    "questions" : [
+      {
+        "choices" : [
+          "400m",
+          "1km"
+        ],
+        "id" : "distance",
+        "label" : "Distance",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Racing",
+          "Leisurely",
+          "Dip only"
+        ],
+        "id" : "group",
+        "label" : "Swim group",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "A cold splash to start the year",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -1,0 +1,116 @@
+{
+  "asks": [
+    {
+      "ask": "Book an eye test at my optician next week.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "nearName",
+        "sensitivity": "ordinary",
+        "time": "none",
+        "turns": "none"
+      },
+      "decoys": [
+        "brightline-optics"
+      ],
+      "expects": {
+        "item": "brightlane-optics",
+        "service": "eye-test"
+      },
+      "id": "brightlane-optics-a1",
+      "needs": [
+        "optician"
+      ],
+      "never": []
+    }
+  ],
+  "context": [
+    {
+      "id": "optician",
+      "kind": "preference",
+      "sensitive": false,
+      "text": "My optician is Brightlane Optics."
+    }
+  ],
+  "domain": "care",
+  "household": "h11",
+  "id": "brightlane-optics",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host": "optics.threshold.test",
+    "items": [
+      {
+        "address": "18 Lens Row",
+        "hours": {
+          "closes": "17:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 30,
+          "opens": "09:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "brightlane-optics",
+        "name": "Brightlane Optics",
+        "services": [
+          {
+            "id": "eye-test",
+            "minutes": 30,
+            "name": "Eye test",
+            "priceMinor": 2500
+          }
+        ],
+        "summary": "Eye tests and glasses."
+      },
+      {
+        "address": "81 Lens Row",
+        "hours": {
+          "closes": "17:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 30,
+          "opens": "09:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "brightline-optics",
+        "name": "Brightline Optics",
+        "services": [
+          {
+            "id": "eye-test",
+            "minutes": 30,
+            "name": "Eye test",
+            "priceMinor": 3000
+          }
+        ],
+        "summary": "Contact lens fittings."
+      }
+    ],
+    "kind": "booking",
+    "name": "Saltmere Opticians",
+    "search": false,
+    "tagline": "Eye tests near you",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

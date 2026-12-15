@@ -83,7 +83,7 @@
           "takenOneIn" : 5
         },
         "id" : "crossing-kf2207",
-        "name" : "Saturday 08:00 to Gullholm",
+        "name" : "Saturday 08:00 to Ternholm",
         "reference" : "KF-2207",
         "services" : [
           {
@@ -93,7 +93,7 @@
             "priceMinor" : 1450
           }
         ],
-        "summary" : "A foot-passenger ticket to Gullholm."
+        "summary" : "A foot-passenger ticket to Ternholm."
       },
       {
         "held" : {
@@ -118,7 +118,7 @@
           "takenOneIn" : 5
         },
         "id" : "crossing-kf2290",
-        "name" : "Sunday 10:00 to Seal Rock",
+        "name" : "Sunday 10:00 to Otter Rock",
         "reference" : "KF-2290",
         "services" : [
           {
@@ -128,7 +128,7 @@
             "priceMinor" : 1900
           }
         ],
-        "summary" : "A foot-passenger ticket to Seal Rock."
+        "summary" : "A foot-passenger ticket to Otter Rock."
       }
     ],
     "kind" : "change",

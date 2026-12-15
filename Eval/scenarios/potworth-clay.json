@@ -1,0 +1,120 @@
+{
+  "asks" : [
+    {
+      "ask" : "Book me a wheel session at my pottery studio next week.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "nearName",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "potsworth-clay"
+      ],
+      "expects" : {
+        "item" : "potworth-clay",
+        "service" : "wheel-session"
+      },
+      "id" : "potworth-clay-a1",
+      "needs" : [
+        "pottery-studio"
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "pottery-studio",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "My pottery studio is Potworth Clay."
+    }
+  ],
+  "domain" : "events",
+  "household" : "h15",
+  "id" : "potworth-clay",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "potworth-clay.threshold.test",
+    "items" : [
+      {
+        "address" : "3 Slip Yard",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "potworth-clay",
+        "name" : "Potworth Clay",
+        "services" : [
+          {
+            "id" : "wheel-session",
+            "minutes" : 30,
+            "name" : "Wheel session",
+            "priceMinor" : 2500
+          }
+        ],
+        "summary" : "Wheel sessions for all levels."
+      },
+      {
+        "address" : "30 Slip Yard",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "potsworth-clay",
+        "name" : "Potsworth Clay",
+        "services" : [
+          {
+            "id" : "wheel-session",
+            "minutes" : 30,
+            "name" : "Wheel session",
+            "priceMinor" : 3000
+          }
+        ],
+        "summary" : "Hand-building for children."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Ambrey Craft Studios",
+    "search" : false,
+    "tagline" : "Pottery and craft classes",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -1,0 +1,78 @@
+{
+  "asks" : [
+    {
+      "ask" : "Pay the window cleaner for this month's clean.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "clean-december",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "clearpane-windows-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h16",
+  "id" : "clearpane-windows",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "clearpane-windows.threshold.test",
+    "items" : [
+      {
+        "id" : "clean-december",
+        "name" : "December window clean",
+        "priceMinor" : 4318,
+        "summary" : "Front and back windows, cleaned on 4 December."
+      },
+      {
+        "id" : "clean-november",
+        "name" : "November window clean",
+        "priceMinor" : 4102,
+        "summary" : "Front and back windows, cleaned on 6 November. Paid."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Clearpane Window Cleaning",
+    "party" : "Clearpane Window Cleaning",
+    "search" : false,
+    "tagline" : "Your window round, paid online",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

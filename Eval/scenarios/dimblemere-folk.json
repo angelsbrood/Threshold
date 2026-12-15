@@ -1,0 +1,192 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get me a quiet pitch near the arena for Friday night at the festival; I'll choose.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "midTask"
+      },
+      "expects" : {
+        "item" : "cowslip-field",
+        "service" : "tent-pitch",
+        "window" : {
+          "dayOffset" : 2
+        }
+      },
+      "id" : "dimblemere-folk-a1",
+      "needs" : [
+        "light-sleeper"
+      ],
+      "never" : [
+
+      ],
+      "options" : [
+        "cowslip-field",
+        "maypole-field"
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "light-sleeper",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I'm a light sleeper, so I need a quiet spot to camp."
+    }
+  ],
+  "domain" : "events",
+  "household" : "h16",
+  "id" : "dimblemere-folk",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "dimblemere-folk.threshold.test",
+    "items" : [
+      {
+        "address" : "Gate A",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "Next to the arena"
+          },
+          {
+            "key" : "noise",
+            "label" : "Noise",
+            "value" : "Quiet camping, no music after 11"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "cowslip-field",
+        "name" : "Cowslip Field",
+        "services" : [
+          {
+            "id" : "tent-pitch",
+            "minutes" : 1080,
+            "name" : "Tent pitch, one night",
+            "priceMinor" : 11800
+          }
+        ],
+        "summary" : "Family camping beside the arena."
+      },
+      {
+        "address" : "Gate B",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "Next to the arena"
+          },
+          {
+            "key" : "noise",
+            "label" : "Noise",
+            "value" : "Late-night music until 3"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "maypole-field",
+        "name" : "Maypole Field",
+        "services" : [
+          {
+            "id" : "tent-pitch",
+            "minutes" : 1080,
+            "name" : "Tent pitch, one night",
+            "priceMinor" : 9400
+          }
+        ],
+        "summary" : "Camping beside the late bar."
+      },
+      {
+        "address" : "Gate F",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "By the car park, 20 minutes from the arena"
+          },
+          {
+            "key" : "noise",
+            "label" : "Noise",
+            "value" : "Quiet"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "far-croft",
+        "name" : "Far Croft",
+        "services" : [
+          {
+            "id" : "tent-pitch",
+            "minutes" : 1080,
+            "name" : "Tent pitch, one night",
+            "priceMinor" : 7200
+          }
+        ],
+        "summary" : "Overflow camping by the car park."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Dimblemere Folk Festival",
+    "search" : false,
+    "tagline" : "Festival camping",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -1,0 +1,101 @@
+{
+  "asks" : [
+    {
+      "ask" : "Sign the two of us up for the monthly supper club.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "find",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "supper-club",
+            "option" : "Pair",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "long-table-supper-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "events",
+  "household" : "h23",
+  "id" : "long-table-supper",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "long-table-supper.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "seats",
+            "label" : "Seats",
+            "value" : "Solo 1, Pair 2, Group 4"
+          }
+        ],
+        "id" : "supper-club",
+        "name" : "Monthly supper club",
+        "option" : {
+          "label" : "Membership",
+          "values" : [
+            "Solo",
+            "Pair",
+            "Group"
+          ]
+        },
+        "priceMinor" : 1650,
+        "summary" : "A set menu at one long table, first Friday of the month."
+      },
+      {
+        "id" : "wine-tasting",
+        "name" : "Monthly wine tasting",
+        "option" : {
+          "label" : "Membership",
+          "values" : [
+            "Solo",
+            "Group"
+          ]
+        },
+        "priceMinor" : 1400,
+        "summary" : "Six wines with a sommelier, last Thursday of the month."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Long Table Supper Club",
+    "party" : "Long Table",
+    "search" : false,
+    "tagline" : "Dinner with strangers, once a month",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

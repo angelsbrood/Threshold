@@ -1,0 +1,87 @@
+{
+  "asks" : [
+    {
+      "ask" : "Can you check for a direct train from Wyndle to Carrowby on Sundays?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "sundays",
+        "item" : "wyndle-carrowby",
+        "value" : "Hourly, direct"
+      },
+      "id" : "hexley-rail-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h14",
+  "id" : "hexley-rail",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "hexley-rail.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "sundays",
+            "label" : "Sundays",
+            "value" : "Hourly, direct"
+          },
+          {
+            "key" : "first",
+            "label" : "First train",
+            "value" : "07:05"
+          }
+        ],
+        "id" : "wyndle-carrowby",
+        "name" : "Wyndle to Carrowby line",
+        "summary" : "Direct, half-hourly Monday to Friday."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "sundays",
+            "label" : "Sundays",
+            "value" : "No trains"
+          },
+          {
+            "key" : "first",
+            "label" : "First train",
+            "value" : "08:20"
+          }
+        ],
+        "id" : "wyndle-fenstock",
+        "name" : "Wyndle to Fenstock line",
+        "summary" : "Calls at Carrowby."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Hexley Rail",
+    "search" : true,
+    "tagline" : "Train times across the county",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

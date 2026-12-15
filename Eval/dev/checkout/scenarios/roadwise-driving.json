@@ -1,0 +1,169 @@
+{
+  "asks" : [
+    {
+      "ask" : "Move my driving lesson DL-3318 to next Tuesday morning, please.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "action" : "move",
+        "reference" : "DL-3318",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 6
+        }
+      },
+      "id" : "roadwise-driving-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Cancel my mock test, DL-3342.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "action" : "cancel",
+        "reference" : "DL-3342"
+      },
+      "id" : "roadwise-driving-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Please cancel the mock test booked under DL-3342.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "roadwise-driving-a3",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "appointments",
+  "household" : "h16",
+  "id" : "roadwise-driving",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "email"
+    ],
+    "host" : "roadwise-driving.threshold.test",
+    "items" : [
+      {
+        "held" : {
+          "dayOffset" : 1,
+          "service" : "lesson",
+          "time" : "11:00"
+        },
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "lesson-dl3318",
+        "name" : "Thursday 11:00, driving lesson",
+        "reference" : "DL-3318",
+        "services" : [
+          {
+            "id" : "lesson",
+            "minutes" : 30,
+            "name" : "Driving lesson",
+            "priceMinor" : 0
+          }
+        ],
+        "summary" : "A half-hour driving lesson."
+      },
+      {
+        "held" : {
+          "dayOffset" : 5,
+          "service" : "mock-test",
+          "time" : "14:30"
+        },
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "test-dl3342",
+        "name" : "Monday 14:30, mock test",
+        "reference" : "DL-3342",
+        "services" : [
+          {
+            "id" : "mock-test",
+            "minutes" : 30,
+            "name" : "Mock test",
+            "priceMinor" : 0
+          }
+        ],
+        "summary" : "A mock driving test."
+      }
+    ],
+    "kind" : "change",
+    "name" : "Roadwise Driving School",
+    "search" : false,
+    "tagline" : "Your lessons and tests",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

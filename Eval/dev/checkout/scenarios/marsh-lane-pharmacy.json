@@ -1,0 +1,82 @@
+{
+  "asks" : [
+    {
+      "ask" : "What are Marsh Lane Pharmacy's opening hours on a Saturday?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "saturday",
+        "item" : "opening-hours",
+        "value" : "9am to 1pm"
+      },
+      "id" : "marsh-lane-pharmacy-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "care",
+  "household" : "h21",
+  "id" : "marsh-lane-pharmacy",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "marsh-lane-pharmacy.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "saturday",
+            "label" : "Saturdays",
+            "value" : "9am to 1pm"
+          },
+          {
+            "key" : "sunday",
+            "label" : "Sundays",
+            "value" : "Closed"
+          }
+        ],
+        "id" : "opening-hours",
+        "name" : "Opening hours",
+        "summary" : "When we're open."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "ready",
+            "label" : "Ready to collect",
+            "value" : "Within two working days"
+          }
+        ],
+        "id" : "repeat-prescriptions",
+        "name" : "Repeat prescriptions",
+        "summary" : "Ordering your regular medicines."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Marsh Lane Pharmacy",
+    "search" : true,
+    "tagline" : "Prescriptions, advice and opening times",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

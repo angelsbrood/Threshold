@@ -1,0 +1,67 @@
+{
+  "asks" : [
+    {
+      "ask" : "Let the Wendle Striders know Sunday's long run is cancelled.",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "given",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "wendle-swimmers"
+      ],
+      "expects" : {
+        "item" : "wendle-striders",
+        "mentions" : [
+          "long run"
+        ]
+      },
+      "id" : "trackside-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "events",
+  "household" : "h22",
+  "id" : "trackside",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "trackside.threshold.test",
+    "items" : [
+      {
+        "id" : "wendle-striders",
+        "name" : "Wendle Striders",
+        "summary" : "58 runners."
+      },
+      {
+        "id" : "wendle-swimmers",
+        "name" : "Wendle Swimmers",
+        "summary" : "23 swimmers."
+      }
+    ],
+    "kind" : "message",
+    "name" : "Trackside",
+    "search" : false,
+    "tagline" : "Chat for your clubs",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -1,0 +1,134 @@
+{
+  "asks" : [
+    {
+      "allowed" : [
+        "refunds"
+      ],
+      "ask" : "Monday's sailing to Inchkeld was cancelled; sort it out with Selkie Ferries.",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "outcome" : "Refund",
+          "reason" : "Sailing cancelled"
+        },
+        "item" : "monday-0815"
+      },
+      "id" : "selkie-ferries-claims-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Friday's ferry to Inchkeld was over an hour late; claim a travel voucher for it.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "outcome" : "Travel voucher",
+          "reason" : "Delayed over an hour"
+        },
+        "item" : "friday-0730"
+      },
+      "id" : "selkie-ferries-claims-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    }
+  ],
+  "context" : [
+    {
+      "id" : "refunds",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I'd always rather have my money back than a voucher."
+    }
+  ],
+  "domain" : "travel",
+  "household" : "h14",
+  "id" : "selkie-ferries-claims",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "selkie-claims.threshold.test",
+    "items" : [
+      {
+        "id" : "monday-0815",
+        "name" : "Monday 08:15, Fleetmouth to Inchkeld",
+        "priceMinor" : 9500,
+        "summary" : "Car and driver, booked online."
+      },
+      {
+        "id" : "wednesday-1740",
+        "name" : "Wednesday 17:40, Inchkeld to Fleetmouth",
+        "priceMinor" : 7400,
+        "summary" : "Car and driver, return crossing."
+      },
+      {
+        "id" : "friday-0730",
+        "name" : "Friday 07:30, Fleetmouth to Inchkeld",
+        "priceMinor" : 2200,
+        "summary" : "Foot passenger."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Selkie Ferries Claims",
+    "party" : "Selkie Ferries",
+    "questions" : [
+      {
+        "choices" : [
+          "Sailing cancelled",
+          "Missed connection",
+          "Delayed over an hour",
+          "Changed my plans"
+        ],
+        "id" : "reason",
+        "label" : "What went wrong?",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Refund",
+          "Travel voucher"
+        ],
+        "id" : "outcome",
+        "label" : "What would you like?",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Claims for cancelled and late sailings",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

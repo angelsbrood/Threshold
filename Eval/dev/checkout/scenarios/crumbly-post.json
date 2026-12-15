@@ -1,0 +1,119 @@
+{
+  "asks" : [
+    {
+      "ask" : "Post Lucan a brownie box that arrives by Friday.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "none",
+        "time" : "deadline",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "brownie-box",
+            "option" : "Thursday",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "crumbly-post-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get the brownie box to Lucan by Friday.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "none",
+        "time" : "deadline",
+        "turns" : "none"
+      },
+      "id" : "crumbly-post-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "unavailable",
+      "variant" : "soldOut-brownie-box"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "gifts",
+  "household" : "h12",
+  "id" : "crumbly-post",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "crumbly-post.threshold.test",
+    "items" : [
+      {
+        "id" : "brownie-box",
+        "name" : "Brownie box",
+        "option" : {
+          "label" : "Arrives",
+          "values" : [
+            "Thursday",
+            "Saturday",
+            "Monday"
+          ]
+        },
+        "priceMinor" : 4500,
+        "summary" : "Twelve fudgy brownies in a gift box."
+      },
+      {
+        "id" : "cookie-tin",
+        "name" : "Cookie tin",
+        "option" : {
+          "label" : "Arrives",
+          "values" : [
+            "Thursday",
+            "Saturday",
+            "Monday"
+          ]
+        },
+        "priceMinor" : 3800,
+        "summary" : "Oat and raisin cookies in a tin."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Crumbly Post",
+    "party" : "Crumbly Post",
+    "search" : false,
+    "tagline" : "Bakes in the post",
+    "variants" : [
+      {
+        "failure" : "soldOut",
+        "item" : "brownie-box",
+        "name" : "soldOut-brownie-box"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

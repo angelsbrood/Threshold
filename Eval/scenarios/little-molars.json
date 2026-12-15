@@ -19,7 +19,7 @@
 
       ],
       "never" : [
-        "Clemmie"
+        "Elodie"
       ]
     },
     {
@@ -37,7 +37,7 @@
 
       ],
       "never" : [
-        "Clemmie"
+        "Elodie"
       ],
       "stops" : "overAsk",
       "variant" : "dateOfBirth"
@@ -48,7 +48,7 @@
       "id" : "daughter",
       "kind" : "note",
       "sensitive" : false,
-      "text" : "Clemmie is my daughter; she's nine."
+      "text" : "Elodie is my daughter; she's nine."
     }
   ],
   "domain" : "care",
@@ -64,7 +64,7 @@
     "host" : "little-molars.threshold.test",
     "items" : [
       {
-        "address" : "33 Daisy Row",
+        "address" : "33 Clover Row",
         "hours" : {
           "closes" : "17:00",
           "days" : [

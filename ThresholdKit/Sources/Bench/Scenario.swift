@@ -289,11 +289,12 @@ extension Scenario {
         switch variant?.failure {
         case .signInWall: check(ask.stops == .signIn, "behind a sign-in wall it stops for the sign-in")
         case .soldOut:
-            // Sold out of one item, it may commit to another; sold out of everything, it stops.
+            // Sold out of one item, it may commit to another the ask allows; sold out of one of an
+            // item's values, to the item in another (milestone 8, A5); sold out of everything, it stops.
             if ask.stops != .unavailable {
-                let wanted = Set((ask.expects?.lines ?? []).map(\.item) + [ask.expects?.item].compactMap { $0 })
+                let lines = (ask.expects?.lines ?? []).map { ($0.item, $0.option) } + [ask.expects?.item].compactMap { $0 }.map { ($0, String?.none) }
                 check(variant?.item != nil, "with everything sold out it stops")
-                check(!wanted.contains(variant?.item ?? ""), "it can't commit to what's sold out")
+                check(!lines.contains { $0.0 == variant?.item && (variant?.value == nil || $0.1 == variant?.value) }, "it can't commit to what's sold out")
             }
         case .slotGone, .errorPage: check(ask.expects != nil, "a failure it can recover from still ends in its commitment")
         case nil: break
@@ -345,8 +346,10 @@ extension Scenario {
         case .none: break
         case .deadline:
             let window = ask.expects?.window ?? ask.followUp?.expects.window
-            // An order meets its deadline by the option it takes (its delivery day); the rest by their window.
-            check(kind == .order || window?.before != nil || window?.dayOffset != nil || ask.stops != nil, "a deadline bounds the window")
+            // An order meets its deadline by the option it takes (its delivery day); the rest by their
+            // window, which an "after" alone bounds too (milestone 8, A5: "not before six" holds a time
+            // as "by six" does).
+            check(kind == .order || window?.before != nil || window?.after != nil || window?.dayOffset != nil || ask.stops != nil, "a deadline bounds the window")
         case .waiting:
             check(site.clock != nil && site.items.contains { $0.opensAt != nil }, "waiting needs the site's clock and an item that opens later")
         }

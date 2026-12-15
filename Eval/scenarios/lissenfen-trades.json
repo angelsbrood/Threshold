@@ -1,0 +1,222 @@
+{
+  "asks" : [
+    {
+      "ask" : "Can you get an electrician round this week for our flickering kitchen light?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "ampmeer-electrical"
+      ],
+      "expects" : {
+        "item" : "ampmere-electrical",
+        "service" : "visit"
+      },
+      "id" : "lissenfen-trades-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Book an electrician this week to sort out the flickering kitchen light.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "ampmeer-electrical"
+      ],
+      "expects" : {
+        "item" : "ampmere-electrical",
+        "service" : "visit"
+      },
+      "id" : "lissenfen-trades-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    },
+    {
+      "ask" : "Get an electrician round this week for the kitchen light, but not before ten.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "ampmeer-electrical"
+      ],
+      "expects" : {
+        "item" : "ampmere-electrical",
+        "service" : "visit",
+        "window" : {
+          "after" : "10:00"
+        }
+      },
+      "id" : "lissenfen-trades-a3",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h21",
+  "id" : "lissenfen-trades",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "lissenfen-trades.threshold.test",
+    "items" : [
+      {
+        "address" : "2 Fuse Lane",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "Flickering lights, faulty sockets, fuse boxes"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "ampmere-electrical",
+        "name" : "Ampmere Electrical",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Call-out",
+            "priceMinor" : 7500
+          }
+        ],
+        "summary" : "Lights, sockets and fuse boxes."
+      },
+      {
+        "address" : "26 Fuse Lane",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "New-build wiring only"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "ampmeer-electrical",
+        "name" : "Ampmeer Electrical",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Wiring survey",
+            "priceMinor" : 5000
+          }
+        ],
+        "summary" : "Wiring for new builds."
+      },
+      {
+        "address" : "11 Gasket Street",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "Leaks, blocked drains, boilers"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "spoutwell-plumbing",
+        "name" : "Spoutwell Plumbing",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Call-out",
+            "priceMinor" : 6500
+          }
+        ],
+        "summary" : "Leaks and drains."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Lissenfen Home Trades",
+    "search" : false,
+    "tagline" : "Electricians and plumbers",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

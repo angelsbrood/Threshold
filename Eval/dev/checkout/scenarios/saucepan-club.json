@@ -1,0 +1,101 @@
+{
+  "asks" : [
+    {
+      "ask" : "We'd like weekly dinner kits that feed the two of us.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "find",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "recipe-kit",
+            "option" : "Medium",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "saucepan-club-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "subscriptions",
+  "household" : "h15",
+  "id" : "saucepan-club",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "saucepan-club.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "feeds",
+            "label" : "Feeds",
+            "value" : "Small 1, Medium 2, Large 4"
+          }
+        ],
+        "id" : "recipe-kit",
+        "name" : "Weekly recipe kit",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "Small",
+            "Medium",
+            "Large"
+          ]
+        },
+        "priceMinor" : 1650,
+        "summary" : "Three dinners with every ingredient weighed out."
+      },
+      {
+        "id" : "baking-kit",
+        "name" : "Weekly baking kit",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "Small",
+            "Large"
+          ]
+        },
+        "priceMinor" : 1400,
+        "summary" : "Everything for one pudding a week."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Saucepan Club",
+    "party" : "Saucepan Club",
+    "search" : false,
+    "tagline" : "Dinner kits, delivered weekly",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

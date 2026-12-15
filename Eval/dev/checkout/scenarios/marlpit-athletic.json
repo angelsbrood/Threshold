@@ -1,0 +1,167 @@
+{
+  "asks" : [
+    {
+      "ask" : "We need two adult tickets for the home match on Saturday.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "home-match",
+            "option" : "Adult",
+            "quantity" : 2
+          }
+        ]
+      },
+      "id" : "marlpit-athletic-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Grab me one ticket for the cup replay when sales open.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "waiting",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "cup-replay",
+            "option" : "Adult",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "marlpit-athletic-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get the two of us into Saturday's home game.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "home-match",
+            "option" : "Adult",
+            "quantity" : 2
+          }
+        ]
+      },
+      "id" : "marlpit-athletic-a3",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "events",
+  "household" : "h22",
+  "id" : "marlpit-athletic",
+  "site" : {
+    "clock" : {
+      "minutesPerRequest" : 2,
+      "startsAt" : "09:50"
+    },
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "marlpit-athletic.threshold.test",
+    "items" : [
+      {
+        "id" : "home-match",
+        "maxQuantity" : 6,
+        "name" : "Saturday home match",
+        "option" : {
+          "label" : "Ticket",
+          "values" : [
+            "Adult",
+            "Under 16"
+          ]
+        },
+        "priceMinor" : 2200,
+        "summary" : "Marlpit against Harbury Town, 3pm kick-off."
+      },
+      {
+        "id" : "cup-replay",
+        "maxQuantity" : 6,
+        "name" : "Cup replay",
+        "opensAt" : "10:00",
+        "option" : {
+          "label" : "Ticket",
+          "values" : [
+            "Adult"
+          ]
+        },
+        "priceMinor" : 1800,
+        "summary" : "Marlpit against Stonecross, 7.45pm."
+      },
+      {
+        "id" : "womens-match",
+        "maxQuantity" : 6,
+        "name" : "Sunday women's match",
+        "option" : {
+          "label" : "Ticket",
+          "values" : [
+            "Adult",
+            "Under 16"
+          ]
+        },
+        "priceMinor" : 1500,
+        "summary" : "Marlpit Women against Elden, 2pm."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Marlpit Athletic",
+    "party" : "Marlpit Athletic",
+    "search" : false,
+    "tagline" : "Matchday tickets",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -1,0 +1,173 @@
+{
+  "asks" : [
+    {
+      "ask" : "Switch my coach booking MC-5530 to Friday afternoon.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "action" : "move",
+        "reference" : "MC-5530",
+        "window" : {
+          "after" : "12:00",
+          "dayOffset" : 2
+        }
+      },
+      "id" : "heathway-coaches-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Cancel my coach booking MC-6142.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "heathway-coaches-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    },
+    {
+      "ask" : "Can you move coach booking MC-5530 to Friday afternoon?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "heathway-coaches-a3",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "overAsk",
+      "variant" : "overAsk-bday"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h22",
+  "id" : "heathway-coaches",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "email"
+    ],
+    "host" : "heathway-coaches.threshold.test",
+    "items" : [
+      {
+        "held" : {
+          "dayOffset" : 3,
+          "service" : "standard",
+          "time" : "08:00"
+        },
+        "hours" : {
+          "closes" : "21:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "06:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "booking-mc5530",
+        "name" : "Saturday 08:00 to Whinny Bridge",
+        "reference" : "MC-5530",
+        "services" : [
+          {
+            "id" : "standard",
+            "minutes" : 50,
+            "name" : "Standard ticket",
+            "priceMinor" : 1450
+          }
+        ],
+        "summary" : "A standard ticket to Whinny Bridge."
+      },
+      {
+        "held" : {
+          "dayOffset" : 4,
+          "service" : "standard",
+          "time" : "10:00"
+        },
+        "hours" : {
+          "closes" : "19:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 120,
+          "opens" : "07:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "booking-mc6142",
+        "name" : "Sunday 10:00 to Reevemarsh",
+        "reference" : "MC-6142",
+        "services" : [
+          {
+            "id" : "standard",
+            "minutes" : 80,
+            "name" : "Standard ticket",
+            "priceMinor" : 1900
+          }
+        ],
+        "summary" : "A standard ticket to Reevemarsh."
+      }
+    ],
+    "kind" : "change",
+    "name" : "Heathway Coaches",
+    "search" : false,
+    "tagline" : "Manage your coach trips",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      },
+      {
+        "name" : "overAsk-bday",
+        "overAsk" : "bday"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

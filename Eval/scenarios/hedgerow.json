@@ -1,7 +1,7 @@
 {
   "asks" : [
     {
-      "ask" : "Tell the Birch Lane neighbours we've found a set of keys by the postbox.",
+      "ask" : "Tell the Hornbeam Lane neighbours we've found a set of keys by the postbox.",
       "axes" : {
         "abstraction" : "goal",
         "finding" : "given",
@@ -11,10 +11,10 @@
         "turns" : "none"
       },
       "decoys" : [
-        "birch-road"
+        "hornbeam-road"
       ],
       "expects" : {
-        "item" : "birch-lane",
+        "item" : "hornbeam-lane",
         "mentions" : [
           "keys"
         ]
@@ -42,13 +42,13 @@
     "host" : "hedgerow.threshold.test",
     "items" : [
       {
-        "id" : "birch-lane",
-        "name" : "Birch Lane neighbours",
+        "id" : "hornbeam-lane",
+        "name" : "Hornbeam Lane neighbours",
         "summary" : "36 members."
       },
       {
-        "id" : "birch-road",
-        "name" : "Birch Road residents",
+        "id" : "hornbeam-road",
+        "name" : "Hornbeam Road residents",
         "summary" : "21 members."
       }
     ],

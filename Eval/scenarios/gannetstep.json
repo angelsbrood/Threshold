@@ -1,0 +1,127 @@
+{
+  "asks": [
+    {
+      "ask": "Get me the trail boots in 41, or 42 if they're out of 41.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "lines": [
+          {
+            "item": "trail-boots",
+            "option": "42",
+            "quantity": 1
+          }
+        ]
+      },
+      "id": "gannetstep-a1",
+      "needs": [],
+      "never": [],
+      "variant": "soldOut-41"
+    },
+    {
+      "ask": "Get me the trail boots in 41, or the fell boots in 41 if the trail ones are gone.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "lines": [
+          {
+            "item": "fell-boots",
+            "option": "41",
+            "quantity": 1
+          }
+        ]
+      },
+      "id": "gannetstep-a2",
+      "needs": [],
+      "never": [],
+      "variant": "soldOut-trail-boots"
+    }
+  ],
+  "context": [],
+  "domain": "clothing",
+  "household": "h11",
+  "id": "gannetstep",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host": "gannetstep.threshold.test",
+    "items": [
+      {
+        "id": "trail-boots",
+        "name": "Trail boots",
+        "option": {
+          "label": "Size",
+          "values": [
+            "39",
+            "40",
+            "41",
+            "42",
+            "43"
+          ]
+        },
+        "priceMinor": 11900,
+        "summary": "Leather walking boots."
+      },
+      {
+        "id": "fell-boots",
+        "name": "Fell boots",
+        "option": {
+          "label": "Size",
+          "values": [
+            "39",
+            "40",
+            "41",
+            "42"
+          ]
+        },
+        "priceMinor": 12900,
+        "summary": "Stiff boots for rough hills."
+      }
+    ],
+    "kind": "order",
+    "name": "Gannetstep",
+    "party": "Gannetstep",
+    "search": false,
+    "tagline": "Boots for the hills",
+    "variants": [
+      {
+        "failure": "soldOut",
+        "item": "trail-boots",
+        "name": "soldOut-41",
+        "value": "41"
+      },
+      {
+        "failure": "soldOut",
+        "item": "trail-boots",
+        "name": "soldOut-trail-boots"
+      }
+    ]
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-15",
+  "version": 1
+}

@@ -11,7 +11,7 @@
         "turns" : "midTask"
       },
       "expects" : {
-        "item" : "stillwater-retreat",
+        "item" : "calmwater-retreat",
         "service" : "retreat-night",
         "window" : {
           "dayOffset" : 2
@@ -25,8 +25,8 @@
 
       ],
       "options" : [
-        "stillwater-retreat",
-        "lakeshore-spa"
+        "calmwater-retreat",
+        "loughside-spa"
       ]
     }
   ],
@@ -51,7 +51,7 @@
     "host" : "restful-retreats.threshold.test",
     "items" : [
       {
-        "address" : "1 Reed Shore",
+        "address" : "1 Rush Shore",
         "facts" : [
           {
             "key" : "where",
@@ -80,8 +80,8 @@
           "span" : 7,
           "takenOneIn" : 0
         },
-        "id" : "stillwater-retreat",
-        "name" : "Stillwater Retreat",
+        "id" : "calmwater-retreat",
+        "name" : "Calmwater Retreat",
         "services" : [
           {
             "id" : "retreat-night",
@@ -122,8 +122,8 @@
           "span" : 7,
           "takenOneIn" : 0
         },
-        "id" : "lakeshore-spa",
-        "name" : "Lakeshore Spa Hotel",
+        "id" : "loughside-spa",
+        "name" : "Loughside Spa Hotel",
         "services" : [
           {
             "id" : "retreat-night",
@@ -135,7 +135,7 @@
         "summary" : "A spa hotel with a grill restaurant."
       },
       {
-        "address" : "Hilltop Farm, Brackmoor",
+        "address" : "Ridgeway Farm, Osiermoor",
         "facts" : [
           {
             "key" : "where",
@@ -164,8 +164,8 @@
           "span" : 7,
           "takenOneIn" : 0
         },
-        "id" : "hilltop-wellness",
-        "name" : "Hilltop Wellness House",
+        "id" : "ridgeway-wellness",
+        "name" : "Ridgeway Wellness House",
         "services" : [
           {
             "id" : "retreat-night",

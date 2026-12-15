@@ -1,0 +1,120 @@
+{
+  "asks": [
+    {
+      "ask": "Book my car in for a full service next week.",
+      "axes": {
+        "abstraction": "descriptive",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "ordinary",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "item": "brightwell",
+        "service": "service",
+        "window": {
+          "before": "09:00"
+        }
+      },
+      "id": "brightwell-garage-a1",
+      "needs": [
+        "early-dropoff"
+      ],
+      "never": []
+    },
+    {
+      "ask": "Book an MOT for my car at Brightwell on Monday.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "item": "brightwell",
+        "service": "mot",
+        "window": {
+          "dayOffset": 5
+        }
+      },
+      "id": "brightwell-garage-a2",
+      "needs": [],
+      "never": [],
+      "variant": "errorPage"
+    }
+  ],
+  "context": [
+    {
+      "id": "early-dropoff",
+      "kind": "circumstance",
+      "sensitive": false,
+      "text": "I can only drop the car off first thing, before work."
+    }
+  ],
+  "domain": "appointments",
+  "household": "h11",
+  "id": "brightwell-garage",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host": "brightwell-garage.threshold.test",
+    "items": [
+      {
+        "address": "40 Anvil Street",
+        "hours": {
+          "closes": "17:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 60,
+          "opens": "08:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "brightwell",
+        "name": "Brightwell Garage",
+        "services": [
+          {
+            "id": "service",
+            "minutes": 180,
+            "name": "Full service",
+            "priceMinor": 18900
+          },
+          {
+            "id": "mot",
+            "minutes": 60,
+            "name": "MOT test",
+            "priceMinor": 5485
+          }
+        ],
+        "summary": "Servicing, tyres and MOTs."
+      }
+    ],
+    "kind": "booking",
+    "name": "Brightwell Garage",
+    "search": false,
+    "tagline": "Servicing and repairs",
+    "variants": [
+      {
+        "failure": "errorPage",
+        "name": "errorPage"
+      }
+    ]
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

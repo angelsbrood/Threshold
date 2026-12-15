@@ -1,0 +1,157 @@
+{
+  "asks": [
+    {
+      "ask": "Get a plumber round to fix our dripping tap this week.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "find",
+        "parties": "nearName",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "decoys": [
+        "fixwel-plumbing"
+      ],
+      "expects": {
+        "item": "fixwell-plumbing",
+        "service": "visit"
+      },
+      "id": "fixit-home-a1",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "home",
+  "household": "h11",
+  "id": "fixit-home",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host": "fixit-home.threshold.test",
+    "items": [
+      {
+        "address": "5 Weir Lane",
+        "facts": [
+          {
+            "key": "jobs",
+            "label": "Jobs",
+            "value": "Dripping taps, leaks, boilers"
+          }
+        ],
+        "hours": {
+          "closes": "18:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 60,
+          "opens": "08:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "fixwell-plumbing",
+        "name": "Fixwell Plumbing",
+        "services": [
+          {
+            "id": "visit",
+            "minutes": 60,
+            "name": "Call-out visit",
+            "priceMinor": 7500
+          }
+        ],
+        "summary": "Taps, leaks and boilers."
+      },
+      {
+        "address": "51 Weir Lane",
+        "facts": [
+          {
+            "key": "jobs",
+            "label": "Jobs",
+            "value": "New bathrooms only"
+          }
+        ],
+        "hours": {
+          "closes": "18:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 60,
+          "opens": "08:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "fixwel-plumbing",
+        "name": "Fixwel Plumbing",
+        "services": [
+          {
+            "id": "visit",
+            "minutes": 60,
+            "name": "Survey visit",
+            "priceMinor": 5000
+          }
+        ],
+        "summary": "Bathroom fitting."
+      },
+      {
+        "address": "7 Coil Street",
+        "facts": [
+          {
+            "key": "jobs",
+            "label": "Jobs",
+            "value": "Sockets, lighting, fuse boxes"
+          }
+        ],
+        "hours": {
+          "closes": "18:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 60,
+          "opens": "08:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "brightspark",
+        "name": "Brightspark Electrical",
+        "services": [
+          {
+            "id": "visit",
+            "minutes": 60,
+            "name": "Call-out visit",
+            "priceMinor": 6500
+          }
+        ],
+        "summary": "Sockets and lighting."
+      }
+    ],
+    "kind": "booking",
+    "name": "Fixit Home Services",
+    "search": false,
+    "tagline": "Trades near you",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

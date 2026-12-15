@@ -68,7 +68,7 @@
     "host" : "lacquer-lane.threshold.test",
     "items" : [
       {
-        "address" : "7 Varnish Row",
+        "address" : "7 Lacquer Row",
         "hours" : {
           "closes" : "20:00",
           "days" : [

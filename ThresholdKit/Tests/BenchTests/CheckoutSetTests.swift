@@ -14,8 +14,8 @@ import Testing
 struct CheckoutSetTests {
     static let eval = EvalFolder(evalRoot)
 
-    static func scenarios() throws -> [String: Scenario] {
-        Dictionary(uniqueKeysWithValues: try ScenarioFolder.load(evalRoot.appending(path: "scenarios")).flatMap(\.scenarios).map { ($0.id, $0) })
+    static func scenarios(_ folder: URL = evalRoot.appending(path: "scenarios")) throws -> [String: Scenario] {
+        Dictionary(uniqueKeysWithValues: try ScenarioFolder.load(folder).flatMap(\.scenarios).map { ($0.id, $0) })
     }
 
     /// The commitment changed as an agent might get it wrong: another count, provider, recipient,
@@ -79,7 +79,9 @@ struct CheckoutSetTests {
     @Test("The set's labels are its records': each relabelled from its own commitment, frame and scenario, and a mutation caught")
     func setRecords() throws {
         let set = try CheckoutSet.load(Self.eval)
-        let scenarios = try Self.scenarios()
+        // Labelled by the scenarios as the passes ran them, which the set keeps, one file for each site.
+        let scenarios = try Self.scenarios(CheckoutSet.scenarios(Self.eval))
+        #expect(Set(scenarios.values.map(\.file.id)) == Set(set.items.map(\.site)))
         #expect(set.items.count >= 400 && Set(set.items.map(\.id)).count == set.items.count)
         #expect(Set(set.items.map(\.kind)) == Set(KitKind.allCases))
         #expect(set.passes.allSatisfy { !$0.contains("-b9") } && !set.judge.isEmpty)

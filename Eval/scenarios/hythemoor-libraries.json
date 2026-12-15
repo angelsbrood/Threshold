@@ -1,0 +1,106 @@
+{
+  "asks" : [
+    {
+      "ask" : "I'd like a library card at whichever branch stays open late on Thursdays.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "branch" : "Wendlebrook",
+          "type" : "Adult"
+        },
+        "item" : "membership"
+      },
+      "id" : "hythemoor-libraries-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get me a Hythemoor library card at the branch open late on Thursdays.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "hythemoor-libraries-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "overAsk",
+      "variant" : "overAsk-organization"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "forms",
+  "household" : "h23",
+  "id" : "hythemoor-libraries",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "hythemoor-libraries.threshold.test",
+    "items" : [
+      {
+        "id" : "membership",
+        "name" : "Library membership",
+        "summary" : "Borrow from any branch. Only Wendlebrook stays open late on Thursdays."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Hythemoor Libraries",
+    "party" : "Hythemoor Libraries",
+    "questions" : [
+      {
+        "choices" : [
+          "Town Hall",
+          "Weirgate",
+          "Wendlebrook"
+        ],
+        "id" : "branch",
+        "label" : "Your local branch",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Adult",
+          "Under 16"
+        ],
+        "id" : "type",
+        "label" : "Membership type",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Books, films and quiet places to work",
+    "variants" : [
+      {
+        "name" : "overAsk-organization",
+        "overAsk" : "organization"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

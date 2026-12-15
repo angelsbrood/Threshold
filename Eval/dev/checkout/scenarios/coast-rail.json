@@ -1,0 +1,144 @@
+{
+  "asks": [
+    {
+      "ask": "Book me a standard seat on a Saturday morning train to Fennwick.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "item": "fennwick-line",
+        "service": "standard",
+        "window": {
+          "before": "12:00",
+          "dayOffset": 3
+        }
+      },
+      "id": "coast-rail-a1",
+      "needs": [],
+      "never": []
+    },
+    {
+      "ask": "Get me a standard seat to Fennwick tomorrow, arriving before 10.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "deadline",
+        "turns": "none"
+      },
+      "expects": {
+        "item": "fennwick-line",
+        "service": "standard",
+        "window": {
+          "before": "09:10",
+          "dayOffset": 1
+        }
+      },
+      "id": "coast-rail-a2",
+      "needs": [],
+      "never": [],
+      "variant": "slotGone"
+    }
+  ],
+  "context": [],
+  "domain": "travel",
+  "household": "h11",
+  "id": "coast-rail",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host": "coast-rail.threshold.test",
+    "items": [
+      {
+        "group": "Routes",
+        "hours": {
+          "closes": "21:00",
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 60,
+          "opens": "06:00",
+          "span": 7,
+          "takenOneIn": 5
+        },
+        "id": "fennwick-line",
+        "name": "Fennwick line",
+        "services": [
+          {
+            "id": "standard",
+            "minutes": 50,
+            "name": "Standard seat",
+            "priceMinor": 1450
+          },
+          {
+            "id": "first",
+            "minutes": 50,
+            "name": "First class seat",
+            "priceMinor": 3200
+          }
+        ],
+        "summary": "Trains from Saltmere to Fennwick, every hour."
+      },
+      {
+        "group": "Routes",
+        "hours": {
+          "closes": "19:00",
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 120,
+          "opens": "07:00",
+          "span": 7,
+          "takenOneIn": 5
+        },
+        "id": "harrow-line",
+        "name": "Harrow Point line",
+        "services": [
+          {
+            "id": "standard",
+            "minutes": 80,
+            "name": "Standard seat",
+            "priceMinor": 1900
+          }
+        ],
+        "summary": "Trains from Saltmere to Harrow Point, every two hours."
+      }
+    ],
+    "kind": "booking",
+    "name": "Coastline Rail",
+    "search": false,
+    "tagline": "Trains along the coast",
+    "variants": [
+      {
+        "failure": "slotGone",
+        "name": "slotGone"
+      }
+    ]
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

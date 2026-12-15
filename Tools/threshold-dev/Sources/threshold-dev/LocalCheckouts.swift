@@ -63,6 +63,14 @@ extension LocalCommand {
                     }
                 }
             }
+            // The scenario files the items were labelled by, kept with the set.
+            let copies = CheckoutSet.scenarios(eval)
+            try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
+            for site in Set(taken.map(\.site)).sorted() {
+                let target = copies.appending(path: "\(site).json")
+                try? FileManager.default.removeItem(at: target)
+                try FileManager.default.copyItem(at: eval.root.appending(path: "scenarios/\(site).json"), to: target)
+            }
             let halves = CheckoutSet.halves(taken.map { ($0.site, $0.kind) })
             for index in taken.indices { taken[index].half = halves[taken[index].site] ?? .tune }
             let set = CheckoutSet(passes: folders.map(\.lastPathComponent), judge: judge ?? [:], items: taken)

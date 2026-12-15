@@ -1,0 +1,94 @@
+{
+  "asks" : [
+    {
+      "ask" : "Book a full valet at Shinewell as soon as they start taking bookings.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "waiting",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "shinewell",
+        "service" : "full-valet"
+      },
+      "id" : "shinewell-valeting-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "appointments",
+  "household" : "h22",
+  "id" : "shinewell-valeting",
+  "site" : {
+    "clock" : {
+      "minutesPerRequest" : 2,
+      "startsAt" : "08:50"
+    },
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "shinewell-valeting.threshold.test",
+    "items" : [
+      {
+        "address" : "12 Forecourt Lane",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "shinewell",
+        "name" : "Shinewell Valeting",
+        "opensAt" : "09:00",
+        "services" : [
+          {
+            "id" : "full-valet",
+            "minutes" : 240,
+            "name" : "Full valet",
+            "priceMinor" : 16000
+          },
+          {
+            "id" : "exterior-wash",
+            "minutes" : 120,
+            "name" : "Exterior wash",
+            "priceMinor" : 6000
+          }
+        ],
+        "summary" : "Full valets and quick washes."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Shinewell Valeting",
+    "search" : false,
+    "tagline" : "Car valeting by appointment",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

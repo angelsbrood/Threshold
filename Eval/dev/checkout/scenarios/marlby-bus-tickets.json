@@ -1,0 +1,86 @@
+{
+  "asks" : [
+    {
+      "ask" : "Does a Marlby Buses weekly ticket cover the night buses?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "night-buses",
+        "item" : "weekly-ticket",
+        "value" : "Included, on every route"
+      },
+      "id" : "marlby-bus-tickets-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h15",
+  "id" : "marlby-bus-tickets",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "marlby-buses.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "night-buses",
+            "label" : "Night buses",
+            "value" : "Included, on every route"
+          },
+          {
+            "key" : "price",
+            "label" : "Price",
+            "value" : "$22 a week"
+          }
+        ],
+        "id" : "weekly-ticket",
+        "name" : "Weekly ticket",
+        "summary" : "Unlimited travel for seven days."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "night-buses",
+            "label" : "Night buses",
+            "value" : "Included, on every route"
+          }
+        ],
+        "id" : "month-ticket",
+        "name" : "Month ticket",
+        "summary" : "Unlimited travel for a calendar month."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Marlby Buses",
+    "search" : true,
+    "tagline" : "Tickets and fares",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

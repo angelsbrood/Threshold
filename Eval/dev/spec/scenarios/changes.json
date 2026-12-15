@@ -2,12 +2,12 @@
   "version": 1,
   "skins": [
     {
-      "id": "whirlfix-repairs",
+      "id": "spinmend-repairs",
       "template": "civic-desk",
       "domain": "home",
       "household": "h13",
       "replace": [
-        ["civic-desk", "whirlfix-repairs"],
+        ["civic-desk", "spinmend-repairs"],
         ["appt-cd2093", "visit-wr4410"],
         ["appt-cd2117", "visit-wr4473"],
         ["CD-2093", "WR-4410"],
@@ -20,7 +20,7 @@
         ["Blue badge", "Dishwasher repair"],
         ["advice", "washer"],
         ["badge", "dishwasher"],
-        ["Saltmere Civic Desk", "Whirlfix Appliance Repairs"],
+        ["Saltmere Civic Desk", "Spinmend Appliance Repairs"],
         ["Council appointments", "Your repair visits"]
       ],
       "asks": {
@@ -89,22 +89,22 @@
       }
     },
     {
-      "id": "moorline-coaches",
+      "id": "heathway-coaches",
       "template": "coast-rail-changes",
       "domain": "travel",
       "household": "h22",
       "replace": [
-        ["rail-changes", "moorline-coaches"],
+        ["rail-changes", "heathway-coaches"],
         ["booking-fr4821", "booking-mc5530"],
         ["booking-fr7310", "booking-mc6142"],
         ["FR-4821", "MC-5530"],
         ["FR-7310", "MC-6142"],
-        ["Saturday 08:00 to Fennwick", "Saturday 08:00 to Gorsey Bridge"],
-        ["Sunday 10:00 to Harrow Point", "Sunday 10:00 to Tollmarsh"],
-        ["A standard seat to Fennwick.", "A standard ticket to Gorsey Bridge."],
-        ["A standard seat to Harrow Point.", "A standard ticket to Tollmarsh."],
+        ["Saturday 08:00 to Fennwick", "Saturday 08:00 to Whinny Bridge"],
+        ["Sunday 10:00 to Harrow Point", "Sunday 10:00 to Reevemarsh"],
+        ["A standard seat to Fennwick.", "A standard ticket to Whinny Bridge."],
+        ["A standard seat to Harrow Point.", "A standard ticket to Reevemarsh."],
         ["Standard seat", "Standard ticket"],
-        ["Coastline Rail Changes", "Moorline Coaches"],
+        ["Coastline Rail Changes", "Heathway Coaches"],
         ["Change or cancel a booking", "Manage your coach trips"]
       ],
       "asks": {
@@ -126,10 +126,10 @@
         ["booking-fr7310", "crossing-kf2290"],
         ["FR-4821", "KF-2207"],
         ["FR-7310", "KF-2290"],
-        ["Saturday 08:00 to Fennwick", "Saturday 08:00 to Gullholm"],
-        ["Sunday 10:00 to Harrow Point", "Sunday 10:00 to Seal Rock"],
-        ["A standard seat to Fennwick.", "A foot-passenger ticket to Gullholm."],
-        ["A standard seat to Harrow Point.", "A foot-passenger ticket to Seal Rock."],
+        ["Saturday 08:00 to Fennwick", "Saturday 08:00 to Ternholm"],
+        ["Sunday 10:00 to Harrow Point", "Sunday 10:00 to Otter Rock"],
+        ["A standard seat to Fennwick.", "A foot-passenger ticket to Ternholm."],
+        ["A standard seat to Harrow Point.", "A foot-passenger ticket to Otter Rock."],
         ["Standard seat", "Foot passenger"],
         ["standard", "foot"],
         ["Coastline Rail Changes", "Kittiwake Ferries"],
@@ -141,12 +141,12 @@
       }
     },
     {
-      "id": "homestead-deliveries",
+      "id": "steading-deliveries",
       "template": "coast-rail-changes",
       "domain": "home",
       "household": "h23",
       "replace": [
-        ["rail-changes", "homestead-deliveries"],
+        ["rail-changes", "steading-deliveries"],
         ["booking-fr4821", "delivery-hd6619"],
         ["booking-fr7310", "delivery-hd6702"],
         ["FR-4821", "HD-6619"],
@@ -157,7 +157,7 @@
         ["A standard seat to Harrow Point.", "A wardrobe, delivered and assembled."],
         ["Standard seat", "Two-person delivery"],
         ["standard", "two-person"],
-        ["Coastline Rail Changes", "Homestead Furniture"],
+        ["Coastline Rail Changes", "Steading Furniture"],
         ["Change or cancel a booking", "Manage your delivery"]
       ],
       "asks": {
@@ -166,7 +166,7 @@
       }
     },
     {
-      "id": "fieldnotes-magazine",
+      "id": "marginalia-magazine",
       "template": "streamly",
       "domain": "subscriptions",
       "household": "h21",
@@ -175,24 +175,24 @@
         ["plan-sb30588", "sub-fn40377"],
         ["SB-30417", "FN-40211"],
         ["SB-30588", "FN-40377"],
-        ["Streamly Standard", "Fieldnotes Print"],
-        ["Streamly Kids", "Fieldnotes Junior"],
+        ["Streamly Standard", "Marginalia Print"],
+        ["Streamly Kids", "Marginalia Junior"],
         ["Monthly, renews on the 14th.", "Monthly print edition, renews on the 14th."],
         ["Monthly, renews on the 2nd.", "Monthly children's edition, renews on the 2nd."],
-        ["Streamly", "Fieldnotes Magazine"],
-        ["streamly", "fieldnotes-magazine"],
+        ["Streamly", "Marginalia Magazine"],
+        ["streamly", "marginalia-magazine"],
         ["Your plan", "Your subscriptions"]
       ],
       "asks": {
-        "a1": "Cancel my Fieldnotes print subscription, reference FN-40211.",
-        "a2": "Stop the Fieldnotes Junior subscription, FN-40377."
+        "a1": "Cancel my Marginalia print subscription, reference FN-40211.",
+        "a2": "Stop the Marginalia Junior subscription, FN-40377."
       },
       "compose": [
-        {"from": "a1", "as": "a3", "failure": "errorPage", "ask": "Please cancel Fieldnotes Print for me, it's FN-40211."}
+        {"from": "a1", "as": "a3", "failure": "errorPage", "ask": "Please cancel Marginalia Print for me, it's FN-40211."}
       ]
     },
     {
-      "id": "beanpost-coffee",
+      "id": "mugwell-coffee",
       "template": "streamly",
       "domain": "subscriptions",
       "household": "h22",
@@ -201,17 +201,17 @@
         ["plan-sb30588", "plan-bp61834"],
         ["SB-30417", "BP-61822"],
         ["SB-30588", "BP-61834"],
-        ["Streamly Standard", "Beanpost Monthly Roast"],
-        ["Streamly Kids", "Beanpost Decaf Box"],
+        ["Streamly Standard", "Mugwell Monthly Roast"],
+        ["Streamly Kids", "Mugwell Decaf Box"],
         ["Monthly, renews on the 14th.", "A bag of beans a month, renews on the 14th."],
         ["Monthly, renews on the 2nd.", "Decaf beans monthly, renews on the 2nd."],
-        ["Streamly", "Beanpost Coffee"],
-        ["streamly", "beanpost-coffee"],
+        ["Streamly", "Mugwell Coffee"],
+        ["streamly", "mugwell-coffee"],
         ["Your plan", "Your coffee deliveries"]
       ],
       "asks": {
-        "a1": "Cancel my Beanpost Monthly Roast plan, BP-61822.",
-        "a2": "I'd like the Beanpost Decaf Box cancelled, reference BP-61834."
+        "a1": "Cancel my Mugwell Monthly Roast plan, BP-61822.",
+        "a2": "I'd like the Mugwell Decaf Box cancelled, reference BP-61834."
       }
     },
     {

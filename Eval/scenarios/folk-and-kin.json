@@ -1,7 +1,7 @@
 {
   "asks" : [
     {
-      "ask" : "Message the Hartley cousins to say we've landed safely.",
+      "ask" : "Message the Penhallow cousins to say we've landed safely.",
       "axes" : {
         "abstraction" : "goal",
         "finding" : "given",
@@ -11,15 +11,15 @@
         "turns" : "none"
       },
       "decoys" : [
-        "hartley-road"
+        "penhallow-road"
       ],
       "expects" : {
-        "item" : "hartley-cousins",
+        "item" : "penhallow-cousins",
         "mentions" : [
           "landed"
         ]
       },
-      "id" : "kith-and-kin-a1",
+      "id" : "folk-and-kin-a1",
       "needs" : [
 
       ],
@@ -33,27 +33,27 @@
   ],
   "domain" : "messages",
   "household" : "h12",
-  "id" : "kith-and-kin",
+  "id" : "folk-and-kin",
   "site" : {
     "currency" : "USD",
     "fields" : [
 
     ],
-    "host" : "kith-and-kin.threshold.test",
+    "host" : "folk-and-kin.threshold.test",
     "items" : [
       {
-        "id" : "hartley-cousins",
-        "name" : "Hartley cousins",
+        "id" : "penhallow-cousins",
+        "name" : "Penhallow cousins",
         "summary" : "12 members."
       },
       {
-        "id" : "hartley-road",
-        "name" : "Hartley Road allotments",
+        "id" : "penhallow-road",
+        "name" : "Penhallow Road allotments",
         "summary" : "30 members."
       }
     ],
     "kind" : "message",
-    "name" : "Kith & Kin",
+    "name" : "Folk & Kin",
     "search" : false,
     "tagline" : "Family group chats",
     "variants" : [

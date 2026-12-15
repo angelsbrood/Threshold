@@ -208,6 +208,9 @@ public struct CheckoutSet: Codable, Sendable {
     public static func folder(_ eval: EvalFolder) -> URL { eval.folder(.dev).appending(path: "checkout") }
     public static func file(_ eval: EvalFolder) -> URL { folder(eval).appending(path: "checkouts.json") }
     public static func frames(_ eval: EvalFolder) -> URL { folder(eval).appending(path: "frames") }
+    /// The scenario files its items were labelled by, as the passes ran them: the set keeps its
+    /// own copies (milestone 8, A5), so re-skinning `Eval/scenarios/` leaves its labels standing.
+    public static func scenarios(_ eval: EvalFolder) -> URL { folder(eval).appending(path: "scenarios") }
 
     public static func load(_ eval: EvalFolder) throws -> CheckoutSet {
         guard let data = try? Data(contentsOf: file(eval)) else { throw SetError.missing("dev/checkout/checkouts.json") }

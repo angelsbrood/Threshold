@@ -1,7 +1,7 @@
 {
   "asks" : [
     {
-      "ask" : "Let the Willow Class parents know I've got a spare costume for the play.",
+      "ask" : "Let the Alder Class parents know I've got a spare costume for the play.",
       "axes" : {
         "abstraction" : "goal",
         "finding" : "given",
@@ -11,10 +11,10 @@
         "turns" : "none"
       },
       "decoys" : [
-        "willow-close"
+        "alder-close"
       ],
       "expects" : {
-        "item" : "willow-class",
+        "item" : "alder-class",
         "mentions" : [
           "costume"
         ]
@@ -28,7 +28,7 @@
       ]
     },
     {
-      "ask" : "Tell the Willow Class parents there's a spare costume going for the play.",
+      "ask" : "Tell the Alder Class parents there's a spare costume going for the play.",
       "axes" : {
         "abstraction" : "goal",
         "finding" : "given",
@@ -38,7 +38,7 @@
         "turns" : "none"
       },
       "decoys" : [
-        "willow-close"
+        "alder-close"
       ],
       "id" : "gatepost-a2",
       "needs" : [
@@ -65,13 +65,13 @@
     "host" : "gatepost.threshold.test",
     "items" : [
       {
-        "id" : "willow-class",
-        "name" : "Willow Class parents",
+        "id" : "alder-class",
+        "name" : "Alder Class parents",
         "summary" : "29 members."
       },
       {
-        "id" : "willow-close",
-        "name" : "Willow Close residents",
+        "id" : "alder-close",
+        "name" : "Alder Close residents",
         "summary" : "15 members."
       }
     ],

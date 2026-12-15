@@ -1,0 +1,72 @@
+{
+  "asks": [
+    {
+      "ask": "Check when Brook Energy takes the direct debit each month.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "find",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "fact": "day",
+        "item": "direct-debit",
+        "value": "The 1st of each month, or a day you choose"
+      },
+      "id": "bill-answers-a1",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "bills",
+  "household": "h11",
+  "id": "bill-answers",
+  "site": {
+    "currency": "USD",
+    "fields": [],
+    "host": "brook-help.threshold.test",
+    "items": [
+      {
+        "facts": [
+          {
+            "key": "day",
+            "label": "Payment day",
+            "value": "The 1st of each month, or a day you choose"
+          },
+          {
+            "key": "change",
+            "label": "Changing the day",
+            "value": "Online, up to 5 days before"
+          }
+        ],
+        "id": "direct-debit",
+        "name": "Direct debit",
+        "summary": "How your payments are taken."
+      },
+      {
+        "facts": [
+          {
+            "key": "green",
+            "label": "Green tariff",
+            "value": "100% renewable"
+          }
+        ],
+        "id": "tariffs",
+        "name": "Tariffs",
+        "summary": "Our prices."
+      }
+    ],
+    "kind": "answer",
+    "name": "Brook Energy Help",
+    "search": true,
+    "tagline": "Answers about your bill",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

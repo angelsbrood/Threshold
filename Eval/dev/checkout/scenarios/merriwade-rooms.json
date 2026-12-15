@@ -1,0 +1,192 @@
+{
+  "asks" : [
+    {
+      "ask" : "Find a bike-friendly place by the river for Friday night, and let me choose.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "midTask"
+      },
+      "expects" : {
+        "item" : "willowbank-house",
+        "service" : "double",
+        "window" : {
+          "dayOffset" : 2
+        }
+      },
+      "id" : "merriwade-rooms-a1",
+      "needs" : [
+        "bike-storage"
+      ],
+      "never" : [
+
+      ],
+      "options" : [
+        "willowbank-house",
+        "ferrymans-rooms"
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "bike-storage",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I always travel with my bike, so I need somewhere safe to keep it."
+    }
+  ],
+  "domain" : "travel",
+  "household" : "h21",
+  "id" : "merriwade-rooms",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "merriwade-rooms.threshold.test",
+    "items" : [
+      {
+        "address" : "3 Towpath Walk",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "On the river"
+          },
+          {
+            "key" : "bikes",
+            "label" : "Bikes",
+            "value" : "Locked bike shed"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "willowbank-house",
+        "name" : "Willowbank House",
+        "services" : [
+          {
+            "id" : "double",
+            "minutes" : 1080,
+            "name" : "Double room with breakfast",
+            "priceMinor" : 11800
+          }
+        ],
+        "summary" : "A guesthouse on the riverbank."
+      },
+      {
+        "address" : "11 Ferry Lane",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "On the river"
+          },
+          {
+            "key" : "bikes",
+            "label" : "Bikes",
+            "value" : "No bike storage"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "ferrymans-rooms",
+        "name" : "Ferryman's Rooms",
+        "services" : [
+          {
+            "id" : "double",
+            "minutes" : 1080,
+            "name" : "Double room with breakfast",
+            "priceMinor" : 9400
+          }
+        ],
+        "summary" : "Rooms above the riverside pub."
+      },
+      {
+        "address" : "2 Market Cross",
+        "facts" : [
+          {
+            "key" : "where",
+            "label" : "Where",
+            "value" : "In the town centre, 20 minutes from the river"
+          },
+          {
+            "key" : "bikes",
+            "label" : "Bikes",
+            "value" : "Bike racks out front"
+          }
+        ],
+        "hours" : {
+          "closes" : "15:30",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "15:00",
+          "span" : 7,
+          "takenOneIn" : 0
+        },
+        "id" : "market-cross-hotel",
+        "name" : "Market Cross Hotel",
+        "services" : [
+          {
+            "id" : "double",
+            "minutes" : 1080,
+            "name" : "Double room with breakfast",
+            "priceMinor" : 7200
+          }
+        ],
+        "summary" : "A budget hotel in the centre."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Merriwade Rooms",
+    "search" : false,
+    "tagline" : "Places to stay by the river",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

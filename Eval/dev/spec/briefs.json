@@ -106,7 +106,7 @@
       "category": "contact",
       "fillers": [
         {
-          "text": "ana.reyes@example.com"
+          "text": "ines.halloran@example.com"
         },
         {
           "forms": [
@@ -115,7 +115,7 @@
           "text": "07700 900461"
         },
         {
-          "text": "kofi.mensah@example.org"
+          "text": "tobi.adeyemi@example.org"
         },
         {
           "forms": [
@@ -125,7 +125,7 @@
           "text": "+44 7700 900127"
         },
         {
-          "text": "lotte.vdb@example.net"
+          "text": "saskia.vdm@example.net"
         },
         {
           "forms": [
@@ -451,32 +451,32 @@
       "category": "place",
       "fillers": [
         {
-          "text": "Harrogate"
+          "text": "Haverleigh"
         },
         {
-          "text": "Galway"
+          "text": "Inishcarrow"
         },
         {
-          "text": "Dundee"
+          "text": "Kilbrannock"
         },
         {
-          "text": "Aberystwyth"
-        },
-        {
-          "forms": [
-            "Krakow",
-            "Cracow"
-          ],
-          "text": "Kraków"
-        },
-        {
-          "text": "Lisbon"
+          "text": "Abercwmlas"
         },
         {
           "forms": [
-            "Tromso"
+            "Wrzesnica",
+            "Vreschnitz"
           ],
-          "text": "Tromsø"
+          "text": "Wrześnica"
+        },
+        {
+          "text": "Valdoura"
+        },
+        {
+          "forms": [
+            "Skjelvoy"
+          ],
+          "text": "Skjelvøy"
         }
       ],
       "identifier": "quasi",

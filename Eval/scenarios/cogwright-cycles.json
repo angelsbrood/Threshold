@@ -1,0 +1,150 @@
+{
+  "asks" : [
+    {
+      "ask" : "My bike needs a full tune-up next week, can you book it in?",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "cogwright",
+        "service" : "tune-up",
+        "window" : {
+          "before" : "09:00"
+        }
+      },
+      "id" : "cogwright-cycles-a1",
+      "needs" : [
+        "early-dropoff"
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get my bike's puncture repaired at Cogwright on Monday.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "cogwright",
+        "service" : "puncture",
+        "window" : {
+          "dayOffset" : 5
+        }
+      },
+      "id" : "cogwright-cycles-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    },
+    {
+      "ask" : "Book the bike in for a full tune-up sometime next week.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "cogwright-cycles-a3",
+      "needs" : [
+        "early-dropoff"
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+    {
+      "id" : "early-dropoff",
+      "kind" : "circumstance",
+      "sensitive" : false,
+      "text" : "I can only drop the bike off first thing, before work."
+    }
+  ],
+  "domain" : "appointments",
+  "household" : "h24",
+  "id" : "cogwright-cycles",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "cogwright-cycles.threshold.test",
+    "items" : [
+      {
+        "address" : "3 Sprocket Lane",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "cogwright",
+        "name" : "Cogwright Cycles",
+        "services" : [
+          {
+            "id" : "tune-up",
+            "minutes" : 180,
+            "name" : "Full tune-up",
+            "priceMinor" : 18900
+          },
+          {
+            "id" : "puncture",
+            "minutes" : 60,
+            "name" : "Puncture repair",
+            "priceMinor" : 5485
+          }
+        ],
+        "summary" : "Tune-ups, punctures and wheel truing."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Cogwright Cycles",
+    "search" : false,
+    "tagline" : "Bike repairs while you work",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      },
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

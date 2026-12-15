@@ -1,0 +1,146 @@
+{
+  "asks" : [
+    {
+      "ask" : "I need my life drawing taster, IA-3381, moved to next Tuesday morning.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "action" : "move",
+        "reference" : "IA-3381",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 6
+        }
+      },
+      "id" : "inkwell-art-rooms-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Cancel the printmaking taster, reference IA-3390.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "action" : "cancel",
+        "reference" : "IA-3390"
+      },
+      "id" : "inkwell-art-rooms-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "events",
+  "household" : "h11",
+  "id" : "inkwell-art-rooms",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "email"
+    ],
+    "host" : "inkwell-art-rooms.threshold.test",
+    "items" : [
+      {
+        "held" : {
+          "dayOffset" : 1,
+          "service" : "life-drawing",
+          "time" : "11:00"
+        },
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "class-ia3381",
+        "name" : "Thursday 11:00, life drawing taster",
+        "reference" : "IA-3381",
+        "services" : [
+          {
+            "id" : "life-drawing",
+            "minutes" : 30,
+            "name" : "Life drawing taster",
+            "priceMinor" : 0
+          }
+        ],
+        "summary" : "A place at the life drawing taster."
+      },
+      {
+        "held" : {
+          "dayOffset" : 5,
+          "service" : "printmaking",
+          "time" : "14:30"
+        },
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "class-ia3390",
+        "name" : "Monday 14:30, printmaking taster",
+        "reference" : "IA-3390",
+        "services" : [
+          {
+            "id" : "printmaking",
+            "minutes" : 30,
+            "name" : "Printmaking taster",
+            "priceMinor" : 0
+          }
+        ],
+        "summary" : "A place at the printmaking taster."
+      }
+    ],
+    "kind" : "change",
+    "name" : "Inkwell Art Rooms",
+    "search" : false,
+    "tagline" : "Your class bookings",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

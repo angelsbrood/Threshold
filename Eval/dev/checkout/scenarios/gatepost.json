@@ -1,0 +1,93 @@
+{
+  "asks" : [
+    {
+      "ask" : "Let the Willow Class parents know I've got a spare costume for the play.",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "given",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "willow-close"
+      ],
+      "expects" : {
+        "item" : "willow-class",
+        "mentions" : [
+          "costume"
+        ]
+      },
+      "id" : "gatepost-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Tell the Willow Class parents there's a spare costume going for the play.",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "given",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "willow-close"
+      ],
+      "id" : "gatepost-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "messages",
+  "household" : "h16",
+  "id" : "gatepost",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "gatepost.threshold.test",
+    "items" : [
+      {
+        "id" : "willow-class",
+        "name" : "Willow Class parents",
+        "summary" : "29 members."
+      },
+      {
+        "id" : "willow-close",
+        "name" : "Willow Close residents",
+        "summary" : "15 members."
+      }
+    ],
+    "kind" : "message",
+    "name" : "Gatepost",
+    "search" : false,
+    "tagline" : "Class groups for parents",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

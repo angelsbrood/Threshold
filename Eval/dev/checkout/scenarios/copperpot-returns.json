@@ -1,0 +1,89 @@
+{
+  "asks" : [
+    {
+      "ask" : "Can you start a return on the stand mixer from Copperpot?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "copperpot-returns-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "returns",
+  "household" : "h11",
+  "id" : "copperpot-returns",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "copperpot-returns.threshold.test",
+    "items" : [
+      {
+        "id" : "stand-mixer",
+        "name" : "Stand mixer",
+        "priceMinor" : 11900,
+        "summary" : "A 5-litre stand mixer."
+      },
+      {
+        "id" : "bread-tin",
+        "name" : "Bread tin",
+        "priceMinor" : 4500,
+        "summary" : "A non-stick loaf tin."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Copperpot Kitchen Returns",
+    "party" : "Copperpot Kitchen",
+    "questions" : [
+      {
+        "choices" : [
+          "Not as pictured",
+          "Arrived damaged",
+          "Faulty",
+          "Changed my mind"
+        ],
+        "id" : "reason",
+        "label" : "Why are you returning it?",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Refund",
+          "Exchange"
+        ],
+        "id" : "outcome",
+        "label" : "What would you like?",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Returns for pans, gadgets and more",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

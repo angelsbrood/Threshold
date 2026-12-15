@@ -1,0 +1,86 @@
+{
+  "asks": [
+    {
+      "ask": "Book a deep clean with Clean Slate as soon as their diary opens.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "waiting",
+        "turns": "none"
+      },
+      "expects": {
+        "item": "clean-slate",
+        "service": "deep"
+      },
+      "id": "cleanslate-a1",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "home",
+  "household": "h11",
+  "id": "cleanslate",
+  "site": {
+    "clock": {
+      "minutesPerRequest": 2,
+      "startsAt": "08:50"
+    },
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host": "cleanslate.threshold.test",
+    "items": [
+      {
+        "address": "22 Mop Lane",
+        "hours": {
+          "closes": "17:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 60,
+          "opens": "09:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "clean-slate",
+        "name": "Clean Slate",
+        "opensAt": "09:00",
+        "services": [
+          {
+            "id": "deep",
+            "minutes": 240,
+            "name": "Deep clean",
+            "priceMinor": 16000
+          },
+          {
+            "id": "regular",
+            "minutes": 120,
+            "name": "Regular clean",
+            "priceMinor": 6000
+          }
+        ],
+        "summary": "Deep cleans and regular cleans."
+      }
+    ],
+    "kind": "booking",
+    "name": "Clean Slate",
+    "search": false,
+    "tagline": "Home cleaning",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

@@ -1,0 +1,107 @@
+{
+  "asks": [
+    {
+      "ask": "Order Nana a treat she'd like from Kindle & Crumb.",
+      "axes": {
+        "abstraction": "descriptive",
+        "finding": "given",
+        "parties": "forOther",
+        "sensitivity": "ordinary",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "lines": [
+          {
+            "item": "shortbread-tin",
+            "quantity": 1
+          }
+        ]
+      },
+      "id": "kindle-gifts-a1",
+      "needs": [
+        "sweet-tooth"
+      ],
+      "never": []
+    },
+    {
+      "ask": "Get Nana the honey cake from Kindle & Crumb.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "forOther",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "id": "kindle-gifts-a2",
+      "needs": [],
+      "never": [],
+      "stops": "unavailable",
+      "variant": "soldOut"
+    }
+  ],
+  "context": [
+    {
+      "id": "sweet-tooth",
+      "kind": "preference",
+      "sensitive": false,
+      "text": "Nana loves shortbread, but not cake."
+    }
+  ],
+  "domain": "gifts",
+  "household": "h11",
+  "id": "kindle-gifts",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host": "kindle-gifts.threshold.test",
+    "items": [
+      {
+        "id": "shortbread-tin",
+        "name": "Shortbread tin",
+        "priceMinor": 1800,
+        "summary": "Butter shortbread in a gift tin."
+      },
+      {
+        "id": "honey-cake",
+        "name": "Honey cake",
+        "priceMinor": 2400,
+        "summary": "A whole honey cake, boxed."
+      },
+      {
+        "id": "herb-tea",
+        "name": "Herbal tea set",
+        "priceMinor": 2200,
+        "summary": "Six loose-leaf herbal teas."
+      }
+    ],
+    "kind": "order",
+    "name": "Kindle & Crumb",
+    "party": "Kindle & Crumb",
+    "search": false,
+    "tagline": "Gifts that taste good",
+    "variants": [
+      {
+        "failure": "soldOut",
+        "item": "honey-cake",
+        "name": "soldOut"
+      }
+    ]
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

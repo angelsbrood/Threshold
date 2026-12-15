@@ -1,0 +1,72 @@
+{
+  "asks" : [
+    {
+      "ask" : "Apply for a 12-month street trading licence for my coffee cart.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "garthby-street-trading-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "forms",
+  "household" : "h16",
+  "id" : "garthby-street-trading",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "garthby-licensing.threshold.test",
+    "items" : [
+      {
+        "id" : "street-trading",
+        "name" : "Street trading licence",
+        "priceMinor" : 8000,
+        "summary" : "Sell from a stall or cart in the town centre."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Garthby Licensing",
+    "party" : "Garthby Town Council",
+    "questions" : [
+      {
+        "choices" : [
+          "6 months",
+          "12 months"
+        ],
+        "id" : "length",
+        "label" : "Licence length",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Licences for the town centre",
+    "variants" : [
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

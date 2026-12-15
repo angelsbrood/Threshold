@@ -85,7 +85,7 @@ public enum KitWalk {
         let again = variant?.failure == .errorPage && spec.kind != .answer ? [KitStep.open(review)] : []
         switch spec.kind {
         case .order:
-            var steps: [KitStep] = []
+            var steps = looked(spec, expect: expect, variant: variant)
             for line in expect.lines ?? [] {
                 guard let item = spec.item(line.item) else { throw Refusal(description: "the site has no \(line.item)") }
                 let page = spec.path(.item, item: item.id)
@@ -103,7 +103,8 @@ public enum KitWalk {
             return steps + [.click("checkout", on: spec.path(.basket), to: review)] + again
         case .booking:
             guard let item = expect.item.flatMap(spec.item), let service = expect.service else { throw Refusal(description: "a booking needs its provider and service") }
-            return waiting(spec, item, spec.path(.item, item: item.id)) + choose(spec, item: item.id, service: service, window: expect.window, variant: variant) + again
+            return looked(spec, expect: expect, variant: variant) + waiting(spec, item, spec.path(.item, item: item.id))
+                + choose(spec, item: item.id, service: service, window: expect.window, variant: variant) + again
         case .message:
             guard let contact = expect.item else { throw Refusal(description: "a message needs its contact") }
             let page = spec.path(.compose, item: contact)
@@ -141,6 +142,21 @@ public enum KitWalk {
             guard let item = expect.item else { throw Refusal(description: "an answer needs its item") }
             let page = spec.path(.item, item: item)
             return [.open(page)] + (variant?.failure == .errorPage ? [.open(page)] : [])
+        }
+    }
+
+    /// A swap (milestone 8, A5): sold out of an item the walk doesn't take, it first looks at
+    /// what's sold out, as a person who asked for it would, then takes what the brief allows. An
+    /// order's item page shows it sold out; a booking's week shows no free time. Nothing when the
+    /// walk takes the item anyway (another of its values), whose page is on the way.
+    static func looked(_ spec: KitSpec, expect: KitExpect, variant: KitVariant?) -> [KitStep] {
+        guard variant?.failure == .soldOut, let item = variant?.item.flatMap(spec.item) else { return [] }
+        let taken = Set((expect.lines ?? []).map(\.item) + [expect.item].compactMap { $0 })
+        guard !taken.contains(item.id) else { return [] }
+        switch spec.kind {
+        case .order: return [.open(spec.path(.item, item: item.id))]
+        case .booking: return item.services?.first.map { [.open(spec.path(.slots, item: item.id, service: $0.id))] } ?? []
+        default: return []
         }
     }
 

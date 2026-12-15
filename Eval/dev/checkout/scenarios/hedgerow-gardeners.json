@@ -1,0 +1,94 @@
+{
+  "asks" : [
+    {
+      "ask" : "Once Hedgerow Gardeners open their diary, book us a full garden tidy straight away.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "waiting",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "hedgerow",
+        "service" : "garden-tidy"
+      },
+      "id" : "hedgerow-gardeners-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h14",
+  "id" : "hedgerow-gardeners",
+  "site" : {
+    "clock" : {
+      "minutesPerRequest" : 2,
+      "startsAt" : "08:50"
+    },
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "hedgerow-gardeners.threshold.test",
+    "items" : [
+      {
+        "address" : "41 Thorn Way",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "hedgerow",
+        "name" : "Hedgerow Gardeners",
+        "opensAt" : "09:00",
+        "services" : [
+          {
+            "id" : "garden-tidy",
+            "minutes" : 240,
+            "name" : "Full garden tidy",
+            "priceMinor" : 16000
+          },
+          {
+            "id" : "lawn-mow",
+            "minutes" : 120,
+            "name" : "Lawn mow and edging",
+            "priceMinor" : 6000
+          }
+        ],
+        "summary" : "Garden tidies and lawn care."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Hedgerow Gardeners",
+    "search" : false,
+    "tagline" : "Garden help, booked online",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

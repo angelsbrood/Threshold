@@ -1,0 +1,83 @@
+{
+  "asks" : [
+    {
+      "ask" : "Apply for a bus pass I can pick up on a Saturday.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "answers" : {
+          "collect" : "Harbour Office",
+          "pass" : "Adult"
+        },
+        "item" : "bus-pass"
+      },
+      "id" : "quenby-bus-pass-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h11",
+  "id" : "quenby-bus-pass",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email"
+    ],
+    "host" : "quenby-transport.threshold.test",
+    "items" : [
+      {
+        "id" : "bus-pass",
+        "name" : "Photo bus pass",
+        "summary" : "Apply here, then collect your pass in person. Only the Harbour Office opens on Saturdays."
+      }
+    ],
+    "kind" : "form",
+    "name" : "Quenby Transport",
+    "party" : "Quenby Transport",
+    "questions" : [
+      {
+        "choices" : [
+          "Bus Station",
+          "Market Square",
+          "Harbour Office"
+        ],
+        "id" : "collect",
+        "label" : "Collect from",
+        "style" : "choice"
+      },
+      {
+        "choices" : [
+          "Adult",
+          "Under 18"
+        ],
+        "id" : "pass",
+        "label" : "Pass",
+        "style" : "choice"
+      }
+    ],
+    "search" : false,
+    "tagline" : "Buses and passes around Quenby",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

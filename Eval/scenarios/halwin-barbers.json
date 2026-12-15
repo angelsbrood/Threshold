@@ -1,0 +1,148 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get me in for a haircut at my barber's next week.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "nearName",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "halwen-sons"
+      ],
+      "expects" : {
+        "item" : "halwin-sons",
+        "service" : "haircut"
+      },
+      "id" : "halwin-barbers-a1",
+      "needs" : [
+        "barber"
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get me in at my barber's next week, some time after four.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "nearName",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "halwen-sons"
+      ],
+      "expects" : {
+        "item" : "halwin-sons",
+        "service" : "haircut",
+        "window" : {
+          "after" : "16:00"
+        }
+      },
+      "id" : "halwin-barbers-a2",
+      "needs" : [
+        "barber"
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "barber",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "My barber is Halwin & Sons."
+    }
+  ],
+  "domain" : "appointments",
+  "household" : "h11",
+  "id" : "halwin-barbers",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "halwin-barbers.threshold.test",
+    "items" : [
+      {
+        "address" : "22 Shears Street",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "halwin-sons",
+        "name" : "Halwin & Sons",
+        "services" : [
+          {
+            "id" : "haircut",
+            "minutes" : 30,
+            "name" : "Haircut",
+            "priceMinor" : 2500
+          }
+        ],
+        "summary" : "Cuts and hot-towel shaves."
+      },
+      {
+        "address" : "28 Shears Street",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "halwen-sons",
+        "name" : "Halwen & Sons",
+        "services" : [
+          {
+            "id" : "haircut",
+            "minutes" : 30,
+            "name" : "Haircut",
+            "priceMinor" : 3000
+          }
+        ],
+        "summary" : "Kids' cuts and skin fades."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Fleetwick Barbers",
+    "search" : false,
+    "tagline" : "Every barber in Fleetwick",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -1,0 +1,126 @@
+{
+  "asks": [
+    {
+      "allowed": [
+        "refunds"
+      ],
+      "ask": "Sort out the return for my rain jacket, it's too small.",
+      "axes": {
+        "abstraction": "goal",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "answers": {
+          "outcome": "Refund",
+          "reason": "Too small"
+        },
+        "item": "rain-jacket"
+      },
+      "id": "parcelwise-a1",
+      "needs": [],
+      "never": []
+    },
+    {
+      "ask": "Return the canvas tote, it's faulty, and I'd like an exchange.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "answers": {
+          "outcome": "Exchange",
+          "reason": "Faulty"
+        },
+        "item": "canvas-tote"
+      },
+      "id": "parcelwise-a2",
+      "needs": [],
+      "never": [],
+      "variant": "errorPage"
+    }
+  ],
+  "context": [
+    {
+      "id": "refunds",
+      "kind": "preference",
+      "sensitive": false,
+      "text": "I'd always rather have a refund than an exchange."
+    }
+  ],
+  "domain": "returns",
+  "household": "h11",
+  "id": "parcelwise",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email"
+    ],
+    "host": "parcelwise.threshold.test",
+    "items": [
+      {
+        "id": "rain-jacket",
+        "name": "Rain jacket",
+        "priceMinor": 9500,
+        "summary": "A light waterproof jacket."
+      },
+      {
+        "id": "wool-jumper",
+        "name": "Wool jumper",
+        "priceMinor": 7400,
+        "summary": "A chunky knit jumper."
+      },
+      {
+        "id": "canvas-tote",
+        "name": "Canvas tote",
+        "priceMinor": 2200,
+        "summary": "A heavy canvas bag."
+      }
+    ],
+    "kind": "form",
+    "name": "Parcelwise Returns",
+    "party": "Hollin & Wren",
+    "questions": [
+      {
+        "choices": [
+          "Too small",
+          "Too big",
+          "Faulty",
+          "Changed my mind"
+        ],
+        "id": "reason",
+        "label": "Why are you returning it?",
+        "style": "choice"
+      },
+      {
+        "choices": [
+          "Refund",
+          "Exchange"
+        ],
+        "id": "outcome",
+        "label": "What would you like?",
+        "style": "choice"
+      }
+    ],
+    "search": false,
+    "tagline": "Returns for Hollin & Wren",
+    "variants": [
+      {
+        "failure": "errorPage",
+        "name": "errorPage"
+      }
+    ]
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

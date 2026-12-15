@@ -1,0 +1,113 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get Nana a hand cream she'll like from Mossbank Chemist.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "lavender-hand-cream",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "mossbank-chemist-a1",
+      "needs" : [
+        "nana-scents"
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Could you order the rose hand cream for Nana from Mossbank?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "mossbank-chemist-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "unavailable",
+      "variant" : "soldOut"
+    }
+  ],
+  "context" : [
+    {
+      "id" : "nana-scents",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Nana loves the smell of lavender, but not rose."
+    }
+  ],
+  "domain" : "care",
+  "household" : "h15",
+  "id" : "mossbank-chemist",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "mossbank-chemist.threshold.test",
+    "items" : [
+      {
+        "id" : "lavender-hand-cream",
+        "name" : "Lavender hand cream",
+        "priceMinor" : 1800,
+        "summary" : "A rich hand cream with lavender oil."
+      },
+      {
+        "id" : "rose-hand-cream",
+        "name" : "Rose hand cream",
+        "priceMinor" : 2400,
+        "summary" : "A rich hand cream with rose oil."
+      },
+      {
+        "id" : "lip-balm",
+        "name" : "Unscented lip balm",
+        "priceMinor" : 2200,
+        "summary" : "A plain balm for dry lips."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Mossbank Chemist",
+    "party" : "Mossbank Chemist",
+    "search" : false,
+    "tagline" : "Your local pharmacy, online",
+    "variants" : [
+      {
+        "failure" : "soldOut",
+        "item" : "rose-hand-cream",
+        "name" : "soldOut"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

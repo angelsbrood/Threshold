@@ -68,7 +68,7 @@
     "host" : "puffin-point.threshold.test",
     "items" : [
       {
-        "address" : "Quay 3, Gullhaven",
+        "address" : "Quay 3, Ternhaven",
         "hours" : {
           "closes" : "20:00",
           "days" : [

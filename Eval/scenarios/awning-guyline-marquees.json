@@ -17,7 +17,7 @@
         },
         "item" : "marquee-hire"
       },
-      "id" : "canopy-peg-marquees-a1",
+      "id" : "awning-guyline-marquees-a1",
       "needs" : [
         "lawn-guests"
       ],
@@ -43,7 +43,7 @@
   ],
   "domain" : "events",
   "household" : "h21",
-  "id" : "canopy-peg-marquees",
+  "id" : "awning-guyline-marquees",
   "site" : {
     "currency" : "USD",
     "fields" : [
@@ -51,7 +51,7 @@
       "email",
       "tel"
     ],
-    "host" : "canopy-peg.threshold.test",
+    "host" : "awning-guyline.threshold.test",
     "items" : [
       {
         "id" : "marquee-hire",
@@ -66,8 +66,8 @@
       }
     ],
     "kind" : "form",
-    "name" : "Canopy & Peg Marquees",
-    "party" : "Canopy & Peg Marquees",
+    "name" : "Awning & Guyline Marquees",
+    "party" : "Awning & Guyline Marquees",
     "questions" : [
       {
         "choices" : [

@@ -1,0 +1,82 @@
+{
+  "asks" : [
+    {
+      "ask" : "Check which day the garden waste gets collected in Thornwick.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "collection-day",
+        "item" : "garden-waste",
+        "value" : "Every other Monday"
+      },
+      "id" : "thornwick-bins-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h13",
+  "id" : "thornwick-bins",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "thornwick-bins.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "collection-day",
+            "label" : "Collection day",
+            "value" : "Every other Monday"
+          },
+          {
+            "key" : "missed",
+            "label" : "Missed bin",
+            "value" : "Report it within two working days"
+          }
+        ],
+        "id" : "garden-waste",
+        "name" : "Garden waste",
+        "summary" : "Brown bin collections."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "opening",
+            "label" : "Opening hours",
+            "value" : "8am to 6pm, every day"
+          }
+        ],
+        "id" : "recycling-centre",
+        "name" : "Recycling centre",
+        "summary" : "Opening times for the tip."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Thornwick Council Bins",
+    "search" : true,
+    "tagline" : "Bins, recycling and the tip",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

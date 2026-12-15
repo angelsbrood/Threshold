@@ -1,0 +1,82 @@
+{
+  "asks" : [
+    {
+      "ask" : "Check whether Ashwick station has lifts to every platform.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "lifts",
+        "item" : "platforms",
+        "value" : "Yes, to all four platforms"
+      },
+      "id" : "ashwick-station-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h16",
+  "id" : "ashwick-station",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "ashwick-station.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "lifts",
+            "label" : "Lifts to every platform",
+            "value" : "Yes, to all four platforms"
+          },
+          {
+            "key" : "help-point",
+            "label" : "Help point",
+            "value" : "By the ticket office"
+          }
+        ],
+        "id" : "platforms",
+        "name" : "Platforms and lifts",
+        "summary" : "Getting between the platforms."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "spaces",
+            "label" : "Spaces",
+            "value" : "120, $6 a day"
+          }
+        ],
+        "id" : "car-park",
+        "name" : "Car park",
+        "summary" : "Parking at the station."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Ashwick Station Guide",
+    "search" : true,
+    "tagline" : "Getting around the station",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -1,0 +1,193 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get a locksmith out this week to fix our sticking front door lock.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "latchkins-locks"
+      ],
+      "expects" : {
+        "item" : "latchkin-locks",
+        "service" : "visit"
+      },
+      "id" : "odderby-trades-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get a locksmith to our front door lock this week, any time after one.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "latchkins-locks"
+      ],
+      "expects" : {
+        "item" : "latchkin-locks",
+        "service" : "visit",
+        "window" : {
+          "after" : "13:00"
+        }
+      },
+      "id" : "odderby-trades-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h12",
+  "id" : "odderby-trades",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "odderby-trades.threshold.test",
+    "items" : [
+      {
+        "address" : "9 Bolt Street",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "Sticking locks, lost keys, lockouts"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "latchkin-locks",
+        "name" : "Latchkin Locks",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Call-out",
+            "priceMinor" : 7500
+          }
+        ],
+        "summary" : "Locks fixed and changed."
+      },
+      {
+        "address" : "19 Bolt Street",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "Safes and alarms only"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "latchkins-locks",
+        "name" : "Latchkins Locks",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Safe survey",
+            "priceMinor" : 5000
+          }
+        ],
+        "summary" : "Safe installation."
+      },
+      {
+        "address" : "4 Sash Row",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "Broken windows, misted glass, draughts"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "paneway-glazing",
+        "name" : "Paneway Glazing",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Call-out",
+            "priceMinor" : 6500
+          }
+        ],
+        "summary" : "Window and glass repairs."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Odderby Trades",
+    "search" : false,
+    "tagline" : "Local tradespeople, checked",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

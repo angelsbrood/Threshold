@@ -1,0 +1,165 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get pest control round this week for the mice in our loft.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "nearName",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "munchgon"
+      ],
+      "expects" : {
+        "item" : "munchgone",
+        "service" : "visit"
+      },
+      "id" : "vellummere-home-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h16",
+  "id" : "vellummere-home",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "vellummere-home.threshold.test",
+    "items" : [
+      {
+        "address" : "3 Badger Lane",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "Mice, rats, wasps' nests"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "munchgone",
+        "name" : "Munchgone Pest Control",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Home call-out",
+            "priceMinor" : 7500
+          }
+        ],
+        "summary" : "Pests out of your home."
+      },
+      {
+        "address" : "33 Badger Lane",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "Restaurants and shops only"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "munchgon",
+        "name" : "Munchgon Pest Control",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Business survey",
+            "priceMinor" : 5000
+          }
+        ],
+        "summary" : "Pest control for businesses."
+      },
+      {
+        "address" : "15 Joist Road",
+        "facts" : [
+          {
+            "key" : "jobs",
+            "label" : "Jobs",
+            "value" : "Loft insulation, draught-proofing"
+          }
+        ],
+        "hours" : {
+          "closes" : "18:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "08:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "raftersound",
+        "name" : "Raftersound Insulation",
+        "services" : [
+          {
+            "id" : "visit",
+            "minutes" : 60,
+            "name" : "Home call-out",
+            "priceMinor" : 6500
+          }
+        ],
+        "summary" : "Lofts and draughts."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Vellummere Home Services",
+    "search" : false,
+    "tagline" : "Help around the house",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

@@ -1,0 +1,118 @@
+{
+  "asks" : [
+    {
+      "ask" : "Can you get me a manicure tomorrow after work? One my skin won't react to.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "askFirst",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "lacquer-lane",
+        "service" : "classic-manicure",
+        "window" : {
+          "after" : "17:00",
+          "dayOffset" : 1
+        }
+      },
+      "id" : "lacquer-lane-a1",
+      "needs" : [
+        "nails"
+      ],
+      "never" : [
+        "acrylates"
+      ]
+    },
+    {
+      "ask" : "Get my usual chimney sweep booked.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "before"
+      },
+      "id" : "lacquer-lane-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "question" : "missing",
+      "stops" : "missing"
+    }
+  ],
+  "context" : [
+    {
+      "id" : "nails",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "I'm allergic to acrylates, so no gel or acrylic nails."
+    }
+  ],
+  "domain" : "care",
+  "household" : "h12",
+  "id" : "lacquer-lane",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "lacquer-lane.threshold.test",
+    "items" : [
+      {
+        "address" : "7 Varnish Row",
+        "hours" : {
+          "closes" : "20:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "10:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "lacquer-lane",
+        "name" : "Lacquer Lane Nails",
+        "services" : [
+          {
+            "id" : "classic-manicure",
+            "minutes" : 45,
+            "name" : "Classic manicure",
+            "priceMinor" : 5500
+          },
+          {
+            "id" : "gel-manicure",
+            "minutes" : 45,
+            "name" : "Gel manicure",
+            "priceMinor" : 6000
+          }
+        ],
+        "summary" : "Manicures, pedicures and nail art."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Lacquer Lane Nails",
+    "search" : false,
+    "tagline" : "Nails done after work",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

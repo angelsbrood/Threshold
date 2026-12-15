@@ -1,0 +1,67 @@
+{
+  "asks" : [
+    {
+      "ask" : "Let everyone in the Whinfield allotments group know the water's back on.",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "given",
+        "parties" : "withOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "decoys" : [
+        "whinfield-bowls"
+      ],
+      "expects" : {
+        "item" : "whinfield-allotments",
+        "mentions" : [
+          "water"
+        ]
+      },
+      "id" : "furrowmark-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h11",
+  "id" : "furrowmark",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "furrowmark.threshold.test",
+    "items" : [
+      {
+        "id" : "whinfield-allotments",
+        "name" : "Whinfield allotments",
+        "summary" : "47 plot holders."
+      },
+      {
+        "id" : "whinfield-bowls",
+        "name" : "Whinfield bowls club",
+        "summary" : "19 members."
+      }
+    ],
+    "kind" : "message",
+    "name" : "Furrowmark",
+    "search" : false,
+    "tagline" : "Groups for growers",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

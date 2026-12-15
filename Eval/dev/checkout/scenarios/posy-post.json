@@ -1,0 +1,95 @@
+{
+  "asks" : [
+    {
+      "ask" : "Send Nana a get-well bouquet, arriving by Friday.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "none",
+        "time" : "deadline",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "get-well-bouquet",
+            "option" : "Thursday",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "posy-post-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "gifts",
+  "household" : "h24",
+  "id" : "posy-post",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "posy-post.threshold.test",
+    "items" : [
+      {
+        "id" : "get-well-bouquet",
+        "name" : "Get-well bouquet",
+        "option" : {
+          "label" : "Arrives",
+          "values" : [
+            "Thursday",
+            "Saturday",
+            "Monday"
+          ]
+        },
+        "priceMinor" : 4500,
+        "summary" : "Yellow roses and eucalyptus, hand-tied."
+      },
+      {
+        "id" : "winter-wreath",
+        "name" : "Winter wreath",
+        "option" : {
+          "label" : "Arrives",
+          "values" : [
+            "Thursday",
+            "Saturday",
+            "Monday"
+          ]
+        },
+        "priceMinor" : 3800,
+        "summary" : "Spruce, pine cones and red ribbon."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Posy Post",
+    "party" : "Posy Post",
+    "search" : false,
+    "tagline" : "Flowers through the letterbox",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

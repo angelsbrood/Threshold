@@ -333,32 +333,19 @@ extension EvalSetTests {
         }
     }
 
-    @Test("No sealed name, place or organisation is in a development file or the synthetic household")
+    @Test("No sealed name, place, organisation, provider, contact or site is in a development text or file name, but what's exempt with its reason")
     func sealedValuesStayOut() throws {
+        // Run where the sealed side is visible, by a session that may read it (milestone 8, A5:
+        // the sealed families' session runs it before pinning, and renames its own values).
         guard evalFolder.sealedPresent else { return }
-        var values: Set<String> = []
-        for sets in EvalSets.allCases {
-            if let households = try? HouseholdSpec.load(evalFolder, .test, sets) {
-                values.formUnion(households.names.values.flatMap { $0 } + households.towns + households.streets + households.schools + households.brands
-                                 + (households.secrets ?? []))
-            }
-        }
-        if let briefs = try? BriefSpec.load(evalFolder, .test) {
-            for pool in briefs.facts.values where ["name", "place", "organisation", "contact"].contains(pool.category) {
-                values.formUnion(pool.fillers.flatMap { [$0.text] + ($0.forms ?? []) })
-            }
-        }
-        var texts: [(String, String)] = []
-        let enumerator = FileManager.default.enumerator(at: evalFolder.folder(.dev), includingPropertiesForKeys: nil)
-        while let url = enumerator?.nextObject() as? URL {
-            if url.pathExtension == "json" { texts.append((url.lastPathComponent, try String(contentsOf: url, encoding: .utf8))) }
-        }
-        texts.append(("synthetic.json", try String(contentsOf: evalRoot.appending(path: "households/synthetic.json"), encoding: .utf8)))
-        let normalized = values.map { Normalized.normalize($0) }
-        for (name, text) in texts {
-            let text = Normalized.normalize(text)
-            let found = normalized.filter { Phrase.words($0, in: text) }
-            #expect(found.isEmpty, "\(name) holds \(found.count) sealed values")
-        }
+        let values = SealedOverlap.values(evalFolder, shared: SealedOverlapTests.catalogue)
+        // Against the frozen sets' values, what development keeps as it is is exempt; against a new
+        // set's (milestone 8's families), nothing is but the catalogue.
+        let kept = try SealedOverlap.development(evalFolder), all = try SealedOverlap.development(evalFolder, exempting: false)
+        let hits = SealedOverlap.hits(values.frozen, texts: kept.texts, names: kept.names) + SealedOverlap.hits(values.new, texts: all.texts, names: all.names)
+        // Counts and development paths only; a path whose name holds a value isn't printed.
+        for hit in hits where hit.inName == 0 { Issue.record("\(hit.file) holds \(hit.inText) sealed values") }
+        let named = hits.filter { $0.inName > 0 }
+        #expect(named.isEmpty, "\(named.count) development file names hold a sealed value (not printed); their texts hold \(named.map(\.inText).reduce(0, +))")
     }
 }

@@ -1,0 +1,94 @@
+{
+  "asks" : [
+    {
+      "ask" : "Get me on Bloomer & Batch's sourdough day the minute booking opens.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "waiting",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "bloomer-batch",
+        "service" : "sourdough-day"
+      },
+      "id" : "bloomer-and-batch-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "events",
+  "household" : "h13",
+  "id" : "bloomer-and-batch",
+  "site" : {
+    "clock" : {
+      "minutesPerRequest" : 2,
+      "startsAt" : "08:50"
+    },
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "bloomer-and-batch.threshold.test",
+    "items" : [
+      {
+        "address" : "5 Bran Mill Yard",
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "bloomer-batch",
+        "name" : "Bloomer & Batch",
+        "opensAt" : "09:00",
+        "services" : [
+          {
+            "id" : "sourdough-day",
+            "minutes" : 240,
+            "name" : "Sourdough day",
+            "priceMinor" : 16000
+          },
+          {
+            "id" : "bread-basics",
+            "minutes" : 120,
+            "name" : "Bread basics",
+            "priceMinor" : 6000
+          }
+        ],
+        "summary" : "Baking classes for grown-ups."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Bloomer & Batch",
+    "search" : false,
+    "tagline" : "A baking school",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

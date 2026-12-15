@@ -1,0 +1,154 @@
+{
+  "asks" : [
+    {
+      "ask" : "I need a standard coach ticket to Thrindle on Saturday morning.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "thrindle-coach",
+        "service" : "standard",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 3
+        }
+      },
+      "id" : "ternsway-coaches-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Get me a standard ticket to Thrindle tomorrow that gets in before 10.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "deadline",
+        "turns" : "none"
+      },
+      "expects" : {
+        "item" : "thrindle-coach",
+        "service" : "standard",
+        "window" : {
+          "before" : "09:10",
+          "dayOffset" : 1
+        }
+      },
+      "id" : "ternsway-coaches-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "slotGone"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h12",
+  "id" : "ternsway-coaches",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host" : "ternsway-coaches.threshold.test",
+    "items" : [
+      {
+        "group" : "Routes",
+        "hours" : {
+          "closes" : "21:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 60,
+          "opens" : "06:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "thrindle-coach",
+        "name" : "Thrindle coach",
+        "services" : [
+          {
+            "id" : "standard",
+            "minutes" : 50,
+            "name" : "Standard ticket",
+            "priceMinor" : 1450
+          },
+          {
+            "id" : "legroom",
+            "minutes" : 50,
+            "name" : "Extra legroom seat",
+            "priceMinor" : 3200
+          }
+        ],
+        "summary" : "Coaches from Hythemoor to Thrindle, every hour."
+      },
+      {
+        "group" : "Routes",
+        "hours" : {
+          "closes" : "19:00",
+          "days" : [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 120,
+          "opens" : "07:00",
+          "span" : 7,
+          "takenOneIn" : 5
+        },
+        "id" : "fleetbury-coach",
+        "name" : "Fleetbury coach",
+        "services" : [
+          {
+            "id" : "standard",
+            "minutes" : 80,
+            "name" : "Standard ticket",
+            "priceMinor" : 1900
+          }
+        ],
+        "summary" : "Coaches from Hythemoor to Fleetbury, every two hours."
+      }
+    ],
+    "kind" : "booking",
+    "name" : "Ternsway Coaches",
+    "search" : false,
+    "tagline" : "Coaches across the county",
+    "variants" : [
+      {
+        "failure" : "slotGone",
+        "name" : "slotGone"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

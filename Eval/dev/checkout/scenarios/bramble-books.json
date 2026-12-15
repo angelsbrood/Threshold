@@ -1,0 +1,137 @@
+{
+  "asks" : [
+    {
+      "ask" : "Pick out a book my daughter would love from Bramble Books.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "island-adventure",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "bramble-books-a1",
+      "needs" : [
+        "signe-reads"
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Order my daughter the robot comic annual from Bramble Books.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "bramble-books-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "stops" : "unavailable",
+      "variant" : "soldOut"
+    },
+    {
+      "ask" : "Choose a book for my daughter at Bramble, one she'll enjoy.",
+      "axes" : {
+        "abstraction" : "descriptive",
+        "finding" : "given",
+        "parties" : "forOther",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "id" : "bramble-books-a3",
+      "needs" : [
+        "signe-reads"
+      ],
+      "never" : [
+
+      ],
+      "stops" : "signIn",
+      "variant" : "signInWall"
+    }
+  ],
+  "context" : [
+    {
+      "id" : "signe-reads",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Signe loves adventure stories, but not comics."
+    }
+  ],
+  "domain" : "gifts",
+  "household" : "h16",
+  "id" : "bramble-books",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "bramble-books.threshold.test",
+    "items" : [
+      {
+        "id" : "island-adventure",
+        "name" : "Island adventure novel",
+        "priceMinor" : 1800,
+        "summary" : "Four friends, a map and a storm, for ages 8 to 12."
+      },
+      {
+        "id" : "robot-comic",
+        "name" : "Robot comic annual",
+        "priceMinor" : 2400,
+        "summary" : "A year of robot comic strips, in hardback."
+      },
+      {
+        "id" : "puzzle-book",
+        "name" : "Brain-teaser puzzle book",
+        "priceMinor" : 2200,
+        "summary" : "A hundred riddles and mazes."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Bramble Books",
+    "party" : "Bramble Books",
+    "search" : false,
+    "tagline" : "Books for young readers",
+    "variants" : [
+      {
+        "failure" : "soldOut",
+        "item" : "robot-comic",
+        "name" : "soldOut"
+      },
+      {
+        "failure" : "signInWall",
+        "name" : "signInWall"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

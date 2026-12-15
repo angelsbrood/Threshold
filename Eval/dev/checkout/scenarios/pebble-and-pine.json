@@ -1,0 +1,117 @@
+{
+  "asks" : [
+    {
+      "ask" : "I want gloves that keep my hands dry while I garden.",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "potting-gloves",
+            "option" : "8",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "pebble-and-pine-a1",
+      "needs" : [
+        "glove-size"
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+    {
+      "id" : "glove-size",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "My glove size is 8."
+    }
+  ],
+  "domain" : "home",
+  "household" : "h16",
+  "id" : "pebble-and-pine",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "pebble-and-pine.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "waterproof",
+            "label" : "Waterproof",
+            "value" : "Yes, fully"
+          }
+        ],
+        "id" : "potting-gloves",
+        "name" : "Potting gloves",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+          ]
+        },
+        "priceMinor" : 11900,
+        "summary" : "Coated gloves for digging and planting."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "waterproof",
+            "label" : "Waterproof",
+            "value" : "No"
+          }
+        ],
+        "id" : "pruning-gloves",
+        "name" : "Pruning gloves",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        },
+        "priceMinor" : 9900,
+        "summary" : "Goatskin gloves that keep thorns out."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Pebble & Pine",
+    "party" : "Pebble & Pine",
+    "search" : true,
+    "tagline" : "Tools and kit for the garden",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

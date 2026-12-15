@@ -1,0 +1,87 @@
+{
+  "asks" : [
+    {
+      "ask" : "Find out if there's a direct shuttle from Hexton station to Meadowlark on Sunday.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "sunday",
+        "item" : "shuttle-a",
+        "value" : "Every 20 minutes, direct"
+      },
+      "id" : "meadowlark-shuttles-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "events",
+  "household" : "h16",
+  "id" : "meadowlark-shuttles",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "meadowlark-travel.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "sunday",
+            "label" : "Sunday",
+            "value" : "Every 20 minutes, direct"
+          },
+          {
+            "key" : "first",
+            "label" : "First shuttle",
+            "value" : "09:00"
+          }
+        ],
+        "id" : "shuttle-a",
+        "name" : "Shuttle A: Hexton station to the festival",
+        "summary" : "Direct, every 15 minutes from Friday noon."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "sunday",
+            "label" : "Sunday",
+            "value" : "Not running"
+          },
+          {
+            "key" : "first",
+            "label" : "First shuttle",
+            "value" : "10:00"
+          }
+        ],
+        "id" : "shuttle-b",
+        "name" : "Shuttle B: Hexton station to the campsite",
+        "summary" : "Via the festival gates."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Meadowlark Festival Travel",
+    "search" : true,
+    "tagline" : "Getting to and from the festival",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

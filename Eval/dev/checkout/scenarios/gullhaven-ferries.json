@@ -1,0 +1,87 @@
+{
+  "asks" : [
+    {
+      "ask" : "Is there a direct ferry from Gullhaven to Brenna on Sundays?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "sundays",
+        "item" : "gullhaven-brenna",
+        "value" : "Two sailings, direct"
+      },
+      "id" : "gullhaven-ferries-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h22",
+  "id" : "gullhaven-ferries",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "gullhaven-ferries.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "sundays",
+            "label" : "Sundays",
+            "value" : "Two sailings, direct"
+          },
+          {
+            "key" : "first",
+            "label" : "First sailing",
+            "value" : "08:00"
+          }
+        ],
+        "id" : "gullhaven-brenna",
+        "name" : "Gullhaven to Isle of Brenna",
+        "summary" : "Direct, four sailings a day on weekdays."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "sundays",
+            "label" : "Sundays",
+            "value" : "No service"
+          },
+          {
+            "key" : "first",
+            "label" : "First sailing",
+            "value" : "09:30"
+          }
+        ],
+        "id" : "gullhaven-holm",
+        "name" : "Gullhaven to Holm Isle",
+        "summary" : "Via Isle of Brenna."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Gullhaven Ferries",
+    "search" : true,
+    "tagline" : "Sailings and timetables",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

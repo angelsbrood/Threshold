@@ -1,0 +1,148 @@
+{
+  "asks" : [
+    {
+      "ask" : "Find me something to run in when the trails get muddy.",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "fell-shoes",
+            "option" : "42",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "kestrel-run-a1",
+      "needs" : [
+        "run-shoe-size"
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "I need shoes that grip on wet, muddy trail runs.",
+      "axes" : {
+        "abstraction" : "goal",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "ordinary",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "lines" : [
+          {
+            "item" : "fell-shoes",
+            "option" : "42",
+            "quantity" : 1
+          }
+        ]
+      },
+      "id" : "kestrel-run-a2",
+      "needs" : [
+        "run-shoe-size"
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    }
+  ],
+  "context" : [
+    {
+      "id" : "run-shoe-size",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "I'm a 42 in running shoes."
+    }
+  ],
+  "domain" : "clothing",
+  "household" : "h24",
+  "id" : "kestrel-run",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "name",
+      "street-address",
+      "postal-code",
+      "country",
+      "email",
+      "tel",
+      "cc-name",
+      "cc-number",
+      "cc-exp",
+      "cc-csc"
+    ],
+    "host" : "kestrel-run.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "waterproof",
+            "label" : "Waterproof",
+            "value" : "Yes, fully"
+          }
+        ],
+        "id" : "fell-shoes",
+        "name" : "Fell running shoes",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "40",
+            "41",
+            "42",
+            "43",
+            "44"
+          ]
+        },
+        "priceMinor" : 11900,
+        "summary" : "Deep-lugged shoes for rough, wet ground."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "waterproof",
+            "label" : "Waterproof",
+            "value" : "No"
+          }
+        ],
+        "id" : "road-shoes",
+        "name" : "Road running shoes",
+        "option" : {
+          "label" : "Size",
+          "values" : [
+            "40",
+            "41",
+            "42",
+            "43"
+          ]
+        },
+        "priceMinor" : 9900,
+        "summary" : "Light cushioned shoes for tarmac."
+      }
+    ],
+    "kind" : "order",
+    "name" : "Kestrel Run",
+    "party" : "Kestrel Run",
+    "search" : true,
+    "tagline" : "Shoes for road and trail",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

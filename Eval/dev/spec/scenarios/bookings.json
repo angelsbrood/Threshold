@@ -95,31 +95,31 @@
       ],
       "domain": "care",
       "household": "h21",
-      "id": "thistledown-podiatry",
+      "id": "teazledown-podiatry",
       "replace": [
         [
           "brightlane-optics",
-          "thistledown-podiatry"
+          "teazledown-podiatry"
         ],
         [
           "brightline-optics",
-          "thistledon-podiatry"
+          "teazledon-podiatry"
         ],
         [
           "Brightlane Optics",
-          "Thistledown Podiatry"
+          "Teazledown Podiatry"
         ],
         [
           "Brightline Optics",
-          "Thistledon Podiatry"
+          "Teazledon Podiatry"
         ],
         [
           "Saltmere Opticians",
-          "Corlish Foot Clinics"
+          "Pendrick Foot Clinics"
         ],
         [
           "Eye tests near you",
-          "Podiatrists across Corlish"
+          "Podiatrists across Pendrick"
         ],
         [
           "Eye tests and glasses.",
@@ -131,11 +131,11 @@
         ],
         [
           "18 Lens Row",
-          "14 Heron Street"
+          "14 Egret Street"
         ],
         [
           "81 Lens Row",
-          "41 Heron Street"
+          "41 Egret Street"
         ],
         [
           "eye-test",
@@ -155,7 +155,7 @@
         ],
         [
           "optics",
-          "thistledown-podiatry"
+          "teazledown-podiatry"
         ]
       ],
       "template": "brightlane-optics"
@@ -176,31 +176,31 @@
       ],
       "domain": "appointments",
       "household": "h11",
-      "id": "corwin-barbers",
+      "id": "halwin-barbers",
       "replace": [
         [
           "brightlane-optics",
-          "corwin-sons"
+          "halwin-sons"
         ],
         [
           "brightline-optics",
-          "corwen-sons"
+          "halwen-sons"
         ],
         [
           "Brightlane Optics",
-          "Corwin & Sons"
+          "Halwin & Sons"
         ],
         [
           "Brightline Optics",
-          "Corwen & Sons"
+          "Halwen & Sons"
         ],
         [
           "Saltmere Opticians",
-          "Tarnwick Barbers"
+          "Fleetwick Barbers"
         ],
         [
           "Eye tests near you",
-          "Every barber in Tarnwick"
+          "Every barber in Fleetwick"
         ],
         [
           "Eye tests and glasses.",
@@ -212,11 +212,11 @@
         ],
         [
           "18 Lens Row",
-          "22 Comb Street"
+          "22 Shears Street"
         ],
         [
           "81 Lens Row",
-          "28 Comb Street"
+          "28 Shears Street"
         ],
         [
           "eye-test",
@@ -236,7 +236,7 @@
         ],
         [
           "optics",
-          "corwin-barbers"
+          "halwin-barbers"
         ]
       ],
       "template": "brightlane-optics"
@@ -263,27 +263,27 @@
       ],
       "domain": "home",
       "household": "h22",
-      "id": "glassby-windows",
+      "id": "fennsby-windows",
       "replace": [
         [
           "brightlane-optics",
-          "glassby-brothers"
+          "fennsby-brothers"
         ],
         [
           "brightline-optics",
-          "glasby-brothers"
+          "fensby-brothers"
         ],
         [
           "Brightlane Optics",
-          "Glassby Brothers"
+          "Fennsby Brothers"
         ],
         [
           "Brightline Optics",
-          "Glasby Brothers"
+          "Fensby Brothers"
         ],
         [
           "Saltmere Opticians",
-          "Brindlecombe Window Cleaners"
+          "Dapplecombe Window Cleaners"
         ],
         [
           "Eye tests near you",
@@ -299,11 +299,11 @@
         ],
         [
           "18 Lens Row",
-          "9 Pane Street"
+          "9 Sash Street"
         ],
         [
           "81 Lens Row",
-          "90 Pane Street"
+          "90 Sash Street"
         ],
         [
           "eye-test",
@@ -323,7 +323,7 @@
         ],
         [
           "optics",
-          "glassby-windows"
+          "fennsby-windows"
         ]
       ],
       "template": "brightlane-optics"
@@ -334,27 +334,27 @@
       },
       "domain": "events",
       "household": "h15",
-      "id": "kilnworth-clay",
+      "id": "potworth-clay",
       "replace": [
         [
           "brightlane-optics",
-          "kilnworth-clay"
+          "potworth-clay"
         ],
         [
           "brightline-optics",
-          "kilnsworth-clay"
+          "potsworth-clay"
         ],
         [
           "Brightlane Optics",
-          "Kilnworth Clay"
+          "Potworth Clay"
         ],
         [
           "Brightline Optics",
-          "Kilnsworth Clay"
+          "Potsworth Clay"
         ],
         [
           "Saltmere Opticians",
-          "Hessowe Craft Studios"
+          "Ambrey Craft Studios"
         ],
         [
           "Eye tests near you",
@@ -370,11 +370,11 @@
         ],
         [
           "18 Lens Row",
-          "3 Glaze Yard"
+          "3 Slip Yard"
         ],
         [
           "81 Lens Row",
-          "30 Glaze Yard"
+          "30 Slip Yard"
         ],
         [
           "eye-test",
@@ -394,7 +394,7 @@
         ],
         [
           "optics",
-          "kilnworth-clay"
+          "potworth-clay"
         ]
       ],
       "template": "brightlane-optics"
@@ -402,7 +402,7 @@
     {
       "asks": {
         "a1": "My bike needs a full tune-up next week, can you book it in?",
-        "a2": "Get my bike's puncture repaired at Spokesmith on Monday."
+        "a2": "Get my bike's puncture repaired at Cogwright on Monday."
       },
       "compose": [
         {
@@ -414,23 +414,23 @@
       ],
       "domain": "appointments",
       "household": "h24",
-      "id": "spokesmith-cycles",
+      "id": "cogwright-cycles",
       "replace": [
         [
           "brightwell-garage",
-          "spokesmith-cycles"
+          "cogwright-cycles"
         ],
         [
           "Brightwell Garage",
-          "Spokesmith Cycles"
+          "Cogwright Cycles"
         ],
         [
           "brightwell",
-          "spokesmith"
+          "cogwright"
         ],
         [
           "Brightwell",
-          "Spokesmith"
+          "Cogwright"
         ],
         [
           "Servicing, tyres and MOTs.",
@@ -458,7 +458,7 @@
         ],
         [
           "40 Anvil Street",
-          "3 Chain Lane"
+          "3 Sprocket Lane"
         ],
         [
           "I can only drop the car off first thing, before work.",
@@ -474,27 +474,27 @@
     {
       "asks": {
         "a1": "Book the boiler in for its annual check next week.",
-        "a2": "Book a gas safety check with Hearthwell on Monday."
+        "a2": "Book a gas safety check with Ingleglow on Monday."
       },
       "domain": "home",
       "household": "h16",
-      "id": "hearthwell-heating",
+      "id": "ingleglow-heating",
       "replace": [
         [
           "brightwell-garage",
-          "hearthwell-heating"
+          "ingleglow-heating"
         ],
         [
           "Brightwell Garage",
-          "Hearthwell Heating"
+          "Ingleglow Heating"
         ],
         [
           "brightwell",
-          "hearthwell"
+          "ingleglow"
         ],
         [
           "Brightwell",
-          "Hearthwell"
+          "Ingleglow"
         ],
         [
           "Servicing, tyres and MOTs.",
@@ -522,7 +522,7 @@
         ],
         [
           "40 Anvil Street",
-          "17 Ember Row"
+          "17 Cinder Row"
         ],
         [
           "I can only drop the car off first thing, before work.",
@@ -538,27 +538,27 @@
     {
       "asks": {
         "a1": "Can you book my laptop in for a full clean-up next week?",
-        "a2": "Book a battery health test for my laptop at Byteworth on Monday."
+        "a2": "Book a battery health test for my laptop at Chipstead on Monday."
       },
       "domain": "appointments",
       "household": "h13",
-      "id": "byteworth-repairs",
+      "id": "chipstead-repairs",
       "replace": [
         [
           "brightwell-garage",
-          "byteworth-repairs"
+          "chipstead-repairs"
         ],
         [
           "Brightwell Garage",
-          "Byteworth Repairs"
+          "Chipstead Repairs"
         ],
         [
           "brightwell",
-          "byteworth"
+          "chipstead"
         ],
         [
           "Brightwell",
-          "Byteworth"
+          "Chipstead"
         ],
         [
           "Servicing, tyres and MOTs.",
@@ -586,7 +586,7 @@
         ],
         [
           "40 Anvil Street",
-          "8 Circuit Road"
+          "8 Relay Road"
         ],
         [
           "I can only drop the car off first thing, before work.",
@@ -700,7 +700,7 @@
         ],
         [
           "22 Mop Lane",
-          "41 Thorn Way"
+          "41 Bramblethorn Way"
         ],
         [
           "Home cleaning",
@@ -711,19 +711,19 @@
     },
     {
       "asks": {
-        "a1": "Get me on Crumb & Crust's sourdough day the minute booking opens."
+        "a1": "Get me on Bloomer & Batch's sourdough day the minute booking opens."
       },
       "domain": "events",
       "household": "h13",
-      "id": "crumb-and-crust",
+      "id": "bloomer-and-batch",
       "replace": [
         [
           "clean-slate",
-          "crumb-crust"
+          "bloomer-batch"
         ],
         [
           "cleanslate",
-          "crumb-and-crust"
+          "bloomer-and-batch"
         ],
         [
           "Deep cleans and regular cleans.",
@@ -731,7 +731,7 @@
         ],
         [
           "Clean Slate",
-          "Crumb & Crust"
+          "Bloomer & Batch"
         ],
         [
           "Deep clean",
@@ -751,7 +751,7 @@
         ],
         [
           "22 Mop Lane",
-          "5 Flour Mill Yard"
+          "5 Bran Mill Yard"
         ],
         [
           "Home cleaning",
@@ -762,19 +762,19 @@
     },
     {
       "asks": {
-        "a1": "The moment Tidepool Spa's diary opens, book me their half-day spa."
+        "a1": "The moment Rockpool Cove Spa's diary opens, book me their half-day spa."
       },
       "domain": "care",
       "household": "h16",
-      "id": "tidepool-spa",
+      "id": "rockpool-cove-spa",
       "replace": [
         [
           "clean-slate",
-          "tidepool"
+          "rockpool-cove"
         ],
         [
           "cleanslate",
-          "tidepool-spa"
+          "rockpool-cove-spa"
         ],
         [
           "Deep cleans and regular cleans.",
@@ -782,7 +782,7 @@
         ],
         [
           "Clean Slate",
-          "Tidepool Spa"
+          "Rockpool Cove Spa"
         ],
         [
           "Deep clean",
@@ -802,7 +802,7 @@
         ],
         [
           "22 Mop Lane",
-          "2 Saltpan Road"
+          "2 Brinepan Road"
         ],
         [
           "Home cleaning",
@@ -864,40 +864,40 @@
     },
     {
       "asks": {
-        "a1": "I need a standard coach ticket to Pellock on Saturday morning.",
-        "a2": "Get me a standard ticket to Pellock tomorrow that gets in before 10."
+        "a1": "I need a standard coach ticket to Thrindle on Saturday morning.",
+        "a2": "Get me a standard ticket to Thrindle tomorrow that gets in before 10."
       },
       "domain": "travel",
       "household": "h12",
-      "id": "gullsway-coaches",
+      "id": "ternsway-coaches",
       "replace": [
         [
           "coast-rail",
-          "gullsway-coaches"
+          "ternsway-coaches"
         ],
         [
           "fennwick-line",
-          "pellock-coach"
+          "thrindle-coach"
         ],
         [
           "harrow-line",
-          "tarnbury-coach"
+          "fleetbury-coach"
         ],
         [
           "Trains from Saltmere to Fennwick, every hour.",
-          "Coaches from Wexmoor to Pellock, every hour."
+          "Coaches from Hythemoor to Thrindle, every hour."
         ],
         [
           "Trains from Saltmere to Harrow Point, every two hours.",
-          "Coaches from Wexmoor to Tarnbury, every two hours."
+          "Coaches from Hythemoor to Fleetbury, every two hours."
         ],
         [
           "Fennwick line",
-          "Pellock coach"
+          "Thrindle coach"
         ],
         [
           "Harrow Point line",
-          "Tarnbury coach"
+          "Fleetbury coach"
         ],
         [
           "Standard seat",
@@ -913,7 +913,7 @@
         ],
         [
           "Coastline Rail",
-          "Gullsway Coaches"
+          "Ternsway Coaches"
         ],
         [
           "Trains along the coast",
@@ -924,54 +924,54 @@
     },
     {
       "asks": {
-        "a1": "Get me a foot-passenger ticket on Saturday morning's ferry to Skerrin Isle.",
-        "a2": "I have to be on Skerrin Isle by 10 tomorrow, so book me a foot-passenger ticket."
+        "a1": "Get me a foot-passenger ticket on Saturday morning's ferry to Vardin Isle.",
+        "a2": "I have to be on Vardin Isle by 10 tomorrow, so book me a foot-passenger ticket."
       },
       "compose": [
         {
           "as": "a3",
-          "ask": "Book me on a Saturday morning ferry to Skerrin Isle, foot passenger.",
+          "ask": "Book me on a Saturday morning ferry to Vardin Isle, foot passenger.",
           "failure": "errorPage",
           "from": "a1"
         },
         {
           "abstraction": "descriptive",
           "as": "a4",
-          "ask": "I need to get across to Skerrin Isle on Saturday morning, without the car.",
+          "ask": "I need to get across to Vardin Isle on Saturday morning, without the car.",
           "from": "a1"
         }
       ],
       "domain": "travel",
       "household": "h15",
-      "id": "skerrin-ferries",
+      "id": "vardin-ferries",
       "replace": [
         [
           "coast-rail",
-          "skerrin-ferries"
+          "vardin-ferries"
         ],
         [
           "fennwick-line",
-          "skerrin-crossing"
+          "vardin-crossing"
         ],
         [
           "harrow-line",
-          "holm-crossing"
+          "eyot-crossing"
         ],
         [
           "Trains from Saltmere to Fennwick, every hour.",
-          "Ferries from Brackwick to Skerrin Isle, every hour."
+          "Ferries from Osierwick to Vardin Isle, every hour."
         ],
         [
           "Trains from Saltmere to Harrow Point, every two hours.",
-          "Ferries from Brackwick to Holm Bay, every two hours."
+          "Ferries from Osierwick to Eyot Bay, every two hours."
         ],
         [
           "Fennwick line",
-          "Skerrin Isle crossing"
+          "Vardin Isle crossing"
         ],
         [
           "Harrow Point line",
-          "Holm Bay crossing"
+          "Eyot Bay crossing"
         ],
         [
           "Standard seat",
@@ -995,7 +995,7 @@
         ],
         [
           "Coastline Rail",
-          "Skerrin Ferries"
+          "Vardin Ferries"
         ],
         [
           "Trains along the coast",
@@ -1279,47 +1279,47 @@
       ],
       "domain": "home",
       "household": "h21",
-      "id": "darrowfen-trades",
+      "id": "lissenfen-trades",
       "replace": [
         [
           "fixit-home",
-          "darrowfen-trades"
+          "lissenfen-trades"
         ],
         [
           "fixwell-plumbing",
-          "voltmere-electrical"
+          "ampmere-electrical"
         ],
         [
           "fixwel-plumbing",
-          "voltmeer-electrical"
+          "ampmeer-electrical"
         ],
         [
           "brightspark",
-          "ridgepipe-plumbing"
+          "spoutwell-plumbing"
         ],
         [
           "Fixwell Plumbing",
-          "Voltmere Electrical"
+          "Ampmere Electrical"
         ],
         [
           "Fixwel Plumbing",
-          "Voltmeer Electrical"
+          "Ampmeer Electrical"
         ],
         [
           "Brightspark Electrical",
-          "Ridgepipe Plumbing"
+          "Spoutwell Plumbing"
         ],
         [
           "51 Weir Lane",
-          "26 Spark Lane"
+          "26 Fuse Lane"
         ],
         [
           "5 Weir Lane",
-          "2 Spark Lane"
+          "2 Fuse Lane"
         ],
         [
           "7 Coil Street",
-          "11 Valve Street"
+          "11 Gasket Street"
         ],
         [
           "Dripping taps, leaks, boilers",
@@ -1355,7 +1355,7 @@
         ],
         [
           "Fixit Home Services",
-          "Darrowfen Home Trades"
+          "Lissenfen Home Trades"
         ],
         [
           "Trades near you",
@@ -1370,47 +1370,47 @@
       },
       "domain": "home",
       "household": "h16",
-      "id": "quillmere-home",
+      "id": "vellummere-home",
       "replace": [
         [
           "fixit-home",
-          "quillmere-home"
+          "vellummere-home"
         ],
         [
           "fixwell-plumbing",
-          "nibblegone"
+          "munchgone"
         ],
         [
           "fixwel-plumbing",
-          "nibblegon"
+          "munchgon"
         ],
         [
           "brightspark",
-          "loftright"
+          "raftersound"
         ],
         [
           "Fixwell Plumbing",
-          "Nibblegone Pest Control"
+          "Munchgone Pest Control"
         ],
         [
           "Fixwel Plumbing",
-          "Nibblegon Pest Control"
+          "Munchgon Pest Control"
         ],
         [
           "Brightspark Electrical",
-          "Loftright Insulation"
+          "Raftersound Insulation"
         ],
         [
           "51 Weir Lane",
-          "33 Burrow Lane"
+          "33 Badger Lane"
         ],
         [
           "5 Weir Lane",
-          "3 Burrow Lane"
+          "3 Badger Lane"
         ],
         [
           "7 Coil Street",
-          "15 Rafter Road"
+          "15 Joist Road"
         ],
         [
           "Dripping taps, leaks, boilers",
@@ -1446,7 +1446,7 @@
         ],
         [
           "Fixit Home Services",
-          "Quillmere Home Services"
+          "Vellummere Home Services"
         ],
         [
           "Trades near you",
@@ -1461,47 +1461,47 @@
       },
       "domain": "care",
       "household": "h24",
-      "id": "hollowfen-clinics",
+      "id": "dimblefen-clinics",
       "replace": [
         [
           "fixit-home",
-          "hollowfen-clinics"
+          "dimblefen-clinics"
         ],
         [
           "fixwell-plumbing",
-          "clearwell-hearing"
+          "purewell-hearing"
         ],
         [
           "fixwel-plumbing",
-          "clearwel-hearing"
+          "purewel-hearing"
         ],
         [
           "brightspark",
-          "brightsight"
+          "clearglance"
         ],
         [
           "Fixwell Plumbing",
-          "Clearwell Hearing"
+          "Purewell Hearing"
         ],
         [
           "Fixwel Plumbing",
-          "Clearwel Hearing"
+          "Purewel Hearing"
         ],
         [
           "Brightspark Electrical",
-          "Brightsight Opticians"
+          "Clearglance Opticians"
         ],
         [
           "51 Weir Lane",
-          "27 Abbey Walk"
+          "27 Priory Walk"
         ],
         [
           "5 Weir Lane",
-          "2 Abbey Walk"
+          "2 Priory Walk"
         ],
         [
           "7 Coil Street",
-          "8 Spectacle Lane"
+          "8 Monocle Lane"
         ],
         [
           "Dripping taps, leaks, boilers",
@@ -1549,11 +1549,11 @@
         ],
         [
           "Fixit Home Services",
-          "Hollowfen Clinics"
+          "Dimblefen Clinics"
         ],
         [
           "Trades near you",
-          "Clinics around Hollowfen"
+          "Clinics around Dimblefen"
         ]
       ],
       "template": "fixit-home"
@@ -1794,47 +1794,47 @@
       },
       "domain": "travel",
       "household": "h13",
-      "id": "marram-camping",
+      "id": "sedgerow-camping",
       "replace": [
         [
           "harbour-stays",
-          "marram-camping"
+          "sedgerow-camping"
         ],
         [
           "tidewater-inn",
-          "dunelight-camping"
+          "marramglow-camping"
         ],
         [
           "quayside-rooms",
-          "shellbay-pitches"
+          "whelkbay-pitches"
         ],
         [
           "station-lodge",
-          "brackenhill-farm"
+          "osierhill-farm"
         ],
         [
           "Tidewater Inn",
-          "Dunelight Camping"
+          "Marramglow Camping"
         ],
         [
           "Quayside Rooms",
-          "Shellbay Pitches"
+          "Whelkbay Pitches"
         ],
         [
           "Station Lodge",
-          "Brackenhill Farm Camping"
+          "Osierhill Farm Camping"
         ],
         [
           "2 Quay Steps",
-          "1 Dune Road"
+          "1 Shingle Road"
         ],
         [
           "9 Market Quay",
-          "6 Shell Bay"
+          "6 Whelk Bay"
         ],
         [
           "1 Platform Road",
-          "Brackenhill Lane"
+          "Osierhill Lane"
         ],
         [
           "By the station, 20 minutes from the harbour",
@@ -1878,7 +1878,7 @@
         ],
         [
           "Harbour Stays",
-          "Marram Coast Camping"
+          "Sedgerow Coast Camping"
         ],
         [
           "Rooms by the sea",
@@ -2024,35 +2024,35 @@
       },
       "domain": "events",
       "household": "h16",
-      "id": "hollowmere-folk",
+      "id": "dimblemere-folk",
       "replace": [
         [
           "harbour-stays",
-          "hollowmere-folk"
+          "dimblemere-folk"
         ],
         [
           "tidewater-inn",
-          "meadowsweet-field"
+          "cowslip-field"
         ],
         [
           "quayside-rooms",
-          "bandstand-field"
+          "maypole-field"
         ],
         [
           "station-lodge",
-          "far-paddock"
+          "far-croft"
         ],
         [
           "Tidewater Inn",
-          "Meadowsweet Field"
+          "Cowslip Field"
         ],
         [
           "Quayside Rooms",
-          "Bandstand Field"
+          "Maypole Field"
         ],
         [
           "Station Lodge",
-          "Far Paddock"
+          "Far Croft"
         ],
         [
           "2 Quay Steps",
@@ -2104,7 +2104,7 @@
         ],
         [
           "Harbour Stays",
-          "Hollowmere Folk Festival"
+          "Dimblemere Folk Festival"
         ],
         [
           "Rooms by the sea",
@@ -2254,31 +2254,31 @@
         ],
         [
           "tidewater-inn",
-          "stillwater-retreat"
+          "calmwater-retreat"
         ],
         [
           "quayside-rooms",
-          "lakeshore-spa"
+          "loughside-spa"
         ],
         [
           "station-lodge",
-          "hilltop-wellness"
+          "ridgeway-wellness"
         ],
         [
           "Tidewater Inn",
-          "Stillwater Retreat"
+          "Calmwater Retreat"
         ],
         [
           "Quayside Rooms",
-          "Lakeshore Spa Hotel"
+          "Loughside Spa Hotel"
         ],
         [
           "Station Lodge",
-          "Hilltop Wellness House"
+          "Ridgeway Wellness House"
         ],
         [
           "2 Quay Steps",
-          "1 Reed Shore"
+          "1 Rush Shore"
         ],
         [
           "9 Market Quay",
@@ -2286,7 +2286,7 @@
         ],
         [
           "1 Platform Road",
-          "Hilltop Farm, Brackmoor"
+          "Ridgeway Farm, Osiermoor"
         ],
         [
           "By the station, 20 minutes from the harbour",
@@ -2474,7 +2474,7 @@
         ],
         [
           "3 Bough Street",
-          "7 Varnish Row"
+          "7 Lacquer Row"
         ],
         [
           "I have a slipped disc, so no deep pressure on my back.",
@@ -2498,19 +2498,19 @@
       },
       "domain": "events",
       "household": "h14",
-      "id": "sunpath-yoga",
+      "id": "dayspring-yoga",
       "replace": [
         [
           "linden-clinic",
-          "sunpath-yoga"
+          "dayspring-yoga"
         ],
         [
           "Linden Clinic",
-          "Sunpath Yoga"
+          "Dayspring Yoga"
         ],
         [
           "linden",
-          "sunpath"
+          "dayspring"
         ],
         [
           "gentle-back",
@@ -2538,7 +2538,7 @@
         ],
         [
           "3 Bough Street",
-          "20 Linnet Court"
+          "20 Siskin Court"
         ],
         [
           "I have a slipped disc, so no deep pressure on my back.",
@@ -2738,7 +2738,7 @@
         ],
         [
           "3 Bough Street",
-          "Quay 3, Gullhaven"
+          "Quay 3, Ternhaven"
         ],
         [
           "I have a slipped disc, so no deep pressure on my back.",
@@ -2758,7 +2758,7 @@
     {
       "asks": {
         "a1": "The dog needs a face and feet tidy this week, can you book him in?",
-        "a2": "Book a nail clip for the dog at Suds & Scissors."
+        "a2": "Book a nail clip for the dog at Lather & Scissors."
       },
       "compose": [
         {
@@ -2770,23 +2770,23 @@
       ],
       "domain": "appointments",
       "household": "h15",
-      "id": "suds-scissors",
+      "id": "lather-scissors",
       "replace": [
         [
           "paws-vet",
-          "suds-scissors"
+          "lather-scissors"
         ],
         [
           "Paws & Whiskers Vets",
-          "Suds & Scissors Dog Grooming"
+          "Lather & Scissors Dog Grooming"
         ],
         [
           "Paws & Whiskers",
-          "Suds & Scissors"
+          "Lather & Scissors"
         ],
         [
           "paws-whiskers",
-          "suds-scissors"
+          "lather-scissors"
         ],
         [
           "Care for your pets",
@@ -2798,7 +2798,7 @@
         ],
         [
           "12 Fern Parade",
-          "4 Collar Lane"
+          "4 Lead Lane"
         ],
         [
           "Biscuit is our beagle.",
@@ -2862,15 +2862,15 @@
         ],
         [
           "12 Fern Parade",
-          "33 Daisy Row"
+          "33 Clover Row"
         ],
         [
           "Biscuit is our beagle.",
-          "Clemmie is my daughter; she's nine."
+          "Elodie is my daughter; she's nine."
         ],
         [
           "Biscuit",
-          "Clemmie"
+          "Elodie"
         ],
         [
           "Annual booster",
@@ -2898,7 +2898,7 @@
     {
       "asks": {
         "a1": "Book my son in for a beginner swimming lesson this week.",
-        "a2": "Get my son a stroke improver lesson at Splashdown Pool."
+        "a2": "Get my son a stroke improver lesson at Plungeway Pool."
       },
       "compose": [
         {
@@ -2910,23 +2910,23 @@
       ],
       "domain": "events",
       "household": "h14",
-      "id": "splashdown-swim",
+      "id": "plungeway-swim",
       "replace": [
         [
           "paws-vet",
-          "splashdown-swim"
+          "plungeway-swim"
         ],
         [
           "Paws & Whiskers Vets",
-          "Splashdown Swim School"
+          "Plungeway Swim School"
         ],
         [
           "Paws & Whiskers",
-          "Splashdown Pool"
+          "Plungeway Pool"
         ],
         [
           "paws-whiskers",
-          "splashdown-pool"
+          "plungeway-pool"
         ],
         [
           "Care for your pets",
@@ -2938,7 +2938,7 @@
         ],
         [
           "12 Fern Parade",
-          "6 Lido Road"
+          "6 Plunge Road"
         ],
         [
           "Biscuit is our beagle.",

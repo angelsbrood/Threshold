@@ -1,0 +1,82 @@
+{
+  "asks" : [
+    {
+      "ask" : "Look up how much hold luggage a Skylark Air ticket includes.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "hold",
+        "item" : "baggage",
+        "value" : "One 23kg bag included"
+      },
+      "id" : "skylark-air-help-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "travel",
+  "household" : "h23",
+  "id" : "skylark-air-help",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "skylark-air.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "hold",
+            "label" : "Hold luggage",
+            "value" : "One 23kg bag included"
+          },
+          {
+            "key" : "cabin",
+            "label" : "Cabin bag",
+            "value" : "One small bag under the seat"
+          }
+        ],
+        "id" : "baggage",
+        "name" : "Baggage",
+        "summary" : "What you can bring on board."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "online",
+            "label" : "Online check-in",
+            "value" : "Opens 24 hours before you fly"
+          }
+        ],
+        "id" : "check-in",
+        "name" : "Check-in",
+        "summary" : "Checking in for your flight."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Skylark Air Help",
+    "search" : true,
+    "tagline" : "Help before you fly",
+    "variants" : [
+
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

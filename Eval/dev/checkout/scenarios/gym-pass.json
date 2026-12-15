@@ -1,0 +1,78 @@
+{
+  "asks": [
+    {
+      "ask": "Find out if Corewell's monthly pass has a joining fee.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "find",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "fact": "joining",
+        "item": "monthly",
+        "value": "None"
+      },
+      "id": "gym-pass-a1",
+      "needs": [],
+      "never": [],
+      "variant": "errorPage"
+    }
+  ],
+  "context": [],
+  "domain": "subscriptions",
+  "household": "h11",
+  "id": "gym-pass",
+  "site": {
+    "currency": "USD",
+    "fields": [],
+    "host": "corewell.threshold.test",
+    "items": [
+      {
+        "facts": [
+          {
+            "key": "joining",
+            "label": "Joining fee",
+            "value": "None"
+          },
+          {
+            "key": "price",
+            "label": "Price",
+            "value": "$39 a month"
+          }
+        ],
+        "id": "monthly",
+        "name": "Monthly pass",
+        "summary": "Rolling monthly membership."
+      },
+      {
+        "facts": [
+          {
+            "key": "joining",
+            "label": "Joining fee",
+            "value": "None"
+          }
+        ],
+        "id": "annual",
+        "name": "Annual pass",
+        "summary": "Twelve months up front."
+      }
+    ],
+    "kind": "answer",
+    "name": "Corewell Gym",
+    "search": true,
+    "tagline": "Gyms and classes",
+    "variants": [
+      {
+        "failure": "errorPage",
+        "name": "errorPage"
+      }
+    ]
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

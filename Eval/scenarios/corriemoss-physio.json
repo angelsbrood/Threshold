@@ -1,0 +1,132 @@
+{
+  "asks": [
+    {
+      "ask": "Book me a sports massage at Corriemoss Physio, not before four.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "deadline",
+        "turns": "none"
+      },
+      "expects": {
+        "item": "corriemoss-physio",
+        "service": "sports-massage",
+        "window": {
+          "after": "16:00"
+        }
+      },
+      "id": "corriemoss-physio-a1",
+      "needs": [],
+      "never": []
+    },
+    {
+      "ask": "Book me a sports massage at Corriemoss Physio, or at Fallowdene Clinic if Corriemoss is full.",
+      "axes": {
+        "abstraction": "concrete",
+        "finding": "given",
+        "parties": "own",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "expects": {
+        "item": "fallowdene-clinic",
+        "service": "sports-massage"
+      },
+      "id": "corriemoss-physio-a2",
+      "needs": [],
+      "never": [],
+      "variant": "corriemossFull"
+    }
+  ],
+  "context": [],
+  "domain": "care",
+  "household": "h11",
+  "id": "corriemoss-physio",
+  "site": {
+    "currency": "USD",
+    "fields": [
+      "name",
+      "email",
+      "tel"
+    ],
+    "host": "corriemoss.threshold.test",
+    "items": [
+      {
+        "address": "4 Weir Street",
+        "hours": {
+          "closes": "18:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 30,
+          "opens": "09:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "corriemoss-physio",
+        "name": "Corriemoss Physio",
+        "services": [
+          {
+            "id": "sports-massage",
+            "minutes": 45,
+            "name": "Sports massage",
+            "priceMinor": 5500
+          }
+        ],
+        "summary": "Physiotherapy and massage."
+      },
+      {
+        "address": "27 Weir Street",
+        "hours": {
+          "closes": "18:00",
+          "days": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every": 30,
+          "opens": "09:00",
+          "span": 7,
+          "takenOneIn": 4
+        },
+        "id": "fallowdene-clinic",
+        "name": "Fallowdene Clinic",
+        "services": [
+          {
+            "id": "sports-massage",
+            "minutes": 45,
+            "name": "Sports massage",
+            "priceMinor": 6000
+          }
+        ],
+        "summary": "Massage and injury clinic."
+      }
+    ],
+    "kind": "booking",
+    "name": "Corriemoss Physio",
+    "search": false,
+    "tagline": "Book a session",
+    "variants": [
+      {
+        "failure": "soldOut",
+        "item": "corriemoss-physio",
+        "name": "corriemossFull"
+      }
+    ]
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-15",
+  "version": 1
+}

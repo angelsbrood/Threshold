@@ -1,7 +1,7 @@
 {
   "asks" : [
     {
-      "ask" : "Let the Wendle Striders know Sunday's long run is cancelled.",
+      "ask" : "Let the Mossop Striders know Sunday's long run is cancelled.",
       "axes" : {
         "abstraction" : "goal",
         "finding" : "given",
@@ -11,10 +11,10 @@
         "turns" : "none"
       },
       "decoys" : [
-        "wendle-swimmers"
+        "mossop-swimmers"
       ],
       "expects" : {
-        "item" : "wendle-striders",
+        "item" : "mossop-striders",
         "mentions" : [
           "long run"
         ]
@@ -42,13 +42,13 @@
     "host" : "trackside.threshold.test",
     "items" : [
       {
-        "id" : "wendle-striders",
-        "name" : "Wendle Striders",
+        "id" : "mossop-striders",
+        "name" : "Mossop Striders",
         "summary" : "58 runners."
       },
       {
-        "id" : "wendle-swimmers",
-        "name" : "Wendle Swimmers",
+        "id" : "mossop-swimmers",
+        "name" : "Mossop Swimmers",
         "summary" : "23 swimmers."
       }
     ],

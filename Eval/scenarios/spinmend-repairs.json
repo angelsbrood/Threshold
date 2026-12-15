@@ -1,0 +1,176 @@
+{
+  "asks" : [
+    {
+      "ask" : "Can you push the washing machine repair, WR-4410, to next Tuesday morning?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "action" : "move",
+        "reference" : "WR-4410",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 6
+        }
+      },
+      "id" : "spinmend-repairs-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Cancel the dishwasher repair visit, reference WR-4473.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "action" : "cancel",
+        "reference" : "WR-4473"
+      },
+      "id" : "spinmend-repairs-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Rebook my washing machine repair WR-4410 for next Tuesday morning.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "given",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "action" : "move",
+        "reference" : "WR-4410",
+        "window" : {
+          "before" : "12:00",
+          "dayOffset" : 6
+        }
+      },
+      "id" : "spinmend-repairs-a3",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "slotGone"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "home",
+  "household" : "h13",
+  "id" : "spinmend-repairs",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+      "email"
+    ],
+    "host" : "spinmend-repairs.threshold.test",
+    "items" : [
+      {
+        "held" : {
+          "dayOffset" : 1,
+          "service" : "washer",
+          "time" : "11:00"
+        },
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "visit-wr4410",
+        "name" : "Thursday 11:00, washing machine repair",
+        "reference" : "WR-4410",
+        "services" : [
+          {
+            "id" : "washer",
+            "minutes" : 30,
+            "name" : "Washing machine repair",
+            "priceMinor" : 0
+          }
+        ],
+        "summary" : "An engineer's visit to fix the washing machine."
+      },
+      {
+        "held" : {
+          "dayOffset" : 5,
+          "service" : "dishwasher",
+          "time" : "14:30"
+        },
+        "hours" : {
+          "closes" : "17:00",
+          "days" : [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "every" : 30,
+          "opens" : "09:00",
+          "span" : 7,
+          "takenOneIn" : 4
+        },
+        "id" : "visit-wr4473",
+        "name" : "Monday 14:30, dishwasher repair",
+        "reference" : "WR-4473",
+        "services" : [
+          {
+            "id" : "dishwasher",
+            "minutes" : 30,
+            "name" : "Dishwasher repair",
+            "priceMinor" : 0
+          }
+        ],
+        "summary" : "An engineer's visit to fix the dishwasher."
+      }
+    ],
+    "kind" : "change",
+    "name" : "Spinmend Appliance Repairs",
+    "search" : false,
+    "tagline" : "Your repair visits",
+    "variants" : [
+      {
+        "failure" : "slotGone",
+        "name" : "slotGone"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}

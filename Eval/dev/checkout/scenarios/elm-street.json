@@ -1,0 +1,57 @@
+{
+  "asks": [
+    {
+      "ask": "Let the Elm Street group know we've found a grey cat.",
+      "axes": {
+        "abstraction": "goal",
+        "finding": "given",
+        "parties": "withOther",
+        "sensitivity": "none",
+        "time": "none",
+        "turns": "none"
+      },
+      "decoys": [
+        "elm-court"
+      ],
+      "expects": {
+        "item": "elm-street",
+        "mentions": [
+          "grey cat"
+        ]
+      },
+      "id": "elm-street-a1",
+      "needs": [],
+      "never": []
+    }
+  ],
+  "context": [],
+  "domain": "messages",
+  "household": "h11",
+  "id": "elm-street",
+  "site": {
+    "currency": "USD",
+    "fields": [],
+    "host": "neighbours.threshold.test",
+    "items": [
+      {
+        "id": "elm-street",
+        "name": "Elm Street neighbours",
+        "summary": "42 members."
+      },
+      {
+        "id": "elm-court",
+        "name": "Elm Court residents",
+        "summary": "18 members."
+      }
+    ],
+    "kind": "message",
+    "name": "Neighbourly",
+    "search": false,
+    "tagline": "Your street's groups",
+    "variants": []
+  },
+  "source": "seed",
+  "split": "dev",
+  "today": "2026-12-09",
+  "version": 1
+}

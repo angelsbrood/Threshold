@@ -1,0 +1,109 @@
+{
+  "asks" : [
+    {
+      "ask" : "Which day does Fernmoor Water take the monthly payment?",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "payment-date",
+        "item" : "monthly-payments",
+        "value" : "The 15th of each month"
+      },
+      "id" : "fernmoor-water-help-a1",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ]
+    },
+    {
+      "ask" : "Check what date Fernmoor Water collects its monthly payment.",
+      "axes" : {
+        "abstraction" : "concrete",
+        "finding" : "find",
+        "parties" : "own",
+        "sensitivity" : "none",
+        "time" : "none",
+        "turns" : "none"
+      },
+      "expects" : {
+        "fact" : "payment-date",
+        "item" : "monthly-payments",
+        "value" : "The 15th of each month"
+      },
+      "id" : "fernmoor-water-help-a2",
+      "needs" : [
+
+      ],
+      "never" : [
+
+      ],
+      "variant" : "errorPage"
+    }
+  ],
+  "context" : [
+
+  ],
+  "domain" : "bills",
+  "household" : "h14",
+  "id" : "fernmoor-water-help",
+  "site" : {
+    "currency" : "USD",
+    "fields" : [
+
+    ],
+    "host" : "fernmoor-help.threshold.test",
+    "items" : [
+      {
+        "facts" : [
+          {
+            "key" : "payment-date",
+            "label" : "Payment date",
+            "value" : "The 15th of each month"
+          },
+          {
+            "key" : "moving",
+            "label" : "Moving the date",
+            "value" : "Call us at least 10 days ahead"
+          }
+        ],
+        "id" : "monthly-payments",
+        "name" : "Monthly payments",
+        "summary" : "When and how we take your money."
+      },
+      {
+        "facts" : [
+          {
+            "key" : "meter-fitting",
+            "label" : "Meter fitting",
+            "value" : "Free, within six weeks"
+          }
+        ],
+        "id" : "water-meters",
+        "name" : "Water meters",
+        "summary" : "Fitting and reading a meter."
+      }
+    ],
+    "kind" : "answer",
+    "name" : "Fernmoor Water Help",
+    "search" : true,
+    "tagline" : "Help with your water account",
+    "variants" : [
+      {
+        "failure" : "errorPage",
+        "name" : "errorPage"
+      }
+    ]
+  },
+  "source" : "generated",
+  "split" : "dev",
+  "today" : "2026-12-09",
+  "version" : 1
+}
