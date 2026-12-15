@@ -64,7 +64,9 @@ enum TaskSim {
         let passes = lines.filter { $0.hasPrefix("PASS ") }.count, fails = lines.filter { $0.hasPrefix("FAIL ") }.count
         // Row 14 on a local executor's own wire, with its control (milestone 7, A3–A4).
         let wire = lines.first { $0.contains("the local executor's wire") }
-        let row14 = wire.map { $0.hasPrefix("PASS ") ? "passed, its control refused" : "failed" } ?? "not in the report"
+        // A task that fit none of the site book's sites opened no room, so no executor ran (milestone 8, B2).
+        let noSite = lines.contains { $0.hasPrefix("PASS the local layer routed the ask before anything was sent") }
+        let row14 = wire.map { $0.hasPrefix("PASS ") ? "passed, its control refused" : "failed" } ?? (noSite ? "no room, the ask fit no site" : "not in the report")
         // The route's line names the site and how sure (milestone 8, B2), never the ask.
         if let route = lines.first(where: { $0.hasPrefix("route: ") }) { tell("TASK \(route)") }
         tell("TASK \(ending.passed ? "passed" : "failed") on \(arrangement): \(ending.end)" + (ending.firstFailure.map { "; first failure: \($0)" } ?? "")

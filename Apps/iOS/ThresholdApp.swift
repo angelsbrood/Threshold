@@ -384,9 +384,14 @@ enum AuthSim {
                 default: nil
                 }
             }
-            let read = named.filter { screen.contains(squashed($0)) }.count
+            // Letters and digits only: OCR without language correction can read a sentence's
+            // last full stop as a comma, and that is still the part shown.
+            func letters(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+            let read = named.filter { letters(screen).contains(letters($0)) }.count
             check(commitment.isShowable && review.stage == .waiting && !named.isEmpty && read == named.count,
                   "before Face ID, the screen shows the \(kind): OCR read \(read) of its \(named.count) named parts")
+            // Each kind's sheet as it arrives, for the design review's contact sheet (milestone 8, B4).
+            say("SHOT arrived-\(kind)")
         }
         // The sheet's question, in the kind's words, as the sheet words it.
         let template = commitment.kind.descriptor?.sheet.title ?? "Send your details to {host}?"
