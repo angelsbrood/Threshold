@@ -16,6 +16,11 @@ struct Composer: View {
     /// Why the last send didn't go, until the task changes.
     @State private var failed: LocalizedStringResource?
     @FocusState private var typing: Bool
+    @Environment(\.dynamicTypeSize) private var size
+    /// The field's identity: a new one measures again (see the field).
+    @State private var field = 0
+    /// The text size changed while the field was being typed in.
+    @State private var resized = false
 
     private var trimmed: String {
         task.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -74,6 +79,13 @@ struct Composer: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
                         .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
+                        // A vertical field grows with the text size but, empty, kept that height
+                        // when the size came back down: two lines tall, it pushed the cards up by
+                        // one line (milestone 7, A9: the audit's text sizes left it so, and the
+                        // audit then judged each card's time at a frame its pixels had left). A
+                        // new field measures again, but never while it's typed in, which would
+                        // take the keyboard away: a size changed then waits for the typing to end.
+                        .id(field)
                         .accessibilityIdentifier("task.input")
                     Button {
                         Task { await send() }
@@ -100,6 +112,15 @@ struct Composer: View {
         .padding(.horizontal)
         .padding(.vertical, 10)
         .pinnedBar()
+        .onChange(of: size) {
+            if typing { resized = true } else { field += 1 }
+        }
+        .onChange(of: typing) { _, typing in
+            if !typing, resized {
+                resized = false
+                field += 1
+            }
+        }
         .task(id: task) {
             failed = nil
             if task.isEmpty {

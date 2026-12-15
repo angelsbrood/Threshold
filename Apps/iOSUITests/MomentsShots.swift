@@ -59,10 +59,21 @@ final class MomentsShots: XCTestCase {
         // The first launch after xcodebuild installed the app came up without its launch
         // arguments, so without the fixture, while SpringBoard was still taking in the install:
         // each pass's first test failed at Send (2026-12-10). A launch of its own takes that.
+        // That launch itself sometimes failed, "No such process" (2 of 6 single-test passes,
+        // milestone 7, A9), and failed a screen it never shot: it's tried once more, and only
+        // that failure is let through.
         if !Self.warmed {
             Self.warmed = true
             let app = XCUIApplication()
-            app.launch()
+            let options = XCTExpectedFailure.Options()
+            options.isStrict = false
+            options.issueMatcher = { "\($0.compactDescription) \($0.detailedDescription ?? "")".contains("No such process") }
+            continueAfterFailure = true
+            XCTExpectFailure("the first launch after an install", options: options) {
+                app.launch()
+            }
+            continueAfterFailure = false
+            if app.state != .runningForeground { app.launch() }
             app.terminate()
         }
     }
@@ -74,8 +85,15 @@ final class MomentsShots: XCTestCase {
 
     func test01HomeEmpty() {
         let app = launch(.linked)
-        XCTAssert(input(in: app).waitForExistence(timeout: 5))
+        let field = input(in: app)
+        XCTAssert(field.waitForExistence(timeout: 5))
+        let height = field.frame.height
         shoot("01-home-empty", app)
+        // The audit tries other text sizes and comes back to this one. The empty field kept
+        // the largest size's height, two lines at this one, and pushed the cards up under the
+        // audit's frames (milestone 7, A9).
+        XCTAssert(wait(seconds: 2, until: abs(field.frame.height - height) < 1),
+                  "the empty composer is back to its height after other text sizes: \(Int(height)) pt, now \(Int(field.frame.height)) pt")
     }
 
     func test02HomeTyped() {
@@ -84,7 +102,12 @@ final class MomentsShots: XCTestCase {
         XCTAssert(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("Order a plain white t-shirt in M and two canvas totes, sent to the studio")
+        let keyboard = app.keyboards.firstMatch.exists
         shoot("02-home-typed", app)
+        // The audit's other text sizes don't take the field being typed in, or its keyboard,
+        // away (milestone 7, A9: a new field at each size did, and the screen moved under the
+        // audit). With a hardware keyboard there's none on screen either way.
+        XCTAssertEqual(app.keyboards.firstMatch.exists, keyboard, "the keyboard stays through the audit's text sizes")
     }
 
     func test03HomeCards() {
@@ -874,8 +897,15 @@ final class MomentsShots: XCTestCase {
         // 2026-12-09: a card's time, straddling the bar's bottom edge). Only an element that
         // straddles that edge is scrolled content; the bar's own title lies inside it.
         let bar = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame : .null
+        // The system keyboard isn't Threshold's: its suggestion bar's empty slots are buttons
+        // with no description (02 on an erased Simulator, milestone 7, A9). The bar is the
+        // system's `SystemInputAssistantView`, beside the keys' `Keyboard` element, not inside its
+        // frame. An issue on an element wholly inside those two is a warning, and counted.
+        let keyboard = [app.keyboards.firstMatch, app.otherElements["SystemInputAssistantView"]]
+            .filter(\.exists).map(\.frame).reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -1, dy: -1)
         var issues: [String] = []
         var failing = 0
+        var onKeyboard = 0
         do {
             try app.performAccessibilityAudit { issue in
                 // The element by its type, identifier and frame in points: never its label.
@@ -890,13 +920,18 @@ final class MomentsShots: XCTestCase {
                     || (issue.auditType == .contrast && issue.element?.isEnabled == false)
                     || (issue.auditType == .contrast && !bar.isNull
                         && (issue.element.map { $0.frame.minY < bar.maxY && $0.frame.maxY > bar.maxY } ?? false))
-                issues.append("\(warning ? "warning, " : "")\(Self.name(issue.auditType)): \(issue.compactDescription) [\(element)]")
-                if !warning { failing += 1 }
+                let keyboards = !warning && !keyboard.isNull && (issue.element.map { keyboard.contains($0.frame) } ?? false)
+                if keyboards { onKeyboard += 1 }
+                issues.append("\(warning || keyboards ? "warning, " : "")\(keyboards ? "the system keyboard's, " : "")\(Self.name(issue.auditType)): \(issue.compactDescription) [\(element)]")
+                if !warning && !keyboards { failing += 1 }
                 // Every issue is taken here, so the report is attached before the screen fails.
                 return true
             }
         } catch {
             issues.append("the audit didn't run: \(error)")
+        }
+        if onKeyboard > 0 {
+            issues.append("warning, the system keyboard: \(onKeyboard) issue(s) on its own elements made warnings")
         }
         let report = XCTAttachment(string: issues.isEmpty ? "no issues" : issues.joined(separator: "\n"))
         report.name = "\(name)-audit"

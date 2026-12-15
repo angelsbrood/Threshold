@@ -492,8 +492,10 @@ for test in json.load(open(os.path.join(source, "manifest.json"))):
         if not re.match(r"^\d\d-", stem): continue
         shutil.copy(os.path.join(source, exported), os.path.join(target, stem + os.path.splitext(exported)[1]))
 PY
-      issues=$(cat "$out/$pass"/*-audit.txt 2>/dev/null | grep -v '^no issues$' | grep -vc '^warning, ' || true)
-      warnings=$(cat "$out/$pass"/*-audit.txt 2>/dev/null | grep -c '^warning, ' || true)
+      # A report ends without a newline, so the files are read one by one: run together, two
+      # "no issues" became one line, counted as an issue (milestone 7, A9).
+      issues=$(grep -h -v -e '^no issues$' -e '^warning, ' "$out/$pass"/*-audit.txt 2>/dev/null | grep -c . || true)
+      warnings=$(grep -h '^warning, ' "$out/$pass"/*-audit.txt 2>/dev/null | grep -c . || true)
       print -u2 "[moments] $pass: $(ls "$out/$pass"/*.png 2>/dev/null | wc -l | tr -d ' ') screens, $issues audit issue(s) and $warnings warning(s); the log is $results/$pass.log"
     done
     if (( ${#failed} > 0 )); then
