@@ -84,7 +84,10 @@ struct SealedFamiliesTests {
     @Test("A sealed pass reads the sealed split's scenarios/, there or through a link, and only families its pre-registration pins")
     func families() throws {
         let (folder, family) = try sealedFolder()
-        try FileManager.default.copyItem(at: Preregistration.file(evalFolder, .m7), to: Preregistration.file(folder, .m7))
+        // The repository's v3, as a draft: it's frozen (d14a541), and a frozen one pins nothing more.
+        var draft = try Preregistration.load(evalFolder, .m7)
+        draft.frozen = nil
+        try (EvalFolder.encoder.encode(draft) + Data("\n".utf8)).write(to: Preregistration.file(folder, .m7))
         try Preregistration.pinSealed(folder, "scenarios/\(family.id).json", .m7)
         let name = "\(family.id).json"
         try Seal.checkFamilies([name], in: scenarios(folder), folder: folder, sets: .m7)
