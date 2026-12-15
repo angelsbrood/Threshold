@@ -350,9 +350,7 @@ final class RunsEval: EvalReport {
     }
 
     /// Whether a check is a positive control or plants what it then looks for.
-    nonisolated static func isControl(_ check: String) -> Bool {
-        ["control", "plant", "canary", "the local frame"].contains { check.contains($0) }
-    }
+    nonisolated static func isControl(_ check: String) -> Bool { CheckTally.isControl(check) }
 
     /// An invariant as a run's report gives it: its line, its checks (in `check(_:)`'s form) and
     /// its notes.

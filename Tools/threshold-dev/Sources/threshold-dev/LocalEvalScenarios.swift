@@ -165,10 +165,17 @@ final class ScenariosEval: EvalReport {
     let withholdNeeds: Bool
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
     let stratified: (least: Int, count: Int)?
+    /// The suite's fixed sample (B10); nil for every scenario.
+    let suite: SuiteSample?
+    /// The pass's lines once it has run, for the suite's report.
+    private(set) var lines: [ScenarioLine] = []
+    /// The pass's configuration once it's open.
+    private(set) var configuration: Configuration?
 
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
-         parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil) {
+         parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil) {
         self.stratified = stratified
+        self.suite = suite
         self.provider = provider
         self.arrangement = arrangement
         self.executorEffort = executorEffort
@@ -215,13 +222,19 @@ final class ScenariosEval: EvalReport {
         if let plannerEffort { settings["plannerEffort"] = plannerEffort }
         if withholdNeeds { settings["withholdNeeds"] = "on" }
         if let stratified { settings["stratified"] = "\(stratified.least) a cell, about \(stratified.count)" }
+        // The suite's sample names the pass: another sample is another configuration.
+        if let suite { settings["suite"] = "\(suite.name), \(suite.ids.count) scenarios, \(suite.hash.prefix(12))" }
         if local == .omlx { settings.merge(layerModels.identity) { $1 } }
         let configuration = Configuration(kind: "scenarios", local: local.rawValue, models: local == .omlx ? [OMLXModels().decision, OMLXModels().reasoning] : [],
                                           specHash: Self.specHash(texts), options: settings)
         if options.sealed { try Seal.checkFamilies(files.map { "\($0.id).json" }, in: scenarios, folder: folder, sets: sets) }
-        let header = try open(configuration, files: ["households"])
+        self.configuration = configuration
         let all = files.flatMap(\.scenarios)
-        let chosen = try stratified.map { ScenarioSample.stratified(all, least: $0.least, count: $0.count) } ?? Self.only(all, options.only)
+        // Before the header: a sample naming a scenario the kit lost starts nothing.
+        let sampled = try suite?.scenarios(from: all)
+        let header = try open(configuration, files: ["households"])
+        let chosen = try sampled ?? stratified.map { ScenarioSample.stratified(all, least: $0.least, count: $0.count) } ?? Self.only(all, options.only)
+        if let suite { note("the suite's sample: \(chosen.count) of \(all.count) scenarios, \(suite.name) (\(suite.hash.prefix(12)))") }
         if options.only != nil { note("only \(chosen.count) of \(all.count) scenarios: \(options.only!)") }
         if let stratified { note("stage 1's sample: \(chosen.count) of \(all.count) scenarios, every axis value and domain \(stratified.least) times or more, seeded") }
         let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access)
@@ -291,6 +304,7 @@ final class ScenariosEval: EvalReport {
         Self.invariants(results.lines, in: out).forEach(note)
         try finish(configuration, items: results.lines.filter { !$0.withheld }.count)
         try writeReport()
+        lines = results.lines
     }
 
     /// The report again from a pass's lines, as `local eval report` rebuilds it.
@@ -306,40 +320,69 @@ final class ScenariosEval: EvalReport {
         return lines.map { var line = $0; line.readsDraw = true; return line }
     }
 
-    /// Each invariant as the first run that ended reports it, with the positive control its runs
-    /// state and its checks' tallies over every run that ended.
+    /// Each invariant as the runs that ended report it, with the positive controls their runs state
+    /// and its checks' tallies over every run that ended. The controls are collected from every
+    /// run's report, not the first's alone: a run with no handoff states none for invariant 8 (B9's
+    /// L·K·I). Each check is tallied by kind (`CheckTally.kind`), under the wording first seen, so
+    /// "1 approval" and "2 approvals" are one check. A control's wording is its run's line's, where
+    /// the run's site already reads as the endpoint: a report names its site's host.
     nonisolated static func invariants(_ lines: [ScenarioLine], in folder: URL) -> [String] {
         let ran = lines.filter { $0.error == nil && !$0.withheld }
-        // The first run whose report lists them: one stopped before its room has none.
-        let reports = ran.filter { !$0.endsAtQuestion }.lazy.compactMap { line in
-            try? String(contentsOf: folder.appending(path: line.folder).appending(path: "report.txt"), encoding: .utf8)
+        // Every report that lists them, with its line's checks under each: one stopped before its room has none.
+        let reports = ran.filter { !$0.endsAtQuestion }.compactMap { line -> (invariants: [RunsEval.Invariant], checks: [String: [String]])? in
+            guard let text = try? String(contentsOf: folder.appending(path: line.folder).appending(path: "report.txt"), encoding: .utf8) else { return nil }
+            let invariants = RunsEval.invariants(text)
+            return invariants.isEmpty ? nil : (invariants, invariantChecks(text, line: line) ?? [:])
         }
-        guard let text = reports.first(where: { !RunsEval.invariants($0).isEmpty }) else {
+        guard let first = reports.first?.invariants else {
             return ran.isEmpty ? [] : ["", "the invariants: no run that ended reached its room, so none reported them"]
         }
-        var tallies: [String: (passed: Int, failed: Int)] = [:]
-        for line in ran {
-            for check in line.checks {
-                if check.hasPrefix("PASS") { tallies[String(check.dropFirst(5)), default: (0, 0)].passed += 1 }
-                else { tallies[String(check.dropFirst(5)), default: (0, 0)].failed += 1 }
-            }
-        }
+        let tallies = CheckTally.tally(ran)
+        let byKind = Dictionary(tallies.map { (CheckTally.kind($0.check), $0) }, uniquingKeysWith: { first, _ in first })
         var out = ["", "the invariants, each with the positive control its runs state, and its checks' tallies over the \(ran.count) runs that ended:"]
-        for invariant in RunsEval.invariants(text) {
-            out.append("  " + invariant.line.prefix(140) + (invariant.line.count > 140 ? "…" : ""))
-            for check in invariant.checks where RunsEval.isControl(check) {
-                let tally = tallies[check] ?? (0, 0)
-                out.append("    ◆ " + ScenarioReport.pad("\(tally.passed)/\(tally.passed + tally.failed)", 8) + (tally.failed > 0 ? "FAILED \(tally.failed): " : "") + check)
+        for invariant in first {
+            let number = Self.number(invariant.line)
+            var kinds: [String] = []
+            for check in reports.flatMap({ $0.checks[number] ?? [] }) where RunsEval.isControl(check) && !kinds.contains(CheckTally.kind(check)) {
+                kinds.append(CheckTally.kind(check))
             }
-            for note in invariant.stated { out.append("      \(note)") }
+            out.append("  " + invariant.line.prefix(140) + (invariant.line.count > 140 ? "…" : ""))
+            for kind in kinds {
+                let tally = byKind[kind] ?? CheckTally.Tally(check: kind, passed: 0, failed: 0)
+                out.append("    ◆ " + ScenarioReport.pad("\(tally.passed)/\(tally.passed + tally.failed)", 8) + (tally.failed > 0 ? "FAILED \(tally.failed): " : "") + tally.check)
+            }
+            // What the runs say of its control: the first report's that ran one, else the first's.
+            let stating = reports.first { ($0.checks[number] ?? []).contains(where: RunsEval.isControl) }?
+                .invariants.first { Self.number($0.line) == number } ?? invariant
+            for note in stating.stated { out.append("      \(note)") }
         }
-        let failing = tallies.filter { $0.value.failed > 0 }.sorted { $0.key < $1.key }
+        let failing = tallies.filter { $0.failed > 0 }.sorted { $0.check < $1.check }
         if !failing.isEmpty {
             out.append("")
             out.append("checks that failed in any run:")
-            for (check, tally) in failing { out.append("  \(tally.failed)/\(tally.passed + tally.failed) \(check)") }
+            for tally in failing { out.append("  \(tally.failed)/\(tally.passed + tally.failed) \(tally.check)") }
         }
         return out
+    }
+
+    /// An invariant's number, as its line starts: "15" of "15. The draw …".
+    nonisolated static func number(_ line: String) -> String { String(line.trimmingCharacters(in: .whitespaces).prefix { $0 != "." }) }
+
+    /// A run's checks under each invariant, by number, worded as its line's checks are: its report
+    /// says which invariant each check falls under, and its line, check for check, how it reads.
+    /// Nil when the two don't hold the same checks.
+    nonisolated static func invariantChecks(_ report: String, line: ScenarioLine) -> [String: [String]]? {
+        var under: [String: [String]] = [:], current: String?, index = 0
+        for text in report.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
+            if text.firstMatch(of: #/^ ?\d+\. /#) != nil {
+                current = number(text)
+            } else if RunsEval.check(text) != nil {
+                guard index < line.checks.count else { return nil }
+                if let current { under[current, default: []].append(String(line.checks[index].dropFirst(5))) }
+                index += 1
+            }
+        }
+        return index == line.checks.count ? under : nil
     }
 
     /// The scenarios `only` names, by a scenario's id or a file's (all its asks), refusing a name

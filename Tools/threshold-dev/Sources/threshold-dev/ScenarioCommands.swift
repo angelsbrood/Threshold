@@ -48,15 +48,20 @@ struct ScenariosCommand: AsyncParsableCommand {
         @Flag(help: "Check the generated files against the skins without writing.")
         var check = false
 
+        /// What the skins make from `files`' seeds, for development's households: what `generate`
+        /// writes and what the suite's self-check compares (B10).
+        static func generated(from files: [ScenarioFile], skins: URL) throws -> [ScenarioFile] {
+            let households = Set(try FileManager.default.contentsOfDirectory(atPath: ScenariosCommand.households.path)
+                .filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) })
+            return try ScenarioGenerator.generate(try ScenarioSkinFolder.load(skins), seeds: files.filter { $0.source == "seed" }, households: households)
+        }
+
         func run() async throws {
             let scenarios = URL(filePath: folder)
             let files = try ScenarioFolder.load(scenarios)
-            let households = Set(try FileManager.default.contentsOfDirectory(atPath: ScenariosCommand.households.path)
-                .filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) })
             let made: [ScenarioFile]
             do {
-                made = try ScenarioGenerator.generate(try ScenarioSkinFolder.load(URL(filePath: skins)), seeds: files.filter { $0.source == "seed" },
-                                                      households: households)
+                made = try Self.generated(from: files, skins: URL(filePath: skins))
             } catch let error as GeneratorError {
                 print(error)
                 throw ExitCode.failure
