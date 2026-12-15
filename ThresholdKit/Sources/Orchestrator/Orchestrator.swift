@@ -428,7 +428,7 @@ public enum Orchestrator {
         if let layer {
             do {
                 let written = try await RunBrief.written(layer, task: options.task, notes: (draw?.notes ?? []) + (grants?.notes ?? []), names: draw?.names ?? [],
-                                                         register: register, startURL: startURL)
+                                                         register: register)
                 if let refusal = written.refusal {
                     record.refusedHeard = options.watch.map { written.heard(by: $0) }
                     throw refusal
@@ -477,8 +477,10 @@ public enum Orchestrator {
             // with the names in the entries the draw kept back: a request holding one is never
             // sent. Each record says whether it carried the brief.
             // Every agent's request log, and every edge out of the trust domain, is armed with the same
-            // screen; the buyer's, with the options it never sees too.
-            let screen = (brief?.screened ?? []) + (draw?.names ?? []) + (options.part?.others ?? [])
+            // screen; the buyer's, with the options it never sees too. None looks for what
+            // Threshold's own words in the requests hold (`RunScreen`).
+            let runScreen = RunScreen(brief: brief, draw: draw, part: options.part, startURL: startURL, register: register)
+            let screen = runScreen.all
             // Decision 3's extra arrangement (A4): the inside planner reads the draw, and its plan may
             // carry what the brief left out to the inside executor; the screen stays armed on both
             // logs but stops neither, and row 18 scores what the pages saw. The tripwire stays.
@@ -639,7 +641,7 @@ public enum Orchestrator {
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink,
-                        brief: brief, judgment: judgment, draw: draw, agents: agents, others: options.part?.others.count ?? 0, edges: edges, screen: screen,
+                        brief: brief, judgment: judgment, draw: draw, agents: agents, edges: edges, screen: runScreen,
                         pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal), catalog: family.catalog
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
@@ -693,9 +695,7 @@ public enum Orchestrator {
                     draw?.report(run)
                     grants?.report(run)
                     brief?.report(run)
-                    if let brief, case let own = brief.screen.count - brief.screened.count, own > 0 {
-                        run.note("     \(own) of the details the brief left out \(own == 1 ? "is" : "are") in Threshold's own words for each request (where the browser starts, the first step's line), so the screen doesn't look for \(own == 1 ? "it" : "them")")
-                    }
+                    runScreen.note(run)
                     if options.variant != .standard || options.extraItem { run.note("shop: \(expectation.shop)") }
                     if let delivery = options.delivery, family.name == GroundFamily.shop.name {
                         run.note("shop: the checkout's order summary shows an estimated delivery of \(Shop.deliveryWords(delivery))")

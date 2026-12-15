@@ -152,8 +152,9 @@ struct RunDraw {
     }
 
     /// What section 6's row 15 reads of the draw: each entry by kind and where it went, and the
-    /// screen's names by count, `requests` saying how many it holds.
-    func record(_ log: RequestLog) -> DrawRecord {
+    /// screen's names by count, `log` saying how many it holds. `names` are those the run's
+    /// screens look for (`RunScreen.drawn`): the draw's, less any Threshold's own words hold.
+    func record(_ log: RequestLog, names: [String]) -> DrawRecord {
         let entries = compartment.entries.map { entry in
             DrawRecord.Entry(kind: entry.kind.rawValue, askFirst: entry.sensitive, destination: wholeTask != nil ? "provider" : draw.destination(entry.id).rawValue,
                              allowed: draw.allowed.contains(entry.id), inNotes: notes.contains { $0.hasSuffix("] " + entry.text) })

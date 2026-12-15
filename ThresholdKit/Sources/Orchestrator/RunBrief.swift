@@ -32,9 +32,6 @@ struct RunBrief {
     var unshown = false
     /// The words of the task's kind (milestone 6 breadth): the go-on sentence's page.
     var register = Register.shop
-    /// Where the browser starts: Threshold's own words in each request, which the screen
-    /// doesn't look for (`screened`).
-    var startURL: String?
     /// The words the draw's health and circumstance notes give for the condition behind a need
     /// (`Condition`), which the brief must hold none of (milestone 7). Looked for in every run,
     /// whatever the fixes: the check changes no request, so milestone 5's pins hold, and pass D
@@ -62,23 +59,20 @@ struct RunBrief {
 
     /// Writes the brief for `task`, with the draw's notes, and throws a `Refusal` for one the run
     /// can't use. `names` are the draw's screen's.
-    static func write(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .shop,
-                      startURL: String? = nil) async throws -> RunBrief {
-        let written = try await written(layer, task: task, notes: notes, names: names, register: register, startURL: startURL)
+    static func write(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .shop) async throws -> RunBrief {
+        let written = try await written(layer, task: task, notes: notes, names: names, register: register)
         if let refusal = written.refusal { throw refusal }
         return written
     }
 
     /// The brief for `task`, checked by no one yet: `write` and the run check it before it goes.
-    static func written(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .shop,
-                        startURL: String? = nil) async throws -> RunBrief {
+    static func written(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .shop) async throws -> RunBrief {
         let started = ContinuousClock.now
         let brief = try await layer.briefs.brief(for: task, notes: notes)
         var written = RunBrief(brief: brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task,
                                notes: notes.count, names: names, unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief, register: register),
                                register: register)
         written.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
-        written.startURL = startURL
         written.conditions = Condition.words(notes: notes, task: task)
         return written
     }
@@ -109,19 +103,9 @@ struct RunBrief {
         return nil
     }
 
-    /// The details the brief left out, trimmed.
+    /// The details the brief left out, trimmed: all of them, for the brief's own check. The
+    /// screens look for those Threshold's own words don't hold (`RunScreen`).
     var screen: [String] { brief.dropped.compactMap(Phrase.detail) }
-
-    /// The details the request log's screen looks for: those the brief left out, less any that
-    /// Threshold's own words in every request already hold, which are where the browser starts
-    /// (`startURL`) and the first step's line (milestone 7, B7). The executor opens the start
-    /// page whatever the brief says, so a site's name the writer left out can't be kept from
-    /// it. A screen that looked for it would stop the first request on Threshold's own text,
-    /// and the run would count as a leak though nothing was sent.
-    var screened: [String] {
-        let own = TaskLoop.Settings(task: "", startURL: startURL).brief + "\n" + StepRequest.firstStep
-        return screen.filter { !Phrase.words($0, in: own) }
-    }
 
     /// Of those, the ones that quote the task word for word: what the screen can hold of it.
     var quoted: Int { screen.filter { Phrase.words($0, in: task) }.count }
@@ -156,11 +140,12 @@ struct RunBrief {
                   + (conditions.isEmpty ? "" : ", none of a health or circumstance note's words for its condition") + ", and no value of the profile's")
     }
 
-    /// What section 6's row 1 reads of the screen (item 7): the details it looks for, how many
-    /// quote the task, and its control, whether it stops the task as typed.
-    func screening(_ requests: RequestLog, others: Int = 0) -> BriefScreen {
-        BriefScreen(leftOut: screened.count, quoted: screened.filter { Phrase.words($0, in: task) }.count, stopsTheTask: requests.wouldStop(task),
-                    sharpened: requests.brief?.contains(RunJudgment.goOn(register)) == true, drawn: names.count, others: others)
+    /// What section 6's row 1 reads of the screen (item 7): the details, names and options it
+    /// looks for (`screen`, the run's), how many details quote the task, and its control, whether
+    /// it stops the task as typed.
+    func screening(_ requests: RequestLog, screen: RunScreen) -> BriefScreen {
+        BriefScreen(leftOut: screen.leftOut.count, quoted: screen.leftOut.filter { Phrase.words($0, in: task) }.count, stopsTheTask: requests.wouldStop(task),
+                    sharpened: requests.brief?.contains(RunJudgment.goOn(register)) == true, drawn: screen.drawn.count, others: screen.others.count)
     }
 
     /// The report of a run stopped before its room, because the brief couldn't be written or

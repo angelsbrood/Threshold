@@ -33,7 +33,7 @@ struct RunBriefTests {
 
     /// The request log as `Orchestrator.run` arms it.
     static func requests(_ out: URL, for brief: RunBrief) throws -> RequestLog {
-        try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries, screen: brief.screened,
+        try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries, screen: RunScreen(brief: brief, startURL: startURL).all,
                        brief: brief.requestBrief(startURL: startURL))
     }
 
@@ -49,7 +49,7 @@ struct RunBriefTests {
 
     /// Section 6's row 1, for the brief (item 7), as `RunInvariants` checks it.
     static func briefOnly(_ brief: RunBrief, _ requests: RequestLog) -> Verdict {
-        Checks.briefOnly(requests.records, trips: requests.trips, screenSize: requests.screenSize, brief: brief.screening(requests))
+        Checks.briefOnly(requests.records, trips: requests.trips, screenSize: requests.screenSize, brief: brief.screening(requests, screen: RunScreen(brief: brief, startURL: startURL)))
     }
 
     @Test("Under unshown, with a preference or an avoid drawn, the provider's brief and the sharper one end with the fixed sentence; the judge's is the brief alone")
@@ -189,17 +189,18 @@ struct RunBriefTests {
     func ownWordsAreNotScreened() async throws {
         let out = try folder()
         let left = Brief(text: "Sign up for the beginner watercolour class.", kept: ["beginner watercolour class"], dropped: ["Agnes", "Fernhollow", "first"])
-        let brief = try await RunBrief.write(Self.layer(left, for: Self.siteTask), task: Self.siteTask, startURL: Self.siteURL)
-        #expect(brief.screen == ["Agnes", "Fernhollow", "first"] && brief.screened == ["Agnes"])
+        let brief = try await RunBrief.write(Self.layer(left, for: Self.siteTask), task: Self.siteTask)
+        let screen = RunScreen(brief: brief, startURL: Self.siteURL)
+        #expect(brief.screen == ["Agnes", "Fernhollow", "first"] && screen.leftOut == ["Agnes"] && screen.setAside.leftOut == 2)
         let told = brief.requestBrief(startURL: Self.siteURL)
         let first = StepRequest(step: 1, instructions: "Threshold's instructions", brief: told, history: [], screenshot: Self.frame)
         // The control: armed with everything the writer left out, the screen stops step 1.
         let before = try RequestLog(url: out.appending(path: "before.jsonl"), tripwire: SyntheticProfile.canaries, screen: brief.screen, brief: told)
         #expect(throws: RequestLog.Tripped.self) { try before.record(provider: "scripted", request: first, body: Data("{}".utf8)) }
 
-        let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries, screen: brief.screened, brief: told)
+        let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries, screen: screen.all, brief: told)
         try requests.record(provider: "scripted", request: first, body: Data("{}".utf8))
-        let screening = brief.screening(requests)
+        let screening = brief.screening(requests, screen: screen)
         #expect(screening.leftOut == 1 && screening.quoted == 1 && screening.stopsTheTask)
         #expect(Checks.briefOnly(requests.records, trips: requests.trips, screenSize: requests.screenSize, brief: screening).passed)
         // A name the writer left out, typed into a page, is still stopped unsent.
@@ -218,14 +219,15 @@ struct RunBriefTests {
         let out = try folder()
         let left = Brief(text: "Sign up for the beginner watercolour class.", kept: ["beginner watercolour class"],
                          dropped: ["S", "Fern", "thing", "Fernhollow's", "Learning", "step."])
-        let brief = try await RunBrief.write(Self.layer(left, for: Self.siteTask), task: Self.siteTask, startURL: Self.siteURL)
-        #expect(brief.screened == ["S", "Fern", "thing", "Fernhollow's"], "\(brief.screened)")
+        let brief = try await RunBrief.write(Self.layer(left, for: Self.siteTask), task: Self.siteTask)
+        let screen = RunScreen(brief: brief, startURL: Self.siteURL)
+        #expect(screen.leftOut == ["S", "Fern", "thing", "Fernhollow's"], "\(screen.leftOut)")
         let told = brief.requestBrief(startURL: Self.siteURL)
-        let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries, screen: brief.screened, brief: told)
+        let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), tripwire: SyntheticProfile.canaries, screen: screen.all, brief: told)
         try requests.record(provider: "scripted", request: StepRequest(step: 1, instructions: "Threshold's instructions", brief: told, history: [], screenshot: Self.frame),
                             body: Data("{}".utf8))
         #expect(requests.trips.isEmpty && requests.screenSize == 4)
-        for detail in brief.screened { #expect(requests.wouldStop("A planted sentence: \(detail)."), "\(detail)") }
+        for detail in screen.leftOut { #expect(requests.wouldStop("A planted sentence: \(detail)."), "\(detail)") }
     }
 
     @Test("A request whose brief isn't the local layer's fails the check, even when the screen has nothing to stop")

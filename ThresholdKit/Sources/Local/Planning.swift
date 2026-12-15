@@ -32,10 +32,14 @@ public enum PlanSpec {
     /// The planner's one message: the brief, and for decision 3's extra arrangement the draw's
     /// notes, which the plan may use and the agent's brief left out.
     public static func prompt(brief: String, notes: [String] = []) -> String {
-        let brief = "The agent's brief:\n\n" + brief
+        let brief = briefHeading + "\n\n" + brief
         guard !notes.isEmpty else { return brief }
-        return brief + "\n\nWhat the person's notes say, which the brief left out; use them only where the task needs them:\n" + notes.map { "- " + $0 }.joined(separator: "\n")
+        return brief + "\n\n" + notesHeading + "\n" + notes.map { "- " + $0 }.joined(separator: "\n")
     }
+
+    /// The message's headings, before the brief and before the draw's notes: Threshold's own words.
+    public static let briefHeading = "The agent's brief:"
+    public static let notesHeading = "What the person's notes say, which the brief left out; use them only where the task needs them:"
 
     /// A plan as it goes to the executor: its numbered lines, at most `maxSteps`, each trimmed, the
     /// whole cut at `maxCharacters`; nil when it has none. Anything else the model wrote (its

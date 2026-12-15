@@ -168,7 +168,7 @@ struct RunDrawTests {
         #expect(clean.given.withLock { $0 } == [draw.notes] && brief.notes == 2 && brief.names == draw.names)
         let out = try folder()
         let requests = try RequestLog(url: out.appending(path: "requests.jsonl"), screen: brief.screen + draw.names)
-        #expect(brief.screening(requests).drawn == 3 && requests.screenSize == 3)
+        #expect(brief.screening(requests, screen: RunScreen(brief: brief, draw: draw, startURL: RunBriefTests.startURL)).drawn == 3 && requests.screenSize == 3)
         let run = RoomCheck(out: out, tag: "test", host: DemoShop.host)
         brief.report(run)
         let report = run.report.joined(separator: "\n")
@@ -186,7 +186,7 @@ struct RunDrawTests {
         let draw = try await draw(ask, layer: Self.undecided(ask), source: try Answering("profile:Studio", "sensitive:no", "missing:go"), authorizer: Choosing())
         let out = try folder()
         let armed = try RequestLog(url: out.appending(path: "armed.jsonl"), screen: draw.names)
-        let record = draw.record(armed)
+        let record = draw.record(armed, names: draw.names)
         #expect(record.entries.count == 13 && record.names == 2 && record.namesHeld == 2 && record.profile == SyntheticHousehold.studio)
         #expect(record.entries.filter(\.inNotes).count == 7, "the occasion goes as its window, not its text")
         let later = Date().addingTimeInterval(1)
@@ -197,7 +197,7 @@ struct RunDrawTests {
 
         let home = Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [SyntheticHousehold.home], asked: [], screenTrips: 0)
         #expect(home.violations == ["1 approval or ask named a profile the draw didn't choose"])
-        let unarmed = draw.record(try RequestLog(url: out.appending(path: "unarmed.jsonl")))
+        let unarmed = draw.record(try RequestLog(url: out.appending(path: "unarmed.jsonl")), names: draw.names)
         #expect(Checks.drawFromTheAskAndContext(unarmed, firstFrame: later, firstRequest: later, approvals: [], asked: [], screenTrips: 0).violations
             == ["the request log's screen held 0 of the draw's 2 names"])
     }

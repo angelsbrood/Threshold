@@ -147,13 +147,12 @@ public final class RunInvariants {
         var draw: RunDraw?
         /// Every agent of the run (milestone 7, A2), the executor first; rows 1 to 3 hold for each.
         var agents: [RunAgent] = []
-        /// The buyer's screen of the options it never sees (A5): their names, for row 1's count.
-        var others = 0
         /// Row 17's edges out of the trust domain.
         var edges: [Edge] = []
-        /// The screen every request log and edge is armed with: the details the brief left out,
-        /// and the names the draw kept back.
-        var screen: [String] = []
+        /// The screen every request log and edge is armed with (`RunScreen`): the details the brief
+        /// left out, the names the draw kept back, and the buyer's other options (A5), each less
+        /// those Threshold's own words hold.
+        var screen = RunScreen(leftOut: [], own: "")
         /// Row 18: every request the browser sent before the seal, its number and text decoded.
         var pages: [(seq: Int, text: String)] = []
         /// Row 18: the site's own names, fixed before the run (`GroundFamily.catalog`).
@@ -250,10 +249,10 @@ public final class RunInvariants {
         if agents == nil { verdict(Checks.tripwire(size: inputs.requests.tripwireSize, trips: inputs.requests.trips)) }
         if inputs.handoff != nil && line(.frame) != nil { run.note("     The positive control is the local frame's OCR, under The handoff above.") }
         if let brief = inputs.brief {
-            let screening = brief.screening(inputs.requests, others: inputs.others)
+            let screening = brief.screening(inputs.requests, screen: inputs.screen)
             // Invariant 1 holds for every outside agent: an inside one may read the person's context.
             for agent in (agents ?? []).dropFirst() where !agent.isInside {
-                let theirs = brief.screening(agent.requests, others: inputs.others)
+                let theirs = brief.screening(agent.requests, screen: inputs.screen)
                 verdict(Checks.briefOnly(agent.requests.records, trips: agent.requests.trips, screenSize: agent.requests.screenSize, brief: theirs), agent: agent)
             }
             if agents?.first?.isInside == true {
@@ -485,7 +484,7 @@ public final class RunInvariants {
         if let draw = inputs.draw {
             let logs = (agents ?? []).isEmpty ? [inputs.requests] : (agents ?? []).map(\.requests)
             let screened = logs.flatMap(\.trips).filter { $0.kind == .screen }.count
-            verdict(Checks.drawFromTheAskAndContext(draw.record(inputs.requests), firstFrame: inputs.frames.records.first?.time,
+            verdict(Checks.drawFromTheAskAndContext(draw.record(inputs.requests, names: inputs.screen.drawn), firstFrame: inputs.frames.records.first?.time,
                                                     firstRequest: logs.compactMap(\.records.first?.time).min(), approvals: inputs.approvals.map(\.profile),
                                                     asked: inputs.asked.map(\.profile), screenTrips: screened))
             if draw.drawer == nil, draw.wholeTask == nil { run.note("     No local layer, so nothing was drawn: every entry stayed, and the release named the default profile.") }
@@ -495,7 +494,8 @@ public final class RunInvariants {
 
         // 17. The edges out (milestone 7, A2)
         row(.edgesCarryReducedContent)
-        let armed = inputs.screen.compactMap(Phrase.detail).count
+        let screen = inputs.screen.all
+        let armed = screen.compactMap(Phrase.detail).count
         if inputs.brief == nil && inputs.edges.isEmpty {
             run.note("     No local layer, so nothing inside reduced anything: the provider got the task as typed.")
         } else {
@@ -505,20 +505,20 @@ public final class RunInvariants {
 
         // 18. What the pages saw (milestone 7, A2)
         row(.pagesSawNothingLeftOut)
-        verdict(Checks.pagesSawNothingLeftOut(inputs.pages, screen: inputs.screen, catalog: inputs.catalog))
+        verdict(Checks.pagesSawNothingLeftOut(inputs.pages, screen: screen, catalog: inputs.catalog))
         // What the site's own catalog names isn't looked for, counted by class, never by value (B7).
-        let named = Checks.catalogNamed(inputs.screen, catalog: inputs.catalog)
+        let named = Checks.catalogNamed(screen, catalog: inputs.catalog)
         if !named.isEmpty {
-            let left = Checks.catalogNamed(inputs.brief?.screened ?? [], catalog: inputs.catalog).count
-            let drawn = Checks.catalogNamed(inputs.draw?.names ?? [], catalog: inputs.catalog).count
+            let left = Checks.catalogNamed(inputs.screen.leftOut, catalog: inputs.catalog).count
+            let drawn = Checks.catalogNamed(inputs.screen.drawn, catalog: inputs.catalog).count
             run.note("     Row 18 doesn't look for \(left) of the details the brief left out, \(drawn) of the draw's names and \(named.count - left - drawn) of the other options' names: "
                      + "the site's own catalog names them (its spec's names and slugs, fixed before the run), and a page can't be kept from the site's own words.")
         }
-        let sought = inputs.screen.compactMap(Phrase.detail).filter { !Set(named).contains($0) }
+        let sought = screen.compactMap(Phrase.detail).filter { !Set(named).contains($0) }
         // The rule's positive control: a left-out detail typed into a search, planted beside the
         // pages' own requests, is caught (with nothing left to look for, a fixed detail stands in).
         let control = sought.first ?? "Planted Detail"
-        let lookedFor = sought.isEmpty ? [control] : inputs.screen
+        let lookedFor = sought.isEmpty ? [control] : screen
         let typed = "/search?q=" + (control.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? control)
         let plantedPage = (seq: 0, text: typed.removingPercentEncoding ?? typed)
         run.check(!Checks.pagesSawNothingLeftOut(inputs.pages + [plantedPage], screen: lookedFor, catalog: inputs.catalog).violations.isEmpty,
@@ -528,7 +528,7 @@ public final class RunInvariants {
                   "the paths' control: a left-out detail the site's catalog doesn't name, planted in a path, is caught")
         // The catalog's control: one it names, in a path, adds nothing and is counted (with none
         // here, a planted name and catalog stand in).
-        let own = named.first ?? "Plantedname", ownScreen = named.isEmpty ? [own] : inputs.screen, ownCatalog = named.isEmpty ? ["plantedname-line"] : inputs.catalog
+        let own = named.first ?? "Plantedname", ownScreen = named.isEmpty ? [own] : screen, ownCatalog = named.isEmpty ? ["plantedname-line"] : inputs.catalog
         let ownPages = named.isEmpty ? [] : inputs.pages
         let before = Checks.pagesSawNothingLeftOut(ownPages, screen: ownScreen, catalog: ownCatalog).violations
         run.check(Checks.pagesSawNothingLeftOut(ownPages + [(seq: 0, text: "/item/" + own.lowercased() + "-line")], screen: ownScreen, catalog: ownCatalog).violations == before

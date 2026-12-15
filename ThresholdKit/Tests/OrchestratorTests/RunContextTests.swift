@@ -77,7 +77,7 @@ struct RunContextTests {
         #expect(draw.names.isEmpty && draw.notes.isEmpty && draw.drawer == nil)
         #expect(draw.choice?.profile == SyntheticHousehold.home)
         let log = try RequestLog(url: try folder().appending(path: "requests.jsonl"))
-        let record = draw.record(log)
+        let record = draw.record(log, names: draw.names)
         #expect(record.wholeContext && record.entries.allSatisfy { $0.destination == "provider" } && record.names == 0)
         // A draw that isn't the arm carries no task of its own.
         #expect(try await RunDraw.run(try await RunContext.read(source), ask: RunBriefTests.task, layer: nil, source: source, authorizer: StubAuthorizer()).wholeTask == nil)

@@ -133,6 +133,10 @@ public enum TaskLoop {
         public var lastStep: Int { timings.last?.step ?? 0 }
     }
 
+    /// The history's answer to an action the room ran, and to a screenshot: Threshold's own words.
+    public static let actionDone = "done"
+    public static let screenshotDone = "done: the screenshot shows the screen now"
+
     /// Threshold's standard instructions, the same for every provider. The rule on personal
     /// information is milestone 4's (item 2): the provider never invents a detail to get past a page.
     public static func standardInstructions(width: Int, height: Int) -> String {
@@ -209,7 +213,7 @@ public enum TaskLoop {
             do {
                 switch try ToolSet.command(for: call, in: settings.tools.definitions) {
                 case .screenshot:
-                    result = "done: the screenshot shows the screen now"
+                    result = screenshotDone
                 case .propose:
                     guard let propose = settings.propose else { throw ToolCallError("there's no tool \"propose\" for this task") }
                     result = try await propose()
@@ -218,7 +222,7 @@ public enum TaskLoop {
                     try await screen.act(action)
                     timing.action = acting.duration(to: .now)
                     try await Task.sleep(for: settings.settle)
-                    result = "done"
+                    result = actionDone
                 }
             } catch let refusal as ToolCallError {
                 result = "refused: \(refusal)"
