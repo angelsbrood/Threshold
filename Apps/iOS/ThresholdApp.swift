@@ -284,6 +284,8 @@ enum PairSim {
             await AuthSim.run(link, mode: mode)
         } else if link.pairing == .paired, GrantSim.asked {
             await GrantSim.run(link)
+        } else if link.pairing == .paired, let count = TaskSim.count {
+            await TaskSim.run(link, count: count)
         }
         say("done")
         exit(0)
@@ -497,6 +499,110 @@ enum AuthSim {
             try? await Task.sleep(for: .milliseconds(250))
         }
         return value()
+    }
+}
+/// `scripts/build.sh task-sim` (milestone 8, B1): with `-ThresholdTaskSim <count>` beside
+/// `-ThresholdPairSim`, the app pairs with `threshold-dev link serve --test --enroll --tasks`,
+/// whose desk runs this iPhone's own tasks as Threshold for macOS runs them (the kit's
+/// `PhoneTask`). It sends `count` typed tasks back to back, one or two, answers each draw
+/// question as the person going on would (the first profile offered, nothing marked to ask
+/// first, going on without what's missing), sends each ask with one tap and one Face ID, and
+/// waits for every card to end. With two, the second waits its turn, and its card must say so
+/// before its run starts. It prints `TASKSIM` lines, never a value or an entry.
+@MainActor
+enum TaskSim {
+    static let argument = "-ThresholdTaskSim"
+    /// The asks, in the mock shop's catalog: what the stand-in walks to, and milestone 5 item 9's
+    /// t-shirt, which runs complete on oMLX.
+    static let asks = ["Buy a plain white t-shirt, size M", "Buy a black t-shirt, size L"]
+    /// How long the whole sitting waits for the cards: a local agent's run takes minutes.
+    static let minutes = 25
+
+    static var count: Int? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1),
+              let count = Int(arguments[index + 1]) else { return nil }
+        return min(max(count, 1), asks.count)
+    }
+
+    static func run(_ link: PhoneLink, count: Int) async {
+        func say(_ line: String) {
+            print("TASKSIM \(line)")
+            fflush(stdout)
+        }
+        func check(_ passed: Bool, _ line: String) {
+            say("\(passed ? "PASS" : "FAIL") \(line)")
+        }
+        var sent: [UUID] = []
+        for ask in asks.prefix(count) {
+            let outcome = await link.send(ask, source: .typed)
+            guard case .sent(let id) = outcome else {
+                say("FAIL task \(sent.count + 1) wasn't sent: \(outcome)")
+                return
+            }
+            sent.append(id)
+        }
+        check(true, "sent \(sent.count) task(s), and the Mac accepted each")
+        func number(_ id: UUID) -> Int { (sent.firstIndex(of: id) ?? -1) + 1 }
+        var queued: Set<UUID> = []
+        var queuedWhileWorking = false
+        var answered: Set<UUID> = []
+        var released: Set<UUID> = []
+        let deadline = ContinuousClock.now + .seconds(minutes * 60)
+        while ContinuousClock.now < deadline {
+            let entries = link.tasks.filter { sent.contains($0.id) }
+            for entry in entries where entry.card?.queued == true {
+                queued.insert(entry.id)
+                // It waits for another task's run.
+                let running: Set<LinkWire.CardState> = [.working, .waitingForYou]
+                if entries.contains(where: { $0.id != entry.id && $0.card.map { running.contains($0.state) } == true }) { queuedWhileWorking = true }
+            }
+            if let question = link.questions.first(where: { sent.contains($0.task) && !answered.contains($0.request) }) {
+                answered.insert(question.request)
+                do {
+                    try await link.answer(question, DrawAnswer(profile: question.profiles.first))
+                    say("task \(number(question.task)): answered the draw's question, the first of \(question.profiles.count) profile(s), Don't for \(question.sensitive.count) entry(ies)\(question.missing ? ", going on without what's missing" : "")")
+                } catch {
+                    say("FAIL task \(number(question.task)): the answer wasn't sent: \(error)")
+                }
+                continue
+            }
+            if let choice = link.choices.first(where: { sent.contains($0.task) }) {
+                say("FAIL task \(number(choice.task)): a choice came, and these tasks aren't split")
+                return
+            }
+            if case .grant(let prompt)? = link.prompt, sent.contains(prompt.ask.task) {
+                say("FAIL task \(number(prompt.ask.task)): a grant came, and these asks need no date")
+                return
+            }
+            if let review = link.review, sent.contains(review.ask.task), !released.contains(review.id), review.stage == .waiting {
+                released.insert(review.id)
+                check(link.refusal(of: review.ask) == nil, "task \(number(review.ask.task)): the ask came, for \(review.ask.fields.count) field(s), and this iPhone's check of it passes")
+                say("AWAIT match")
+                await review.release()
+                check(review.stage == .ended(.sent) && review.prompts == 1,
+                      "task \(number(review.ask.task)): Send with Face ID, one tap: \(review.prompts) Face ID, the values read, signed and sent without being shown")
+                continue
+            }
+            if !entries.isEmpty, entries.count == sent.count, entries.allSatisfy(\.isFinal) { break }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        for id in sent {
+            let card = link.tasks.first { $0.id == id }?.card
+            guard let card, card.state.isFinal else {
+                say("FAIL task \(number(id)): its card didn't end within \(minutes) minutes (\(card?.state.rawValue ?? "no card"))")
+                continue
+            }
+            check(card.state == .completed && card.result != nil && card.footprint != nil,
+                  "task \(number(id)): the card ended \(card.state.rawValue)\(card.result == nil ? " without a result" : ", with what it committed to"), \(card.footprint == nil ? "without" : "with") a footprint, by \(card.provider ?? "no agent")\(card.detail.map { " (\($0))" } ?? "")")
+        }
+        if let first = sent.first {
+            check(!queued.contains(first), "task 1 started at once: its card never said it waits its turn")
+        }
+        if sent.count > 1 {
+            check(queued.contains(sent[1]) && queuedWhileWorking, "task 2's card said it waits its turn while task 1 ran")
+        }
+        say("asked \(answered.count) question(s), sent \(released.count) release(s)")
     }
 }
 #endif

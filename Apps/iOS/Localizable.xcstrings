@@ -1168,6 +1168,9 @@
     "Waiting for iOS…" : {
       "comment" : "The grant sheet's button while iOS asks for calendar access."
     },
+    "Waiting its turn" : {
+      "comment" : "A card's phase: another task runs on the Mac first, and this one waits."
+    },
     "What happened" : {
       "comment" : "The task's detail: the heading of what happened, in order."
     },
@@ -1344,6 +1347,9 @@
     },
     "Your Mac read your notes and used none." : {
       "comment" : "A task's detail: the draw used no note."
+    },
+    "Your Mac runs one task at a time." : {
+      "comment" : "A card's line while it waits its turn behind another task."
     },
     "Your Mac stopped the task after checking the site's page." : {
       "comment" : "A card's line: the Mac's judgment of the page stopped the run."

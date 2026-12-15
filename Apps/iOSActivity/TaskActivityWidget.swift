@@ -19,12 +19,12 @@ struct TaskActivityWidget: Widget {
         ActivityConfiguration(for: TaskActivity.self) { context in
             LockScreenView(state: context.state)
         } dynamicIsland: { context in
-            let phase = context.state.phase
+            let state = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: phase.symbol)
+                    Image(systemName: state.symbol)
                         .font(.title2)
-                        .foregroundStyle(phase.tint)
+                        .foregroundStyle(state.tint)
                         .accessibilityHidden(true)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
@@ -32,7 +32,7 @@ struct TaskActivityWidget: Widget {
                         .font(.subheadline)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(phase.title)
+                    Text(state.title)
                         .font(.headline)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -41,7 +41,7 @@ struct TaskActivityWidget: Widget {
                     // letters aren't cut (the iPhone, 2026-12-09).
                     VStack(spacing: 6) {
                         BarView(state: context.state)
-                        Text(phase.line)
+                        Text(state.line)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -50,18 +50,18 @@ struct TaskActivityWidget: Widget {
                     }
                 }
             } compactLeading: {
-                Image(systemName: phase.symbol)
-                    .foregroundStyle(phase.tint)
-                    .accessibilityLabel(Text(phase.title))
+                Image(systemName: state.symbol)
+                    .foregroundStyle(state.tint)
+                    .accessibilityLabel(Text(state.title))
             } compactTrailing: {
                 StepView(state: context.state)
                     .font(.caption.weight(.medium))
             } minimal: {
-                Image(systemName: phase.symbol)
-                    .foregroundStyle(phase.tint)
-                    .accessibilityLabel(Text(phase.title))
+                Image(systemName: state.symbol)
+                    .foregroundStyle(state.tint)
+                    .accessibilityLabel(Text(state.title))
             }
-            .keylineTint(phase.tint)
+            .keylineTint(state.tint)
         }
     }
 }
@@ -71,8 +71,6 @@ struct TaskActivityWidget: Widget {
 struct LockScreenView: View {
     let state: TaskActivityState
 
-    private var phase: TaskPhase { state.phase }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Threshold", comment: "The Live Activity's header: the app's name.")
@@ -80,10 +78,10 @@ struct LockScreenView: View {
                 .foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline) {
                 Label {
-                    Text(phase.title)
+                    Text(state.title)
                 } icon: {
-                    Image(systemName: phase.symbol)
-                        .foregroundStyle(phase.tint)
+                    Image(systemName: state.symbol)
+                        .foregroundStyle(state.tint)
                 }
                 .font(.headline)
                 Spacer()
@@ -91,7 +89,7 @@ struct LockScreenView: View {
                     .font(.subheadline)
             }
             BarView(state: state)
-            Text(phase.line)
+            Text(state.line)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -129,6 +127,22 @@ struct BarView: View {
                 .accessibilityHidden(true)
         }
     }
+}
+
+extension TaskActivityState {
+    /// The phase's words, symbol and colour, but while the task waits its turn behind another
+    /// run, at the notes' step (milestone 8, B1): then the card's words for that.
+    var title: LocalizedStringResource {
+        queued == true ? LocalizedStringResource("Waiting its turn", comment: "A task's phase on the Lock Screen: another task runs first, and this one waits.") : phase.title
+    }
+
+    var line: LocalizedStringResource {
+        queued == true ? LocalizedStringResource("Your Mac runs one task at a time.", comment: "The Live Activity's line while the task waits its turn behind another.") : phase.line
+    }
+
+    var symbol: String { queued == true ? "clock" : phase.symbol }
+
+    var tint: Color { phase.tint }
 }
 
 extension TaskPhase {

@@ -412,7 +412,8 @@ struct CardRow: View {
         case .waitingForYou:
             return LocalizedStringResource("Your order is ready to check and send.", comment: "A card whose release waits for Face ID.")
         case .accepted:
-            return nil
+            // Waiting its turn behind another run (milestone 8, B1): why it hasn't started.
+            return card.queued == true ? LocalizedStringResource("Your Mac runs one task at a time.", comment: "A card's line while it waits its turn behind another task.") : nil
         }
     }
 }
@@ -432,6 +433,7 @@ struct Phase {
         }
         switch entry.card?.state {
         case nil: (title, symbol, tint) = ("Sending", "arrow.up.circle", .secondary)
+        case .accepted? where entry.card?.queued == true: (title, symbol, tint) = ("Waiting its turn", "clock", .secondary)
         case .accepted?: (title, symbol, tint) = ("Reading your notes", "text.magnifyingglass", .secondary)
         case .working?: (title, symbol, tint) = ("Working", "ellipsis.circle", .blue)
         case .waitingForYou?: (title, symbol, tint) = ("Ready for Face ID", "faceid", .orange)

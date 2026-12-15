@@ -33,6 +33,24 @@ struct RunQueueTests {
         #expect(active.withLock { $0.most } == 1, "never two at once")
     }
 
+    /// A caller told when it waits its turn (milestone 8, B1: its card then says so): never when
+    /// its turn is at once, and once, after it's in line, when another run goes first.
+    @Test func aWaiterIsToldOnceItWaitsAndOnlyThen() async throws {
+        let queue = RunQueue()
+        let told = Mutex<[Int]>([])
+        try await queue.acquire(onWait: { told.withLock { $0.append(0) } })
+        #expect(told.withLock { $0 }.isEmpty, "a turn at once tells nothing")
+        let second = Task {
+            try await queue.acquire(onWait: { told.withLock { $0.append(1) } })
+        }
+        #expect(await until { await queue.count == 1 })
+        #expect(told.withLock { $0 } == [1], "the waiter was told once it was in line")
+        await queue.release()
+        #expect(await ending(of: second) == .returned)
+        #expect(told.withLock { $0 } == [1])
+        await queue.release()
+    }
+
     @Test func aCancelledWaiterLeavesTheLineAndTheNextMovesUp() async throws {
         let queue = RunQueue()
         try await queue.acquire()

@@ -54,11 +54,17 @@
     "Threshold" : {
       "comment" : "The Live Activity's header: the app's name."
     },
+    "Waiting its turn" : {
+      "comment" : "A task's phase on the Lock Screen: another task runs first, and this one waits."
+    },
     "Working" : {
       "comment" : "A task's phase on the Lock Screen: the agent's run."
     },
     "Your Mac is reading your notes for it." : {
       "comment" : "The Live Activity's line while the Mac reads the notes."
+    },
+    "Your Mac runs one task at a time." : {
+      "comment" : "The Live Activity's line while the task waits its turn behind another."
     }
   },
   "version" : "1.0"

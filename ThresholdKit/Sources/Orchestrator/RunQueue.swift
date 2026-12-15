@@ -10,8 +10,10 @@ public actor RunQueue {
     public init() {}
 
     /// Returns when it's the caller's turn; throws `CancellationError` if the caller is
-    /// cancelled while it waits. Every return must be matched by a `release()`.
-    public func acquire() async throws {
+    /// cancelled while it waits. Every return must be matched by a `release()`. `onWait` is
+    /// called once the caller is in line behind another run, and never when its turn is at once
+    /// (milestone 8, B1: a phone task's card then says it waits its turn).
+    public func acquire(onWait: (@Sendable () -> Void)? = nil) async throws {
         guard busy else {
             busy = true
             return
@@ -23,6 +25,7 @@ public actor RunQueue {
                     turn.resume(throwing: CancellationError())
                 } else {
                     waiting.append((id, turn))
+                    onWait?()
                 }
             }
         } onCancel: {

@@ -92,7 +92,8 @@ enum DevelopmentRun {
             }
             let ended = OSAllocatedUnfairLock<Ending?>(initialState: nil)
             await desk.perform(order.task) { run in
-                let ending = await TaskRuns.onPhone(run, plan: { (.scripted, order.out) }, notes: notes, changeCart: order.changeCart,
+                let ending = await TaskRuns.onPhone(run, turn: { PhoneTask.Turn(arrangement: try TaskRuns.development(), out: order.out) },
+                                                    notes: notes, changeCart: order.changeCart,
                                                     releaseKey: { link.paired?.releasePub }, log: log)
                 ended.withLock { $0 = ending }
             }

@@ -163,18 +163,19 @@ struct OrchestratorTests {
         #expect(throws: Refusal.self) { try options.check() }
     }
 
-    @Test("Every Claude seat takes milestone 7's ledger, as run's and the Mac app's tasks do (A9)")
-    func everyClaudeSeatTakesMilestone7sLedger() throws {
+    @Test("Every Claude seat takes the current milestone's ledger, milestone 8's 450, as run's and the Mac app's tasks do (A9, B1)")
+    func everyClaudeSeatTakesTheCurrentMilestonesLedger() throws {
         let room = RoomManager.Settings(golden: URL(filePath: "/nowhere/golden.raw"), rooms: URL(filePath: "/nowhere/rooms"))
         let folder = FileManager.default.temporaryDirectory.appending(path: "claude-budget-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let ledger = folder.appending(path: "claude-use.jsonl")
         // Claude executing, as a phone task with the Mac's TaskProvider claude: refused without a
-        // budget; the budget is milestone 7's, with room for the step limit, the run's folder its pass.
+        // budget; the budget is milestone 8's, with room for the step limit, the run's folder its pass.
         var options = Orchestrator.Options(task: "a task", provider: .claude, out: ThresholdPaths.runs.appending(path: "2026-12-13T10-00-00Z-phone-claude"), room: room)
         #expect(throws: Refusal.self) { try options.check() }
         let budget = try #require(try options.milestoneBudget(ledger: ledger))
-        #expect(budget.milestone == 7 && budget.milestoneCap == ClaudeBudget.milestone7.cap && budget.cap == options.stepLimit)
+        #expect(ClaudeBudget.current == ClaudeBudget.milestone8 && ClaudeBudget.milestone8 == (milestone: 8, cap: 450))
+        #expect(budget.milestone == 8 && budget.milestoneCap == 450 && budget.cap == options.stepLimit)
         #expect(budget.pass == "2026-12-13T10-00-00Z-phone-claude")
         options.claudeBudget = budget
         try options.check()
@@ -190,7 +191,7 @@ struct OrchestratorTests {
         try options.arrange(try Arrangement.parse("L·C·I", layer: Engine.localStandIns))
         #expect(throws: Refusal.self) { try options.check() }
         options.claudeBudget = try #require(try options.milestoneBudget(ledger: ledger))
-        #expect(options.claudeBudget?.pass == "run" && options.claudeBudget?.milestone == 7)
+        #expect(options.claudeBudget?.pass == "run" && options.claudeBudget?.milestone == 8)
         try options.check()
         options.claudeBudget = nil
         options.planners = { _ in ScriptedPlanner() }

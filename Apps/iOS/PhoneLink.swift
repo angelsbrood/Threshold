@@ -276,7 +276,7 @@ final class PhoneLink {
         for entry in tasks {
             phases[entry.id] = entry.card.map { card in
                 let asking = questions.contains { $0.task == card.id } || grants.contains { $0.task == card.id } || choices.contains { $0.task == card.id }
-                return TaskActivityState(phase: TaskPhase(card.state, asking: asking), split: card.split)
+                return TaskActivityState(phase: TaskPhase(card.state, asking: asking), split: card.split, queued: card.queued)
             } ?? TaskActivityState(phase: .reading)
         }
         return phases

@@ -57,10 +57,14 @@ public enum Split: String, Codable, Hashable, Sendable, CaseIterable {
 public struct TaskActivityState: Codable, Hashable, Sendable {
     public var phase: TaskPhase
     public var split: Split?
+    /// True while the task waits its turn behind another run, at the notes' step (milestone 8,
+    /// B1). Written only when true, as `split` is, so every other state is as it was.
+    public var queued: Bool?
 
-    public init(phase: TaskPhase, split: Split? = nil) {
+    public init(phase: TaskPhase, split: Split? = nil, queued: Bool? = nil) {
         self.phase = phase
         self.split = split
+        self.queued = queued == true && phase == .reading ? true : nil
     }
 
     /// A split task's steps: the researcher, the choice, the buyer, Face ID, done.

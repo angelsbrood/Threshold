@@ -1,6 +1,7 @@
 import ArgumentParser
 import Bench
 import Foundation
+import Orchestrator
 
 /// The standing regression (milestone 7, B10): the kit's self-check, then a fixed sample of the
 /// development scenarios run with the leading arrangement, reported in one format. Every later
@@ -16,17 +17,10 @@ struct SuiteCommand: AsyncParsableCommand {
     static var sampleFile: URL { Repository.root.appending(path: "Eval/suite.json") }
     static var recordFile: URL { Repository.root.appending(path: "Eval/suite-record.jsonl") }
 
-    /// The leading arrangement and its settings: stage 2's L·–·I (B8, the person's pick), as the
-    /// sealed families ran it (B9). A later milestone that changes its leader changes these, and
-    /// its first run reads as not comparable with the record's last.
-    enum Leader {
-        static let arrangement = "L·–·I"
-        static let fixes = "over-asks,ids,wishes,deadline,unshown,effort-medium,owner,needs"
-        static let deliberationEffort = "minimal"
-        static let executorEffort = "minimal"
-        static let executorScreens = 5
-        static let maxSteps = 30
-    }
+    // The leading arrangement and its settings are the kit's `Leader` (milestone 8, B1), which
+    // the Mac app's phone tasks run on too: stage 2's L·–·I (B8, the person's pick), as the sealed
+    // families ran it (B9). A later milestone that changes its leader changes it there, and its
+    // first run reads as not comparable with the record's last.
 
     struct Run: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
@@ -79,7 +73,7 @@ struct SuiteCommand: AsyncParsableCommand {
             }
             let sample = try SuiteSample.load(URL(filePath: self.sample))
             var arguments = ["--local", standIns ? "scripted" : "omlx"]
-            if !standIns { arguments += ["--fixes", Leader.fixes, "--deliberation-effort", Leader.deliberationEffort] }
+            if !standIns { arguments += ["--fixes", Leader.fixes.name, "--deliberation-effort", Leader.deliberationEffort.rawValue] }
             if let out { arguments += ["--out", out] }
             if let resume { arguments += ["--resume", resume] }
             let options = try LocalCommand.Eval.Options.parse(arguments)

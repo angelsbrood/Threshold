@@ -53,6 +53,8 @@ public actor LinkDesk {
                            reason: StopReason? = nil) async {
             await desk.update(task.id) { card in
                 card.state = state
+                // Waiting its turn is a state's own: any other leaves it behind.
+                if state != .accepted { card.queued = nil }
                 card.provider = provider ?? card.provider
                 card.plan = plan ?? card.plan
                 card.result = result ?? card.result
@@ -74,6 +76,14 @@ public actor LinkDesk {
         /// A task split between agents: which part runs now (milestone 7, A5).
         public func update(split: Split) async {
             await desk.update(task.id) { $0.split = split }
+        }
+
+        /// The task waits its turn behind another run (milestone 8, B1): its card says so while
+        /// its run hasn't started. A word that comes after the run started changes nothing.
+        public func update(queued: Bool) async {
+            await desk.update(task.id) { card in
+                card.queued = queued && card.state == .accepted ? true : nil
+            }
         }
 
         /// Asks the phone to authorize `fields` for `endpoint`, from `choice`'s profile with
@@ -526,7 +536,7 @@ public actor LinkDesk {
             default: return false
             }
         }
-        let state = TaskActivityState(phase: TaskPhase(entry.card.state, asking: asking), split: entry.card.split)
+        let state = TaskActivityState(phase: TaskPhase(entry.card.state, asking: asking), split: entry.card.split, queued: entry.card.queued)
         guard state != entry.shown else { return }
         tasks[id]?.shown = state
         notify(.phase(task: id, token: token, state: state))

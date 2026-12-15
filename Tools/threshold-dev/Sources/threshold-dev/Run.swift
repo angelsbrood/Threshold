@@ -117,7 +117,7 @@ struct Run: AsyncParsableCommand {
     @Option(help: "The run's folder. Default: a new folder in Application Support/Threshold/runs.")
     var out: String?
 
-    @Option(help: "With Claude in a seat: milestone 7's Claude requests in all, above the \(ClaudeBudget.milestone7.cap) the person set. Only with the person's yes. Every step still goes in the ledger, under milestone 7 and its seat.")
+    @Option(help: "With Claude in a seat: milestone \(ClaudeBudget.current.milestone)'s Claude requests in all, above the \(ClaudeBudget.current.cap) the person set. Only with the person's yes. Every step still goes in the ledger, under milestone \(ClaudeBudget.current.milestone) and its seat.")
     var claudeMilestoneCap: Int?
 
     @Option(name: .customLong("repeat"), help: "Runs to do one after another, each in a fresh room and its own folder (run-1, run-2 …), then a summary. The first failure stops them.")
@@ -301,9 +301,9 @@ struct Run: AsyncParsableCommand {
         options.draw = draw?.mode ?? .words
         options.contradictions = contradictions
         options.shopDetails = shopDetails
-        // Every Claude request goes in the ledger under milestone 7 and its seat (A2, A4), and a
-        // run starts only when the budget has room for its step limit, as the Mac app's tasks (A9).
-        options.claudeBudget = try options.milestoneBudget(milestoneCap: claudeMilestoneCap ?? ClaudeBudget.milestone7.cap)
+        // Every Claude request goes in the ledger under the current milestone and its seat (A2, A4),
+        // and a run starts only when the budget has room for its step limit, as the Mac app's tasks (A9).
+        options.claudeBudget = try options.milestoneBudget(milestoneCap: claudeMilestoneCap ?? ClaudeBudget.current.cap)
         return options
     }
 
@@ -336,7 +336,7 @@ struct Run: AsyncParsableCommand {
         }
         if let claudeMilestoneCap {
             guard claudeSeated else { throw ValidationError("--claude-milestone-cap is for Claude in a seat") }
-            guard claudeMilestoneCap > ClaudeBudget.milestone7.cap else { throw ValidationError("--claude-milestone-cap only raises milestone 7's \(ClaudeBudget.milestone7.cap)") }
+            guard claudeMilestoneCap > ClaudeBudget.current.cap else { throw ValidationError("--claude-milestone-cap only raises milestone \(ClaudeBudget.current.milestone)'s \(ClaudeBudget.current.cap)") }
         }
         guard variant == .standard || local == .omlx || (variant == .dateOfBirth && local == .scripted) else {
             throw ValidationError("--variant needs --local omlx: the stand-in judge can't see the page (date-of-birth also runs with --local scripted, the field check's control)")

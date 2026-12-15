@@ -6,7 +6,9 @@ import Handoff
 import Household
 import Link
 import LinkCA
+import Local
 import Network
+import Orchestrator
 import Providers
 @preconcurrency import Security
 
@@ -77,6 +79,12 @@ struct LinkCommand: AsyncParsableCommand {
                 control. --grant-provider claude and --grant-local omlx run the agent and the brief's writer for real, \
                 every Claude request in the ledger (--claude-milestone-cap raises the milestone's requests in all, for \
                 milestone 6 work). scripts/build.sh grant-sim runs it (milestone 6 grants, item 7).
+
+                With --tasks (and --enroll), the desk runs the paired phone's own tasks as Threshold for macOS runs them \
+                (the kit's PhoneTask, milestone 8, B1): one at a time, each card saying when it waits its turn, on \
+                --task-arrangement's seats (the leader's L·–·I by default; --task-local scripted makes L the stand-ins), \
+                with the phone's context, its Face ID and its grants, and the disclosure ledger in --out. It prints a \
+                "TASK" line with how each run ended and its folder. scripts/build.sh task-sim runs it.
                 """
         )
         @Flag(help: "Required: this serves a test CA, never the app's.") var test = false
@@ -91,6 +99,10 @@ struct LinkCommand: AsyncParsableCommand {
         @Option(help: "With --grant: the local layer, scripted (the default) or omlx.") var grantLocal: Run.LocalName = .scripted
         @Option(help: "With --grant-provider claude: the milestone's Claude requests in all, above milestone 5's \(ClaudeBudget.milestoneCap).")
         var claudeMilestoneCap: Int?
+        @Flag(help: "With --enroll: run the paired phone's own tasks as Threshold for macOS runs them, and print how each ended.") var tasks = false
+        @Option(help: "With --tasks: the seats, as run --arrangement writes them. Default: the leader's, \(Leader.arrangement).")
+        var taskArrangement: String = Leader.arrangement
+        @Option(help: "With --tasks: what L stands for, omlx (the default) or scripted (the stand-ins).") var taskLocal: String = LocalLayer.Mode.omlx.rawValue
 
         func run() async throws {
             guard test else { throw ValidationError("only --test is served here; Threshold for macOS serves the real link") }
@@ -101,12 +113,19 @@ struct LinkCommand: AsyncParsableCommand {
             guard grantLocal != .off else { throw ValidationError("--grant-local is scripted or omlx: the grant's note goes to the brief's writer") }
             guard claudeMilestoneCap == nil || grantProvider == .claude else { throw ValidationError("--claude-milestone-cap is for --grant-provider claude") }
             guard (claudeMilestoneCap ?? .max) > ClaudeBudget.milestoneCap else { throw ValidationError("--claude-milestone-cap only raises milestone 5's \(ClaudeBudget.milestoneCap)") }
+            guard !tasks || (enroll && !ask && !grant) else { throw ValidationError("--tasks needs --enroll, and neither --ask nor --grant: it runs the phone's own tasks") }
+            let arrangement: TaskArrangement?
+            do {
+                arrangement = tasks ? try TaskArrangement.switches(arrangement: taskArrangement, provider: nil, local: taskLocal) : nil
+            } catch {
+                throw ValidationError("--task-arrangement \(taskArrangement) with --task-local \(taskLocal): \(error)")
+            }
             let grant = grant ? GrantOnce.Setup(control: control, provider: grantProvider, local: grantLocal, claudeMilestoneCap: claudeMilestoneCap) : nil
             let out = URL(filePath: out, directoryHint: .isDirectory)
             let port = port
             let enroll = enroll
             let ask = ask
-            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, grant: grant) }
+            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, grant: grant, tasks: arrangement) }
         }
     }
 
@@ -177,7 +196,7 @@ private func sayOnStderr(_ line: String) {
 }
 
 @MainActor
-private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: GrantOnce.Setup? = nil) async throws {
+private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: GrantOnce.Setup? = nil, tasks: TaskArrangement? = nil) async throws {
     let tell: @Sendable (String) -> Void = { line in if enroll { sayOnStderr(line) } else { say(line) } }
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     let test = try TestCA()
@@ -192,12 +211,22 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: Grant
     let log = LinkLog(url: out.appending(path: "link.jsonl"))
     let server = try test.identity(.server)
     // With --ask, a desk: each hello's fields go to `greeted`, and the phone's own tasks are refused.
+    // With --tasks, the phone's own tasks run as the Mac app runs them, with the phone paired last.
     let greeted = AsyncStream<[AutofillField]>.makeStream()
-    let desk = ask || grant != nil ? LinkDesk(notify: { notice in
-        if case .greeted(let fields, _) = notice { greeted.continuation.yield(fields) }
-    }, runner: { run in
-        await run.update(.refused, detail: "the test host runs only its own task")
-    }) : nil
+    let pairedLast = TaskSim.Paired()
+    let desk: LinkDesk?
+    if let tasks {
+        try await TaskSim.prepare(out: out, tell: tell)
+        desk = LinkDesk(notify: { _ in }, runner: { run in
+            await TaskSim.run(run, arrangement: tasks, releaseKey: pairedLast.releaseKey, out: out, tell: tell)
+        })
+    } else {
+        desk = ask || grant != nil ? LinkDesk(notify: { notice in
+            if case .greeted(let fields, _) = notice { greeted.continuation.yield(fields) }
+        }, runner: { run in
+            await run.update(.refused, detail: "the test host runs only its own task")
+        }) : nil
+    }
     let host = LinkHost(identity: server, clientAnchors: [try test.ca.secCertificate()], caHash: hash,
                         admitted: [LinkWire.fingerprint(clientLeaf)], log: log, desk: desk)
     let name = LinkWire.serviceName(caHash: hash, prefix: "Threshold test")
@@ -245,6 +274,7 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: Grant
             tell("paired \"\(device.name)\"; from now on the listener admits only its leaf")
             printPayload()
             asking.device = device
+            pairedLast.keep(device)
         }
     }
     defer { watching.cancel() }

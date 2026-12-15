@@ -12,6 +12,8 @@
 #                                is refused a spent code
 #   scripts/build.sh auth-sim    Threshold for iPhone answers the Mac's ask in the iOS Simulator,
 #                                with simulated Face ID: approve, decline and a non-match
+#   scripts/build.sh task-sim    Threshold for iPhone's own tasks in the iOS Simulator, run as
+#                                Threshold for macOS runs them, on L·–·I by default
 #   scripts/build.sh ui-tests    Threshold for iPhone's UI tests in the iOS Simulator, against
 #                                its fixture: a made-up Mac in memory, with no network
 #   scripts/build.sh strings     syncs the iPhone app's String Catalogs (Apps/iOS's and its Live
@@ -379,6 +381,82 @@ print(paired, spent, peers)' "$material/link.jsonl")
       exit 1
     fi
     print -u2 "[grant-sim] all rounds passed ($control); the server's lines and the runs are in $material"
+    ;;
+  task-sim)
+    # Milestone 8, B1: the iPhone's own tasks, run as Threshold for macOS runs them (the kit's
+    # PhoneTask), against threshold-dev link serve --test --enroll --tasks, the household
+    # seeded. The app (-ThresholdTaskSim) sends TASK_SIM_COUNT typed tasks back to back (2 with
+    # the stand-ins, 1 on oMLX, by default), answers each draw question as the person going on
+    # would, sends each ask with one tap and one Face ID (notifyutil, as auth-sim), and checks
+    # every card ended completed and, with two, that the second said it waits its turn while
+    # the first ran, printing TASKSIM lines. The server runs each on TASK_SIM_ARRANGEMENT (the
+    # leader's L·–·I by default), its L oMLX's Clef and Inkling or, with TASK_SIM_LOCAL=scripted,
+    # the stand-ins, and prints a "TASK passed|failed" line for each: how it ended, its report's
+    # counts, and row 14 on a local executor's own wire with its control. On oMLX, read the
+    # shared log for a measured pass first, and shut the Simulator down after.
+    # TASK_SIM_JUDGE=scripted uses the phone's scripted judge, for a Simulator without Apple's
+    # on-device model.
+    device=$(simulator)
+    bin=$("$0" host)
+    app=$("$0" ios-app simulator)
+    material=$cache/task-sim
+    rm -rf "$material"
+    mkdir -p "$material"
+    arrangement=${TASK_SIM_ARRANGEMENT:-L·–·I}
+    layer=${TASK_SIM_LOCAL:-omlx}
+    count=${TASK_SIM_COUNT:-$([[ $layer == scripted ]] && echo 2 || echo 1)}
+    judge=()
+    [[ ${TASK_SIM_JUDGE:-model} == scripted ]] && judge=(-ThresholdScriptedJudge)
+    xcrun simctl boot "$device" 2>/dev/null || true
+    xcrun simctl bootstatus "$device" -b >&2
+    xcrun simctl install "$device" "$app" >&2
+    xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+    xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChanged
+    coproc "$bin" link serve --test --enroll --tasks --task-arrangement "$arrangement" --task-local "$layer" --out "$material" 2>"$material/server.txt"
+    server=$!
+    trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
+    read -r -t 30 -p payload || { print -u2 "No pairing code came from threshold-dev link serve --test --enroll --tasks."; exit 1; }
+    print -u2 "[task-sim] $count task(s) on $arrangement, L by $layer"
+    # The app waits up to 25 minutes for the cards (TaskSim.minutes).
+    ( sleep 1560; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
+    watchdog=$!
+    : > "$material/app.txt"
+    xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
+        -ThresholdPairSim "$payload" -ThresholdTaskSim "$count" -ThresholdSeedHousehold $judge 2>&1 |
+      while IFS= read -r line; do
+        line=${line%$'\r'}
+        [[ $line == PAIRSIM* || $line == TASKSIM* ]] || continue
+        print -r -- "$line" >> "$material/app.txt"
+        print -u2 -r -- "$line"
+        case $line in
+          "TASKSIM AWAIT "*)
+            # Posted again: on a fresh Simulator the first Face ID sheet can come up after 1.5 s
+            # (2026-12-15), and a match with nothing waiting is dropped.
+            kind=${line#TASKSIM AWAIT }
+            ( for wait in 1.5 2.5 4; do sleep $wait; xcrun simctl spawn "$device" notifyutil -p "com.apple.BiometricKit_Sim.pearl.$kind"; done ) &
+            ;;
+        esac
+      done
+    kill $watchdog 2>/dev/null || true
+    lines=$(<"$material/app.txt")
+    # The server's side: a TASK line for each task, once its run has written its report.
+    for _ in {1..40}; do
+      (( $(grep -c '^\[link\] TASK [pf]' "$material/server.txt" || true) >= count )) && break
+      sleep 0.25
+    done
+    grep '^\[link\] TASK [pf]' "$material/server.txt" | while IFS= read -r ended; do print -u2 -r -- "[task-sim] the server: $ended"; done
+    passed=$(grep -c '^\[link\] TASK passed' "$material/server.txt" || true)
+    failures=0
+    [[ $lines == *"PAIRSIM done"* ]] || { print -u2 "[task-sim] FAIL the app didn't finish"; failures=$((failures + 1)); }
+    [[ $lines != *" FAIL "* ]] || failures=$((failures + 1))
+    (( passed == count )) || { print -u2 "[task-sim] FAIL $passed of $count run(s) passed every check"; failures=$((failures + 1)); }
+    ! grep -qE "row 14 on the executor's wire: (failed|not in the report)" "$material/server.txt" ||
+      { print -u2 "[task-sim] FAIL row 14 on the local executor's wire"; failures=$((failures + 1)); }
+    if (( failures > 0 )); then
+      print -u2 "[task-sim] $failures check(s) failed; the server's lines and the runs are in $material"
+      exit 1
+    fi
+    print -u2 "[task-sim] all $count task(s) passed on $arrangement; the server's lines and the runs are in $material"
     ;;
   vault-check)
     # The vault's checks (milestone 5, item 1) on a real Keychain: the app, launched with

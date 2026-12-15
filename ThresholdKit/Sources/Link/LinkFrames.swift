@@ -133,10 +133,14 @@ extension LinkWire {
         /// A task split between agents: which part runs (milestone 7, A5), so its Live Activity
         /// counts the task's own steps. Nil for a task that isn't split.
         public var split: Split?
+        /// True while an accepted task waits its turn behind another run (milestone 8, B1): the
+        /// Mac runs one task at a time. Written only when true, so every other card's bytes are
+        /// as they were, and a phone that doesn't know it shows the card as before.
+        public var queued: Bool?
 
         public init(id: UUID, revision: Int, state: CardState, text: String? = nil, provider: String? = nil, plan: String? = nil,
                     result: String? = nil, detail: String? = nil, draw: DrawLine? = nil, reason: StopReason? = nil,
-                    footprint: Footprint? = nil, split: Split? = nil) {
+                    footprint: Footprint? = nil, split: Split? = nil, queued: Bool? = nil) {
             self.id = id
             self.revision = revision
             self.state = state
@@ -149,6 +153,7 @@ extension LinkWire {
             self.reason = reason
             self.footprint = footprint
             self.split = split
+            self.queued = queued
         }
     }
 

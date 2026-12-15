@@ -147,6 +147,9 @@ public enum Orchestrator {
         /// and refuse the run's dial with no certificate (item 8). threshold-dev dials it too,
         /// and if nothing listens, the report says the link isn't up.
         public var servesTheLink = false
+        /// The link log of the host that serves the phone, which row 12 reads: Threshold for
+        /// macOS's unless a test host serves it (`link serve --tasks`, milestone 8, B1).
+        public var linkLog = LinkLog.standardURL
         /// The local layer (milestone 4). Its brief, written before the room starts, replaces the
         /// task: the provider never sees the task, and every request is screened for what the
         /// brief left out (item 3). Its judgment acts (item 4): when the model ends its turn, and
@@ -640,7 +643,7 @@ public enum Orchestrator {
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
                         asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
-                        startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink,
+                        startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink, linkLog: options.linkLog,
                         brief: brief, judgment: judgment, draw: draw, agents: agents, edges: edges, screen: runScreen,
                         pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal), catalog: family.catalog
                     )

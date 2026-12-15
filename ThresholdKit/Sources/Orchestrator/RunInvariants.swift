@@ -140,6 +140,8 @@ public final class RunInvariants {
         var listenerOnLAN = true
         /// The run's process serves the link (Threshold for macOS), so the listener must be up.
         var servesTheLink = false
+        /// The link log row 12 reads: the serving host's.
+        var linkLog = LinkLog.standardURL
         /// The local layer's brief and judgment (milestone 4); nil with the layer off.
         var brief: RunBrief?
         var judgment: RunJudgment?
@@ -544,7 +546,7 @@ public final class RunInvariants {
     /// Row 12: the link log scanned for values, with a canary planted in a copy of it, and
     /// its lines from the run's window.
     private func linkRow(_ inputs: Inputs) async {
-        let logURL = LinkLog.standardURL
+        let logURL = inputs.linkLog
         guard FileManager.default.fileExists(atPath: logURL.path) else {
             if inputs.servesTheLink {
                 run.fail("there's no link log at \(logURL.path), though this process serves the link")

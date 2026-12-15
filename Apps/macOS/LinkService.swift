@@ -95,8 +95,9 @@ final class LinkService {
     // MARK: - The session protocol
 
     /// The desk. The phone's tasks run through `TaskRuns`, one at a time, with the Mac's
-    /// provider switch and the paired phone's Face ID (work item 7); the Mac's own (its
-    /// development switch) run through `LinkDesk.perform`, in the same line.
+    /// switches (the seats, L·–·I unless they say otherwise) and the paired phone's Face ID
+    /// (work item 7); the Mac's own (its development switch) run through `LinkDesk.perform`, in
+    /// the same line.
     private func makeDesk(fields: [AutofillField]) -> LinkDesk {
         LinkDesk(fields: fields, notify: { [weak self] notice in
             Task { @MainActor in self?.notice(notice) }
@@ -105,7 +106,7 @@ final class LinkService {
         })
     }
 
-    /// A task from the iPhone, in `runs/<stamp>-phone-<provider>`.
+    /// A task from the iPhone, in `runs/<stamp>-phone-<seats>`.
     private func runPhoneTask(_ run: LinkDesk.Run) async {
         let log = Logger(subsystem: "moon.Threshold.mac", category: "run")
         RoomCheck.echo = { line in log.notice("\(line, privacy: .public)") }
@@ -114,10 +115,7 @@ final class LinkService {
             "started by: the paired iPhone (\(run.task.source == .intent ? "the App Intent" : "typed"))",
             "authorizer: the paired iPhone (Face ID)",
         ]
-        _ = await TaskRuns.onPhone(run, plan: {
-            let provider = TaskRuns.provider
-            return (provider, TaskRuns.folder("phone", provider: provider))
-        }, notes: notes, releaseKey: { [weak self] in self?.paired?.releasePub }, log: log)
+        _ = await TaskRuns.onPhone(run, turn: { try TaskRuns.phoneTurn() }, notes: notes, releaseKey: { [weak self] in self?.paired?.releasePub }, log: log)
     }
 
     private func notice(_ notice: LinkDesk.Notice) {

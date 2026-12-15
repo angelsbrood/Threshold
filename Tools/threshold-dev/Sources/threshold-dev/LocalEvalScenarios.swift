@@ -41,7 +41,7 @@ extension LocalCommand.Eval {
         @Option(help: "The provider whose model drives the room: scripted (the stand-in, a check of the plumbing and the invariants). Or --arrangement.")
         var provider: ProviderName = .scripted
 
-        @Option(help: "Instead of --provider (stage 1, B7): an engine for each seat, orchestration · planning · execution, as run --arrangement takes it, such as L·–·C (today's), L·K·I or L·–·S. L is the local layer (--local), K Clef, I Inkling, C Claude, S the scripted stand-in, – no planner. The boundary check refuses what run refuses. With Claude in a seat, --claude-cap is the pass's most Claude requests, under milestone 7's ledger.")
+        @Option(help: "Instead of --provider (stage 1, B7): an engine for each seat, orchestration · planning · execution, as run --arrangement takes it, such as L·–·C (today's), L·K·I or L·–·S. L is the local layer (--local), K Clef, I Inkling, C Claude, S the scripted stand-in, – no planner. The boundary check refuses what run refuses. With Claude in a seat, --claude-cap is the pass's most Claude requests, under the current milestone's ledger.")
         var arrangement: String?
 
         @Option(help: "With a local executor (I in --arrangement's execution seat): its reasoning effort, off or a level oMLX takes, such as minimal (decision 2). Default: the model's own.")
@@ -246,13 +246,12 @@ final class ScenariosEval: EvalReport {
         let ground = families.values.reduce(Ground.standard) { $0.adding($1) }
         let results = try ResultsLog<ScenarioLine>(folder: out, header: header, resume: resuming, key: \.folder)
         let left = planned.filter { !results.done.contains($0.folder) }
-        // Claude in a seat: every run's requests go in milestone 7's ledger, under the pass's cap.
+        // Claude in a seat: every run's requests go in the current milestone's ledger, under the pass's cap.
         var budget: ClaudeBudget?
         if let arrangement, arrangement.seatsClaude, let cap = options.claudeCap {
-            let ledger = try ClaudeLedger(url: ThresholdPaths.claudeUse)
-            budget = try ClaudeBudget(ledger: ledger, pass: out.lastPathComponent, cap: cap, milestoneCap: ClaudeBudget.milestone7.cap,
-                                      milestone: ClaudeBudget.milestone7.milestone)
-            note("Claude's cap for this pass: \(cap) requests; the ledger has \(ClaudeBudget.milestone7.cap - ledger.used(milestone: ClaudeBudget.milestone7.milestone)) of milestone 7's \(ClaudeBudget.milestone7.cap) left")
+            let ledger = try ClaudeLedger(url: ThresholdPaths.claudeUse), milestone = ClaudeBudget.current
+            budget = try ClaudeBudget(ledger: ledger, pass: out.lastPathComponent, cap: cap, milestoneCap: milestone.cap, milestone: milestone.milestone)
+            note("Claude's cap for this pass: \(cap) requests; the ledger has \(milestone.cap - ledger.used(milestone: milestone.milestone)) of milestone \(milestone.milestone)'s \(milestone.cap) left")
         }
         note("scenarios by \(local.rawValue), " + (arrangement.map { "the arrangement \($0)" + (executorEffort.map { ", the executor at \($0)" } ?? "") + (executorScreens.map { ", \($0) screens a request" } ?? "") + (overseeEvery.map { ", overseen every \($0) steps" } ?? "") + (plannerEffort.map { ", the planner at \($0)" } ?? "") } ?? "the provider \(provider.rawValue)")
              + ": \(chosen.count) scenarios over \(households.count) households"
@@ -533,7 +532,7 @@ extension LocalCommand.Eval {
 }
 
 private extension Arrangement {
-    /// Whether Claude takes a seat: its requests go in milestone 7's ledger.
+    /// Whether Claude takes a seat: its requests go in the current milestone's ledger.
     var seatsClaude: Bool { planning == .claude || execution == .claude }
 
     /// Whether a local model drives the room.

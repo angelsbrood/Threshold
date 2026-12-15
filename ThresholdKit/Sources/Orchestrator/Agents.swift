@@ -87,16 +87,16 @@ extension Orchestrator.Options {
     /// Whether a Claude agent fills a seat: executing, or planning and overseeing (A4).
     public var seatsClaude: Bool { execution == .claude || planning == .claude }
 
-    /// The run's share of milestone 7's Claude ledger, or nil when no seat is Claude's (A9).
-    /// Every request its Claude agents make, the planner's and overseer's as the executor's, is
-    /// entered under the milestone and the agent's seat, and the run starts only with room for
-    /// its step limit. `run` and the Mac app's tasks take their budgets here: until now the Mac
-    /// app made none, so a phone task's Claude requests went out unledgered. The pass is the
-    /// run's folder, counted from the runs folder when it's there.
-    public func milestoneBudget(ledger: URL = ThresholdPaths.claudeUse, milestoneCap: Int = ClaudeBudget.milestone7.cap) throws -> ClaudeBudget? {
+    /// The run's share of the current milestone's Claude ledger (`ClaudeBudget.current`), or nil
+    /// when no seat is Claude's (milestone 7, A9; the milestone follows `current` since
+    /// milestone 8, B1). Every request its Claude agents make, the planner's and overseer's as
+    /// the executor's, is entered under the milestone and the agent's seat, and the run starts
+    /// only with room for its step limit. `run` and the Mac app's tasks take their budgets here.
+    /// The pass is the run's folder, counted from the runs folder when it's there.
+    public func milestoneBudget(ledger: URL = ThresholdPaths.claudeUse, milestoneCap: Int = ClaudeBudget.current.cap) throws -> ClaudeBudget? {
         guard seatsClaude else { return nil }
         let runs = ThresholdPaths.runs.path + "/"
         let pass = out.path.hasPrefix(runs) ? String(out.path.dropFirst(runs.count)) : out.lastPathComponent
-        return try ClaudeBudget(ledger: ClaudeLedger(url: ledger), pass: pass, cap: stepLimit, milestoneCap: milestoneCap, milestone: ClaudeBudget.milestone7.milestone)
+        return try ClaudeBudget(ledger: ClaudeLedger(url: ledger), pass: pass, cap: stepLimit, milestoneCap: milestoneCap, milestone: ClaudeBudget.current.milestone)
     }
 }

@@ -148,6 +148,48 @@ struct ActivityTests {
         #expect(try JSONDecoder().decode(LinkWire.Card.self, from: encoded).split == nil)
     }
 
+    /// A task waiting its turn behind another run says so on its card and its activity while it's
+    /// accepted (milestone 8, B1). Its run starting leaves it behind, a word that comes late changes
+    /// nothing, and a card or a state that isn't waiting is written as before.
+    @Test func aQueuedTaskSaysSoUntilItsRunStarts() async throws {
+        let notices = Collected<LinkDesk.Notice>()
+        let gate = Gate()
+        let desk = LinkDesk(awayGrace: .zero, notify: { notices.add($0) }, runner: { run in
+            _ = await until { gate.isLifted }
+            await run.update(queued: true)
+            await run.update(.working, provider: "scripted")
+            await run.update(queued: true)
+            await run.update(.completed, result: "1000")
+        })
+        let wire = Wire()
+        _ = await desk.attach(wire.send, fields: [.name])
+        let submit = LinkDeskTests.submit()
+        _ = await desk.receive(try raw(submit))
+        #expect(await desk.receive(try raw(LinkWire.ActivityToken(task: submit.id, token: Data([1, 2, 3])))) == .handled)
+        gate.lift()
+        #expect(await until { await desk.card(submit.id)?.state == .completed })
+
+        let states = notices.all.compactMap { notice -> TaskActivityState? in
+            guard case .phase(_, _, let state) = notice else { return nil }
+            return state
+        }
+        #expect(states == [TaskActivityState(phase: .reading), TaskActivityState(phase: .reading, queued: true),
+                           TaskActivityState(phase: .working), TaskActivityState(phase: .done)])
+        #expect(states.map(\.step) == [1, 1, 2, 4], "waiting its turn is the notes' step")
+        let cards = wire.of(LinkWire.Card.self).filter { $0.id == submit.id }
+        #expect(cards.map(\.queued) == [nil, true, nil, nil], "queued while accepted only; the late word changed nothing")
+        // Written only when true: every other card's bytes and every other state's are as they were.
+        for card in cards where card.queued == nil {
+            #expect(!String(decoding: try JSONEncoder().encode(card), as: UTF8.self).contains("queued"))
+        }
+        #expect(!String(decoding: try JSONEncoder().encode(TaskActivityState(phase: .reading)), as: UTF8.self).contains("queued"))
+        // Only the notes' step waits its turn.
+        #expect(TaskActivityState(phase: .working, queued: true).queued == nil)
+        #expect(TaskActivityState(phase: .reading, queued: false).queued == nil)
+        let queued = try #require(cards.first { $0.queued == true })
+        #expect(try JSONDecoder().decode(LinkWire.Card.self, from: JSONEncoder().encode(queued)) == queued)
+    }
+
     /// A task with no activity (Siri's, Live Activities off, or the token not yet come) gets the
     /// notification's notice for its question and its ask, and no phase: the question's once
     /// the iPhone's session ends with it still open (item 10), the ask's at once, since it opens
