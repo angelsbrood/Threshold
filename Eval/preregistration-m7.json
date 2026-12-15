@@ -1,12 +1,12 @@
 {
   "claudeCap" : 0,
   "costMatrix" : "Milestone 5's, unchanged: milestone 7's sealed families measure runs, not judgments, which stay under v1. The freeze carries v1's cost ratio (20) and J2's tolerance (0.05), as v2 did.",
-  "costRatio" : null,
-  "frozen" : null,
+  "costRatio" : 20,
+  "frozen" : "2026-12-15T03:50:22Z",
   "gates" : [
 
   ],
-  "j2Tolerance" : null,
+  "j2Tolerance" : 0.05,
   "l3Margin" : 0.08,
   "metrics" : [
     "by family and by kind: R1, S1, the misses the judge turned down, median seconds and steps",
