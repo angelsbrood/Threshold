@@ -456,12 +456,12 @@ public final class RunInvariants {
         let localAgents = (agents ?? []).filter { $0.local != nil }
         if let judgment = inputs.judgment {
             let drawn = inputs.draw?.requests.count ?? 0
-            let boundary = judgment.boundary(drawn: drawn)
+            let boundary = judgment.boundary(drawn: drawn, briefs: inputs.brief?.requests ?? 1)
             verdict(Checks.localBoundary(boundary, handoff: inputs.handoff))
             if boundary.wire == nil {
                 run.note("     The scripted stand-ins ask no model, so there's no wire to check.")
             } else {
-                judgment.noteWire(run, drawn: drawn)
+                judgment.noteWire(run, drawn: drawn, briefs: inputs.brief?.requests ?? 1)
                 run.note("     The room's reach to oMLX is row 11's (its port); Threshold's key is the wire's tests', and never logged.")
             }
         } else if localAgents.isEmpty {

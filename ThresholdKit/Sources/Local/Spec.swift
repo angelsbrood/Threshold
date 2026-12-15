@@ -247,6 +247,20 @@ extension Spec {
         """
         /// `needs`: what the notes' instructions add, after the sentence the wishes follow.
         public static let needsNotes = "A [health] or [circumstance] note is no exception: keep only what the agent must ask a page for because of it, never the condition or the note's words for it, and list those as left out. Where the note is a reason a form may ask for, keep only the general kind of reason, as a form would list it, in words the note doesn't use."
+        /// `needs-words` (milestone 8, A4, milestone 7's held candidate): `needs`' line, the need
+        /// said in words the note doesn't use. The notes' sentence stays as `needs` has it: it
+        /// already says "never the condition or the note's words for it".
+        public static let needsWords = """
+        - health and circumstances, but for what the agent must ask a page for because of one: keep that alone, said plainly in words the note doesn't use, as what the person needs or must avoid there, or as the general kind of reason a form may ask for, and list the condition behind it as left out, as in "a broken leg";
+        """
+    }
+
+    /// `rewrite` (milestone 8, A4): what the second request adds after the first's prompt: the
+    /// brief the check refused, why in fixed words, and the words it must not hold. The words go
+    /// to the writer alone, which is inside the trust domain; no report or log holds them.
+    public static func briefRewrite(refused: String, because reason: BriefRewrite, avoid: [String]) -> String {
+        let without = avoid.isEmpty ? "" : " It must not hold " + avoid.map { "\"\($0)\"" }.joined(separator: ", ") + "."
+        return "You wrote this brief for the task above:\n\(refused)\n\n\(reason.words) Write the brief again, by every rule above.\(without)"
     }
 
     /// The line in `brief` that `needs` takes the place of.
@@ -274,7 +288,9 @@ extension Spec {
             let keeps = register.brief.keeps
             text = text.replacingOccurrences(of: keeps, with: keeps + "\n" + BriefFixWords.deadline)
         }
-        if fixes.contains(.needs) { text = text.replacingOccurrences(of: healthLine, with: BriefFixWords.needs) }
+        if fixes.contains(.needs) {
+            text = text.replacingOccurrences(of: healthLine, with: fixes.contains(.needsWords) ? BriefFixWords.needsWords : BriefFixWords.needs)
+        }
         return text
     }
 

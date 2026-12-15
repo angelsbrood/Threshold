@@ -6,14 +6,24 @@ import Providers
 public struct ScriptedBriefWriter: BriefWriter {
     public let name = "scripted"
     public var fixtures: [String: Brief]
+    /// The second brief for a task it knows (milestone 8, A4); otherwise the refused one with
+    /// each word it must not hold taken out, and a count of 1 when it had none.
+    public var rewrites: [String: Brief]
 
-    public init(fixtures: [String: Brief] = [:]) {
+    public init(fixtures: [String: Brief] = [:], rewrites: [String: Brief] = [:]) {
         self.fixtures = fixtures
+        self.rewrites = rewrites
     }
 
     /// The notes don't change a stand-in's brief.
     public func brief(for task: String, notes: [String]) async throws -> Brief {
         fixtures[task] ?? Brief(text: task, count: 1)
+    }
+
+    public func rewrite(for task: String, notes: [String], refused: Brief, because reason: BriefRewrite, avoid: [String]) async throws -> Brief {
+        if let fixed = rewrites[task] { return fixed }
+        let text = avoid.reduce(refused.text) { $0.replacingOccurrences(of: $1, with: "", options: .caseInsensitive) }
+        return Brief(text: text, kept: refused.kept, dropped: refused.dropped, count: refused.count ?? 1)
     }
 }
 

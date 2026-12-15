@@ -303,6 +303,8 @@ struct RunBriefTests {
         #expect(FileManager.default.fileExists(atPath: out.appending(path: "report.txt").path))
         #expect(!record.report.joined().contains("test-key"))
         #expect(record.brief == nil)
+        // A writer that failed is its own reason, not a refusal (milestone 8, A4).
+        #expect(record.stop == .writerFailed)
     }
 
     @Test("Orchestrator: the record keeps the brief the provider got, word for word, once the brief is used; with no local layer it keeps none")

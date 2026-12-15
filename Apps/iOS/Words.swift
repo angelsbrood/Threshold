@@ -15,6 +15,7 @@ extension StopReason {
         case .withdrawn: LocalizedStringResource("The task ended before you answered.", comment: "A card's line: the Mac withdrew its ask or question.")
         case .contextUnavailable: LocalizedStringResource("Your iPhone couldn't share your notes, so the task stopped before it began.", comment: "A card's line: the vault's notes couldn't be granted.")
         case .briefRefused: LocalizedStringResource("Your Mac stopped the task: what the agent would be told didn't pass its check, so the agent was told nothing.", comment: "A card's line: the brief failed its check.")
+        case .writerFailed: LocalizedStringResource("Your Mac stopped the task: it couldn't write what the agent would be told, so the agent was told nothing.", comment: "A card's line: the brief couldn't be written.")
         case .drawFailed: LocalizedStringResource("Your Mac stopped the task: what it chose from your notes didn't pass its check.", comment: "A card's line: the draw on the notes failed its check.")
         case .judged: LocalizedStringResource("Your Mac stopped the task after checking the site's page.", comment: "A card's line: the Mac's judgment of the page stopped the run.")
         case .providerStopped: LocalizedStringResource("The agent stopped before there was anything to approve.", comment: "A card's line: the agent ended before the order, booking or message was ready for the person.")

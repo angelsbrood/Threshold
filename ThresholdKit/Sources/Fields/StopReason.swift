@@ -21,6 +21,9 @@ public enum StopReason: String, Sendable, Codable, CaseIterable {
     case contextUnavailable = "context-unavailable"
     /// The local layer's brief didn't pass its check, so the provider was told nothing.
     case briefRefused = "brief-refused"
+    /// The local layer couldn't write the brief: its writer failed (milestone 8, A4). Before, it
+    /// read as a refused brief.
+    case writerFailed = "writer-failed"
     /// The draw on the context didn't pass its check.
     case drawFailed = "draw-failed"
     /// The local layer judged the page and stopped the run.

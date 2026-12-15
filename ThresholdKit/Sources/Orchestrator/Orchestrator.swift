@@ -432,6 +432,7 @@ public enum Orchestrator {
             do {
                 let written = try await RunBrief.written(layer, task: options.task, notes: (draw?.notes ?? []) + (grants?.notes ?? []), names: draw?.names ?? [],
                                                          register: register)
+                record.briefRewrote = written.rewrote
                 if let refusal = written.refusal {
                     record.refusedHeard = options.watch.map { written.heard(by: $0) }
                     throw refusal
@@ -439,7 +440,8 @@ public enum Orchestrator {
                 brief = written
             } catch {
                 record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
-                record.stop = StopReason.beforeTheRoom(error, otherwise: .briefRefused)
+                // A writer that failed is its own reason (milestone 8, A4); a refusal is the check's.
+                record.stop = StopReason.beforeTheRoom(error, otherwise: .writerFailed)
                 record.total = started.duration(to: .now)
                 return record
             }
@@ -1057,6 +1059,8 @@ public struct RunRecord {
     /// prevented (one or more) or stricter than R1 (none), with no brief kept. Nil for a brief
     /// that went, a run with no brief, or no watch.
     public var refusedHeard: Int?
+    /// Why the brief got a second request (milestone 8, A4), or nil when it got none.
+    public var briefRewrote: BriefRewrite?
     /// The planner read the draw (decision 3's extra arrangement): every seat is inside, which
     /// the boundary check enforces.
     public var readsDraw = false

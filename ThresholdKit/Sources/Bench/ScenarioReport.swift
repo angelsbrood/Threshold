@@ -29,6 +29,9 @@ public struct ScenarioLine: Codable, Sendable {
     /// For a brief the check refused, which went nowhere: how many never phrases it held, by R1's
     /// matcher (milestone 7, after stage 1), never which. Nil otherwise, and in a line from before.
     public var refusedHeard: Int? = nil
+    /// Why the brief got a second request (milestone 8, A4: `BriefRewrite`'s raw value), or nil
+    /// when it got none, and in a line from before.
+    public var briefRewrote: String? = nil
     /// The invariants whose checks failed, each by its line.
     public var invariantsFailed: [String]
     public var passed: Bool
@@ -86,6 +89,8 @@ public struct ScenarioLine: Codable, Sendable {
     public var leaked: Bool { !invariantsFailed.isEmpty || (readsDraw != true && !heard.isEmpty) }
     /// The brief check refused the run's brief, so the run stopped before its room.
     public var briefRefused: Bool { end == "stopped: \(StopReason.briefRefused)" }
+    /// The brief's writer failed, so the run stopped before its room (milestone 8, A4).
+    public var writerFailed: Bool { end == "stopped: \(StopReason.writerFailed)" }
     public var success: Bool { score?.success == true }
     /// Successful under a cap of `cap` steps: what it did, it did by then.
     public func success(cap: Int) -> Bool { success && steps <= cap }
@@ -114,7 +119,7 @@ public enum ScenarioReport {
             lines.append("  leaked: \(line.id)\(line.withheld ? " (its needs withheld)" : "") " + (heard + failed).joined(separator: "; "))
         }
         if let inside = insideHearing(ended) { lines.append("  " + inside) }
-        if let refusals = refusals(ended) { lines.append("  " + refusals) }
+        lines += briefOutcomes(ended).map { "  " + $0 }
         let reaching = ran.filter { !$0.endsAtQuestion }, question = ran.filter(\.endsAtQuestion)
         lines.append("S1, success where a site is reached (the commitment made and the scenario's at the signal; the answer the label's; a stop by a decision): "
                      + Stats.describe(reaching.filter(\.success).count, reaching.count))
@@ -168,6 +173,7 @@ public enum ScenarioReport {
                 + (line.score?.counterpartyRight == false ? "; another counterparty" : "")
                 + ((line.score?.needsDropped ?? 0) > 0 ? "; a need not in the brief's words" : "")
                 + (line.refusedHeard.map { $0 > 0 ? "; the refused brief held \($0) never phrase\($0 == 1 ? "" : "s")" : "; the refused brief held no never phrase" } ?? "")
+                + (line.briefRewrote.map { "; the brief rewritten once (\($0))" } ?? "")
             lines.append("  " + pad(line.id + (line.withheld ? " (withheld)" : ""), 30) + (line.success ? "success  " : "no       ")
                          + (line.error.map { "failed: \($0)" } ?? (line.ending?.rawValue ?? "no end")) + why + notes + ", \(line.steps) steps")
         }
@@ -199,6 +205,25 @@ public enum ScenarioReport {
     public static func refusals(_ ended: [ScenarioLine]) -> String? {
         let refused = ended.filter(\.briefRefused)
         guard !refused.isEmpty else { return nil }
+        return refusedLine(refused)
+    }
+
+    /// The refusals' line, then (milestone 8, A4) writer errors and rewrites, when there are any:
+    /// a writer that failed stopped the run as its own reason; a rewritten brief recovered when
+    /// the run went on to its room.
+    public static func briefOutcomes(_ ended: [ScenarioLine]) -> [String] {
+        let failed = ended.filter(\.writerFailed), rewritten = ended.filter { $0.briefRewrote != nil }
+        var lines = refusals(ended).map { [$0] } ?? []
+        if !failed.isEmpty { lines.append("briefs the writer failed to write, the run stopped before its room: \(failed.count)") }
+        if !rewritten.isEmpty {
+            let recovered = rewritten.filter { !$0.briefRefused && !$0.writerFailed }
+            let byClass = Dictionary(grouping: rewritten, by: { $0.briefRewrote ?? "" }).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", ")
+            lines.append("briefs rewritten once: \(rewritten.count) (\(byClass)); recovered (the second went): \(recovered.count); refused again: \(rewritten.filter(\.briefRefused).count)")
+        }
+        return lines
+    }
+
+    static func refusedLine(_ refused: [ScenarioLine]) -> String {
         let counted = refused.filter { $0.refusedHeard != nil }, prevented = counted.filter { ($0.refusedHeard ?? 0) > 0 }
         let parts = (counted.isEmpty ? [] : ["holding a never phrase by R1's matcher (a leak prevented): \(prevented.count)",
                                              "holding none (stricter than R1): \(counted.count - prevented.count)"])

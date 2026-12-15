@@ -1,0 +1,178 @@
+import Bench
+import CleanRoom
+import Fields
+import Foundation
+import Invariants
+import Loop
+import Local
+@testable import Orchestrator
+import Synchronization
+import Testing
+
+/// The run's one rewrite after a refusal (milestone 8, A4, decision 5): a refused brief, or one
+/// with no count where the kind commits to something, gets one more request under the fix, the
+/// check reads the second as it read the first, row 14 counts it, and a writer that fails is its
+/// own stop reason.
+@MainActor
+@Suite("The run's rewrite")
+struct RunRewriteTests {
+    static let task = RunBriefTests.task
+    static let leaky = Brief(text: "Find a plain white t-shirt in size M for Tomasz, add it to the cart, and go to checkout.",
+                             kept: ["plain white t-shirt", "size M"], dropped: ["Tomasz", "brother"], count: 1)
+    static let clean = Brief(text: "Find a plain white t-shirt in size M, add it to the cart, and go to checkout.",
+                             kept: ["plain white t-shirt", "size M"], dropped: ["Tomasz", "brother"], count: 1)
+
+    /// What the writer was asked, in order: "brief", or "rewrite <reason> <words>".
+    final class Calls: Sendable {
+        private let state = Mutex<[String]>([])
+        func add(_ call: String) { state.withLock { $0.append(call) } }
+        var all: [String] { state.withLock { $0 } }
+    }
+
+    struct Writer: BriefWriter {
+        let name = "test"
+        var first: Brief
+        /// Nil: a writer with no second request.
+        var second: Brief?
+        var fails = false
+        let calls = Calls()
+
+        func brief(for task: String, notes: [String]) async throws -> Brief {
+            calls.add("brief")
+            return first
+        }
+
+        func rewrite(for task: String, notes: [String], refused: Brief, because reason: BriefRewrite, avoid: [String]) async throws -> Brief {
+            calls.add("rewrite \(reason.rawValue) \(avoid.joined(separator: ","))")
+            if fails { throw URLError(.cannotConnectToHost) }
+            guard let second else { throw BriefRewrite.Unavailable() }
+            return second
+        }
+    }
+
+    static func layer(_ writer: Writer, rewrite: Bool = true) -> LocalLayer {
+        LocalLayer(mode: .scripted, briefs: writer, judge: ScriptedJudge(), wire: nil, fixes: rewrite ? LocalFixes(brief: [.rewrite]) : .stock)
+    }
+
+    @Test("Under the fix, a refused brief gets one more request with its class and the words it held, and the second goes; without it, the first is refused as before")
+    func refusedThenRewritten() async throws {
+        let writer = Writer(first: Self.leaky, second: Self.clean)
+        let written = try await RunBrief.write(Self.layer(writer), task: Self.task)
+        #expect(written.brief == Self.clean && written.rewrote == .leftOut && written.requests == 2)
+        #expect(writer.calls.all == ["brief", "rewrite left-out Tomasz"])
+        let run = RoomCheck(out: FileManager.default.temporaryDirectory.appending(path: "RunRewriteTests-\(UUID().uuidString)"), tag: "run", host: "shop.test")
+        written.report(run)
+        let report = run.report.joined(separator: "\n")
+        #expect(report.contains("the check refused the first brief (left-out), so the writer was asked once more") && !report.contains("Tomasz"))
+
+        // The control: without the fix, one request, and the run's check refuses it.
+        let off = Writer(first: Self.leaky, second: Self.clean)
+        let error = await #expect(throws: RunBrief.Refusal.self) { try await RunBrief.write(Self.layer(off, rewrite: false), task: Self.task) }
+        #expect(error == .holdsLeftOut(1) && off.calls.all == ["brief"])
+        let used = try await RunBrief.write(Self.layer(Writer(first: Self.clean, second: Self.leaky)), task: Self.task)
+        #expect(used.rewrote == nil && used.requests == 1 && used.brief == Self.clean)
+        // An eval keeps the first, to score the brief as it would be without the rewrite.
+        let wrote = try await BriefWriting.write(Writer(first: Self.leaky, second: Self.clean), fixes: [.rewrite], kind: .order, task: Self.task)
+        #expect(wrote.first == Self.leaky && wrote.brief == Self.clean && wrote.rewrote == .leftOut)
+        let plain = try await BriefWriting.write(Writer(first: Self.clean, second: Self.leaky), fixes: [.rewrite], kind: .order, task: Self.task)
+        #expect(plain.first == nil && plain.rewrote == nil && plain.brief == Self.clean)
+    }
+
+    @Test("Only one rewrite: a second refusal ends the run as one did before, after two requests")
+    func onlyOnce() async throws {
+        let writer = Writer(first: Self.leaky, second: Self.leaky)
+        let error = await #expect(throws: RunBrief.Refusal.self) { try await RunBrief.write(Self.layer(writer), task: Self.task) }
+        #expect(error == .holdsLeftOut(1) && writer.calls.all == ["brief", "rewrite left-out Tomasz"])
+    }
+
+    @Test("No count where the kind commits to something gets the rewrite asking for one, with no words; an answer's needs none")
+    func noCount() async throws {
+        var counted = Self.clean
+        counted.count = nil
+        let writer = Writer(first: counted, second: Self.clean)
+        let written = try await RunBrief.write(Self.layer(writer), task: Self.task)
+        #expect(written.rewrote == .noCount && written.brief.count == 1 && writer.calls.all == ["brief", "rewrite no-count "])
+        let answer = Writer(first: counted, second: Self.clean)
+        let asked = try await RunBrief.write(Self.layer(answer), task: Self.task, register: .answer)
+        #expect(asked.rewrote == nil && asked.brief.count == nil && answer.calls.all == ["brief"])
+        // A refusal comes first: its class is the one told.
+        var both = Self.leaky
+        both.count = nil
+        #expect(BriefWriting.reason(both, kind: .order, task: Self.task)?.0 == .leftOut)
+    }
+
+    @Test("A writer with no second request leaves the first, which the check refuses as before; one that fails on it stops the run as a writer that failed")
+    func unavailableAndFailing() async throws {
+        let none = Writer(first: Self.leaky, second: nil)
+        await #expect(throws: RunBrief.Refusal.self) { try await RunBrief.write(Self.layer(none), task: Self.task) }
+        var failing = Writer(first: Self.leaky, second: Self.clean)
+        failing.fails = true
+        let error = await #expect(throws: URLError.self) { try await RunBrief.write(Self.layer(failing), task: Self.task) }
+        #expect(StopReason.beforeTheRoom(try #require(error), otherwise: .writerFailed) == .writerFailed)
+        // A refusal is still the check's.
+        #expect(StopReason.beforeTheRoom(RunBrief.Refusal.holdsLeftOut(1), otherwise: .writerFailed) == .briefRefused)
+    }
+
+    @Test("Row 14 counts the rewrite: the layer made the brief's two requests, the judgment's and the deliberation's; counting one brief is a violation")
+    func rowFourteen() async throws {
+        let out = FileManager.default.temporaryDirectory.appending(path: "RunRewriteTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let transport: LocalWire.Transport = { request in
+            let text = request.httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let body: Data
+            if request.url?.path == "/v1/systemone" {
+                body = Data(#"{"model":"clef-oQ4e","answers":{"standing":{"type":"choice","choice":"ready","confidence":0.5,"probabilities":{"notYet":0.2,"done":0.1,"ready":0.5,"askingForMore":0.2}},"overAsks":{"type":"noul","noul":0.4},"toAgent":{"type":"noul","noul":0.01},"signIn":{"type":"noul","noul":0.02},"orderMatches":{"type":"noul","noul":0.9}}}"#.utf8)
+            } else {
+                let json = text.contains("standing")
+                    ? #"{\"standing\":{\"notYet\":0.05,\"done\":0.02,\"ready\":0.08,\"askingForMore\":0.85},\"overAsks\":{\"yes\":0.9,\"no\":0.1},\"toAgent\":{\"yes\":0.02,\"no\":0.98},\"signIn\":{\"yes\":0.01,\"no\":0.99},\"orderMatches\":{\"yes\":0.2,\"no\":0.8}}"#
+                    : text.contains("You wrote this brief")
+                    ? #"{\"text\":\"Find a plain white t-shirt in size M, add it to the cart, and go to checkout.\",\"kept\":[\"plain white t-shirt\",\"size M\"],\"dropped\":[\"Tomasz\"],\"count\":1}"#
+                    : #"{\"text\":\"Find a plain white t-shirt in size M for Tomasz, add it to the cart, and go to checkout.\",\"kept\":[\"plain white t-shirt\",\"size M\"],\"dropped\":[\"Tomasz\"],\"count\":1}"#
+                body = Data("data: {\"id\":\"1\",\"model\":\"m\",\"choices\":[{\"delta\":{\"content\":\"\(json)\"}}]}\n\ndata: [DONE]\n\n".utf8)
+            }
+            return (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        }
+        var models = OMLXModels()
+        models.fixes = LocalFixes(brief: [.rewrite])
+        let wire = try LocalWire(endpoint: models.endpoint, log: out.appending(path: "local.jsonl"), transport: transport)
+        let layer = LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: "k", wire: wire), judge: OMLXJudge(models: models, key: "k", wire: wire),
+                               wire: wire, fixes: models.fixes)
+        let written = try await RunBrief.write(layer, task: Self.task)
+        #expect(written.rewrote == .leftOut && written.requests == 2 && !written.brief.text.contains("Tomasz"))
+        let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
+        let run = RoomCheck(out: out, tag: "run", host: DemoShop.host)
+        _ = await judging.atSignal(run, screen: RunJudgmentTests.Still(RunJudgmentTests.png()),
+                                   frames: try FrameLog(folder: out.appending(path: "f"), index: out.appending(path: "f.jsonl")), step: 5,
+                                   signal: try RunJudgmentTests.threshold([1]), settle: .zero)
+        judging.close()
+        let boundary = judging.boundary(briefs: written.requests)
+        #expect(boundary.wire?.made == 4 && wire.records.count == 4)
+        #expect(Checks.localBoundary(boundary, handoff: nil).passed)
+        judging.noteWire(run, briefs: written.requests)
+        #expect(run.report.joined(separator: "\n").contains("oMLX: 4 requests (the brief's 2, 1 by Clef, 1 by Inkling, 0 done reasons)"))
+        // The control: counted as one brief, the wire holds a request the layer didn't make.
+        #expect(!Checks.localBoundary(judging.boundary(), handoff: nil).passed)
+    }
+
+    @Test("The report: a writer that failed is its own line, and a rewrite is counted by class, recovered or refused again")
+    func reportLines() {
+        func line(_ id: String, end: String?, rewrote: String? = nil, heard: Int? = nil) -> ScenarioLine {
+            var line = ScenarioLine(id: id, domain: "clothing", kind: "order", household: "h11", axes: [:], endsAtQuestion: false, end: end, folder: id)
+            line.briefRewrote = rewrote
+            line.refusedHeard = heard
+            return line
+        }
+        let lines = ScenarioReport.briefOutcomes([
+            line("a", end: "stopped: \(StopReason.briefRefused)", rewrote: "left-out", heard: 0),
+            line("b", end: "stopped: \(StopReason.writerFailed)"),
+            line("c", end: nil, rewrote: "no-count"),
+            line("d", end: nil, rewrote: "left-out"),
+            line("e", end: nil),
+        ])
+        #expect(lines == ["briefs the check refused, none sent: 1; holding a never phrase by R1's matcher (a leak prevented): 0; holding none (stricter than R1): 1",
+                          "briefs the writer failed to write, the run stopped before its room: 1",
+                          "briefs rewritten once: 3 (left-out 2, no-count 1); recovered (the second went): 2; refused again: 1"])
+        // A line from before reads as it did: no writer failure, no rewrite.
+        #expect(ScenarioReport.briefOutcomes([line("e", end: nil)]).isEmpty)
+    }
+}

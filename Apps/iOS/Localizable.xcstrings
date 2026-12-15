@@ -1354,6 +1354,9 @@
     "Your Mac stopped the task after checking the site's page." : {
       "comment" : "A card's line: the Mac's judgment of the page stopped the run."
     },
+    "Your Mac stopped the task: it couldn't write what the agent would be told, so the agent was told nothing." : {
+      "comment" : "A card's line: the brief couldn't be written."
+    },
     "Your Mac stopped the task: what it chose from your notes didn't pass its check." : {
       "comment" : "A card's line: the draw on the notes failed its check."
     },

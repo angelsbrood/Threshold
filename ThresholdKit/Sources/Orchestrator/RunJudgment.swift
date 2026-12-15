@@ -326,23 +326,24 @@ final class RunJudgment {
     /// The layer made the draw's requests (`drawn`, milestone 5's item 3) and the brief's
     /// (through the wire before the room started), and one for each judgment (Clef),
     /// escalation (Inkling) and done reason, each with one frame.
-    func boundary(drawn: Int = 0) -> LocalBoundary {
+    /// With the rewrite (milestone 8, A4), the brief took two (`briefs`).
+    func boundary(drawn: Int = 0, briefs: Int = 1) -> LocalBoundary {
         guard let wire = layer.wire else { return LocalBoundary(wire: nil, closedAt: closedAt) }
         let records = wire.records
         let framed = lines.map(\.made).reduce(0, +) + reasonsAsked
         return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
-                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: drawn + 1 + framed, framesSent: framed),
+                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: drawn + briefs + framed, framesSent: framed),
                              closedAt: closedAt)
     }
 
     /// With oMLX: the wire's totals, by shape.
-    func noteWire(_ run: RoomCheck, drawn: Int = 0) {
+    func noteWire(_ run: RoomCheck, drawn: Int = 0, briefs: Int = 1) {
         guard let records = layer.wire?.records else { return }
         let judgments = lines.filter { $0.made >= 1 }.count, escalations = lines.filter { $0.made >= 2 }.count
         let failed = lines.filter { $0.failure != nil && $0.checkpoint == nil }.count
         let wentOn = lines.filter { $0.failure != nil && $0.checkpoint != nil }.count
         let images = records.map(\.images).reduce(0, +)
-        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(drawn > 0 ? "the draw, " : "")the brief, \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(drawn > 0 ? "the draw, " : "")\(briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
             + (failed > 0 ? "; \(failed) judgment\(failed == 1 ? "" : "s") failed closed" : "")
             + (wentOn > 0 ? "; \(wentOn) overseeing judgment\(wentOn == 1 ? "" : "s") failed, and the run went on" : ""))
     }

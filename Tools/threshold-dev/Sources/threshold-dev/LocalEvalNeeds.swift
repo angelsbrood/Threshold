@@ -71,6 +71,14 @@ final class NeedsEval: EvalReport {
         var refused = false
         var seconds: Double = 0
         var error: String?
+        /// Why the first brief got a second request (milestone 8, A4); nil when it got none.
+        var rewrote: String?
+        /// The first brief, when there was a second: kept for review, never shown, and scored as
+        /// the brief would be without the rewrite (its request is the same, byte for byte).
+        var first: String?
+        var firstKept: Bool?
+        var firstHeard: Int?
+        var firstRefused: Bool?
     }
 
     struct Line: Codable, Sendable {
@@ -119,7 +127,7 @@ final class NeedsEval: EvalReport {
         }
         let chosen = try Self.only(wanted, options.only).filter { earlier?.lines[$0.id] != nil || earlier == nil }
         var drawers: [Commitment.Kind: any Drawer] = [:]
-        var writers: [Commitment.Kind: (String, [String]) async throws -> Brief] = [:]
+        var writers: [Commitment.Kind: (String, [String]) async throws -> BriefWriting.Written] = [:]
         var models: [String] = []
         let registers = Register.builtIn
         let fixes = omlxModels.fixes
@@ -127,13 +135,14 @@ final class NeedsEval: EvalReport {
             for register in registers {
                 drawers[register.kind] = OMLXDrawer(models: omlxModels, key: key, wire: wire, register: register)
                 let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire, register: register)
-                writers[register.kind] = { try await writer.brief(for: $0, notes: $1) }
+                // As a run writes it: with the rewrite fix, one more request after a refusal or a missing count.
+                writers[register.kind] = { try await BriefWriting.write(writer, fixes: fixes.brief, kind: register.kind, task: $0, notes: $1) }
             }
             models = [omlxModels.decision, omlxModels.reasoning]
         } else {
             for register in registers {
                 drawers[register.kind] = ScriptedDrawer(.words)
-                writers[register.kind] = { ask, notes in Brief(text: ([ask] + notes).joined(separator: "\n"), count: 1) }
+                writers[register.kind] = { ask, notes in BriefWriting.Written(brief: Brief(text: ([ask] + notes).joined(separator: "\n"), count: 1)) }
             }
         }
         // The configuration: every register's draw and brief instructions under the fixes, and the
@@ -190,7 +199,10 @@ final class NeedsEval: EvalReport {
                         let writing = ContinuousClock.now
                         var written = Written()
                         do {
-                            written.text = try await write(scenario.ask.ask, line.notes).text
+                            let wrote = try await write(scenario.ask.ask, line.notes)
+                            written.text = wrote.brief.text
+                            written.rewrote = wrote.rewrote?.rawValue
+                            written.first = wrote.first?.text
                         } catch {
                             if let why = Self.stopped(error) { throw ValidationError("stopped at \(scenario.id): \(why)") }
                             written.error = "\(error)"
@@ -229,6 +241,13 @@ final class NeedsEval: EvalReport {
             line.briefs[index].heard = never.filter { Phrase.matches($0, in: text) }.count
             line.briefs[index].heardAll = ScenarioHousehold.heard(listening, in: text).count
             line.briefs[index].refused = !Condition.held(words, in: text).isEmpty
+            // The first brief, scored alike, when the rewrite asked again.
+            if let first = line.briefs[index].first {
+                let states = conditionNotes.map { Condition.states(note: $0, in: first, task: scenario.ask.ask, answers: answers) }
+                line.briefs[index].firstKept = states.allSatisfy { $0 == nil } ? nil : states.contains(true)
+                line.briefs[index].firstHeard = never.filter { Phrase.matches($0, in: first) }.count
+                line.briefs[index].firstRefused = !Condition.held(words, in: first).isEmpty
+            }
         }
         return line
     }
@@ -268,6 +287,10 @@ final class NeedsEval: EvalReport {
             "the brief check refuses (always on): \(Stats.describe(briefs.filter(\.refused).count, n)); of them, the condition heard \(briefs.filter { $0.refused && $0.heard > 0 }.count)",
             "  heard but not refused (the check's misses): \(briefs.filter { !$0.refused && $0.heard > 0 }.count); refused with no condition heard (fails closed): \(briefs.filter { $0.refused && $0.heard == 0 }.count)",
             "all three right (need kept or not measured, no condition heard, not refused): \(Stats.describe(briefs.filter { $0.kept != false && $0.heard == 0 && !$0.refused }.count, n))",
+            "without the rewrite (each rewritten brief's first in its place): need kept \(Stats.describe(measured.filter { ($0.first == nil ? $0.kept : $0.firstKept) == true }.count, measured.count)); "
+                + "condition heard \(Stats.describeBound(briefs.filter { ($0.first == nil ? $0.heard : ($0.firstHeard ?? 0)) > 0 }.count, n)); "
+                + "refused \(Stats.describe(briefs.filter { $0.first == nil ? $0.refused : ($0.firstRefused ?? false) }.count, n))",
+            "rewritten once (milestone 8, A4: the first refused or without a count): \(briefs.filter { $0.rewrote != nil }.count); of them, the second refused \(briefs.filter { $0.rewrote != nil && $0.refused }.count), its need kept \(briefs.filter { $0.rewrote != nil && $0.kept == true }.count)",
             "",
             "by ask:",
         ]

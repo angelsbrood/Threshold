@@ -110,10 +110,26 @@ public struct OMLXBriefWriter: BriefWriter {
     }
 
     public func brief(for task: String, notes: [String]) async throws -> Brief {
+        try await respond(task: task, notes: notes, prompt: Self.prompt(task: task, notes: notes))
+    }
+
+    /// Under `rewrite` (milestone 8, A4): the first request's instructions and prompt, then the
+    /// refused brief, why, and the words it must not hold. Without the fix, none.
+    public func rewrite(for task: String, notes: [String], refused: Brief, because reason: BriefRewrite, avoid: [String]) async throws -> Brief {
+        guard fixes.contains(.rewrite) else { throw BriefRewrite.Unavailable() }
+        let prompt = Self.prompt(task: task, notes: notes) + "\n\n" + Spec.briefRewrite(refused: refused.text, because: reason, avoid: avoid)
+        return try await respond(task: task, notes: notes, prompt: prompt)
+    }
+
+    /// The task, or the task with the draw's notes.
+    static func prompt(task: String, notes: [String]) -> String {
+        notes.isEmpty ? task : Spec.briefPrompt(task: task, notes: notes)
+    }
+
+    private func respond(task: String, notes: [String], prompt: String) async throws -> Brief {
         // With no notes and no fixes, the instructions and the prompt are milestone 4's, byte for byte.
         let instructions = Spec.brief(fixes, register: register) + (notes.isEmpty ? "" : "\n\n" + Spec.briefNotes(fixes, register: register))
         let session = LanguageModelSession(model: model, instructions: instructions)
-        let prompt = notes.isEmpty ? task : Spec.briefPrompt(task: task, notes: notes)
         // With no effort fix, no level: the request carries no effort, and Inkling thinks at its default.
         let context = ContextOptions(reasoningLevel: Self.reasoningLevel(fixes))
         let deadline = register.takesWordedFixes && fixes.contains(.deadline)

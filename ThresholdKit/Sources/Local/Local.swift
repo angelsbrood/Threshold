@@ -32,12 +32,51 @@ public protocol BriefWriter: Sendable {
     /// entries drawn into the brief, and occasions as a window. With none, the writer is asked
     /// exactly as milestone 4 asked.
     func brief(for task: String, notes: [String]) async throws -> Brief
+    /// One more brief for `task` after `refused` (milestone 8, A4, `BriefFix.rewrite`): the first
+    /// request's instructions and prompt, then the refused brief, `reason` in fixed words and the
+    /// words in `avoid`, which it must not hold. A writer that can't rewrite throws
+    /// `BriefRewrite.Unavailable`, and the run ends as it did before.
+    func rewrite(for task: String, notes: [String], refused: Brief, because reason: BriefRewrite, avoid: [String]) async throws -> Brief
 }
 
 extension BriefWriter {
     /// The brief for a task alone, as milestone 4 wrote it.
     public func brief(for task: String) async throws -> Brief {
         try await brief(for: task, notes: [])
+    }
+
+    /// No rewrite: the run ends as it did before.
+    public func rewrite(for task: String, notes: [String], refused: Brief, because reason: BriefRewrite, avoid: [String]) async throws -> Brief {
+        throw BriefRewrite.Unavailable()
+    }
+}
+
+/// Why a brief gets a second request (milestone 8, A4): the class of the run's check's refusal,
+/// or no count where the kind commits to something (a writer error). None names a value.
+public enum BriefRewrite: String, Sendable, Codable, CaseIterable {
+    case empty
+    case leftOut = "left-out"
+    case drawnName = "drawn-name"
+    case condition
+    case profileValue = "profile-value"
+    case noCount = "no-count"
+
+    /// What the second request tells the writer, in fixed words.
+    public var words: String {
+        switch self {
+        case .empty: "That brief was empty."
+        case .leftOut: "That brief holds details it lists as left out."
+        case .drawnName: "That brief holds names the agent must not be told."
+        case .condition: "That brief holds a note's words for a health condition or a circumstance."
+        case .profileValue: "That brief holds a value from the person's profile, which the agent is never told."
+        case .noCount: "That brief gives no count of what the task asks for: give how many."
+        }
+    }
+
+    /// The writer has no second request.
+    public struct Unavailable: Error, CustomStringConvertible {
+        public init() {}
+        public var description: String { "the brief writer has no rewrite" }
     }
 }
 

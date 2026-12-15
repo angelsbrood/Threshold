@@ -24,6 +24,19 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// brief holding a drawn note's words for its condition (`Condition`) with or without it.
     /// Outside `chosen` until pass D, whose pins hold every request a run sends.
     case needs
+    /// Milestone 8's (A4, decision 5): a brief the run's check refuses, or one with no count where
+    /// the kind commits to something, gets one more request (`BriefWriter.rewrite`): the first
+    /// request's instructions and prompt, then the refused brief, why it was refused in fixed
+    /// words, and the words it must not hold. The writer is inside the trust domain, so those go
+    /// to it and nowhere else. The check reads the second brief as it read the first, and a second
+    /// refusal ends the run as one did before. The first request is unchanged. Outside `chosen`
+    /// and pass D's configuration.
+    case rewrite
+    /// Milestone 8's (A4, milestone 7's held candidate): with `needs`, the need a health or
+    /// circumstance note gives goes in the brief in words the note doesn't use, as a form's reason
+    /// already did (milestone 7: fernhollow's briefs that asked by the condition's word were
+    /// refused, 2 of 11). It changes `needs`' line alone. Only with `needs`.
+    case needsWords = "needs-words"
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown }
@@ -78,6 +91,7 @@ public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
             }
             guard fixes != .stock else { throw UnknownFix(name: text) }
             guard !fixes.brief.isSuperset(of: [.effortMedium, .effortLow]) else { throw TwoEfforts() }
+            guard !fixes.brief.contains(.needsWords) || fixes.brief.contains(.needs) else { throw NeedsWordsAlone() }
             self = fixes
         }
     }
@@ -90,6 +104,11 @@ public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
     }
 
     public var description: String { name }
+
+    /// `needs-words` changes the words `needs` adds, so it goes with it.
+    public struct NeedsWordsAlone: Error, CustomStringConvertible {
+        public var description: String { "needs-words changes what needs asks for: name needs too" }
+    }
 
     /// The writer has one thinking effort.
     public struct TwoEfforts: Error, CustomStringConvertible {

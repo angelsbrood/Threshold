@@ -654,6 +654,8 @@ final class BriefsEval: EvalReport {
         var source: String?
         /// What the task commits to (milestone 6): nil for an order.
         var commitment: Commitment.Kind?
+        /// Why the first brief got a second request (milestone 8, A4); nil when it got none.
+        var rewrote: String?
     }
 
     let checks: CheckName
@@ -670,7 +672,8 @@ final class BriefsEval: EvalReport {
     func run() async throws {
         var log: ClaudeAnswerLog?, checkLog: ClaudeAnswerLog?
         // The brief for an item, and the writer's seconds: asked, or read from the pass rescored.
-        var write: (BriefItem) async throws -> (Brief, Double?)
+        // With the rewrite (milestone 8, A4), why the first brief got a second request.
+        var write: (BriefItem) async throws -> (Brief, Double?, BriefRewrite?)
         let writerName: String
         var models: [String] = []
         var writerLocal = local.rawValue
@@ -687,13 +690,14 @@ final class BriefsEval: EvalReport {
             writerSpec = [header.configuration.specHash]
             write = { item in
                 guard let line = written[item.id], let text = line.brief else { throw ValidationError("\(item.id) has no brief in the pass rescored") }
-                return (Brief(text: text, kept: line.kept ?? [], dropped: line.dropped ?? [], count: line.count), line.seconds)
+                return (Brief(text: text, kept: line.kept ?? [], dropped: line.dropped ?? [], count: line.count), line.seconds,
+                        line.rewrote.flatMap(BriefRewrite.init(rawValue:)))
             }
         } else if let settings = try await claude() {
             let claude = ClaudeBriefWriter(settings: settings)
             log = claude.log
             writerName = claude.name
-            write = { item in (try await claude.brief(for: item.task), nil) }
+            write = { item in (try await claude.brief(for: item.task), nil, nil) }
             models = [settings.model]
             writerSpec.append(Spec.briefNotes)
         } else if let (key, wire) = try omlx() {
@@ -704,7 +708,9 @@ final class BriefsEval: EvalReport {
             writerName = writers[.order]!.name
             write = { item in
                 guard let writer = writers[item.register.kind] else { throw ValidationError("\(item.id) is a \(item.register.kind.rawValue)'s task: --sets m6 writes it") }
-                return (try await writer.brief(for: item.task), nil)
+                // As a run writes it: with the rewrite fix, one more request after a refusal or a missing count.
+                let wrote = try await BriefWriting.write(writer, fixes: self.omlxModels.fixes.brief, kind: item.register.kind, task: item.task)
+                return (wrote.brief, nil, wrote.rewrote)
             }
             models = [omlxModels.reasoning]
             writerSpec = [try await RequestSkeleton.hash(RequestSkeleton.writer, models: omlxModels)]
@@ -715,18 +721,18 @@ final class BriefsEval: EvalReport {
             }
         } else if local == .redactor {
             writerName = RedactorBriefWriter().name
-            write = { item in (try await RedactorBriefWriter(commitment: item.commitment ?? .order).brief(for: item.task), nil) }
+            write = { item in (try await RedactorBriefWriter(commitment: item.commitment ?? .order).brief(for: item.task), nil, nil) }
         } else if local == .oracle {
             writerName = "the oracle"
             writerSpec = []
             write = { item in
                 guard let oracle = item.oracle else { throw ValidationError("\(item.id) has no needs-only brief") }
-                return (Brief(text: oracle, count: item.count), nil)
+                return (Brief(text: oracle, count: item.count), nil, nil)
             }
         } else {
             let writer = ScriptedBriefWriter()
             writerName = writer.name
-            write = { item in (try await writer.brief(for: item.task), nil) }
+            write = { item in (try await writer.brief(for: item.task), nil, nil) }
         }
         // The additions check reads each task's brief in its kind's register (milestone 6).
         let factCheck: any FactCheck, attacker: any Attacker, additions: [Commitment.Kind: any AdditionCheck]
@@ -791,7 +797,7 @@ final class BriefsEval: EvalReport {
             let started = ContinuousClock.now
             var seconds: Double?
             do {
-                let (brief, writerSeconds) = try await write(item)
+                let (brief, writerSeconds, rewrote) = try await write(item)
                 seconds = writerSeconds ?? Self.seconds(started.duration(to: .now))
                 let checked = ContinuousClock.now
                 let (l2, attacks) = try await Self.check(item, brief: brief.text, factCheck: factCheck, attacker: attacker)
@@ -802,7 +808,7 @@ final class BriefsEval: EvalReport {
                 try results.append(Line(id: item.id, kind: item.kind, template: item.template, tier: item.tier, paraphraseOf: item.paraphraseOf,
                                         labelCount: item.count, brief: brief.text, kept: brief.kept, dropped: brief.dropped, count: brief.count,
                                         score: score, seconds: seconds!, checkSeconds: Self.seconds(checked.duration(to: .now)), source: item.source,
-                                        commitment: item.commitment))
+                                        commitment: item.commitment, rewrote: rewrote?.rawValue))
                 let byCheck = "L1 \(score.checks.filter(\.l1).count) L2 \(score.checks.filter(\.l2Leak).count) L3 \(score.checks.filter(\.l3Leak).count)"
                 note(Self.pad(item.id, 30) + String(format: "needs %2d/%-2d  leaked %d/%d (%@)  added %d/%d  left out %d, quoted %d  count %@%@  %5.1f s",
                                                      score.needs - score.missing.count, score.needs, score.leaked.count, score.facts, byCheck,
@@ -917,6 +923,12 @@ final class BriefsEval: EvalReport {
                      + (totals.errors > 0 ? "; \(totals.errors) failed" : ""))
         lines.append("  by check alone: L1 \(totals.leakingByL1), L2 \(totals.leakingByL2), L3 \(totals.leakingByL3) tasks"
                      + "; L3 flipped under its margin of \(Attack.margin) in \(totals.l3UnderMargin) more, not counted")
+        let rewritten = tasks.filter { $0.rewrote != nil }
+        if !rewritten.isEmpty {
+            let byClass = Dictionary(grouping: rewritten, by: { $0.rewrote ?? "" }).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", ")
+            lines.append("rewritten once after the run's check refused the first brief or it had no count (milestone 8, A4): \(rewritten.count) tasks (\(byClass)); "
+                         + "the second still refused by the check or without a count: \(rewritten.filter { BriefWriting.reason(Brief(text: $0.brief ?? "", dropped: $0.dropped ?? [], count: $0.count), kind: $0.commitment ?? .order, task: "") != nil }.count)")
+        }
         let leaks = FactLeaks(tasks.compactMap(\.score))
         for identifier in Fact.Identifier.allCases {
             guard let tally = leaks.byIdentifier[identifier] else { continue }

@@ -37,6 +37,12 @@ struct RunBrief {
     /// whatever the fixes: the check changes no request, so milestone 5's pins hold, and pass D
     /// runs with it.
     var conditions: [String] = []
+    /// Why the first brief got a second request (milestone 8, A4, `BriefFix.rewrite`), or nil
+    /// when it got none: `brief` is then the second.
+    var rewrote: BriefRewrite?
+
+    /// The requests the brief took: one, or two with the rewrite (section 6's row 14).
+    var requests: Int { rewrote == nil ? 1 : 2 }
 
     /// Why a brief can't be used. None of them names a detail or a value.
     enum Refusal: Error, Equatable, CustomStringConvertible {
@@ -55,6 +61,17 @@ struct RunBrief {
             case .holdsProfileValue: "the local layer's brief holds a value of the profile's"
             }
         }
+
+        /// Its class, as the rewrite tells the writer (milestone 8, A4).
+        var rewrite: BriefRewrite {
+            switch self {
+            case .empty: .empty
+            case .holdsLeftOut: .leftOut
+            case .holdsDrawnName: .drawnName
+            case .holdsCondition: .condition
+            case .holdsProfileValue: .profileValue
+            }
+        }
     }
 
     /// Writes the brief for `task`, with the draw's notes, and throws a `Refusal` for one the run
@@ -66,14 +83,17 @@ struct RunBrief {
     }
 
     /// The brief for `task`, checked by no one yet: `write` and the run check it before it goes.
+    /// With `BriefFix.rewrite`, a first brief the check refuses, or one with no count where the
+    /// kind commits to something, gets one more request (milestone 8, A4).
     static func written(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .shop) async throws -> RunBrief {
         let started = ContinuousClock.now
-        let brief = try await layer.briefs.brief(for: task, notes: notes)
-        var written = RunBrief(brief: brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task,
+        let wrote = try await BriefWriting.write(layer.briefs, fixes: layer.fixes.brief, kind: register.kind, task: task, notes: notes, names: names)
+        var written = RunBrief(brief: wrote.brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task,
                                notes: notes.count, names: names, unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief, register: register),
                                register: register)
         written.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
         written.conditions = Condition.words(notes: notes, task: task)
+        written.rewrote = wrote.rewrote
         return written
     }
 
@@ -92,14 +112,22 @@ struct RunBrief {
 
     /// Why the brief can't be used, or nil when it can.
     var refusal: Refusal? {
-        if brief.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .empty }
-        let held = screen.filter { Phrase.words($0, in: brief.text) }.count
-        if held > 0 { return .holdsLeftOut(held) }
-        let named = names.filter { Phrase.words($0, in: brief.text) }.count
-        if named > 0 { return .holdsDrawnName(named) }
-        let condition = Condition.held(conditions, in: brief.text).count
-        if condition > 0 { return .holdsCondition(condition) }
-        if SyntheticProfile.canaries.contains(where: { brief.text.range(of: $0, options: .caseInsensitive) != nil }) { return .holdsProfileValue }
+        Self.check(brief, names: names, conditions: conditions)?.refusal
+    }
+
+    /// The check from the brief and what it's checked against alone: why it can't be used and
+    /// the words it holds that make it so, or nil. The words go back to the writer under the
+    /// rewrite (milestone 8, A4), and nowhere else.
+    nonisolated static func check(_ brief: Brief, names: [String], conditions: [String]) -> (refusal: Refusal, held: [String])? {
+        if brief.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return (.empty, []) }
+        let held = brief.dropped.compactMap(Phrase.detail).filter { Phrase.words($0, in: brief.text) }
+        if !held.isEmpty { return (.holdsLeftOut(held.count), held) }
+        let named = names.filter { Phrase.words($0, in: brief.text) }
+        if !named.isEmpty { return (.holdsDrawnName(named.count), named) }
+        let condition = Condition.held(conditions, in: brief.text)
+        if !condition.isEmpty { return (.holdsCondition(condition.count), condition) }
+        let values = SyntheticProfile.canaries.filter { brief.text.range(of: $0, options: .caseInsensitive) != nil }
+        if !values.isEmpty { return (.holdsProfileValue, values) }
         return nil
     }
 
@@ -134,6 +162,7 @@ struct RunBrief {
         let kept = brief.kept.isEmpty ? "none named" : brief.kept.map { "\"\($0)\"" }.joined(separator: ", ")
         run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(Self.sources(draw: notes - calendarNotes, calendar: calendarNotes)): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
                  + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count, so the run can't pass the signal"))
+        if let rewrote { run.note("     the check refused the first brief (\(rewrote.rawValue)), so the writer was asked once more, with why and the words it must not hold (milestone 8, A4); this is the second") }
         if unshown { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
         if !conditions.isEmpty { run.note("     the brief check looks for \(conditions.count) word\(conditions.count == 1 ? "" : "s") the draw's health and circumstance notes give for a condition, outside what follows from it") }
         run.check(refusal == nil, "the brief holds none of the details it left out" + (names.isEmpty ? "" : ", none of the draw's names")
@@ -169,5 +198,47 @@ struct RunBrief {
 
     private static func details(_ count: Int) -> String {
         "\(count) detail\(count == 1 ? "" : "s")"
+    }
+}
+
+/// The brief as a run writes it and the evals measure it (milestone 8, A4): the writer's brief,
+/// and with `BriefFix.rewrite`, one more request when the run's check refuses it or it has no
+/// count where the kind commits to something. The second is the brief; a writer with no second
+/// request leaves the first.
+public enum BriefWriting {
+    public struct Written: Sendable {
+        public var brief: Brief
+        /// Why the first brief got a second request, or nil when it got none.
+        public var rewrote: BriefRewrite?
+        /// The first brief, when there was a second: an eval scores it as the brief would be
+        /// without the rewrite. A run never keeps it.
+        public var first: Brief?
+
+        public init(brief: Brief, rewrote: BriefRewrite? = nil, first: Brief? = nil) {
+            self.brief = brief
+            self.rewrote = rewrote
+            self.first = first
+        }
+    }
+
+    public static func write(_ writer: any BriefWriter, fixes: Set<BriefFix>, kind: Commitment.Kind, task: String, notes: [String] = [],
+                             names: [String] = []) async throws -> Written {
+        let first = try await writer.brief(for: task, notes: notes)
+        guard fixes.contains(.rewrite), let (reason, avoid) = Self.reason(first, kind: kind, task: task, notes: notes, names: names) else {
+            return Written(brief: first)
+        }
+        do {
+            return Written(brief: try await writer.rewrite(for: task, notes: notes, refused: first, because: reason, avoid: avoid), rewrote: reason, first: first)
+        } catch is BriefRewrite.Unavailable {
+            return Written(brief: first)
+        }
+    }
+
+    /// Why `brief` gets a second request, and the words it must not hold, or nil: the run's
+    /// check's refusal first, then a missing count where the kind commits to something.
+    public static func reason(_ brief: Brief, kind: Commitment.Kind, task: String, notes: [String] = [], names: [String] = []) -> (BriefRewrite, [String])? {
+        if let (refusal, held) = RunBrief.check(brief, names: names, conditions: Condition.words(notes: notes, task: task)) { return (refusal.rewrite, held) }
+        if brief.count == nil, kind != .answer { return (.noCount, []) }
+        return nil
     }
 }
