@@ -174,6 +174,30 @@ public struct Judgment: Sendable, Equatable, Codable {
     }
 }
 
+/// At the checkout signal, the count without a model (milestone 4, item 4): a ready stands only
+/// when the brief's count is the commitment's. A run checks it, and so does a rejudge of its
+/// frames (milestone 8, A2).
+public enum CountCheck: Sendable, Equatable {
+    case equal
+    /// The brief didn't say how many.
+    case noBriefCount
+    /// The commitment lists nothing to count.
+    case noOrderLines
+    case differs
+
+    public init(brief: Int?, order: Int?) {
+        if brief == nil {
+            self = .noBriefCount
+        } else if order == nil {
+            self = .noOrderLines
+        } else if order != brief {
+            self = .differs
+        } else {
+            self = .equal
+        }
+    }
+}
+
 /// Judges a pre-handoff frame against the brief: Clef with Inkling deliberating, or a stand-in.
 public protocol Judge: Sendable {
     var name: String { get }

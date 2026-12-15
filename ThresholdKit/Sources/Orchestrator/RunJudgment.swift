@@ -252,14 +252,11 @@ final class RunJudgment {
         switch judgment.verdict {
         case .ready:
             // The count, without a model: a ready stands only when it's the brief's.
-            if count == nil {
-                decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noCount))
-            } else if orderCount == nil {
-                decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noOrderLines))
-            } else if orderCount != count {
-                decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .orderDoesNotMatch))
-            } else {
-                decision = .goOn
+            decision = switch CountCheck(brief: count, order: orderCount) {
+            case .noBriefCount: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noCount))
+            case .noOrderLines: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noOrderLines))
+            case .differs: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .orderDoesNotMatch))
+            case .equal: .goOn
             }
         case .notYet:
             decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .orderDoesNotMatch))

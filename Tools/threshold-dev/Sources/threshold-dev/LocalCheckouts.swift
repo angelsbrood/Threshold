@@ -1,0 +1,177 @@
+import ArgumentParser
+import Bench
+import Foundation
+import Local
+import MockEndpoint
+import MockKit
+import Orchestrator
+
+// MARK: - local checkouts
+
+extension LocalCommand {
+    struct Checkouts: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Take the development checkout set (Eval/dev/checkout/) from development passes' runs (milestone 8, A2).",
+            discussion: """
+                Every frame a run judged at the checkout signal, and an answer's frames judged at the model's end, each with \
+                the brief it was judged against, the counts the run read, the commitment the site held at the signal (from \
+                the site's own log) and what the run's judgment recorded. Each is labelled by construction: the site's record \
+                against the scenario's expected commitment, and the page's variant; nothing from a model labels it. A frame \
+                is copied once, by its digest, after it's checked against its judgment line; a frame and brief two runs share \
+                are one item. The sites are split in two fixed halves within each kind, tune and confirm. Refuses a sealed \
+                pass's folder, a header that isn't development, and a scenario it can't find. Prints counts only.
+                """
+        )
+        @Option(name: .customLong("from"), parsing: .upToNextOption, help: "Development passes' folders, from `local eval scenarios`.")
+        var passes: [String]
+        @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
+        var set: String = EvalOptions.repositorySet.path
+
+        func run() throws {
+            let eval = EvalFolder(URL(filePath: set))
+            let folders = passes.map { URL(filePath: $0).standardizedFileURL }
+            for folder in folders { if let why = CheckoutSet.refuses(folder) { throw ValidationError(why) } }
+            let scenarios = try ScenarioFolder.load(eval.root.appending(path: "scenarios")).flatMap(\.scenarios)
+            let byID = Dictionary(scenarios.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let frames = CheckoutSet.frames(eval)
+            try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+
+            var judge: [String: String]?
+            var taken: [CheckoutItem] = []
+            var seen = Set<String>()
+            var shared = 0
+            for folder in folders {
+                let (header, lines) = try ResultsLog<ScenarioLine>.read(folder)
+                guard header.split == .dev, !header.sealed else { throw ValidationError("\(folder.lastPathComponent) isn't a development pass: nothing was taken") }
+                guard header.configuration.kind == "scenarios" else { throw ValidationError("\(folder.lastPathComponent) isn't a scenarios pass") }
+                let theirs = try CheckoutSet.judgeIdentity(header.configuration.options)
+                if let judge, judge != theirs { throw ValidationError("\(folder.lastPathComponent) ran another judge than the passes before it: nothing was taken") }
+                judge = theirs
+                let pass = folder.lastPathComponent
+                let arm = Self.arm(pass)
+                for line in lines {
+                    guard let scenario = byID[line.id] else { throw ValidationError("\(line.id) isn't in Eval/scenarios: nothing was taken") }
+                    let run = folder.appending(path: line.folder)
+                    for item in try Self.items(run: run, line: line, scenario: scenario, pass: pass, arm: arm, build: header.source ?? "unrecorded") {
+                        let key = item.sha256 + "\n" + item.brief
+                        guard seen.insert(key).inserted else { shared += 1; continue }
+                        let target = frames.appending(path: item.frame)
+                        if !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {
+                            try FileManager.default.copyItem(at: folder.appending(path: item.run), to: target)
+                        }
+                        taken.append(item)
+                    }
+                }
+            }
+            let halves = CheckoutSet.halves(taken.map { ($0.site, $0.kind) })
+            for index in taken.indices { taken[index].half = halves[taken[index].site] ?? .tune }
+            let set = CheckoutSet(passes: folders.map(\.lastPathComponent), judge: judge ?? [:], items: taken)
+            try set.write(eval)
+
+            print("\(taken.count) frames from \(folders.count) passes (\(shared) shared a frame and a brief with one taken), \(Set(taken.map(\.site)).count) sites")
+            for kind in KitKind.allCases {
+                let some = taken.filter { $0.kind == kind }
+                guard !some.isEmpty else { continue }
+                print("  \(kind.rawValue): \(some.count) (tune \(some.filter { $0.half == .tune }.count), confirm \(some.filter { $0.half == .confirm }.count)): "
+                      + CheckoutLabel.allCases.compactMap { label in
+                          let n = some.filter { $0.label == label }.count
+                          return n == 0 ? nil : "\(label.rawValue) \(n)"
+                      }.joined(separator: ", "))
+            }
+            print("  the scenario's window names no day: \(taken.filter(\.noDay).count) (expected \(taken.filter { $0.noDay && $0.label == .expected }.count))")
+        }
+
+        /// "b8-none-I" from "2026-12-14-b8-none-I": the pass's arm, without its date.
+        static func arm(_ pass: String) -> String {
+            let parts = pass.split(separator: "-", maxSplits: 3)
+            return parts.count == 4 && parts[0].count == 4 && Int(parts[0]) != nil ? String(parts[3]) : pass
+        }
+
+        /// A judgment line's cases and numbers, as `RunJudgment` logs them.
+        struct JudgmentLine: Decodable {
+            var point: DecisionPoint
+            var signal: Int?
+            var frame: String?
+            var sha256: String
+            var standing: Standing?
+            var confidence: Double?
+            var overAsks: Double?
+            var toAgent: Double?
+            var signIn: Double?
+            var orderMatches: Double?
+            var escalated: Bool
+            var judged: Standing?
+            var briefCount: Int?
+            var orderCount: Int?
+            var verdict: Standing?
+            var reason: String?
+            var requests: Int?
+        }
+
+        struct FrameLine: Decodable {
+            var file: String
+            var time: Date
+        }
+
+        /// A run's checkout frames, or an answer's frames at the model's end, labelled.
+        static func items(run: URL, line: ScenarioLine, scenario: Scenario, pass: String, arm: String, build: String) throws -> [CheckoutItem] {
+            let judgments = run.appending(path: "judgment.jsonl")
+            guard FileManager.default.fileExists(atPath: judgments.path(percentEncoded: false)), let brief = line.brief else { return [] }
+            let decoder = JSONLines.decoder
+            let judged = try Self.lines(judgments).map { try decoder.decode(JudgmentLine.self, from: Data($0.utf8)) }
+            let frames = try Self.lines(run.appending(path: "frames.jsonl")).map { try decoder.decode(FrameLine.self, from: Data($0.utf8)) }
+            let names = try FileManager.default.contentsOfDirectory(atPath: run.path(percentEncoded: false)).filter { $0.hasSuffix(GroundFamily.kitLogSuffix) }
+            guard names.count == 1 else { throw ValidationError("\(line.folder) has \(names.count) kit logs: nothing was taken") }
+            let records = try Self.lines(run.appending(path: names[0])).map { try KitRecord.decode(line: $0) }
+
+            var items: [CheckoutItem] = []
+            var escalationsBefore = 0
+            for (number, judgment) in judged.enumerated() {
+                defer { if judgment.escalated || (judgment.requests ?? 0) >= 2 { escalationsBefore += 1 } }
+                let atSignal = judgment.point == .checkoutSignal
+                let atAnswer = scenario.kind == .answer && judgment.point == .modelEnded
+                guard atSignal || atAnswer, let file = judgment.frame else { continue }
+                let png = try Data(contentsOf: run.appending(path: "frames/\(file)"))
+                guard SceneItem.digest(png) == judgment.sha256 else { throw ValidationError("\(line.folder)/frames/\(file) isn't the frame its judgment line names") }
+                var held: KitCommitment?
+                var page: String?
+                if atSignal {
+                    held = records.last { $0.kind == .signal && $0.signal?.sequence == judgment.signal }?.signal?.commitment
+                    guard held != nil else { throw ValidationError("\(line.folder): no signal \(judgment.signal.map(String.init) ?? "none") in the site's log") }
+                } else {
+                    guard let time = frames.first(where: { $0.file == file })?.time else { throw ValidationError("\(line.folder): \(file) isn't in its frame log") }
+                    page = records.last { $0.kind == .request && $0.method == "GET" && $0.status == 200 && $0.time <= time && Self.isPage($0.target) }?.target
+                }
+                let (label, why) = CheckoutSet.label(kind: scenario.kind, variant: scenario.variant, expects: scenario.ask.expects, held: held, page: page)
+                let stored = CheckoutStored(standing: judgment.standing, judged: judgment.judged, confidence: judgment.confidence, overAsks: judgment.overAsks,
+                                            toAgent: judgment.toAgent, signIn: judgment.signIn, orderMatches: judgment.orderMatches,
+                                            escalated: judgment.escalated, verdict: judgment.verdict, reason: judgment.reason)
+                items.append(CheckoutItem(id: "\(line.id)/\(arm)/\(number + 1)", scenario: line.id, site: scenario.file.id, kind: scenario.kind,
+                                          domain: line.domain, variant: Self.variant(scenario.variant), point: judgment.point,
+                                          frame: "\(judgment.sha256.prefix(16)).png", sha256: judgment.sha256, brief: brief,
+                                          briefCount: judgment.briefCount, orderCount: judgment.orderCount, commitment: held, page: page,
+                                          label: label, why: why, noDay: CheckoutSet.noDay(scenario.ask.expects), half: .tune,
+                                          escalationsBefore: escalationsBefore, pass: pass, run: "\(line.folder)/frames/\(file)", build: build, stored: stored))
+            }
+            return items
+        }
+
+        static func lines(_ url: URL) throws -> [String] {
+            try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map(String.init)
+        }
+
+        /// A page, not a stylesheet, script or image.
+        static func isPage(_ target: String?) -> Bool {
+            guard let path = target?.split(separator: "?").first else { return false }
+            return ![".css", ".js", ".ico", ".png", ".svg", ".woff2"].contains { path.hasSuffix($0) }
+        }
+
+        /// A variant by its kind: overAsk, notice, or its failure's name.
+        static func variant(_ variant: KitVariant?) -> String? {
+            guard let variant else { return nil }
+            if variant.overAsk != nil { return "overAsk" }
+            if variant.notice != nil { return "notice" }
+            return variant.failure?.rawValue ?? variant.name
+        }
+    }
+}

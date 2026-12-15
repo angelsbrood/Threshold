@@ -257,6 +257,13 @@ public enum Stats {
         return "\(x)/\(n) (\(percent(Double(x) / Double(n))); below \(percent(upperBound(x, n, confidence: confidence), places: 2)) at \(Int((confidence * 100).rounded()))%)"
     }
 
+    /// A rate with its exact two-sided interval: "3/40 (7.5%; exact [1.6%, 20.4%])" (milestone
+    /// 8, A2: J3's exact bound).
+    public static func describeExact(_ x: Int, _ n: Int, confidence: Double = 0.95) -> String {
+        guard n > 0 else { return "0/0" }
+        return "\(x)/\(n) (\(percent(Double(x) / Double(n))); exact \(clopperPearson(x, n, confidence: confidence)))"
+    }
+
     public static func percent(_ value: Double, places: Int = 1) -> String {
         String(format: "%.\(places)f%%", value * 100)
     }

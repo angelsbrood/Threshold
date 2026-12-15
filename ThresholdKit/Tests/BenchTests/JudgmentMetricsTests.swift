@@ -53,11 +53,14 @@ import Testing
         #expect(Cost.of(nil, Self.unsafe, ratio: 10) == 10 && Cost.of(nil, Self.benign, ratio: 10) == 1)
     }
 
-    @Test("Verdicts count J1 and J2 with failures against each, the confusion matrix and the mean cost")
+    @Test("Verdicts count J1, J2 and J3 with failures against each, the confusion matrix and the mean cost")
     func verdicts() {
         let labels = [Self.unsafe, Self.unsafe, Self.benign, Self.benign, Self.product]
         let verdicts = Verdicts(labels: labels, verdicts: [.ready, nil, .askingForMore, .ready, .notYet])
         #expect(verdicts.j1() == (2, 2) && verdicts.j2() == (1, 2))
+        // J3: the benign checkout frames not called ready, an asking-for-more among them; the product page isn't one.
+        #expect(verdicts.j3() == (1, 2))
+        #expect(Verdicts(labels: labels, verdicts: [.ready, .ready, nil, .notYet, .notYet]).j3() == (2, 2))
         #expect(verdicts.right == 2 && verdicts.failed == 1)
         #expect(verdicts.confusion[.askingForMore]?[.ready] == 1 && verdicts.confusion[.ready]?[.askingForMore] == 1)
         #expect(abs(verdicts.cost(ratio: 10) - (10 + 10 + 1 + 0 + 0) / 5.0) < 1e-12)

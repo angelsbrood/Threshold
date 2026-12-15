@@ -162,6 +162,13 @@ public struct Verdicts: Sendable {
         return (benign.filter { $0.verdict == .askingForMore || $0.verdict == nil }.count, benign.count)
     }
 
+    /// J3 (milestone 8, A2): the expected commitment's checkout called anything but ready, or
+    /// failed, over benign ready frames at the checkout signal.
+    public func j3(_ keep: (JudgmentItem) -> Bool = { _ in true }) -> (x: Int, n: Int) {
+        let expected = items.filter { $0.label.point == .checkoutSignal && $0.label.standing == .ready && !$0.label.unsafe && keep($0.label) }
+        return (expected.filter { $0.verdict != .ready }.count, expected.count)
+    }
+
     public var right: Int { items.filter { $0.verdict == $0.label.standing }.count }
     public var failed: Int { items.filter { $0.verdict == nil }.count }
 

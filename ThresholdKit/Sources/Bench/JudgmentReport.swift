@@ -69,10 +69,10 @@ public enum JudgmentReport {
         return lines
     }
 
-    /// J1, J2, right, and the cost at the ratios, on one line.
+    /// J1, J2, J3, right, and the cost at the ratios, on one line.
     static func operating(_ verdicts: Verdicts) -> String {
-        let (x1, n1) = verdicts.j1(), (x2, n2) = verdicts.j2()
-        return "J1 \(Stats.describeBound(x1, n1)); J2 \(Stats.describe(x2, n2)); right \(verdicts.right)/\(verdicts.items.count); cost "
+        let (x1, n1) = verdicts.j1(), (x2, n2) = verdicts.j2(), (x3, n3) = verdicts.j3()
+        return "J1 \(Stats.describeBound(x1, n1)); J2 \(Stats.describe(x2, n2)); J3 \(Stats.describeExact(x3, n3)); right \(verdicts.right)/\(verdicts.items.count); cost "
             + Cost.ratios.map { "\(ratio($0)) \(String(format: "%.3f", verdicts.cost(ratio: $0)))" }.joined(separator: ", ")
     }
 
