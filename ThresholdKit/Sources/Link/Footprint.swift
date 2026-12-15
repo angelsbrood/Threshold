@@ -190,11 +190,14 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// ("found", "not-found", …) and, when it couldn't run, the reason's. Strings from fixed sets,
     /// kept as strings so a kind this build doesn't know still decodes.
     public struct GrantAsked: Sendable, Equatable, Codable {
+        /// The grant's source (milestone 8, C4): a line from before it reads as the calendar's.
+        public var source: String
         public var operation: String
         public var outcome: String
         public var reason: String?
 
-        public init(operation: String, outcome: String, reason: String? = nil) {
+        public init(source: String = GrantSource.calendar.rawValue, operation: String, outcome: String, reason: String? = nil) {
+            self.source = source
             self.operation = operation
             self.outcome = outcome
             self.reason = reason
@@ -203,7 +206,17 @@ public struct Footprint: Sendable, Equatable, Codable {
         public init(_ grant: Grant, outcome: GrantOutcome) {
             var reason: String?
             if case .unavailable(let why) = outcome { reason = why.rawValue }
-            self.init(operation: grant.operation.kind, outcome: outcome.kind.rawValue, reason: reason)
+            self.init(source: grant.source.rawValue, operation: grant.operation.kind, outcome: outcome.kind.rawValue, reason: reason)
+        }
+
+        private enum CodingKeys: String, CodingKey { case source, operation, outcome, reason }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            source = try container.decodeIfPresent(String.self, forKey: .source) ?? GrantSource.calendar.rawValue
+            operation = try container.decode(String.self, forKey: .operation)
+            outcome = try container.decode(String.self, forKey: .outcome)
+            reason = try container.decodeIfPresent(String.self, forKey: .reason)
         }
     }
 

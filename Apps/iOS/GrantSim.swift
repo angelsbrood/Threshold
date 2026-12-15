@@ -12,11 +12,17 @@ import Link
 /// waits for the task's card. Then the card's row: the Mac's footprint names the grants this
 /// iPhone's log holds for the task, kind for kind. It prints `GRANTSIM` lines, never a title, a
 /// date or an entry. The calendar is the synthetic one, seeded (`-ThresholdSeedCalendar`).
+///
+/// With `-ThresholdGrantSimHealth` (milestone 8, C4) the task is the Health one: the standing
+/// grant is on before pairing, its use runs with no sheet, and the card's row is the same, source
+/// by source. The journal is the demo one, seeded (`scripts/build.sh journal-seed`).
 @MainActor
 enum GrantSim {
     static let argument = "-ThresholdGrantSim"
+    static let healthArgument = "-ThresholdGrantSimHealth"
 
     static var asked: Bool { ProcessInfo.processInfo.arguments.contains(argument) }
+    static var health: Bool { ProcessInfo.processInfo.arguments.contains(healthArgument) }
 
     static func run(_ link: PhoneLink) async {
         func say(_ line: String) {
@@ -26,6 +32,7 @@ enum GrantSim {
         func check(_ passed: Bool, _ line: String) {
             say("\(passed ? "PASS" : "FAIL") \(line)")
         }
+        if health { return await runHealth(link, say: say, check: check) }
         let scripted = ProcessInfo.processInfo.arguments.contains(PhoneLink.scriptedJudge)
         switch SystemLanguageModel.default.availability {
         case .available: say("the on-device model is available; the judge is \(scripted ? "the scripted one" : "Apple's model")")
@@ -92,6 +99,49 @@ enum GrantSim {
               "the card agrees with the broker: the Mac's footprint names \(footprint.grants?.count ?? 0) grant(s) (\(footprint.grants?.map { "\($0.operation) \($0.outcome)" }.joined(separator: ", ") ?? "none")), this iPhone's log \(records.count) (\(records.map { "\($0.grant.operation.kind) \($0.outcome.rawValue)" }.joined(separator: ", ")))")
         if let counts {
             say("the broker's log: \(counts.events) events in \(counts.calendars) calendars, \(counts.titlesRead) titles read, \(counts.matched) matched, \(counts.returned) date returned")
+        }
+        say("the card: \(card.state.rawValue)")
+    }
+
+    /// The Health task: the draw's question if asked, no grant sheet, then the card's row. The
+    /// round's task is the one that used the standing grant, or failing that a task new since the
+    /// round began: earlier rounds' cards stay in the list.
+    private static func runHealth(_ link: PhoneLink, say: (String) -> Void, check: (Bool, String) -> Void) async {
+        var card: LinkWire.Card?
+        var task: UUID?
+        var sheet = false
+        let earlierTasks = Set(link.tasks.map(\.id))
+        let earlierUses = Set(link.grantRecords.map(\.grant.task))
+        for _ in 0..<(900 * 4) {
+            if let question = link.questions.first(where: { !$0.missingDate && !earlierTasks.contains($0.task) }) {
+                try? await link.answer(question, DrawAnswer(profile: question.profiles.first))
+                say("answered the draw's question: the first profile offered, nothing marked to ask first")
+            }
+            if case .grant? = link.prompt { sheet = true }
+            let used = link.grantRecords.first { $0.grant.source == .health && !earlierUses.contains($0.grant.task) }?.grant.task
+            task = used ?? task ?? link.tasks.first { !earlierTasks.contains($0.id) }?.id
+            if let task, let entry = link.tasks.first(where: { $0.id == task }), entry.isFinal {
+                card = entry.card
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        check(!sheet, "the standing grant's use showed no sheet")
+        guard let card, let task else {
+            say("FAIL the task's card didn't end within 15 minutes")
+            return
+        }
+        guard let footprint = card.footprint else {
+            say("FAIL the task's card ended \(card.state.rawValue) without a footprint: \(card.detail ?? "no detail")")
+            return
+        }
+        let records = link.grantRecords(for: task)
+        let health = records.filter { $0.grant.source == .health }
+        check(health.count == 1 && health.first?.grant.operation == .hoursToAvoid, "one use of the standing grant was logged: hours, over 90 days")
+        check(footprint.agrees(with: records) && footprint.agrees(with: records, source: .health),
+              "the card agrees with the broker: the Mac's footprint names \(footprint.grants?.count ?? 0) grant(s) (\(footprint.grants?.map { "\($0.source) \($0.operation) \($0.outcome)" }.joined(separator: ", ") ?? "none")), this iPhone's log \(records.count) (\(records.map { "\($0.grant.source.rawValue) \($0.grant.operation.kind) \($0.outcome.rawValue)" }.joined(separator: ", ")))")
+        if let counts = health.first?.counts {
+            say("the broker's log: \(counts.headaches ?? 0) headaches read, \(counts.returned) range returned")
         }
         say("the card: \(card.state.rawValue)")
     }

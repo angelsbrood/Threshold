@@ -152,6 +152,33 @@ struct RunGrantsTests {
         #expect(run?.notes.first?.contains(SyntheticCalendar.canary) == true)
     }
 
+    @Test("The Health hours (milestone 8, C4): asked only with health on and Health offered; never in a note; on the footprint by source")
+    func healthHours() async throws {
+        let hours = HourRange(from: 15, to: 19)
+        func run(_ ask: String, sources: [GrantSource], health: Bool, pasted: String? = nil) async throws -> (RunGrants?, ScriptedGrants) {
+            let channel = ScriptedGrants(sources: sources) { grant in grant.source == .health ? .hours(hours) : .found(Self.dinner) }
+            return (try await RunGrants.run(ask: ask, channel: channel, source: nil, now: Self.now, calendar: Self.utc, pasted: pasted, health: health), channel)
+        }
+        let plain = "Book an appointment at the clinic"
+        let (off, unasked) = try await run(plain, sources: [.calendar, .health], health: false)
+        #expect(off == nil && unasked.asked.isEmpty, "not asked without the run's switch")
+        let (unoffered, notOffered) = try await run(plain, sources: [.calendar], health: true)
+        #expect(unoffered == nil && notOffered.asked.isEmpty, "not asked when the phone doesn't offer Health")
+        let (asked, channel) = try await run(plain, sources: [.calendar, .health], health: true)
+        let grant = try #require(channel.asked.first)
+        #expect(channel.asked.count == 1 && grant.operation == .hoursToAvoid && grant.source == .health && grant.breach == nil && grant.task == channel.task)
+        #expect(asked?.health?.hours == hours && asked?.notes == [], "the hours, and no note: they never reach a brief")
+        #expect(asked?.footprint == [Footprint.GrantAsked(source: "health", operation: "hours", outcome: "hours")])
+        let (both, twice) = try await run(Self.ask, sources: [.calendar, .health], health: true)
+        #expect(twice.asked.map(\.source) == [.calendar, .health] && both?.notes.count == 1 && both?.footprint?.map(\.source) == ["calendar", "health"])
+        let (pasted, _) = try await run(plain, sources: [.calendar, .health], health: true, pasted: SyntheticJournal.canary)
+        #expect(pasted?.notes == ["(\(SyntheticJournal.canary))"], "the paste control's own note")
+        // An answer the grant doesn't admit gives the handler nothing.
+        let wide = ScriptedGrants(sources: [.health]) { _ in .hours(HourRange(from: 8, to: 20)) }
+        let refused = try await RunGrants.run(ask: plain, channel: wide, source: nil, now: Self.now, calendar: Self.utc, health: true)
+        #expect(refused?.health != nil && refused?.health?.hours == nil)
+    }
+
     @Test("The card agrees with the broker: the footprint's grants are the log's, and a wrong one is caught")
     func cardAgrees() {
         let grant = GrantNeed.find("the dinner with Wren").grant(task: UUID(), from: Self.now)

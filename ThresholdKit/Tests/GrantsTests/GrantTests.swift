@@ -108,12 +108,16 @@ struct GrantTests {
         #expect(Mirror(reflecting: grant).children.map(\.label) == ["id", "task", "source", "operation", "window", "reads", "givesBack", "lasts"])
     }
 
-    @Test("A grant can't name a calendar or a field beyond titles and times: the vocabularies are closed")
+    @Test("A grant can't name a calendar or a field beyond its source's: the vocabularies are closed")
     func closedVocabularies() {
-        #expect(GrantField.allCases.map(\.rawValue) == ["title", "time"])
-        #expect(GivesBack.allCases.map(\.rawValue) == ["one-date", "free-times"])
-        #expect(Lasts.allCases.map(\.rawValue) == ["this-task"])
-        #expect(GrantSource.allCases.map(\.rawValue) == ["calendar"])
+        // The journal's fields, answers and the standing grant are milestone 8's (C4).
+        #expect(GrantField.allCases.map(\.rawValue) == ["title", "time", "headache-time", "headache-severity", "headache-triggers", "nausea-time", "sleep-time"])
+        #expect(GivesBack.allCases.map(\.rawValue) == ["one-date", "free-times", "hours", "release", "nothing"])
+        #expect(Lasts.allCases.map(\.rawValue) == ["this-task", "standing"])
+        #expect(GrantSource.allCases.map(\.rawValue) == ["calendar", "health"])
+        var reaching = Grant.findEvent(about: "the dinner with Wren", in: Self.fortnight, task: Self.task)
+        reaching.reads = [.title, .time, .headacheTime]
+        #expect(reaching.breach != nil, "a calendar grant reads no journal field")
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(GrantField.self, from: Data(#""notes""#.utf8)) }
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(GrantOperation.self, from: Data(#"{"read":{"calendar":"Home"}}"#.utf8)) }
     }
@@ -137,8 +141,8 @@ struct GrantTests {
         #expect(try Self.body(answer) == #"{"grant":"00000000-0000-0000-0000-0000000000BB","outcome":{"dates":[{"end":800010800,"start":800000000}],"kind":"found"}}"#)
         // The pinned shape: a field added to the answer, a title say, fails here.
         #expect(Mirror(reflecting: answer).children.map(\.label) == ["grant", "outcome"])
-        #expect(GrantOutcome.Kind.allCases.map(\.rawValue) == ["found", "free", "not-found", "declined", "unavailable"])
-        #expect(GrantUnavailable.allCases.map(\.rawValue) == ["no-model", "not-permitted", "no-calendars", "out-of-limits", "spent", "unreadable", "other"])
+        #expect(GrantOutcome.Kind.allCases.map(\.rawValue) == ["found", "free", "hours", "summarized", "marked", "not-found", "declined", "unavailable"])
+        #expect(GrantUnavailable.allCases.map(\.rawValue) == ["no-model", "not-permitted", "no-calendars", "out-of-limits", "spent", "unreadable", "not-granted", "other"])
     }
 
     @Test("A reason a newer phone sends reads as other; a found outcome must hold exactly one date, and no date may end before it starts")
@@ -156,7 +160,7 @@ struct GrantTests {
         let record = GrantRecord(grant: grant, answered: Self.start, outcome: .found(DateInterval(start: Self.start, duration: 3600)),
                                  counts: .init(events: 23, calendars: 2, titlesRead: 23, matched: 1, returned: 1))
         #expect(Mirror(reflecting: record).children.map(\.label) == ["grant", "answered", "outcome", "unavailable", "counts"])
-        #expect(Mirror(reflecting: record.counts).children.map(\.label) == ["events", "calendars", "titlesRead", "matched", "returned"])
+        #expect(Mirror(reflecting: record.counts).children.map(\.label) == ["events", "calendars", "titlesRead", "matched", "returned", "headaches", "nausea", "nights"])
         #expect(try JSONDecoder().decode(GrantRecord.self, from: Data(try Self.body(record).utf8)) == record)
         let unavailable = GrantRecord(grant: grant, answered: Self.start, outcome: .unavailable(.noModel), counts: .none)
         #expect(unavailable.outcome == .unavailable)

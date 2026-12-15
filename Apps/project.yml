@@ -112,6 +112,11 @@ targets:
         NSFaceIDUsageDescription: Threshold uses Face ID to show you what a checkout asks for and to release it, and to show the values in your vault.
         # Asked the first time the person allows a grant (milestone 6 grants, item 5).
         NSCalendarsFullAccessUsageDescription: Threshold looks only at the calendars and dates you allow for a task, and gives the agent an answer, not your calendar.
+        # The standing Health grant (milestone 8, C4): asked when the person turns on the
+        # headache journal in Settings, under Sources. Writing is for the synthetic journal alone,
+        # seeded on the Simulator and at the sitting.
+        NSHealthShareUsageDescription: Threshold reads only the headache journal it keeps in Health, from the last 90 days, and keeps what it reads on this iPhone unless you release it.
+        NSHealthUpdateUsageDescription: Threshold writes its own made-up headache journal into Health for testing. It never changes your entries.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # A running task's Live Activity (milestone 6, item 7).
@@ -124,6 +129,10 @@ targets:
       properties:
         aps-environment: development
         com.apple.developer.usernotifications.time-sensitive: true
+        # The standing Health grant (milestone 8, C4; approved 2026-12-15): HealthKit only, no
+        # clinical records.
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
     settings:
       base:
         PRODUCT_NAME: Threshold

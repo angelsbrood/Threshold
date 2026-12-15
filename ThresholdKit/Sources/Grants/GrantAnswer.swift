@@ -19,6 +19,13 @@ public enum GrantOutcome: Sendable, Equatable, Hashable {
     case found(DateInterval)
     /// Free times, earliest first, at most `Grant.mostFreeTimes`.
     case free([DateInterval])
+    /// The journal's usual onset hours (milestone 8, C4): one typed range, never a headache.
+    case hours(HourRange)
+    /// The summary for the release was made, on the phone (milestone 8, C4). It isn't here: it
+    /// leaves the phone only with the release.
+    case summarized
+    /// A trigger check marked this many advisories, on the phone (milestone 8, C4).
+    case marked(Int)
     /// The broker looked, and nothing in the window was the event.
     case notFound
     /// The person tapped Don't Allow.
@@ -30,6 +37,9 @@ public enum GrantOutcome: Sendable, Equatable, Hashable {
     public enum Kind: String, Sendable, Codable, CaseIterable {
         case found
         case free
+        case hours
+        case summarized
+        case marked
         case notFound = "not-found"
         case declined
         case unavailable
@@ -39,18 +49,21 @@ public enum GrantOutcome: Sendable, Equatable, Hashable {
         switch self {
         case .found: .found
         case .free: .free
+        case .hours: .hours
+        case .summarized: .summarized
+        case .marked: .marked
         case .notFound: .notFound
         case .declined: .declined
         case .unavailable: .unavailable
         }
     }
 
-    /// How many dates it gives back.
+    /// How many dates, or ranges of hours, it gives back.
     public var returned: Int {
         switch self {
-        case .found: 1
+        case .found, .hours: 1
         case .free(let times): times.count
-        case .notFound, .declined, .unavailable: 0
+        case .summarized, .marked, .notFound, .declined, .unavailable: 0
         }
     }
 
@@ -69,15 +82,16 @@ public enum GrantOutcome: Sendable, Equatable, Hashable {
         switch self {
         case .found(let interval): [interval]
         case .free(let times): times
-        case .notFound, .declined, .unavailable: []
+        case .hours, .summarized, .marked, .notFound, .declined, .unavailable: []
         }
     }
 }
 
 extension GrantOutcome: Codable {
     // {"kind":"found","dates":[{"start":…,"end":…}]}, {"kind":"unavailable","reason":"no-model"}.
-    // Its only strings are the kind and the reason, each from a fixed set.
-    private enum CodingKeys: String, CodingKey { case kind, dates, reason }
+    // {"kind":"hours","hours":{"from":15,"to":19}}. Its only strings are the kind and the reason,
+    // each from a fixed set.
+    private enum CodingKeys: String, CodingKey { case kind, dates, reason, hours, count }
 
     /// One date on the wire: its start and end, as numbers.
     private struct Span: Codable {
@@ -101,6 +115,12 @@ extension GrantOutcome: Codable {
             self = .found(dates[0])
         case .free:
             self = .free(dates ?? [])
+        case .hours:
+            self = .hours(try container.decode(HourRange.self, forKey: .hours))
+        case .summarized:
+            self = .summarized
+        case .marked:
+            self = .marked(try container.decode(Int.self, forKey: .count))
         case .notFound:
             self = .notFound
         case .declined:
@@ -116,6 +136,12 @@ extension GrantOutcome: Codable {
         switch self {
         case .found, .free:
             try container.encode(dates.map { Span(start: $0.start, end: $0.end) }, forKey: .dates)
+        case .hours(let range):
+            try container.encode(range, forKey: .hours)
+        case .marked(let count):
+            try container.encode(count, forKey: .count)
+        case .summarized:
+            break
         case .unavailable(let reason):
             try container.encode(reason, forKey: .reason)
         case .notFound, .declined:
@@ -137,8 +163,10 @@ public enum GrantUnavailable: String, Sendable, Codable, CaseIterable {
     case outOfLimits = "out-of-limits"
     /// The grant was used for another task already: it lasts for its own.
     case spent
-    /// The calendar couldn't be read.
+    /// The source couldn't be read.
     case unreadable
+    /// The standing grant isn't on: never given, or the person stopped it (milestone 8, C4).
+    case notGranted = "not-granted"
     /// A reason this build doesn't know.
     case other
 

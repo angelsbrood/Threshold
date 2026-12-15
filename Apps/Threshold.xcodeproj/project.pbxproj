@@ -23,11 +23,13 @@
 		46ED630582B6EA5FF6409999 /* ReleaseSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F97DAB0D34BE86018C76DF79 /* ReleaseSheet.swift */; };
 		4AC219D31D2B190022C6BE6C /* PhoneKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6E2B8C4D0999F149A4EBBB /* PhoneKeychain.swift */; };
 		4D51BF6F14E2E9CF30688EC6 /* SourcesSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55586F21185821D77AA7B2FA /* SourcesSection.swift */; };
+		51C618A8643B820D7B7FBBA3 /* HealthGrantUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111CFAC1C7065C00D883FFB4 /* HealthGrantUITests.swift */; };
 		597CE47C9A47DDADCBABCE78 /* CardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E2F98C78FE9DFAE807A670F /* CardStore.swift */; };
 		59EEBAC7E63C177716BE7E45 /* LinkCA in Frameworks */ = {isa = PBXBuildFile; productRef = AF8AF653A83B213492A95B97 /* LinkCA */; };
 		5DE5DE7568429C1CBFEF0CC2 /* Phases in Frameworks */ = {isa = PBXBuildFile; productRef = C58B8D47656DE9254FE5785D /* Phases */; };
 		630E51A639B68B73CA1C4C0F /* EventKitSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4033333C5B3E69268747CC51 /* EventKitSource.swift */; };
 		6512BF253D2A5DEA3C3C47D4 /* ChoiceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBC9A48D1370D0BB76232B22 /* ChoiceSheet.swift */; };
+		694C5A3F67067AFC28B5F360 /* JournalSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D98C99D577979030AC4000 /* JournalSeed.swift */; };
 		6982D0A22837C050B9455B04 /* CardDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0017DB308E14BD500F4B46E7 /* CardDetail.swift */; };
 		6C60B111C97D3C9EAA72631C /* TasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB7F9BD8A5A4208DB463456 /* TasksView.swift */; };
 		7232978A099225F6F639BC11 /* Scanning in Frameworks */ = {isa = PBXBuildFile; productRef = 37F40FAD07430DE2B3901B60 /* Scanning */; };
@@ -48,6 +50,7 @@
 		B5A53E13943D4FA29E76B51A /* GrantSim.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8087443DDAB51024B94A7D9 /* GrantSim.swift */; };
 		B5F99A4686E562928A91E8FF /* ThresholdMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */; };
 		B7B591CCACFEEF70C67D1EBE /* TaskRuns.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F0EB2CAA94ED1E9E15EB72 /* TaskRuns.swift */; };
+		BFA40B5D9446156B13C973BB /* HealthGrantSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7594C7B855D9FC69A514B101 /* HealthGrantSheet.swift */; };
 		C2358C2DF16B3E1684FA70F1 /* TaskActivities.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5FA749769B1388E0E5D8656 /* TaskActivities.swift */; };
 		C835551CDBBFFE142C9AC6F6 /* PairingChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92890C7E4EB87ADDA7492BB5 /* PairingChecks.swift */; };
 		CD013C49BA15E2969F956863 /* Vault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BB557011966E935CBEDA577 /* Vault.swift */; };
@@ -62,6 +65,7 @@
 		EA3C4D76A661C9883E23ED01 /* PairingWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE6A9C28E7B660C16FD1EDA /* PairingWindow.swift */; };
 		EB1A9B57869CDB6EED751272 /* Phases in Frameworks */ = {isa = PBXBuildFile; productRef = D83C07271BFB6FC489FA7613 /* Phases */; };
 		F0323874FB6218FABDFF19B9 /* TaskActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4781DFC2912D0844FCE69FD5 /* TaskActivity.swift */; };
+		FDD646727AB53FB45F449728 /* HealthKitJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB363867B8760D8974D7C098 /* HealthKitJournal.swift */; };
 		FE6F09B71F1D93373449F3ED /* Link in Frameworks */ = {isa = PBXBuildFile; productRef = C3D71912D1A0FC7760BCE123 /* Link */; };
 /* End PBXBuildFile section */
 
@@ -101,6 +105,7 @@
 		05138B01F034B1EEBA50D2C8 /* Threshold-iOS-UITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = "Threshold-iOS-UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		088EFD4F89B526F0C3B7F925 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThresholdMac.swift; sourceTree = "<group>"; };
+		111CFAC1C7065C00D883FFB4 /* HealthGrantUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthGrantUITests.swift; sourceTree = "<group>"; };
 		22C17B6BA5C66826AD446394 /* LinkService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkService.swift; sourceTree = "<group>"; };
 		2F6E2B8C4D0999F149A4EBBB /* PhoneKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneKeychain.swift; sourceTree = "<group>"; };
 		3020596EDDD94C313D0B93DE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -121,6 +126,7 @@
 		6A995B47B0FB1680F95D2CBD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		70C614258F6463A0806C9192 /* VaultViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultViews.swift; sourceTree = "<group>"; };
 		7394BF9F10E0BEAC8D153200 /* Words.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Words.swift; sourceTree = "<group>"; };
+		7594C7B855D9FC69A514B101 /* HealthGrantSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthGrantSheet.swift; sourceTree = "<group>"; };
 		791C69359BA66AF4C7551D13 /* TasksUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksUITests.swift; sourceTree = "<group>"; };
 		8360BAF30E00707128BEF9D0 /* Threshold.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Threshold.entitlements; sourceTree = "<group>"; };
 		875C3D428F7240E1B91032C9 /* Threshold-iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Threshold-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -133,6 +139,7 @@
 		B6DD88FF2678B7CD083B7BB1 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		B8F0EB2CAA94ED1E9E15EB72 /* TaskRuns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskRuns.swift; sourceTree = "<group>"; };
 		BB8962372C3885CB3C739FA9 /* GrantSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrantSheet.swift; sourceTree = "<group>"; };
+		C1D98C99D577979030AC4000 /* JournalSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalSeed.swift; sourceTree = "<group>"; };
 		CAB7F9BD8A5A4208DB463456 /* TasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksView.swift; sourceTree = "<group>"; };
 		D30EAB9554CFEC35A8D5F297 /* Threshold.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Threshold.entitlements; sourceTree = "<group>"; };
 		D5FA749769B1388E0E5D8656 /* TaskActivities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskActivities.swift; sourceTree = "<group>"; };
@@ -141,6 +148,7 @@
 		F6D422CA5B927AA31FC1952B /* SendTaskIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendTaskIntent.swift; sourceTree = "<group>"; };
 		F8087443DDAB51024B94A7D9 /* GrantSim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrantSim.swift; sourceTree = "<group>"; };
 		F97DAB0D34BE86018C76DF79 /* ReleaseSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseSheet.swift; sourceTree = "<group>"; };
+		FB363867B8760D8974D7C098 /* HealthKitJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitJournal.swift; sourceTree = "<group>"; };
 		FD0DB3EB7682CE90DC44FF3D /* ThresholdApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThresholdApp.swift; sourceTree = "<group>"; };
 		FD92CED45C53F3FC487AFC1C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -212,7 +220,10 @@
 				920171CCDD696249FFE4FFC7 /* Fixture.swift */,
 				BB8962372C3885CB3C739FA9 /* GrantSheet.swift */,
 				F8087443DDAB51024B94A7D9 /* GrantSim.swift */,
+				7594C7B855D9FC69A514B101 /* HealthGrantSheet.swift */,
+				FB363867B8760D8974D7C098 /* HealthKitJournal.swift */,
 				6A995B47B0FB1680F95D2CBD /* Info.plist */,
+				C1D98C99D577979030AC4000 /* JournalSeed.swift */,
 				088EFD4F89B526F0C3B7F925 /* Localizable.xcstrings */,
 				92890C7E4EB87ADDA7492BB5 /* PairingChecks.swift */,
 				38D674401D155283A7242D3C /* PairingSheet.swift */,
@@ -248,6 +259,7 @@
 		8A760C7D047CBB91F393CE3C /* iOSUITests */ = {
 			isa = PBXGroup;
 			children = (
+				111CFAC1C7065C00D883FFB4 /* HealthGrantUITests.swift */,
 				A4E66AD58F8D590B17743246 /* MomentsShots.swift */,
 				791C69359BA66AF4C7551D13 /* TasksUITests.swift */,
 				6569CB79E63E6E4104FBC388 /* VaultUITests.swift */,
@@ -470,6 +482,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				51C618A8643B820D7B7FBBA3 /* HealthGrantUITests.swift in Sources */,
 				98A37FB5583C0083181EC79C /* MomentsShots.swift in Sources */,
 				3F8C7F664F743B88039114CF /* TasksUITests.swift in Sources */,
 				DB68A54C97E463CB22B7F5AB /* VaultUITests.swift in Sources */,
@@ -488,6 +501,9 @@
 				1D1CC5F1F065B3D507F8490D /* Fixture.swift in Sources */,
 				ACA5CB2B6CCDDC9F1D5B56E0 /* GrantSheet.swift in Sources */,
 				B5A53E13943D4FA29E76B51A /* GrantSim.swift in Sources */,
+				BFA40B5D9446156B13C973BB /* HealthGrantSheet.swift in Sources */,
+				FDD646727AB53FB45F449728 /* HealthKitJournal.swift in Sources */,
+				694C5A3F67067AFC28B5F360 /* JournalSeed.swift in Sources */,
 				C835551CDBBFFE142C9AC6F6 /* PairingChecks.swift in Sources */,
 				E72D71083172E8A4F43CDE90 /* PairingSheet.swift in Sources */,
 				4AC219D31D2B190022C6BE6C /* PhoneKeychain.swift in Sources */,

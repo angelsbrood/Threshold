@@ -194,8 +194,10 @@ struct LinkFramesTests {
         #expect(type.sender == (either ? .either : Self.fromPhone.contains(type) ? .phone : .mac))
         #expect(type.channels == (type == .errorFrame ? [.session, .ceremony] : Self.ceremony.contains(type) ? [.ceremony] : [.session]))
         // The ask's body is a commitment since dialect 2 (milestone 6 breadth), as typed parts
-        // since dialect 3 (milestone 7, B4); the choice mid-task is new in dialect 3 (A5).
-        #expect(type.introducedIn == ([.authorizationAsk, .choiceAsk, .choiceAnswer].contains(type) ? 3 : 1))
+        // since dialect 3 (milestone 7, B4); the choice mid-task is new in dialect 3 (A5); a
+        // grant may be for Health since dialect 4 (milestone 8, C4).
+        let introduced: UInt8 = [.grantAsk, .grantAnswer].contains(type) ? 4 : [.authorizationAsk, .choiceAsk, .choiceAnswer].contains(type) ? 3 : 1
+        #expect(type.introducedIn == introduced)
     }
 
     @Test(arguments: LinkWire.FrameType.allCases)
@@ -205,7 +207,7 @@ struct LinkFramesTests {
                 let senderOK = side == .phone ? !Self.fromMac.contains(type) : !Self.fromPhone.contains(type)
                 let channelOK = type == .errorFrame || Self.ceremony.contains(type) == (channel == .ceremony)
                 let expected = senderOK && channelOK ? nil : LinkWire.Code.unexpectedFrame
-                #expect(LinkWire.refusal(of: type, from: side, on: channel, dialect: 3) == expected, "\(type) from \(side) on \(channel)")
+                #expect(LinkWire.refusal(of: type, from: side, on: channel, dialect: 4) == expected, "\(type) from \(side) on \(channel)")
                 #expect(LinkWire.refusal(of: type, from: side, on: channel, dialect: type.introducedIn - 1) == expected ?? LinkWire.Code.wireVersion)
             }
         }

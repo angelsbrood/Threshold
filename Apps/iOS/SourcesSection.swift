@@ -5,13 +5,16 @@ import UIKit
 /// Settings' Sources (milestone 6 grants, item 5; DESIGN-Moments 7): Calendar, with what iOS
 /// allows, and the calendars Threshold may use, a toggle each. iOS gives an app every calendar or
 /// none; the toggles are Threshold's own narrowing, the same as the grant sheet's. Every calendar
-/// is off until the person turns it on (2026-12-09).
+/// is off until the person turns it on (2026-12-09). Then the headache journal: the standing
+/// Health grant, given here once and stopped here (milestone 8, C4).
 struct SourcesSection: View {
     @Environment(PhoneLink.self) private var link
     @Environment(\.scenePhase) private var phase
     @Environment(\.openURL) private var openURL
     @State private var access: CalendarAccess?
     @State private var calendars: [SourceCalendar] = []
+    @State private var givingHealth = false
+    @State private var stoppingHealth = false
 
     var body: some View {
         Section {
@@ -45,6 +48,57 @@ struct SourcesSection: View {
                 Text("Each calendar is off until you turn it on. A task's calendar request shows the same switches.", comment: "Under the calendars Threshold may use, in Settings.")
             }
         }
+        health
+    }
+
+    /// The standing Health grant: its state, and the way to give or stop it.
+    private var health: some View {
+        Section {
+            LabeledContent {
+                Text(healthStatus)
+            } label: {
+                Label(String(localized: "Headache journal", comment: "Settings, Sources: the headache journal in Health as a source Threshold can use."), systemImage: "heart.text.square")
+            }
+            .accessibilityIdentifier("sources.health")
+            // Each presentation on the button that opens it, on screen when it's tapped: one on a
+            // Form's Section didn't present, nor did one on a row scrolled off a lazy form, as
+            // the status row is at the largest text sizes (2026-12-15).
+            if link.healthGrant?.isOn == true {
+                Button(String(localized: "Stop Using", comment: "Settings, Sources: stops the standing Health grant."), role: .destructive) {
+                    stoppingHealth = true
+                }
+                .accessibilityIdentifier("sources.health.stop")
+                .confirmationDialog(Text("Stop using your headache journal?", comment: "Settings, Sources: the confirmation before stopping the standing Health grant."),
+                                    isPresented: $stoppingHealth, titleVisibility: .visible) {
+                    Button(String(localized: "Stop Using", comment: "Settings, Sources: stops the standing Health grant."), role: .destructive) {
+                        Task { await link.stopHealthGrant() }
+                    }
+                    .accessibilityIdentifier("sources.health.confirmStop")
+                } message: {
+                    Text("Threshold won't read it again until you turn it back on here. Tasks that used it keep their cards.",
+                         comment: "Settings, Sources: what stopping the standing Health grant does.")
+                }
+            } else {
+                Button(String(localized: "Use for Care…", comment: "Settings, Sources: opens the standing Health grant's sheet."), systemImage: "plus.circle") {
+                    givingHealth = true
+                }
+                .accessibilityIdentifier("sources.health.use")
+                .sheet(isPresented: $givingHealth) { HealthGrantSheet() }
+            }
+        } footer: {
+            Text("Threshold reads only the journal it keeps in Health, from the last 90 days, each time a task needs it. Your Mac gets at most a range of hours to avoid.",
+                 comment: "Settings, Sources: under the headache journal.")
+        }
+        .task { await link.loadHealthGrant() }
+    }
+
+    private var healthStatus: LocalizedStringResource {
+        guard let grant = link.healthGrant else {
+            return LocalizedStringResource("Off", comment: "Settings, Sources: the standing Health grant was never given, or is stopped.")
+        }
+        guard grant.isOn else { return LocalizedStringResource("Off", comment: "Settings, Sources: the standing Health grant was never given, or is stopped.") }
+        return LocalizedStringResource("On since \(grant.given.formatted(.dateTime.day().month(.wide)))",
+                                       comment: "Settings, Sources: the standing Health grant is on. The variable is the day it was given, such as \"15 December\".")
     }
 
     private func load() async {

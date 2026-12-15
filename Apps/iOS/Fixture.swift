@@ -33,6 +33,10 @@ import Phases
 ///   at iOS's prompt. Home and Work are switched on, as a person who chose them, unless
 ///   `-ThresholdFixtureCalendarsChosen none`. `-ThresholdFixtureNoModel`: Apple Intelligence is off. Not found, or no
 ///   model, then asks whether to go on without a date, as the Mac's `RunGrants` does.
+/// - "headache": asks the standing Health grant's hours to avoid, after the draw (milestone 8,
+///   C4). The journal is the demo's, scripted (`SyntheticJournal.demo`), unless the Simulator's
+///   own Health was seeded (`-ThresholdSeedJournal`); `-ThresholdFixtureHealth` turns the
+///   standing grant on at launch.
 /// - "hold": works until it's cancelled.
 /// - "refuse": refused, as when the person declines.
 /// - "fail": failed, as when a check fails.
@@ -111,6 +115,13 @@ final class Fixture {
     let store = CardStore(url: .temporaryDirectory.appending(path: "fixture-cards.json"))
     /// The broker's log, a file of the fixture's own.
     static let grantLog = URL.temporaryDirectory.appending(path: "fixture-grants.json")
+    /// The standing grants, a file of the fixture's own, new at each launch (milestone 8, C4).
+    static let standingLog = URL.temporaryDirectory.appending(path: "fixture-standing.json")
+    /// `-ThresholdFixtureHealth`: the standing Health grant is on at launch.
+    static let healthOn = "-ThresholdFixtureHealth"
+    /// The demo headache journal, as a source with no predicate; nil when the Simulator's own
+    /// Health was seeded, which the app then reads through HealthKit (`JournalSeed`).
+    let journal: (any JournalSource)?
     /// The synthetic household's calendar, scripted; nil when the Simulator's own calendar was
     /// seeded, which the app then reads through EventKit.
     let calendar: (any EventSource)?
@@ -157,6 +168,11 @@ final class Fixture {
             calendarChoices = CalendarChoices(overrides: [SyntheticCalendar.home.id: true, SyntheticCalendar.work.id: true])
         }
         judge = arguments.contains(Self.noModel) ? ScriptedJudge(available: .unavailable("the fixture has no model")) : ScriptedJudge()
+        journal = arguments.contains(JournalSeed.argument) ? nil : SyntheticJournal.Unfiltered(records: SyntheticJournal.demo(now: Date(), calendar: .current).records)
+        try? FileManager.default.removeItem(at: Self.standingLog)
+        if arguments.contains(Self.healthOn) {
+            try? JSONEncoder().encode([StandingGrants.Entry(source: .health, given: Date())]).write(to: Self.standingLog)
+        }
     }
 
     /// The field and text value `named` names: `<field>`, the default profile's, or
@@ -183,7 +199,7 @@ final class Fixture {
 
     /// Serves `phone` with the made-up Mac, in place of any session before, and says how the
     /// link stands. Frames go each way in order, as they would on the wire.
-    func connect(_ phone: PhoneDesk, fields: [AutofillField]) -> PhoneLink.Status {
+    func connect(_ phone: PhoneDesk, fields: [AutofillField], sources: [GrantSource] = [.calendar]) -> PhoneLink.Status {
         guard mode == .linked else { return .unreachable("the fixture's Mac can't be reached") }
         let mac = desk ?? LinkDesk(window: window, fields: fields, runner: Self.run)
         desk = mac
@@ -198,7 +214,7 @@ final class Fixture {
             for await raw in phoneReads { _ = await phone.receive(raw) }
         }
         Task {
-            _ = await mac.attach({ toPhone.yield(Self.raw($0)) }, fields: fields, sources: [.calendar])
+            _ = await mac.attach({ toPhone.yield(Self.raw($0)) }, fields: fields, sources: sources)
             _ = await phone.attach { toMac.yield(Self.raw($0)) }
         }
         return .linked
@@ -316,8 +332,12 @@ final class Fixture {
     }
 
     /// The grant the task's words ask for, if they ask one: "calendar" finds the dinner with
-    /// Wren in the next fortnight, "free" an hour in the next week.
+    /// Wren in the next fortnight, "free" an hour in the next week, "headache" the standing
+    /// Health grant's hours to avoid (milestone 8, C4).
     nonisolated static func grant(for text: String, task: UUID) -> Grant? {
+        if text.contains("headache") {
+            return .hoursToAvoid(now: Date(), task: task)
+        }
         if text.contains("calendar") {
             // "nothing": an event the calendar doesn't hold.
             return .findEvent(about: text.contains("nothing") ? "the dinner with Sol" : SyntheticCalendar.about,

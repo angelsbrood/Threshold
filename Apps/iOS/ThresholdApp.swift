@@ -25,6 +25,7 @@ struct ThresholdApp: App {
         #endif
         #if DEBUG && targetEnvironment(simulator)
         CalendarSeed.runIfAsked()
+        JournalSeed.runIfAsked()
         #endif
     }
 
@@ -248,6 +249,13 @@ enum PairSim {
         guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1) else { return }
         func say(_ line: String) {
             print("PAIRSIM \(line)")
+            fflush(stdout)
+        }
+        // Grant-sim for Health (milestone 8, C4): the standing grant on before pairing, so the
+        // first Hello offers Health. iOS's Health prompt was answered by the journal's seed.
+        if GrantSim.asked, GrantSim.health {
+            let given = await link.giveHealthGrant()
+            print("GRANTSIM \(given ? "the standing Health grant is on" : "FAIL the standing Health grant couldn't be given")")
             fflush(stdout)
         }
         do {

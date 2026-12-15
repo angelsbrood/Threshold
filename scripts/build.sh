@@ -16,6 +16,8 @@
 #                                Threshold for macOS runs them, on L·–·I by default
 #   scripts/build.sh ui-tests    Threshold for iPhone's UI tests in the iOS Simulator, against
 #                                its fixture: a made-up Mac in memory, with no network
+#   scripts/build.sh journal-seed  the demo headache journal written into the Simulator's Health
+#                                under Threshold's own source, through iOS's Health sheet
 #   scripts/build.sh strings     syncs the iPhone app's String Catalogs (Apps/iOS's and its Live
 #                                Activity's, Apps/iOSActivity's) with their code: a command-line
 #                                build extracts but doesn't write them
@@ -316,8 +318,13 @@ print(paired, spent, peers)' "$material/link.jsonl")
     judge=()
     [[ ${GRANT_SIM_JUDGE:-model} == scripted ]] && judge=(-ThresholdScriptedJudge)
     canary="Orchid Room 7Q4X"  # SyntheticCalendar.canary: the title the server never prints
+    # GRANT_SIM_SOURCE=health (milestone 8, C4): the standing Health grant's hours, on the
+    # journal `journal-seed` wrote; the canary is the journal's.
+    source=${GRANT_SIM_SOURCE:-calendar}
+    phone=(-ThresholdSeedCalendar)
+    [[ $source == health ]] && { canary="Juniper Ledger 4K9W"; phone=(-ThresholdGrantSimHealth); }  # SyntheticJournal.canary
     provider=${GRANT_SIM_PROVIDER:-scripted}
-    serve=(--grant-control "$control" --grant-provider "$provider" --grant-local "${GRANT_SIM_LOCAL:-scripted}")
+    serve=(--grant-control "$control" --grant-source "$source" --grant-provider "$provider" --grant-local "${GRANT_SIM_LOCAL:-scripted}")
     [[ -n ${GRANT_SIM_CLAUDE_CAP:-} ]] && serve+=(--claude-milestone-cap "$GRANT_SIM_CLAUDE_CAP")
     # A real agent's run takes minutes; the stand-in's, seconds.
     wait_for=600
@@ -338,7 +345,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
       watchdog=$!
       : > "$material/round-$round.txt"
       xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
-          -ThresholdPairSim "$payload" -ThresholdGrantSim -ThresholdSeedHousehold -ThresholdSeedCalendar $judge 2>&1 |
+          -ThresholdPairSim "$payload" -ThresholdGrantSim -ThresholdSeedHousehold "${phone[@]}" $judge 2>&1 |
         while IFS= read -r line; do
           line=${line%$'\r'}
           [[ $line == PAIRSIM* || $line == GRANTSIM* || $line == CALENDARSEED* ]] || continue
@@ -508,7 +515,22 @@ print(paired, spent, peers)' "$material/link.jsonl")
     device=$(simulator unfolded)
     xcodebuild test -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
       -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$apps_data" \
-      -skip-testing:Threshold-iOS-UITests/MomentsShots >&2
+      -skip-testing:Threshold-iOS-UITests/MomentsShots -skip-testing:Threshold-iOS-UITests/JournalSeedTests >&2
+    ;;
+  journal-seed)
+    # The standing Health grant's synthetic journal (milestone 8, C4): JournalSeedTests allows
+    # iOS's Health sheet, and the app writes the demo journal under its own source and reads it
+    # back through the broker's source. The seed's line, counts only, comes from the app's
+    # container. Simulator Debug builds only; the person's iPhone is seeded at the sitting.
+    device=$(simulator unfolded)
+    xcodebuild test -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
+      -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$apps_data" \
+      -only-testing:Threshold-iOS-UITests/JournalSeedTests >&2
+    report="$(xcrun simctl get_app_container "$device" moon.Threshold data)/Documents/journal-seed.txt"
+    for _ in {1..30}; do [[ -s $report ]] && break; sleep 1; done
+    [[ -s $report ]] || { print -u2 "[journal-seed] no line from the seed"; exit 1; }
+    print -u2 -r -- "[journal-seed] $(<"$report")"
+    grep -q '^JOURNALSEED wrote' "$report"
     ;;
   strings)
     # The words (milestone 6): exporting the localizations writes the code's strings into the
@@ -593,7 +615,7 @@ PY
     esac
     ;;
   *)
-    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|grant-sim|ui-tests|moments|strings|vault-check|mac-app|ios-app [simulator|device]"
+    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|grant-sim|ui-tests|journal-seed|moments|strings|vault-check|mac-app|ios-app [simulator|device]"
     exit 64
     ;;
 esac

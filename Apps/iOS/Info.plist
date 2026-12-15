@@ -31,6 +31,10 @@
 	<string>Threshold scans the pairing code that Threshold on your Mac shows.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Threshold uses Face ID to show you what a checkout asks for and to release it, and to show the values in your vault.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Threshold reads only the headache journal it keeps in Health, from the last 90 days, and keeps what it reads on this iPhone unless you release it.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Threshold writes its own made-up headache journal into Health for testing. It never changes your entries.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Threshold finds Threshold on your Mac over your local network, and talks to it there.</string>
 	<key>NSSupportsLiveActivities</key>

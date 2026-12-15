@@ -187,7 +187,9 @@ struct GrantSheet: View {
             case .noCalendars: return LocalizedStringResource("No calendar is allowed", comment: "The grant sheet, when the person allows Threshold no calendar in Settings.")
             default: return LocalizedStringResource("Threshold couldn't look", comment: "The grant sheet, when the grant couldn't run for another reason.")
             }
-        case nil: return LocalizedStringResource("Let Threshold look at your calendar?", comment: "The grant sheet's title: the Mac asks to find a date in the calendar for one task.")
+        // The journal's answers: a Health grant runs without this sheet, so they never show here.
+        case .hours?, .summarized?, .marked?, nil:
+            return LocalizedStringResource("Let Threshold look at your calendar?", comment: "The grant sheet's title: the Mac asks to find a date in the calendar for one task.")
         }
     }
 
@@ -197,7 +199,7 @@ struct GrantSheet: View {
             return prompt.isEnded ? LocalizedStringResource("Nothing was read from your calendar.", comment: "The grant sheet, after it ended unanswered.") : nil
         }
         switch outcome {
-        case .found, .free: return nil
+        case .found, .free, .hours, .summarized, .marked: return nil
         case .notFound: return LocalizedStringResource("Your Mac was told nothing was found, and the task goes on without it.", comment: "The grant sheet, after nothing matched.")
         case .declined: return LocalizedStringResource("Nothing was read. Your Mac was told no, and the task goes on without it.", comment: "The grant sheet, after Don't Allow.")
         case .unavailable(.noModel): return LocalizedStringResource("Threshold needs Apple's on-device model to tell which event this is, and doesn't guess without it. Nothing was read, and your Mac will ask whether to go on without a date.", comment: "The grant sheet, when Apple Intelligence is off.")
@@ -374,7 +376,7 @@ struct GrantSheet: View {
 }
 
 /// One limit: its symbol, its label, its value, and its kind's badge.
-private struct GrantRow<Value: View>: View {
+struct GrantRow<Value: View>: View {
     @Environment(\.dynamicTypeSize) private var size
     let symbol: String
     let label: LocalizedStringResource
@@ -463,6 +465,7 @@ enum GrantWords {
 
     /// The card's line in What happened: what the broker did, from its counts, never an event.
     static func record(_ record: GrantRecord) -> LocalizedStringResource {
+        if record.grant.source == .health { return journal(record) }
         let counts = record.counts
         let dates = Self.dates(record.grant.window)
         switch (record.outcome, record.grant.operation) {
@@ -473,9 +476,11 @@ enum GrantWords {
             }
             return LocalizedStringResource("This iPhone looked at ^[\(counts.events) event](inflect: true) from \(dates) in ^[\(counts.calendars) calendar](inflect: true), read their titles and times, matched \(counts.matched), and gave your Mac ^[\(counts.returned) date](inflect: true).",
                                            comment: "A task's detail: what a calendar grant did when an event was found. The variables are counts and the grant's dates.")
-        case (.free, _), (.notFound, .freeTime):
+        case (.free, _), (.notFound, _):
             return LocalizedStringResource("This iPhone looked at the times of ^[\(counts.events) busy event](inflect: true) from \(dates) in ^[\(counts.calendars) calendar](inflect: true), read no titles, and gave your Mac ^[\(counts.returned) free time](inflect: true).",
                                            comment: "A task's detail: what a free-time grant did. The variables are counts and the grant's dates.")
+        case (.hours, _), (.summarized, _), (.marked, _):
+            return LocalizedStringResource("The calendar grant couldn't run, so nothing was read.", comment: "A task's detail: a calendar grant that couldn't run for another reason.")
         case (.declined, _):
             return LocalizedStringResource("You didn't let Threshold look at your calendar, so nothing was read.", comment: "A task's detail: the person tapped Don't Allow on a calendar grant.")
         case (.unavailable, _):
@@ -489,12 +494,48 @@ enum GrantWords {
         }
     }
 
+    /// The card's line for a use of the standing Health grant (milestone 8, C4): what the
+    /// broker read, by counts and types, and where its answer went. Never a headache, a time or
+    /// a trigger.
+    static func journal(_ record: GrantRecord) -> LocalizedStringResource {
+        let headaches = record.counts.headaches ?? 0
+        switch (record.outcome, record.grant.operation) {
+        case (.hours, _):
+            return LocalizedStringResource("Your headache journal: this iPhone read the start times of ^[\(headaches) headache](inflect: true) from the last 90 days and gave your Mac one range of hours to avoid, not the headaches.",
+                                           comment: "A task's detail: the Health grant's hours to avoid. The variable is a count.")
+        case (.notFound, .hoursToAvoid):
+            return LocalizedStringResource("Your headache journal: this iPhone read the start times of ^[\(headaches) headache](inflect: true) from the last 90 days, found no usual time, and gave your Mac nothing.",
+                                           comment: "A task's detail: the Health grant's hours to avoid, when the journal shows no usual time. The variable is a count.")
+        case (.summarized, _):
+            return LocalizedStringResource("Your headache journal: this iPhone made a summary from ^[\(headaches) headache](inflect: true), with the nausea and sleep around them, from the last 90 days. It leaves your iPhone only with what you release.",
+                                           comment: "A task's detail: the Health grant's summary for a clinic. The variable is a count.")
+        case (.notFound, .summary):
+            return LocalizedStringResource("Your headache journal had too few headaches in the last 90 days for a summary, so none was made.",
+                                           comment: "A task's detail: the Health grant's summary, with too few headaches.")
+        case (.marked, _) where record.counts.matched > 0:
+            return LocalizedStringResource("Your headache journal marked a showing that might set off a migraine. Nothing left your iPhone.",
+                                           comment: "A task's detail: the Health grant's trigger check marked one showing.")
+        case (.marked, _):
+            return LocalizedStringResource("Your headache journal checked a showing and marked nothing. Nothing left your iPhone.",
+                                           comment: "A task's detail: the Health grant's trigger check on one showing, unmarked.")
+        case (.unavailable, _) where record.unavailable == .notGranted:
+            return LocalizedStringResource("Your headache journal isn't on for Threshold, so nothing was read.", comment: "A task's detail: a Health grant asked while the standing grant is off.")
+        case (.unavailable, _) where record.unavailable == .notPermitted:
+            return LocalizedStringResource("iOS didn't let Threshold read your headache journal, so nothing was read.", comment: "A task's detail: a Health grant without iOS's access.")
+        default:
+            return LocalizedStringResource("Your headache journal couldn't be read for this task, so nothing was read.", comment: "A task's detail: a Health grant that couldn't run.")
+        }
+    }
+
     static func givesBack(_ grant: Grant) -> String {
         switch grant.operation {
         case .findEvent: String(localized: "One date, not your events", comment: "A grant's Gives back row, to find an event.")
         case .freeTime(let minutes):
             String(localized: "Up to three free times, of \(Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))) each",
                    comment: "A grant's Gives back row, for free time. The variable is how long each is, such as \"1 hour\".")
+        case .hoursToAvoid: String(localized: "One range of hours, not your headaches", comment: "A Health grant's Gives back row, for hours to avoid.")
+        case .summary: String(localized: "Only what you release", comment: "A Health grant's Gives back row, for the summary for a clinic.")
+        case .triggerCheck: String(localized: "Nothing: it stays on your iPhone", comment: "A Health grant's Gives back row, for a showing's trigger check.")
         }
     }
 }

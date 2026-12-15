@@ -56,18 +56,21 @@ public enum LinkWire {
 
         /// The first dialect that may send it (Reach's second wire rule). Nothing has shipped,
         /// so every type is in dialect 1 but the ask, whose body is a commitment since dialect 2
-        /// (milestone 6 breadth), as typed parts since dialect 3 (milestone 7, B4), and the
-        /// choice mid-task, new in dialect 3 (milestone 7, A5).
+        /// (milestone 6 breadth), as typed parts since dialect 3 (milestone 7, B4), the choice
+        /// mid-task, new in dialect 3 (milestone 7, A5), and the grant's ask and answer, whose
+        /// grant may be for Health since dialect 4 (milestone 8, C4).
         public var introducedIn: UInt8 {
             switch self {
             case .hello, .helloAck, .ping, .pong, .errorFrame,
                  .enrollBegin, .enrollChallenge, .enrollCertRequest, .enrollGrant, .enrollComplete, .enrollConfirmed,
                  .taskSubmit, .taskAccepted, .taskCancel, .cardsSubscribe, .card,
                  .authorizationDecline, .release, .releaseCleared, .authorizationWithdrawn,
-                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken, .grantAsk, .grantAnswer:
+                 .contextAsk, .contextGrant, .drawQuestion, .drawAnswer, .activityToken:
                 1
             case .authorizationAsk, .choiceAsk, .choiceAnswer:
                 3
+            case .grantAsk, .grantAnswer:
+                4
             }
         }
 
@@ -153,13 +156,14 @@ public enum LinkWire {
     /// TXT key: the dialects this Mac speaks, comma-separated.
     public static let txtDialectsKey = "v"
 
-    /// The JSON dialects this build speaks, in preference order. One: dialect 3, whose ask
-    /// carries a commitment as its kind's id and typed parts, and whose release signs
-    /// `threshold-release/6` (milestone 7, B4). Dialect 2's ask carried the first kinds' fields
-    /// and its release signed `/5`; dialect 1's carried an order and signed `/4`. The phone and
-    /// the Mac update together, so a build of either that speaks only an older dialect is
-    /// refused at `Hello` (`wire-version`) rather than at an ask it can't read.
-    public static let dialects: [UInt8] = [3]
+    /// The JSON dialects this build speaks, in preference order. One: dialect 4, whose grants
+    /// may be for Health, the standing grant's uses, with their operation, answers and source
+    /// (milestone 8, C4). Dialect 3's ask carried a commitment as its kind's id and typed parts,
+    /// and its release signs `threshold-release/6` (milestone 7, B4); dialect 2's ask carried
+    /// the first kinds' fields and its release signed `/5`; dialect 1's carried an order and
+    /// signed `/4`. The phone and the Mac update together, so a build of either that speaks only
+    /// an older dialect is refused at `Hello` (`wire-version`) rather than at a frame it can't read.
+    public static let dialects: [UInt8] = [4]
 
     /// The most preferred of `supported` that the peer offered, or nil.
     public static func negotiate(offered: [UInt8], supported: [UInt8] = dialects) -> UInt8? {

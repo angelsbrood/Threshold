@@ -33,7 +33,8 @@ final class MomentsShots: XCTestCase {
     /// size, which gates Dynamic Type, audits it clean. What was kept apart (87) is shot
     /// scrolled to that section, so the audit reads the rows the screen's top and bottom edges
     /// cut, blurred under the bar, as failed contrast and clipped text (2026-12-12); the test's
-    /// own checks still gate it.
+    /// own checks still gate it. Sources with the Health grant on (91) is the same, at the foot
+    /// of Settings (2026-12-15).
     static let gated: Set<String> = [
         "01-home-empty", "02-home-typed", "03-home-cards", "04-not-sent", "05-unreachable",
         "11-question-entry", "13-question-note", "14-question-put-off", "18-question-times",
@@ -43,6 +44,7 @@ final class MomentsShots: XCTestCase {
         "60-grant-find", "61-grant-free", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
         "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar", "71-grant-choose",
         "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
+        "90-health-sheet", "92-card-health",
     ]
 
     /// The screens gated only at the largest text size: the one-part question sheets, full
@@ -530,6 +532,45 @@ final class MomentsShots: XCTestCase {
         let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "matched 1")).firstMatch
         XCTAssert(reveal(line, in: app, seconds: 30), "the broker's counts")
         shoot("70-card-calendar", app)
+    }
+
+    /// The standing Health grant's sheet (milestone 8, C4): its scope and five limits, opened
+    /// from Sources.
+    func test90HealthSheet() {
+        let app = launch(.linked, extra: household)
+        app.buttons["Settings"].tap()
+        let use = app.descendants(matching: .any)["sources.health.use"].firstMatch
+        XCTAssert(reveal(use, in: app, seconds: 45), "Sources offers the headache journal")
+        use.tap()
+        // Its title: at the accessibility sizes Allow is in the form, below the fold.
+        XCTAssert(app.staticTexts["Let Threshold use your headache journal?"].waitForExistence(timeout: 8), "the grant's sheet")
+        shoot("90-health-sheet", app)
+    }
+
+    /// Sources with the standing grant on: the journal's row says since when, and Stop Using.
+    /// Shot scrolled to the foot of Settings, as 87 is, so the audit reads the rows the screen's
+    /// edges cut as failed contrast and clipped text (2026-12-15): not gated; the test's own
+    /// checks gate it.
+    func test91SourcesHealth() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureHealth"])
+        app.buttons["Settings"].tap()
+        let stop = app.descendants(matching: .any)["sources.health.stop"].firstMatch
+        XCTAssert(reveal(stop, in: app, seconds: 45), "on: Stop Using")
+        shoot("91-sources-health", app)
+    }
+
+    /// The card's detail: the journal's line in What happened, the broker's counts from this
+    /// iPhone's log, and no sheet before it.
+    func test92CardHealth() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureHealth"])
+        send("Book a headache appointment", in: app)
+        let booking = card("headache", in: app)
+        XCTAssert(wait(seconds: 20, until: booking.label.contains("Done")))
+        XCTAssert(reveal(booking, in: app, down: true))
+        booking.tap()
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "19 headaches")).firstMatch
+        XCTAssert(reveal(line, in: app, seconds: 30), "the broker's counts")
+        shoot("92-card-health", app)
     }
 
     /// Full Access with no calendar switched on (2026-12-09): Looks At says none yet, a switch

@@ -183,6 +183,9 @@ public enum Orchestrator {
         /// into the grant's note. Test switches for `link serve --grant`.
         public var grantCanary: String?
         public var pasteCanary = false
+        /// Ask the standing Health grant's hours to avoid after the draw, when the phone offers
+        /// Health (milestone 8, C4): for the slot handler inside Threshold, never in a brief.
+        public var healthHours = false
         /// How the scripted stand-ins draw (milestone 5, item 3): the entries sharing a word with
         /// the ask, everything, or nothing. oMLX's Clef ignores it.
         public var draw: ScriptedDrawer.Mode = .words
@@ -422,7 +425,7 @@ public enum Orchestrator {
         if let channel = options.grants {
             do {
                 grants = try await RunGrants.run(ask: options.task, channel: channel, source: options.context,
-                                                 pasted: options.pasteCanary ? options.grantCanary : nil)
+                                                 pasted: options.pasteCanary ? options.grantCanary : nil, health: options.healthHours)
             } catch {
                 return stopped(error, otherwise: .drawFailed)
             }

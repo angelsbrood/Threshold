@@ -1,6 +1,7 @@
 import AppKit
 import ArgumentParser
 import Fields
+import Grants
 import Foundation
 import Handoff
 import Household
@@ -95,6 +96,7 @@ struct LinkCommand: AsyncParsableCommand {
         @Flag(help: "With --enroll: run the calendar task for each phone that pairs, and print how it ended.") var grant = false
         @Option(help: "With --grant: none, paste-canary (the note carries the calendar's canary) or misreport (the card is told another outcome).")
         var grantControl: String = "none"
+        @Option(help: "With --grant: the source, calendar (the default) or health (the standing grant's hours, milestone 8).") var grantSource: String = "calendar"
         @Option(help: "With --grant: the provider, scripted (the default) or claude.") var grantProvider: ProviderName = .scripted
         @Option(help: "With --grant: the local layer, scripted (the default) or omlx.") var grantLocal: Run.LocalName = .scripted
         @Option(help: "With --grant-provider claude: the milestone's Claude requests in all, above milestone 5's \(ClaudeBudget.milestoneCap).")
@@ -109,6 +111,7 @@ struct LinkCommand: AsyncParsableCommand {
             guard !ask || enroll else { throw ValidationError("--ask needs --enroll: it asks the phone that pairs") }
             guard !grant || (enroll && !ask) else { throw ValidationError("--grant needs --enroll, and not --ask: it runs the phone's calendar task") }
             guard let control = GrantOnce.Control(rawValue: grantControl) else { throw ValidationError("--grant-control is none, paste-canary or misreport") }
+            guard let source = GrantSource(rawValue: grantSource) else { throw ValidationError("--grant-source is calendar or health") }
             guard grantProvider == .scripted || grantProvider == .claude else { throw ValidationError("--grant-provider is scripted or claude") }
             guard grantLocal != .off else { throw ValidationError("--grant-local is scripted or omlx: the grant's note goes to the brief's writer") }
             guard claudeMilestoneCap == nil || grantProvider == .claude else { throw ValidationError("--claude-milestone-cap is for --grant-provider claude") }
@@ -120,7 +123,7 @@ struct LinkCommand: AsyncParsableCommand {
             } catch {
                 throw ValidationError("--task-arrangement \(taskArrangement) with --task-local \(taskLocal): \(error)")
             }
-            let grant = grant ? GrantOnce.Setup(control: control, provider: grantProvider, local: grantLocal, claudeMilestoneCap: claudeMilestoneCap) : nil
+            let grant = grant ? GrantOnce.Setup(control: control, provider: grantProvider, local: grantLocal, claudeMilestoneCap: claudeMilestoneCap, source: source) : nil
             let out = URL(filePath: out, directoryHint: .isDirectory)
             let port = port
             let enroll = enroll

@@ -20,6 +20,9 @@ enum GrantOnce {
     /// stopped at the checkout's judgment with or without a date (2026-12-09), and milestone 5
     /// item 9's t-shirt runs complete.
     static let task = "Buy a plain white t-shirt, size M, arriving before \(SyntheticCalendar.about)"
+    /// The Health task (milestone 8, C4): no date, so only the standing grant's hours are asked.
+    /// Nothing on the shop uses them yet; the slot handler (C3) will.
+    static let healthTask = "Buy a plain white t-shirt, size M"
 
     /// How the one task runs: its control, its provider and local layer, and with Claude the
     /// milestone's requests in all (above milestone 5's cap, for milestone 6 work).
@@ -28,10 +31,14 @@ enum GrantOnce {
         var provider: ProviderName = .scripted
         var local: Run.LocalName = .scripted
         var claudeMilestoneCap: Int?
+        /// The grant's source: the calendar's find (milestone 6), or the standing Health grant's
+        /// hours (milestone 8, C4).
+        var source: GrantSource = .calendar
     }
 
     /// The controls: none, the canary pasted into the note (the canary row must fail), or the
-    /// footprint telling the card another outcome (the phone's card row must fail).
+    /// footprint telling the card another outcome (the phone's card row must fail). Each for
+    /// either source.
     enum Control: String, Sendable {
         case none
         case pasteCanary = "paste-canary"
@@ -47,7 +54,8 @@ enum GrantOnce {
         let folder = out.appending(path: "run-\(stamp)")
         var options: Orchestrator.Options
         do {
-            options = Orchestrator.Options(task: task, provider: setup.provider, out: folder, room: try VM.RoomOptions.parse([]).settings)
+            options = Orchestrator.Options(task: setup.source == .health ? healthTask : task, provider: setup.provider, out: folder,
+                                           room: try VM.RoomOptions.parse([]).settings)
             options.local = try setup.local.setup()
             options.stopAtCheckout = true
             if setup.provider == .claude {
@@ -62,8 +70,9 @@ enum GrantOnce {
         }
         options.context = PhoneContext(run: run)
         options.grants = PhoneGrants(run: run)
-        options.grantCanary = SyntheticCalendar.canary
+        options.grantCanary = setup.source == .health ? SyntheticJournal.canary : SyntheticCalendar.canary
         options.pasteCanary = control == .pasteCanary
+        options.healthHours = setup.source == .health
         let record: RunRecord
         do {
             record = try await Orchestrator.run(options, authorizer: PhoneAuthorizer(run: run, releaseKey: releaseKey))
@@ -75,7 +84,8 @@ enum GrantOnce {
         if var footprint = record.footprint {
             // The card row's control: the Mac says the grant ended otherwise than the phone logged.
             if control == .misreport, let asked = footprint.grants?.first {
-                footprint.grants = [Footprint.GrantAsked(operation: asked.operation, outcome: asked.outcome == "found" ? "not-found" : "found")]
+                let answered = setup.source == .health ? "hours" : "found"
+                footprint.grants = [Footprint.GrantAsked(source: asked.source, operation: asked.operation, outcome: asked.outcome == answered ? "not-found" : answered)]
             }
             await run.update(footprint: footprint)
         }

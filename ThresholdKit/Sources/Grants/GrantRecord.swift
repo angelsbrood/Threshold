@@ -16,13 +16,22 @@ public struct GrantRecord: Sendable, Equatable, Codable, Identifiable {
         public var matched: Int
         /// The dates it gave the Mac.
         public var returned: Int
+        /// The journal's samples it read, by type (milestone 8, C4): nil for a calendar grant, and
+        /// for a type the operation doesn't read.
+        public var headaches: Int?
+        public var nausea: Int?
+        public var nights: Int?
 
-        public init(events: Int = 0, calendars: Int = 0, titlesRead: Int = 0, matched: Int = 0, returned: Int = 0) {
+        public init(events: Int = 0, calendars: Int = 0, titlesRead: Int = 0, matched: Int = 0, returned: Int = 0,
+                    headaches: Int? = nil, nausea: Int? = nil, nights: Int? = nil) {
             self.events = events
             self.calendars = calendars
             self.titlesRead = titlesRead
             self.matched = matched
             self.returned = returned
+            self.headaches = headaches
+            self.nausea = nausea
+            self.nights = nights
         }
 
         /// Nothing read: a grant declined, or one that couldn't run.

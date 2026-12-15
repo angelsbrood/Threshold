@@ -131,6 +131,9 @@
     "Agent" : {
       "comment" : "An agent whose role the phone doesn't name."
     },
+    "Allow" : {
+      "comment" : "The standing Health grant's sheet: gives the grant."
+    },
     "Allow Full Access in Settings" : {
       "comment" : "Settings, Sources: opens iOS's Settings when Threshold can't read the calendar."
     },
@@ -331,7 +334,7 @@
       "comment" : "A card's line: the run ended with no end state."
     },
     "Don't Allow" : {
-      "comment" : "The grant sheet's button: nothing is read."
+      "comment" : "The grant sheet's button: nothing is read.\nThe standing Health grant's sheet: closes it, giving nothing."
     },
     "Don't Reply" : {
       "comment" : "Above the composer, after a card's Reply: the next task goes on no thread."
@@ -356,6 +359,9 @@
     },
     "Each task you send appears here as a card." : {
       "comment" : "The task list when it's empty, under \"No tasks yet\"."
+    },
+    "Each use is logged on this iPhone, and the task's card says what it read." : {
+      "comment" : "Under the standing Health grant's limits."
     },
     "email" : {
       "comment" : "A vault field, mid-sentence."
@@ -441,6 +447,12 @@
     "Got it. Threshold may still ask you something before it orders." : {
       "comment" : "Siri's reply after the person answers the question in Siri."
     },
+    "Headache journal" : {
+      "comment" : "Settings, Sources: the headache journal in Health as a source Threshold can use."
+    },
+    "Headaches, with their severity and triggers, and the nausea and sleep around them. Each use reads only what it needs." : {
+      "comment" : "The standing Health grant's Reads row."
+    },
     "Health" : {
       "comment" : "A kind of vault entry: something about the person's health."
     },
@@ -467,6 +479,12 @@
     },
     "iOS didn't let Threshold read your calendar, so nothing was read." : {
       "comment" : "A task's detail: a calendar grant without iOS's access."
+    },
+    "iOS didn't let Threshold read your headache journal, so nothing was read." : {
+      "comment" : "A task's detail: a Health grant without iOS's access."
+    },
+    "iOS didn't let Threshold read your headache journal, so nothing was turned on." : {
+      "comment" : "The standing Health grant's sheet, when iOS's Health prompt failed."
     },
     "iOS will ask once to let Threshold read your calendar. Threshold still uses only what you allow here." : {
       "comment" : "The grant sheet, before iOS has asked for calendar access."
@@ -569,6 +587,9 @@
     },
     "Let Threshold look at your calendar?" : {
       "comment" : "The grant sheet's title: the Mac asks to find a date in the calendar for one task."
+    },
+    "Let Threshold use your headache journal?" : {
+      "comment" : "The standing Health grant's sheet: its title."
     },
     "Link" : {
       "comment" : "Settings: the row showing the link's status with the Mac."
@@ -684,8 +705,14 @@
     "Nothing was sent. Try again." : {
       "comment" : "When sending failed for a reason with no message of its own."
     },
+    "Nothing: it stays on your iPhone" : {
+      "comment" : "A Health grant's Gives back row, for a showing's trigger check."
+    },
     "Occasion" : {
       "comment" : "A kind of vault entry: an event, such as a birthday."
+    },
+    "Off" : {
+      "comment" : "Settings, Sources: the standing Health grant was never given, or is stopped."
     },
     "OK" : {
       "comment" : "Dismisses an alert."
@@ -696,6 +723,9 @@
     "Okay. The task stops, and nothing is ordered." : {
       "comment" : "Siri's reply after the person stops the task."
     },
+    "On since %@" : {
+      "comment" : "Settings, Sources: the standing Health grant is on. The variable is the day it was given, such as \"15 December\"."
+    },
     "on your Mac" : {
       "comment" : "An agent's engine: a model on the person's Mac, in a role's row: Planner (on your Mac)."
     },
@@ -704,6 +734,15 @@
     },
     "One date, not your events" : {
       "comment" : "A grant's Gives back row, to find an event."
+    },
+    "One range of hours, not your headaches" : {
+      "comment" : "A Health grant's Gives back row, for hours to avoid."
+    },
+    "Only the headache journal Threshold keeps in Health, on this iPhone" : {
+      "comment" : "The standing Health grant's Looks at row."
+    },
+    "Only what you release" : {
+      "comment" : "A Health grant's Gives back row, for the summary for a clinic."
     },
     "Open Settings" : {
       "comment" : "The grant sheet's button: opens iOS's Settings for calendar access."
@@ -799,6 +838,9 @@
     },
     "Reading your notes" : {
       "comment" : "A card's phase: the Mac is reading the vault for the task."
+    },
+    "Reads" : {
+      "comment" : "The standing Health grant's row: what it reads."
     },
     "Ready for Face ID" : {
       "comment" : "A card's phase: the order is ready for the person to check and send with Face ID."
@@ -943,6 +985,12 @@
     "Stop This Task" : {
       "comment" : "An answer to the question, on the sheet or in Siri: the task stops."
     },
+    "Stop Using" : {
+      "comment" : "Settings, Sources: stops the standing Health grant."
+    },
+    "Stop using your headache journal?" : {
+      "comment" : "Settings, Sources: the confirmation before stopping the standing Health grant."
+    },
     "Stopped" : {
       "comment" : "A card's phase: the task was stopped or declined."
     },
@@ -990,6 +1038,9 @@
     },
     "the date" : {
       "comment" : "Completes \"Your Mac gets …\" on the grant sheet, for an event."
+    },
+    "The last 90 days, each time a task needs it" : {
+      "comment" : "The standing Health grant's Dates row."
     },
     "The notices held none of the task's words." : {
       "comment" : "Apple's block: what the pushes didn't hold."
@@ -1121,6 +1172,9 @@
     "Threshold needs Apple's on-device model to tell which event this is, and doesn't guess without it. Nothing was read, and your Mac will ask whether to go on without a date." : {
       "comment" : "The grant sheet, when Apple Intelligence is off."
     },
+    "Threshold reads only the journal it keeps in Health, from the last 90 days, each time a task needs it. Your Mac gets at most a range of hours to avoid." : {
+      "comment" : "Settings, Sources: under the headache journal."
+    },
     "Threshold remembers your choice for later tasks. You can change it in Settings, under Sources." : {
       "comment" : "Under the calendars' switches on the grant sheet."
     },
@@ -1135,8 +1189,17 @@
         }
       }
     },
+    "Threshold won't read it again until you turn it back on here. Tasks that used it keep their cards." : {
+      "comment" : "Settings, Sources: what stopping the standing Health grant does."
+    },
+    "To arrange care and flag what might set off a migraine." : {
+      "comment" : "The standing Health grant's sheet: what it's for, under the title."
+    },
     "To send a task with Siri, find Threshold in the Shortcuts app and turn on its Siri switch, then say “Give Threshold a task”. Tasks are sent only while your iPhone is on your home network." : {
       "comment" : "Settings, under Siri and Shortcuts. The quoted phrase is the Siri phrase in this language."
+    },
+    "To your Mac, at most a range of hours to avoid. A summary for a clinic leaves only with what you release. A showing's check stays on this iPhone." : {
+      "comment" : "The standing Health grant's Gives back row."
     },
     "Total" : {
       "comment" : "The release sheet: the order's total."
@@ -1147,8 +1210,14 @@
     "Town or city" : {
       "comment" : "A vault field."
     },
+    "Until you stop it, in Settings, under Sources" : {
+      "comment" : "The standing Health grant's Lasts row."
+    },
     "Up to three free times, of %@ each" : {
       "comment" : "A grant's Gives back row, for free time. The variable is how long each is, such as \"1 hour\"."
+    },
+    "Use for Care…" : {
+      "comment" : "Settings, Sources: opens the standing Health grant's sheet."
     },
     "Use It" : {
       "comment" : "An answer to the question sheet's note, in a picker: the task may use it."
@@ -1302,6 +1371,30 @@
     },
     "Your details were sent." : {
       "comment" : "A task's detail: a release without Face ID (a test stub)."
+    },
+    "Your headache journal checked a showing and marked nothing. Nothing left your iPhone." : {
+      "comment" : "A task's detail: the Health grant's trigger check on one showing, unmarked."
+    },
+    "Your headache journal couldn't be read for this task, so nothing was read." : {
+      "comment" : "A task's detail: a Health grant that couldn't run."
+    },
+    "Your headache journal had too few headaches in the last 90 days for a summary, so none was made." : {
+      "comment" : "A task's detail: the Health grant's summary, with too few headaches."
+    },
+    "Your headache journal isn't on for Threshold, so nothing was read." : {
+      "comment" : "A task's detail: a Health grant asked while the standing grant is off."
+    },
+    "Your headache journal marked a showing that might set off a migraine. Nothing left your iPhone." : {
+      "comment" : "A task's detail: the Health grant's trigger check marked one showing."
+    },
+    "Your headache journal: this iPhone made a summary from ^[%lld headache](inflect: true), with the nausea and sleep around them, from the last 90 days. It leaves your iPhone only with what you release." : {
+      "comment" : "A task's detail: the Health grant's summary for a clinic. The variable is a count."
+    },
+    "Your headache journal: this iPhone read the start times of ^[%lld headache](inflect: true) from the last 90 days and gave your Mac one range of hours to avoid, not the headaches." : {
+      "comment" : "A task's detail: the Health grant's hours to avoid. The variable is a count."
+    },
+    "Your headache journal: this iPhone read the start times of ^[%lld headache](inflect: true) from the last 90 days, found no usual time, and gave your Mac nothing." : {
+      "comment" : "A task's detail: the Health grant's hours to avoid, when the journal shows no usual time. The variable is a count."
     },
     "Your iPhone couldn't share your notes, so the task stopped before it began." : {
       "comment" : "A card's line: the vault's notes couldn't be granted."

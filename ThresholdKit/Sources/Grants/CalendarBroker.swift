@@ -14,14 +14,9 @@ import Foundation
 /// 5. The log: what was read, by counts.
 ///
 /// A grant runs once: a second use, for its task or another, is refused as spent.
-public actor CalendarBroker {
+public actor CalendarBroker: GrantBroker {
     /// Where a run is, for the sheet.
-    public enum Step: Sendable, Equatable {
-        /// iOS shows its prompt for full access: the first Allow Once.
-        case askingIOS
-        /// Reading and judging.
-        case looking
-    }
+    public typealias Step = GrantBrokerStep
 
     private let source: any EventSource
     private let judge: any AboutJudge
@@ -49,7 +44,7 @@ public actor CalendarBroker {
     /// Why the phone won't put `grant` to the person at all, or nil: it breaks an Always limit,
     /// or it was used already.
     public func refusal(of grant: Grant) async -> GrantUnavailable? {
-        if grant.breach != nil { return .outOfLimits }
+        if grant.breach != nil || grant.source != .calendar { return .outOfLimits }
         if running.contains(grant.id) { return .spent }
         if await ledger.record(for: grant.id) != nil { return .spent }
         return nil
@@ -62,7 +57,7 @@ public actor CalendarBroker {
         guard running.insert(grant.id).inserted else { return .unavailable(.spent) }
         defer { running.remove(grant.id) }
         if await ledger.record(for: grant.id) != nil { return .unavailable(.spent) }
-        if grant.breach != nil { return await finish(grant, .unavailable(.outOfLimits), .none) }
+        if grant.breach != nil || grant.source != .calendar { return await finish(grant, .unavailable(.outOfLimits), .none) }
 
         // iOS's layer: the first Allow Once asks.
         var access = await source.access()
@@ -114,6 +109,8 @@ public actor CalendarBroker {
             let times = Self.freeTimes(busy: busy.map(\.interval), in: grant.window, from: now(), minutes: minutes, waking: waking, calendar: calendar)
             let counts = Counts(events: busy.count, calendars: allowed.count)
             return await finish(grant, times.isEmpty ? .notFound : .free(times), counts)
+        case .hoursToAvoid, .summary, .triggerCheck:
+            return await finish(grant, .unavailable(.outOfLimits), .none)
         }
     }
 

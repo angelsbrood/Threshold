@@ -195,34 +195,117 @@ public enum SyntheticJournal {
 /// The grants eval for Health (C4): each generated journal through the read limit and the three
 /// operations, against its labels. The operations are arithmetic, so any problem is a bug.
 public enum HealthJournalEval {
+    /// A journal's problem: the check it failed, by name, and its words naming only labels and
+    /// counts. A report outside the tests gives the check alone.
+    public struct Problem: Sendable, Equatable {
+        public var check: Check
+        public var detail: String
+    }
+
+    /// The checks, by name.
+    public enum Check: String, Sendable, CaseIterable, Codable {
+        case summaryGiven = "summary-given"
+        case headaches
+        case daysAMonth = "days-a-month"
+        case severity
+        case withNausea = "with-nausea"
+        case sleepBefore = "sleep-before"
+        case sleepOtherwise = "sleep-otherwise"
+        case triggers
+        case onset
+        case canary
+        case hoursToAvoid = "hours-to-avoid"
+        case triggerCheck = "trigger-check"
+        /// Through the broker: one log record a use, each reading the journal's own headaches.
+        case log
+    }
+
     /// What a journal's operations got wrong, in words naming only labels and counts.
     public static func problems(_ journal: SyntheticJournal.Journal, calendar: Calendar) -> [String] {
         let samples = journal.records.compactMap(\.sample)
-        let labels = journal.labels
-        var problems: [String] = []
-        let summary = HealthJournal.summary(samples, now: journal.now, calendar: calendar)
+        return check(journal.labels, summary: HealthJournal.summary(samples, now: journal.now, calendar: calendar),
+                     hours: HealthJournal.hoursToAvoid(samples, now: journal.now, calendar: calendar),
+                     checked: HealthJournal.triggerCheck(ShowingAdvisory.allCases, samples, now: journal.now).map(\.trigger)).map(\.detail)
+    }
+
+    /// The journal through the Health broker, as the phone runs it (milestone 8, C4): hours to
+    /// avoid as the Mac asks for it, the summary and the trigger check on the phone alone. The
+    /// source gives every record, another source's and the older ones too, as one with no
+    /// predicate would, so the broker's own limits are what keeps them out. Each answer against
+    /// the labels, one log record a use, and the canary in no answer and no record.
+    public static func brokered(_ journal: SyntheticJournal.Journal, calendar: Calendar) async -> [Problem] {
+        let ledger = GrantLedger()
+        let broker = HealthBroker(source: SyntheticJournal.Unfiltered(records: journal.records), ledger: ledger, standing: { true }, calendar: calendar,
+                                  now: { journal.now })
+        let task = UUID()
+        let hours = await broker.run(Grant.hoursToAvoid(now: journal.now, task: task))
+        let (summarized, summary) = await broker.summary(task: task)
+        let checked = await broker.triggerCheck(ShowingAdvisory.allCases, task: task)
+        var range: HourRange?
+        if case .hours(let answered) = hours { range = answered }
+        var problems = check(journal.labels, summary: summary, hours: range, checked: checked.matches.map(\.trigger))
+        if range == nil, hours != .notFound { problems.append(Problem(check: .hoursToAvoid, detail: "hours to avoid answered \(hours.kind.rawValue)")) }
+        if summarized != (journal.labels.summary ? .summarized : .notFound) {
+            problems.append(Problem(check: .summaryGiven, detail: "the summary answered \(summarized.kind.rawValue)"))
+        }
+        let records = await ledger.records(for: task)
+        if records.map(\.grant.operation.kind) != ["hours", "summary", "triggers"] {
+            problems.append(Problem(check: .log, detail: "\(records.count) log records, not one a use"))
+        }
+        if let wrong = records.first(where: { $0.counts.headaches != journal.labels.headaches }) {
+            problems.append(Problem(check: .log, detail: "a use read \(wrong.counts.headaches ?? 0) headaches, not the journal's own \(journal.labels.headaches)"))
+        }
+        let encoder = JSONEncoder()
+        let written = [try? encoder.encode(records), try? encoder.encode(hours), try? encoder.encode(summary), try? encoder.encode(checked.matches)]
+            .compactMap { $0 }.map { String(decoding: $0, as: UTF8.self) }
+        if written.contains(where: { $0.contains(SyntheticJournal.canary) }) || summary?.note.contains(SyntheticJournal.canary) == true {
+            problems.append(Problem(check: .canary, detail: "the canary is in an answer or a log record"))
+        }
+        return problems
+    }
+
+    /// The answers against the labels.
+    static func check(_ labels: SyntheticJournal.Labels, summary: JournalSummary?, hours: HourRange?, checked: [JournalTrigger]) -> [Problem] {
+        var problems: [Problem] = []
+        func problem(_ check: Check, _ detail: String) { problems.append(Problem(check: check, detail: detail)) }
         if labels.summary {
             if let summary {
-                if summary.headaches != labels.headaches { problems.append("headaches \(summary.headaches), not \(labels.headaches)") }
-                if summary.headacheDaysPerMonth != labels.headacheDaysPerMonth { problems.append("days a month \(summary.headacheDaysPerMonth), not \(labels.headacheDaysPerMonth)") }
-                if summary.typicalSeverity != labels.typicalSeverity { problems.append("severity \(summary.typicalSeverity.word), not \(labels.typicalSeverity.word)") }
-                if summary.withNausea != labels.withNausea { problems.append("with nausea \(summary.withNausea), not \(labels.withNausea)") }
-                if summary.sleepBefore != labels.sleepBefore { problems.append("sleep before \(summary.sleepBefore.map { "\($0)" } ?? "none"), not \(labels.sleepBefore)") }
-                if summary.sleepOtherwise != labels.sleepOtherwise { problems.append("sleep otherwise \(summary.sleepOtherwise.map { "\($0)" } ?? "none"), not \(labels.sleepOtherwise)") }
-                if summary.triggers.map(\.trigger) != labels.triggers { problems.append("triggers \(summary.triggers.map(\.trigger.rawValue)), not \(labels.triggers.map(\.rawValue))") }
-                if summary.onsetHours != labels.onset { problems.append("the summary's onset hours differ from the labels'") }
-                if summary.note.contains(SyntheticJournal.canary) { problems.append("the canary is in the note") }
+                if summary.headaches != labels.headaches { problem(.headaches, "headaches \(summary.headaches), not \(labels.headaches)") }
+                if summary.headacheDaysPerMonth != labels.headacheDaysPerMonth { problem(.daysAMonth, "days a month \(summary.headacheDaysPerMonth), not \(labels.headacheDaysPerMonth)") }
+                if summary.typicalSeverity != labels.typicalSeverity { problem(.severity, "severity \(summary.typicalSeverity.word), not \(labels.typicalSeverity.word)") }
+                if summary.withNausea != labels.withNausea { problem(.withNausea, "with nausea \(summary.withNausea), not \(labels.withNausea)") }
+                if summary.sleepBefore != labels.sleepBefore { problem(.sleepBefore, "sleep before \(summary.sleepBefore.map { "\($0)" } ?? "none"), not \(labels.sleepBefore)") }
+                if summary.sleepOtherwise != labels.sleepOtherwise { problem(.sleepOtherwise, "sleep otherwise \(summary.sleepOtherwise.map { "\($0)" } ?? "none"), not \(labels.sleepOtherwise)") }
+                if summary.triggers.map(\.trigger) != labels.triggers { problem(.triggers, "triggers \(summary.triggers.map(\.trigger.rawValue)), not \(labels.triggers.map(\.rawValue))") }
+                if summary.onsetHours != labels.onset { problem(.onset, "the summary's onset hours differ from the labels'") }
+                if summary.note.contains(SyntheticJournal.canary) { problem(.canary, "the canary is in the note") }
             } else {
-                problems.append("no summary")
+                problem(.summaryGiven, "no summary")
             }
         } else if summary != nil {
-            problems.append("a summary from too few headaches")
+            problem(.summaryGiven, "a summary from too few headaches")
         }
-        let hours = HealthJournal.hoursToAvoid(samples, now: journal.now, calendar: calendar)
-        if hours != labels.onset { problems.append("hours to avoid \(hours.map { "\($0.from)–\($0.to)" } ?? "none"), not \(labels.onset.map { "\($0.from)–\($0.to)" } ?? "none")") }
-        let checked = HealthJournal.triggerCheck(ShowingAdvisory.allCases, samples, now: journal.now).map(\.trigger)
+        if hours != labels.onset { problem(.hoursToAvoid, "hours to avoid \(hours.map { "\($0.from)–\($0.to)" } ?? "none"), not \(labels.onset.map { "\($0.from)–\($0.to)" } ?? "none")") }
         let expected = labels.summary ? labels.triggers.filter { [.light, .sound].contains($0) } : []
-        if Set(checked) != Set(expected) { problems.append("trigger check \(checked.map(\.rawValue)), not \(expected.map(\.rawValue))") }
+        if Set(checked) != Set(expected) { problem(.triggerCheck, "trigger check \(checked.map(\.rawValue)), not \(expected.map(\.rawValue))") }
         return problems
+    }
+}
+
+extension SyntheticJournal {
+    /// A journal as a source with no predicate would give it: every record, another source's and
+    /// the older ones too, whatever is asked. The broker's own limits are what keeps them out.
+    public struct Unfiltered: JournalSource {
+        public let records: [Record]
+
+        public init(records: [Record]) {
+            self.records = records
+        }
+
+        public func needsAuthorization() async -> Bool { false }
+        public func requestAuthorization() async throws {}
+        public func samples(_ kinds: Set<JournalSample.Kind>, in window: DateInterval) async throws -> [JournalSample] {
+            records.compactMap(\.sample)
+        }
     }
 }

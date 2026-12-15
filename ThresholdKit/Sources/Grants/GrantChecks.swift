@@ -7,7 +7,7 @@ public enum GrantAnswerShape {
     /// The values a string may hold, besides an id.
     public static let fixed: Set<String> = Set(GrantOutcome.Kind.allCases.map(\.rawValue)).union(GrantUnavailable.allCases.map(\.rawValue))
     /// The keys an answer frame may have.
-    public static let keys: Set<String> = ["request", "grant", "outcome", "kind", "dates", "start", "end", "reason"]
+    public static let keys: Set<String> = ["request", "grant", "outcome", "kind", "dates", "start", "end", "reason", "hours", "from", "to", "count"]
 
     /// The strings found in `body` (keys included), and those outside the fixed sets.
     public static func read(_ body: Data) throws -> (strings: Int, outside: [String]) {

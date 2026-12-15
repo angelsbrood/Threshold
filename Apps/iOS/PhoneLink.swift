@@ -114,6 +114,9 @@ final class PhoneLink {
     }
     /// The broker's log, for the cards' detail (a line in What happened): what each grant did, by counts.
     private(set) var grantRecords: [GrantRecord] = []
+    /// The standing Health grant (milestone 8, C4): given once in Settings, under Sources, on
+    /// until the person stops it there. Nil until it was ever given.
+    private(set) var healthGrant: StandingGrants.Entry?
 
     /// What the sheet shows: an ask's review first, else a question, a grant, then a choice; of
     /// each, the one a tapped push was for, else the soonest to expire.
@@ -198,6 +201,12 @@ final class PhoneLink {
     @ObservationIgnored let calendarSource: any EventSource
     @ObservationIgnored private let broker: CalendarBroker
     @ObservationIgnored private let ledger: GrantLedger
+    /// The headache journal in Health, as the Health broker reads it, the standing grants given
+    /// on this iPhone, and the broker that runs each use (milestone 8, C4). A use logs in the
+    /// same ledger as a calendar grant.
+    @ObservationIgnored let journal: any JournalSource
+    @ObservationIgnored private let standing: StandingGrants
+    @ObservationIgnored private let healthBroker: HealthBroker
     @ObservationIgnored private var connection: LinkConnection?
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -233,18 +242,30 @@ final class PhoneLink {
         var calendar: any EventSource = EventKitSource()
         var judge: any AboutJudge = ModelJudge()
         var ledger = GrantLedger(url: .applicationSupportDirectory.appending(path: "grants.json"))
+        var journal: any JournalSource = HealthKitJournal()
+        var standing = StandingGrants(url: .applicationSupportDirectory.appending(path: "standing.json"))
         #if DEBUG && targetEnvironment(simulator)
         if let fixture {
             calendar = fixture.calendar ?? calendar
             if let choices = fixture.calendarChoices { calendarChoices = choices }
             judge = fixture.judge
             ledger = GrantLedger(url: Fixture.grantLog)
+            journal = fixture.journal ?? journal
+            standing = StandingGrants(url: Fixture.standingLog)
         }
         if ProcessInfo.processInfo.arguments.contains(Self.scriptedJudge) { judge = ScriptedJudge() }
         #endif
         calendarSource = calendar
         self.ledger = ledger
         broker = CalendarBroker(source: calendar, judge: judge, ledger: ledger, choices: { @MainActor in PhoneLink.shared.calendarChoices })
+        self.journal = journal
+        self.standing = standing
+        let grants = standing
+        var showingJudge: any ShowingJudge = ModelShowingJudge()
+        #if DEBUG && targetEnvironment(simulator)
+        if fixture != nil || ProcessInfo.processInfo.arguments.contains(Self.scriptedJudge) { showingJudge = ScriptedShowingJudge() }
+        #endif
+        healthBroker = HealthBroker(source: journal, ledger: ledger, standing: { await grants.isOn(.health) }, judge: showingJudge)
         tasks = kept
         do {
             mac = try keychain.pairedMac()
@@ -265,7 +286,10 @@ final class PhoneLink {
             }
         }
         showActivities()
-        Task { [weak self] in await self?.loadGrantRecords() }
+        Task { [weak self] in
+            await self?.loadGrantRecords()
+            await self?.healthGrantChanged()
+        }
     }
 
     /// Each task's phase, as its Live Activity shows it: by its card, and whether a question, a
@@ -386,7 +410,7 @@ final class PhoneLink {
         }
         #if DEBUG && targetEnvironment(simulator)
         if let fixture {
-            status = fixture.connect(desk, fields: vaultFields)
+            status = fixture.connect(desk, fields: vaultFields, sources: sources)
             return
         }
         #endif
@@ -401,7 +425,7 @@ final class PhoneLink {
             client: "Threshold for iPhone",
             fields: vaultFields,
             push: pushToken,
-            sources: [.calendar],
+            sources: sources,
             tripwire: .phone(vault.digest))
         self.connection = connection
         let desk = desk
@@ -774,8 +798,16 @@ final class PhoneLink {
     }
 
     /// Holds a grant for the sheet, unless it breaks an Always limit or was used already: then
-    /// it's answered so at once, and the person isn't asked.
+    /// it's answered so at once, and the person isn't asked. A use of the standing Health grant
+    /// runs at once, with no sheet: the person gave it once in Settings (milestone 8, C4).
     private func hold(_ ask: LinkWire.GrantAsk) async {
+        if ask.grant.source == .health {
+            let outcome = await healthBroker.run(ask.grant)
+            log.notice("grant: the standing Health grant answered (\(outcome.kind.rawValue, privacy: .public))")
+            try? await desk.answer(ask.request, grant: outcome)
+            await loadGrantRecords()
+            return
+        }
         if let refusal = await broker.refusal(of: ask.grant) {
             log.notice("grant: answered without asking (\(refusal.rawValue, privacy: .public))")
             try? await desk.answer(ask.request, grant: .unavailable(refusal))
@@ -889,6 +921,42 @@ final class PhoneLink {
         grants.removeAll { $0.request == request }
         guard let granting, granting.id == request, !granting.isEnded, !granting.isBusy else { return }
         granting.stage = .ended(ending)
+    }
+
+    /// The sources this iPhone offers the Mac in `Hello`: the calendar, and Health while its
+    /// standing grant is on.
+    private var sources: [GrantSource] {
+        healthGrant?.isOn == true ? [.calendar, .health] : [.calendar]
+    }
+
+    /// Gives the standing Health grant, from Settings: iOS's Health prompt first, the first
+    /// time. False if iOS's prompt failed: nothing is given then. The next `Hello` offers Health.
+    func giveHealthGrant() async -> Bool {
+        do {
+            if await journal.needsAuthorization() { try await journal.requestAuthorization() }
+        } catch {
+            log.error("health: iOS's prompt failed: \(String(describing: type(of: error)), privacy: .public)")
+            return false
+        }
+        await standing.give(.health)
+        await healthGrantChanged()
+        return true
+    }
+
+    /// Stops the standing Health grant: no use runs after, and the next `Hello` doesn't offer it.
+    func stopHealthGrant() async {
+        await standing.stop(.health)
+        await healthGrantChanged()
+    }
+
+    func loadHealthGrant() async {
+        healthGrant = await standing.entry(.health)
+    }
+
+    private func healthGrantChanged() async {
+        let before = healthGrant?.isOn == true
+        await loadHealthGrant()
+        if before != (healthGrant?.isOn == true), connection != nil { connect() }
     }
 
     /// The broker's records of task `task`'s grants, for its card.

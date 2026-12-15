@@ -126,4 +126,60 @@ struct HealthJournalTests {
         }
         #expect(set.filter { $0.kind == .patterned }.count >= 80 && set.filter { $0.kind == .noPattern }.count >= 20 && set.filter { $0.kind == .tooFew }.count >= 10)
     }
+
+    @Test("The eval through the broker: 150 journals exact, one log record a use, the canary nowhere; its controls caught")
+    func brokeredEval() async {
+        let set = SyntheticJournal.set(count: 150, seed: 8, now: Self.now, calendar: Self.calendar)
+        var failing: [(Int, [HealthJournalEval.Check])] = []
+        for journal in set {
+            let problems = await HealthJournalEval.brokered(journal, calendar: Self.calendar)
+            if !problems.isEmpty { failing.append((journal.id, problems.map(\.check))) }
+        }
+        #expect(failing.isEmpty, "\(failing.count) journals: \(failing.prefix(3))")
+        // The controls: a wrong label, and the canary planted where an answer reads (a trigger's
+        // raw value), are each caught.
+        var wrong = set[0]
+        wrong.labels.headaches += 1
+        #expect(await HealthJournalEval.brokered(wrong, calendar: Self.calendar).map(\.check).contains(.log))
+        let patterned = set.first { $0.kind == .patterned }!
+        var leaking = patterned
+        leaking.records = leaking.records.map { record in
+            var record = record
+            if record.kind == .headache, record.ownSource { record.metadata[JournalTrigger.metadataKey] = nil }
+            return record
+        }
+        #expect(!(await HealthJournalEval.brokered(leaking, calendar: Self.calendar)).isEmpty, "the control: triggers removed from the records change the answers")
+    }
+}
+
+@Suite("The standing grants on the phone (milestone 8, C4)")
+struct StandingGrantsTests {
+    @Test("Given once, on until stopped, kept between launches; only Health can stand")
+    func standing() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "standing-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let grants = StandingGrants(url: url)
+        #expect(await !grants.isOn(.health))
+        #expect(await grants.give(.health, at: Date(timeIntervalSince1970: 100)))
+        #expect(await !grants.give(.calendar), "a calendar grant is one task's, once")
+        #expect(await grants.isOn(.health))
+        #expect(await grants.entry(.calendar) == nil)
+        let reloaded = StandingGrants(url: url)
+        #expect(await reloaded.isOn(.health))
+        #expect(await reloaded.entry(.health)?.given == Date(timeIntervalSince1970: 100))
+        await reloaded.stop(.health, at: Date(timeIntervalSince1970: 200))
+        #expect(await !StandingGrants(url: url).isOn(.health), "stopped stays stopped")
+        #expect(StandingGrants.healthScope == "your headache journal, to arrange care and flag what might set off a migraine")
+    }
+
+    @Test("Stopped, the broker reads nothing")
+    func stoppedReadsNothing() async {
+        let grants = StandingGrants()
+        await grants.give(.health)
+        await grants.stop(.health)
+        let journal = SyntheticJournal.demo(now: HealthJournalTests.now, calendar: HealthJournalTests.calendar)
+        let broker = HealthBroker(source: SyntheticJournal.Unfiltered(records: journal.records), ledger: GrantLedger(), standing: { await grants.isOn(.health) },
+                                  calendar: HealthJournalTests.calendar, now: { HealthJournalTests.now })
+        #expect(await broker.run(Grant.hoursToAvoid(now: HealthJournalTests.now, task: UUID())) == .unavailable(.notGranted))
+    }
 }
