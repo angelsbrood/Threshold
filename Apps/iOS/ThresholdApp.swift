@@ -356,28 +356,46 @@ enum AuthSim {
         }
         check(true, "the ask came, for \(review.ask.fields.count) field(s), and the sheet shows it")
         check(link.task(of: review.ask) != nil, "the sheet names the task, from its card")
-        // The order, before Face ID (2026-12-08): read off the screen itself, so it's the sheet
-        // that shows it. The task's words name neither item, nor a size, nor the total.
-        let order = review.ask.commitment
-        check(order.kind == .order && order.isShowable && order.lines.count == 2 && order.total != nil,
-              "the ask names the order: \(order.lines.count) lines and a total")
+        // What it commits to, before Face ID (2026-12-08): read off the screen itself, so it's the
+        // sheet that shows it. The task's words name none of it. Every committing kind
+        // (milestone 8, B3): an order's items, sizes, prices and total; another kind's named parts.
+        let commitment = review.ask.commitment, kind = commitment.kind.rawValue
         let screen = await screenText()
         func squashed(_ text: String) -> String { text.lowercased().filter { !$0.isWhitespace } }
-        let names = order.lines.filter { screen.contains(squashed($0.what)) }.count
-        let sizes = order.lines.filter { line in line.detail.map { screen.contains(squashed("Size \($0)")) } ?? false }.count
-        let total = order.total.map { screen.contains(squashed($0.shown())) } ?? false
-        // Each line's price too (`threshold-release/4`): the shown price of the line, its unit
-        // price times its quantity.
-        let prices = order.lines.filter { line in
-            guard let unit = line.unitMinor, let quantity = line.quantity, let currency = order.total?.currency else { return false }
-            return screen.contains(squashed(Commitment.Total(minorUnits: unit * quantity, currency: currency).shown()))
-        }.count
-        check(review.stage == .waiting && names == order.lines.count && sizes == order.lines.count && prices == order.lines.count && total,
-              "before Face ID, the screen shows the order: OCR read \(names) of \(order.lines.count) items, \(sizes) of their sizes, \(prices) of their prices, and \(total ? "the" : "no") total")
-        let title = squashed("Send your details to \(review.host)?")
-        check(screen.contains(title), "the sheet asks whether to send the details to \(review.host), in those words")
-        check(review.ask.profile == studio && review.ask.label == "Studio" && review.ask.fromDefault.count == 5 && link.refusal(of: review.ask) == nil,
-              "the ask names Studio, with \(review.ask.fromDefault.count) field(s) from the default, and this iPhone's check of the split passes")
+        if commitment.kind == .order {
+            let order = commitment
+            check(order.isShowable && order.lines.count == 2 && order.total != nil, "the ask names the order: \(order.lines.count) lines and a total")
+            let names = order.lines.filter { screen.contains(squashed($0.what)) }.count
+            let sizes = order.lines.filter { line in line.detail.map { screen.contains(squashed("Size \($0)")) } ?? false }.count
+            let total = order.total.map { screen.contains(squashed($0.shown())) } ?? false
+            // Each line's price too (`threshold-release/4`): the shown price of the line, its unit
+            // price times its quantity.
+            let prices = order.lines.filter { line in
+                guard let unit = line.unitMinor, let quantity = line.quantity, let currency = order.total?.currency else { return false }
+                return screen.contains(squashed(Commitment.Total(minorUnits: unit * quantity, currency: currency).shown()))
+            }.count
+            check(review.stage == .waiting && names == order.lines.count && sizes == order.lines.count && prices == order.lines.count && total,
+                  "before Face ID, the screen shows the order: OCR read \(names) of \(order.lines.count) items, \(sizes) of their sizes, \(prices) of their prices, and \(total ? "the" : "no") total")
+        } else {
+            let named: [String] = commitment.parts.compactMap { part in
+                switch part.value {
+                case .line(let line): line.what
+                case .party(let words), .text(let words), .reference(let words): words
+                default: nil
+                }
+            }
+            let read = named.filter { screen.contains(squashed($0)) }.count
+            check(commitment.isShowable && review.stage == .waiting && !named.isEmpty && read == named.count,
+                  "before Face ID, the screen shows the \(kind): OCR read \(read) of its \(named.count) named parts")
+        }
+        // The sheet's question, in the kind's words, as the sheet words it.
+        let template = commitment.kind.descriptor?.sheet.title ?? "Send your details to {host}?"
+        let asking = String(localized: KindWords.resource(template, commitment.words.merging(["host": review.host]) { $1 }))
+        check(screen.contains(squashed(asking)), "the sheet asks its question in the \(kind)'s words")
+        let fromDefault = review.ask.fromDefault.count
+        check(review.ask.profile == studio && review.ask.label == "Studio" && (commitment.kind != .order || fromDefault == 5)
+                && Set(review.ask.fromDefault).isSubset(of: Set(review.ask.fields)) && link.refusal(of: review.ask) == nil,
+              "the ask names Studio, with \(fromDefault) field(s) from the default, and this iPhone's check of the split passes")
         let entry = link.tasks.first { $0.id == review.ask.task }
         // The card's draw line: how many stayed depends on what this Simulator's vault holds
         // (pair-sim's own entry may still be there when the context is read).
@@ -520,9 +538,19 @@ enum AuthSim {
 @MainActor
 enum TaskSim {
     static let argument = "-ThresholdTaskSim"
-    /// The asks, in the mock shop's catalog: what the stand-in walks to, and milestone 5 item 9's
-    /// t-shirt, which runs complete on oMLX.
-    static let asks = ["Buy a plain white t-shirt, size M", "Buy a black t-shirt, size L"]
+    /// An ask, and how its card should end: completed, or refused at none of the site book's
+    /// sites (milestone 8, B2: `"ends": "no-site"`).
+    struct Ask: Decodable {
+        var ask: String
+        var ends: String?
+    }
+
+    /// The asks: `THRESHOLD_TASK_SIM_ASKS` in the launch environment, a JSON list of them (for a
+    /// routed run, milestone 8, B3), or else the mock shop's: what the stand-in walks to, and
+    /// milestone 5 item 9's t-shirt, which runs complete on oMLX.
+    static let asks: [Ask] = ProcessInfo.processInfo.environment["THRESHOLD_TASK_SIM_ASKS"]
+        .flatMap { try? JSONDecoder().decode([Ask].self, from: Data($0.utf8)) }
+        ?? ["Buy a plain white t-shirt, size M", "Buy a black t-shirt, size L"].map { Ask(ask: $0) }
     /// How long the whole sitting waits for the cards: a local agent's run takes minutes.
     static let minutes = 25
 
@@ -542,13 +570,15 @@ enum TaskSim {
             say("\(passed ? "PASS" : "FAIL") \(line)")
         }
         var sent: [UUID] = []
+        var noSite: Set<UUID> = []
         for ask in asks.prefix(count) {
-            let outcome = await link.send(ask, source: .typed)
+            let outcome = await link.send(ask.ask, source: .typed)
             guard case .sent(let id) = outcome else {
                 say("FAIL task \(sent.count + 1) wasn't sent: \(outcome)")
                 return
             }
             sent.append(id)
+            if ask.ends == "no-site" { noSite.insert(id) }
         }
         check(true, "sent \(sent.count) task(s), and the Mac accepted each")
         func number(_ id: UUID) -> Int { (sent.firstIndex(of: id) ?? -1) + 1 }
@@ -601,8 +631,16 @@ enum TaskSim {
                 say("FAIL task \(number(id)): its card didn't end within \(minutes) minutes (\(card?.state.rawValue ?? "no card"))")
                 continue
             }
-            check(card.state == .completed && card.result != nil && card.footprint != nil,
-                  "task \(number(id)): the card ended \(card.state.rawValue)\(card.result == nil ? " without a result" : ", with what it committed to"), \(card.footprint == nil ? "without" : "with") a footprint, by \(card.provider ?? "no agent")\(card.detail.map { " (\($0))" } ?? "")")
+            if noSite.contains(id) {
+                // None of the site book's sites fits: nothing was sent, and the card says so.
+                check(card.state == .refused && card.reason == .noSite && card.footprint == nil,
+                      "task \(number(id)): the card ended \(card.state.rawValue), \(card.reason?.rawValue ?? "no reason"), \(card.footprint == nil ? "without" : "with") a footprint")
+                continue
+            }
+            // A committing kind's card holds its reference; an answer's, its rows (milestone 8, B3).
+            let answer = card.footprint?.answer
+            check(card.state == .completed && (card.result != nil || answer != nil) && card.footprint != nil,
+                  "task \(number(id)): the card ended \(card.state.rawValue)\(answer != nil ? ", with its answer's \(answer?.rows.count ?? 0) row(s)" : card.result == nil ? " without a result" : ", with what it committed to"), \(card.footprint == nil ? "without" : "with") a footprint, by \(card.provider ?? "no agent")\(card.detail.map { " (\($0))" } ?? "")")
         }
         if let first = sent.first {
             check(!queued.contains(first), "task 1 started at once: its card never said it waits its turn")

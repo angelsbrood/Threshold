@@ -93,6 +93,8 @@ struct LinkCommand: AsyncParsableCommand {
         @Option(help: "The UDP port; 0 lets the system pick.") var port: UInt16 = 0
         @Flag(help: "Also run the pairing ceremony, and print its payload on stdout.") var enroll = false
         @Flag(help: "With --enroll: ask the paired phone for a release once, and print how it ended.") var ask = false
+        @Option(help: "With --ask: the kind each phone that pairs is asked for, in turn, comma-separated: order (the default), booking, message, form or change; the last again once they run out.")
+        var askKinds: String = "order"
         @Flag(help: "With --enroll: run the calendar task for each phone that pairs, and print how it ended.") var grant = false
         @Option(help: "With --grant: none, paste-canary (the note carries the calendar's canary) or misreport (the card is told another outcome).")
         var grantControl: String = "none"
@@ -134,7 +136,12 @@ struct LinkCommand: AsyncParsableCommand {
             let port = port
             let enroll = enroll
             let ask = ask
-            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, grant: grant, tasks: arrangement, routing: routing) }
+            let kinds = askKinds.split(separator: ",").map { Commitment.Kind(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
+            guard !kinds.isEmpty, kinds.allSatisfy({ AskOnce.sample($0) != nil }) else {
+                throw ValidationError("--ask-kinds takes order, booking, message, form and change")
+            }
+            let askKinds = AskOnce.Kinds(kinds)
+            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, askKinds: askKinds, grant: grant, tasks: arrangement, routing: routing) }
         }
     }
 
@@ -205,7 +212,8 @@ private func sayOnStderr(_ line: String) {
 }
 
 @MainActor
-private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: GrantOnce.Setup? = nil, tasks: TaskArrangement? = nil, routing: RunRoute.Setup? = nil) async throws {
+private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: AskOnce.Kinds = AskOnce.Kinds([.order]), grant: GrantOnce.Setup? = nil,
+                   tasks: TaskArrangement? = nil, routing: RunRoute.Setup? = nil) async throws {
     let tell: @Sendable (String) -> Void = { line in if enroll { sayOnStderr(line) } else { say(line) } }
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     let test = try TestCA()
@@ -307,8 +315,10 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, grant: Grant
             }
             tell("the phone's vault answers \(fields.count) field(s); asking it once")
             Task {
+                let kind = askKinds.next()
+                tell("asking for a \(kind.rawValue)")
                 await desk.perform(AskOnce.task) { run in
-                    await AskOnce.ask(run, releaseKey: device.releasePub, tell: tell)
+                    await AskOnce.ask(run, releaseKey: device.releasePub, kind: kind, tell: tell)
                 }
             }
         }
@@ -343,15 +353,74 @@ enum AskOnce {
     /// Its words name no item, size or total, so `auth-sim`'s read of the sheet finds the order
     /// only where the sheet shows it.
     static let task = "Buy three t-shirts, one white in M and two black in L"
-    static let endpoint = "http://shop.threshold.test"
-    static let fields: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
+    nonisolated static let endpoint = "http://shop.threshold.test"
+    nonisolated static let fields: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
     /// The order the ask names, as the shop's signal would: two lines of the catalog's, so the
     /// sheet shows more than one, and the checkout's total.
-    static let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800),
+    nonisolated static let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800),
                                          Commitment.Line(what: "Plain black t-shirt", detail: "L", quantity: 2, unitMinor: 1800)],
                                         total: Commitment.Total(minorUnits: 5400, currency: "USD"))
 
-    static func ask(_ run: LinkDesk.Run, releaseKey: Data, tell: @Sendable (String) -> Void) async {
+    /// One committing kind's ask (milestone 8, B3): where it goes, the fields its site asks for
+    /// from the kind's fill set, and what it commits to, as its site's signal would name it.
+    struct Sample {
+        var endpoint: String
+        var fields: [AutofillField]
+        var commitment: Commitment
+    }
+
+    /// Each committing kind's sample; the order's is milestone 6's.
+    nonisolated static func sample(_ kind: Commitment.Kind) -> Sample? {
+        let tomorrow = Calendar.current.date(bySettingHour: 17, minute: 30, second: 0, of: Date().addingTimeInterval(86_400))!
+        switch kind {
+        case .order: return Sample(endpoint: endpoint, fields: fields, commitment: order)
+        case .booking:
+            return Sample(endpoint: "http://book.threshold.test", fields: [.email, .name, .tel],
+                          commitment: Commitment(kind: .booking, lines: [Commitment.Line(what: "Gentle back massage")],
+                                                 when: DateInterval(start: tomorrow, duration: 3_600), at: "Linden Clinic"))
+        case .message:
+            return Sample(endpoint: "http://talk.threshold.test", fields: [],
+                          commitment: Commitment(kind: .message, to: "Nell", text: "Your parcel is on our doorstep."))
+        case .form:
+            return Sample(endpoint: "http://marrowby-bus-pass.threshold.test", fields: [.email, .name, .postalCode, .streetAddress, .tel],
+                          commitment: Commitment(kind: .form, parts: [Commitment.Part(Commitment.Role.subject, .text("Bus pass application")),
+                                                                      Commitment.Part(Commitment.Role.answer, .text("Monthly"), label: "Pass type")]))
+        case .change:
+            return Sample(endpoint: "http://coastline-rail-changes.threshold.test", fields: [.email, .name],
+                          commitment: Commitment(kind: .change, parts: [Commitment.Part(Commitment.Role.subject, .text("Train booking")),
+                                                                        Commitment.Part(Commitment.Role.reference, .reference("FR-7310")),
+                                                                        Commitment.Part(Commitment.Role.action, .text("Cancel"))]))
+        default: return nil
+        }
+    }
+
+    /// The kinds `--ask-kinds` names, in order: each phone that pairs is asked the next one, the
+    /// last again once they run out.
+    final class Kinds: @unchecked Sendable {
+        private let lock = NSLock()
+        private var left: [Commitment.Kind]
+        private var last: Commitment.Kind
+
+        init(_ kinds: [Commitment.Kind]) {
+            left = kinds
+            last = kinds.last ?? .order
+        }
+
+        func next() -> Commitment.Kind {
+            lock.withLock {
+                guard !left.isEmpty else { return last }
+                last = left.removeFirst()
+                return last
+            }
+        }
+    }
+
+    static func ask(_ run: LinkDesk.Run, releaseKey: Data, kind: Commitment.Kind = .order, tell: @Sendable (String) -> Void) async {
+        guard let sample = sample(kind), CommitmentKinds.descriptor(kind)?.admits(sample.commitment) == true else {
+            await run.update(.failed, detail: "no sample for \(kind.rawValue)")
+            tell("ASK not asked: no showable sample for a \(kind.rawValue)")
+            return
+        }
         await run.update(.working, provider: "test host")
         let context = PhoneContext(run: run)
         let choice: ReleaseChoice
@@ -378,7 +447,7 @@ enum AskOnce {
             return
         }
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
-        let request = AuthorizationRequest(endpoint: endpoint, fields: fields, commitment: order)
+        let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment)
         do {
             try authorizer.choose(choice)
             let line = try await authorizer.withRelease(request) { release in
@@ -386,7 +455,10 @@ enum AskOnce {
                 let proof = authorization.proof.map { _ in "with its proof" } ?? "WITHOUT a proof"
                 // PhoneAuthorizer took it only if its values are exactly these fields, from the
                 // profile and split the ask named.
-                let signed = authorization.commitment == order ? "for the order it asked about (\(order.lines.count) lines and the total)" : "for ANOTHER order"
+                let commitment = sample.commitment
+                let signed = authorization.commitment != commitment ? "for ANOTHER \(kind.rawValue)"
+                    : kind == .order ? "for the order it asked about (\(commitment.lines.count) lines and the total)"
+                    : "for the \(kind.rawValue) it asked about (\(commitment.parts.count) parts)"
                 return "ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key, \(signed)"
             }
             await run.update(.completed, result: "released and checked")

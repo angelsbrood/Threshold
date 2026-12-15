@@ -216,6 +216,11 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # server prints how each ask ended as an "ASK" line. The Simulator enforces no access
     # control, so this checks the flow; the gating is checked on the iPhone (probe 3). A fresh
     # Simulator asks once to allow Face ID for the app; tap Allow, and the grant stays.
+    # Milestone 8, B3: after the order's five rounds, one send for each other committing kind
+    # (booking, message, form, change), the server asking each phone that pairs for the next
+    # kind (--ask-kinds), the sheet read for that kind's parts and its question in its words. A
+    # match is posted again every few seconds until the app moves on (a fresh Simulator's first
+    # Face ID can miss the first post); a non-match is posted once.
     device=$(simulator)
     bin=$("$0" host)
     app=$("$0" ios-app simulator)
@@ -227,28 +232,43 @@ print(paired, spent, peers)' "$material/link.jsonl")
     xcrun simctl install "$device" "$app" >&2
     xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
     xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChanged
-    coproc "$bin" link serve --test --enroll --ask --out "$material" 2>"$material/server.txt"
+    rounds=(approve:order send:order late:order decline:order nomatch:order send:booking send:message send:form send:change)
+    kinds=${(j:,:)${rounds[@]#*:}}
+    coproc "$bin" link serve --test --enroll --ask --ask-kinds "$kinds" --out "$material" 2>"$material/server.txt"
     server=$!
     trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
     failures=0
-    for mode in approve send late decline nomatch; do
+    for round in $rounds; do
+      mode=${round%%:*}
+      kind=${round#*:}
       read -r -t 30 -p payload || { print -u2 "No pairing code came from threshold-dev link serve --test --enroll --ask."; exit 1; }
-      print -u2 "[auth-sim] $mode"
+      print -u2 "[auth-sim] $mode, $kind"
       asks_before=$(grep -c '^\[link\] ASK ' "$material/server.txt" || true)
       ( sleep 180; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
       watchdog=$!
-      : > "$material/$mode.txt"
+      log=$material/$mode-$kind.txt
+      : > "$log"
       xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
           -ThresholdPairSim "$payload" -ThresholdAuthSim "$mode" -ThresholdSeedHousehold 2>&1 |
         while IFS= read -r line; do
           line=${line%$'\r'}
           [[ $line == PAIRSIM* || $line == AUTHSIM* ]] || continue
-          print -r -- "$line" >> "$material/$mode.txt"
+          print -r -- "$line" >> "$log"
           print -u2 -r -- "$line"
           case $line in
-            "AUTHSIM AWAIT "*)
-              kind=${line#AUTHSIM AWAIT }
-              ( sleep 1.5; xcrun simctl spawn "$device" notifyutil -p "com.apple.BiometricKit_Sim.pearl.$kind" ) &
+            "AUTHSIM AWAIT match")
+              # Posted again until the app prints its next line, so one that came before the
+              # Face ID sheet still lands; a later AWAIT starts its own.
+              awaited=$(wc -l < "$log")
+              ( sleep 1.5
+                for _ in {1..6}; do
+                  (( $(wc -l < "$log") > awaited )) && break
+                  xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit_Sim.pearl.match
+                  sleep 2.5
+                done ) &
+              ;;
+            "AUTHSIM AWAIT nomatch")
+              ( sleep 1.5; xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit_Sim.pearl.nomatch ) &
               ;;
             "AUTHSIM SHOT "*)
               # The sheet's stage, named (milestone 6: arrived, reviewing, sent). A foldable
@@ -264,9 +284,9 @@ print(paired, spent, peers)' "$material/link.jsonl")
           esac
         done
       kill $watchdog 2>/dev/null || true
-      lines=$(<"$material/$mode.txt")
-      [[ $lines == *"PAIRSIM done"* ]] || { print -u2 "[auth-sim] FAIL $mode: the app didn't finish"; failures=$((failures + 1)); }
-      [[ $lines == *"AUTHSIM PASS the ask came"* ]] || { print -u2 "[auth-sim] FAIL $mode: no ask came"; failures=$((failures + 1)); }
+      lines=$(<"$log")
+      [[ $lines == *"PAIRSIM done"* ]] || { print -u2 "[auth-sim] FAIL $mode, $kind: the app didn't finish"; failures=$((failures + 1)); }
+      [[ $lines == *"AUTHSIM PASS the ask came"* ]] || { print -u2 "[auth-sim] FAIL $mode, $kind: no ask came"; failures=$((failures + 1)); }
       [[ $lines != *" FAIL "* ]] || failures=$((failures + 1))
       # The server's side: one more ASK line, and how it ended.
       for _ in {1..40}; do
@@ -275,14 +295,16 @@ print(paired, spent, peers)' "$material/link.jsonl")
       done
       ask=$(grep '^\[link\] ASK ' "$material/server.txt" | tail -n +$((asks_before + 1)) | head -1)
       print -u2 -r -- "[auth-sim] the server: ${ask:-no ASK line}"
-      case $mode in
-        approve|send|late) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key, for the order it asked about (2 lines and the total)" ;;
+      case $mode:$kind in
+        approve:order|send:order|late:order) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key, for the order it asked about (2 lines and the total)" ;;
+        send:*) wanted="with its proof, verified against the paired release key, for the $kind it asked about (" ;;
         *)       wanted="ASK no release: declined on the iPhone (the person tapped Don't Send)" ;;
       esac
-      [[ $ask == *"$wanted"* ]] || { print -u2 "[auth-sim] FAIL $mode: the server's ASK line isn't \"$wanted\""; failures=$((failures + 1)); }
+      [[ $ask == *"$wanted"* && ( $mode != send || $ask == "[link] ASK released: faceID, "* ) ]] ||
+        { print -u2 "[auth-sim] FAIL $mode, $kind: the server's ASK line isn't \"$wanted\""; failures=$((failures + 1)); }
       # Before it, the context and the question (milestone 5, item 2): Studio, Don't for the entry.
       [[ $(grep '^\[link\] QUESTION ' "$material/server.txt" | tail -n +$((asks_before + 1)) | head -1) == *"QUESTION answered: another profile, 0 of 1 ask-first entry allowed"* ]] ||
-        { print -u2 "[auth-sim] FAIL $mode: the server's QUESTION line isn't the answer given"; failures=$((failures + 1)); }
+        { print -u2 "[auth-sim] FAIL $mode, $kind: the server's QUESTION line isn't the answer given"; failures=$((failures + 1)); }
     done
     if (( failures > 0 )); then
       print -u2 "[auth-sim] $failures check(s) failed"
@@ -406,7 +428,9 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # shared log for a measured pass first, and shut the Simulator down after.
     # TASK_SIM_JUDGE=scripted uses the phone's scripted judge, for a Simulator without Apple's
     # on-device model. TASK_SIM_ROUTE=flat|kind-first routes each task on the development site
-    # book first (milestone 8, B2); off, the default, runs it on the shop.
+    # book first (milestone 8, B2); off, the default, runs it on the shop. TASK_SIM_ASKS is the
+    # asks instead of the shop's two, a JSON list of {"ask": …} with "ends": "no-site" on one
+    # that fits no site (milestone 8, B3), all of them sent unless TASK_SIM_COUNT says fewer.
     device=$(simulator)
     bin=$("$0" host)
     app=$("$0" ios-app simulator)
@@ -416,6 +440,11 @@ print(paired, spent, peers)' "$material/link.jsonl")
     arrangement=${TASK_SIM_ARRANGEMENT:-L·–·I}
     layer=${TASK_SIM_LOCAL:-omlx}
     count=${TASK_SIM_COUNT:-$([[ $layer == scripted ]] && echo 2 || echo 1)}
+    if [[ -n ${TASK_SIM_ASKS:-} ]]; then
+      asks=$(/usr/bin/python3 -I -c 'import json,sys; a=json.loads(sys.argv[1]); assert isinstance(a, list) and a and all(isinstance(x, dict) and isinstance(x.get("ask"), str) for x in a); print(len(a))' "$TASK_SIM_ASKS") ||
+        { print -u2 "TASK_SIM_ASKS is a JSON list of {\"ask\": …}, with \"ends\": \"no-site\" on one that fits no site"; exit 64; }
+      count=${TASK_SIM_COUNT:-$asks}
+    fi
     route=${TASK_SIM_ROUTE:-off}
     judge=()
     [[ ${TASK_SIM_JUDGE:-model} == scripted ]] && judge=(-ThresholdScriptedJudge)
@@ -433,7 +462,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     ( sleep 1560; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
     watchdog=$!
     : > "$material/app.txt"
-    xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
+    SIMCTL_CHILD_THRESHOLD_TASK_SIM_ASKS=${TASK_SIM_ASKS:-} xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
         -ThresholdPairSim "$payload" -ThresholdTaskSim "$count" -ThresholdSeedHousehold $judge 2>&1 |
       while IFS= read -r line; do
         line=${line%$'\r'}
@@ -464,6 +493,10 @@ print(paired, spent, peers)' "$material/link.jsonl")
     (( passed == count )) || { print -u2 "[task-sim] FAIL $passed of $count run(s) passed every check"; failures=$((failures + 1)); }
     ! grep -qE "row 14 on the executor's wire: (failed|not in the report)" "$material/server.txt" ||
       { print -u2 "[task-sim] FAIL row 14 on the local executor's wire"; failures=$((failures + 1)); }
+    # The sitting's read of the cards (milestone 8, B3): each run's card in the app's own
+    # cards.json, found by its task's id and checked against its site's records.
+    "$bin" phone cards --simulator "$device" --runs "$material" --newest "$count" >&2 ||
+      { print -u2 "[task-sim] FAIL the cards in the app's store don't match the runs"; failures=$((failures + 1)); }
     if (( failures > 0 )); then
       print -u2 "[task-sim] $failures check(s) failed; the server's lines and the runs are in $material"
       exit 1

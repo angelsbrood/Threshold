@@ -11,8 +11,67 @@ struct PhoneCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "phone",
         abstract: "Checks on the paired iPhone's side, through devicectl.",
-        subcommands: [Scan.self]
+        subcommands: [Scan.self, Cards.self]
     )
+
+    struct Cards: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Check the newest phone runs' cards in the phone's own card store (milestone 8, B3).",
+            discussion: """
+                Pulls the app's cards.json from the iPhone (--device, through devicectl) or a Simulator (--simulator), \
+                reads it, and deletes the copy. Each run's card is found by its task's id, which the run's report names, \
+                and what the card says the task did is checked against what the run's site confirmed from its own \
+                records: a committing kind's reference, commitment, Face ID release and host, or an answer's rows. \
+                Prints counts and verdicts, never a value; exits 1 if a check fails.
+                """
+        )
+
+        @Option(help: "The iPhone: its UDID, or anything devicectl's --device takes.") var device: String?
+        @Option(help: "A Simulator's UDID, instead of --device.") var simulator: String?
+        @Option(help: "The app's bundle identifier.") var bundle = "moon.Threshold"
+        @Option(help: "How many of the newest phone runs to check.") var newest = 3
+        @Option(help: "The folder the runs are in: Threshold's own runs folder by default.") var runs: String?
+
+        func validate() throws {
+            guard (device == nil) != (simulator == nil) else { throw ValidationError("give --device or --simulator, one of them") }
+            guard newest > 0 else { throw ValidationError("--newest is at least 1") }
+        }
+
+        func run() async throws {
+            let pulled = FileManager.default.temporaryDirectory.appending(path: "threshold-cards-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: pulled, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: pulled) }
+            let source = "Library/Application Support/cards.json"
+            if let device {
+                try PhoneScan.devicectl(["device", "copy", "from", "--device", device, "--domain-type", "appDataContainer", "--domain-identifier", bundle,
+                                         "--source", source, "--destination", pulled.appending(path: "cards.json").path])
+            } else if let simulator {
+                let container = try PhoneScan.simctl(["get_app_container", simulator, bundle, "data"]).trimmingCharacters(in: .whitespacesAndNewlines)
+                try FileManager.default.copyItem(at: URL(filePath: container).appending(path: source), to: pulled.appending(path: "cards.json"))
+            }
+            let cards = try CardsCheck.cards(Data(contentsOf: pulled.appending(path: "cards.json")))
+            let root = runs.map { URL(filePath: $0) } ?? ThresholdPaths.runs
+            // A phone run's report names its card; the folders' names start with their stamp.
+            let folders = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+                .filter { folder in
+                    let report = (try? String(contentsOf: folder.appending(path: "report.txt"), encoding: .utf8)) ?? ""
+                    return report.hasPrefix("card: ") || report.contains("\ncard: ")
+                }
+                .sorted { $0.lastPathComponent > $1.lastPathComponent }
+                .prefix(newest)
+            print("[cards] \(cards.count) card(s) on the phone; the newest \(folders.count) phone run(s) in \(root.path)")
+            var failures = folders.isEmpty ? 1 : 0
+            if folders.isEmpty { print("[cards] FAIL no phone run's report names a card") }
+            for folder in folders {
+                print("[cards] == \(folder.lastPathComponent)")
+                let verdict = CardsCheck.check(run: folder, cards: cards)
+                for line in verdict.lines { print("[cards]    \(line)") }
+                failures += verdict.failures
+            }
+            print("[cards] \(failures == 0 ? "every check passed" : "\(failures) check(s) failed")")
+            if failures > 0 { throw ExitCode(1) }
+        }
+    }
 
     struct Scan: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
@@ -125,6 +184,25 @@ struct PhoneScan {
     }
 
     private func devicectl(_ arguments: [String]) throws {
+        try Self.devicectl(arguments)
+    }
+
+    /// `xcrun simctl` with `arguments`: what it printed on stdout.
+    static func simctl(_ arguments: [String]) throws -> String {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/xcrun")
+        process.arguments = ["simctl"] + arguments
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw ValidationError("simctl \(arguments.first ?? "") failed (\(process.terminationStatus))") }
+        return printed
+    }
+
+    static func devicectl(_ arguments: [String]) throws {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/xcrun")
         process.arguments = ["devicectl"] + arguments + ["--quiet", "--timeout", "120"]

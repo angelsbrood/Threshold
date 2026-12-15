@@ -259,6 +259,9 @@ public struct PhoneTask {
         options.context = context
         // The ledger's line for the task (milestone 7, A6): the card's id, and the pushes so far.
         options.taskID = run.task.id
+        // The report names the card too (milestone 8, B3), so the sitting's read of the phone's
+        // cards finds each run's by its task's id.
+        options.notes.append("card: \(run.task.id.uuidString)")
         // A reply from the card's Reply (milestone 7, A7): a new task on the first one's thread.
         options.thread = run.task.thread
         let task = run.task.id, pushed = pushed
