@@ -97,6 +97,19 @@ private func probeOutline(_ options: Probe.OutlinePlumbing) async throws {
             let outcome = try await TaskLoop.run(settings, screen: screen, provider: walk, checkout: watch, frames: frames, requests: requests)
             run.note("the loop: \(outcome.endState), \(outcome.requests) steps; the walk: \(walk.notes.joined(separator: "; "))")
             run.check(outcome.endState == .readyForAuthorization, "the walk reaches the commitment page through the outline, and the site's signal ends the loop")
+            // C3: what the handlers find on the real commitment page by its structure, as the room's
+            // reader gives it (found only: none acts here).
+            if let read = screen.read {
+                let tokens = read.elements.filter { !$0.structure.autocomplete.isEmpty }.count
+                run.check(tokens > 0, "the reader gives the handlers each element's structure: \(tokens) fields with autocomplete tokens on the commitment page")
+                do {
+                    let found = try OutlineHandlers(list: .booking, signInOrigin: nil, deciders: .init()).find(read)
+                    let kinds = Dictionary(grouping: found, by: \.kind).map { "\($0.key.rawValue) \($0.value.count)" }.sorted()
+                    run.note("C3, the handlers on the commitment page: " + (kinds.isEmpty ? "none found" : kinds.joined(separator: ", ")))
+                } catch {
+                    run.note("C3, the handlers would stop on the commitment page: \(error)")
+                }
+            }
 
             // C. What the agent saw, and what it could do.
             let drawn = Set(screen.drawn)

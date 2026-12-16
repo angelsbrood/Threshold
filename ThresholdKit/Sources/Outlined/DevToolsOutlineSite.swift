@@ -223,8 +223,41 @@ public final class DevToolsOutlineSite: OutlineSite {
           };
           const text = e => (e.innerText || e.textContent || '').replace(/\\s+/g, ' ').trim();
           const labelOf = e => (e.labels && e.labels[0] ? text(e.labels[0]) : '') || e.getAttribute('aria-label') || e.placeholder || '';
+          // The handlers' structure (C3): the control, its form, its choice, the date or time it states.
+          const forms = Array.from(document.forms);
+          const groups = new Map();
+          const inputOf = e => e.matches('label.choice') ? e.querySelector('input') : e;
+          const groupOf = e => {
+            let key = null;
+            const input = inputOf(e);
+            if (e instanceof HTMLOptionElement) key = e.closest('select');
+            else if (e instanceof HTMLSelectElement) key = e;
+            else if (input && input.type === 'radio') key = forms.indexOf(input.form) + ':' + input.name;
+            else if (e.tagName === 'A' || e.tagName === 'BUTTON') key = e.closest('ul,ol,table,[role=list]');
+            if (key === null) return null;
+            if (!groups.has(key)) groups.set(key, groups.size);
+            return groups.get(key);
+          };
+          const stated = /^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2})?)?$|^\\d{2}:\\d{2}$/;
+          const whenOf = e => {
+            const time = e.matches('time[datetime]') ? e : e.querySelector('time[datetime]');
+            if (time) return time.getAttribute('datetime');
+            const input = inputOf(e);
+            const value = e instanceof HTMLOptionElement ? e.value : (input && input.type === 'radio' ? input.value : '');
+            return value && stated.test(value) ? value : null;
+          };
+          const controlOf = e => e instanceof HTMLSelectElement ? 'select' : e.tagName === 'TEXTAREA' ? 'textarea'
+            : e.tagName === 'INPUT' ? (e.type || 'text') : e.matches('label.choice') ? 'radio' : '';
+          const structureOf = e => {
+            const input = inputOf(e) || e;
+            const form = input.form || null;
+            return {autocomplete: (input.getAttribute('autocomplete') || '').toLowerCase().split(/\\s+/).filter(t => t),
+                    control: controlOf(e), required: !!input.required, form: form ? forms.indexOf(form) : null,
+                    group: groupOf(e), when: whenOf(e)};
+          };
           return this.map(e => {
-            const base = {type: e.type || '', autocomplete: e.getAttribute ? (e.getAttribute('autocomplete') || '') : '', focused: e === document.activeElement, depth: 0};
+            const base = {type: e.type || '', autocomplete: e.getAttribute ? (e.getAttribute('autocomplete') || '') : '', focused: e === document.activeElement, depth: 0,
+                          structure: structureOf(e)};
             if (e instanceof HTMLOptionElement) return {...base, kind: 'option', text: text(e), selected: e.selected, depth: 1, focused: false};
             if (e.matches('label.choice')) {
               const input = e.querySelector('input');
@@ -259,6 +292,18 @@ public final class DevToolsOutlineSite: OutlineSite {
         """
 
     static func element(_ described: JSONValue) -> PageElement {
+        var element = kindOf(described)
+        element.structure = structure(described["structure"])
+        return element
+    }
+
+    static func structure(_ value: JSONValue?) -> PageStructure {
+        guard let value else { return PageStructure() }
+        return PageStructure(autocomplete: value["autocomplete"]?.array?.compactMap(\.string) ?? [], control: value["control"]?.string ?? "",
+                             required: value["required"]?.bool ?? false, form: value["form"]?.int, group: value["group"]?.int, when: value["when"]?.string)
+    }
+
+    static func kindOf(_ described: JSONValue) -> PageElement {
         let text = described["text"]?.string ?? ""
         let focused = described["focused"]?.bool ?? false
         let depth = UInt8(clamping: described["depth"]?.int ?? 0)

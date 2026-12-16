@@ -46,6 +46,9 @@ public final class OutlineScreen: Screen {
     public static let rowsPerScrollStep = 3
 
     private let site: any OutlineSite
+    /// The handlers (C3), run on every page read before its outline is built; nil: none, as in
+    /// P4's probes, whose stand-ins mark the page themselves.
+    public var handlers: OutlineHandlers?
     public private(set) var outline: Outline?
     private var handles: [OutlineElement.ID: Int] = [:]
     /// Threshold's own read of the page the outline was built from: its words stay on Threshold's
@@ -178,8 +181,16 @@ public final class OutlineScreen: Screen {
 
     /// Reads the real page, writes its outline and draws it. A new page starts at its top.
     private func rebuild(navigated: Bool) async throws {
-        let page = try await site.read()
+        var page = try await site.read()
         guard page.origin == origin else { throw Stop(description: "a page off the site's origin") }
+        // Stage 3: the handlers, on the real page, before it's outlined.
+        if let handlers {
+            do {
+                page = try await handlers.run(on: page, site: site)
+            } catch let stop as OutlineHandlers.Stop {
+                throw Stop(description: stop.description)
+            }
+        }
         let samePage = !navigated && page.path == read?.path
         let built: OutlineBuilder.Built
         do {

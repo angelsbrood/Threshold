@@ -21,6 +21,9 @@ public struct PageElement: Sendable, Equatable {
     public var focused: Bool
     /// What a handler did with it (DESIGN-Outline, section 6), or nil.
     public var handled: Handling?
+    /// What the handlers read of its structure (milestone 8, C3): Threshold's side only, never
+    /// drawn and never in the outline.
+    public var structure: PageStructure
 
     /// A handler's mark on an element: drawn as Threshold's chip, and the agent's actions on it
     /// refused, but for a click on a link or button Threshold chose, which goes on.
@@ -33,7 +36,8 @@ public struct PageElement: Sendable, Equatable {
     }
 
     public init(kind: OutlineKind, text: String, hint: OutlineFieldHint? = nil, value: Value = .none, depth: UInt8 = 0, focused: Bool = false,
-                handled: Handling? = nil) {
+                handled: Handling? = nil, structure: PageStructure = PageStructure()) {
+        self.structure = structure
         self.kind = kind
         self.text = text
         self.hint = hint
@@ -41,6 +45,34 @@ public struct PageElement: Sendable, Equatable {
         self.depth = depth
         self.focused = focused
         self.handled = handled
+    }
+}
+
+/// An element's structure as the handlers read it in Threshold's room (DESIGN-Outline, section
+/// 6): what triggers a handler is structure, never a model and never the page's words alone.
+public struct PageStructure: Sendable, Equatable {
+    /// The `autocomplete` attribute's tokens, lower case.
+    public var autocomplete: [String]
+    /// A control's type: an input's (`password`, `file`, `number`, `date`, `radio`, …),
+    /// `textarea`, `select`, or empty for anything else.
+    public var control: String
+    public var required: Bool
+    /// Its form, by its place among the page's forms, or nil.
+    public var form: Int?
+    /// The choice it's part of, by the page's count of them: a select and its options, a radio
+    /// group, or the links or buttons of one list. Nil: none.
+    public var group: Int?
+    /// The date or time it stands for, as the page states it (a `datetime`, or a date or time
+    /// control's or option's value), or nil.
+    public var when: String?
+
+    public init(autocomplete: [String] = [], control: String = "", required: Bool = false, form: Int? = nil, group: Int? = nil, when: String? = nil) {
+        self.autocomplete = autocomplete
+        self.control = control
+        self.required = required
+        self.form = form
+        self.group = group
+        self.when = when
     }
 }
 

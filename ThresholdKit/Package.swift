@@ -173,7 +173,7 @@ let package = Package(
         .target(name: "Outline"),
         // The outlined site (milestone 8, track C): the screen an agent drives there, which draws
         // the outline and maps each action to the real page in Threshold's room, over the pipe.
-        .target(name: "Outlined", dependencies: ["Outline", "Loop", "CleanRoom", "Envelope"]),
+        .target(name: "Outlined", dependencies: ["Outline", "Loop", "CleanRoom", "Envelope", "Fields"]),
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),

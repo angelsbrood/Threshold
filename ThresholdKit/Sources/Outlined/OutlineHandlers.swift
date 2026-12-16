@@ -1,0 +1,313 @@
+import Fields
+import Foundation
+import Outline
+
+/// The handlers (DESIGN-Outline, section 6; milestone 8, C3): after every step, before the
+/// outline is rebuilt, each one looks for its structure on the real page in Threshold's room. None
+/// is triggered by a model, and none by the page's words alone. They make the outline useful; its
+/// safety doesn't depend on them, but for failing closed: a required field the agent can't read
+/// that no handler fills, a password field anywhere but the sign-in's own page, or a decision
+/// declined, ends the run.
+@MainActor
+public final class OutlineHandlers {
+    public enum Kind: String, Sendable, Codable, CaseIterable {
+        case signIn, choice, dateAndTime, count, note, attachment, details
+    }
+
+    /// Who decided a handler's firing.
+    public enum Decider: String, Sendable, Codable {
+        /// Code, from structure and the grants' answers.
+        case code
+        case localLayer
+        case person
+        /// Nothing is decided on the outline: the handoff fills it after the release's Face ID.
+        case handoff
+    }
+
+    /// What the site learns of a firing, and when (section 6.1).
+    public enum Disclosure: String, Sendable, Codable {
+        /// The account's sign-in, after the sign-in's Face ID.
+        case signIn
+        /// A choice the site holds as a draft until the person books: a line of the commitment.
+        case draft
+        /// The person's own content, after the release's Face ID, in the handoff.
+        case afterRelease
+    }
+
+    /// A handler's structure found on a page: its elements, by their index in the read.
+    public struct Found: Sendable, Equatable {
+        public var kind: Kind
+        public var elements: [Int]
+        /// For a choice, a date and time or a count: its options, by index in the read; empty
+        /// for a field.
+        public var options: [Int]
+    }
+
+    /// One firing, as the outline's log keeps it: counts and kinds, never a string.
+    public struct Firing: Sendable, Equatable, Codable {
+        public var kind: Kind
+        public var elements: Int
+        public var decidedBy: Decider
+        public var disclosure: Disclosure
+    }
+
+    /// Ends the run: nothing is disclosed beyond what the log shows.
+    public struct Stop: Error, CustomStringConvertible, Equatable {
+        public var description: String
+    }
+
+    /// What a choice's decider is shown: its options' words, on Threshold's side.
+    public struct Choice: Sendable, Equatable {
+        public var kind: Kind
+        public var options: [String]
+        /// The heading above it, for the local layer's and the phone's question.
+        public var heading: String
+    }
+
+    public struct Pick: Sendable, Equatable {
+        public var index: Int
+        public var by: Decider
+
+        public init(index: Int, by: Decider) {
+            self.index = index
+            self.by = by
+        }
+    }
+
+    /// The account's sign-in for the site's own page, released by the sign-in's Face ID.
+    public struct Credential: Sendable {
+        public var username: String
+        public var password: String
+        public var code: String?
+
+        public init(username: String, password: String, code: String? = nil) {
+            self.username = username
+            self.password = password
+            self.code = code
+        }
+    }
+
+    /// Who decides each firing, set by the run: nil, a handler with no decider stops the run
+    /// when its structure appears.
+    public struct Deciders {
+        /// The site's sign-in, after Face ID; nil: declined.
+        public var credential: (@MainActor (_ origin: String) async throws -> Credential?)?
+        /// A choice's, a time's or a count's option; nil: no pick.
+        public var pick: (@MainActor (Choice) async throws -> Pick?)?
+        /// A free date, time or count field's value; nil: none.
+        public var value: (@MainActor (Kind, OutlineFieldKind) async throws -> String?)?
+
+        public init(credential: (@MainActor (String) async throws -> Credential?)? = nil, pick: (@MainActor (Choice) async throws -> Pick?)? = nil,
+                    value: (@MainActor (Kind, OutlineFieldKind) async throws -> String?)? = nil) {
+            self.credential = credential
+            self.pick = pick
+            self.value = value
+        }
+    }
+
+    public let list: WordList
+    /// The origin of the site's entry in the vault's sign-ins compartment, or nil: no sign-in.
+    public let signInOrigin: String?
+    public var deciders: Deciders
+    public private(set) var fired: [Firing] = []
+    /// What's been decided, by page, kind and first element, so a page read again isn't asked
+    /// again: an option's index, or a field filled.
+    private var decided: [String: Pick] = [:]
+
+    public init(list: WordList, signInOrigin: String?, deciders: Deciders) {
+        self.list = list
+        self.signInOrigin = signInOrigin
+        self.deciders = deciders
+    }
+
+    // MARK: - Finding
+
+    /// The tokens of the personal details the filler fills in the handoff: the fill sets'
+    /// fields, never a sign-in's.
+    static let signInFields: Set<AutofillField> = [.username, .currentPassword, .newPassword, .oneTimeCode]
+
+    static func field(_ structure: PageStructure) -> AutofillField? {
+        structure.autocomplete.last.flatMap(AutofillField.init(rawValue:))
+    }
+
+    /// Whether the agent can read it: a label of listed words only.
+    func readable(_ text: String) -> Bool {
+        let tokens = list.tokens(text)
+        return !tokens.isEmpty && !tokens.contains(.unlisted)
+    }
+
+    /// Each handler's structure on the page, each element in one at most, or the stop that ends
+    /// the run. Pure: the tests drive it with pages and mutations of them.
+    public func find(_ page: PageRead) throws -> [Found] {
+        let elements = page.elements
+        var found: [Found] = []
+        var taken = Set<Int>()
+        func take(_ kind: Kind, _ indices: [Int], options: [Int] = []) {
+            found.append(Found(kind: kind, elements: indices, options: options))
+            taken.formUnion(indices)
+            taken.formUnion(options)
+        }
+        let fields = elements.indices.filter { if case .field = elements[$0].kind { true } else { false } }
+
+        // The sign-in: a password field with a username field and nothing else, in one form, on
+        // the sign-in's own origin; or a lone one-time code there.
+        for index in fields where elements[index].structure.control == "password" {
+            let structure = elements[index].structure
+            if structure.autocomplete.contains(AutofillField.newPassword.rawValue) { throw Stop(description: "a new-password field") }
+            guard let signInOrigin, page.origin == signInOrigin else { throw Stop(description: "a password field off the sign-in's own page") }
+            let others = fields.filter { $0 != index && elements[$0].structure.form == structure.form }
+            let usernames = others.filter { [.username, .email].contains(Self.field(elements[$0].structure)) }
+            guard structure.form != nil, usernames.count == 1, others.count == 1 else { throw Stop(description: "a password field beside other fields") }
+            take(.signIn, usernames + [index])
+        }
+        if let signInOrigin, page.origin == signInOrigin {
+            for index in fields where !taken.contains(index) && Self.field(elements[index].structure) == .oneTimeCode {
+                let form = elements[index].structure.form
+                if form != nil, fields.filter({ $0 != index && elements[$0].structure.form == form }).isEmpty { take(.signIn, [index]) }
+            }
+        }
+
+        // Words the site needs from the person, an attachment and their details: decided in the
+        // handoff, after the release's Face ID.
+        for index in fields where !taken.contains(index) {
+            let structure = elements[index].structure
+            if structure.control == "textarea" { take(.note, [index]) }
+            else if structure.control == "file" || elements[index].kind == .field(.file) { take(.attachment, [index]) }
+            else if let field = Self.field(structure), !Self.signInFields.contains(field) { take(.details, [index]) }
+        }
+
+        // A date or time field, then the choices: a select, a radio group or a list of links or
+        // buttons. A group whose options all state a date or time is a time's; one whose options
+        // are all whole numbers is a count's; one with an option the agent can't read is a
+        // choice's. A group the agent can read is the agent's.
+        for index in fields where !taken.contains(index) {
+            switch elements[index].kind {
+            case .field(.date), .field(.time): take(.dateAndTime, [index])
+            default:
+                if [.date, .time, .dateAndTime].contains(elements[index].hint) { take(.dateAndTime, [index]) }
+            }
+        }
+        let groups = Dictionary(grouping: elements.indices.filter { !taken.contains($0) && elements[$0].structure.group != nil }) { elements[$0].structure.group! }
+        for group in groups.keys.sorted() {
+            let members = groups[group]!
+            let options = members.filter { elements[$0].kind == .option || elements[$0].kind == .link || elements[$0].kind == .button }
+            let holder = members.filter { !options.contains($0) }
+            guard options.count >= 2 else { continue }
+            if options.allSatisfy({ elements[$0].structure.when != nil }) {
+                take(.dateAndTime, holder, options: options)
+            } else if options.allSatisfy({ Int(elements[$0].text.trimmingCharacters(in: .whitespaces)) != nil }) {
+                take(.count, holder, options: options)
+            } else if !options.allSatisfy({ readable(elements[$0].text) }) {
+                take(.choice, holder, options: options)
+            }
+        }
+        // A number field the agent can't read is a count's.
+        for index in fields where !taken.contains(index) && elements[index].kind == .field(.number) && !readable(elements[index].text) {
+            take(.count, [index])
+        }
+
+        // Fail closed: a required field the agent can't read, that no handler fills.
+        let unfilled = fields.filter { !taken.contains($0) && elements[$0].structure.required && !readable(elements[$0].text) }
+        if !unfilled.isEmpty {
+            throw Stop(description: "outlineUnfilled: \(unfilled.count) required field\(unfilled.count == 1 ? "" : "s") the agent can't read and no handler fills")
+        }
+        return found
+    }
+
+    // MARK: - Running
+
+    /// Finds each handler's structure on the page, has it decided and applied on the real page,
+    /// and returns the page read again with the handlers' marks, for the builder.
+    public func run(on page: PageRead, site: any OutlineSite) async throws -> PageRead {
+        let found = try find(page)
+        guard !found.isEmpty else { return page }
+        var changed = false
+        var marks: [Int: PageElement.Handling] = [:]
+        for item in found {
+            let key = "\(page.path)#\(item.kind.rawValue)#\((item.elements + item.options).min() ?? 0)"
+            switch item.kind {
+            case .note, .attachment, .details:
+                for index in item.elements { marks[index] = .filledByThreshold }
+                if decided[key] == nil { log(item, by: .handoff, .afterRelease); decided[key] = Pick(index: 0, by: .handoff) }
+            case .signIn:
+                for index in item.elements { marks[index] = .filledByThreshold }
+                guard decided[key] == nil else { continue }
+                guard let credential = try await deciders.credential?(page.origin) else { throw Stop(description: "the sign-in was declined") }
+                for index in item.elements {
+                    let value: String? = switch Self.field(page.elements[index].structure) {
+                    case .oneTimeCode?: credential.code
+                    case .currentPassword?: credential.password
+                    default: page.elements[index].structure.control == "password" ? credential.password : credential.username
+                    }
+                    guard let value else { throw Stop(description: "the sign-in has no one-time code") }
+                    try await site.focus(index)
+                    try await site.insert(value)
+                }
+                changed = true
+                decided[key] = Pick(index: 0, by: .code)
+                log(item, by: .code, .signIn)
+            case .choice, .dateAndTime, .count:
+                if item.options.isEmpty {
+                    // A free field: a value of its kind.
+                    guard let index = item.elements.first, case .field(let field) = page.elements[index].kind else { continue }
+                    marks[index] = .filledByThreshold
+                    guard decided[key] == nil else { continue }
+                    guard let value = try await deciders.value?(item.kind, field) else {
+                        throw Stop(description: "nothing decided a \(item.kind == .count ? "count" : "date or time") the agent can't fill")
+                    }
+                    try await site.focus(index)
+                    try await site.insert(value)
+                    changed = true
+                    decided[key] = Pick(index: 0, by: .code)
+                    log(item, by: .code, .draft)
+                    continue
+                }
+                let pick: Pick
+                if let earlier = decided[key] {
+                    pick = earlier
+                } else {
+                    let heading = Self.heading(above: item.options[0], in: page)
+                    guard let made = try await deciders.pick?(Choice(kind: item.kind, options: item.options.map { page.elements[$0].text }, heading: heading)),
+                          item.options.indices.contains(made.index) else {
+                        throw Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read")
+                    }
+                    pick = made
+                    decided[key] = made
+                    log(item, by: made.by, .draft)
+                    // A select's option or a radio is chosen here; a link or button is the
+                    // agent's to follow, marked.
+                    let chosen = item.options[made.index]
+                    if page.elements[chosen].kind == .option {
+                        try await site.click(chosen)
+                        changed = true
+                    }
+                }
+                for (place, index) in item.options.enumerated() {
+                    marks[index] = place == pick.index ? (pick.by == .person ? .chosenByYou : .chosenByThreshold) : .handledElsewhere
+                }
+                for index in item.elements { marks[index] = .handledElsewhere }
+            }
+        }
+        var marked = page
+        if changed {
+            _ = try await site.settle()
+            let again = try await site.read()
+            // The page must be the same one, with its elements where they were, for the marks.
+            guard again.origin == page.origin, again.path == page.path, again.elements.count == page.elements.count else {
+                throw Stop(description: "the page changed under a handler")
+            }
+            marked = again
+        }
+        for (index, mark) in marks where marked.elements.indices.contains(index) { marked.elements[index].handled = mark }
+        return marked
+    }
+
+    private func log(_ item: Found, by: Decider, _ disclosure: Disclosure) {
+        fired.append(Firing(kind: item.kind, elements: item.elements.count + item.options.count, decidedBy: by, disclosure: disclosure))
+    }
+
+    /// The nearest heading before the element: the choice's question, on Threshold's side.
+    static func heading(above index: Int, in page: PageRead) -> String {
+        page.elements[..<index].last { if case .heading = $0.kind { true } else { false } }?.text ?? ""
+    }
+}
