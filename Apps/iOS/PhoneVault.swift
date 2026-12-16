@@ -106,6 +106,11 @@ final class PhoneVault {
 
     /// `profile`'s values for `fields`, read with `context`, which Face ID evaluated. A read
     /// that works means the profile's values are readable under the current face: its flag goes.
+    /// A sign-in entry's values (milestone 8, C3), read with `context`, which Face ID evaluated.
+    func signInValues(_ fields: [AutofillField], of entry: UUID, context: LAContext) throws -> [LinkWire.ReleasedValue] {
+        try items.signInValues(fields, of: entry, context: context)
+    }
+
     func values(_ fields: [AutofillField], of profile: UUID, context: LAContext) throws -> [LinkWire.ReleasedValue] {
         let values = try items.values(fields, of: profile, context: context)
         if state?.faceChanged.contains(profile) == true {

@@ -119,9 +119,19 @@ struct Vault: VaultItems {
     /// evaluated. The context is set not to prompt, so without that evaluation every read fails.
     func values(_ fields: [AutofillField], of profile: UUID, services: VaultServices = .product,
                 context: LAContext) throws -> [LinkWire.ReleasedValue] {
+        try values(fields, account: profile, in: services(.profiles), context: context)
+    }
+
+    /// The values of a sign-in entry's `fields` (milestone 8, C3), read as a profile's are.
+    func signInValues(_ fields: [AutofillField], of entry: UUID, services: VaultServices = .product,
+                      context: LAContext) throws -> [LinkWire.ReleasedValue] {
+        try values(fields, account: entry, in: services(.signIns), context: context)
+    }
+
+    private func values(_ fields: [AutofillField], account owner: UUID, in service: String, context: LAContext) throws -> [LinkWire.ReleasedValue] {
         context.interactionNotAllowed = true
         return try fields.map { field in
-            var query = Self.query(services(.profiles), account: VaultServices.account(profile, field))
+            var query = Self.query(service, account: VaultServices.account(owner, field))
             query[kSecReturnData as String] = true
             query[kSecMatchLimit as String] = kSecMatchLimitOne
             query[kSecUseAuthenticationContext as String] = context

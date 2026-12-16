@@ -149,6 +149,17 @@ public struct Footprint: Sendable, Equatable, Codable {
 
     /// A release to the endpoint, as the phone approved and signed it (rule 7): the same profile,
     /// fields, default's fields and commitment.
+    /// The releases that commit (milestone 8, C3): every one but a sign-in's, which only lets
+    /// Threshold into the site.
+    public var committed: [Release] {
+        releases.filter { $0.commitment?.kind != .signIn }
+    }
+
+    /// The sign-ins' releases (C3), each to its site before the agent's first step.
+    public var signIns: [Release] {
+        releases.filter { $0.commitment?.kind == .signIn }
+    }
+
     public struct Release: Sendable, Equatable, Codable {
         public var endpoint: String
         public var profile: UUID

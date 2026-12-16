@@ -49,6 +49,18 @@ public final class PhoneAuthorizer: Authorizer {
 
     public func authorize(_ request: AuthorizationRequest) async throws -> Release {
         guard let choice else { throw AuthorizationError.unchosen }
+        return try await authorize(request, from: choice)
+    }
+
+    /// A sign-in (milestone 8, C3): released like any release, with Face ID and the release
+    /// key's signature over the ask, from the sign-in entry `entry` and only the sign-in's fields
+    /// it holds; the run's own profile choice is untouched.
+    public func authorizeSignIn(_ request: AuthorizationRequest, entry: UUID, site: String, holds: Set<AutofillField>) async throws -> Release {
+        guard request.commitment?.kind == .signIn, Set(request.fields).isSubset(of: AutofillField.signIn) else { throw AuthorizationError.noCommitment }
+        return try await authorize(request, from: ReleaseChoice(profile: entry, label: site, held: holds.intersection(AutofillField.signIn)))
+    }
+
+    private func authorize(_ request: AuthorizationRequest, from choice: ReleaseChoice) async throws -> Release {
         guard !request.fields.isEmpty || request.asksOnlyForApproval else { throw AuthorizationError.emptyRequest }
         guard let commitment = request.commitment, commitment.isShowable else { throw AuthorizationError.noCommitment }
         guard let fromDefault = choice.split(request.fields) else {

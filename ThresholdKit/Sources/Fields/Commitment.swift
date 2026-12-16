@@ -50,6 +50,9 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         public static let change: Kind = "change"
         /// Something found out: no commitment, and nothing released.
         public static let answer: Kind = "answer"
+        /// A sign-in to a site behind one (milestone 8, C3): no task's kind but a step of one,
+        /// released with Face ID like any release.
+        public static let signIn: Kind = "signIn"
 
         /// Its registered descriptor, or nil.
         public var descriptor: CommitmentKind? { CommitmentKinds.descriptor(self) }

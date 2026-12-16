@@ -103,6 +103,11 @@ public enum AutofillField: String, Sendable, CaseIterable, Codable, Comparable {
 
 extension AutofillField {
     /// A name, an email and a phone: a booking's and a change's fill set (milestone 7, B4).
+
+    /// A sign-in's fields (milestone 8, C3): released only for the sign-ins compartment's entry
+    /// of the site, put into Threshold's own room by the sign-in handler, never into a fill set.
+    public static let signIn: Set<AutofillField> = [.username, .currentPassword, .oneTimeCode]
+
     public static let contact: Set<AutofillField> = [
         .name, .givenName, .additionalName, .familyName,
         .email, .tel, .telCountryCode, .telNational, .telAreaCode, .telLocal, .telLocalPrefix, .telLocalSuffix, .telExtension,

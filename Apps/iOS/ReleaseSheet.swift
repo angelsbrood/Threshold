@@ -84,6 +84,21 @@ final class ReleaseReview: Identifiable {
         URL(string: ask.endpoint)?.host() ?? ask.endpoint
     }
 
+    /// A sign-in (milestone 8, C3): Threshold signs in to the site in its own room, with the
+    /// sign-ins compartment's entry for it, before the agent's first step.
+    var isSignIn: Bool {
+        ask.commitment.kind == .signIn
+    }
+
+    /// The site a sign-in names, as this iPhone's vault names it; the host otherwise.
+    var site: String {
+        ask.commitment.words[Commitment.Role.at] ?? host
+    }
+
+    /// The account a sign-in signed in as, once Face ID has read it: the sheet's "Signs in as"
+    /// row says it after Face ID, never before, and hides it while Threshold isn't in front.
+    private(set) var signedInAs: String?
+
     /// Face ID, then the values, read with that context.
     func review() async {
         switch stage {
@@ -116,11 +131,14 @@ final class ReleaseReview: Identifiable {
     private func sendUnseen() async {
         stage = .checking
         do {
-            let context = try await faceID(String(localized: "Send your details to \(host)",
-                                                  comment: "Face ID's reason, when sending the details. The variable is the shop's address."))
+            let reason = isSignIn
+                ? String(localized: "Sign in to \(site)", comment: "Face ID's reason, when signing in to a site. The variable is the site's name.")
+                : String(localized: "Send your details to \(host)", comment: "Face ID's reason, when sending the details. The variable is the shop's address.")
+            let context = try await faceID(reason)
             cover(context)
             stage = .sending
             let values = try link.values(for: ask, context: context)
+            if isSignIn, case .text(let username)? = values.first(where: { $0.field == .username })?.value { signedInAs = username }
             try await link.release(ask, values: values, context: context)
             finish()
             stage = .ended(.sent)
@@ -274,8 +292,12 @@ struct ReleaseSheet: View {
                 Section {
                     ReleaseHeader(review: review, task: link.task(of: review.ask))
                 }
-                AskedCommitment(commitment: review.ask.commitment)
-                if !review.isEnded, !review.ask.fields.isEmpty {
+                if review.isSignIn {
+                    SignInRows(review: review, agent: agent)
+                } else {
+                    AskedCommitment(commitment: review.ask.commitment)
+                }
+                if !review.isSignIn, !review.isEnded, !review.ask.fields.isEmpty {
                     AskedFields(ask: review.ask, stage: review.stage, sources: sources, agent: agent,
                                 show: reachable ? { Task { await review.review() } } : nil)
                 }
@@ -347,7 +369,7 @@ private struct ReleaseHeader: View {
                         .foregroundStyle(ending == .sent ? .green : .secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(ending.words(host: review.host, kind: review.ask.commitment.kind))
+                        Text(ending.words(host: review.host, kind: review.ask.commitment.kind, site: review.site))
                             .font(.title3.bold())
                         if ending == .withdrawn || ending == .expired {
                             Text(nothingSent)
@@ -412,8 +434,16 @@ private struct ReleaseHeader: View {
 extension ReleaseReview.Ending {
     /// The ending in the kind's words (milestone 7, B4): after Don't Send and past the expiry,
     /// the descriptor's; sent and withdrawn, every kind's.
-    func words(host: String, kind: Commitment.Kind) -> LocalizedStringResource {
+    func words(host: String, kind: Commitment.Kind, site: String? = nil) -> LocalizedStringResource {
         let sheet = kind.descriptor?.sheet
+        if kind == .signIn {
+            let site = site ?? host
+            switch self {
+            case .sent: return LocalizedStringResource("Signed in to \(site)", comment: "The sign-in sheet, a moment after signing in. The variable is the site's name.")
+            case .notSent: return LocalizedStringResource("Not signed in. \(site) got nothing.", comment: "The sign-in sheet, after Don't Sign In. The variable is the site's name.")
+            default: break
+            }
+        }
         return switch self {
         case .sent: LocalizedStringResource("Sent to \(host)", comment: "The release sheet, a moment after sending. The variable is the site's address.")
         case .notSent: KindWords.resource(sheet?.notSent ?? "Not sent. {host} got nothing.", ["host": host])
@@ -449,7 +479,13 @@ private struct ReleaseActions: View {
                 Button {
                     Task { await review.decline() }
                 } label: {
-                    Text("Don't Send")
+                    Group {
+                        if review.isSignIn {
+                            Text("Don't Sign In", comment: "The sign-in sheet's button: Threshold doesn't sign in, and the site gets nothing.")
+                        } else {
+                            Text("Don't Send")
+                        }
+                    }
                         .foregroundStyle(Color.primary)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(.rect)
@@ -470,7 +506,13 @@ private struct ReleaseActions: View {
             Button {
                 Task { await review.release() }
             } label: {
-                Label("Send with Face ID", systemImage: "faceid")
+                Group {
+                    if review.isSignIn {
+                        Label { Text("Sign In with Face ID", comment: "The sign-in sheet's button: Face ID, then Threshold signs in to the site in its own room.") } icon: { Image(systemName: "faceid") }
+                    } else {
+                        Label("Send with Face ID", systemImage: "faceid")
+                    }
+                }
                     .frame(maxWidth: .infinity)
             }
             .disabled(!reachable)
@@ -495,7 +537,13 @@ private struct ReleaseActions: View {
             Button {} label: {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text(review.stage == .checking ? "Checking Face ID…" : "Sending…")
+                    if review.stage == .checking {
+                        Text("Checking Face ID…")
+                    } else if review.isSignIn {
+                        Text("Signing In…", comment: "The sign-in sheet's button while the sign-in goes to the Mac.")
+                    } else {
+                        Text("Sending…")
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -507,6 +555,53 @@ private struct ReleaseActions: View {
             }
             .accessibilityIdentifier("release.done")
         }
+    }
+}
+
+/// A sign-in's rows (DESIGN-Outline, section 8.1): who it signs in as, said only after Face ID
+/// has read it, and what Threshold does there for the task, which the site sees as a draft;
+/// under them, that the agent never sees the site.
+private struct SignInRows: View {
+    @Environment(\.scenePhase) private var phase
+    let review: ReleaseReview
+    let agent: LocalizedStringResource
+
+    var body: some View {
+        Section {
+            LabeledContent {
+                if let username = review.signedInAs {
+                    if phase == .active { Text(verbatim: username) } else { Text("Hidden") }
+                } else {
+                    Text("After Face ID", comment: "The sign-in sheet's account row, before Face ID has read it.")
+                }
+            } label: {
+                Text("Signs in as", comment: "The sign-in sheet: the account it signs in with.")
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("release.signIn.as")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("On this task", comment: "The sign-in sheet: what Threshold does on the site for the task.")
+                    .font(.subheadline.weight(.semibold))
+                Text(onThisTask)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("release.signIn.task")
+        } footer: {
+            Text("\(agent) never sees this site. It sees an outline of each page, with the site's words taken out.",
+                 comment: "The sign-in sheet's footer. The variable is the agent, such as Claude.")
+        }
+    }
+
+    /// "Threshold chooses a reason, a doctor and a time there. …", from the choices the ask
+    /// names; with none named, what Threshold fills there.
+    private var onThisTask: LocalizedStringResource {
+        let site = review.site
+        if let choices = review.ask.commitment.words[Commitment.Role.subject], !choices.isEmpty {
+            return LocalizedStringResource("Threshold chooses \(choices) there. \(site) sees them as a draft. Nothing is booked or sent until you send it with Face ID.",
+                                           comment: "The sign-in sheet: what Threshold does on the site. The first variable lists the choices, such as a reason, a doctor and a time; the second is the site's name.")
+        }
+        return LocalizedStringResource("Threshold fills in what the task needs there. \(site) sees it as a draft. Nothing is booked or sent until you send it with Face ID.",
+                                       comment: "The sign-in sheet: what Threshold does on the site, when the ask names no choices. The variable is the site's name.")
     }
 }
 

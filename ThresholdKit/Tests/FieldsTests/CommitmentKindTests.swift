@@ -28,6 +28,21 @@ struct CommitmentKindTests {
                 "completed": "Signed {summary}, as {label}.", "block": "The petition: {summary}."}}]
     """#
 
+    /// The sign-in (milestone 8, C3): registered as a step released like a commitment, never one
+    /// of the task kinds; it names its site and fills only the sign-in's fields.
+    @Test("The sign-in is registered apart from the task kinds, and shows only with its site")
+    func signIn() throws {
+        #expect(CommitmentKinds.access.map(\.kind) == [.signIn] && !CommitmentKinds.builtIn.map(\.kind).contains(.signIn))
+        #expect(CommitmentKinds.descriptor(.signIn) == CommitmentKinds.signIn)
+        #expect(try JSONDecoder().decode(CommitmentKind.self, from: JSONEncoder().encode(CommitmentKinds.signIn)) == CommitmentKinds.signIn)
+        #expect(CommitmentKinds.signIn.fills == AutofillField.signIn && AutofillField.signIn == [.username, .currentPassword, .oneTimeCode])
+        #expect(AutofillField.signIn.isDisjoint(with: AutofillField.fulfilment), "no task's fill set holds a sign-in's field")
+        let site = Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic"))
+        #expect(Commitment(kind: .signIn, parts: [site]).isShowable)
+        #expect(Commitment(kind: .signIn, parts: [site, Commitment.Part(Commitment.Role.subject, .text("a reason, a doctor and a time"))]).isShowable)
+        #expect(!Commitment(kind: .signIn, parts: []).isShowable, "a sign-in that names no site isn't shown")
+    }
+
     @Test("The first kinds are registered, and their descriptors survive JSON whole")
     func builtInRoundTrip() throws {
         #expect(CommitmentKinds.builtIn.map(\.kind) == [.order, .booking, .message, .form, .change, .answer])

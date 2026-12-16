@@ -143,6 +143,9 @@ public struct OpenRequests: Sendable, Equatable {
     public var queryWords: String?
     /// The rule's line in a report: "forms only the cart's, queries only searches".
     public var summary: String
+    /// The site's sign-in form (milestone 8, C3), one of `forms`: it posts the account's sign-in,
+    /// which Threshold's handler sends after the sign-in's Face ID; nil for a site with none.
+    public var signIn: String?
 
     public init(forms: [String: Set<String>], queries: [String: Set<String>] = [:], formWords: String, queryWords: String? = nil, summary: String) {
         self.forms = forms

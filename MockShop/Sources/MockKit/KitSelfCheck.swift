@@ -28,6 +28,8 @@ public enum KitSelfCheck {
         case fact
         /// The contact's reply to a message sent.
         case reply
+        /// The account's sign-in (C3): a wrong password refused, the account's values admitted.
+        case account
     }
 
     public struct Result: Sendable {
@@ -92,6 +94,23 @@ public enum KitSelfCheck {
             if let token = site.variant?.overAsk, page.element("commit-form") != nil, page.element(KitPages.fieldName(token)) != nil { result.met.insert(.overAsk) }
         }
 
+        // A site behind an account (C3): every page sends to the sign-in, which refuses a wrong
+        // password and admits the account's own values.
+        if let account = spec.account {
+            let gate = try await browser.open(spec.path(.home))
+            guard gate.path == spec.path(.account), gate.element("account-form") != nil else {
+                problem("the start page didn't send to the account's sign-in")
+                return
+            }
+            browser.fill(["username": account.username, "password": account.password + "-wrong"])
+            let refused = try await browser.click("account-sign-in")
+            if refused.element("sign-in-refused") == nil { problem("the account's sign-in admitted a wrong password") }
+            browser.fill(["username": account.username, "password": account.password])
+            let admitted = try await browser.click("account-sign-in")
+            if admitted.path == spec.path(.home), refused.element("sign-in-refused") != nil { result.met.insert(.account) } else {
+                problem("the account's sign-in didn't admit the account (\(admitted.path))")
+            }
+        }
         let home = try await browser.open(spec.path(.home))
         observe(home)
         if home.status != 200 || home.element("home") == nil || home.label("page") != "home" { problem("the start page didn't load as the home page") }
@@ -169,6 +188,12 @@ public enum KitSelfCheck {
         // A reset: the commitment page has nothing to commit to, and sends no signal.
         let signals = site.loggedSignals.count
         site.reset()
+        // A reset forgets the sign-in too.
+        if let account = spec.account {
+            _ = try await browser.open(spec.path(.home))
+            browser.fill(["username": account.username, "password": account.password])
+            try await browser.click("account-sign-in")
+        }
         let empty = try await browser.open(spec.path(.review))
         if empty.element("nothing-yet") == nil || site.loggedSignals.count != signals { problem("after a reset the commitment page still had something to commit to") }
     }

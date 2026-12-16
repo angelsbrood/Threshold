@@ -72,7 +72,7 @@ struct CardDetail: View {
     /// The reply's row: who replied and when, from the message's recipient.
     static func replied(_ entry: TaskEntry, at date: Date) -> LocalizedStringResource {
         let time = date.formatted(date: .omitted, time: .shortened)
-        if let name = entry.card?.footprint?.releases.last?.commitment?.to {
+        if let name = entry.card?.footprint?.committed.last?.commitment?.to {
             return LocalizedStringResource("\(name) replied at \(time).",
                                            comment: "A task's detail: the counterparty replied to the message it sent; the reply's words are never shown. The first variable is who, such as Ash; the second the time.")
         }
@@ -133,7 +133,13 @@ struct CardDetail: View {
                 lines += Self.rows(choice)
             }
         }
-        for release in footprint?.releases ?? [] {
+        for release in footprint?.signIns ?? [] {
+            let site = release.commitment?.words[Commitment.Role.at] ?? URL(string: release.endpoint)?.host() ?? release.endpoint
+            lines.append(release.faceID
+                ? LocalizedStringResource("Signed in to \(site) with Face ID.", comment: "A task's detail: Threshold signed in to the site. The variable is the site's name.")
+                : LocalizedStringResource("Signed in to \(site).", comment: "A task's detail: Threshold signed in to the site without Face ID (a test stub). The variable is the site's name."))
+        }
+        for release in footprint?.committed ?? [] {
             lines.append(release.faceID
                 ? LocalizedStringResource("You sent your details with Face ID.", comment: "A task's detail: the release.")
                 : LocalizedStringResource("Your details were sent.", comment: "A task's detail: a release without Face ID (a test stub)."))
@@ -142,7 +148,7 @@ struct CardDetail: View {
         case .completed:
             if let result = card.result {
                 // Whoever made the commitment, by its address (milestone 8, B3): a shop, a clinic, a messenger.
-                if let endpoint = footprint?.releases.last?.endpoint {
+                if let endpoint = footprint?.committed.last?.endpoint {
                     let name = URL(string: endpoint)?.host() ?? endpoint
                     lines.append(LocalizedStringResource("\(name) confirmed it: reference \(result).", comment: "A task's detail: its end. The first variable is the site's address, the second its confirmation reference, such as an order's or a booking's number."))
                 } else {
@@ -168,7 +174,7 @@ struct CardDetail: View {
         if let answer = card.footprint?.answer, let completed = answer.kind.descriptor?.sheet.completed {
             return KindWords.resource(completed, ["summary": answer.subject, "host": answer.host])
         }
-        if let release = card.footprint?.releases.last, let commitment = release.commitment,
+        if let release = card.footprint?.committed.last, let commitment = release.commitment,
            let completed = commitment.kind.descriptor?.sheet.completed {
             let label = labels[release.profile] ?? String(localized: "a profile not on this iPhone")
             return KindWords.resource(completed, commitment.words.merging(["summary": commitment.summary, "label": label]) { $1 })
@@ -292,7 +298,7 @@ private struct Footprints: View {
                     .accessibilityIdentifier("detail.agent")
             }
         }
-        ForEach(Array(footprint.releases.enumerated()), id: \.offset) { _, release in
+        ForEach(Array(footprint.committed.enumerated()), id: \.offset) { _, release in
             Section {
                 shop(release)
             } header: {

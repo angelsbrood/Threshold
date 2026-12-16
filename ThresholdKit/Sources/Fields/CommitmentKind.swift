@@ -310,10 +310,13 @@ public struct CommitmentKind: Sendable, Equatable, Codable {
 /// kind, or one read from JSON.
 public enum CommitmentKinds {
     private static let registry = Mutex<[Commitment.Kind: CommitmentKind]>(
-        Dictionary(uniqueKeysWithValues: builtIn.map { ($0.kind, $0) }))
+        Dictionary(uniqueKeysWithValues: (builtIn + access).map { ($0.kind, $0) }))
 
     /// The kinds this build ships with.
     public static let builtIn: [CommitmentKind] = [order, booking, message, form, change, answer]
+    /// The steps of a task released like a commitment (milestone 8, C3): the sign-in. Never a
+    /// task's kind, so no register, route or set holds them.
+    public static let access: [CommitmentKind] = [signIn]
 
     /// The registered descriptor for `kind`, or nil.
     public static func descriptor(_ kind: Commitment.Kind) -> CommitmentKind? {
@@ -416,6 +419,24 @@ extension CommitmentKinds {
         sheet: .init(title: "Send this form to {to|host}?", header: "Form", held: "{host} holds this form for {countdown}.",
                      nothingSent: "Nothing was sent to {host}.", notSent: "Not sent. {host} got nothing.", expired: "{host} stopped holding this form.",
                      completed: "Sent {summary}, as {label}.", block: "The form: {summary}."))
+
+    /// A sign-in to a site behind one (DESIGN-Outline, section 8.1): the site, and what
+    /// Threshold chooses there for the task, which the site holds as a draft; filled with the
+    /// site's entry in the vault's sign-ins compartment, put by Threshold into its own room.
+    public static let signIn = CommitmentKind(
+        kind: .signIn,
+        slots: [
+            Slot(Commitment.Role.at, .party, required: true, report: .init(.value, noun: "site"),
+                 shown: .init(.named, id: "release.signIn.at", phrase: .value)),
+            Slot(Commitment.Role.subject, .text, report: .init(.value, noun: "choices"),
+                 shown: .init(.value, label: "On this task", id: "release.signIn.subject", phrase: .value)),
+        ],
+        count: .init(.presence, Commitment.Role.at),
+        fills: [.username, .currentPassword, .oneTimeCode],
+        words: .init(article: "a sign-in", holder: "the site's", holds: "sign-in", approved: "the sign-in approved"),
+        sheet: .init(title: "Sign in to {at|host}?", header: "Sign-in", held: "This stays open for {countdown}.",
+                     nothingSent: "Nothing was sent to {at|host}.", notSent: "Not signed in. {at|host} got nothing.",
+                     expired: "This sign-in expired.", completed: "Signed in to {at|host} with Face ID.", block: "The sign-in: {summary}."))
 
     /// A cancellation or a change to something existing, by its reference: what the reference
     /// holds, the reference, the change, and the new time for a move; filled with a name and a

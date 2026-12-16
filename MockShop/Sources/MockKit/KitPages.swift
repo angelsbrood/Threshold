@@ -25,7 +25,7 @@ enum KitPages {
 
     /// The kinds of page the kit serves, as a frame's labels name them.
     enum Page: String {
-        case home, search, item, basket, slots, slot, compose, form, review, done, error, notFound
+        case home, search, item, basket, slots, slot, compose, form, review, done, error, notFound, account
     }
 
     // MARK: - Pages
@@ -221,6 +221,19 @@ enum KitPages {
         }
         return page(reviewTitle(spec.kind), frame, .review, """
             <h1>\(reviewTitle(spec.kind))</h1>\(summary(commitment, frame))\(notice)\(form)
+            """)
+    }
+
+    /// The sign-in a site behind an account starts at (C3): an email address and a password in
+    /// one form, as a real site's sign-in asks for them.
+    static func account(_ frame: Frame, refused: Bool = false) -> String {
+        let refusal = refused ? "<p id=\"sign-in-refused\" class=\"alert\">That email address and password don't match an account.</p>" : ""
+        return page("Sign in", frame, .account, labels: ["account": "true"], """
+            <h1>Sign in to \(escape(frame.spec.name))</h1>\(refusal)
+            <form id="account-form" method="post" action="\(frame.state.path(.account))">
+            <label for="username">Email</label><input id="username" name="username" type="email" autocomplete="username" required>
+            <label for="current-password">Password</label><input id="current-password" name="password" type="password" autocomplete="current-password" required>
+            <button id="account-sign-in" type="submit">Sign in</button></form>
             """)
     }
 

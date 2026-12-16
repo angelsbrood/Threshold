@@ -61,12 +61,22 @@ public struct Compartment: Sendable, Equatable, Codable, CustomStringConvertible
     public var defaultProfile: UUID
     /// Entries the phone left out because they hold a particular now (item 1's flag).
     public var heldBack: Int
+    /// The sign-ins compartment's entries (milestone 8, C3): each site's origin, name and the
+    /// fields it holds, so a run knows the site it can sign in to; never a value. Absent from a
+    /// phone before it.
+    public var signIns: [SignInEntry]?
 
-    public init(entries: [Entry], profiles: [Profile], defaultProfile: UUID, heldBack: Int = 0) {
+    public init(entries: [Entry], profiles: [Profile], defaultProfile: UUID, heldBack: Int = 0, signIns: [SignInEntry]? = nil) {
         self.entries = entries
         self.profiles = profiles
         self.defaultProfile = defaultProfile
         self.heldBack = heldBack
+        self.signIns = signIns
+    }
+
+    /// The sign-in entry for a site's origin, or nil.
+    public func signIn(origin: String) -> SignInEntry? {
+        (signIns ?? []).first { $0.origin == origin }
     }
 
     public func profile(_ id: UUID) -> Profile? {
@@ -136,7 +146,7 @@ extension VaultStore.State {
         let flagged = self.flagged
         let entries = context.filter { flagged[$0.id] == nil }.map(Compartment.Entry.init)
         return .success(Compartment(entries: entries, profiles: directory.profiles.map(Compartment.Profile.init),
-                                    defaultProfile: directory.defaultProfile, heldBack: context.count - entries.count))
+                                    defaultProfile: directory.defaultProfile, heldBack: context.count - entries.count, signIns: directory.signIns))
     }
 }
 

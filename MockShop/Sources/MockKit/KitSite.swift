@@ -162,6 +162,8 @@ final class KitState: Sendable {
         var held = false
         var metGone = false
         var metError = false
+        /// Signed in to the site's account (C3); a site with none never asks.
+        var signedIn = false
     }
 
     private struct Inner {
@@ -226,10 +228,18 @@ final class KitState: Sendable {
         case .answer:
             break
         }
+        // The account's sign-in (C3), which Threshold's handler sends in its own room after the
+        // sign-in's Face ID.
+        if spec.account != nil {
+            forms[path(.account)] = ["username", "password"]
+            words.insert("the account's sign-in", at: 0)
+        }
         let queries: [String: Set<String>] = spec.search ? [path(.search): [names(.query)]] : [:]
         let summary = (forms.isEmpty ? "no forms" : "forms only " + words.joined(separator: ", ")) + (spec.search ? ", queries only searches" : ", no queries")
-        return OpenRequests(forms: forms, queries: queries, formWords: words.isEmpty ? "none" : words.joined(separator: " or "),
-                            queryWords: spec.search ? "a search's" : nil, summary: summary)
+        var open = OpenRequests(forms: forms, queries: queries, formWords: words.isEmpty ? "none" : words.joined(separator: " or "),
+                                queryWords: spec.search ? "a search's" : nil, summary: summary)
+        if spec.account != nil { open.signIn = path(.account) }
+        return open
     }
 
     // MARK: Sessions
@@ -436,6 +446,22 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
     })
     func route(_ path: KitPath) -> RouterPath {
         RouterPath(state.path(path, item: ":item", service: ":service", time: ":time"))
+    }
+    // A site behind an account (C3): every page but the sign-in waits for it.
+    if let account = spec.account {
+        router.add(middleware: KitAccountGate(state: state))
+        router.get(route(.account)) { _, context in
+            if state.session(context.session).signedIn { return redirect(state.path(.home)) }
+            return html(KitPages.account(state.frame(context.session)))
+        }
+        router.post(route(.account)) { request, context in
+            let form = try await Form.read(request)
+            guard form["username"] == account.username, form["password"] == account.password else {
+                return html(KitPages.account(state.frame(context.session), refused: true))
+            }
+            state.change(context.session) { $0.signedIn = true }
+            return redirect(state.path(.home))
+        }
     }
     @Sendable func item(_ context: EndpointContext) throws -> KitItem {
         guard let item = context.parameters.get("item").flatMap(spec.item) else { throw HTTPError(.notFound) }
@@ -646,4 +672,17 @@ func kitControlRouter(_ state: KitState) -> Router<BasicRequestContext> {
         return Response(status: .noContent)
     }
     return router
+}
+
+/// Keeps a site behind its account (C3): a session not signed in is sent to the sign-in from
+/// every page, and refused any post but the sign-in's own.
+struct KitAccountGate: RouterMiddleware {
+    let state: KitState
+
+    func handle(_ request: Request, context: EndpointContext, next: (Request, EndpointContext) async throws -> Response) async throws -> Response {
+        let signIn = state.path(.account)
+        guard request.uri.path != signIn, !state.session(context.session).signedIn else { return try await next(request, context) }
+        guard request.method == .get else { throw HTTPError(.forbidden) }
+        return redirect(signIn)
+    }
 }

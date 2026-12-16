@@ -109,6 +109,13 @@ public final class Release {
         values[field]
     }
 
+    /// A sign-in's released value as text (milestone 8, C3), for the sign-in handler to put into
+    /// Threshold's own room, until the release is cleared; nil for any field but a sign-in's.
+    public func signInText(_ field: AutofillField) -> String? {
+        guard AutofillField.signIn.contains(field), case .text(let text)? = values[field] else { return nil }
+        return text
+    }
+
     public func clear() {
         values.removeAll()
         guard !isCleared else { return }
@@ -153,5 +160,19 @@ public final class StubAuthorizer: Authorizer {
                                           approvedAt: now(), method: .stub)
         approvals.append(authorization)
         return Release(authorization: authorization, values: SyntheticProfile.values.filter { request.fields.contains($0.key) })
+    }
+
+    /// A sign-in's stand-in (milestone 8, C3): releases `values`, a kit account's made-up
+    /// sign-in, from the entry `entry`, marked as the stub's. It isn't among `approvals`, which
+    /// are the handoff's.
+    public func authorizeSignIn(_ request: AuthorizationRequest, entry: UUID, values: [AutofillField: String]) throws -> Release {
+        guard request.commitment?.kind == .signIn, !request.fields.isEmpty, Set(request.fields).isSubset(of: AutofillField.signIn) else {
+            throw AuthorizationError.noCommitment
+        }
+        let missing = request.fields.filter { values[$0] == nil }
+        guard missing.isEmpty else { throw AuthorizationError.unanswerable(missing) }
+        let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, profile: entry, commitment: request.commitment,
+                                          approvedAt: now(), method: .stub)
+        return Release(authorization: authorization, values: values.filter { request.fields.contains($0.key) }.mapValues(ProfileValue.text))
     }
 }

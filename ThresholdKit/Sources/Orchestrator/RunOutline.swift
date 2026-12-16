@@ -3,6 +3,7 @@ import CryptoKit
 import Envelope
 import Foundation
 import Grants
+import Household
 import Local
 import Invariants
 import Loop
@@ -23,10 +24,14 @@ public struct OutlineOptions: Sendable, Equatable {
 
     public var list: List
     public var kindChips: Bool
+    /// Each kit site behind the synthetic household's account (C3): the sign-in's probe, before
+    /// the clinic's own portal (C5).
+    public var account: Bool
 
-    public init(list: List = .run, kindChips: Bool = true) {
+    public init(list: List = .run, kindChips: Bool = true, account: Bool = false) {
         self.list = list
         self.kindChips = kindChips
+        self.account = account
     }
 
     public var wordList: WordList { list == .a ? .interface : .booking }
@@ -39,10 +44,14 @@ public enum OutlineCanaries {
     /// At the foot of every real page of an outlined kit site.
     public static let page = "Quillowmere Sablethorn"
 
-    /// The page's, and each private source's in the run: the calendar grant's when it has one.
-    /// The journal's is checked on its own (invariant 16), and the sign-ins' comes with C3.
+    /// The sign-ins compartment's (C3): the synthetic household's site password, which a kit
+    /// account behind an outline takes too.
+    public static let signIn = SyntheticHousehold.signInCanary
+
+    /// The page's, and each private source's in the run: the sign-ins', and the calendar grant's
+    /// when it has one. The journal's is checked on its own (invariant 16).
     public static func all(grant: String?) -> [String] {
-        [page] + [grant].compactMap { $0 }
+        [page, signIn] + [grant].compactMap { $0 }
     }
 }
 
@@ -277,7 +286,11 @@ extension OutlinedWalk {
         guard let target = expect ?? KitWalk.intended(spec, variant: chosen) else {
             throw Refusal(description: "\(spec.name) has nothing for the outline's walk to walk to")
         }
-        return OutlinedWalk(steps: try KitWalk.steps(spec, expect: target, variant: chosen), calendar: site.calendar, home: spec.path(.home), tryRefusals: tryRefusals)
+        var steps = try KitWalk.steps(spec, expect: target, variant: chosen)
+        // Behind an account (C3), the site opens on its sign-in: Threshold's handler fills it in
+        // its own room, and the walk presses Sign in, which the outline shows as listed words.
+        if spec.account != nil { steps.insert(.click("account-sign-in", on: spec.path(.account), to: spec.path(.home)), at: 0) }
+        return OutlinedWalk(steps: steps, calendar: site.calendar, home: spec.path(.home), tryRefusals: tryRefusals)
     }
 }
 

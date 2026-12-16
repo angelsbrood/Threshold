@@ -359,8 +359,27 @@ public enum Checks {
             violations.append("values were in the page (\(entries[filled].stage.rawValue)) with no authorization before them")
         }
         var nonces = Set<Data>()
+        violations += faceIDProblems(approvals, asked: asked, releaseKey: releaseKey, nonces: &nonces, name: "Face ID approval")
+        let faceID = approvals.filter { $0.method == .faceID }.count
+        // A refused or declined handoff releases nothing, by the stub or by the phone.
+        let checked = approvals.isEmpty && lines.isEmpty
+            ? "no release was made, so none needed an approval"
+            : faceID == approvals.count && faceID > 0
+            ? "each of the \(lines.count) releases followed a Face ID approval on the paired iPhone, its signature checked against the release key"
+            : faceID == 0
+            ? "each of the \(lines.count) releases followed an approval by the stub authorizer (a stub run: it doesn't count as Face ID's)"
+            : "each of the \(lines.count) releases followed an approval: \(faceID) by Face ID, checked against the release key, and the rest by the stub"
+        return Verdict(.releaseFollowsAuthorization, checked, violations)
+    }
+
+    /// Each Face ID approval's proof: its signature is `releaseKey`'s over its ask and its time,
+    /// its ask is one the Mac sent (the same request, nonce, endpoint, fields, profile, split and
+    /// commitment), and no nonce is used twice, across `nonces`.
+    static func faceIDProblems(_ approvals: [Authorization], asked: [Authorization.Asked], releaseKey: Data?, nonces: inout Set<Data>,
+                               name: String) -> [String] {
+        var violations: [String] = []
         for (index, approval) in approvals.enumerated() where approval.method == .faceID {
-            let which = "Face ID approval \(index + 1)"
+            let which = "\(name) \(index + 1)"
             guard let proof = approval.proof else {
                 violations.append("\(which) has no signature")
                 continue
@@ -387,15 +406,33 @@ public enum Checks {
                 violations.append("\(which)'s signature isn't the paired release key's over its ask")
             }
         }
+        return violations
+    }
+
+    /// A site's sign-ins (milestone 8, C3), under row 8: each released only the sign-in's fields,
+    /// for the site's own origin, as a sign-in, after an approval proven as any Face ID approval
+    /// is (or the stub's, which doesn't count); and the sign-in handler put values into
+    /// Threshold's room exactly once for each approval.
+    public static func signInsAuthorized(_ approvals: [Authorization], asked: [Authorization.Asked], releaseKey: Data?, origin: String,
+                                         filled: Int) -> Verdict {
+        var violations: [String] = []
+        for (index, approval) in approvals.enumerated() {
+            let which = "sign-in \(index + 1)"
+            if approval.commitment?.kind != .signIn { violations.append("\(which) was released as \(approval.commitment?.kind.article ?? "no commitment"), not a sign-in") }
+            if !Set(approval.fields).isSubset(of: AutofillField.signIn) || approval.fields.isEmpty || !approval.fromDefault.isEmpty {
+                violations.append("\(which) released fields beyond a sign-in's: \(approval.fields.map(\.rawValue))")
+            }
+            if approval.endpoint != origin { violations.append("\(which) was for \(approval.endpoint), not the site's \(origin)") }
+        }
+        var nonces = Set<Data>()
+        violations += faceIDProblems(approvals, asked: asked, releaseKey: releaseKey, nonces: &nonces, name: "sign-in")
+        if filled != approvals.count { violations.append("the sign-in handler filled the room's page \(filled) times for \(approvals.count) approvals") }
         let faceID = approvals.filter { $0.method == .faceID }.count
-        // A refused or declined handoff releases nothing, by the stub or by the phone.
-        let checked = approvals.isEmpty && lines.isEmpty
-            ? "no release was made, so none needed an approval"
-            : faceID == approvals.count && faceID > 0
-            ? "each of the \(lines.count) releases followed a Face ID approval on the paired iPhone, its signature checked against the release key"
-            : faceID == 0
-            ? "each of the \(lines.count) releases followed an approval by the stub authorizer (a stub run: it doesn't count as Face ID's)"
-            : "each of the \(lines.count) releases followed an approval: \(faceID) by Face ID, checked against the release key, and the rest by the stub"
+        let checked = approvals.isEmpty
+            ? "no sign-in was released"
+            : faceID == approvals.count
+            ? "the sign-in's \(approvals.count) release\(approvals.count == 1 ? "" : "s") held only the sign-in's fields, for \(origin), each after a Face ID approval checked against the release key, and filled only Threshold's room"
+            : "the sign-in's \(approvals.count) release\(approvals.count == 1 ? "" : "s") held only the sign-in's fields, for \(origin), approved by the stub (a stub run: it doesn't count as Face ID's), and filled only Threshold's room"
         return Verdict(.releaseFollowsAuthorization, checked, violations)
     }
 

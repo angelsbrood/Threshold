@@ -21,6 +21,26 @@ public enum SyntheticHousehold {
         }
     }
 
+    /// The synthetic sign-ins each seed set writes (milestone 8, C3): the household's has the
+    /// kit clinic's account, made up, whose values the kit's account matches (a test reads both).
+    public static func signIns(_ set: SeedSet) -> [(entry: SignInEntry, values: [AutofillField: ProfileValue])] {
+        switch set {
+        case .profile: []
+        case .household: [(SignInEntry(id: clinicSignIn, origin: "http://ferrowyn.threshold.test", site: "Ferrowyn Clinic", fields: Array(clinicValues.keys)),
+                           clinicValues)]
+        }
+    }
+
+    public static let clinicSignIn = UUID(uuidString: "5EED0000-0000-4000-8000-0000000000C1")!
+    /// The sign-ins compartment's canary (DESIGN-Outline, section 9), its password: made-up words
+    /// with no digit and no address sign, so only the canary check catches them in a frame sent to
+    /// an agent or anything an agent sent.
+    public static let signInCanary = "Orrelwick Tansymoor"
+    static let clinicValues: [AutofillField: ProfileValue] = [
+        .username: .text("wren.tally@example.test"),
+        .currentPassword: .text(signInCanary),
+    ]
+
     /// The context entries each seed set writes.
     public static func entries(_ set: SeedSet) -> [ContextEntry] {
         switch set {

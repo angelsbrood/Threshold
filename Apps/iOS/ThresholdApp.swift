@@ -398,9 +398,20 @@ enum AuthSim {
         let asking = String(localized: KindWords.resource(template, commitment.words.merging(["host": review.host]) { $1 }))
         check(screen.contains(squashed(asking)), "the sheet asks its question in the \(kind)'s words")
         let fromDefault = review.ask.fromDefault.count
-        check(review.ask.profile == studio && review.ask.label == "Studio" && (commitment.kind != .order || fromDefault == 5)
-                && Set(review.ask.fromDefault).isSubset(of: Set(review.ask.fields)) && link.refusal(of: review.ask) == nil,
-              "the ask names Studio, with \(fromDefault) field(s) from the default, and this iPhone's check of the split passes")
+        if review.isSignIn {
+            // A sign-in (milestone 8, C3): from the sign-ins compartment's entry for the site, its
+            // fields alone; the account is said only after Face ID, and the agent never sees the site.
+            let entry = link.vault.state?.directory.signIn(review.ask.profile)
+            check(entry?.origin == review.ask.endpoint && fromDefault == 0 && Set(review.ask.fields).isSubset(of: AutofillField.signIn)
+                    && link.refusal(of: review.ask) == nil,
+                  "the ask names the sign-ins entry for \(review.host), with \(review.ask.fields.count) of its fields, and this iPhone's check passes")
+            check(screen.contains("afterfaceid") && screen.contains("signinwithfaceid") && screen.contains("tsignin") && screen.contains("neverseesthissite"),
+                  "before Face ID, the sheet says the account comes after Face ID, offers Sign In with Face ID and Don't Sign In, and says the agent never sees the site")
+        } else {
+            check(review.ask.profile == studio && review.ask.label == "Studio" && (commitment.kind != .order || fromDefault == 5)
+                    && Set(review.ask.fromDefault).isSubset(of: Set(review.ask.fields)) && link.refusal(of: review.ask) == nil,
+                  "the ask names Studio, with \(fromDefault) field(s) from the default, and this iPhone's check of the split passes")
+        }
         let entry = link.tasks.first { $0.id == review.ask.task }
         // The card's draw line: how many stayed depends on what this Simulator's vault holds
         // (pair-sim's own entry may still be there when the context is read).
@@ -436,6 +447,11 @@ enum AuthSim {
             await review.release()
             check(review.stage == .ended(.sent) && review.prompts == 1,
                   "Send with Face ID, one tap: \(review.prompts) Face ID, and the values were read, signed and sent without being shown")
+            if review.isSignIn {
+                // The account, said after Face ID; the value itself is never printed.
+                check(review.signedInAs != nil, "after Face ID, the sheet knows the account it signed in as")
+                say("SHOT sent-signIn")
+            }
             let cleared = await wait(seconds: 20, for: { link.cleared?.request == review.id ? link.cleared : nil })
             check(cleared != nil, "the Mac checked the release and cleared it\(cleared.map { " after \($0.heldMilliseconds) ms" } ?? "")")
         case .late:

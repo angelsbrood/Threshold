@@ -67,6 +67,24 @@ public struct DeliveryProfile: Sendable, Equatable, Codable, Identifiable {
     }
 }
 
+/// One entry of the vault's sign-ins compartment (milestone 8, C3): a site's origin, its name as
+/// the sheet shows it, and which of the sign-in's fields its items hold, behind Face ID like a
+/// profile's, at account `<id>/<field>`. The directory holds this, never a value.
+public struct SignInEntry: Sendable, Equatable, Codable, Identifiable {
+    public var id: UUID
+    public var origin: String
+    public var site: String
+    public var fields: [AutofillField]
+
+    public init(id: UUID, origin: String, site: String, fields: [AutofillField]) {
+        self.id = id
+        self.origin = origin
+        self.site = site
+        self.fields = fields.sorted()
+    }
+
+}
+
 /// The synthetic sets a vault can be seeded with.
 public enum SeedSet: String, Sendable, Codable, CaseIterable {
     /// The synthetic profile, the default, which every build seeds (the Mac's checks know it).
@@ -86,6 +104,9 @@ public struct Directory: Sendable, Equatable, Codable {
     public var defaultProfile: UUID
     public var profiles: [DeliveryProfile]
     public var seeds: Set<SeedSet>
+    /// The sign-ins compartment's entries (milestone 8, C3): each site's origin and which
+    /// fields it holds, never a value. Absent in a directory written before it.
+    public var signIns: [SignInEntry]?
 
     public init(defaultProfile: UUID, profiles: [DeliveryProfile] = [], seeds: Set<SeedSet> = []) {
         version = Self.currentVersion
@@ -96,6 +117,15 @@ public struct Directory: Sendable, Equatable, Codable {
 
     public func profile(_ id: UUID) -> DeliveryProfile? {
         profiles.first { $0.id == id }
+    }
+
+    /// The sign-in entry for `origin`, or nil.
+    public func signIn(origin: String) -> SignInEntry? {
+        (signIns ?? []).first { $0.origin == origin }
+    }
+
+    public func signIn(_ id: UUID) -> SignInEntry? {
+        (signIns ?? []).first { $0.id == id }
     }
 
     /// Profiles' labels by id, for messages that name a profile.

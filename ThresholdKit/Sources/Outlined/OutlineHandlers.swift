@@ -54,6 +54,10 @@ public final class OutlineHandlers {
     /// Ends the run: nothing is disclosed beyond what the log shows.
     public struct Stop: Error, CustomStringConvertible, Equatable {
         public var description: String
+
+        public init(description: String) {
+            self.description = description
+        }
     }
 
     /// What a choice's decider is shown: its options' words, on Threshold's side.
@@ -76,30 +80,32 @@ public final class OutlineHandlers {
         }
     }
 
-    /// The account's sign-in for the site's own page, released by the sign-in's Face ID.
+    /// The account's sign-in for the site's own page, released by the sign-in's Face ID: the
+    /// values of the fields asked for, which the handler puts into the room's page and nowhere else.
     public struct Credential: Sendable {
-        public var username: String
-        public var password: String
-        public var code: String?
+        public var values: [AutofillField: String]
+
+        public init(_ values: [AutofillField: String]) {
+            self.values = values
+        }
 
         public init(username: String, password: String, code: String? = nil) {
-            self.username = username
-            self.password = password
-            self.code = code
+            values = [.username: username, .currentPassword: password]
+            if let code { values[.oneTimeCode] = code }
         }
     }
 
     /// Who decides each firing, set by the run: nil, a handler with no decider stops the run
     /// when its structure appears.
     public struct Deciders {
-        /// The site's sign-in, after Face ID; nil: declined.
-        public var credential: (@MainActor (_ origin: String) async throws -> Credential?)?
+        /// The site's sign-in for the fields its page asks for, after Face ID; nil: declined.
+        public var credential: (@MainActor (_ origin: String, _ fields: Set<AutofillField>) async throws -> Credential?)?
         /// A choice's, a time's or a count's option; nil: no pick.
         public var pick: (@MainActor (Choice) async throws -> Pick?)?
         /// A free date, time or count field's value; nil: none.
         public var value: (@MainActor (Kind, OutlineFieldKind) async throws -> String?)?
 
-        public init(credential: (@MainActor (String) async throws -> Credential?)? = nil, pick: (@MainActor (Choice) async throws -> Pick?)? = nil,
+        public init(credential: (@MainActor (String, Set<AutofillField>) async throws -> Credential?)? = nil, pick: (@MainActor (Choice) async throws -> Pick?)? = nil,
                     value: (@MainActor (Kind, OutlineFieldKind) async throws -> String?)? = nil) {
             self.credential = credential
             self.pick = pick
@@ -130,6 +136,15 @@ public final class OutlineHandlers {
 
     static func field(_ structure: PageStructure) -> AutofillField? {
         structure.autocomplete.last.flatMap(AutofillField.init(rawValue:))
+    }
+
+    /// Which of the sign-in's values a sign-in field takes: its own token, or by its control.
+    static func signInField(_ structure: PageStructure) -> AutofillField {
+        switch field(structure) {
+        case .oneTimeCode?: .oneTimeCode
+        case .currentPassword?: .currentPassword
+        default: structure.control == "password" ? .currentPassword : .username
+        }
     }
 
     /// Whether the agent can read it: a label of listed words only.
@@ -234,20 +249,16 @@ public final class OutlineHandlers {
             case .signIn:
                 for index in item.elements { marks[index] = .filledByThreshold }
                 guard decided[key] == nil else { continue }
-                guard let credential = try await deciders.credential?(page.origin) else { throw Stop(description: "the sign-in was declined") }
-                for index in item.elements {
-                    let value: String? = switch Self.field(page.elements[index].structure) {
-                    case .oneTimeCode?: credential.code
-                    case .currentPassword?: credential.password
-                    default: page.elements[index].structure.control == "password" ? credential.password : credential.username
-                    }
-                    guard let value else { throw Stop(description: "the sign-in has no one-time code") }
+                let asked = item.elements.map { Self.signInField(page.elements[$0].structure) }
+                guard let credential = try await deciders.credential?(page.origin, Set(asked)) else { throw Stop(description: "the sign-in was declined") }
+                for (index, field) in zip(item.elements, asked) {
+                    guard let value = credential.values[field] else { throw Stop(description: "the sign-in released no \(field.rawValue)") }
                     try await site.focus(index)
                     try await site.insert(value)
                 }
                 changed = true
-                decided[key] = Pick(index: 0, by: .code)
-                log(item, by: .code, .signIn)
+                decided[key] = Pick(index: 0, by: .person)
+                log(item, by: .person, .signIn)
             case .choice, .dateAndTime, .count:
                 if item.options.isEmpty {
                     // A free field: a value of its kind.

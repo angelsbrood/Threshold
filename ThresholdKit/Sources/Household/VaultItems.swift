@@ -46,6 +46,8 @@ public struct VaultServices: Sendable, Equatable {
         case profiles
         /// The check's HMAC key and the digest, unguarded.
         case digest
+        /// One item per sign-in field, behind Face ID: account `<entry id>/<field>` (milestone 8, C3).
+        case signIns
     }
 
     public let prefix: String

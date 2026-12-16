@@ -40,10 +40,15 @@ public enum EndpointLog {
 
     /// The requests to `host` before the signal (all of them when there was none), and what's
     /// wrong with any of them, by the forms and queries `open` allows.
-    static func check(_ requests: [LoggedRequest], signal: Int?, host: String, open: OpenRequests) -> (checked: Int, findings: [Finding]) {
+    ///
+    /// A site behind an account (milestone 8, C3): up to `signIns` posts of its sign-in form,
+    /// with exactly that form's fields, are the sign-in's own disclosure, released with Face ID
+    /// (row 8 checks each), and their bodies aren't read for a detail's shape.
+    static func check(_ requests: [LoggedRequest], signal: Int?, host: String, open: OpenRequests, signIns: Int = 0) -> (checked: Int, findings: [Finding]) {
         let sent = requests.filter { request in
             request.authority == host && !request.target.hasPrefix("/__layout") && signal.map { request.seq < $0 } ?? true
         }
+        var signInsLeft = signIns
         var findings: [Finding] = []
         for request in sent {
             let (path, query) = split(request.target)
@@ -60,6 +65,11 @@ public enum EndpointLog {
                 if open.forms[path] != Set(form(body).keys) || request.bodyEncoding != nil { found(.form) }
             }
             if let query, open.queries[path] != Set(form(query).keys) { found(.query) }
+            if signInsLeft > 0, request.method == "POST", path == open.signIn, query == nil, request.bodyEncoding == nil,
+               open.forms[path] == Set(form(body).keys) {
+                signInsLeft -= 1
+                continue
+            }
             if looksPersonal([decoded(request.target), decoded(body)].joined(separator: "\n")) { found(.personalDetail) }
         }
         return (sent.count, findings)

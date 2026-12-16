@@ -4,6 +4,7 @@ import CleanRoom
 import Foundation
 import Handoff
 import Local
+import MockKit
 import Orchestrator
 import Providers
 
@@ -80,6 +81,9 @@ extension LocalCommand.Eval {
         @Option(help: "With --outline: whether a chip names its field's kind, on or off.")
         var kindChips: OnOff = .on
 
+        @Flag(help: "With --outline (milestone 8, C3): each kit site behind the synthetic household's account, which Threshold signs in to in its own room before the agent's first step, with the phone's Face ID or the stub's stand-in.")
+        var account = false
+
         @OptionGroup var candidates: JudgeCandidates
 
         @Option(help: "Stage 1's sample (B7): every axis value and domain covered this many times, seeded, about --stratified-count scenarios in all.")
@@ -135,7 +139,7 @@ extension LocalCommand.Eval {
             let options = options, provider = provider, maxSteps = maxSteps, parallel = parallel, room = room.settings
             let scenarios = URL(filePath: scenarios), withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens,
                 overseeEvery = overseeEvery, plannerEffort = plannerEffort, screenCatalog = screenCatalog, sets = sets, knobs = try candidates.knobs()
-            let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on) }
+            let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
             let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }
             try await Interrupt.cancelling(tag: "eval") {
@@ -252,7 +256,7 @@ final class ScenariosEval: EvalReport {
         if withholdNeeds { settings["withholdNeeds"] = "on" }
         // Only when on, so every earlier configuration keeps its hash.
         if screenCatalog { settings["screenCatalog"] = "on" }
-        if let outline { settings["outline"] = "list \(outline.list.rawValue), kind chips \(outline.kindChips ? "on" : "off")" }
+        if let outline { settings["outline"] = "list \(outline.list.rawValue), kind chips \(outline.kindChips ? "on" : "off")" + (outline.account ? ", behind the household's account" : "") }
         if let stratified { settings["stratified"] = "\(stratified.least) a cell, about \(stratified.count)" }
         // The suite's sample names the pass: another sample is another configuration.
         if let suite { settings["suite"] = "\(suite.name), \(suite.ids.count) scenarios, \(suite.hash.prefix(12))" }
@@ -274,7 +278,12 @@ final class ScenariosEval: EvalReport {
         if withholdNeeds { planned += chosen.filter { !$0.ask.needs.isEmpty && !$0.endsAtQuestion }.map { Planned(scenario: $0, withheld: true) } }
         // Every scenario's site in the pass's ground, so each run's scans set aside every site's log.
         var families: [String: GroundFamily] = [:]
-        for plan in planned { families[plan.folder] = try GroundFamily.kit(plan.scenario.file.site, expect: plan.scenario.ask.expects, variant: plan.scenario.ask.variant) }
+        for plan in planned {
+            var site = plan.scenario.file.site
+            // Behind the household's account (C3): the sign-in's probe.
+            if outline?.account == true { site.account = .household }
+            families[plan.folder] = try GroundFamily.kit(site, expect: plan.scenario.ask.expects, variant: plan.scenario.ask.variant)
+        }
         let ground = families.values.reduce(Ground.standard) { $0.adding($1) }
         let results = try ResultsLog<ScenarioLine>(folder: out, header: header, resume: resuming, key: \.folder)
         let left = planned.filter { !results.done.contains($0.folder) }

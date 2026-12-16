@@ -1,0 +1,46 @@
+import Fields
+import Foundation
+import Handoff
+import Household
+import MockKit
+@testable import Orchestrator
+import Outlined
+import Testing
+
+/// A run's sign-in (milestone 8, C3): the decider releases the site's sign-in for its origin
+/// alone, clears it once handed over, and a scripted run's stand-in is the kit account's.
+@MainActor
+struct RunSignInTests {
+    static let origin = "http://ferrowyn.threshold.test"
+
+    @Test func theKitAccountIsTheHouseholdsSeededSignIn() throws {
+        let account = KitAccount.household
+        let seeded = try #require(SyntheticHousehold.signIns(.household).first)
+        #expect(seeded.entry.origin == Self.origin)
+        #expect(seeded.values[.username] == .text(account.username) && seeded.values[.currentPassword] == .text(account.password))
+        #expect(account.password == OutlineCanaries.signIn && OutlineCanaries.all(grant: nil).contains(OutlineCanaries.signIn))
+        #expect(!OutlineCanaries.signIn.contains { $0.isNumber || $0 == "@" }, "a canary has no digit and no address sign")
+    }
+
+    @Test func theDeciderReleasesForTheSiteAloneAndKeepsNothing() async throws {
+        let stub = StubAuthorizer()
+        let signIn = RunSignIn(origin: Self.origin, site: "Ferrowyn Clinic", choices: "a time") { request in
+            try stub.authorizeSignIn(request, entry: RunSignIn.standIn, values: [.username: "u@example.test", .currentPassword: "p w"])
+        }
+        #expect(signIn.commitment.kind == .signIn && signIn.commitment.isShowable)
+        let credential = try #require(try await signIn.credential(origin: Self.origin, fields: [.username, .currentPassword]))
+        #expect(credential.values == [.username: "u@example.test", .currentPassword: "p w"])
+        #expect(signIn.approvals.count == 1 && signIn.approvals[0].fields == [.currentPassword, .username] && signIn.approvals[0].endpoint == Self.origin)
+        await #expect(throws: OutlineHandlers.Stop(description: "a sign-in for another site than the run's")) {
+            try await signIn.credential(origin: "http://elsewhere.threshold.test", fields: [.username])
+        }
+        // Declined on the phone: nil, counted, nothing released.
+        let declining = RunSignIn(origin: Self.origin, site: "Ferrowyn Clinic", choices: nil) { _ in throw AuthorizationError.declined("Don't Sign In") }
+        #expect(try await declining.credential(origin: Self.origin, fields: [.username]) == nil)
+        #expect(declining.declined == 1 && declining.approvals.isEmpty)
+    }
+
+    @Test func noSignInWithoutAnEntryOrAnAccount() {
+        #expect(RunSignIn.make(authorizer: StubAuthorizer(), compartment: nil, origin: Self.origin, kit: nil) == nil)
+    }
+}

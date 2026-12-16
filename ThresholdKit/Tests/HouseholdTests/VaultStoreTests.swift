@@ -135,6 +135,26 @@ struct VaultStoreTests {
         #expect(profileItems()[VaultServices.account(SyntheticHousehold.home, .name)]?.seed == true)
     }
 
+    /// The sign-ins compartment (milestone 8, C3): the household's seed writes the clinic's
+    /// sign-in behind Face ID, one item per field, and the directory names the entry and its
+    /// fields, never a value; pairing again writes it anew.
+    @Test func theHouseholdSeedsItsSignIn() throws {
+        var state = try store.seed(.household, faceState: Self.faceA, in: try store.open(faceState: Self.faceA))
+        let entry = try #require(state.directory.signIn(origin: "http://ferrowyn.threshold.test"))
+        #expect(entry.id == SyntheticHousehold.clinicSignIn && entry.site == "Ferrowyn Clinic" && entry.fields == [.currentPassword, .username])
+        let held = items.items(services(.signIns))
+        #expect(Set(held.keys) == [VaultServices.account(entry.id, .username), VaultServices.account(entry.id, .currentPassword)])
+        #expect(held.values.allSatisfy { $0.guarded && $0.seed })
+        let directory = String(decoding: try JSONEncoder().encode(state.directory), as: UTF8.self)
+        #expect(!directory.contains(SyntheticHousehold.signInCanary) && !directory.contains("wren.tally"), "the directory holds no value")
+        #expect(try state.grant().get().signIn(origin: entry.origin) == entry)
+        state = try store.pairAgain(faceState: Self.faceB, in: state)
+        #expect(state.directory.signIns == [entry] && items.items(services(.signIns)).count == 2)
+        // A vault with the profile's seed alone has none.
+        let bare = VaultStore(items: FakeVaultItems())
+        #expect(try bare.open(faceState: nil).directory.signIns == nil)
+    }
+
     /// The control: deleting by service, as pairing did before milestone 5, wipes them.
     @Test func deletingByServiceWipesWhatThePersonWrote() throws {
         var state = try store.open(faceState: nil)
@@ -175,7 +195,9 @@ struct VaultStoreTests {
     @Test func theGrantLeavesOutWhatHoldsAParticularNow() throws {
         var state = try store.seed(.household, faceState: nil, in: try store.open(faceState: nil))
         let whole = try state.grant().get()
-        #expect(whole == HouseholdFile.synthetic.compartment, "the seed's grant is the seed's household file")
+        var seeded = HouseholdFile.synthetic.compartment
+        seeded.signIns = SeedSet.allCases.flatMap(SyntheticHousehold.signIns).map(\.entry)
+        #expect(whole == seeded, "the seed's grant is the seed's household file, with the seed's sign-ins (C3)")
         state = try store.save(ContextEntry(text: "The cabin is on Heronsgate Lane."), in: state)
         #expect(try state.grant().get().entries.count == 14)
         let cabin = try store.saveProfile(nil, label: "Cabin", changes: [.addressLevel2: .text("Heronsgate Lane")], faceState: nil, in: state)

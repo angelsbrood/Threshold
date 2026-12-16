@@ -523,6 +523,16 @@ final class PhoneLink {
         // one it can't show (2026-12-08; every kind since milestone 6 breadth).
         guard ask.commitment.isShowable else { return "the ask names no commitment this iPhone can show" }
         guard let directory = vault.state?.directory else { return "this iPhone's vault can't be read" }
+        // A sign-in (milestone 8, C3) names an entry of the sign-ins compartment, for its own
+        // site, and asks only for the fields it holds.
+        if ask.commitment.kind == .signIn {
+            guard let entry = directory.signIn(ask.profile) else { return "this iPhone holds no such sign-in" }
+            guard entry.origin == ask.endpoint else { return "the sign-in is for another site" }
+            guard ask.fromDefault.isEmpty, !ask.fields.isEmpty, Set(ask.fields).isSubset(of: Set(entry.fields)) else {
+                return "the ask asks the sign-in for fields it doesn't hold"
+            }
+            return nil
+        }
         guard let choice = directory.choice(ask.profile) else { return "this iPhone holds no such profile" }
         guard choice.admits(ask.fields, fromDefault: ask.fromDefault) else {
             return "the ask splits its fields between the profiles otherwise than this iPhone would"
@@ -1097,6 +1107,9 @@ final class PhoneLink {
     func values(for ask: LinkWire.AuthorizationAsk, context: LAContext) throws -> [LinkWire.ReleasedValue] {
         guard let directory = vault.state?.directory else { throw VaultStore.Failure.unreadable("directory") }
         guard refusal(of: ask) == nil else { throw VaultStore.Failure.noSuchProfile }
+        if ask.commitment.kind == .signIn {
+            return try vault.signInValues(ask.fields, of: ask.profile, context: context)
+        }
         let fromDefault = Set(ask.fromDefault)
         var values = try vault.values(ask.fields.filter { !fromDefault.contains($0) }, of: ask.profile, context: context)
         if !fromDefault.isEmpty {

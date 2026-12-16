@@ -138,7 +138,7 @@ struct LinkCommand: AsyncParsableCommand {
             let ask = ask
             let kinds = askKinds.split(separator: ",").map { Commitment.Kind(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
             guard !kinds.isEmpty, kinds.allSatisfy({ AskOnce.sample($0) != nil }) else {
-                throw ValidationError("--ask-kinds takes order, booking, message, form and change")
+                throw ValidationError("--ask-kinds takes order, booking, message, form, change and signIn")
             }
             let askKinds = AskOnce.Kinds(kinds)
             try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, askKinds: askKinds, grant: grant, tasks: arrangement, routing: routing) }
@@ -385,6 +385,12 @@ enum AskOnce {
             return Sample(endpoint: "http://marrowby-bus-pass.threshold.test", fields: [.email, .name, .postalCode, .streetAddress, .tel],
                           commitment: Commitment(kind: .form, parts: [Commitment.Part(Commitment.Role.subject, .text("Bus pass application")),
                                                                       Commitment.Part(Commitment.Role.answer, .text("Monthly"), label: "Pass type")]))
+        case .signIn:
+            // The clinic's sign-in (milestone 8, C3): the sign-ins compartment's entry for the
+            // site, its two fields, and what Threshold chooses there, as DESIGN-Outline 8.1 says.
+            return Sample(endpoint: "http://ferrowyn.threshold.test", fields: [.currentPassword, .username],
+                          commitment: Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
+                                                                        Commitment.Part(Commitment.Role.subject, .text("a reason, a doctor and a time"))]))
         case .change:
             return Sample(endpoint: "http://coastline-rail-changes.threshold.test", fields: [.email, .name],
                           commitment: Commitment(kind: .change, parts: [Commitment.Part(Commitment.Role.subject, .text("Train booking")),
@@ -424,8 +430,10 @@ enum AskOnce {
         await run.update(.working, provider: "test host")
         let context = PhoneContext(run: run)
         let choice: ReleaseChoice
+        var signIns: [SignInEntry] = []
         do {
             let compartment = try await context.compartment()
+            signIns = compartment.signIns ?? []
             let sensitive = compartment.entries.filter(\.sensitive)
             tell("CONTEXT granted: \(compartment.entries.count) entries (\(sensitive.count) ask first), \(compartment.profiles.count) profile(s), \(compartment.heldBack) held back")
             let question = DrawQuestion(profiles: compartment.profiles.count > 1 ? compartment.profiles.map(\.id) : [],
@@ -448,6 +456,29 @@ enum AskOnce {
         }
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
         let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment)
+        if kind == .signIn {
+            // From the granted compartment's sign-ins entry for the site, checked as any release.
+            guard let entry = signIns.first(where: { $0.origin == sample.endpoint }) else {
+                await run.update(.failed, detail: "the phone's grant names no sign-in for the site")
+                tell("ASK not asked: the grant names no sign-in for \(sample.endpoint)")
+                return
+            }
+            do {
+                try authorizer.choose(choice)
+                let release = try await authorizer.authorizeSignIn(request, entry: entry.id, site: entry.site, holds: Set(entry.fields))
+                defer { release.clear() }
+                let authorization = release.authorization
+                let read = request.fields.filter { release.signInText($0) != nil }.count
+                let proof = authorization.proof.map { _ in "with its proof" } ?? "WITHOUT a proof"
+                let signed = authorization.commitment != sample.commitment ? "for ANOTHER signIn" : "for the signIn it asked about (\(sample.commitment.parts.count) parts)"
+                await run.update(.completed, result: "released and checked")
+                tell("ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key, \(signed); \(read) readable as a sign-in's, from the entry \(authorization.profile == entry.id ? "named" : "NOT named")")
+            } catch {
+                await run.update(.refused, detail: "\(error)")
+                tell("ASK no release: \(error)")
+            }
+            return
+        }
         do {
             try authorizer.choose(choice)
             let line = try await authorizer.withRelease(request) { release in

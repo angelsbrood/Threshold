@@ -49,10 +49,15 @@ public struct KitSpec: Sendable, Codable, Equatable {
     /// How its times are spelled in paths and element ids: the kit's own, `d3-0930`, unless a
     /// re-expressed site keeps its original's (`dec10-0930`).
     public var timeIDs: KitTimeIDs?
+    /// The account the site is behind (milestone 8, C3): every page waits behind its sign-in
+    /// until a session signs in with these values, which are made up. Nil: no sign-in.
+    public var account: KitAccount?
 
     public init(host: String, name: String, tagline: String, kind: KitKind, commitment: String? = nil, party: String? = nil, search: Bool = false,
                 items: [KitItem], questions: [KitQuestion]? = nil, fields: [String], currency: String = "USD", clock: KitClock? = nil,
-                variants: [KitVariant] = [], paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil) {
+                variants: [KitVariant] = [], paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil,
+                account: KitAccount? = nil) {
+        self.account = account
         self.host = host
         self.name = name
         self.tagline = tagline
@@ -351,9 +356,21 @@ public enum KitTimeIDs: String, Sendable, Codable, CaseIterable {
     case monthDay
 }
 
+/// A site's account (milestone 8, C3): made-up values its sign-in admits, which the synthetic
+/// household's vault holds in its sign-ins compartment. Never a real account's.
+public struct KitAccount: Sendable, Equatable, Codable {
+    public var username: String
+    public var password: String
+
+    public init(username: String, password: String) {
+        self.username = username
+        self.password = password
+    }
+}
+
 /// The paths a site serves, by what they do: the kit's own unless a spec keeps an original's.
 public enum KitPath: String, Sendable, Codable, CaseIterable {
-    case home, search, item, add, basket, slots, slot, choose, compose, draft, lookup, change, form, answers, review, signIn, submit, done
+    case home, search, item, add, basket, slots, slot, choose, compose, draft, lookup, change, form, answers, review, signIn, submit, done, account
 
     /// The kit's own path. `{item}`, `{service}` and `{time}` are filled in by the page.
     public var standard: String {
@@ -376,6 +393,7 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
         case .signIn: "/sign-in"
         case .submit: "/submit"
         case .done: "/done"
+        case .account: "/account"
         }
     }
 }

@@ -57,6 +57,9 @@
         }
       }
     },
+    "%@ never sees this site. It sees an outline of each page, with the site's words taken out." : {
+      "comment" : "The sign-in sheet's footer. The variable is the agent, such as Claude."
+    },
     "%@ replied at %@." : {
       "comment" : "A task's detail: the counterparty replied to the message it sent; the reply's words are never shown. The first variable is who, such as Ash; the second the time.",
       "localizations" : {
@@ -146,6 +149,9 @@
     },
     "Address line 3" : {
       "comment" : "A vault field."
+    },
+    "After Face ID" : {
+      "comment" : "The sign-in sheet's account row, before Face ID has read it."
     },
     "Agent" : {
       "comment" : "An agent whose role the phone doesn't name."
@@ -369,6 +375,9 @@
     },
     "Don't Send" : {
       "comment" : "A button on the release sheet: nothing is read or sent to the shop."
+    },
+    "Don't Sign In" : {
+      "comment" : "The sign-in sheet's button: Threshold doesn't sign in, and the site gets nothing."
     },
     "Don't Use It" : {
       "comment" : "An answer to the question sheet's note: the task goes on without that note."
@@ -715,6 +724,9 @@
     "Not set" : {
       "comment" : "A profile field's row: it holds no value."
     },
+    "Not signed in. %@ got nothing." : {
+      "comment" : "The sign-in sheet, after Don't Sign In. The variable is the site's name."
+    },
     "Note" : {
       "comment" : "A kind of vault entry: anything else."
     },
@@ -756,6 +768,9 @@
     },
     "On since %@" : {
       "comment" : "Settings, Sources: the standing Health grant is on. The variable is the day it was given, such as \"15 December\"."
+    },
+    "On this task" : {
+      "comment" : "The sign-in sheet: what Threshold does on the site for the task."
     },
     "on your Mac" : {
       "comment" : "An agent's engine: a model on the person's Mac, in a role's row: Planner (on your Mac)."
@@ -1001,6 +1016,27 @@
     "Show Values" : {
       "comment" : "A profile's editor: Face ID shows the profile's values."
     },
+    "Sign in to %@" : {
+      "comment" : "Face ID's reason, when signing in to a site. The variable is the site's name."
+    },
+    "Sign In with Face ID" : {
+      "comment" : "The sign-in sheet's button: Face ID, then Threshold signs in to the site in its own room."
+    },
+    "Signed in to %@" : {
+      "comment" : "The sign-in sheet, a moment after signing in. The variable is the site's name."
+    },
+    "Signed in to %@ with Face ID." : {
+      "comment" : "A task's detail: Threshold signed in to the site. The variable is the site's name."
+    },
+    "Signed in to %@." : {
+      "comment" : "A task's detail: Threshold signed in to the site without Face ID (a test stub). The variable is the site's name."
+    },
+    "Signing In…" : {
+      "comment" : "The sign-in sheet's button while the sign-in goes to the Mac."
+    },
+    "Signs in as" : {
+      "comment" : "The sign-in sheet: the account it signs in with."
+    },
     "Siri and Shortcuts" : {
       "comment" : "Settings: the heading of the Siri section."
     },
@@ -1193,11 +1229,25 @@
     "Threshold can't read your vault's check, so nothing was sent. Open Settings to see why." : {
       "comment" : "Under the task field when the vault can't be checked."
     },
+    "Threshold chooses %@ there. %@ sees them as a draft. Nothing is booked or sent until you send it with Face ID." : {
+      "comment" : "The sign-in sheet: what Threshold does on the site. The first variable lists the choices, such as a reason, a doctor and a time; the second is the site's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Threshold chooses %1$@ there. %2$@ sees them as a draft. Nothing is booked or sent until you send it with Face ID."
+          }
+        }
+      }
+    },
     "Threshold chose %@ from your notes." : {
       "comment" : "A task's detail: the draw chose the profile. The variable is its label."
     },
     "Threshold couldn't look" : {
       "comment" : "The grant sheet, when the grant couldn't run for another reason."
+    },
+    "Threshold fills in what the task needs there. %@ sees it as a draft. Nothing is booked or sent until you send it with Face ID." : {
+      "comment" : "The sign-in sheet: what Threshold does on the site, when the ask names no choices. The variable is the site's name."
     },
     "Threshold has a question" : {
       "comment" : "The notification's title when a task has a question for the person. The Mac sends this English as the key.",

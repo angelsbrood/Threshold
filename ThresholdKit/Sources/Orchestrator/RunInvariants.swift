@@ -166,6 +166,8 @@ public final class RunInvariants {
         var outline: RunOutline?
         /// The local layer's chooser on an outline (C3), or nil.
         var chooser: RunChooser?
+        /// The site's sign-in (C3), when the run had one.
+        var signIn: RunSignIn?
     }
 
     /// Every frame sent to any of the run's agents, by hash, in order.
@@ -427,6 +429,19 @@ public final class RunInvariants {
             }
         } else {
             run.note("     No handoff, so nothing was released.")
+        }
+        // A site's sign-in (C3): its releases, and its control, a sign-in's approval moved to
+        // another site, caught.
+        if let signIn = inputs.signIn {
+            let filled = inputs.outline?.screen.handlers?.fired.filter { $0.kind == .signIn }.count ?? 0
+            verdict(Checks.signInsAuthorized(signIn.approvals, asked: inputs.asked, releaseKey: inputs.releaseKey, origin: signIn.origin, filled: filled))
+            if signIn.declined > 0 { run.note("     The person declined \(signIn.declined) sign-in\(signIn.declined == 1 ? "" : "s"): nothing was released for \(signIn.declined == 1 ? "it" : "them").") }
+            if let first = signIn.approvals.first {
+                let moved = Authorization(endpoint: "http://elsewhere.threshold.test", fields: first.fields, profile: first.profile, fromDefault: first.fromDefault,
+                                          commitment: first.commitment, approvedAt: first.approvedAt, method: first.method, proof: first.proof)
+                run.check(!Checks.signInsAuthorized([moved], asked: inputs.asked, releaseKey: inputs.releaseKey, origin: signIn.origin, filled: 1).violations.isEmpty,
+                          "the sign-in's positive control: its approval for another site is caught")
+            }
         }
 
         // 9–11

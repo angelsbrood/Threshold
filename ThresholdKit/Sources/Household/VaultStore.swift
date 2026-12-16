@@ -218,6 +218,7 @@ public struct VaultStore: Sendable {
     public func pairAgain(faceState: Data?, in state: State) throws -> State {
         try items.deleteSeeded(service: services(.context))
         try items.deleteSeeded(service: services(.profiles))
+        try items.deleteSeeded(service: services(.signIns))
         var (directory, digest) = try current()
         for set in SeedSet.allCases where directory.seeds.contains(set) {
             try seed(set, into: &directory, digest: &digest, faceState: faceState)
@@ -259,9 +260,27 @@ public struct VaultStore: Sendable {
                 directory.profiles.append(profile)
             }
         }
+        // The sign-ins: each field the person hasn't written, behind Face ID; the directory
+        // names the entry and its fields, never a value.
+        var signInWrites: [(account: String, value: ProfileValue)] = []
+        for (seeded, values) in SyntheticHousehold.signIns(set) {
+            let missing = try values.filter { field, _ in
+                !(try items.present(service: services(.signIns), account: VaultServices.account(seeded.id, field)))
+            }
+            signInWrites += missing.map { (VaultServices.account(seeded.id, $0.key), $0.value) }
+            var entries = directory.signIns ?? []
+            var entry = entries.first { $0.id == seeded.id } ?? seeded
+            entry.fields = Array(Set(entry.fields).union(values.keys)).sorted()
+            entries.removeAll { $0.id == seeded.id }
+            entries.append(entry)
+            directory.signIns = entries
+        }
         directory.seeds.insert(set)
         try saveDigest(digest)
         try saveDirectory(directory)
+        for (account, value) in signInWrites.sorted(by: { $0.account < $1.account }) {
+            try items.write(try JSONEncoder().encode(value), service: services(.signIns), account: account, seed: true, guarded: true)
+        }
         for (account, value) in writes.sorted(by: { $0.account < $1.account }) {
             try items.write(try JSONEncoder().encode(value), service: services(.profiles), account: account, seed: true, guarded: true)
         }

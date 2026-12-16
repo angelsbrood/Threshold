@@ -29,6 +29,13 @@ public final class RoomCheck {
     public let host: String
     /// Other hosts the room may reach, such as `shop check --handoff`'s look-alike.
     public var alsoAllowed: [String] = []
+    /// Threshold's own room behind an outline (milestone 8, C3; DESIGN-Outline, section 9, row
+    /// 20): a connection its policy refused is counted and named, not failed. Chromium's own
+    /// services try once the sign-in posts a password (its password leak check), and get nothing.
+    public var countsRefused = false
+    /// How many sign-ins the run released (C3), read when the endpoint's log is checked: each
+    /// posts the site's sign-in form after its Face ID, the sign-in's own disclosure.
+    public var signInsReleased: @MainActor () -> Int = { 0 }
     public private(set) var report: [String] = []
     public private(set) var failures = 0
     /// The screenshot the next `screenChange` compares against.
@@ -195,9 +202,11 @@ public final class RoomCheck {
     /// The room's egress went to `host` (and `alsoAllowed`) and nowhere else.
     public func checkEgress(_ room: any RunRoom) {
         let egress = room.egressLog
-        let elsewhere = egress.filter { !allowed($0) }
+        let refusedElsewhere = countsRefused ? egress.filter { !allowed($0) && $0.hasPrefix("refused") } : []
+        let elsewhere = egress.filter { !allowed($0) && !refusedElsewhere.contains($0) }
         let hosts = ([host] + alsoAllowed).joined(separator: " and ")
-        check(elsewhere.isEmpty, "the room's egress was \(egress.count) connection\(egress.count == 1 ? "" : "s"), all to \(hosts)" + (elsewhere.isEmpty ? "" : "; elsewhere: \(elsewhere)"))
+        check(elsewhere.isEmpty, "the room's egress was \(egress.count) connection\(egress.count == 1 ? "" : "s"), all to \(hosts)"
+              + (refusedElsewhere.isEmpty ? "" : ", \(refusedElsewhere.count) refused elsewhere, counted (Threshold's room)") + (elsewhere.isEmpty ? "" : "; elsewhere: \(elsewhere)"))
         let notConnected = egress.filter { !$0.hasPrefix("connected") }
         if !notConnected.isEmpty { note("     refused or unreachable: \(notConnected)") }
     }

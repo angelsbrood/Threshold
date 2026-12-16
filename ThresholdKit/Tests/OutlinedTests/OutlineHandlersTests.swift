@@ -152,21 +152,21 @@ struct OutlineHandlersTests {
     func running() async throws {
         final class Count { var asked = 0 }
         let count = Count()
-        let handlers = try Self.handlers(deciders: .init(credential: { origin in
+        let handlers = try Self.handlers(deciders: .init(credential: { origin, fields in
             count.asked += 1
-            #expect(origin == Self.origin)
+            #expect(origin == Self.origin && fields == [.username, .currentPassword])
             return OutlineHandlers.Credential(username: "u", password: "p")
         }))
         let site = Site(Self.page(Self.signInPage))
         let marked = try await handlers.run(on: site.page, site: site)
         #expect(site.calls == ["focus 1", "insert", "focus 2", "insert"])
         #expect(marked.elements[1].handled == .filledByThreshold && marked.elements[2].handled == .filledByThreshold && marked.elements[3].handled == nil)
-        #expect(handlers.fired == [OutlineHandlers.Firing(kind: .signIn, elements: 2, decidedBy: .code, disclosure: .signIn)])
+        #expect(handlers.fired == [OutlineHandlers.Firing(kind: .signIn, elements: 2, decidedBy: .person, disclosure: .signIn)])
         // Read again, the page isn't asked again.
         _ = try await handlers.run(on: site.page, site: site)
         #expect(count.asked == 1 && site.calls.count == 4)
 
-        let declined = try Self.handlers(deciders: .init(credential: { _ in nil }))
+        let declined = try Self.handlers(deciders: .init(credential: { _, _ in nil }))
         await #expect(throws: OutlineHandlers.Stop(description: "the sign-in was declined")) {
             try await declined.run(on: Self.page(Self.signInPage), site: Site(Self.page(Self.signInPage)))
         }

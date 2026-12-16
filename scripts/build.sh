@@ -232,7 +232,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
     xcrun simctl install "$device" "$app" >&2
     xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
     xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChanged
-    rounds=(approve:order send:order late:order decline:order nomatch:order send:booking send:message send:form send:change)
+    # AUTH_SIM_ROUNDS: the rounds instead, such as "send:signIn" (milestone 8, C3: the clinic's sign-in).
+    rounds=(${=AUTH_SIM_ROUNDS:-approve:order send:order late:order decline:order nomatch:order send:booking send:message send:form send:change})
     kinds=${(j:,:)${rounds[@]#*:}}
     coproc "$bin" link serve --test --enroll --ask --ask-kinds "$kinds" --out "$material" 2>"$material/server.txt"
     server=$!

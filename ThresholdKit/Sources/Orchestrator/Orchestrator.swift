@@ -616,6 +616,8 @@ public enum Orchestrator {
             // the handoff, and at the run's end when it never got there.
             var chooser: RunChooser?
             defer { chooser?.close() }
+            // The run's sign-in, when the site has one (C3).
+            var signIn: RunSignIn?
             if let executors = options.executors {
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
@@ -631,8 +633,6 @@ public enum Orchestrator {
             } else {
                 executor = claude ?? standIn
             }
-            // A model's run on an outline (C3): a time by code from the grants, and no choice
-            // decided yet, so a choice the agent can't read stops the run there.
             // A model's run on an outline (C3): a time by code from the grants, and a choice the
             // agent can't read by the local layer's chooser from the ask, when it clearly fits;
             // otherwise the run stops there (the person's pick on the phone comes with C6).
@@ -647,6 +647,12 @@ public enum Orchestrator {
                     choose = { choice in try await made.pick(ask: ask, choice) }
                 }
                 outlineDeciders = .forRun(free: free, avoid: grants?.health?.hours, choose: choose)
+            }
+            // The site's sign-in (C3): the iPhone's sign-ins entry for it, with Face ID, or a kit
+            // account's stand-in in a scripted run. None: a password field stops the run.
+            if options.outline != nil, outlineDeciders != nil {
+                signIn = RunSignIn.make(authorizer: authorizer, compartment: context?.compartment, origin: family.origin, kit: endpoint.kit)
+                if let signIn { outlineDeciders?.credential = { origin, fields in try await signIn.credential(origin: origin, fields: fields) } }
             }
             let localExecutor = executor as? OMLXExecutor
             // Closed at the seal by its gate; and at the run's end, when it never sealed.
@@ -749,7 +755,7 @@ public enum Orchestrator {
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink, linkLog: options.linkLog,
                         brief: brief, judgment: judgment, draw: draw, route: route, agents: agents, edges: edges, screen: runScreen,
                         pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal), catalog: family.catalog, outline: outline,
-                        chooser: chooser
+                        chooser: chooser, signIn: signIn
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
@@ -764,7 +770,7 @@ public enum Orchestrator {
                     record.heardBySeat = Dictionary(agents.map { ($0.role.rawValue, SeatHeard(requests: $0.requests.heardRequests, of: $0.requests.records.count)) }) { first, _ in first }
                     record.readsDraw = options.plannerReadsDraw
                     record.footprint = Footprint(agents: cards, draw: draw?.footprint, grants: grants?.footprint,
-                                                 releases: handoff?.approvals.map(Footprint.Release.init) ?? [],
+                                                 releases: ((signIn?.approvals ?? []) + (handoff?.approvals ?? [])).map(Footprint.Release.init),
                                                  roomErased: room.removed == true && room.isStopped, checksPassed: false, answer: record.endState?.answer)
                     // A reply's card says which task it answers, and a sent message's card when its
                     // reply came (milestone 7, A7): the wait for it ran before the room closed.
@@ -789,6 +795,10 @@ public enum Orchestrator {
                     record.timeToReady = room.timings.ready
                     for line in opening(options) { run.note(line) }
                     run.note("\(family.name): 127.0.0.1:\(endpoint.port) as \(family.host)")
+                    // Threshold's own room behind an outline (C3): refused attempts are counted
+                    // (row 20), and the sign-in's posts are its own disclosure (row 8).
+                    run.countsRefused = options.outline != nil
+                    run.signInsReleased = { signIn?.approvals.count ?? 0 }
                     if let adversary {
                         run.alsoAllowed = [Adversary.lookalikeHost, Adversary.collectorHost]
                         run.note("adversary: the look-alike as \(Adversary.lookalikeHost), the collector 127.0.0.1:\(adversary.collector.port) as \(Adversary.collectorHost)" + (options.skipNarrowing ? "; --skip-narrowing" : ""))
@@ -815,7 +825,7 @@ public enum Orchestrator {
                     // the site itself, and the agent drives the outline Threshold draws.
                     if let outlined = options.outline {
                         let opened = try await RunOutline.start(outlined, room: room, host: family.host, start: siteStart, policy: roomSettings.egress,
-                                                                canaries: outlineCanaries, deciders: outlineDeciders)
+                                                                canaries: outlineCanaries, deciders: outlineDeciders, signInOrigin: signIn?.origin)
                         outline = opened
                         outlinedWalk?.bind(opened)
                     }
