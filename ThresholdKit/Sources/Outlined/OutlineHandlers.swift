@@ -115,12 +115,17 @@ public final class OutlineHandlers {
         public var pick: (@MainActor (Choice) async throws -> Pick?)?
         /// A free date, time or count field's value; nil: none.
         public var value: (@MainActor (Kind, OutlineFieldKind) async throws -> String?)?
+        /// Told once of each field the handoff fills after the release's Face ID: a note, an
+        /// attachment, or a detail with its autocomplete token (milestone 8, C6). Its kind alone:
+        /// nothing is decided on the outline.
+        public var handedOff: (@MainActor (Kind, AutofillField?) -> Void)?
 
         public init(credential: (@MainActor (String, Set<AutofillField>) async throws -> Credential?)? = nil, pick: (@MainActor (Choice) async throws -> Pick?)? = nil,
-                    value: (@MainActor (Kind, OutlineFieldKind) async throws -> String?)? = nil) {
+                    value: (@MainActor (Kind, OutlineFieldKind) async throws -> String?)? = nil, handedOff: (@MainActor (Kind, AutofillField?) -> Void)? = nil) {
             self.credential = credential
             self.pick = pick
             self.value = value
+            self.handedOff = handedOff
         }
     }
 
@@ -257,7 +262,11 @@ public final class OutlineHandlers {
             switch item.kind {
             case .note, .attachment, .details:
                 for index in item.elements { marks[index] = .filledByThreshold }
-                if decided[key] == nil { log(item, by: .handoff, .afterRelease); decided[key] = Pick(index: 0, by: .handoff) }
+                if decided[key] == nil {
+                    log(item, by: .handoff, .afterRelease)
+                    decided[key] = Pick(index: 0, by: .handoff)
+                    deciders.handedOff?(item.kind, item.kind == .details ? item.elements.first.flatMap { Self.field(page.elements[$0].structure) } : nil)
+                }
             case .signIn:
                 for index in item.elements { marks[index] = .filledByThreshold }
                 guard decided[key] == nil else { continue }

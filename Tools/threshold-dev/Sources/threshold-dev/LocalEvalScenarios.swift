@@ -84,6 +84,9 @@ extension LocalCommand.Eval {
         @Flag(help: "With --outline (milestone 8, C3): each kit site behind the synthetic household's account, which Threshold signs in to in its own room before the agent's first step, with the phone's Face ID or the stub's stand-in.")
         var account = false
 
+        @Option(help: "With --outline (C6's offline rejudge): a folder for the local judge's frames of Threshold's room and what it was told, each run's by its name. A development pass's only.")
+        var keepJudged: String?
+
         @OptionGroup var candidates: JudgeCandidates
 
         @Option(help: "Stage 1's sample (B7): every axis value and domain covered this many times, seeded, about --stratified-count scenarios in all.")
@@ -125,6 +128,7 @@ extension LocalCommand.Eval {
             } else if options.claudeCap != nil {
                 throw ValidationError("--claude-cap is for Claude in a seat: give --arrangement")
             }
+            if outline == nil, keepJudged != nil { throw ValidationError("--keep-judged is an outlined run's: give --outline") }
             if maxSteps < 1 { throw ValidationError("--max-steps must be at least 1") }
             if !(1...8).contains(parallel) { throw ValidationError("--parallel takes 1 to 8 rooms at once (probe 2 measured up to 8)") }
             if options.sample != nil { throw ValidationError("--sample is the asks' sampler: --stratified takes stage 1's sample of the scenarios") }
@@ -139,7 +143,7 @@ extension LocalCommand.Eval {
             let options = options, provider = provider, maxSteps = maxSteps, parallel = parallel, room = room.settings
             let scenarios = URL(filePath: scenarios), withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens,
                 overseeEvery = overseeEvery, plannerEffort = plannerEffort, screenCatalog = screenCatalog, sets = sets, knobs = try candidates.knobs()
-            let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account) }
+            let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
             let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }
             try await Interrupt.cancelling(tag: "eval") {

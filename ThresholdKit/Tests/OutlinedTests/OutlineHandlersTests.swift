@@ -75,6 +75,21 @@ struct OutlineHandlersTests {
         #expect(try handlers.find(Self.page([Self.field("Name", "text", autocomplete: ["username"])])).isEmpty)
     }
 
+    @Test("Running: each handoff field is reported once, a detail with its token, a read-again page not again; nothing is filled on the outline (C6, the planner's (c))")
+    func handoffReported() async throws {
+        final class Told { var kinds: [String] = [] }
+        let told = Told()
+        let handlers = try Self.handlers(deciders: .init(handedOff: { kind, field in told.kinds.append("\(kind.rawValue) \(field?.rawValue ?? "-")") }))
+        let page = Self.page([Self.field("Note", "textarea"), Self.field("File", "file", kind: .file), Self.field("Phone", "tel", autocomplete: ["tel"]),
+                              Self.field("Born", "text", autocomplete: ["bday"])])
+        let site = Site(page)
+        let after = try await handlers.run(on: page, site: site)
+        #expect(told.kinds == ["note -", "attachment -", "details tel", "details bday"])
+        #expect(site.calls.isEmpty && after.elements.allSatisfy { $0.handled == .filledByThreshold })
+        _ = try await handlers.run(on: page, site: site)
+        #expect(told.kinds.count == 4)
+    }
+
     // MARK: - Choices, times and counts
 
     static func option(_ text: String, group: Int, when: String? = nil, kind: OutlineKind = .option) -> PageElement {

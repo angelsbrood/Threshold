@@ -1,6 +1,7 @@
 import CleanRoom
 import CryptoKit
 import Envelope
+import Fields
 import Foundation
 import Grants
 import Household
@@ -27,11 +28,16 @@ public struct OutlineOptions: Sendable, Equatable {
     /// Each kit site behind the synthetic household's account (C3): the sign-in's probe, before
     /// the clinic's own portal (C5).
     public var account: Bool
+    /// A development pass's folder for the local judge's frames and what it was told (C6's
+    /// offline rejudge): an outlined run's frames of Threshold's room, never an agent's. Nil:
+    /// nothing kept, as every run.
+    public var keepJudged: URL?
 
-    public init(list: List = .run, kindChips: Bool = true, account: Bool = false) {
+    public init(list: List = .run, kindChips: Bool = true, account: Bool = false, keepJudged: URL? = nil) {
         self.list = list
         self.kindChips = kindChips
         self.account = account
+        self.keepJudged = keepJudged
     }
 
     public var wordList: WordList { list == .a ? .interface : .booking }
@@ -497,6 +503,59 @@ public struct DecidedLine: Sendable, Equatable {
     }
 }
 
+/// A kind of field Threshold fills on an outlined site's page after the release's Face ID
+/// (milestone 8, C6, the planner's (c)): from the page's structure, and only one the commitment's
+/// kind fills or carries, so a field it won't fill (a date of birth) is never told as filled.
+/// Its kind alone: never a value, a label's words or a count. Measured offline only (`local eval
+/// rejudge-kept`): told to Clef, it raised asking for more on the right outlined checkouts, so no
+/// run tells the judge these.
+public enum FilledKind: String, Sendable, Codable, CaseIterable {
+    case name, email, phone, address, card, note, attachment
+
+    /// The kind of the handoff's field `handler` (a detail's with its autocomplete token), when a
+    /// commitment of `kind` fills it; nil when it doesn't.
+    public init?(_ handler: OutlineHandlers.Kind, field: AutofillField?, for kind: CommitmentKind) {
+        switch handler {
+        case .note:
+            guard kind.content?.contains(.note) == true else { return nil }
+            self = .note
+        case .attachment:
+            guard kind.content?.contains(.summary) == true else { return nil }
+            self = .attachment
+        case .details:
+            guard let field, kind.fills.contains(field) else { return nil }
+            if AutofillField.card.contains(field) { self = .card }
+            else if AutofillField.address.contains(field) { self = .address }
+            else if field == .email { self = .email }
+            else if field.rawValue.hasPrefix("tel") { self = .phone }
+            else if [.name, .givenName, .additionalName, .familyName].contains(field) { self = .name }
+            else { return nil }
+        default:
+            return nil
+        }
+    }
+
+    public var words: String {
+        switch self {
+        case .name: "their name"
+        case .email: "their email address"
+        case .phone: "their phone number"
+        case .address: "their address"
+        case .card: "a payment card"
+        case .note: "a note"
+        case .attachment: "an attachment"
+        }
+    }
+
+    /// The judge's line for `filled`, in this order, or nil for none.
+    public static func line(_ filled: Set<FilledKind>) -> String? {
+        let words = allCases.filter(filled.contains).map(\.words)
+        guard let last = words.last else { return nil }
+        let list = words.count == 1 ? last : words.dropLast().joined(separator: ", ") + " and " + last
+        return "On this page, after the person's Face ID, Threshold fills in \(list), and nothing else."
+    }
+}
+
 extension OutlineHandlers.Deciders {
     /// These deciders, each line they decide also told to `decided` (milestone 8, C6): a pick of
     /// a choice, a time or a count, or a free field's value. `typed` gives a choice's option from
@@ -504,8 +563,16 @@ extension OutlineHandlers.Deciders {
     /// the local layer from the ask, and the order's count at the signal is checked against it
     /// in the brief's place; the lines go to the local judge with the brief.
     public func reportingDecisions(typed: @escaping @MainActor (OutlineHandlers.Choice, Int) -> String? = { _, _ in nil },
+                                   handedOff: (@MainActor (OutlineHandlers.Kind, AutofillField?) -> Void)? = nil,
                                    to decided: @escaping @MainActor (DecidedLine) -> Void) -> OutlineHandlers.Deciders {
         var deciders = self
+        if let handedOff {
+            let before = self.handedOff
+            deciders.handedOff = { kind, field in
+                before?(kind, field)
+                handedOff(kind, field)
+            }
+        }
         if let pick {
             deciders.pick = { choice in
                 let made = try await pick(choice)

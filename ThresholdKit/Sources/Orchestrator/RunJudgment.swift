@@ -110,6 +110,29 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
     }
 }
 
+/// What a kept judgment was told (C6's offline rejudge), beside its frame: the brief and the
+/// lines apart, so a rejudge can tell the judge them with or without the filled kinds.
+public struct KeptJudgment: Codable, Sendable {
+    public var run: String
+    public var point: DecisionPoint
+    public var brief: String
+    public var decided: [String]
+    public var filled: [FilledKind]
+    public var kind: String?
+    public var briefCount: Int?
+    public var decidedCount: Int?
+    public var orderCount: Int?
+    public var judged: Standing
+    public var standing: Standing
+    public var confidence: Double
+    public var orderMatches: Double
+
+    /// The brief as the run's judge read it; or, offline only, with the filled kinds told too.
+    public func judgedBrief(tellingFilled: Bool) -> String {
+        RunJudgment.judged(brief, decided: decided, filled: tellingFilled ? Set(filled) : [])
+    }
+}
+
 /// The local layer's judgment, acting (milestone 4, item 4; in shadow before it).
 /// - When the model ends its turn, the judge judges the loop's last frame against the brief:
 ///   done or asking for more stops the run; not yet sends the loop back once, with a sharper
@@ -207,6 +230,13 @@ final class RunJudgment {
     /// and I": two tickets): a brief written by code names no count, so the order's is checked
     /// against this one in the brief's place.
     var decided: Int? { decidedLines.last { $0.count != nil }?.count }
+    /// On an outlined site, the kinds of field Threshold fills on its pages after the release's
+    /// Face ID (C6, the planner's (c)): kept with a kept frame for the offline rejudge; the judge
+    /// isn't told them.
+    private(set) var filled: Set<FilledKind> = []
+    /// A development pass's folder for the judge's frames and what it was told (C6's offline
+    /// rejudge); nil, as every run.
+    var keepJudged: URL?
     private let log: JSONLines<Line>
     private(set) var wentBack = false
     /// Requests the layer made for a done reason.
@@ -235,16 +265,39 @@ final class RunJudgment {
         decidedLines.append(line)
     }
 
+    /// A kind of field the handoff fills on an outlined page.
+    func fill(_ kind: FilledKind) {
+        filled.insert(kind)
+    }
+
     /// What the judge judges against: the brief, then, on an outlined site, the lines decided on
     /// its pages before this one (milestone 8, C6), so the judge isn't asked to confirm what a
     /// brief by code never named. Only the judge reads it: the provider's brief stays the brief.
-    var judgedBrief: String { Self.judged(brief, decided: decidedLines) }
+    var judgedBrief: String { Self.judged(brief, decided: decidedLines.map(\.text)) }
 
-    static let decidedIntro = "Decided on the site's own pages before this one, by Threshold and the person:"
+    nonisolated static let decidedIntro = "Decided on the site's own pages before this one, by Threshold and the person:"
 
-    static func judged(_ brief: String, decided: [DecidedLine]) -> String {
-        guard !decided.isEmpty else { return brief }
-        return brief + "\n" + decidedIntro + " " + decided.map(\.text).joined(separator: "; ") + "."
+    /// The brief, then the lines decided, then, offline only, the kinds Threshold fills.
+    nonisolated static func judged(_ brief: String, decided: [String], filled: Set<FilledKind> = []) -> String {
+        var lines = [brief]
+        if !decided.isEmpty { lines.append(decidedIntro + " " + decided.joined(separator: "; ") + ".") }
+        if let line = FilledKind.line(filled) { lines.append(line) }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Keeps the frame and what the judge was told, when a pass asked for them.
+    private func keep(_ png: Data, at point: DecisionPoint, holding: Commitment?, judgment: Judgment) {
+        guard let keepJudged else { return }
+        let run = url.deletingLastPathComponent().lastPathComponent
+        let name = "\(run)-\(point.rawValue)"
+        let kept = KeptJudgment(run: run, point: point, brief: brief, decided: decidedLines.map(\.text), filled: FilledKind.allCases.filter(filled.contains),
+                                kind: holding?.kind.rawValue, briefCount: count, decidedCount: decided, orderCount: holding?.count,
+                                judged: judgment.verdict, standing: judgment.standing, confidence: judgment.confidence, orderMatches: judgment.orderMatches)
+        try? FileManager.default.createDirectory(at: keepJudged, withIntermediateDirectories: true)
+        try? png.write(to: keepJudged.appending(path: name + ".png"))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try? encoder.encode(kept).write(to: keepJudged.appending(path: name + ".json"))
     }
 
     /// The screen of the judge's input against the release (C6), and its control, a released
@@ -254,7 +307,7 @@ final class RunJudgment {
     /// Screens the lines the judge was told against the release's values, held in memory now.
     func screen(_ held: [String]) {
         let told = decidedLines.map(\.text)
-        let planted = held.first { $0.filter(\.isLetter).count >= 3 }
+        let planted = held.first(where: JudgeInputScreen.sought)
         screened = (JudgeInputScreen(lines: told, released: held), planted.map { JudgeInputScreen(lines: told + [$0], released: held) })
     }
 
@@ -460,6 +513,7 @@ final class RunJudgment {
             let took = started.duration(to: .now)
             run.note("     judgment by \(layer.judge.name) \(when), of \(which): \(judgment.summary); \(judgment.escalated ? "escalated" : "not escalated"), in \(took.brief)")
             if !decidedLines.isEmpty { run.note(toldNote) }
+            keep(png, at: point, holding: holding, judgment: judgment)
             return (judgment, Self.seconds(took))
         } catch {
             let took = started.duration(to: .now)

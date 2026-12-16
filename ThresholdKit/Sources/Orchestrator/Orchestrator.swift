@@ -777,9 +777,16 @@ public enum Orchestrator {
             // a brief by code names none of it. The count is Threshold's (the tickets, by the local
             // layer from the ask), and the order's count at the signal is checked against it; a
             // showing is told from the cinema's own record. The provider gets none of it.
-            if let judging = judgment {
-                let kit = endpoint.kit
-                outlineDeciders = outlineDeciders?.reportingDecisions(typed: { choice, index in kit.flatMap { RunShowtimes.decided(choice, index, site: $0) } }) {
+            // The kinds of field the handoff fills after Face ID, only those the commitment's kind
+            // fills, are kept with a kept frame for C6's offline rejudge (the planner's (c)); the
+            // judge isn't told them.
+            if let judging = judgment, outlineDeciders != nil {
+                let kit = endpoint.kit, descriptor = family.kind.descriptor
+                judging.keepJudged = options.outline?.keepJudged
+                outlineDeciders = outlineDeciders?.reportingDecisions(typed: { choice, index in kit.flatMap { RunShowtimes.decided(choice, index, site: $0) } },
+                                                                      handedOff: { kind, field in
+                    if let descriptor, let filled = FilledKind(kind, field: field, for: descriptor) { judging.fill(filled) }
+                }) {
                     judging.decide($0)
                 }
             }

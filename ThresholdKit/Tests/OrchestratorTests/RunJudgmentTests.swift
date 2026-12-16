@@ -477,10 +477,10 @@ struct RunJudgmentTests {
         let released = ["Robin Ashgrove", "robin@example.test", "+1 555 0100", "Headaches on about 6 days a month, usually moderate.", "Common triggers: late afternoon"]
         // The control: the site's own words, no released value.
         let clean = JudgeInputScreen(lines: lines, released: released)
-        #expect(clean.passed && clean.lines == 3 && clean.values == 4 && clean.found == 0)
-        #expect(clean.text == "the local judge's input on the outline: 3 lines decided on the site's pages, holding none of the release's 4 values")
-        // Planted: a detail, the note, a line of the summary, in any case or spacing.
-        for planted in ["Name: robin ashgrove", "Note: Headaches on about 6 days a month, usually moderate.", "COMMON  TRIGGERS: LATE AFTERNOON"] {
+        #expect(clean.passed && clean.lines == 3 && clean.values == 5 && clean.found == 0)
+        #expect(clean.text == "the local judge's input on the outline: 3 lines told with the brief, holding none of the release's 5 values")
+        // Planted: a detail, the phone number, the note, a line of the summary, in any case or spacing.
+        for planted in ["Name: robin ashgrove", "Phone: +1 (555) 0100", "Note: Headaches on about 6 days a month, usually moderate.", "COMMON  TRIGGERS: LATE AFTERNOON"] {
             let screen = JudgeInputScreen(lines: lines + [planted], released: released)
             #expect(!screen.passed && screen.found == 1, "\(planted)")
             #expect(!screen.text.contains("Robin") && !screen.text.contains("Headaches"))
@@ -488,6 +488,67 @@ struct RunJudgmentTests {
         // A value inside another word isn't one: "Ann" in "Annual".
         #expect(JudgeInputScreen(lines: ["Annual physical"], released: ["Ann"]).passed)
         #expect(!JudgeInputScreen(lines: ["Annual physical"], released: ["Annual"]).passed)
+        // Under three letters and digits isn't looked for: "2" isn't, in "How many: 2".
+        #expect(JudgeInputScreen(lines: ["How many: 2"], released: ["2"]).passed && JudgeInputScreen(lines: ["How many: 2"], released: ["2"]).values == 0)
+    }
+
+    @Test("The kinds Threshold fills after Face ID: a visit's phone, note and attachment, an order's name and email; never a field the kind won't fill, so a date of birth stays asked for (C6, the planner's (c))")
+    func theFilledKinds() throws {
+        let visit = try #require(Commitment.Kind.visit.descriptor), order = try #require(Commitment.Kind.order.descriptor)
+        #expect(FilledKind(.details, field: .tel, for: visit) == .phone && FilledKind(.details, field: .telNational, for: visit) == .phone)
+        #expect(FilledKind(.note, field: nil, for: visit) == .note && FilledKind(.attachment, field: nil, for: visit) == .attachment)
+        #expect(FilledKind(.details, field: .name, for: order) == .name && FilledKind(.details, field: .email, for: order) == .email)
+        #expect(FilledKind(.details, field: .ccNumber, for: order) == .card && FilledKind(.details, field: .ccName, for: order) == .card)
+        #expect(FilledKind(.details, field: .postalCode, for: order) == .address)
+        // What the kind won't fill is never told as filled: a date of birth, a visit's card, an order's note or attachment.
+        #expect(FilledKind(.details, field: .bday, for: visit) == nil && FilledKind(.details, field: .bday, for: order) == nil)
+        #expect(FilledKind(.details, field: .ccNumber, for: visit) == nil && FilledKind(.details, field: .postalCode, for: visit) == nil)
+        #expect(FilledKind(.note, field: nil, for: order) == nil && FilledKind(.attachment, field: nil, for: order) == nil)
+        #expect(FilledKind(.details, field: nil, for: visit) == nil && FilledKind(.choice, field: nil, for: visit) == nil && FilledKind(.signIn, field: .username, for: visit) == nil)
+        #expect(FilledKind.line([]) == nil)
+        #expect(FilledKind.line([.attachment, .phone, .note]) == "On this page, after the person's Face ID, Threshold fills in their phone number, a note and an attachment, and nothing else.")
+        #expect(FilledKind.line([.email, .name]) == "On this page, after the person's Face ID, Threshold fills in their name and their email address, and nothing else.")
+        #expect(FilledKind.line([.email]) == "On this page, after the person's Face ID, Threshold fills in their email address, and nothing else.")
+    }
+
+    @Test("The filled kinds aren't told to a run's judge; a kept frame keeps them, and what the judge was told, for the offline rejudge; a value planted in the filled line fails the screen (C6, the planner's (c))")
+    func theKeptJudgment() async throws {
+        let ready = Self.judgment(.ready)
+        let brief = Brief(text: "Book a visit here.", kept: [], dropped: [], count: nil)
+        let decidedOnly = "Book a visit here.\nDecided on the site's own pages before this one, by Threshold and the person: What is the reason for your visit: New concern or symptom."
+        let filledLine = "On this page, after the person's Face ID, Threshold fills in their phone number, a note and an attachment, and nothing else."
+        let fixed = Fixed(ready)
+        let out = try folder()
+        let kept = out.appending(path: "kept")
+        let judging = try makeJudgment(fixed, brief: brief, in: out)
+        judging.keepJudged = kept
+        judging.decide(DecidedLine(kind: .choice, question: "What is the reason for your visit", answer: "New concern or symptom"))
+        for kind in [FilledKind.note, .phone, .attachment, .note] { judging.fill(kind) }
+        // The run's judge: the brief and the decided lines, byte for byte as without the kinds.
+        #expect(judging.judgedBrief == decidedOnly && judging.filled == [.phone, .note, .attachment])
+        _ = await judging.atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.threshold([1]), settle: .zero)
+        #expect(fixed.asked.withLock { $0.map(\.brief) } == [decidedOnly])
+        judging.close()
+        // Kept: the frame judged, and what the judge was told, apart.
+        let name = out.lastPathComponent + "-checkoutSignal"
+        #expect(try Data(contentsOf: kept.appending(path: name + ".png")) == Self.png())
+        let record = try JSONDecoder().decode(KeptJudgment.self, from: Data(contentsOf: kept.appending(path: name + ".json")))
+        #expect(record.run == out.lastPathComponent && record.point == .checkoutSignal && record.filled == [.phone, .note, .attachment])
+        #expect(record.judgedBrief(tellingFilled: false) == decidedOnly && record.judgedBrief(tellingFilled: true) == decidedOnly + "\n" + filledLine)
+        #expect(record.judged == .ready && record.orderCount == 1)
+        // Without the keep, nothing is written.
+        let plain = try folder()
+        let unkept = try makeJudgment(Fixed(ready), brief: brief, in: plain)
+        _ = await unkept.atSignal(report(plain), screen: Still(Self.png()), frames: try frames(plain), step: 5, signal: try Self.threshold([1]), settle: .zero)
+        unkept.close()
+        #expect(!FileManager.default.fileExists(atPath: plain.appending(path: "kept").path))
+        // A value planted in the filled line fails the screen, whatever its case; the line alone holds none.
+        let released = ["Robin Ashgrove", "+1 555 0100", "Headaches on about 6 days a month, usually moderate."]
+        #expect(JudgeInputScreen(lines: [filledLine], released: released).passed)
+        for planted in [filledLine + " +1 555 0100", filledLine.replacingOccurrences(of: "a note", with: "HEADACHES ON ABOUT 6 DAYS A MONTH, USUALLY MODERATE"),
+                        filledLine.replacingOccurrences(of: "their phone number", with: "robin ashgrove's phone")] {
+            #expect(!JudgeInputScreen(lines: [planted], released: released).passed, "\(planted)")
+        }
     }
 
     @Test("At the signal, anything but ready stops before the ask: the order question, asking for more, done")
