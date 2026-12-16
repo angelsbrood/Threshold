@@ -340,10 +340,14 @@ public enum Checks {
         var violations: [String] = []
         let lines = entries.filter { $0.stage == .authorization }
         for line in lines {
-            // The log keeps times to the millisecond.
+            // The approval's time exactly, as the line holds it: its own time on a line never
+            // written, or the time the log keeps for it on a line read back. The log cuts to the
+            // millisecond, and about half the times on a millisecond are written one low (milestone
+            // 8, B5: a booking from the phone approved at …196.986999989 was written …196.986 and
+            // read back 1.00005 ms early, past the window this check once allowed).
             let matched = approvals.contains { approval in
                 guard let logged = line.approvedAt else { return false }
-                return abs(approval.approvedAt.timeIntervalSince(logged)) < 0.001 && approval.fields == line.fields && approval.method == line.method
+                return (logged == approval.approvedAt || logged == HandoffLog.kept(approval.approvedAt)) && approval.fields == line.fields && approval.method == line.method
                     && approval.proof == line.proof && approval.profile == line.profile && approval.fromDefault == (line.fromDefault ?? [])
                     && approval.commitment == line.commitment
             }

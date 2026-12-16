@@ -126,4 +126,10 @@ public final class HandoffLog: Sendable {
     public static func read(_ url: URL) throws -> [Entry] {
         try JSONLines<Entry>.read(url)
     }
+
+    /// `date` as a line of this log keeps it (`JSONLines.kept`): what an approval's time reads
+    /// back as once its authorization line is written.
+    public static func kept(_ date: Date) -> Date? {
+        JSONLines<Entry>.kept(date)
+    }
 }

@@ -205,6 +205,16 @@ public final class JSONLines<Record: Codable & Sendable>: Sendable {
         }
     }
 
+    /// `date` as these lines keep it: written the way a record's time is written and read back.
+    /// The written time is cut to the millisecond, and not as a plain floor: about half of the
+    /// times that fall on a millisecond are written a millisecond low, and a time read back drifts
+    /// lower if written again. So a time in memory is compared with one read from a log through
+    /// this, exactly, never by a window and never by writing the read time again (milestone 8,
+    /// B5). Nil only if the time won't read back, which no written time does.
+    public static func kept(_ date: Date) -> Date? {
+        try? timeFormat.parse(date.formatted(timeFormat))
+    }
+
     private static var encoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

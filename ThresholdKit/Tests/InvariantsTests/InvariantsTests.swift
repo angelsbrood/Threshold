@@ -37,6 +37,25 @@ private func approval(at milliseconds: Int = 745, plus seconds: Double = 0) asyn
     return try await stub.authorize(AuthorizationRequest(endpoint: "http://shop.threshold.test", fields: fields)).authorization
 }
 
+@MainActor
+private func approval(instant: Date) async throws -> Authorization {
+    try await StubAuthorizer(now: { instant }).authorize(AuthorizationRequest(endpoint: "http://shop.threshold.test", fields: fields)).authorization
+}
+
+/// An authorization line for each approval, written to a real handoff log and read back.
+private func throughTheLog(_ approvals: [Authorization]) throws -> [HandoffLog.Entry] {
+    let url = FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let log = try HandoffLog(url: url)
+    for approval in approvals {
+        var line = goodLog()[7]
+        line.time = approval.approvedAt
+        line.approvedAt = approval.approvedAt
+        log.append(line)
+    }
+    return try HandoffLog.read(url)
+}
+
 private func request(_ step: Int, _ milliseconds: Int, frames: [String] = []) -> RequestLog.Record {
     RequestLog.Record(provider: "scripted", step: step, time: at(milliseconds), bytes: 10, sha256: "body\(step)", frames: frames)
 }
@@ -277,9 +296,28 @@ struct InvariantsTests {
     func releaseWithoutAuthorizationFails() async throws {
         let approved = try await approval()
         #expect(Checks.releasesAuthorized(goodLog(), approvals: [approved]).passed)
-        // The log keeps milliseconds; the approval in memory has more.
-        let precise = try await approval(at: 745, plus: 0.0004)
-        #expect(Checks.releasesAuthorized(goodLog(), approvals: [precise]).passed)
+        // Through the real log, which keeps a time cut to the millisecond: an approval with more
+        // than milliseconds; the phone's booking approval of 2026-12-15 (milestone 8, B5), a hair
+        // under its millisecond's end, which reads back more than a millisecond early; and every
+        // millisecond of a second, each with a hair under it. Each matches its line exactly.
+        let edge = Date(timeIntervalSinceReferenceDate: 819_090_196.987)
+        let instants = [at(745).addingTimeInterval(0.0004), edge] + (0..<1000).flatMap { ms -> [Date] in
+            let time = 819_090_196 + Double(ms) / 1000
+            return [time, time.nextDown].map { Date(timeIntervalSinceReferenceDate: $0) }
+        }
+        var approvals: [Authorization] = []
+        for instant in instants { approvals.append(try await approval(instant: instant)) }
+        let read = try throughTheLog(approvals)
+        #expect(read.count == approvals.count)
+        #expect(read[1].approvedAt.map { edge.timeIntervalSince($0) > 0.001 } == true)
+        #expect(zip(read, approvals).filter { !Checks.releasesAuthorized([$0], approvals: [$1]).passed }.isEmpty)
+        // The control: an approval a full millisecond off its line matches none.
+        var matchedOff = 0
+        for (line, approved) in zip(read, approvals) {
+            let off = try await approval(instant: approved.approvedAt.addingTimeInterval(0.001))
+            if Checks.releasesAuthorized([line], approvals: [off]).passed { matchedOff += 1 }
+        }
+        #expect(matchedOff == 0)
         #expect(Checks.releasesAuthorized(goodLog(), approvals: []).violations.contains("0 approvals but 1 authorization lines"))
         #expect(Checks.releasesAuthorized(goodLog(), approvals: [try await approval(at: 900)]).violations.count == 1)
         // A line that differs from the approval in its fields or its method matches no approval.
