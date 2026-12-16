@@ -21,6 +21,70 @@ public enum Phrase {
         return regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
+    /// Whether `words` is in `text` as `words(_:in:)` finds it, or with a word of it in another
+    /// form (milestone 8, A4, the person's call "Build it before A8"): a word of four letters or
+    /// more is found as itself with one of `endings`, or as its stem (`stems`) with one, so
+    /// "pregnant" is in "pregnancy" and "pregnancies", and "allergy" in "allergic". A word that
+    /// only starts the same isn't ("pain" in "painting"), a shorter word is looked for whole
+    /// ("art" isn't in "article"), and the rest of the detail, its digits, spaces and
+    /// punctuation, is looked for as it is. Never looser than `words`: what it finds, this finds.
+    public static func forms(_ words: String, in text: String) -> Bool {
+        if Self.words(words, in: text) { return true }
+        guard let pattern = formsPattern(words), let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return false }
+        return regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    /// The endings a word's other forms take: inflections, then derivations, each a whole ending
+    /// ("ancies", not "ies" after "anc").
+    static let endings = [
+        "s", "es", "d", "ed", "ing", "er", "ers", "est", "ly",
+        "y", "ies", "ied", "ier", "iest", "ily", "iness", "ness",
+        "ant", "ants", "ance", "ances", "ancy", "ancies", "ent", "ents", "ence", "ences", "ency", "encies",
+        "ic", "ics", "ical", "ically", "ion", "ions", "ation", "ations", "ity", "ities", "al", "ally",
+        "ment", "ments", "ous", "ously", "ive", "ism", "isms", "ist", "ists", "ise", "ised", "ize", "ized",
+    ]
+
+    /// A word's stems, lowercased: itself less its longest ending where four letters stay (three
+    /// before a "y": "baby" and "babies"), and less a final "e" where four stay ("dance" and
+    /// "dancing"). None for a word with no ending.
+    static func stems(_ word: String) -> [String] {
+        let word = word.lowercased()
+        var stems: [String] = []
+        if let ending = endings.filter({ word.hasSuffix($0) && word.count - $0.count >= ($0 == "y" ? 3 : 4) }).max(by: { $0.count < $1.count }) {
+            stems.append(String(word.dropLast(ending.count)))
+        }
+        if word.hasSuffix("e"), word.count > 4, !stems.contains(String(word.dropLast())) { stems.append(String(word.dropLast())) }
+        return stems
+    }
+
+    /// `forms`' pattern: each run of four letters or more as itself with an ending or none, or a
+    /// stem with an ending; everything else as it is; whole words, as `words` bounds them.
+    static func formsPattern(_ words: String) -> String? {
+        guard !words.isEmpty else { return nil }
+        let ending = "(?:" + endings.sorted { $0.count > $1.count }.joined(separator: "|") + ")"
+        var pattern = "", run = ""
+        func close() {
+            guard !run.isEmpty else { return }
+            if run.count >= 4 {
+                let word = NSRegularExpression.escapedPattern(for: run.lowercased())
+                pattern += "(?:" + ([word + ending + "?"] + stems(run).map { NSRegularExpression.escapedPattern(for: $0) + ending }).joined(separator: "|") + ")"
+            } else {
+                pattern += NSRegularExpression.escapedPattern(for: run)
+            }
+            run = ""
+        }
+        for character in words {
+            if character.isLetter {
+                run.append(character)
+            } else {
+                close()
+                pattern += NSRegularExpression.escapedPattern(for: String(character))
+            }
+        }
+        close()
+        return #"(?<![\p{L}\p{N}])(?<![\p{L}\p{N}]['’])"# + pattern + #"(?![\p{L}\p{N}])"#
+    }
+
     /// A left-out detail as a screen looks for it: its ends trimmed of spaces and punctuation,
     /// so "Leeds." is looked for as "Leeds". Nil when nothing's left.
     public static func detail(_ text: String) -> String? {

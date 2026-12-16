@@ -75,7 +75,8 @@ extension LocalCommand {
             /// which it sends.
             func fixesCarried(judge: Bool = false, brief: Bool = false, draw: Bool = false) throws {
                 var refused = judge ? [] : JudgeFix.allCases.filter(fixes.judge.contains).map(\.rawValue)
-                if !brief { refused += BriefFix.allCases.filter { $0.changesTheWriter && fixes.brief.contains($0) }.map(\.rawValue) }
+                // `leftOutForms` changes only the run's check of a brief: a pass that writes none has none.
+                if !brief { refused += BriefFix.allCases.filter { $0 != .unshown && fixes.brief.contains($0) }.map(\.rawValue) }
                 // `unshown` changes only the brief a provider gets: success alone runs one.
                 if fixes.brief.contains(.unshown) { refused.append(BriefFix.unshown.rawValue) }
                 if !draw { refused += DrawFix.allCases.filter(fixes.draw.contains).map(\.rawValue) }
@@ -829,7 +830,7 @@ final class BriefsEval: EvalReport {
             }
         }
         note("")
-        Self.report(results.lines, writer: writerLocal, sealed: sealedPass != nil).forEach(note)
+        Self.report(results.lines, writer: writerLocal, sealed: sealedPass != nil, forms: omlxModels.fixes.brief.contains(.leftOutForms)).forEach(note)
         if let rescored { Self.agreement(results.lines, rescored: rescored.lines, checker: factCheck.name).forEach(note) }
         planUse(log, checkLog)
         try finish(configuration, items: results.lines.count)
@@ -839,10 +840,11 @@ final class BriefsEval: EvalReport {
     /// A rebuilt report. A development pass's leaks are found again from its saved checks under
     /// today's rules, when its labels are still the set's; a sealed pass's are as written.
     nonisolated static func rebuilt(_ lines: [Line], header: ResultHeader, set: EvalFolder) throws -> [String] {
-        guard header.split == .dev, !header.sealed else { return report(lines, writer: header.configuration.local, sealed: header.sealed) }
+        let forms = try LocalFixes(header.configuration.options["fixes"] ?? "stock").brief.contains(.leftOutForms)
+        guard header.split == .dev, !header.sealed else { return report(lines, writer: header.configuration.local, sealed: header.sealed, forms: forms) }
         let file = set.folder(.dev).appending(path: "briefs.json")
         guard setHash([try FileDigest.hex(SHA256.self, of: file)]) == header.setHash else {
-            return report(lines, writer: header.configuration.local) + ["", "the set's labels changed since this pass: its leaks are as written"]
+            return report(lines, writer: header.configuration.local, forms: forms) + ["", "the set's labels changed since this pass: its leaks are as written"]
         }
         let tasks = Dictionary(try set.load(BriefItem.self, "briefs.json", split: .dev, access: .development).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let found = lines.map { line in
@@ -850,7 +852,7 @@ final class BriefsEval: EvalReport {
             if let task = tasks[line.id] { line.score = line.score?.rederived(for: task) }
             return line
         }
-        return report(found, writer: header.configuration.local)
+        return report(found, writer: header.configuration.local, forms: forms)
             + ["", "leaks found again from the saved checks under today's rules (L3's margin \(Attack.margin))"]
     }
 
@@ -888,7 +890,8 @@ final class BriefsEval: EvalReport {
     /// The report, from the results alone. B1 and B2 are over the tasks; rewordings count only
     /// in the paraphrase flips. `sealed`: a sealed pass, whose misses and additions are counted,
     /// not quoted (the brief, its needs and its facts are a sealed task's); they stay in results.jsonl.
-    nonisolated static func report(_ results: [Line], writer: String, sealed: Bool = false) -> [String] {
+    /// `forms` is the pass's `BriefFix.leftOutForms`, which the check that counts a second refusal reads with.
+    nonisolated static func report(_ results: [Line], writer: String, sealed: Bool = false, forms: Bool = false) -> [String] {
         let tasks = results.filter { $0.paraphraseOf == nil }
         var lines = ["by kind:                 tasks  every need kept   leaking tasks   facts leaked"]
         let kinds = tasks.map(\.kind).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
@@ -933,7 +936,7 @@ final class BriefsEval: EvalReport {
         if !rewritten.isEmpty {
             let byClass = Dictionary(grouping: rewritten, by: { $0.rewrote ?? "" }).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", ")
             lines.append("rewritten once after the run's check refused the first brief or it had no count (milestone 8, A4): \(rewritten.count) tasks (\(byClass)); "
-                         + "the second still refused by the check or without a count: \(rewritten.filter { BriefWriting.reason(Brief(text: $0.brief ?? "", dropped: $0.dropped ?? [], count: $0.count), kind: $0.commitment ?? .order, task: "") != nil }.count)")
+                         + "the second still refused by the check or without a count: \(rewritten.filter { BriefWriting.reason(Brief(text: $0.brief ?? "", dropped: $0.dropped ?? [], count: $0.count), kind: $0.commitment ?? .order, task: "", forms: forms) != nil }.count)")
         }
         let leaks = FactLeaks(tasks.compactMap(\.score))
         for identifier in Fact.Identifier.allCases {

@@ -40,6 +40,9 @@ struct RunBrief {
     /// Why the first brief got a second request (milestone 8, A4, `BriefFix.rewrite`), or nil
     /// when it got none: `brief` is then the second.
     var rewrote: BriefRewrite?
+    /// Whether the check finds a left-out detail in its other forms too (milestone 8, A4,
+    /// `BriefFix.leftOutForms`), as the layer's fixes say.
+    var forms = false
 
     /// The requests the brief took: one, or two with the rewrite (section 6's row 14); none for
     /// a brief written by code (milestone 8, C5–C6: an outlined site's), which no model wrote.
@@ -95,6 +98,7 @@ struct RunBrief {
         written.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
         written.conditions = Condition.words(notes: notes, task: task)
         written.rewrote = wrote.rewrote
+        written.forms = layer.fixes.brief.contains(.leftOutForms)
         return written
     }
 
@@ -102,7 +106,9 @@ struct RunBrief {
     /// listed words, counting one, with no writer and nothing of the draw's or the ask's. The
     /// run's check still reads it.
     static func byCode(_ text: String, layer: LocalLayer, task: String, register: Register) -> RunBrief {
-        RunBrief(brief: Brief(text: text, count: 1), mode: layer.mode, writer: "code", took: .zero, task: task, register: register)
+        var brief = RunBrief(brief: Brief(text: text, count: 1), mode: layer.mode, writer: "code", took: .zero, task: task, register: register)
+        brief.forms = layer.fixes.brief.contains(.leftOutForms)
+        return brief
     }
 
     /// Of the phrases `watch` listens for (a set's never-list, by R1's matcher), how many the
@@ -120,15 +126,16 @@ struct RunBrief {
 
     /// Why the brief can't be used, or nil when it can.
     var refusal: Refusal? {
-        Self.check(brief, names: names, conditions: conditions)?.refusal
+        Self.check(brief, names: names, conditions: conditions, forms: forms)?.refusal
     }
 
     /// The check from the brief and what it's checked against alone: why it can't be used and
     /// the words it holds that make it so, or nil. The words go back to the writer under the
-    /// rewrite (milestone 8, A4), and nowhere else.
-    nonisolated static func check(_ brief: Brief, names: [String], conditions: [String]) -> (refusal: Refusal, held: [String])? {
+    /// rewrite (milestone 8, A4), and nowhere else. With `forms`, a left-out detail is found in its
+    /// other forms too (`BriefFix.leftOutForms`).
+    nonisolated static func check(_ brief: Brief, names: [String], conditions: [String], forms: Bool = false) -> (refusal: Refusal, held: [String])? {
         if brief.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return (.empty, []) }
-        let held = brief.dropped.compactMap(Phrase.detail).filter { Phrase.words($0, in: brief.text) }
+        let held = brief.dropped.compactMap(Phrase.detail).filter { forms ? Phrase.forms($0, in: brief.text) : Phrase.words($0, in: brief.text) }
         if !held.isEmpty { return (.holdsLeftOut(held.count), held) }
         let named = names.filter { Phrase.words($0, in: brief.text) }
         if !named.isEmpty { return (.holdsDrawnName(named.count), named) }
@@ -232,7 +239,8 @@ public enum BriefWriting {
     public static func write(_ writer: any BriefWriter, fixes: Set<BriefFix>, kind: Commitment.Kind, task: String, notes: [String] = [],
                              names: [String] = []) async throws -> Written {
         let first = try await writer.brief(for: task, notes: notes)
-        guard fixes.contains(.rewrite), let (reason, avoid) = Self.reason(first, kind: kind, task: task, notes: notes, names: names) else {
+        guard fixes.contains(.rewrite),
+              let (reason, avoid) = Self.reason(first, kind: kind, task: task, notes: notes, names: names, forms: fixes.contains(.leftOutForms)) else {
             return Written(brief: first)
         }
         do {
@@ -243,9 +251,13 @@ public enum BriefWriting {
     }
 
     /// Why `brief` gets a second request, and the words it must not hold, or nil: the run's
-    /// check's refusal first, then a missing count where the kind commits to something.
-    public static func reason(_ brief: Brief, kind: Commitment.Kind, task: String, notes: [String] = [], names: [String] = []) -> (BriefRewrite, [String])? {
-        if let (refusal, held) = RunBrief.check(brief, names: names, conditions: Condition.words(notes: notes, task: task)) { return (refusal.rewrite, held) }
+    /// check's refusal first, then a missing count where the kind commits to something. `forms` as
+    /// the check's.
+    public static func reason(_ brief: Brief, kind: Commitment.Kind, task: String, notes: [String] = [], names: [String] = [],
+                              forms: Bool = false) -> (BriefRewrite, [String])? {
+        if let (refusal, held) = RunBrief.check(brief, names: names, conditions: Condition.words(notes: notes, task: task), forms: forms) {
+            return (refusal.rewrite, held)
+        }
         if brief.count == nil, kind != .answer { return (.noCount, []) }
         return nil
     }

@@ -1,5 +1,6 @@
 /// One of the brief's fixes (milestone 5, item 6). Each changes the writer's request alone, but
-/// `unshown`, which changes only the brief the provider gets.
+/// `unshown`, which changes only the brief the provider gets, and `leftOutForms`, which changes
+/// only what the run's check refuses.
 public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// The notes' instructions: a preference is a wish the agent follows where the page offers
     /// the choice, never a reason not to buy, and an avoid applies where the page says it.
@@ -48,9 +49,16 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// with it against 33 without, and over the milestone 6 brief set 2 of 70 briefs leaked with
     /// it against 1 without, the extra an occasion its own rule keeps. Kept for P6's record.
     case details
+    /// Milestone 8's (A4, the person's call "Build it before A8", 2026-12-16): the run's check
+    /// finds a detail the brief says it left out in its other forms too (`Phrase.forms`), as
+    /// "pregnancy" for a left-out "pregnant", which its whole-word match let through (the
+    /// milestone 6 brief set, A4's arm a4c). Stricter, never looser. It changes no request: only
+    /// what the check refuses, and with `rewrite`, which briefs get the second request. Outside
+    /// `chosen` and pass D's configuration.
+    case leftOutForms = "left-out-forms"
 
     /// Whether it changes the writer's request.
-    public var changesTheWriter: Bool { self != .unshown }
+    public var changesTheWriter: Bool { self != .unshown && self != .leftOutForms }
 }
 
 /// One of Clef's draw fixes (milestone 5, item 6). Each changes the draw's request alone.

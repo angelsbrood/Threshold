@@ -101,6 +101,40 @@ struct RunRewriteTests {
         #expect(BriefWriting.reason(both, kind: .order, task: Self.task)?.0 == .leftOut)
     }
 
+    @Test("Under left-out-forms, the run's check refuses a left-out detail in another form, and the rewrite follows it; without it, the brief goes as before")
+    func leftOutForms() async throws {
+        let task = "Find a pregnancy pillow, add it to the cart and go to checkout."
+        let formed = Brief(text: "Find a support pillow; nothing about the pregnancy is to be included. Add it to the cart and go to checkout.",
+                           kept: ["support pillow"], dropped: ["pregnant"], count: 1)
+        let clean = Brief(text: "Find a support pillow, add it to the cart and go to checkout.", kept: ["support pillow"], dropped: ["pregnant"], count: 1)
+        // The check alone: whole words let it through, other forms refuse it, naming the detail as the writer gave it.
+        #expect(RunBrief.check(formed, names: [], conditions: []) == nil)
+        let refused = try #require(RunBrief.check(formed, names: [], conditions: [], forms: true))
+        #expect(refused.refusal == .holdsLeftOut(1) && refused.held == ["pregnant"])
+        #expect(BriefWriting.reason(formed, kind: .order, task: task) == nil)
+        #expect(BriefWriting.reason(formed, kind: .order, task: task, forms: true)?.0 == .leftOut)
+
+        func layer(_ writer: Writer, _ fixes: Set<BriefFix>) -> LocalLayer {
+            LocalLayer(mode: .scripted, briefs: writer, judge: ScriptedJudge(), wire: nil, fixes: LocalFixes(brief: fixes))
+        }
+        // In a run: with the knob alone, the run stops before any room; with the rewrite too, the second goes.
+        let alone = Writer(first: formed, second: clean)
+        let error = await #expect(throws: RunBrief.Refusal.self) { try await RunBrief.write(layer(alone, [.leftOutForms]), task: task) }
+        #expect(error == .holdsLeftOut(1) && alone.calls.all == ["brief"])
+        let both = Writer(first: formed, second: clean)
+        let written = try await RunBrief.write(layer(both, [.leftOutForms, .rewrite]), task: task)
+        #expect(written.brief == clean && written.rewrote == .leftOut && both.calls.all == ["brief", "rewrite left-out pregnant"])
+        // The control: without it, the first brief goes, with or without the rewrite.
+        for fixes: Set<BriefFix> in [[], [.rewrite]] {
+            let off = Writer(first: formed, second: clean)
+            let went = try await RunBrief.write(layer(off, fixes), task: task)
+            #expect(went.brief == formed && went.rewrote == nil && off.calls.all == ["brief"], "\(fixes)")
+        }
+        // A brief by code is read with the layer's knob too.
+        #expect(RunBrief.byCode("Get tickets.", layer: layer(Writer(first: clean), [.leftOutForms]), task: task, register: .shop).forms)
+        #expect(!RunBrief.byCode("Get tickets.", layer: layer(Writer(first: clean), []), task: task, register: .shop).forms)
+    }
+
     @Test("A writer with no second request leaves the first, which the check refuses as before; one that fails on it stops the run as a writer that failed")
     func unavailableAndFailing() async throws {
         let none = Writer(first: Self.leaky, second: nil)
