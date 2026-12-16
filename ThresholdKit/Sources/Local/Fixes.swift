@@ -43,7 +43,10 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// to leave out would take a date or an occasion. Development's briefs put "before" a time
     /// as "first thing" and "after work" as "afternoon", and dropped how many and the occasion;
     /// a page that got them wrong then matched its brief. In every register. Outside `chosen` and
-    /// pass D's configuration.
+    /// pass D's configuration. It failed its rule and stays off in v4 (the person's call "Keep it
+    /// off, protect A8"): on the same 60 development asks every detail was carried in 32 briefs
+    /// with it against 33 without, and over the milestone 6 brief set 2 of 70 briefs leaked with
+    /// it against 1 without, the extra an occasion its own rule keeps. Kept for P6's record.
     case details
 
     /// Whether it changes the writer's request.
