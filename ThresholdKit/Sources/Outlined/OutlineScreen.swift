@@ -163,8 +163,26 @@ public final class OutlineScreen: Screen {
         // phone (C6, a showing).
         case let handling? where Self.isChosen(handling) && (element?.kind == .link || element?.kind == .button): return
         case .filledByThreshold?: throw Door.ActionError("Threshold fills this field")
-        // The one chosen, when the page has a link or button chosen to go on.
-        default: throw Door.ActionError(chosenByThreshold == nil ? "Threshold handles this choice" : "Threshold handles this choice: click the one chosen to go on")
+        // What the click landed on, and the one chosen when the page has a link or button chosen
+        // to go on.
+        default:
+            let refusal = "the click landed on \(Self.named(element?.kind)), which Threshold handles"
+            throw Door.ActionError(chosenByThreshold == nil ? refusal : refusal + ": click the one chosen to go on")
+        }
+    }
+
+    /// What a refused click landed on, in the refusal's words, so the agent can tell its click hit
+    /// another row than it meant (C6, the cinema: Inkling scrolled up, clicked "Add to" where the
+    /// screen before had drawn it, landed on an option, and took "Threshold handles this choice"
+    /// for the button).
+    static func named(_ kind: OutlineKind?) -> String {
+        switch kind {
+        case .button?: "a button"
+        case .link?: "a link"
+        case .option?: "an option"
+        case .checkbox?: "a checkbox"
+        case .field?: "a field"
+        default: "a row"
         }
     }
 
@@ -285,12 +303,14 @@ extension OutlineScreen {
 
     /// The four sentences an outlined site's instructions add. The third names "chosen by you"
     /// too (milestone 8, C6): the person's own pick on the phone, which the agent read as its own.
-    /// The fourth (C6, the clinic): Claude and Inkling stopped on pages of "▢" for details they
-    /// took to be theirs to type, which the release fills after Face ID.
+    /// It says a chosen link or button is to click to go on, never that it's the only way on: on a
+    /// page with none chosen (the cinema's tickets, where "Add to" goes on), "which is the way on"
+    /// wasn't true. The fourth (C6, the clinic): Claude and Inkling stopped on pages of "▢" for
+    /// details they took to be theirs to type, which the release fills after Face ID.
     public static let outlineSentences = """
         The screenshot is an outline of the page that Threshold drew, not the page itself. \
         "▢" marks words Threshold can't show you. \
-        "filled by Threshold", "chosen by Threshold" and "chosen by you" (the person's own pick, on their phone) mark what's handled: leave those alone, but click a link or button chosen by Threshold or by the person, which is the way on. \
+        "filled by Threshold", "chosen by Threshold" and "chosen by you" (the person's own pick, on their phone) mark what's handled: leave those alone, but click a link or button chosen by Threshold or by the person to go on. \
         Threshold gives the site the person's own details itself, so don't stop for those.
         """
 }

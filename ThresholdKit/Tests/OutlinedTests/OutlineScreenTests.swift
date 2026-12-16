@@ -159,8 +159,10 @@ struct OutlineScreenTests {
         #expect(screen.outline?.elements[2].value == .chip(.chosenByThreshold) && screen.outline?.elements[3].value == .chip(.filledByThreshold))
         let field = try Self.point(screen, 3), button = try Self.point(screen, 6)
         await #expect(throws: Door.ActionError("Threshold fills this field")) { try await screen.act(.click(x: field.x, y: field.y, button: .left, count: 1)) }
-        // The refusal points to the link chosen to go on (C6: Inkling missed it by a row, and stopped).
-        await #expect(throws: Door.ActionError("Threshold handles this choice: click the one chosen to go on")) {
+        // The refusal says what the click landed on (C6: Inkling clicked where an earlier screen drew
+        // a button and took the refusal for it), and points to the link chosen to go on (C6: Inkling
+        // missed it by a row, and stopped).
+        await #expect(throws: Door.ActionError("the click landed on a button, which Threshold handles: click the one chosen to go on")) {
             try await screen.act(.click(x: button.x, y: button.y, button: .left, count: 1))
         }
         #expect(site.calls.isEmpty)
@@ -169,11 +171,20 @@ struct OutlineScreenTests {
         #expect(site.calls == ["click 2"] && site.path == "/review")
         // With nothing chosen to go on (an option chosen on the page), the refusal names none.
         let unchosen = FakeSite()
-        unchosen.handled = [6: .handledElsewhere]
+        unchosen.handled = [4: .handledElsewhere, 6: .handledElsewhere]
         let plain = OutlineScreen(site: unchosen, list: try Self.probeList(), origin: unchosen.origin)
         _ = try await plain.screenshot()
-        let other = try Self.point(plain, 6)
-        await #expect(throws: Door.ActionError("Threshold handles this choice")) { try await plain.act(.click(x: other.x, y: other.y, button: .left, count: 1)) }
+        let other = try Self.point(plain, 6), number = try Self.point(plain, 4)
+        await #expect(throws: Door.ActionError("the click landed on a button, which Threshold handles")) { try await plain.act(.click(x: other.x, y: other.y, button: .left, count: 1)) }
+        await #expect(throws: Door.ActionError("the click landed on a field, which Threshold handles")) { try await plain.act(.click(x: number.x, y: number.y, button: .left, count: 1)) }
+        #expect(unchosen.calls.isEmpty)
+    }
+
+    @Test("A refused click names what it landed on, by the outline's kinds alone")
+    func landedOn() {
+        let kinds: [(OutlineKind?, String)] = [(.button, "a button"), (.link, "a link"), (.option, "an option"), (.checkbox, "a checkbox"),
+                                               (.field(.choice), "a field"), (.field(.text), "a field"), (.text, "a row"), (.heading(level: 2), "a row"), (nil, "a row")]
+        for (kind, words) in kinds { #expect(OutlineScreen.named(kind) == words) }
     }
 
     @Test("Scrolling moves the outline's window and reads nothing")
