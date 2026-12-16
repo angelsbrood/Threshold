@@ -936,5 +936,9 @@ extension View {
     func pinnedBar() -> some View {
         background(Color(.systemGroupedBackground))
             .overlay(alignment: .top) { Divider() }
+            // Found by its identifier, its buttons by theirs: the moments' audit takes the bar's
+            // edge as it takes the screen's, for a row scrolled beneath it (milestone 8, B4).
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("pinned.bar")
     }
 }

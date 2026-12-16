@@ -937,8 +937,9 @@ final class MomentsShots: XCTestCase {
         let strict = mode == "strict" || (mode != "report" && (Self.gated.contains(name) || (largest && Self.gatedLargest.contains(name))))
         // Content scrolled under the navigation bar is blurred by the system's scroll edge
         // effect, and the audit reads the blur as failed contrast (14 at the largest size,
-        // 2026-12-09: a card's time, straddling the bar's bottom edge). Only an element that
-        // straddles that edge is scrolled content; the bar's own title lies inside it.
+        // 2026-12-09: a card's time, straddling the bar's bottom edge). Such a row is cut by the
+        // top edge, below, and stands as a warning only on its control: an excused issue with
+        // no row audited in full view is unproven (milestone 8, B4).
         let bar = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame : .null
         // The same blur sits at the screen's bottom edge: a row the edge cuts, its frame running
         // past the screen's bottom bound, is scrolled content too (86 at the default size,
@@ -951,6 +952,14 @@ final class MomentsShots: XCTestCase {
         // bar's own title and buttons, which are judged as any element is.
         let window = app.windows.firstMatch.exists ? app.windows.firstMatch.frame : .null
         let barOwn = bar.isNull ? [] : app.navigationBars.firstMatch.descendants(matching: .any).allElementsBoundByIndex.map(\.frame)
+        // A sheet's pinned buttons, and the home's composer, sit on an opaque bar ("pinned.bar")
+        // that the list scrolls beneath: on 27.0 the audit judged a row running under the bar's
+        // top edge by the bar's pixels (68 at the largest size, milestones 7 and 8: the declined
+        // grant's 21:1 text, its frame under Done). Such a row is cut by the bar's edge, as by
+        // the screen's, with the same control; the bar's own buttons lie inside it. Only a bar in
+        // front, that a tap reaches: under a sheet, the home's composer stays in the tree (68 at
+        // the largest size: its bar's top at 573 points, behind the sheet's at 726).
+        let pinned = app.descendants(matching: .any).matching(identifier: "pinned.bar").allElementsBoundByIndex.filter(\.isHittable).map(\.frame)
         // The system keyboard isn't Threshold's: its suggestion bar's empty slots are buttons
         // with no description (02 on an erased Simulator, milestone 7, A9). The bar is the
         // system's `SystemInputAssistantView`, beside the keys' `Keyboard` element, not inside its
@@ -974,18 +983,18 @@ final class MomentsShots: XCTestCase {
                         // A control that's off, such as Send before each part is answered: WCAG's
                         // contrast minimum exempts inactive components.
                         || (issue.auditType == .contrast && issue.element?.isEnabled == false)
-                        || (issue.auditType == .contrast && !bar.isNull
-                            && (issue.element.map { $0.frame.minY < bar.maxY && $0.frame.maxY > bar.maxY } ?? false))
                     let bottom = !other && issue.auditType == .contrast && !window.isNull
                         && (issue.element.map { $0.frame.minY < window.maxY && $0.frame.maxY > window.maxY } ?? false)
                     let top = !other && !bottom && issue.auditType == .contrast && !bar.isNull
                         && (issue.element.map { element in element.frame.minY < bar.maxY && !barOwn.contains(element.frame) } ?? false)
-                    let edge = bottom || top
+                    let under = !other && !bottom && !top && issue.auditType == .contrast
+                        && (issue.element.map { element in pinned.contains { element.frame.minY < $0.minY && element.frame.maxY > $0.minY } } ?? false)
+                    let edge = bottom || top || under
                     if edge, let element = issue.element { cut.append(Row(element, above: top)) }
                     let warning = other || edge
                     let keyboards = !warning && !keyboard.isNull && (issue.element.map { keyboard.contains($0.frame) } ?? false)
                     if keyboards { onKeyboard += 1 }
-                    issues.append("\(warning || keyboards ? "warning, " : "")\(bottom ? "cut by the bottom edge, " : top ? "cut by the top edge, " : "")\(keyboards ? "the system keyboard's, " : "")\(Self.name(issue.auditType)): \(issue.compactDescription) [\(element)]")
+                    issues.append("\(warning || keyboards ? "warning, " : "")\(bottom ? "cut by the bottom edge, " : top ? "cut by the top edge, " : under ? "cut by the pinned bar's edge, " : "")\(keyboards ? "the system keyboard's, " : "")\(Self.name(issue.auditType)): \(issue.compactDescription) [\(element)]")
                     if !warning && !keyboards { failing += 1 }
                     // Every issue is taken here, so the report is attached before the screen fails.
                     return true
@@ -1008,7 +1017,7 @@ final class MomentsShots: XCTestCase {
         // Last, as its drags move the screen: the other checks after them found text clipped
         // where none was on the screen as shot (86 in light and dark, milestone 8, B4).
         if strict, !cut.isEmpty {
-            let control = edgeControl(cut, in: app, window: window, bar: bar)
+            let control = edgeControl(cut, in: app, window: window, bar: bar, pinned: pinned)
             issues += control.lines
             failing += control.failing
         }
@@ -1046,18 +1055,20 @@ final class MomentsShots: XCTestCase {
         }
     }
 
-    /// The control for a row the bottom or the top edge cut (milestone 8, B4), one line for each
-    /// row, and a row it doesn't audit in full view fails (`testEdgeControlFailsUnprovenRows`):
-    /// each is dragged to just under the bar, or as far as the content goes, clear of the edges'
-    /// blur, the bar and any pinned buttons, and audited for contrast with no edge warning; then
+    /// The control for a row the bottom or the top edge cut, or a pinned bar's (milestone 8, B4),
+    /// one line for each row, and a row it doesn't audit in full view fails
+    /// (`testEdgeControlFailsUnprovenRows`): each is dragged to just under the bar, or as far as
+    /// the content goes, clear of the edges' blur, the bar and any pinned bar's top, and audited
+    /// for contrast with no edge warning; then
     /// the screen is dragged back by what the row moved. A row failing there is a real contrast
     /// bug, and fails the screen. The drags start on the content, as `drag`'s do: 60 in dark had a
     /// row under the pinned buttons, at the screen's bottom edge, that stayed there while drags
     /// started on the buttons.
-    private func edgeControl(_ rows: [Row], in app: XCUIApplication, window: CGRect, bar: CGRect) -> (lines: [String], failing: Int) {
+    private func edgeControl(_ rows: [Row], in app: XCUIApplication, window: CGRect, bar: CGRect, pinned: [CGRect]) -> (lines: [String], failing: Int) {
         var lines: [String] = []
         var failing = 0
         let top = bar.isNull ? window.minY : bar.maxY
+        let bottom = min(window.maxY - 100, pinned.map(\.minY).filter { $0 > top }.min() ?? window.maxY)
         for row in rows {
             let element = row.find(in: app)
             // The other checks can move the list from under a cut row (35 at the largest size:
@@ -1089,8 +1100,8 @@ final class MomentsShots: XCTestCase {
                 moves.append(moved)
             }
             let frame = element.frame
-            guard frame.minY >= top, frame.maxY <= window.maxY - 100 else {
-                lines.append("the edge's control: a cut row couldn't be brought fully into view (at \(Int(frame.minY)) of \(Int(window.height))); failed")
+            guard frame.minY >= top, frame.maxY <= bottom else {
+                lines.append("the edge's control: a cut row couldn't be brought fully into view (at \(Int(frame.minY)) to \(Int(frame.maxY)), clear from \(Int(top)) to \(Int(bottom)), pinned bars at \(pinned.map { "\(Int($0.minY))" }.joined(separator: ", ")); \(Int(window.height)) high); failed")
                 failing += 1
                 continue
             }
@@ -1161,15 +1172,20 @@ final class MomentsShots: XCTestCase {
         XCTAssert(line.waitForExistence(timeout: 5))
         let window = app.windows.firstMatch.frame
         XCTAssertGreaterThan(line.frame.maxY, window.maxY - 100, "the line sits in the bottom's 100 points")
+        // The composer's pinned bar is found by its identifier, its line inside it by its own: the
+        // audit takes the bar's edge from it.
+        let bar = app.descendants(matching: .any).matching(identifier: "pinned.bar").allElementsBoundByIndex.filter(\.isHittable).map(\.frame)
+        XCTAssertEqual(bar.count, 1)
+        XCTAssert(bar.allSatisfy { $0.contains(line.frame) }, "the line lies inside the bar")
         // Not there: looked for both ways, then failed.
-        let lost = edgeControl([Row(type: .staticText, identifier: "edge.none", label: UUID().uuidString, above: true)], in: app, window: window, bar: .null)
+        let lost = edgeControl([Row(type: .staticText, identifier: "edge.none", label: UUID().uuidString, above: true)], in: app, window: window, bar: .null, pinned: bar)
         XCTAssertEqual(lost.failing, 1)
         XCTAssertEqual(lost.lines, ["the edge's control: a cut row wasn't found again; failed"])
-        // There, but held at the screen's bottom, pinned under the cards.
-        let pinned = edgeControl([Row(line, above: false)], in: app, window: window, bar: .null)
-        XCTAssertEqual(pinned.failing, 1)
-        XCTAssertEqual(pinned.lines.count, 1)
-        XCTAssert(pinned.lines.allSatisfy { $0.hasPrefix("the edge's control: a cut row couldn't be brought fully into view") && $0.hasSuffix("; failed") }, "\(pinned.lines)")
+        // There, but held at the screen's bottom, inside the pinned bar under the cards.
+        let held = edgeControl([Row(line, above: false)], in: app, window: window, bar: .null, pinned: bar)
+        XCTAssertEqual(held.failing, 1)
+        XCTAssertEqual(held.lines.count, 1)
+        XCTAssert(held.lines.allSatisfy { $0.hasPrefix("the edge's control: a cut row couldn't be brought fully into view") && $0.hasSuffix("; failed") }, "\(held.lines)")
     }
 
     // MARK: - Helpers
