@@ -260,17 +260,19 @@ enum KitPages {
     }
 
     /// A portal's second step (C5): the providers who see the reason, each with their focus, a
-    /// link to their times.
+    /// link to their times. One list, as the reasons are, so on an outline the provider is a
+    /// choice the local layer makes from the ask, never the agent's guess among names it can't
+    /// read (C6).
     static func reason(_ reason: KitService, _ frame: Frame) -> String {
         let providers = frame.spec.items.filter { $0.service(reason.id) != nil }.map { provider in
             """
-            <section class="card"><h3><a id="provider-\(provider.id)" href="\(frame.state.path(.slots, item: provider.id, service: reason.id))">\(escape(provider.name))\
-            <span class="muted"> · \(escape(provider.summary))</span></a></h3></section>
+            <li class="card"><a id="provider-\(provider.id)" href="\(frame.state.path(.slots, item: provider.id, service: reason.id))">\(escape(provider.name))\
+            <span class="muted"> · \(escape(provider.summary))</span></a></li>
             """
         }.joined()
         return page(reason.name, frame, .reason, labels: ["service": reason.id], """
             <p><a href="\(frame.state.path(.schedule))">Reasons for a visit</a></p>
-            <h1>\(escape(reason.name))</h1><h2>Choose a provider</h2>\(providers)
+            <h1>\(escape(reason.name))</h1><h2>Choose a provider</h2><ul class="threads">\(providers)</ul>
             """)
     }
 
