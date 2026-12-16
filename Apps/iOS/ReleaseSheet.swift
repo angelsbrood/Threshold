@@ -315,7 +315,7 @@ struct ReleaseSheet: View {
                 if review.isSignIn {
                     SignInRows(review: review, agent: agent)
                 } else {
-                    AskedCommitment(commitment: review.ask.commitment)
+                    AskedCommitment(commitment: review.ask.commitment, host: review.host)
                 }
                 if review.carriesContent, !review.isEnded {
                     SentWithIt(review: review, agent: agent)
@@ -430,18 +430,19 @@ private struct ReleaseHeader: View {
     /// message to its recipient, in the kind's words (milestone 7, B4).
     private var title: LocalizedStringResource {
         let commitment = review.ask.commitment
-        return KindWords.resource(commitment.kind.descriptor?.sheet.title ?? "Send your details to {host}?", commitment.words.merging(["host": review.host]) { $1 })
+        return KindWords.resource(commitment.kind.descriptor?.sheet(on: review.host).title ?? "Send your details to {host}?",
+                                  commitment.words.merging(["host": review.host]) { $1 })
     }
 
     /// Once the ask was withdrawn or expired: nothing went to the endpoint.
     private var nothingSent: LocalizedStringResource {
-        KindWords.resource(review.ask.commitment.kind.descriptor?.sheet.nothingSent ?? "Nothing was sent to {host}.", ["host": review.host])
+        KindWords.resource(review.ask.commitment.kind.descriptor?.sheet(on: review.host).nothingSent ?? "Nothing was sent to {host}.", ["host": review.host])
     }
 
     /// How long the ask stays open, in the commitment's words.
     private var held: Text {
         let countdown = Text(timerInterval: Date()...max(Date(), review.ask.expires), countsDown: true)
-        let template = review.ask.commitment.kind.descriptor?.sheet.held ?? "This stays open for {countdown}."
+        let template = review.ask.commitment.kind.descriptor?.sheet(on: review.host).held ?? "This stays open for {countdown}."
         var interpolation = LocalizedStringKey.StringInterpolation(literalCapacity: template.count, interpolationCount: 2)
         for piece in Template.pieces(template) {
             switch piece {
@@ -456,9 +457,9 @@ private struct ReleaseHeader: View {
 
 extension ReleaseReview.Ending {
     /// The ending in the kind's words (milestone 7, B4): after Don't Send and past the expiry,
-    /// the descriptor's; sent and withdrawn, every kind's.
+    /// the descriptor's on `host`; sent and withdrawn, every kind's.
     func words(host: String, kind: Commitment.Kind, site: String? = nil) -> LocalizedStringResource {
-        let sheet = kind.descriptor?.sheet
+        let sheet = kind.descriptor?.sheet(on: host)
         if kind.descriptor?.content?.isEmpty == false, self == .sent {
             return LocalizedStringResource("Booked with \(site ?? host)", comment: "The visit's sheet, a moment after booking. The variable is the clinic's name.")
         }
@@ -698,15 +699,17 @@ private struct SentWithIt: View {
 /// which is the order the release signs (`CommitmentKind.admits`).
 struct AskedCommitment: View {
     let commitment: Commitment
+    /// The endpoint's host: an endpoint's own register on it (milestone 8, B4).
+    let host: String
 
     var body: some View {
         if let kind = commitment.kind.descriptor {
             Section {
                 ForEach(Array(kind.slots.enumerated()), id: \.offset) { _, slot in
-                    AskedSlot(slot: slot, parts: commitment.parts(slot.role), currency: commitment.total?.currency)
+                    AskedSlot(slot: slot, detail: kind.detail(slot, on: host), parts: commitment.parts(slot.role), currency: commitment.total?.currency)
                 }
             } header: {
-                Text(KindWords.resource(kind.sheet.header))
+                Text(KindWords.resource(kind.sheet(on: host).header))
                     .font(.subheadline.weight(.semibold))
             }
         }
@@ -721,6 +724,9 @@ struct AskedCommitment: View {
 private struct AskedSlot: View {
     @Environment(\.scenePhase) private var phase
     let slot: CommitmentKind.Slot
+    /// A line's detail template on this endpoint: the demo shop's "Size {detail}"; nil shows
+    /// the detail as it is.
+    let detail: String?
     let parts: [Commitment.Part]
     /// The total's currency, for a line's price.
     let currency: String?
@@ -745,7 +751,7 @@ private struct AskedSlot: View {
             } label: {
                 Text(verbatim: line.what)
                 if let detail = line.detail {
-                    Text(KindWords.resource(slot.shown.detail ?? "{detail}", ["detail": detail]))
+                    Text(KindWords.resource(self.detail ?? "{detail}", ["detail": detail]))
                 }
             }
             .accessibilityElement(children: .combine)

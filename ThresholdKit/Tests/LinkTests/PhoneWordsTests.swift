@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Testing
 
@@ -43,6 +44,36 @@ struct PhoneWordsTests {
         #expect(strings.count > (catalog == "iOS" ? 300 : 10), "the control: the catalog was read")
         let shopping = strings.filter { !Self.shops.contains($0) && Self.shopping($0) }.sorted()
         #expect(shopping.isEmpty, "\(shopping)")
+    }
+
+    /// Every kind's words as the phone shows them on a site other than the demo shop (milestone
+    /// 8, B4): the sheet's, each slot's label, template and detail. The kinds' templates aren't in
+    /// the catalog until it has their words, so they're read from the descriptors; an order's
+    /// own name is its kind's, not the shop's.
+    static func kindWords(on host: String) -> [(Commitment.Kind, String)] {
+        // The kinds the phone ships with; the registry may hold a test's kind as data meanwhile.
+        (CommitmentKinds.builtIn + CommitmentKinds.access + CommitmentKinds.outlined).flatMap { kind in
+            let sheet = kind.sheet(on: host)
+            let words = [sheet.title, sheet.header, sheet.held, sheet.nothingSent, sheet.notSent, sheet.expired, sheet.completed, sheet.block,
+                         sheet.blockHidden].compactMap(\.self)
+                + kind.slots.flatMap { slot in [slot.shown.label, slot.shown.template, kind.detail(slot, on: host)].compactMap(\.self) }
+            return words.map { (kind.kind, $0) }
+        }
+    }
+
+    /// Whether `text` holds a shop word other than `kind`'s own name.
+    static func shopping(_ text: String, kind: Commitment.Kind) -> Bool {
+        let own = kind == .order ? #"(?i)\b(order|orders|ordered)\b"# : nil
+        return shopping(own.map { text.replacingOccurrences(of: $0, with: "", options: .regularExpression) } ?? text)
+    }
+
+    @Test func noKindSaysAShopWordOffTheShop() {
+        let words = Self.kindWords(on: "ostlemere.threshold.test")
+        #expect(words.count > 40, "the control: every kind's words were read")
+        let shopping = words.filter { Self.shopping($0.1, kind: $0.0) }.map { "\($0.0.rawValue): \($0.1)" }
+        #expect(shopping.isEmpty, "\(shopping)")
+        // The shop's own register keeps its words on the shop, and the check would catch them elsewhere.
+        #expect(Self.kindWords(on: CommitmentKinds.shopHost).contains { Self.shopping($0.1, kind: $0.0) }, "the control: the shop's register is found")
     }
 
     @Test func theCheckFindsAShopWordAndLetsTheShopsOwnRegisterBe() {

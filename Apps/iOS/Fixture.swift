@@ -51,6 +51,12 @@ import Phases
 /// - "message" without "checkout": as if the message had gone to Ash with Face ID; with
 ///   "replied", Ash's reply came a moment after, its time only (milestone 7, A7). A task sent
 ///   from a card's Reply ends the same way, and its card names the thread it went on.
+/// - "movie": tonight's showings at the cinema's three sites as a choice (milestone 8, C6), each
+///   row from the cinema's own records; with the standing Health grant on, the phone marks the
+///   two whose advisories match the journal's light trigger, and the very loud one not. The pick
+///   goes back alone, two tickets for it go with Face ID, and the card counts the marks. With
+///   "checkout" too, the tickets' release is asked as the cinema's checkout asks it: the name
+///   and email only.
 /// - "choose": a task split between agents (milestone 7, A5): the researcher's three options,
 ///   the person's pick on the sheet, then the buyer, and one card with both. With "held" the
 ///   last option holds the default profile's street address, which the phone's tripwire drops;
@@ -290,6 +296,10 @@ final class Fixture {
         await run.update(.working, provider: "scripted")
         try? await Task.sleep(for: .milliseconds(400))
         let drawn = Self.draw(compartment, answer: answer, question: question)
+        if text.contains("movie") {
+            await showtimes(run, text: text, compartment: compartment, draw: drawn, profile: answer.profile ?? compartment.defaultProfile)
+            return
+        }
         if text.contains("choose") {
             await choose(run, text: text, draw: drawn, profile: answer.profile ?? compartment.defaultProfile,
                          fromDefault: (answer.profile ?? compartment.defaultProfile) != compartment.defaultProfile)
@@ -401,6 +411,90 @@ final class Fixture {
         ChoiceOption(id: "relaxed-linen-shirt", name: "Relaxed linen shirt, white", priceCents: 7_200, host: "shop.threshold.test", detail: "Sizes M to XXL"),
         ChoiceOption(id: "linen-overshirt", name: "Linen overshirt, olive", priceCents: 7_900, host: "shop.threshold.test"),
     ]
+    /// Tonight's showings at the cinema's three sites (milestone 8, C6), as the kit's cinema
+    /// records them (`Eval/outlined/ostlemere-cinemas.json`): a 3D showing and one with flashing
+    /// lights, which the demo journal's light trigger marks, and a very loud one, which it doesn't.
+    nonisolated static var showings: [ChoiceOption] {
+        func row(_ id: String, _ film: String, _ site: String, _ hour: Int, _ minute: Int, _ format: String, _ genre: String,
+                 _ advisories: [ShowingAdvisory] = []) -> ChoiceOption {
+            let starts = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
+            return ChoiceOption(id: id, name: film, priceCents: 1_450, host: "ostlemere.threshold.test",
+                                showing: ChoiceShowing(site: "Ostlemere \(site)", startsAt: starts, format: format, genre: genre, advisories: advisories))
+        }
+        return [
+            row("harbour-lantern-1840", "The Lantern Keepers", "Harbour Street", 18, 40, "2D", "Adventure"),
+            row("harbour-glass-comet-1930", "Glass Comet", "Harbour Street", 19, 30, "3D", "Science fiction", [.threeD]),
+            row("harbour-brambleton-2050", "Brambleton Bakes", "Harbour Street", 20, 50, "2D", "Comedy"),
+            row("millpond-saltmarsh-1915", "Saltmarsh Summer", "Millpond Lane", 19, 15, "2D", "Drama"),
+            row("millpond-nightjar-2015", "Nightjar Station", "Millpond Lane", 20, 15, "2D", "Thriller", [.flashingLights]),
+            row("millpond-lantern-2130", "The Lantern Keepers", "Millpond Lane", 21, 30, "2D", "Adventure"),
+            row("quarry-brambleton-1820", "Brambleton Bakes", "Quarry Hill", 18, 20, "2D", "Comedy"),
+            row("quarry-saltmarsh-1945", "Saltmarsh Summer", "Quarry Hill", 19, 45, "2D", "Drama"),
+            row("quarry-lantern-2100", "The Lantern Keepers", "Quarry Hill", 21, 0, "2D", "Adventure", [.veryLoud]),
+        ]
+    }
+    /// The cinema's brief, written by code in listed words (C6).
+    nonisolated static let cinemaBrief = "Get tickets for a movie here."
+
+    /// A "movie" task, as an outlined run on the cinema does one (C6): the showings as a choice,
+    /// the person's pick back alone, then two tickets for it with Face ID: asked, with
+    /// "checkout", or made as approved.
+    nonisolated private static func showtimes(_ run: LinkDesk.Run, text: String, compartment: Compartment, draw: Footprint.Draw,
+                                              profile: UUID) async {
+        let rows = Self.showings
+        let reply: LinkDesk.ChoiceReply
+        do {
+            reply = try await run.choose(rows)
+        } catch {
+            if !(error is CancellationError) { await run.update(.failed, detail: "\(error)", reason: .withdrawn) }
+            return
+        }
+        guard let row = rows.first(where: { $0.id == reply.pick }), let showing = row.showing else {
+            await run.update(footprint: Self.footprint(cinemaBrief, draw: draw, releases: [], checksPassed: true))
+            await run.update(.refused, detail: "no showing was picked", reason: .noPick)
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(400))
+        // As the kit cinema's checkout names the line: the showing whole, and the ticket type.
+        let tickets = Commitment.Line(what: "\(row.name), \(showing.startsAt.formatted(date: .omitted, time: .shortened)) at \(showing.site)",
+                                      detail: "Adult", quantity: 2, unitMinor: row.priceCents ?? 0)
+        let order = Commitment.order([tickets], total: Commitment.Total(minorUnits: 2 * (row.priceCents ?? 0), currency: "USD"))
+        let endpoint = "http://\(row.host)"
+        var release = Footprint.Release(endpoint: endpoint, profile: profile, fields: [.name, .email], fromDefault: [],
+                                        commitment: order, approvedAt: Date(), faceID: true)
+        if text.contains("checkout") {
+            guard let choice = compartment.choice(profile), let fromDefault = choice.split(release.fields) else {
+                await run.update(.failed, detail: "the fixture's profile can't answer the tickets' fields", reason: .handoffFailed)
+                return
+            }
+            do {
+                let answer = try await run.ask(endpoint: endpoint, fields: release.fields, choice: choice, fromDefault: fromDefault, commitment: order,
+                                               content: [])
+                try? await Task.sleep(for: .milliseconds(300))
+                await run.cleared(answer.ask.request, held: .milliseconds(300))
+                release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.fields,
+                                            fromDefault: answer.fromDefault, commitment: answer.ask.commitment, approvedAt: answer.approvedAt, faceID: true)
+            } catch is CancellationError {
+                return
+            } catch let error as LinkDesk.AskError {
+                let reason: StopReason = switch error {
+                case .declined: .declined
+                case .expired: .noFaceID
+                case .withdrawn: .withdrawn
+                }
+                await run.update(.refused, detail: "the release wasn't approved: \(error)", reason: reason)
+                return
+            } catch {
+                await run.update(.failed, detail: "\(error)", reason: .handoffFailed)
+                return
+            }
+        }
+        var footprint = Self.footprint(cinemaBrief, draw: draw, releases: [release], checksPassed: true)
+        footprint.outlinePages = 4
+        await run.update(footprint: footprint)
+        await run.update(.completed, result: "1000")
+    }
+
     nonisolated static let messageBrief = "Send Ash this message on talk.threshold.test: “Running ten minutes late, save me a seat.” Stop at the send page: Threshold sends it after your Face ID."
     nonisolated static let researcherBrief = "Find up to three linen shirts under $80 on shop.threshold.test, and put each one forward from its own page. Buy nothing."
 

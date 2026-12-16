@@ -30,10 +30,14 @@ public struct CommitmentKind: Sendable, Equatable, Codable {
     /// The person's own content a release for it carries beside the values (milestone 8, C5),
     /// which the phone makes: a visit's note and journal summary. Nil for none.
     public var content: [ReleaseContentKind]?
+    /// The words some endpoints keep of their own (milestone 8, B4), or nil: an order's on the
+    /// demo shop, milestone 6's. Elsewhere the phone shows `sheet`'s, and the slots' details.
+    public var register: Register?
 
     public init(kind: Commitment.Kind, slots: [Slot], count: CountRule, fills: Set<AutofillField>, words: Words, sheet: Sheet,
-                content: [ReleaseContentKind]? = nil) {
+                content: [ReleaseContentKind]? = nil, register: Register? = nil) {
         self.content = content
+        self.register = register
         self.kind = kind
         self.slots = slots
         self.count = count
@@ -247,6 +251,37 @@ public struct CommitmentKind: Sendable, Equatable, Codable {
         }
     }
 
+    /// An endpoint's own words for the kind (milestone 8, B4): on `hosts`, its sheet and each
+    /// slot's detail template by role, in place of the kind's. The demo shop's orders say "The
+    /// shop holds this order" and "Size M", as they have since milestone 6; another site's, a
+    /// cinema's tickets, name the site by its address and show a line's detail as it is ("Adult").
+    public struct Register: Sendable, Equatable, Codable {
+        /// The endpoints' hosts, without a scheme: "shop.threshold.test".
+        public var hosts: Set<String>
+        public var sheet: Sheet
+        /// A slot's detail template by its role: "Size {detail}".
+        public var details: [String: String]
+
+        public init(hosts: Set<String>, sheet: Sheet, details: [String: String] = [:]) {
+            self.hosts = hosts
+            self.sheet = sheet
+            self.details = details
+        }
+    }
+
+    /// How the phone shows the kind on `host`: the register's sheet there, else the kind's.
+    public func sheet(on host: String) -> Sheet {
+        guard let register, register.hosts.contains(host) else { return sheet }
+        return register.sheet
+    }
+
+    /// The template for a line's detail in `slot` on `host`: the register's there, else the
+    /// slot's; nil shows the detail as it is.
+    public func detail(_ slot: Slot, on host: String) -> String? {
+        guard let register, register.hosts.contains(host) else { return slot.shown.detail }
+        return register.details[slot.role] ?? slot.shown.detail
+    }
+
     /// Whether a task of this kind commits to anything: a kind with no slots, an answer, doesn't,
     /// and has nothing to release.
     public var commits: Bool { !slots.isEmpty }
@@ -354,20 +389,31 @@ extension CommitmentKinds {
     private static let total = Slot(Commitment.Role.total, .money, named: false, report: .init(.total, noun: "total"),
                                     shown: .init(.total, id: "release.order.total", phrase: .amount))
 
+    /// The demo shop's host, whose orders keep milestone 6's words (`CommitmentKind.Register`).
+    public static let shopHost = "shop.threshold.test"
+
     /// Lines of items, each with a quantity, and a total: filled with a delivery and a payment.
+    /// On any site the sheet names it by its address and shows a line's detail as it is (a
+    /// cinema's "Adult", milestone 8, B4); on the demo shop, its own register, byte for byte.
     public static let order = CommitmentKind(
         kind: .order,
         slots: [
             Slot(Commitment.Role.line, .line, required: true, repeats: true, quantity: .required, report: .init(.counted, noun: "lines"),
-                 shown: .init(.item, detail: "Size {detail}", id: "release.order.line", phrase: .counted)),
+                 shown: .init(.item, id: "release.order.line", phrase: .counted)),
             total,
         ],
         count: .init(.quantities, Commitment.Role.line),
         fills: AutofillField.fulfilment,
         words: .init(article: "an order", holder: "the shop's", holds: "cart", approved: "the order approved"),
-        sheet: .init(title: "Send your details to {host}?", header: "Order", held: "The shop holds this order for {countdown}.",
-                     nothingSent: "Nothing was sent to the shop.", notSent: "Not sent. The shop got nothing.",
-                     expired: "The shop stopped holding this order.", completed: "Ordered {summary}, to {label}.", block: "The order: {summary}."))
+        sheet: .init(title: "Send your details to {host}?", header: "Order", held: "{host} holds this order for {countdown}.",
+                     nothingSent: "Nothing was sent to {host}.", notSent: "Not sent. {host} got nothing.",
+                     expired: "{host} stopped holding this order.", completed: "Ordered {summary}, to {label}.", block: "The order: {summary}."),
+        register: CommitmentKind.Register(hosts: [shopHost],
+                                          sheet: .init(title: "Send your details to {host}?", header: "Order", held: "The shop holds this order for {countdown}.",
+                                                       nothingSent: "Nothing was sent to the shop.", notSent: "Not sent. The shop got nothing.",
+                                                       expired: "The shop stopped holding this order.", completed: "Ordered {summary}, to {label}.",
+                                                       block: "The order: {summary}."),
+                                          details: [Commitment.Role.line: "Size {detail}"]))
 
     /// A service at a time, at a place, and its price: filled with a name and a contact.
     public static let booking = CommitmentKind(

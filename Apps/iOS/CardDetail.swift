@@ -194,7 +194,7 @@ struct CardDetail: View {
             return KindWords.resource(completed, ["summary": answer.subject, "host": answer.host])
         }
         if let release = card.footprint?.committed.last, let commitment = release.commitment,
-           let completed = commitment.kind.descriptor?.sheet.completed {
+           let completed = commitment.kind.descriptor?.sheet(on: URL(string: release.endpoint)?.host() ?? release.endpoint).completed {
             let label = labels[release.profile] ?? String(localized: "a profile not on this iPhone")
             return KindWords.resource(completed, commitment.words.merging(["summary": commitment.summary, "label": label]) { $1 })
         }
@@ -487,7 +487,7 @@ private struct Footprints: View {
         }
         // What it committed to, in the kind's words (milestone 7, B4): "The order: …", or a
         // message's words, hidden while Threshold isn't in front.
-        if let commitment = release.commitment, let sheet = commitment.kind.descriptor?.sheet {
+        if let commitment = release.commitment, let sheet = commitment.kind.descriptor?.sheet(on: URL(string: release.endpoint)?.host() ?? release.endpoint) {
             Text(KindWords.resource(hidden ? sheet.blockHidden ?? sheet.block : sheet.block,
                                     commitment.words.merging(["summary": commitment.summary]) { $1 }))
         }

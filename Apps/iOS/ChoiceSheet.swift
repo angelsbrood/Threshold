@@ -308,9 +308,14 @@ struct ShowingRow: View {
                     Button {
                         explained.toggle()
                     } label: {
+                        // Its tap area 44 points tall, all of it the mark's (milestone 8, B4: the
+                        // audit found the footnote's too small); from the top, so it runs down beside
+                        // the time and the row keeps its height.
                         Label(Self.word(mark.basis), systemImage: mark.basis == .journal ? "book.closed" : "questionmark.circle")
                             .labelStyle(.titleAndIcon)
                             .font(.footnote)
+                            .frame(minHeight: 44, alignment: .top)
+                            .contentShape(.rect)
                     }
                     .accessibilityHint(Text("Says why this showing is marked.", comment: "The hint on a showing's mark on the choice sheet."))
                     .accessibilityIdentifier("choice.mark.\(mark.basis.rawValue)")

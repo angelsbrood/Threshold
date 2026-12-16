@@ -403,7 +403,12 @@ enum AuthSim {
             let order = commitment
             check(order.isShowable && order.lines.count == 2 && order.total != nil, "the ask names the order: \(order.lines.count) lines and a total")
             let names = order.lines.filter { screen.contains(squashed($0.what)) }.count
-            let sizes = order.lines.filter { line in line.detail.map { screen.contains(squashed("Size \($0)")) } ?? false }.count
+            // Each line's detail as the sheet shows it on this endpoint: the demo shop's "Size M",
+            // another site's as it is (milestone 8, B4).
+            let shown = order.kind.descriptor.flatMap { kind in kind.slot(Commitment.Role.line).flatMap { kind.detail($0, on: review.host) } } ?? "{detail}"
+            let sizes = order.lines.filter { line in
+                line.detail.map { screen.contains(squashed(String(localized: KindWords.resource(shown, ["detail": $0])))) } ?? false
+            }.count
             let total = order.total.map { screen.contains(squashed($0.shown())) } ?? false
             // Each line's price too (`threshold-release/4`): the shown price of the line, its unit
             // price times its quantity.
@@ -431,7 +436,7 @@ enum AuthSim {
             await shot("arrived-\(kind)", say: say)
         }
         // The sheet's question, in the kind's words, as the sheet words it.
-        let template = commitment.kind.descriptor?.sheet.title ?? "Send your details to {host}?"
+        let template = commitment.kind.descriptor?.sheet(on: review.host).title ?? "Send your details to {host}?"
         let asking = String(localized: KindWords.resource(template, commitment.words.merging(["host": review.host]) { $1 }))
         check(screen.contains(squashed(asking)), "the sheet asks its question in the \(kind)'s words")
         let fromDefault = review.ask.fromDefault.count

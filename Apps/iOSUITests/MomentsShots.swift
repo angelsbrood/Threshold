@@ -47,7 +47,7 @@ final class MomentsShots: XCTestCase {
         "34-card-answer", "35-card-answer-detail",
         "28-release-sign-in", "29-release-visit", "29-release-visit-content", "36-card-visit",
         "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
-        "90-health-sheet", "92-card-health",
+        "90-health-sheet", "92-card-health", "93-choice-showtimes", "94-choice-showtimes-why", "95-card-showtimes",
     ]
 
     /// The screens gated only at the largest text size: the one-part question sheets, full
@@ -627,6 +627,75 @@ final class MomentsShots: XCTestCase {
         let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "19 headaches")).firstMatch
         XCTAssert(reveal(line, in: app, seconds: 30), "the broker's counts")
         shoot("92-card-health", app)
+    }
+
+    /// The cinema's showtimes as a choice (milestone 8, C6): grouped by its sites, each row the
+    /// film, its time, format and price, and the journal's quiet mark, a symbol and a word, beside
+    /// the showings whose advisories match its light trigger; tapped, the mark says why in counts
+    /// and sends nothing. The sheet is shot once the first mark is made, where its row is on
+    /// screen; at the largest sizes it's below the fold.
+    func test93ChoiceShowtimes() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureHealth"])
+        send("My partner and I want to see a movie tonight", in: app)
+        XCTAssert(choice(in: app))
+        let mark = app.buttons.matching(identifier: "choice.mark.journal").firstMatch
+        let marked = option("Glass Comet", in: app)
+        XCTAssert(wait(seconds: 15, until: mark.exists || !marked.exists), "the journal marks the 3D showing")
+        shoot("93-choice-showtimes", app)
+        XCTAssert(reveal(mark, in: app, seconds: 30), "a showing's mark")
+        mark.tap()
+        let why = app.staticTexts.matching(identifier: "choice.why").firstMatch
+        XCTAssert(why.waitForExistence(timeout: 5), "the mark says why")
+        XCTAssert(why.label.contains("migraine"), "in the journal's counts")
+        XCTAssert(options(in: app).firstMatch.exists, "and sends nothing: the choice stays")
+        shoot("94-choice-showtimes-why", app)
+    }
+
+    /// The cinema's card (C6): the outline the agent saw, the tickets sent with Face ID, and the
+    /// journal's marks counted from this iPhone's own log, which nothing left.
+    func test95CardShowtimes() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureHealth"])
+        send("My partner and I want to see a movie tonight", in: app)
+        XCTAssert(choice(in: app))
+        let mark = app.buttons.matching(identifier: "choice.mark.journal").firstMatch
+        XCTAssert(wait(seconds: 15, until: mark.exists || !option("Glass Comet", in: app).exists), "the journal marks the 3D showing")
+        let first = options(in: app).firstMatch
+        XCTAssert(reveal(first, in: app))
+        first.tap()
+        XCTAssert(wait(until: !options(in: app).firstMatch.exists), "the sheet goes")
+        let movie = card("movie tonight", in: app)
+        XCTAssert(wait(seconds: 20, until: movie.label.contains("Done")))
+        XCTAssert(reveal(movie, in: app, down: true))
+        open(movie, in: app)
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "marked 2 showtimes")).firstMatch
+        XCTAssert(reveal(line, in: app, seconds: 30), "the journal's marks, counted")
+        shoot("95-card-showtimes", app)
+    }
+
+    /// The tickets' release after the pick (C6): the cinema's order of two tickets for the
+    /// showing, and only the name and email its checkout asks, as it arrives, in the cinema's
+    /// words: the site holds the order, the ticket type as it is.
+    func test96ReleaseTickets() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureHealth"])
+        send("My partner and I want to see a movie tonight, checkout", in: app)
+        XCTAssert(choice(in: app))
+        let first = options(in: app).firstMatch
+        XCTAssert(reveal(first, in: app))
+        first.tap()
+        let title = app.descendants(matching: .any)["release.title"].firstMatch
+        XCTAssert(title.waitForExistence(timeout: 10), "the tickets' sheet came")
+        XCTAssert(title.label.contains("ostlemere.threshold.test"), "the title names the cinema")
+        // The cinema's words, not the shop's (milestone 8, B4): the site holds the order, and the
+        // ticket type shows as it is, below the fold at the largest sizes.
+        XCTAssert(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "ostlemere.threshold.test holds this order")).firstMatch.exists,
+                  "the site holds the order")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "shop")).firstMatch.exists, "no shop word")
+        shoot("96-release-tickets", app)
+        let line = app.descendants(matching: .any)["release.order.line"].firstMatch
+        XCTAssert(reveal(line, in: app), "the tickets' line")
+        let label = line.exists ? line.label : ""
+        XCTAssert(label.contains("Adult") && !label.contains("Size"), "the ticket type as it is: \(label)")
+        XCTAssert(reveal(app.descendants(matching: .any)["release.order.total"].firstMatch, in: app), "the order's total")
     }
 
     /// Full Access with no calendar switched on (2026-12-09): Looks At says none yet, a switch
