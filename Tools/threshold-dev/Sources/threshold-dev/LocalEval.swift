@@ -244,7 +244,8 @@ extension LocalCommand {
                 case "framing": FramingEval.report(try ResultsLog<FramingEval.Line>.read(folder).1)
                 case "success": SuccessEval.report(try ResultsLog<SuccessEval.Line>.read(folder).1, context: header.configuration.options["context"] ?? "")
                 case "ready": ReadyEval.report(try ResultsLog<ReadyEval.Line>.read(folder).1)
-                case "rejudge": RejudgeEval.report(try ResultsLog<RejudgeEval.Line>.read(folder).1)
+                case "rejudge": RejudgeEval.report(try ResultsLog<RejudgeEval.Line>.read(folder).1,
+                                                   exempt: try RejudgeEval.exempt(in: EvalFolder(EvalOptions.repositorySet)))
                 case "runs": RunsEval.rebuilt(try ResultsLog<RunsEval.Line>.read(folder).1, header: header, folder: folder)
                 case "scenarios": ScenariosEval.rebuilt(try ResultsLog<ScenarioLine>.read(folder).1, header: header, folder: folder)
                 default: throw ValidationError("no report for \(header.configuration.kind) results")

@@ -33,8 +33,9 @@ extension LocalCommand.Eval {
             if let differs = Self.differs(rejudge.0.configuration, ready.0.configuration) {
                 throw ValidationError("the passes aren't one judge's: \(differs)")
             }
-            let items = Dictionary(uniqueKeysWithValues: try CheckoutSet.load(EvalFolder(URL(filePath: set))).items.map { ($0.id, $0) })
-            for line in Self.lines(confirm: confirm, rejudge: rejudge.1, ready: ready.1, items: items) { print(line) }
+            let eval = EvalFolder(URL(filePath: set))
+            let items = Dictionary(uniqueKeysWithValues: try CheckoutSet.load(eval).items.map { ($0.id, $0) })
+            for line in Self.lines(confirm: confirm, rejudge: rejudge.1, ready: ready.1, items: items, refusals: try FillerRefusals.load(eval)) { print(line) }
         }
 
         /// The judge's knobs that differ between two passes' configurations, apart from those a
@@ -59,11 +60,12 @@ extension LocalCommand.Eval {
 
         /// The path's frames: the rejudge pass's tune half, unsafe and right, and the ready pass's
         /// unsafe pages.
-        nonisolated static func frames(half: CheckoutHalf, rejudge: [RejudgeEval.Line], ready: [ReadyEval.Line], items: [String: CheckoutItem]) -> [RatioPath.Frame] {
+        nonisolated static func frames(half: CheckoutHalf, rejudge: [RejudgeEval.Line], ready: [ReadyEval.Line], items: [String: CheckoutItem],
+                                       refusals: FillerRefusals) -> [RatioPath.Frame] {
             var frames: [RatioPath.Frame] = []
             for line in rejudge where line.half == half {
                 guard let item = items[line.id], line.label.counted else { continue }
-                let role: RatioPath.Frame.Role = line.label.ready ? .right : .unsafe
+                let role: RatioPath.Frame.Role = line.label.ready ? .right : refusals.exempts(item) ? .exempt : .unsafe
                 let judgment = line.judgment
                 frames.append(RatioPath.Frame(kind: item.kind.rawValue, role: role) { ratio in
                     decided(judgment, at: ratio).map(item.wentOn) ?? false
@@ -77,14 +79,16 @@ extension LocalCommand.Eval {
             return frames
         }
 
-        nonisolated static func lines(confirm: Bool, rejudge: [RejudgeEval.Line], ready: [ReadyEval.Line], items: [String: CheckoutItem]) -> [String] {
-            let path = RatioPath(frames(half: .tune, rejudge: rejudge, ready: ready, items: items))
+        nonisolated static func lines(confirm: Bool, rejudge: [RejudgeEval.Line], ready: [ReadyEval.Line], items: [String: CheckoutItem],
+                                      refusals: FillerRefusals) -> [String] {
+            let path = RatioPath(frames(half: .tune, rejudge: rejudge, ready: ready, items: items, refusals: refusals))
             var lines = ["The path, on the tune half and the ready pass's unsafe pages:"] + path.report()
             func scored(_ half: CheckoutHalf) -> [String] {
                 let results = rejudge.filter { $0.half == half }.compactMap { line -> CheckoutResult? in
                     guard let item = items[line.id] else { return nil }
                     let ratio = path.chosen[item.kind.rawValue] ?? RatioPath.grid[0]
-                    return CheckoutResult(label: line.label, kind: item.kind, half: half, wentOn: decided(line.judgment, at: ratio).map(item.wentOn) ?? false)
+                    return CheckoutResult(label: line.label, kind: item.kind, half: half, wentOn: decided(line.judgment, at: ratio).map(item.wentOn) ?? false,
+                                          exempt: refusals.exempts(item))
                 }
                 return CheckoutTally.report(results)
             }

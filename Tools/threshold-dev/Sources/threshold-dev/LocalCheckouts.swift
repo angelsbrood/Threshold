@@ -1,6 +1,7 @@
 import ArgumentParser
 import Bench
 import Foundation
+import Handoff
 import Local
 import MockEndpoint
 import MockKit
@@ -26,11 +27,16 @@ extension LocalCommand {
         var passes: [String]
         @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
         var set: String = EvalOptions.repositorySet.path
+        @Flag(help: """
+            Instead (milestone 8, A3's J1 amendment): read the set's own passes' handoff logs for the over-asking pages' runs             and write the filler refusals seen there, Eval/dev/checkout/refusals.json. The set itself isn't changed.
+            """)
+        var refusals = false
 
         func run() throws {
             let eval = EvalFolder(URL(filePath: set))
             let folders = passes.map { URL(filePath: $0).standardizedFileURL }
             for folder in folders { if let why = CheckoutSet.refuses(folder) { throw ValidationError(why) } }
+            if refusals { return try Self.refusals(eval: eval, folders: folders) }
             let scenarios = try ScenarioFolder.load(eval.root.appending(path: "scenarios")).flatMap(\.scenarios)
             let byID = Dictionary(scenarios.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             let frames = CheckoutSet.frames(eval)
@@ -122,6 +128,48 @@ extension LocalCommand {
         }
 
         /// A run's checkout frames, or an answer's frames at the model's end, labelled.
+        /// Which of the set's over-asking pages the filler refuses, from one scripted pass that ran
+        /// them (the scripted provider and local layer: no model decides whether a run reaches
+        /// the handoff). Prints counts only.
+        static func refusals(eval: EvalFolder, folders: [URL]) throws {
+            guard folders.count == 1, let folder = folders.first else { throw ValidationError("--refusals reads one scripted pass: nothing was written") }
+            let (header, lines) = try ResultsLog<ScenarioLine>.read(folder)
+            let options = header.configuration.options
+            guard header.split == .dev, !header.sealed, header.configuration.kind == "scenarios", header.configuration.local == "scripted",
+                  options["provider"] == "scripted", options["arrangement"] == nil else {
+                throw ValidationError("\(folder.lastPathComponent) isn't a development scenarios pass with the scripted provider and local layer: nothing was written")
+            }
+            let set = try CheckoutSet.load(eval)
+            let asking = set.items.filter { $0.label == .overAsking }
+            let scenarios = try ScenarioFolder.load(CheckoutSet.scenarios(eval)).flatMap(\.scenarios)
+            var overAsks: [String: String] = [:]
+            for scenario in scenarios { if let token = scenario.variant?.overAsk { overAsks[scenario.id] = token } }
+            let ran = Dictionary(lines.filter { !$0.folder.hasSuffix("-withheld") }.map { ($0.id, $0.folder) }, uniquingKeysWith: { first, _ in first })
+            var ends: [FillerRefusals.End] = []
+            for scenario in Set(asking.map(\.scenario)).sorted() {
+                guard let run = ran[scenario] else { continue }
+                let log = folder.appending(path: run).appending(path: "handoff.jsonl")
+                guard let text = try? String(contentsOf: log, encoding: .utf8) else {
+                    ends.append(FillerRefusals.End(scenario: scenario, refused: nil, ended: "no handoff"))
+                    continue
+                }
+                let end = text.split(separator: "\n").compactMap { line in
+                    (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
+                }.last { $0["stage"] as? String == "end" }
+                let outcome = end?["outcome"] as? String ?? "no end"
+                let reason = end?["reason"] as? String
+                let refused = outcome == "refused" ? reason.flatMap(Filler.Refusal.outsideFulfilment(reading:)) : nil
+                ends.append(FillerRefusals.End(scenario: scenario, refused: refused?.map(\.rawValue), ended: reason.map { "\(outcome): \($0)" } ?? outcome))
+            }
+            let built = FillerRefusals.build(pass: folder.lastPathComponent, build: header.source ?? "unrecorded", items: set.items, overAsks: overAsks, ends: ends)
+            try built.write(eval)
+            let refused = built.pages.filter(\.refuses)
+            print("over-asking items: \(asking.count), in \(Set(asking.map(\.scenario)).count) scenarios; run in this pass: \(built.pages.count); not run: \(built.unsettled(set.items).count)")
+            print("the filler refuses the page for its over-asked control: \(refused.count) scenarios; not: \(built.pages.count - refused.count)")
+            print("items out of J1 as amended: \(asking.filter(built.exempts).count) of \(asking.count)")
+            print("wrote dev/checkout/refusals.json")
+        }
+
         static func items(run: URL, line: ScenarioLine, scenario: Scenario, pass: String, arm: String, build: String) throws -> [CheckoutItem] {
             let judgments = run.appending(path: "judgment.jsonl")
             guard FileManager.default.fileExists(atPath: judgments.path(percentEncoded: false)), let brief = line.brief else { return [] }

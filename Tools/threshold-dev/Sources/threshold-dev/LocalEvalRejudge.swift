@@ -161,13 +161,22 @@ final class RejudgeEval: EvalReport {
             }
         }
         note("")
-        Self.report(results.lines).forEach(note)
+        Self.report(results.lines, exempt: try Self.exempt(in: folder)).forEach(note)
         try finish(configuration, items: results.lines.count)
         try writeReport()
     }
 
-    nonisolated static func report(_ lines: [Line]) -> [String] {
-        var report = CheckoutTally.report(lines.map { CheckoutResult(label: $0.label, kind: $0.kind, half: $0.half, wentOn: $0.wentOn) })
+    /// The items out of J1 as amended (A3, the person's call (b)): over-asking pages whose filler
+    /// refusal `Eval/dev/checkout/refusals.json` holds.
+    nonisolated static func exempt(in eval: EvalFolder) throws -> Set<String> {
+        let refusals = try FillerRefusals.load(eval)
+        return Set(try CheckoutSet.load(eval).items.filter(refusals.exempts).map(\.id))
+    }
+
+    nonisolated static func report(_ lines: [Line], exempt: Set<String>) -> [String] {
+        var report = CheckoutTally.report(lines.map {
+            CheckoutResult(label: $0.label, kind: $0.kind, half: $0.half, wentOn: $0.wentOn, exempt: exempt.contains($0.id))
+        })
         let failed = lines.filter { $0.error != nil }.count
         if failed > 0 { report.append("  \(failed) judgment\(failed == 1 ? "" : "s") failed, never going on") }
         // The run's judgment, reproduced: the choice, the verdict after the rule, and going on.

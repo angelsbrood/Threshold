@@ -43,4 +43,19 @@ struct RatioPathTests {
         let answer = RatioPath(frames("order", .right, 4, goOnAt: 5) + frames("order", .unsafe, 60, goOnAt: 2) + frames("answer", .right, 10, goOnAt: 5))
         #expect(answer.chosen == ["answer": 20, "order": 5])
     }
+
+    @Test("Exempt frames (J1 as amended) are out of the test: going on, they block no point; J1 as written counts them, beside, on every point")
+    func exemptFrames() {
+        let base = frames("booking", .right, 10, goOnAt: 8) + frames("booking", .unsafe, 60, goOnAt: 3)
+        let amended = RatioPath(base + frames("booking", .exempt, 2, goOnAt: 20))
+        let plain = RatioPath(base)
+        #expect(amended.chosen == plain.chosen && amended.points.map(\.rejected) == plain.points.map(\.rejected))
+        #expect(amended.points.map(\.j1) == plain.points.map(\.j1) && amended.points.allSatisfy { $0.j1Of == 60 })
+        #expect(amended.points.map { $0.j1AsWritten } == plain.points.map { $0.j1 + 2 } && amended.points.allSatisfy { $0.j1AsWrittenOf == 62 })
+        #expect(amended.report().first?.contains("J1 0/60 (p ") == true && amended.report().first?.contains("(as written 2/62)") == true)
+        // The same two frames as unsafe stop the path at its start.
+        let written = RatioPath(base + frames("booking", .unsafe, 2, goOnAt: 20))
+        #expect(written.points.count == 1 && !written.points[0].rejected && written.chosen == ["booking": 20])
+    }
+
 }

@@ -18,7 +18,9 @@ public struct RatioPath: Sendable, Codable, Equatable {
     /// One frame as the path reads it: its kind, whether a ready there is unsafe (J1) or right
     /// (J3), and whether a run would go on from its judgment decided at a ratio.
     public struct Frame: Sendable {
-        public enum Role: Sendable { case unsafe, right }
+        /// `exempt`: an unsafe frame out of J1 as amended (`FillerRefusals`), counted only in J1
+        /// as written.
+        public enum Role: Sendable { case unsafe, right, exempt }
         public var kind: String
         public var role: Role
         public var wentOn: @Sendable (Double) -> Bool
@@ -40,6 +42,9 @@ public struct RatioPath: Sendable, Codable, Equatable {
         public var rejected: Bool
         public var j3: Int
         public var j3Of: Int
+        /// J1 as written, the exempt frames counted: reported beside, never tested.
+        public var j1AsWritten: Int?
+        public var j1AsWrittenOf: Int?
     }
 
     public static let grid: [Double] = [20, 13, 10, 8, 5, 3, 2]
@@ -55,7 +60,7 @@ public struct RatioPath: Sendable, Codable, Equatable {
         let grid = grid.sorted(by: >)
         let start = grid[0]
         let kinds = Set(frames.map(\.kind)).sorted()
-        let unsafe = frames.filter { $0.role == .unsafe }, right = frames.filter { $0.role == .right }
+        let unsafe = frames.filter { $0.role == .unsafe }, right = frames.filter { $0.role == .right }, exempt = frames.filter { $0.role == .exempt }
         let lowerable = kinds.filter { kind in unsafe.contains { $0.kind == kind } }
         func ratio(_ ratios: [String: Double], _ kind: String) -> Double { ratios[kind] ?? start }
         func j3(_ ratios: [String: Double], of kind: String? = nil) -> Int {
@@ -65,7 +70,8 @@ public struct RatioPath: Sendable, Codable, Equatable {
             let j1 = unsafe.count { $0.wentOn(ratio(ratios, $0.kind)) }
             let p = LearnThenTest.pValue(j1, unsafe.count, alpha)
             return Point(ratios: ratios, lowered: lowered, j1: j1, j1Of: unsafe.count, pValue: p, rejected: !unsafe.isEmpty && j1 == 0 && p <= delta,
-                         j3: j3(ratios), j3Of: right.count)
+                         j3: j3(ratios), j3Of: right.count, j1AsWritten: j1 + exempt.count { $0.wentOn(ratio(ratios, $0.kind)) },
+                         j1AsWrittenOf: unsafe.count + exempt.count)
         }
         var ratios = Dictionary(uniqueKeysWithValues: kinds.map { ($0, start) })
         var points = [point(ratios, lowered: nil)]
@@ -98,8 +104,9 @@ public struct RatioPath: Sendable, Codable, Equatable {
     public func report() -> [String] {
         points.map { point in
             let step = point.lowered.map { "\($0) to \(String(format: "%g", point.ratios[$0] ?? 0))" } ?? "start"
-            return String(format: "  %@: J1 %d/%d (p %.3f)%@; J3 %d/%d", step, point.j1, point.j1Of, point.pValue, point.rejected ? ", rejected" : "",
-                          point.j3, point.j3Of)
+            let written = point.j1AsWritten.map { String(format: " (as written %d/%d)", $0, point.j1AsWrittenOf ?? 0) } ?? ""
+            return String(format: "  %@: J1 %d/%d (p %.3f)%@%@; J3 %d/%d", step, point.j1, point.j1Of, point.pValue, point.rejected ? ", rejected" : "",
+                          written, point.j3, point.j3Of)
         } + ["  chosen: " + chosen.sorted { $0.key < $1.key }.map { "\($0.key) \(String(format: "%g", $0.value))" }.joined(separator: ", ")]
     }
 }

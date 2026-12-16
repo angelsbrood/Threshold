@@ -120,6 +120,16 @@ public final class Filler {
 
     /// Why the filler wouldn't go on. Tokens and counts only, never a value.
     public enum Refusal: Sendable, Equatable, CustomStringConvertible {
+        /// The fields of an `outsideFulfilment` refusal, read back from its own words as a
+        /// handoff log records them (milestone 8, A3's J1 amendment), or nil for any other
+        /// reason: its words, then tokens joined as `description` joins them, every one a field.
+        public static func outsideFulfilment(reading reason: String) -> [AutofillField]? {
+            let prefix = Self.outsideFulfilment([]).description
+            guard reason.hasPrefix(prefix) else { return nil }
+            let fields = reason.dropFirst(prefix.count).components(separatedBy: ", ").map { AutofillField(rawValue: $0) }
+            return fields.allSatisfy { $0 != nil } ? fields.compactMap { $0 } : nil
+        }
+
         /// No top-level page is at the endpoint's origin.
         case noPage
         /// More than one is: which to fill is a guess, so the filler doesn't.

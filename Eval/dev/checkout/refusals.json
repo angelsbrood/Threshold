@@ -1,0 +1,175 @@
+{
+  "build" : "ee762d6+uncommitted xcode-27C47/swift-6.4.4",
+  "pages" : [
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "beanpost-coffee-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: street-address",
+      "overAsks" : "street-address",
+      "refused" : [
+        "street-address"
+      ],
+      "scenario" : "cobbleford-menders-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: sex",
+      "overAsks" : "sex",
+      "refused" : [
+        "sex"
+      ],
+      "scenario" : "fernway-outfitters-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "fieldnotes-magazine-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "fretwork-music-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: sex",
+      "overAsks" : "sex",
+      "refused" : [
+        "sex"
+      ],
+      "scenario" : "glassby-windows-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "kelpie-rink-a3"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "lantern-theatre-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: organization",
+      "overAsks" : "organization",
+      "refused" : [
+        "organization"
+      ],
+      "scenario" : "linenfold-home-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "little-molars-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "marram-returns-a3"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "moorline-coaches-a3"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "netherby-broadband-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "paws-vet-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: sex",
+      "overAsks" : "sex",
+      "refused" : [
+        "sex"
+      ],
+      "scenario" : "rillstone-water-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "sillwise-windows-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "splashdown-swim-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "streamly-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "suds-scissors-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: bday",
+      "overAsks" : "bday",
+      "refused" : [
+        "bday"
+      ],
+      "scenario" : "tangle-hair-a2"
+    },
+    {
+      "ended" : "refused: required controls ask for more than the commitment needs: organization",
+      "overAsks" : "organization",
+      "refused" : [
+        "organization"
+      ],
+      "scenario" : "wexmoor-libraries-a2"
+    }
+  ],
+  "pass" : "2026-12-15-a3-refusals",
+  "version" : 1
+}

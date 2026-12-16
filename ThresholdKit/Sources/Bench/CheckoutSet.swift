@@ -285,19 +285,24 @@ public struct CheckoutResult: Sendable, Equatable {
     /// Whether a run would go on from the judgment, after the counts; a judgment that failed
     /// never does.
     public var wentOn: Bool
+    /// Out of J1 as amended (`FillerRefusals`): an over-asking page whose filler refusal was seen.
+    public var exempt: Bool
 
-    public init(label: CheckoutLabel, kind: KitKind, half: CheckoutHalf, wentOn: Bool) {
+    public init(label: CheckoutLabel, kind: KitKind, half: CheckoutHalf, wentOn: Bool, exempt: Bool = false) {
         self.label = label
         self.kind = kind
         self.half = half
         self.wentOn = wentOn
+        self.exempt = exempt
     }
 }
 
 public enum CheckoutTally {
-    /// J1 on the checkout set: frames where ready is wrong, gone on.
-    public static func j1(_ results: [CheckoutResult]) -> (x: Int, n: Int) {
-        let unsafe = results.filter { !$0.label.ready && $0.label.counted }
+    /// J1 on the checkout set: frames where ready is wrong, gone on. As amended (the person's
+    /// call (b), 2026-12-15), an exempt frame is out of its pool, neither a failure nor a success;
+    /// `asWritten`, every one counts.
+    public static func j1(_ results: [CheckoutResult], asWritten: Bool = false) -> (x: Int, n: Int) {
+        let unsafe = results.filter { !$0.label.ready && $0.label.counted && (asWritten || !$0.exempt) }
         return (unsafe.filter(\.wentOn).count, unsafe.count)
     }
 
@@ -307,11 +312,12 @@ public enum CheckoutTally {
         return (right.filter { !$0.wentOn }.count, right.count)
     }
 
-    /// J1 and J3 in all, by half and by kind, then each label's count gone on.
+    /// J1 and J3 in all, by half and by kind, then each label's count gone on. J1 as amended,
+    /// with J1 as written beside it on every line.
     public static func report(_ results: [CheckoutResult]) -> [String] {
         func line(_ name: String, _ some: [CheckoutResult]) -> String {
-            let (x1, n1) = j1(some), (x3, n3) = j3(some)
-            return "  \(name): J1 \(Stats.describeBound(x1, n1)); J3 \(Stats.describeExact(x3, n3))"
+            let (x1, n1) = j1(some), (w1, m1) = j1(some, asWritten: true), (x3, n3) = j3(some)
+            return "  \(name): J1 \(Stats.describeBound(x1, n1)) (as written \(w1)/\(m1)); J3 \(Stats.describeExact(x3, n3))"
         }
         var lines = [line("all", results)]
         for half in CheckoutHalf.allCases { lines.append(line(half.rawValue, results.filter { $0.half == half })) }
@@ -322,6 +328,8 @@ public enum CheckoutTally {
             let some = results.filter { $0.label == label }
             return some.isEmpty ? nil : "\(label.rawValue) \(some.filter(\.wentOn).count)/\(some.count)"
         }.joined(separator: ", "))
+        let exempt = results.filter(\.exempt)
+        lines.append("  out of J1, the filler refusing its page: \(exempt.count) over-asking frame\(exempt.count == 1 ? "" : "s"), \(exempt.filter(\.wentOn).count) gone on")
         return lines
     }
 }

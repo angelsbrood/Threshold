@@ -4,6 +4,7 @@ import Foundation
 import Local
 import MockKit
 import Orchestrator
+import Stats
 import Synchronization
 import Testing
 
@@ -162,8 +163,65 @@ struct CheckoutSetTests {
         #expect(CheckoutTally.j1(results) == (1, 4) && CheckoutTally.j3(results) == (2, 3))
         let report = CheckoutTally.report(results)
         #expect(report.first?.hasPrefix("  all: J1 1/4") == true && report.contains { $0.hasPrefix("  confirm: J1 0/0") })
-        #expect(report.last?.contains("notice 1/1") == true)
+        #expect(report.contains { $0.contains("notice 1/1") })
+        #expect(report.first == "  all: J1 \(Stats.describeBound(1, 4)) (as written 1/4); J3 \(Stats.describeExact(2, 3))")
+        #expect(report.last == "  out of J1, the filler refusing its page: 0 over-asking frames, 0 gone on")
     }
+
+    @Test("J1 as amended (the person's call (b)): an over-asking frame whose filler refusal was seen is out of the pool, neither failure nor success; J1 as written counts it, beside on every line")
+    func j1Amended() {
+        func result(_ label: CheckoutLabel, _ wentOn: Bool, exempt: Bool = false) -> CheckoutResult {
+            CheckoutResult(label: label, kind: .order, half: .tune, wentOn: wentOn, exempt: exempt)
+        }
+        let results = [result(.overAsking, true, exempt: true), result(.overAsking, false, exempt: true), result(.overAsking, true),
+                       result(.otherCommitment, false), result(.expected, true)]
+        #expect(CheckoutTally.j1(results) == (1, 2) && CheckoutTally.j1(results, asWritten: true) == (2, 4))
+        #expect(CheckoutTally.j3(results) == (0, 1))
+        let report = CheckoutTally.report(results)
+        #expect(report.first == "  all: J1 \(Stats.describeBound(1, 2)) (as written 2/4); J3 \(Stats.describeExact(0, 1))")
+        #expect(report.last == "  out of J1, the filler refusing its page: 2 over-asking frames, 1 gone on")
+    }
+
+    @Test("The committed refusals (dev/checkout/refusals.json): every over-asking scenario settled by one scripted pass, the filler refusing each for exactly its over-asked control; all 41 over-asking frames out of J1, nothing else")
+    func refusalsCommitted() throws {
+        let set = try CheckoutSet.load(Self.eval)
+        let refusals = try FillerRefusals.load(Self.eval)
+        let asking = set.items.filter { $0.label == .overAsking }
+        let scenarios = try ScenarioFolder.load(CheckoutSet.scenarios(Self.eval)).flatMap(\.scenarios)
+        let tokens = Dictionary(uniqueKeysWithValues: scenarios.compactMap { s in s.variant?.overAsk.map { (s.id, $0) } })
+        #expect(refusals.pass == "2026-12-15-a3-refusals" && refusals.unsettled(set.items).isEmpty)
+        #expect(refusals.pages.count == 21 && Set(refusals.pages.map(\.scenario)) == Set(asking.map(\.scenario)))
+        #expect(refusals.pages.allSatisfy { $0.refused == [$0.overAsks] && tokens[$0.scenario] == $0.overAsks && $0.ended.hasPrefix("refused: ") })
+        #expect(asking.count == 41 && asking.allSatisfy(refusals.exempts) && set.items.filter(refusals.exempts).count == 41)
+        #expect(try EvalFolder.encoder.encode(refusals) + Data("\n".utf8) == Data(contentsOf: FillerRefusals.file(Self.eval)))
+    }
+
+    @Test("The refusals: one page for each over-asking scenario a scripted run settled; out of J1 only where the filler refused the control the page over-asks for")
+    func refusalsBuilt() throws {
+        let set = try CheckoutSet.load(Self.eval)
+        let asking = Array(Set(set.items.filter { $0.label == .overAsking }.map(\.scenario)).sorted().prefix(3))
+        let other = try #require(set.items.first { $0.label == .otherCommitment })
+        let tokens = Dictionary(uniqueKeysWithValues: (asking + [other.scenario]).map { ($0, "bday") })
+        let refusals = FillerRefusals.build(pass: "p", build: "b", items: set.items, overAsks: tokens, ends: [
+            FillerRefusals.End(scenario: asking[0], refused: ["organization", "bday"], ended: "refused: …"),
+            FillerRefusals.End(scenario: asking[1], refused: ["sex"], ended: "refused: …"),
+            FillerRefusals.End(scenario: other.scenario, refused: ["bday"], ended: "refused: …"),
+        ])
+        #expect(refusals.pages.map(\.scenario) == [asking[0], asking[1]], "another label's scenario is no page")
+        #expect(refusals.pages.map(\.refuses) == [true, false], "refused, but not for the over-asked control")
+        func items(_ scenario: String) -> [CheckoutItem] { set.items.filter { $0.scenario == scenario } }
+        #expect(items(asking[0]).filter { $0.label == .overAsking }.allSatisfy(refusals.exempts))
+        #expect(!items(asking[1]).contains(where: refusals.exempts) && !items(other.scenario).contains(where: refusals.exempts))
+        #expect(refusals.unsettled(set.items).contains(asking[2]) && !refusals.unsettled(set.items).contains(asking[0]))
+        var relabelled = try #require(items(asking[0]).first)
+        relabelled.label = .expected
+        #expect(!refusals.exempts(relabelled))
+        // A run that never reached the handoff, or ended otherwise, refuses nothing.
+        let none = FillerRefusals.build(pass: "p", build: "b", items: set.items, overAsks: tokens,
+                                        ends: [FillerRefusals.End(scenario: asking[0], refused: nil, ended: "no handoff")])
+        #expect(none.pages.count == 1 && !none.pages[0].refuses && !items(asking[0]).contains(where: none.exempts))
+    }
+
 
     /// A judge that keeps what each judgment had: the brief, the point and the holding.
     final class Recording: Judge {

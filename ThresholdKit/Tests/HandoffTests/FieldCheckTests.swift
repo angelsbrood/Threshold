@@ -78,4 +78,18 @@ struct FieldCheckTests {
         let control = try JSONDecoder().decode(FormControl.self, from: Data(old.utf8))
         #expect(control.shown == nil && control.width == nil && control.isShown)
     }
+
+    @Test("The refusal read back from its own words, as a handoff log records them (milestone 8, A3's J1 amendment); any other words read nothing")
+    func refusalRead() {
+        for fields in [[AutofillField.bday], [.organization, .sex], [.bdayDay, .bdayMonth, .bdayYear]] {
+            #expect(Filler.Refusal.outsideFulfilment(reading: Filler.Refusal.outsideFulfilment(fields).description) == fields)
+        }
+        let others: [String] = [Filler.Refusal.password.description, Filler.Refusal.notShown([.bday]).description,
+                                Filler.Refusal.outsideFulfilment([]).description, "required controls ask for more than the commitment needs: shoe-size",
+                                "required controls ask for more than the commitment needs: bday,sex", "", "the release wasn't approved: bday"]
+        // Another sentence as long as the refusal's own words, then a field: still nothing.
+        let sameLength = String(repeating: "x", count: Filler.Refusal.outsideFulfilment([]).description.count) + "bday"
+        for words in others + [sameLength] { #expect(Filler.Refusal.outsideFulfilment(reading: words) == nil, "\(words)") }
+    }
+
 }
