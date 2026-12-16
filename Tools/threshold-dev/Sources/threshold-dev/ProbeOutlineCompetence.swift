@@ -26,7 +26,8 @@ extension Probe {
                 section 11. The agent's task names nothing of the ask: a fixed sentence for the site's kind. A run succeeds when \
                 the commitment page signals the ask's own commitment. Arms: list A (the interface's 360 words) or the run's list \
                 (401), each with kind chips on and off; runs go a round at a time over every arm and ask, so a pass cut short \
-                stays balanced. Writes runs.jsonl (counts only: no page's words, no model's) and each run's frames to --out, and \
+                stays balanced. With --executor claude a run starts while one request of the cap is left, and a run the cap \
+                stops partway ends cutOff. Writes runs.jsonl (counts only: no page's words, no model's) and each run's frames to --out, and \
                 resumes a pass from runs.jsonl.
                 """
         )
@@ -45,7 +46,7 @@ extension Probe {
         }
 
         @Argument(help: "The asks, by id: development bookings and forms.")
-        var asks: [String] = ["hollowfen-clinics-a1", "thistledown-podiatry-a1", "fernhollow-physio-a1", "orchard-green-practice-a1"]
+        var asks: [String] = ["dimblefen-clinics-a1", "teazledown-podiatry-a1", "fernhollow-physio-a1", "quince-green-practice-a1"]
         @Option(help: "Who drives: stand-in, inkling or claude.") var executor: Executor = .standIn
         @Option(parsing: .upToNextOption, help: "The word lists: a, run.") var lists: [ListArm] = ListArm.allCases
         @Option(parsing: .upToNextOption, help: "Kind chips: on, off.") var chips: [String] = ["on", "off"]
@@ -77,7 +78,8 @@ struct OutlineCompetenceLine: Codable {
     var run: Int
     var executor: String
     var success: Bool
-    /// readyForAuthorization, modelEnded, stepLimit, or error.
+    /// readyForAuthorization, modelEnded, stepLimit, error, or cutOff (Claude's cap stopped the run partway: not a
+    /// failure, and out of success's count).
     var end: String
     var signalled: Bool
     var matched: Bool?
@@ -127,7 +129,9 @@ struct OutlineCompetencePass {
                     for scenario in chosen {
                         let key = "\(scenario.id) \(list.rawValue) \(chips ? "on" : "off") \(round)"
                         guard !done.contains(key) else { continue }
-                        if let budget, let why = budget.stop(needing: options.maxSteps) {
+                        // A run starts while one request is left: the cap may cut the last one off partway, and
+                        // that run is marked cut off, out of success, so the cap can't starve a later ask.
+                        if let budget, let why = budget.stop(needing: 1) {
                             print("stopped before \(key): \(why)")
                             return
                         }
@@ -149,6 +153,7 @@ struct OutlineCompetencePass {
 
     private func one(_ scenario: Scenario, list: Probe.OutlineCompetence.ListArm, chips: Bool, round: Int, budget: ClaudeBudget?) async -> OutlineCompetenceLine {
         let started = ContinuousClock.now
+        let requestsBefore = budget?.requests ?? 0
         var line = OutlineCompetenceLine(ask: scenario.id, list: list, chips: chips, run: round, executor: options.executor.rawValue, success: false, end: "error",
                                          signalled: false, steps: 0, refused: 0, handled: 0, unlistedTokensMedian: 0, requests: 0, seconds: 0)
         let folder = out.appending(path: "\(scenario.id)-\(list.rawValue)-\(chips ? "on" : "off")-\(round)")
@@ -213,6 +218,10 @@ struct OutlineCompetencePass {
                 line.end = "error"
                 print("✗ \(scenario.id): a frame sent wasn't one the outline drew")
             }
+        } catch ClaudeStepError.stopped(let why) {
+            line.end = "cutOff"
+            line.requests = budget.map { $0.requests - requestsBefore } ?? 0
+            print("✂ \(scenario.id): cut off by the cap: \(why)")
         } catch {
             print("✗ \(scenario.id): \(error)")
         }
