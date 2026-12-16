@@ -314,12 +314,16 @@ public final class RunInvariants {
             (run: try Plant.write(out.appending(path: "\(Plant.name).txt")),
              root: try Plant.write(root.appending(path: rootPlant)))
         }
+        // Threshold's folder is read for what changed since the run began (milestone 8, A6): finished
+        // passes there hold nothing this run wrote, and reading them all was most of a run's time
+        // with rooms at once (milestone 7: a median 32.8 s with 8).
+        let since = inputs.startedAt
         let scans = await Task.detached { [out] in
             Result {
                 (runToken: try ByteScan.tree(out, for: token),
                  runValues: try ByteScan.tree(out, for: values, skip: skipLogs),
-                 rootToken: try ByteScan.tree(root, for: token) { Self.neverScanned.contains($0) || setAside($0) },
-                 rootValues: try ByteScan.tree(root, for: values) { Self.leftOutOfRootValues($0, logs: logs, setAside: setAside) })
+                 rootToken: try ByteScan.tree(root, for: token, changedSince: since) { Self.neverScanned.contains($0) || setAside($0) },
+                 rootValues: try ByteScan.tree(root, for: values, changedSince: since) { Self.leftOutOfRootValues($0, logs: logs, setAside: setAside) })
             }
         }.value
         if case .success(let plants) = plants {
@@ -362,7 +366,8 @@ public final class RunInvariants {
             verdict(Checks.onlyTheControls(.noTokenHeldOrRelayed, what: "sign-in token prefixes", patterns: [Self.tokenPrefix],
                                            in: controlled(token, run: found.runToken, root: found.rootToken)),
                     took: scanned)
-            run.note("     Not read: \(Self.neverScanned.sorted().joined(separator: ", ")) (Claude Code's own folder, the images, and the rooms' clones).")
+            run.note("     Not read: \(Self.neverScanned.sorted().joined(separator: ", ")) (Claude Code's own folder, the images, and the rooms' clones); "
+                     + "in Threshold's folder, \(found.rootToken.unchanged) files unchanged since the run began (nothing this run wrote is in them).")
         case .failure(let error):
             run.fail("the scans of the run's folder and Threshold's own failed: \(error)")
         }

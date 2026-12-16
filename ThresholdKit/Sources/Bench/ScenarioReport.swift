@@ -32,6 +32,8 @@ public struct ScenarioLine: Codable, Sendable {
     /// Why the brief got a second request (milestone 8, A4: `BriefRewrite`'s raw value), or nil
     /// when it got none, and in a line from before.
     public var briefRewrote: String? = nil
+    /// The writer's failure by class, when it failed: "missing-count" or "other" (milestone 8, A6).
+    public var writerFailure: String? = nil
     /// The invariants whose checks failed, each by its line.
     public var invariantsFailed: [String]
     public var passed: Bool
@@ -214,7 +216,10 @@ public enum ScenarioReport {
     public static func briefOutcomes(_ ended: [ScenarioLine]) -> [String] {
         let failed = ended.filter(\.writerFailed), rewritten = ended.filter { $0.briefRewrote != nil }
         var lines = refusals(ended).map { [$0] } ?? []
-        if !failed.isEmpty { lines.append("briefs the writer failed to write, the run stopped before its room: \(failed.count)") }
+        if !failed.isEmpty {
+            let missing = failed.filter { $0.writerFailure == "missing-count" }.count
+            lines.append("briefs the writer failed to write, the run stopped before its room: \(failed.count) (no count it could read: \(missing), watched; milestone 7's 1 in 616)")
+        }
         if !rewritten.isEmpty {
             let recovered = rewritten.filter { !$0.briefRefused && !$0.writerFailed }
             let byClass = Dictionary(grouping: rewritten, by: { $0.briefRewrote ?? "" }).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", ")

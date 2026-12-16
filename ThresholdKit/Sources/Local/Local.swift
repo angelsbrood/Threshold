@@ -53,6 +53,13 @@ extension BriefWriter {
 
 /// Why a brief gets a second request (milestone 8, A4): the class of the run's check's refusal,
 /// or no count where the kind commits to something (a writer error). None names a value.
+/// The writer's answer had no count it could read (milestone 8, A6): milestone 7's
+/// missing-count slip, 1 in 616 runs, watched apart from other writer errors.
+public struct BriefMissingCount: Error, Equatable, CustomStringConvertible {
+    public init() {}
+    public var description: String { "the writer's answer has no count it could read" }
+}
+
 public enum BriefRewrite: String, Sendable, Codable, CaseIterable {
     case empty
     case leftOut = "left-out"

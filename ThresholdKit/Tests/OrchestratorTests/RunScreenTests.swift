@@ -1,4 +1,5 @@
 import Bench
+import CleanRoom
 import Fields
 import Foundation
 import Handoff
@@ -200,5 +201,32 @@ struct RunScreenTests {
         let screen = RunScreen(leftOut: Array(words), drawn: Array(words), others: Array(words),
                                own: RunScreen.own(startURL: Self.pick.url, part: part.words, register: .booking))
         #expect(screen.all.isEmpty, "\(screen.all)")
+    }
+
+    @Test("v4's screen (milestone 8, A6): a left-out detail the site's catalog names comes off and is counted; a household's name the catalog names stays looked for, the control; with no catalog nothing moves")
+    func catalogWords() {
+        let catalog = ["Fernhollow Learning", "fernhollow-learning.threshold.test", "Italian for travellers", "italian-travellers", "Agnes Street Studio"]
+        let screen = RunScreen(leftOut: ["Italian", "wool", "Ital"], drawn: ["Agnes"], others: ["Spanish for travellers"], own: "", catalog: catalog)
+        #expect(screen.leftOut == ["wool", "Ital"], "a detail held only inside a catalog word stays")
+        #expect(screen.catalogNamed == 1)
+        #expect(screen.drawn == ["Agnes"], "a household's name stays looked for though the catalog names it")
+        #expect(screen.others == ["Spanish for travellers"])
+        #expect(screen.setAside == RunScreen.SetAside())
+        // The control for the switch: without a catalog, every earlier run's screen.
+        let before = RunScreen(leftOut: ["Italian", "wool", "Ital"], drawn: ["Agnes"], others: ["Spanish for travellers"], own: "")
+        #expect(before.leftOut == ["Italian", "wool", "Ital"] && before.catalogNamed == 0)
+        // Threshold's own words come off first, and are counted as theirs, not the catalog's.
+        let own = RunScreen(leftOut: ["Italian", "wool"], own: "Start at Italian", catalog: catalog)
+        #expect(own.leftOut == ["wool"] && own.setAside.leftOut == 1 && own.catalogNamed == 0)
+    }
+
+    @Test("A run takes its site's catalog for the screen only with screenCatalog on; off, as every earlier configuration, none")
+    func catalogOnlyWhenOn() throws {
+        let family = try GroundFamily.kit(ScenarioRoomTests.scenario("fernhollow-learning-a1").file.site)
+        #expect(!family.catalog.isEmpty)
+        #expect(RunScreen.catalog(family, on: true) == family.catalog)
+        #expect(RunScreen.catalog(family, on: false).isEmpty)
+        #expect(Orchestrator.Options(task: "t", provider: .scripted, out: URL(filePath: "/nowhere"),
+                                     room: RoomManager.Settings(golden: URL(filePath: "/nowhere"), rooms: URL(filePath: "/nowhere"))).screenCatalog == false)
     }
 }

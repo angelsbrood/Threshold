@@ -13,7 +13,7 @@ extension LocalCommand.Eval {
     /// note, each brief scored for the need, the condition and the brief check.
     struct Needs: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Write briefs for milestone 7's development asks whose draw sends a health or circumstance note, and score each.",
+            abstract: "Write briefs for the development asks whose draw sends a health or circumstance note, and score each.",
             discussion: """
                 Each development scenario whose ask needs a health or circumstance entry is drawn once, by Clef with \
                 --local omlx (by the stand-in otherwise), answered by its labels as a run's is. When the draw sends the \
@@ -37,7 +37,7 @@ extension LocalCommand.Eval {
         var sendNeeded = false
 
         func validate() throws {
-            if options.sealed || options.split != .dev { throw ValidationError("needs is a development pass: milestone 7's sealed families are B9's") }
+            if options.sealed || options.split != .dev { throw ValidationError("needs is a development pass: the sealed families are the sealed gate's") }
             if options.local == .claude { throw ValidationError("needs measures the local writer: --local omlx, or scripted for the control") }
             if options.sample != nil { throw ValidationError("needs takes every development ask that needs a health or circumstance entry: --only picks some") }
             if per < 1 { throw ValidationError("--per takes a count above 0") }
@@ -109,8 +109,8 @@ final class NeedsEval: EvalReport {
         self.scenarios = scenarios
         self.rescore = rescore
         self.sendNeeded = sendNeeded
-        super.init(options, kind: "needs-m7")
-        self.sets = .m7
+        super.init(options, kind: "needs-\(EvalSets.current.rawValue)")
+        self.sets = .current
     }
 
     func run() async throws {

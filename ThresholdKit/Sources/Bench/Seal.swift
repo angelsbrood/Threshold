@@ -16,7 +16,10 @@ public struct SealedPass: Sendable, Equatable {
 /// - the pre-registration is frozen, and the sealed files are the ones it pins, each there;
 /// - a pass that seats Claude is under a pre-registration whose cap allows Claude (v3's is 0);
 /// - for a pass with local models, oMLX's files are the pinned ones;
-/// - this configuration has no sealed pass logged, unless it's resuming its own.
+/// - this configuration has no sealed pass logged, unless it's resuming its own: one at
+///   another build (milestone 8, A6) is the same configuration, so a rebuild doesn't reopen it;
+/// - under pre-registration v4 and later, the configuration names a build from a commit with
+///   nothing uncommitted beside it, and its toolchain.
 /// Every pass is logged in `sealed/passes.jsonl`, when it starts and when it ends.
 public enum Seal {
     public struct Entry: Codable, Sendable, Equatable {
@@ -46,17 +49,22 @@ public enum Seal {
         for (name, hash) in preregistration.sealedFiles.sorted(by: { $0.key < $1.key }) {
             let url = folder.folder(.test).appending(path: name)
             guard FileManager.default.fileExists(atPath: url.path) else { throw SealError.sealedFileMissing(name) }
-            guard let data = try? Data(contentsOf: url), Digest.sha256(data) == hash else { throw SealError.sealedFileChanged(name) }
+            guard let data = try? Data(contentsOf: url) else { throw SealError.sealedFileUnreadable(name) }
+            guard Digest.sha256(data) == hash else { throw SealError.sealedFileChanged(name) }
         }
         if let pin {
             guard let pinned = try OMLXPin.load(folder) else { throw SealError.noPin }
             let differences = pinned.differences(from: pin)
             guard differences.isEmpty else { throw SealError.pinMismatch(differences) }
         }
-        let hash = configuration.hash
+        if preregistration.version >= 4, !BuildSource.isMeasurable(configuration.build) {
+            throw SealError.buildUnmeasurable(configuration.build)
+        }
+        let hash = configuration.hash, measured = configuration.measuredHash
         let entries = try log(folder)
-        if let earlier = entries.first(where: { $0.configurationHash == hash && $0.event == "started" }) {
+        if let earlier = entries.first(where: { $0.configuration.measuredHash == measured && $0.event == "started" }) {
             guard resume, earlier.out == out.path else { throw SealError.alreadyRun(earlier.time) }
+            guard earlier.configuration.build == configuration.build else { throw SealError.resumedAtAnotherBuild(earlier.configuration.build) }
         }
         let preregistrationHash = try Preregistration.hash(folder, sets)
         try append(Entry(time: Date(), event: "started", configurationHash: hash, configuration: configuration, out: out.path,
@@ -105,12 +113,15 @@ public enum SealError: Error, Equatable, CustomStringConvertible {
     case notFrozen
     case sealedFileChanged(String)
     case sealedFileMissing(String)
+    case sealedFileUnreadable(String)
     case claudeSeated
     case familiesElsewhere(String)
     case familiesUnpinned([String])
     case noPin
     case pinMismatch([String])
     case alreadyRun(Date)
+    case buildUnmeasurable(String?)
+    case resumedAtAnotherBuild(String?)
 
     public var description: String {
         switch self {
@@ -118,12 +129,18 @@ public enum SealError: Error, Equatable, CustomStringConvertible {
         case .notFrozen: "the pre-registration isn't frozen (Eval/preregistration.json): no sealed pass before it is"
         case .sealedFileChanged(let name): "sealed/\(name) isn't the file the pre-registration pins"
         case .sealedFileMissing(let name): "sealed/\(name) is missing: the pre-registration pins it, so no sealed pass starts without it"
+        case .sealedFileUnreadable(let name): "sealed/\(name) can't be read: the pre-registration pins it, so no sealed pass starts without reading it"
         case .claudeSeated: "the pre-registration allows Claude no requests (its cap is 0), so a sealed pass that seats Claude isn't run"
         case .familiesElsewhere(let path): "a sealed pass reads the families in the sealed split's scenarios/, not \(path)"
         case .familiesUnpinned(let names): "the pre-registration doesn't pin \(names.map { "sealed/\($0)" }.joined(separator: ", ")): a family written after the pins isn't measured"
         case .noPin: "oMLX has no pin (Eval/omlx-pin.json): run `threshold-dev local pin` at the person's moment"
         case .pinMismatch(let what): "oMLX's files aren't the pinned ones: \(what.joined(separator: "; "))"
         case .alreadyRun(let date): "this configuration had its sealed pass on \(date.formatted(.iso8601)); each sees the test once"
+        case .buildUnmeasurable(let build):
+            "the pre-registration (v4 or later) puts the build in the configuration, and \(build.map { "\"\($0)\"" } ?? "an unrecorded build") "
+                + "can't name it: build with `scripts/build.sh host` from a commit with nothing uncommitted"
+        case .resumedAtAnotherBuild(let build):
+            "this sealed pass started at \(build.map { "build \($0)" } ?? "no recorded build"): it carries on only at the build it started at"
         }
     }
 }

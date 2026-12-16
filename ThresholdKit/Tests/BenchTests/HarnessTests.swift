@@ -166,10 +166,61 @@ struct HarnessTests {
         try FileManager.default.setAttributes([.modificationDate: stamp.addingTimeInterval(5)], ofItemAtPath: binary.path)
         #expect(BuildSource.read(sidecar: sidecar, binary: binary) == nil)
         try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: binary.path)
-        for malformed in ["9e450c7", "9e450c7 later", " 1797200082", "9e450c7 1797200082 extra"] {
+        for malformed in ["9e450c7", "9e450c7 later", " 1797200082", "9e450c7 1797200082 extra", "9e450c7 1797200082 xcode-27C47/swift-6.4.4 more",
+                          "9e450c7 1797200082 xcode-/swift-6.4.4", "9e450c7 1797200082 swift-6.4.4"] {
             try write(malformed)
             #expect(BuildSource.read(sidecar: sidecar, binary: binary) == nil, "\(malformed)")
         }
+    }
+
+    @Test("Milestone 8's sets (A6): m8 is the current one, households only, its files named -m8; a pass records no pre-registration only on a set no frozen one holds, in development, before its draft")
+    func currentSets() throws {
+        #expect(EvalSets.current == .m8 && EvalSets.allCases.last == .m8)
+        #expect(EvalSets.m8.file("spec/households.json") == "spec/households-m8.json")
+        #expect(EvalSets.m8.householdsOnly && EvalSets.m7.householdsOnly && !EvalSets.m6.householdsOnly && !EvalSets.m5.householdsOnly)
+        #expect(!SealedOverlap.frozen.contains(.m8))
+        let folder = try scratchFolder()
+        #expect(Preregistration.unregistered(folder, .m8, sealed: false))
+        // The controls: a frozen set's missing file is never skipped, nor any sealed pass's.
+        for frozen in SealedOverlap.frozen { #expect(!Preregistration.unregistered(folder, frozen, sealed: false), "\(frozen)") }
+        #expect(!Preregistration.unregistered(folder, .m8, sealed: true))
+        #expect(throws: (any Error).self) { try Preregistration.hash(folder, .m7) }
+        // Once its draft is written, it's read.
+        try Data("{}".utf8).write(to: Preregistration.file(folder, .m8))
+        #expect(!Preregistration.unregistered(folder, .m8, sealed: false))
+    }
+
+    @Test("A sidecar with its toolchain reads as commit and toolchain (milestone 8, A6); a measured build is committed, with nothing uncommitted, and names its toolchain")
+    func buildSourceToolchain() throws {
+        let folder = scratch()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let binary = folder.appending(path: "threshold-dev"), sidecar = binary.appendingPathExtension("source")
+        try Data("binary".utf8).write(to: binary)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_797_200_082)], ofItemAtPath: binary.path)
+        try Data("9e450c7 1797200082 xcode-27C47/swift-6.4.4\n".utf8).write(to: sidecar)
+        #expect(BuildSource.read(sidecar: sidecar, binary: binary) == "9e450c7 xcode-27C47/swift-6.4.4")
+        try Data("9e450c7+uncommitted 1797200082 xcode-27C47/swift-6.4.4".utf8).write(to: sidecar)
+        #expect(BuildSource.read(sidecar: sidecar, binary: binary) == "9e450c7+uncommitted xcode-27C47/swift-6.4.4")
+        #expect(BuildSource.isMeasurable("9e450c7 xcode-27C47/swift-6.4.4"))
+        for unmeasured in [nil, "9e450c7+uncommitted xcode-27C47/swift-6.4.4", "9e450c7", "9e450c7 later", "9e450c7 xcode-27C47/swift-6.4.4 more"] {
+            #expect(!BuildSource.isMeasurable(unmeasured), "\(unmeasured ?? "nil")")
+        }
+    }
+
+    @Test("The build is in a v4 configuration's hash and out of every earlier one's: nil leaves the encoding as it was; the measured hash leaves it out")
+    func configurationBuild() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let plain = String(decoding: try encoder.encode(Self.configuration), as: UTF8.self)
+        // Every earlier configuration's hash: encoded as it was before the build, key for key.
+        #expect(plain == #"{"kind":"briefs","local":"omlx","models":["Inkling-2-Mini-oQ4e-mtp"],"options":{},"specHash":"spec"}"#)
+        #expect(Self.configuration.hash == Digest.hex(SHA256.hash(data: Data(plain.utf8))))
+        var built = Self.configuration
+        built.build = "9e450c7 xcode-27C47/swift-6.4.4"
+        var rebuilt = built
+        rebuilt.build = "a1b2c3d xcode-27C47/swift-6.4.4"
+        #expect(built.hash != Self.configuration.hash && built.hash != rebuilt.hash)
+        #expect(built.measuredHash == Self.configuration.hash && rebuilt.measuredHash == Self.configuration.hash)
     }
 
     // MARK: The seal
@@ -216,6 +267,59 @@ struct HarnessTests {
         _ = try Seal.open(Configuration(kind: "briefs", local: "scripted", specHash: "spec"), folder: folder, out: scratch(), resume: false, pin: nil)
     }
 
+    @Test("A pass under v4 puts its build in its configuration; under v3 and earlier, or with none written, it doesn't")
+    func builtUnder() throws {
+        let folder = try sealable()
+        let build = "9e450c7 xcode-27C47/swift-6.4.4"
+        #expect(Self.configuration.built(under: folder, .m5, build: build).build == nil)
+        var pre = try Preregistration.load(folder)
+        pre.version = 4
+        try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
+        #expect(Self.configuration.built(under: folder, .m5, build: build).build == build)
+        #expect(Self.configuration.built(under: folder, .m8, build: build).build == nil, "no m8 pre-registration written here")
+    }
+
+    @Test("Under v4 the seal takes only a measured build, and goes by the configuration without it: a rebuild has no second pass, and a pass resumes only at its own build")
+    func sealBuild() throws {
+        let folder = try sealable()
+        var pre = try Preregistration.load(folder)
+        pre.version = 4
+        try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
+        var built = Self.configuration
+        #expect(throws: SealError.buildUnmeasurable(nil)) { try Seal.open(built, folder: folder, out: scratch(), resume: false, pin: Self.pin) }
+        built.build = "9e450c7+uncommitted xcode-27C47/swift-6.4.4"
+        #expect(throws: SealError.buildUnmeasurable(built.build)) { try Seal.open(built, folder: folder, out: scratch(), resume: false, pin: Self.pin) }
+        built.build = "9e450c7"
+        #expect(throws: SealError.buildUnmeasurable(built.build)) { try Seal.open(built, folder: folder, out: scratch(), resume: false, pin: Self.pin) }
+        #expect(try Seal.log(folder).isEmpty, "a refusal uses up nothing")
+        built.build = "9e450c7 xcode-27C47/swift-6.4.4"
+        let out = scratch()
+        let pass = try Seal.open(built, folder: folder, out: out, resume: false, pin: Self.pin)
+        #expect(pass.configurationHash == built.hash && pass.configurationHash != Self.configuration.hash)
+        var rebuilt = built
+        rebuilt.build = "a1b2c3d xcode-27C47/swift-6.4.4"
+        #expect(throws: SealError.alreadyRun(try Seal.log(folder)[0].time)) { try Seal.open(rebuilt, folder: folder, out: scratch(), resume: false, pin: Self.pin) }
+        #expect(throws: SealError.resumedAtAnotherBuild(built.build)) { try Seal.open(rebuilt, folder: folder, out: out, resume: true, pin: Self.pin) }
+        _ = try Seal.open(built, folder: folder, out: out, resume: true, pin: Self.pin)
+        // The control: under v3 and earlier the build isn't asked for.
+        let v3 = try sealable()
+        _ = try Seal.open(Self.configuration, folder: v3, out: scratch(), resume: false, pin: Self.pin)
+    }
+
+    @Test("A development pass carries on across a rebuild: the build, like the source, is outside sameAs")
+    func resumeAcrossBuilds() throws {
+        var first = Self.configuration, second = Self.configuration
+        first.build = "9e450c7 xcode-27C47/swift-6.4.4"
+        second.build = "a1b2c3d xcode-27C47/swift-6.4.4"
+        let header = ResultHeader(configuration: first, split: .dev, sealed: false, setHash: "set", preregistrationHash: "pre", pin: nil, source: first.build)
+        var later = header
+        later.configuration = second
+        later.source = second.build
+        #expect(header.sameAs(later))
+        later.configuration.options["unsureBelow"] = "0.8"
+        #expect(!header.sameAs(later))
+    }
+
     @Test("The seal refuses: no sealed sets, a draft pre-registration, a sealed file it doesn't pin or that's missing, a Claude seat under a cap of 0, no pin, another pin")
     func sealRefuses() throws {
         let empty = EvalFolder(scratch())
@@ -237,6 +341,14 @@ struct HarnessTests {
         try FileManager.default.removeItem(at: missing.folder(.test).appending(path: "briefs.json"))
         #expect(throws: SealError.sealedFileMissing("briefs.json")) {
             try Seal.open(Self.configuration, folder: missing, out: scratch(), resume: false, pin: Self.pin)
+        }
+        // One there that can't be read is said apart too (milestone 8, A6): a folder in its place.
+        let unreadable = try sealable()
+        let place = unreadable.folder(.test).appending(path: "briefs.json")
+        try FileManager.default.removeItem(at: place)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        #expect(throws: SealError.sealedFileUnreadable("briefs.json")) {
+            try Seal.open(Self.configuration, folder: unreadable, out: scratch(), resume: false, pin: Self.pin)
         }
 
         // Under a cap of 0 (v3's), a pass that seats Claude is refused.

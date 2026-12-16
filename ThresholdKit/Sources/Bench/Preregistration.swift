@@ -78,6 +78,13 @@ public struct Preregistration: Codable, Sendable, Equatable {
         Digest.sha256(try Data(contentsOf: file(folder, sets)))
     }
 
+    /// Whether a pass on `sets` records no pre-registration (milestone 8, A6): only a development
+    /// pass on sets no frozen pre-registration holds, before their draft is written. A frozen
+    /// set's file, and any sealed pass's, is read or the pass stops: a missing one is never skipped.
+    public static func unregistered(_ folder: EvalFolder, _ sets: EvalSets, sealed: Bool) -> Bool {
+        !SealedOverlap.frozen.contains(sets) && !sealed && !FileManager.default.fileExists(atPath: file(folder, sets).path)
+    }
+
     /// Refuses once frozen: the sealed sets are fixed from then on.
     public static func checkDraft(_ folder: EvalFolder, _ sets: EvalSets = .m5) throws {
         if try load(folder, sets).frozen != nil { throw PreregistrationError.frozen }

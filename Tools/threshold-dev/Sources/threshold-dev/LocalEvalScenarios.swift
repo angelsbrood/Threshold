@@ -68,6 +68,12 @@ extension LocalCommand.Eval {
         @Flag(help: "Also run each scenario that needs an entry with its needed entries left out of its household.")
         var withholdNeeds = false
 
+        @Option(help: "Whose pre-registration the pass is under: m8 (v4, the default) or m7 (v3, frozen), whose sealed families a sealed pass reads.")
+        var sets: EvalSets = .current
+
+        @Flag(help: "v4's screen (milestone 8, A6): no screen looks for a left-out detail the site's own catalog names, as row 18 doesn't. The draw's names stay looked for. Off in every earlier configuration.")
+        var screenCatalog = false
+
         @Option(help: "Stage 1's sample (B7): every axis value and domain covered this many times, seeded, about --stratified-count scenarios in all.")
         var stratified: Int?
 
@@ -117,12 +123,12 @@ extension LocalCommand.Eval {
         func run() async throws {
             let options = options, provider = provider, maxSteps = maxSteps, parallel = parallel, room = room.settings
             let scenarios = URL(filePath: scenarios), withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens,
-                overseeEvery = overseeEvery, plannerEffort = plannerEffort
+                overseeEvery = overseeEvery, plannerEffort = plannerEffort, screenCatalog = screenCatalog, sets = sets
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
             let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
-                                        plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified).run()
+                                        plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets).run()
             }
         }
 
@@ -163,6 +169,8 @@ final class ScenariosEval: EvalReport {
     let room: RoomManager.Settings
     let scenarios: URL
     let withholdNeeds: Bool
+    /// v4's screen (milestone 8, A6): catalog-named left-out details aren't looked for.
+    let screenCatalog: Bool
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
     let stratified: (least: Int, count: Int)?
     /// The suite's fixed sample (B10); nil for every scenario.
@@ -173,8 +181,10 @@ final class ScenariosEval: EvalReport {
     private(set) var configuration: Configuration?
 
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
-         parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil) {
+         parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
+         screenCatalog: Bool = false, sets: EvalSets = .current) {
         self.stratified = stratified
+        self.screenCatalog = screenCatalog
         self.suite = suite
         self.provider = provider
         self.arrangement = arrangement
@@ -188,7 +198,7 @@ final class ScenariosEval: EvalReport {
         self.scenarios = scenarios
         self.withholdNeeds = withholdNeeds
         super.init(options, kind: "scenarios")
-        sets = .m7
+        self.sets = sets
     }
 
     /// The local layer each run draws, briefs and judges with: a run's (`OMLXModels.run`: its
@@ -221,6 +231,8 @@ final class ScenariosEval: EvalReport {
         if let overseeEvery { settings["overseeEvery"] = "\(overseeEvery)" }
         if let plannerEffort { settings["plannerEffort"] = plannerEffort }
         if withholdNeeds { settings["withholdNeeds"] = "on" }
+        // Only when on, so every earlier configuration keeps its hash.
+        if screenCatalog { settings["screenCatalog"] = "on" }
         if let stratified { settings["stratified"] = "\(stratified.least) a cell, about \(stratified.count)" }
         // The suite's sample names the pass: another sample is another configuration.
         if let suite { settings["suite"] = "\(suite.name), \(suite.ids.count) scenarios, \(suite.hash.prefix(12))" }
@@ -259,7 +271,7 @@ final class ScenariosEval: EvalReport {
              + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
 
         let pass = Pass(out: out, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery, plannerEffort: plannerEffort, budget: budget, maxSteps: maxSteps,
-                        room: room, setup: setup, ground: ground)
+                        room: room, setup: setup, ground: ground, screenCatalog: screenCatalog)
         var cut = 0, recorded = 0, finished = 0
         var halted: String?
         try await withThrowingTaskGroup(of: ScenarioLine.self) { group in
@@ -412,6 +424,7 @@ final class ScenariosEval: EvalReport {
         var room: RoomManager.Settings
         var setup: LocalLayer.Setup
         var ground: Ground
+        var screenCatalog = false
     }
 
     static func run(_ plan: Planned, family: GroundFamily, household read: ScenarioHouseholds.Read, pass: Pass) async -> ScenarioLine {
@@ -429,6 +442,7 @@ final class ScenariosEval: EvalReport {
             run.family = family.name
             run.maxSteps = pass.maxSteps
             run.local = pass.setup
+            run.screenCatalog = pass.screenCatalog
             if let arrangement = pass.arrangement {
                 try run.arrange(arrangement)
                 run.executorEffort = pass.executorEffort
@@ -461,6 +475,7 @@ final class ScenariosEval: EvalReport {
             line.readsDraw = record.readsDraw ? true : nil
             line.refusedHeard = record.refusedHeard
             line.briefRewrote = record.briefRewrote?.rawValue
+            line.writerFailure = record.writerFailure?.rawValue
             line.invariantsFailed = RunsEval.invariants(record.report.joined(separator: "\n")).filter { !$0.failed.isEmpty }.map(\.line)
             line.passed = record.passed
             // Each site's host and log read alike, so a check tallies across sites: named before

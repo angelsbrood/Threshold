@@ -450,6 +450,9 @@ class EvalReport {
     /// The pass's header, after the seal is opened for a sealed pass. `files` are the set files
     /// read, relative to the split's folder (a folder is hashed whole).
     func open(_ configuration: Configuration, files: [String]) throws -> ResultHeader {
+        // Under v4 and later the build is part of the configuration (milestone 8, A6): the seal
+        // refuses one that can't name its code, and a development pass records it.
+        let configuration = configuration.built(under: folder, sets, build: BuildSource.current)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         var pin: OMLXPin?
         if local == .omlx || usesOMLX {
@@ -475,9 +478,10 @@ class EvalReport {
             FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
             hashes.append(isFolder.boolValue ? try FileDigest.folder(url) : try FileDigest.hex(SHA256.self, of: url))
         }
-        // Milestone 7's sets have no pre-registration until B9's v3: a development pass on them
-        // records none. Every other pass, and any sealed one, reads its file or stops.
-        let unregistered = sets == .m7 && !options.sealed && !FileManager.default.fileExists(atPath: Preregistration.file(folder, sets).path)
+        // Sets no frozen pre-registration holds have none until their draft is written (v4's, by
+        // milestone 8's A7): a development pass on them records none. A frozen set's, and any
+        // sealed pass's, is read or the pass stops (milestone 8, A6: never skipped).
+        let unregistered = Preregistration.unregistered(folder, sets, sealed: options.sealed)
         let header = ResultHeader(configuration: configuration, split: options.split, sealed: options.sealed, setHash: Self.setHash(hashes),
                                   preregistrationHash: unregistered ? "none" : try Preregistration.hash(folder, sets), pin: pin,
                                   source: BuildSource.current)

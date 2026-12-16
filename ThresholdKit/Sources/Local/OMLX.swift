@@ -134,7 +134,9 @@ public struct OMLXBriefWriter: BriefWriter {
         let context = ContextOptions(reasoningLevel: Self.reasoningLevel(fixes))
         let deadline = register.takesWordedFixes && fixes.contains(.deadline)
         let answer = try await session.respond(to: prompt, schema: Self.schema(register, deadline: deadline), contextOptions: context).content
-        let count = try answer.value(Int.self, forProperty: "count")
+        // Its own error, so a run counts the missing-count slip apart (milestone 8, A6).
+        let count: Int
+        do { count = try answer.value(Int.self, forProperty: "count") } catch { throw BriefMissingCount() }
         return Brief(text: try answer.value(String.self, forProperty: "text"), kept: try answer.value([String].self, forProperty: "kept"),
                      dropped: try answer.value([String].self, forProperty: "dropped"), count: count > 0 ? count : nil)
     }

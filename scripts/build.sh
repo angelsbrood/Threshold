@@ -88,10 +88,13 @@ case ${1:-} in
     codesign --force --sign "${identity:--}" --entitlements "$repo/Tools/threshold-dev/threshold-dev.entitlements" "$bin" >&2
     # The commit this binary came from, for a pass's header (BuildSource): "+uncommitted" when
     # any file git doesn't ignore differed from it, and the binary's time after signing, so a
-    # binary rebuilt or re-signed outside this script reads as unrecorded.
+    # binary rebuilt or re-signed outside this script reads as unrecorded. Then the toolchain
+    # that built it (milestone 8, A6), Xcode's build and Swift's version: "xcode-27C47/swift-6.4.4".
     source=$(git -C "$repo" rev-parse --short HEAD)
     [[ -z $(git -C "$repo" status --porcelain) ]] || source+="+uncommitted"
-    print -r -- "$source $(stat -f %m "$bin")" > "$bin.source"
+    xcode=$(xcodebuild -version | awk '/^Build version/ { print $3 }')
+    swift=$(swift --version 2>/dev/null | sed -nE 's/.*Swift version ([0-9.]+).*/\1/p' | head -1)
+    print -r -- "$source $(stat -f %m "$bin") xcode-$xcode/swift-$swift" > "$bin.source"
     print -r -- "$bin"
     ;;
   guest)

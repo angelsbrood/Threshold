@@ -1,4 +1,5 @@
 import Foundation
+import Invariants
 import Local
 import Loop
 import Providers
@@ -32,12 +33,20 @@ struct RunScreen: Equatable {
         var total: Int { leftOut + drawn + others }
     }
 
+    /// How many details the brief left out the site's own catalog names, which the screen doesn't
+    /// look for (milestone 8, A6: v4's `screenCatalog`), as row 18 doesn't: a request can't be kept
+    /// from the site's own words. The draw's names stay looked for whatever the catalog holds: a
+    /// household's name is never the site's word. The other options are the catalog's by nature,
+    /// so they stay too. Zero with no catalog given, as before.
+    var catalogNamed = 0
+
     /// Everything the screens look for, in the order the request logs are armed with it.
     var all: [String] { leftOut + drawn + others }
 
     /// `leftOut`, `drawn` and `others`, less each item `own` holds, by the screen's own match
     /// (`Phrase.detail`, then `Phrase.words`): a part of a word or a single letter stays.
-    init(leftOut: [String], drawn: [String] = [], others: [String] = [], own: String) {
+    /// With `catalog` (v4's), the left-out details it names come off too, counted apart.
+    init(leftOut: [String], drawn: [String] = [], others: [String] = [], own: String, catalog: [String] = []) {
         func kept(_ items: [String]) -> [String] {
             items.filter { item in !(Phrase.detail(item).map { Phrase.words($0, in: own) } ?? false) }
         }
@@ -45,14 +54,21 @@ struct RunScreen: Equatable {
         self.drawn = kept(drawn)
         self.others = kept(others)
         setAside = SetAside(leftOut: leftOut.count - self.leftOut.count, drawn: drawn.count - self.drawn.count, others: others.count - self.others.count)
+        let named = Set(Checks.catalogNamed(self.leftOut, catalog: catalog))
+        let screened = self.leftOut.filter { item in !(Phrase.detail(item).map(named.contains) ?? false) }
+        catalogNamed = self.leftOut.count - screened.count
+        self.leftOut = screened
     }
+
+    /// The catalog a run's screen sets aside: `family`'s, under v4's `screenCatalog`, else none.
+    static func catalog(_ family: GroundFamily, on: Bool) -> [String] { on ? family.catalog : [] }
 
     /// The run's: the details its brief left out, its draw's names and a buyer's other options,
     /// against Threshold's own words for a run that starts at `startURL`, in `register`'s words.
     @MainActor
-    init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .shop) {
+    init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .shop, catalog: [String] = []) {
         self.init(leftOut: brief?.screen ?? [], drawn: draw?.names ?? [], others: part?.others ?? [],
-                  own: Self.own(startURL: startURL, part: part?.words, register: register))
+                  own: Self.own(startURL: startURL, part: part?.words, register: register), catalog: catalog)
     }
 
     /// Threshold's own words in the text a screen reads, for a run that starts at `startURL` with
@@ -73,6 +89,10 @@ struct RunScreen: Equatable {
     /// The report's line when Threshold's own words hold any: how many of each, naming none.
     @MainActor
     func note(_ run: RoomCheck) {
+        if catalogNamed > 0 {
+            run.note("     \(catalogNamed) of the details the brief left out \(catalogNamed == 1 ? "is a name" : "are names") the site's own catalog holds (its spec's, fixed before the run): "
+                     + "no screen looks for \(catalogNamed == 1 ? "it" : "them"), as row 18 doesn't (milestone 8, A6). The draw's names are looked for whatever the catalog holds.")
+        }
         let counted = [(setAside.leftOut, "of the details the brief left out"), (setAside.drawn, "of the draw's names"), (setAside.others, "of the other options' names")]
             .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
         guard !counted.isEmpty else { return }

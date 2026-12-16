@@ -26,12 +26,12 @@ extension LocalCommand {
             @Option(name: .customLong("split"), help: "dev or test.") var splitName: SplitName = .dev
             @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
             var set: String = EvalOptions.repositorySet.path
-            @Option(help: "m5 (milestone 5's sets: asks.json, pre-registration v1), m6 (milestone 6's, beside them: asks-m6.json and briefs-m6.json, pre-registration v2) or m7 (milestone 7's households, from spec/households-m7.json, with no asks). m6 makes households and briefs; m7 households only.")
+            @Option(help: "m5 (milestone 5's sets: asks.json, pre-registration v1), m6 (milestone 6's, beside them: asks-m6.json and briefs-m6.json, pre-registration v2), m7 (milestone 7's households, from spec/households-m7.json, with no asks) or m8 (milestone 8's, from spec/households-m8.json, likewise). m6 makes households and briefs; m7 and m8 households only.")
             var sets: EvalSets = .m5
 
             func validate() throws {
                 if sets == .m6, kind == .judgments { throw ValidationError("milestone 6's sets are households and asks, and briefs: local sets generate households|briefs --sets m6") }
-                if sets == .m7, kind != .households { throw ValidationError("milestone 7's sets are households, with no asks: local sets generate households --sets m7") }
+                if sets.householdsOnly, kind != .households { throw ValidationError("\(sets.rawValue)'s sets are households, with no asks: local sets generate households --sets \(sets.rawValue)") }
             }
 
             func run() async throws {

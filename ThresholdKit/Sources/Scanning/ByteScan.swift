@@ -75,6 +75,8 @@ public struct ScanResult: Sendable, Equatable {
     /// Bytes of data read: a file's holes aren't read.
     public var bytes = 0
     public var files = 0
+    /// Files a scan with `changedSince` didn't read: unchanged since then (milestone 8, A6).
+    public var unchanged = 0
     public var took: Duration = .zero
 
     init(_ needles: NeedleSet) {
@@ -140,11 +142,15 @@ public enum ByteScan {
     /// Scans every regular file under `root`, without following symbolic links: the walk
     /// doesn't enter a linked folder, and a link isn't a regular file. `skip` is given each
     /// item's path relative to `root` ("runs/x/shop.jsonl"); a skipped folder isn't entered.
-    public static func tree(_ root: URL, for needles: NeedleSet, skip: (String) -> Bool = { _ in false }) throws -> ScanResult {
+    /// With `changedSince`, a file last modified before then isn't read, only counted
+    /// (`unchanged`) (milestone 8, A6): a run's scan of Threshold's folder looks for what the run
+    /// wrote, and every byte written since then has a later modification time. The run's own
+    /// plant is written then, so its control still reads.
+    public static func tree(_ root: URL, for needles: NeedleSet, changedSince: Date? = nil, skip: (String) -> Bool = { _ in false }) throws -> ScanResult {
         let started = ContinuousClock.now
         var result = ScanResult(needles)
         let base = root.standardizedFileURL.resolvingSymlinksInPath().path
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .contentModificationDateKey]
         guard let walk = FileManager.default.enumerator(at: URL(filePath: base), includingPropertiesForKeys: keys) else {
             throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: base])
         }
@@ -157,6 +163,10 @@ public enum ByteScan {
                 continue
             }
             guard values.isRegularFile == true else { continue }
+            if let changedSince, let modified = values.contentModificationDate, modified < changedSince {
+                result.unchanged += 1
+                continue
+            }
             var counts = [Int](repeating: 0, count: needles.needles.count)
             result.bytes += try read(url, needles, chunk: chunk, &counts)
             result.add(counts, of: needles, file: relative)

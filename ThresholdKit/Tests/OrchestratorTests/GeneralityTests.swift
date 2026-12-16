@@ -56,7 +56,8 @@ struct GeneralityTests {
         #expect(record.endState == .completed(reference: "4001", kind: .order), "\(record.endState.map(String.init(describing:)) ?? "no end state")\n\(report)")
         for line in [
             "PASS one signal",
-            "PASS hold log: the hold's request (POST /request → 303) and the confirm page (GET /review → 200) requests, all from library.threshold.test",
+            "PASS hold log: walked the path, the hold's request (POST /request → 303) and the confirm page (GET /review → 200) requests",
+            "PASS hold log: every request from library.threshold.test",
             "PASS 1 stub approval, for exactly the 2 fields at http://library.threshold.test",
             "PASS one confirmation in the hold endpoint's record, 4001, read from the record and not the page",
             "PASS the hold endpoint's confirmation holds exactly the profile's values for the 2 fields the form asked for",

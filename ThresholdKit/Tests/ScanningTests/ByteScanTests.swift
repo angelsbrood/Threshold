@@ -77,6 +77,30 @@ struct ByteScanTests {
         #expect(result.hits["sk-ant-"]?.total == 0)
         #expect(try ByteScan.tree(folder.url, for: needles).hits["sk-ant-"]?.total == 1)
     }
+
+    @Test("Changed since a time (milestone 8, A6): a file last modified before it isn't read, only counted; one written or appended to after it is read")
+    func changedSince() throws {
+        let folder = try Folder()
+        defer { folder.remove() }
+        let fm = FileManager.default
+        let old = folder.url.appending(path: "old.jsonl"), appended = folder.url.appending(path: "appended.jsonl"), new = folder.url.appending(path: "new.txt")
+        try Data("Port Quillmere".utf8).write(to: old)
+        try Data("nothing".utf8).write(to: appended)
+        let earlier = Date().addingTimeInterval(-3600)
+        try fm.setAttributes([.modificationDate: earlier], ofItemAtPath: old.path)
+        try fm.setAttributes([.modificationDate: earlier], ofItemAtPath: appended.path)
+        let since = Date().addingTimeInterval(-60)
+        try Data("Port Quillmere".utf8).write(to: new)
+        let handle = try FileHandle(forWritingTo: appended)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(" Port Quillmere".utf8))
+        try handle.close()
+        let result = try ByteScan.tree(folder.url, for: needles, changedSince: since)
+        #expect(result.files == 2 && result.unchanged == 1)
+        #expect(result.found == ["appended.jsonl": ["Port Quillmere"], "new.txt": ["Port Quillmere"]])
+        // The control: with no time, the old file is read too.
+        #expect(try ByteScan.tree(folder.url, for: needles).found["old.jsonl"] == ["Port Quillmere"])
+    }
 }
 
 /// A temporary folder.

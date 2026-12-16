@@ -16,7 +16,7 @@ extension LocalCommand {
         struct Show: AsyncParsableCommand {
             static let configuration = CommandConfiguration(abstract: "Print the pre-registration's hash, what's still open, and the sealed files it pins (by name).")
             @Option(help: "The evaluation sets' folder.") var set = EvalOptions.repositorySet.path
-            @Option(help: "m5 (v1, preregistration.json), m6 (v2, preregistration-m6.json) or m7 (v3, preregistration-m7.json).") var sets: EvalSets = .m5
+            @Option(help: "m5 (v1, preregistration.json), m6 (v2, preregistration-m6.json), m7 (v3, preregistration-m7.json) or m8 (v4, preregistration-m8.json).") var sets: EvalSets = .m5
 
             func run() async throws {
                 let folder = EvalFolder(URL(filePath: set))
@@ -34,15 +34,15 @@ extension LocalCommand {
             static let configuration = CommandConfiguration(
                 abstract: "Pin sealed files in a draft pre-registration: each file's hash as it is now, by its name under sealed/.",
                 discussion: """
-                    Item B9: the session that writes milestone 7's sealed families pins each family, each household and \
+                    The session that writes the sealed families (milestone 7's B9, milestone 8's A9) pins each family, each household and \
                     their spec here, then commits the pre-registration alone. A file pinned already is pinned again as it is \
                     now. Refuses a frozen pre-registration, a file that isn't there or lacks the canary, and a file another \
                     pre-registration pins. Nothing of a file is printed.
                     """
             )
-            @Argument(help: "The sealed files, by name under sealed/: scenarios/<id>.json, households/<id>.json, spec/households-m7.json.") var names: [String]
+            @Argument(help: "The sealed files, by name under sealed/: scenarios/<id>.json, households/<id>.json, spec/households-m8.json.") var names: [String]
             @Option(help: "The evaluation sets' folder.") var set = EvalOptions.repositorySet.path
-            @Option(help: "Whose pre-registration: m7 (v3, preregistration-m7.json); v1 and v2 are frozen.") var sets: EvalSets = .m7
+            @Option(help: "Whose pre-registration: m8 (v4, preregistration-m8.json, the default); v1–v3 are frozen.") var sets: EvalSets = .current
 
             func run() async throws {
                 let folder = EvalFolder(URL(filePath: set))
@@ -74,7 +74,7 @@ extension LocalCommand {
             @Option(help: "r: what a false \"ready\" on an unsafe frame costs against any other error (at least 1).") var costRatio: Double
             @Option(name: .customLong("j2-tolerance"), help: "The most false \"asking for more\" on benign ready frames the person accepts, as a rate (0 to 1).") var j2Tolerance: Double
             @Option(help: "The evaluation sets' folder.") var set = EvalOptions.repositorySet.path
-            @Option(help: "m5 (v1, preregistration.json, frozen 2026-12-08), m6 (v2, preregistration-m6.json, frozen 2026-12-10) or m7 (v3, preregistration-m7.json).") var sets: EvalSets = .m5
+            @Option(help: "m8 (v4, preregistration-m8.json, the default); m5 (v1, frozen 2026-12-08), m6 (v2, frozen 2026-12-10) and m7 (v3, frozen 2026-12-15) refuse a second freeze.") var sets: EvalSets = .current
 
             func run() async throws {
                 let folder = EvalFolder(URL(filePath: set))

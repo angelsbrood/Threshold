@@ -39,6 +39,10 @@ public struct ResultHeader: Codable, Sendable, Equatable {
         theirs.started = .distantPast
         mine.source = nil
         theirs.source = nil
+        // The build in a v4 configuration is the source again: a development pass carries on
+        // across a rebuild, and the seal holds a sealed one to its own build.
+        mine.configuration.build = nil
+        theirs.configuration.build = nil
         return mine == theirs
     }
 
@@ -72,19 +76,41 @@ public struct Configuration: Codable, Sendable, Equatable {
     public var specHash: String
     /// Anything else that changes an answer: thresholds, a stand-in's mode.
     public var options: [String: String]
+    /// The build that ran it, commit and toolchain (`BuildSource`), under pre-registration v4 and
+    /// later (milestone 8, A6): a code change is a new configuration. Left out of the encoding
+    /// when nil, so every earlier configuration keeps its hash.
+    public var build: String?
 
-    public init(kind: String, local: String, models: [String] = [], specHash: String, options: [String: String] = [:]) {
+    public init(kind: String, local: String, models: [String] = [], specHash: String, options: [String: String] = [:], build: String? = nil) {
         self.kind = kind
         self.local = local
         self.models = models
         self.specHash = specHash
         self.options = options
+        self.build = build
     }
 
     public var hash: String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return Digest.hex(SHA256.hash(data: (try? encoder.encode(self)) ?? Data()))
+    }
+
+    /// This configuration as a pass on `sets` runs it: with `build` under pre-registration v4 and
+    /// later, whose configuration names its code; as it is under earlier ones, or with no
+    /// pre-registration written.
+    public func built(under folder: EvalFolder, _ sets: EvalSets, build: String?) -> Configuration {
+        var configuration = self
+        if ((try? Preregistration.load(folder, sets))?.version ?? 0) >= 4 { configuration.build = build }
+        return configuration
+    }
+
+    /// The hash with the build left out: what the seal's "once" goes by, so a rebuild doesn't
+    /// give a configuration a second look at the test.
+    public var measuredHash: String {
+        var measured = self
+        measured.build = nil
+        return measured.hash
     }
 }
 

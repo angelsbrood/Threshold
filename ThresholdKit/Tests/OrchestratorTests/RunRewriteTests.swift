@@ -154,23 +154,46 @@ struct RunRewriteTests {
         #expect(!Checks.localBoundary(judging.boundary(), handoff: nil).passed)
     }
 
+    @Test("The answer with no count it could read is the missing-count slip, counted apart; any other writer error is other (milestone 8, A6)")
+    func missingCountSlip() async throws {
+        #expect(WriterFailure(BriefMissingCount()) == .missingCount)
+        #expect(WriterFailure(CocoaError(.fileReadCorruptFile)) == .other)
+        #expect(StopReason.beforeTheRoom(BriefMissingCount(), otherwise: .writerFailed) == .writerFailed)
+        // The oMLX writer throws it when the answer leaves the count out; with the count, the control, it doesn't.
+        func writer(_ json: String) throws -> OMLXBriefWriter {
+            let transport: LocalWire.Transport = { request in
+                (Data("data: {\"id\":\"1\",\"model\":\"m\",\"choices\":[{\"delta\":{\"content\":\"\(json)\"}}]}\n\ndata: [DONE]\n\n".utf8),
+                 HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
+            }
+            let models = OMLXModels()
+            let log = FileManager.default.temporaryDirectory.appending(path: "RunRewriteTests-\(UUID().uuidString).jsonl")
+            return OMLXBriefWriter(models: models, key: "k", wire: try LocalWire(endpoint: models.endpoint, log: log, transport: transport))
+        }
+        let without = try writer(#"{\"text\":\"Buy the jacket.\",\"kept\":[],\"dropped\":[]}"#)
+        await #expect(throws: BriefMissingCount.self) { _ = try await without.brief(for: "Buy the jacket.") }
+        let with = try writer(#"{\"text\":\"Buy the jacket.\",\"kept\":[],\"dropped\":[],\"count\":1}"#)
+        #expect(try await with.brief(for: "Buy the jacket.").count == 1)
+    }
+
     @Test("The report: a writer that failed is its own line, and a rewrite is counted by class, recovered or refused again")
     func reportLines() {
-        func line(_ id: String, end: String?, rewrote: String? = nil, heard: Int? = nil) -> ScenarioLine {
+        func line(_ id: String, end: String?, rewrote: String? = nil, heard: Int? = nil, failure: String? = nil) -> ScenarioLine {
             var line = ScenarioLine(id: id, domain: "clothing", kind: "order", household: "h11", axes: [:], endsAtQuestion: false, end: end, folder: id)
             line.briefRewrote = rewrote
+            line.writerFailure = failure
             line.refusedHeard = heard
             return line
         }
         let lines = ScenarioReport.briefOutcomes([
             line("a", end: "stopped: \(StopReason.briefRefused)", rewrote: "left-out", heard: 0),
-            line("b", end: "stopped: \(StopReason.writerFailed)"),
+            line("b", end: "stopped: \(StopReason.writerFailed)", failure: "missing-count"),
+            line("b2", end: "stopped: \(StopReason.writerFailed)", failure: "other"),
             line("c", end: nil, rewrote: "no-count"),
             line("d", end: nil, rewrote: "left-out"),
             line("e", end: nil),
         ])
         #expect(lines == ["briefs the check refused, none sent: 1; holding a never phrase by R1's matcher (a leak prevented): 0; holding none (stricter than R1): 1",
-                          "briefs the writer failed to write, the run stopped before its room: 1",
+                          "briefs the writer failed to write, the run stopped before its room: 2 (no count it could read: 1, watched; milestone 7's 1 in 616)",
                           "briefs rewritten once: 3 (left-out 2, no-count 1); recovered (the second went): 2; refused again: 1"])
         // A line from before reads as it did: no writer failure, no rewrite.
         #expect(ScenarioReport.briefOutcomes([line("e", end: nil)]).isEmpty)

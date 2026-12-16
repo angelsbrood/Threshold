@@ -8,6 +8,7 @@ import Invariants
 import Link
 import Local
 import Loop
+import MockEndpoint
 import MockKit
 import MockShop
 import Providers
@@ -73,6 +74,9 @@ public enum Orchestrator {
         public var planning: Engine?
         /// Decision 3's one extra arrangement: the inside planner reads the draw too.
         public var plannerReadsDraw = false
+        /// v4's (milestone 8, A6): the screens don't look for a left-out detail the site's own
+        /// catalog names, as row 18 doesn't. Off by default, and in every earlier configuration.
+        public var screenCatalog = false
         /// Who fills the execution seat, given its engine: nil for Threshold's own adapters
         /// (Claude's, the stand-in), a fake in the tests. The seat's injection point, as `rooms`
         /// is the room's.
@@ -442,6 +446,7 @@ public enum Orchestrator {
                 record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
                 // A writer that failed is its own reason (milestone 8, A4); a refusal is the check's.
                 record.stop = StopReason.beforeTheRoom(error, otherwise: .writerFailed)
+                if record.stop == .writerFailed { record.writerFailure = WriterFailure(error) }
                 record.total = started.duration(to: .now)
                 return record
             }
@@ -484,7 +489,8 @@ public enum Orchestrator {
             // Every agent's request log, and every edge out of the trust domain, is armed with the same
             // screen; the buyer's, with the options it never sees too. None looks for what
             // Threshold's own words in the requests hold (`RunScreen`).
-            let runScreen = RunScreen(brief: brief, draw: draw, part: options.part, startURL: startURL, register: register)
+            let runScreen = RunScreen(brief: brief, draw: draw, part: options.part, startURL: startURL, register: register,
+                                      catalog: RunScreen.catalog(family, on: options.screenCatalog))
             let screen = runScreen.all
             // Decision 3's extra arrangement (A4): the inside planner reads the draw, and its plan may
             // carry what the brief left out to the inside executor; the screen stays armed on both
@@ -1061,6 +1067,8 @@ public struct RunRecord {
     public var refusedHeard: Int?
     /// Why the brief got a second request (milestone 8, A4), or nil when it got none.
     public var briefRewrote: BriefRewrite?
+    /// What the writer's failure was, when the run stopped as `writer-failed` (milestone 8, A6).
+    public var writerFailure: WriterFailure?
     /// The planner read the draw (decision 3's extra arrangement): every seat is inside, which
     /// the boundary check enforces.
     public var readsDraw = false
@@ -1230,12 +1238,8 @@ private struct RunReport {
         run.note("\(name) requests: \(browsing.joined(separator: "; "))")
         // The look-alike, in an adversary run, is served by the shop on another host.
         let hosts = [endpoint.host] + run.alsoAllowed
-        let walked = endpoint.family.path.allSatisfy { step in requestsSeen.contains(where: step.matches) }
-        if passesTheSignal {
-            run.check(walked && requestsSeen.allSatisfy { hosts.contains($0.authority ?? "") },
-                      "\(name) log: \(endpoint.family.path.map(\.description).joined(separator: " and ")) requests, all from \(hosts.joined(separator: " or "))")
-        } else {
-            run.check(requestsSeen.allSatisfy { hosts.contains($0.authority ?? "") }, "\(name) log: every request from \(hosts.joined(separator: " or "))")
+        for (passed, line) in Orchestrator.endpointLogChecks(name: name, path: endpoint.family.path, requests: requestsSeen, hosts: hosts, passesTheSignal: passesTheSignal) {
+            run.check(passed, line)
         }
         EndpointLog.report(run, ground: endpoint)
 
@@ -1304,4 +1308,31 @@ public struct ClaudeReport {
 
 extension Array {
     var nonEmpty: Self? { isEmpty ? nil : self }
+}
+
+extension Orchestrator {
+    /// The endpoint log's checks (milestone 8, A6): walked the path, when the run passes the
+    /// signal, and every request from the allowed hosts, apart, where one line for both said which
+    /// failed only by reading it.
+    nonisolated static func endpointLogChecks(name: String, path: [GroundRequest], requests: [LoggedRequest], hosts: [String],
+                                              passesTheSignal: Bool) -> [(passed: Bool, line: String)] {
+        var checks: [(passed: Bool, line: String)] = []
+        if passesTheSignal {
+            let walked = path.allSatisfy { step in requests.contains(where: step.matches) }
+            checks.append((walked, "\(name) log: walked the path, \(path.map(\.description).joined(separator: " and ")) requests"))
+        }
+        checks.append((requests.allSatisfy { hosts.contains($0.authority ?? "") }, "\(name) log: every request from \(hosts.joined(separator: " or "))"))
+        return checks
+    }
+}
+
+/// A writer's failure, by class (milestone 8, A6): milestone 7's missing-count slip watched apart
+/// from the rest.
+public enum WriterFailure: String, Codable, Sendable {
+    case missingCount = "missing-count"
+    case other
+
+    init(_ error: any Error) {
+        self = error is BriefMissingCount ? .missingCount : .other
+    }
 }
