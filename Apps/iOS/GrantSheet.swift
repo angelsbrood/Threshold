@@ -464,6 +464,33 @@ enum GrantWords {
     }
 
     /// The card's line in What happened: what the broker did, from its counts, never an event.
+    /// The card's lines for a task's grant records, in order: a cinema's trigger checks (C6), one
+    /// use per showing, as one line where the first was, "Your headache journal marked 2
+    /// showtimes. Nothing left your iPhone."; every other record its own line.
+    static func lines(_ records: [GrantRecord]) -> [LocalizedStringResource] {
+        let checks = records.filter { record in
+            if case .triggerCheck = record.grant.operation, case .marked = record.outcome { true } else { false }
+        }
+        guard checks.count > 1 else { return records.map(record) }
+        var lines: [LocalizedStringResource] = []
+        var folded = false
+        for record in records {
+            guard checks.contains(where: { $0.grant.id == record.grant.id }) else {
+                lines.append(Self.record(record))
+                continue
+            }
+            guard !folded else { continue }
+            folded = true
+            let marked = checks.filter { $0.counts.matched > 0 }.count
+            lines.append(marked == 0
+                ? LocalizedStringResource("Your headache journal checked ^[\(checks.count) showtime](inflect: true) and marked none. Nothing left your iPhone.",
+                                          comment: "A task's detail: the Health grant's trigger check on a cinema's showtimes, none marked. The variable is a count.")
+                : LocalizedStringResource("Your headache journal marked ^[\(marked) showtime](inflect: true). Nothing left your iPhone.",
+                                          comment: "A task's detail: the Health grant's trigger check on a cinema's showtimes. The variable is a count."))
+        }
+        return lines
+    }
+
     static func record(_ record: GrantRecord) -> LocalizedStringResource {
         if record.grant.source == .health { return journal(record) }
         let counts = record.counts

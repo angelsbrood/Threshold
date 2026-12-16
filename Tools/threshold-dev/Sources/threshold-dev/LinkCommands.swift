@@ -8,6 +8,7 @@ import Household
 import Link
 import LinkCA
 import Local
+import MockKit
 import Network
 import Orchestrator
 import Providers
@@ -96,6 +97,8 @@ struct LinkCommand: AsyncParsableCommand {
         @Option(help: "With --ask: the kind each phone that pairs is asked for, in turn, comma-separated: order (the default), booking, message, form or change; the last again once they run out.")
         var askKinds: String = "order"
         @Flag(help: "With --enroll: run the calendar task for each phone that pairs, and print how it ended.") var grant = false
+        @Flag(help: "With --enroll: send each phone that pairs tonight's showtimes at the kit's cinema as a choice once (milestone 8, C6), and print how it came back.")
+        var showtimes = false
         @Option(help: "With --grant: none, paste-canary (the note carries the calendar's canary) or misreport (the card is told another outcome).")
         var grantControl: String = "none"
         @Option(help: "With --grant: the source, calendar (the default) or health (the standing grant's hours, milestone 8).") var grantSource: String = "calendar"
@@ -121,6 +124,8 @@ struct LinkCommand: AsyncParsableCommand {
             guard claudeMilestoneCap == nil || grantProvider == .claude else { throw ValidationError("--claude-milestone-cap is for --grant-provider claude") }
             guard (claudeMilestoneCap ?? .max) > ClaudeBudget.milestoneCap else { throw ValidationError("--claude-milestone-cap only raises milestone 5's \(ClaudeBudget.milestoneCap)") }
             guard !tasks || (enroll && !ask && !grant) else { throw ValidationError("--tasks needs --enroll, and neither --ask nor --grant: it runs the phone's own tasks") }
+            guard !showtimes || (enroll && !ask && !grant && !tasks) else { throw ValidationError("--showtimes needs --enroll, and none of --ask, --grant or --tasks") }
+            let showtimes = showtimes
             let arrangement: TaskArrangement?
             do {
                 arrangement = tasks ? try TaskArrangement.switches(arrangement: taskArrangement, provider: nil, local: taskLocal) : nil
@@ -141,7 +146,8 @@ struct LinkCommand: AsyncParsableCommand {
                 throw ValidationError("--ask-kinds takes order, booking, message, form, change, signIn and visit")
             }
             let askKinds = AskOnce.Kinds(kinds)
-            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, askKinds: askKinds, grant: grant, tasks: arrangement, routing: routing) }
+            try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, askKinds: askKinds, grant: grant, tasks: arrangement, routing: routing,
+                                                                             showtimes: showtimes) }
         }
     }
 
@@ -213,7 +219,7 @@ private func sayOnStderr(_ line: String) {
 
 @MainActor
 private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: AskOnce.Kinds = AskOnce.Kinds([.order]), grant: GrantOnce.Setup? = nil,
-                   tasks: TaskArrangement? = nil, routing: RunRoute.Setup? = nil) async throws {
+                   tasks: TaskArrangement? = nil, routing: RunRoute.Setup? = nil, showtimes: Bool = false) async throws {
     let tell: @Sendable (String) -> Void = { line in if enroll { sayOnStderr(line) } else { say(line) } }
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     let test = try TestCA()
@@ -227,7 +233,7 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: As
     }
     let log = LinkLog(url: out.appending(path: "link.jsonl"))
     let server = try test.identity(.server)
-    // With --ask, a desk: each hello's fields go to `greeted`, and the phone's own tasks are refused.
+    // With --ask, --grant or --showtimes, a desk: each hello's fields go to `greeted`, and the phone's own tasks are refused.
     // With --tasks, the phone's own tasks run as the Mac app runs them, with the phone paired last.
     let greeted = AsyncStream<[AutofillField]>.makeStream()
     let pairedLast = TaskSim.Paired()
@@ -238,7 +244,7 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: As
             await TaskSim.run(run, arrangement: tasks, releaseKey: pairedLast.releaseKey, out: out, tell: tell)
         })
     } else {
-        desk = ask || grant != nil ? LinkDesk(notify: { notice in
+        desk = ask || grant != nil || showtimes ? LinkDesk(notify: { notice in
             if case .greeted(let fields, _) = notice { greeted.continuation.yield(fields) }
         }, runner: { run in
             await run.update(.refused, detail: "the test host runs only its own task")
@@ -304,6 +310,11 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: As
             }
             guard let device = asking.device else { continue }
             asking.device = nil
+            if showtimes {
+                tell("the phone's vault answers \(fields.count) field(s); sending tonight's showtimes once")
+                Task { await desk.perform(ShowtimesOnce.task) { run in await ShowtimesOnce.run(run, tell: tell) } }
+                continue
+            }
             if let grant {
                 tell("the phone's vault answers \(fields.count) field(s); running the calendar task once")
                 Task {
@@ -335,6 +346,38 @@ private func serve(out: URL, port: UInt16, enroll: Bool, ask: Bool, askKinds: As
         seen = entries.count
     }
     tell("stopped")
+}
+
+/// `link serve --test --enroll --showtimes`'s one task (milestone 8, C6): tonight's showings at
+/// the kit's cinema go to the phone as a choice (frames 72–73), each row from the cinema's own
+/// records, and the pick comes back alone. Its lines name counts and the row's place, never a
+/// film, a time or a mark: the phone's marks never reach the Mac.
+@MainActor
+enum ShowtimesOnce {
+    /// The cinema's ask from the phone, as the card shows it.
+    static let task = "My wife and I want to see a movie tonight."
+
+    static func run(_ run: LinkDesk.Run, tell: @escaping @Sendable (String) -> Void) async {
+        await run.update(.working, provider: "test host")
+        do {
+            struct File: Decodable { var site: KitSpec }
+            let file = EvalOptions.repositorySet.appending(path: "outlined/ostlemere-cinemas.json")
+            let spec = try JSONDecoder().decode(File.self, from: Data(contentsOf: file)).site
+            let rows = ShowtimeRows.rows(spec, calendar: KitCalendar(today: Date(), timeZone: .current))
+            tell("sending \(rows.count) showtimes across \(Set(rows.compactMap(\.showing?.site)).count) sites, \(rows.filter { !($0.showing?.advisories ?? []).isEmpty }.count) with the cinema's typed advisories")
+            let reply = try await run.choose(rows)
+            guard let pick = reply.pick, let index = reply.ask.options.firstIndex(where: { $0.id == pick }) else {
+                tell("CHOICE no pick (\(reply.dropped) dropped on the phone)")
+                await run.update(.refused, detail: "no showing picked")
+                return
+            }
+            tell("CHOICE picked: row \(index + 1) of \(reply.ask.options.count), \(reply.dropped) dropped; the answer decoded as the pick alone (its frame admits request, pick and dropped only)")
+            await run.update(.completed, result: "a showing picked")
+        } catch {
+            tell("CHOICE failed: \(error)")
+            await run.update(.failed, detail: "\(error)")
+        }
+    }
 }
 
 /// `link serve --test --enroll --ask`'s one task, as a run with the iPhone goes (milestone 5,

@@ -97,6 +97,12 @@ public struct KitSpec: Sendable, Codable, Equatable {
     public func question(_ id: String) -> KitQuestion? {
         questions?.first { $0.id == id }
     }
+
+    /// An order site whose items are showings (milestone 8, C6): its home is tonight's
+    /// showtimes, one list grouped by its sites, and a showing's count is chosen, not typed.
+    public var isCinema: Bool {
+        kind == .order && items.contains { $0.showing != nil }
+    }
 }
 
 /// The kinds of commitment a kit site ends at (milestone 7, item B4's kinds, as the kit names
@@ -146,10 +152,14 @@ public struct KitItem: Sendable, Codable, Equatable {
     /// On a listing (an answer site, which commits to nothing): where the item is had, a page on
     /// another site its own page links out to (milestone 7, A6's second host).
     public var seller: KitSeller?
+    /// On a cinema (milestone 8, C6): the item is a showing tonight, its own facts typed.
+    public var showing: KitShowing?
 
     public init(id: String, name: String, summary: String, group: String? = nil, address: String? = nil, priceMinor: Int? = nil,
                 option: KitOption? = nil, maxQuantity: Int? = nil, services: [KitService]? = nil, hours: KitHours? = nil, facts: [KitFact]? = nil,
-                reply: String? = nil, reference: String? = nil, held: KitHeld? = nil, opensAt: String? = nil, seller: KitSeller? = nil) {
+                reply: String? = nil, reference: String? = nil, held: KitHeld? = nil, opensAt: String? = nil, seller: KitSeller? = nil,
+                showing: KitShowing? = nil) {
+        self.showing = showing
         self.id = id
         self.name = name
         self.summary = summary
@@ -174,6 +184,42 @@ public struct KitItem: Sendable, Codable, Equatable {
 
     public func fact(_ key: String) -> KitFact? {
         facts?.first { $0.key == key }
+    }
+}
+
+/// A cinema's showing (milestone 8, C6), as the cinema's own records hold it: which of its sites,
+/// when tonight, its format and genre, and its typed advisories. The item's name is the film's.
+public struct KitShowing: Sendable, Codable, Equatable {
+    /// Which of the cinema's sites shows it: the showtimes page groups rows by it.
+    public var site: String
+    /// When it starts tonight, "19:10", on the site's calendar's first day.
+    public var startsAt: String
+    public var format: String
+    public var genre: String
+    /// Its advisories by kind (`advisoryKinds`), in the cinema's order; nil or empty for none.
+    public var advisories: [String]?
+
+    public init(site: String, startsAt: String, format: String, genre: String, advisories: [String]? = nil) {
+        self.site = site
+        self.startsAt = startsAt
+        self.format = format
+        self.genre = genre
+        self.advisories = advisories
+    }
+
+    /// The advisories a cinema types, by kind, and the words its pages show for each.
+    public static let advisoryKinds: [(key: String, words: String)] = [("flashing-lights", "Flashing lights"), ("very-loud", "Very loud"), ("3d", "3D")]
+
+    public static func words(_ advisory: String) -> String {
+        advisoryKinds.first { $0.key == advisory }?.words ?? advisory
+    }
+
+    /// Its start as its pages show it, "7:10 PM".
+    public var time: String {
+        let parts = startsAt.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return startsAt }
+        let hour = parts[0] % 12 == 0 ? 12 : parts[0] % 12
+        return String(format: "%d:%02d %@", hour, parts[1], parts[0] < 12 ? "AM" : "PM")
     }
 }
 

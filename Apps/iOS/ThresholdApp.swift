@@ -329,6 +329,16 @@ enum AuthSim {
         case late
         case decline
         case nomatch
+        /// A cinema's showtimes (milestone 8, C6): the journal's marks checked on this iPhone, and
+        /// the pick sent alone. No Face ID.
+        case pick
+    }
+
+    /// With a pick round: the rows the journal's labels mark, and the row to pick, by id.
+    static func value(after name: String) -> String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
     }
 
     static var mode: Mode? {
@@ -344,6 +354,11 @@ enum AuthSim {
         }
         func check(_ passed: Bool, _ line: String) {
             say("\(passed ? "PASS" : "FAIL") \(line)")
+        }
+        if mode == .pick {
+            await pick(link, say: say, check: check)
+            try? await Task.sleep(for: .seconds(1))
+            return
         }
         // The Simulator boots cold for each run, and its Face ID UI service starts on the first
         // Face ID. On a loaded Mac that start missed coreauthd's 5 s watchdog (LAError -1000, "UI
@@ -527,8 +542,67 @@ enum AuthSim {
             check(review.stage == .waiting, "stopping the prompt leaves the sheet at Review, with nothing read")
             await review.decline()
             check(review.stage == .ended(.notSent), "Don't Send sent no after the failed Face ID")
+        case .pick:
+            break
         }
         try? await Task.sleep(for: .seconds(1))
+    }
+
+    /// A cinema's showtimes (C6): up to twelve rows, each from the cinema's own records; the
+    /// trigger check marks them from the seeded journal on this iPhone, as the journal's labels
+    /// say (`-ThresholdAuthSimMarks`); the sheet shows them grouped by site with the marks'
+    /// word; the pick (`-ThresholdAuthSimPick`) goes back alone, and the card's line counts the
+    /// marked showtimes from this iPhone's own log. Each line names counts, never a mark's row.
+    private static func pick(_ link: PhoneLink, say: (String) -> Void, check: (Bool, String) -> Void) async {
+        guard let choice = await wait(seconds: 60, for: { link.choices.first }) else {
+            say("FAIL no choice came within a minute")
+            return
+        }
+        let shows = choice.options.compactMap(\.showing)
+        check(link.healthGrant?.isOn == true && shows.count == choice.options.count && choice.options.count > 3,
+              "the choice came, more than dialect 3's three rows: \(choice.options.count) showtimes across \(Set(shows.map(\.site)).count) sites, \(shows.filter { !$0.advisories.isEmpty }.count) with advisories, the standing Health grant on")
+        guard let marks = await wait(seconds: 30, for: { link.marks[choice.request] }) else {
+            say("FAIL the journal's trigger check didn't finish within 30 seconds")
+            return
+        }
+        let labels = Set((value(after: "-ThresholdAuthSimMarks") ?? "").split(separator: ",").map(String.init))
+        let journal = Set(marks.filter { $0.value.contains { $0.basis == .journal } }.keys)
+        let might = marks.filter { $0.value.contains { $0.basis == .might } }.count
+        check(!labels.isEmpty && journal == labels,
+              "the phone's trigger check marked \(journal.count) of \(choice.options.count) rows Journal on this iPhone, the journal's labels' \(labels.count) exactly (\(might) Might)")
+        // What a mark's tap shows (the row's `why`): the cinema's own advisory, and the journal's
+        // migraines in a count. The line names neither.
+        let explained = marks.flatMap { id, marks in
+            let advisories = choice.options.first { $0.id == id }?.showing?.advisories ?? []
+            return marks.map { String(AttributedString(localized: ShowingRow.why($0, advisories: advisories)).characters) }
+        }
+        let named = explained.filter { line in
+            line.hasPrefix("The cinema notes ") && line.contains(" migraine") && (line.contains("flashing lights") || line.contains("3D") || line.contains("very loud sound"))
+        }.count
+        check(!explained.isEmpty && named == explained.count,
+              "each mark's tap explains it: \(named) of \(explained.count) explanation(s) name the cinema's advisory and count the journal's migraines")
+        check(link.prompt?.id == choice.request, "the sheet shows the choice")
+        let screen = await scrolledText()
+        let siteNames = Set(shows.map(\.site))
+        let sites = siteNames.filter { screen.contains($0.lowercased().filter { !$0.isWhitespace }) }.count
+        check(sites == siteNames.count, "the sheet groups the rows under their sites: OCR read \(sites) of \(siteNames.count) site headers")
+        check(screen.contains("journal"), "the sheet shows the marks' word, Journal, beside the marked rows")
+        let fromJournal = screen.contains("markscomefromyourheadachejournal"), pickAlone = screen.contains("onlyyourpickgoestoyourmac")
+        check(fromJournal && pickAlone,
+              "the sheet's footer says the marks come from the journal on this iPhone (\(fromJournal ? "read" : "not read")), and only the pick goes to the Mac (\(pickAlone ? "read" : "not read"))")
+        await shot("showtimes", say: say)
+        await scrolledToEnd { await shot("showtimes-end", say: say) }
+        guard let pick = value(after: "-ThresholdAuthSimPick"), let prompt = link.choosing, prompt.id == choice.request,
+              choice.options.contains(where: { $0.id == pick }) else {
+            say("FAIL no row to pick")
+            return
+        }
+        await link.choose(prompt, pick)
+        check(link.choices.isEmpty && link.marks[choice.request] == nil, "the pick was sent alone, and the marks went with the choice, never sent")
+        // As Text draws it: the inflection applied.
+        let lines = GrantWords.lines(link.grantRecords(for: choice.task)).map { String(AttributedString(localized: $0).characters) }
+        check(lines == ["Your headache journal marked \(labels.count) showtimes. Nothing left your iPhone."],
+              "the card's journal line comes from this iPhone's own log: \(lines.count) line(s), the marked showtimes counted")
     }
 
     /// Asks the script for a screenshot of the sheet as it is now (`SHOT <stage>`) and waits
@@ -577,17 +651,39 @@ enum AuthSim {
             return await screenText()
         }
         let top = -scroll.adjustedContentInset.top
-        let end = max(top, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
         let step = max(scroll.bounds.height / 2, 120)
-        var offsets = Array(stride(from: top, to: end, by: step))
-        offsets.append(end)
-        var text = ""
-        for y in offsets {
+        // The end is read again at each stop: a lazy list's content size is an estimate until
+        // its rows are laid out (C6's showtimes: the first estimate stopped above the footer).
+        var y = top, text = ""
+        for _ in 0..<40 {
             scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
             text += await screenText()
+            let end = max(top, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
+            if y >= end { break }
+            y = min(y + step, end)
         }
         scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: top), animated: false)
         return text
+    }
+
+    /// Runs `body` with the presented sheet scrolled to its end, then scrolls it back to its top.
+    private static func scrolledToEnd(_ body: () async -> Void) async {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden }
+        var presented = windows.compactMap(\.rootViewController).first
+        while let next = presented?.presentedViewController { presented = next }
+        func scrollViews(in view: UIView) -> [UIScrollView] {
+            ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
+        }
+        guard let view = presented?.view,
+              let scroll = scrollViews(in: view).filter({ $0.isScrollEnabled && $0.window != nil }).max(by: { $0.contentSize.height < $1.contentSize.height }) else {
+            return await body()
+        }
+        let top = -scroll.adjustedContentInset.top
+        let end = max(top, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: end), animated: false)
+        try? await Task.sleep(for: .seconds(1))
+        await body()
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: top), animated: false)
     }
 
     /// The text OCR reads on every window of the app's, as drawn now: the presented sheet among

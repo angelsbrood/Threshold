@@ -159,7 +159,9 @@ public final class OutlineScreen: Screen {
     private func clickable(_ element: PageElement?) throws {
         switch element?.handled {
         case nil: return
-        case .chosenByThreshold? where element?.kind == .link || element?.kind == .button: return
+        // A link or button chosen for the agent to follow: by Threshold, or by the person on the
+        // phone (C6, a showing).
+        case let handling? where Self.isChosen(handling) && (element?.kind == .link || element?.kind == .button): return
         case .filledByThreshold?: throw Door.ActionError("Threshold fills this field")
         default: throw Door.ActionError("Threshold handles this choice")
         }
@@ -214,10 +216,14 @@ public final class OutlineScreen: Screen {
     /// scroll or a click that stays on it (the card's "an outline of N pages", milestone 8, C5).
     public private(set) var pagesSeen = 0
 
-    /// The read's index of the link or button Threshold chose on the page, if any: the one the
-    /// agent follows to go on.
+    /// The read's index of the link or button chosen on the page, by Threshold or by the person
+    /// on the phone (C6), if any: the one the agent follows to go on.
     public var chosenByThreshold: Int? {
-        read?.elements.firstIndex { $0.handled == .chosenByThreshold && ($0.kind == .link || $0.kind == .button) }
+        read?.elements.firstIndex { Self.isChosen($0.handled) && ($0.kind == .link || $0.kind == .button) }
+    }
+
+    public static func isChosen(_ handling: PageElement.Handling?) -> Bool {
+        handling == .chosenByThreshold || handling == .chosenByYou
     }
 
     /// A new page opens at its top, unless Threshold chose a link or button on it: then it opens
@@ -227,7 +233,7 @@ public final class OutlineScreen: Screen {
         let chosen = built.outline.elements.firstIndex { element in
             guard let index = built.handles[element.id], page.elements.indices.contains(index) else { return false }
             let real = page.elements[index]
-            return real.handled == .chosenByThreshold && (real.kind == .link || real.kind == .button)
+            return isChosen(real.handled) && (real.kind == .link || real.kind == .button)
         }
         return chosen.map { OutlineLayout.revealing(built.outline, row: $0) } ?? built.outline
     }

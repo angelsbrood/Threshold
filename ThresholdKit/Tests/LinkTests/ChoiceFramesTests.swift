@@ -1,6 +1,7 @@
 import Envelope
 import Fields
 import Foundation
+import Grants
 import Household
 @testable import Link
 import Phases
@@ -60,17 +61,17 @@ struct ChoiceFramesTests {
         #expect(try !Self.body(notNow).contains(#""pick""#) && !Self.body(picked).contains(#""dropped""#))
     }
 
-    @Test("A choice keeps three options, each text cut to its limit; four, one twice, or a negative count doesn't decode")
+    @Test("A choice keeps twelve options (milestone 8, C6), each text cut to its limit; thirteen, one twice, or a negative count doesn't decode")
     func itsLimits() throws {
-        let four = Self.options + [ChoiceOption(id: "plain-tee", name: "Plain tee", host: "shop.threshold.test")]
-        #expect(LinkWire.ChoiceAsk(task: UUID(), options: four, expires: .distantFuture).options == Self.options)
+        let thirteen = (0..<13).map { ChoiceOption(id: "tee-\($0)", name: "Plain tee", host: "shop.threshold.test") }
+        #expect(LinkWire.ChoiceAsk(task: UUID(), options: thirteen, expires: .distantFuture).options == Array(thirteen.prefix(12)))
         let long = String(repeating: "é", count: ChoiceOption.textLimit)
         let cut = ChoiceOption(id: long, name: long, host: long, detail: long)
         #expect([cut.id, cut.name, cut.host, cut.detail ?? ""].allSatisfy { (ChoiceOption.textLimit - 1...ChoiceOption.textLimit).contains($0.utf8.count) })
 
         let base = try JSONSerialization.jsonObject(with: Data(Self.body(LinkWire.ChoiceAsk(task: UUID(), options: Self.options, expires: .distantFuture)).utf8)) as! [String: Any]
         let encoder = JSONEncoder()
-        for (options, dropped) in [(four, 0), ([Self.options[0], Self.options[0]], 0), (Self.options, -1)] {
+        for (options, dropped) in [(thirteen, 0), ([Self.options[0], Self.options[0]], 0), (Self.options, -1)] {
             var object = base
             object["options"] = try options.map { try JSONSerialization.jsonObject(with: encoder.encode($0)) }
             object["dropped"] = dropped
@@ -94,8 +95,10 @@ struct ChoiceFramesTests {
     @Test("The largest choice and its answer fit the frame cap: every text at its limit in characters the wire escapes")
     func theLargestFits() throws {
         let control = String(repeating: "\u{01}", count: ChoiceOption.textLimit)
+        // Each with a showing at its limits too (milestone 8, C6): twelve rows.
+        let showing = ChoiceShowing(site: control, startsAt: .distantFuture, format: control, genre: control, advisories: ShowingAdvisory.allCases)
         let options = (0..<LinkWire.ChoiceAsk.most).map { index in
-            ChoiceOption(id: "\(index)" + control, name: control, priceCents: Int.max, host: control, detail: control)
+            ChoiceOption(id: "\(index)" + control, name: control, priceCents: Int.max, host: control, detail: control, showing: showing)
         }
         let ask = LinkWire.ChoiceAsk(task: UUID(), options: options, dropped: Int.max, expires: .distantFuture)
         #expect(ask.options.count == LinkWire.ChoiceAsk.most)

@@ -278,6 +278,8 @@ public struct PhoneTask {
             result = await split(options, chooser: LinkChooser(run: run), authorizer: authorizer)
         } else {
             options.routing = read.routing
+            // A cinema's showtimes on an outline are the person's to pick (C6), on this sheet.
+            options.chooser = LinkChooser(run: run, split: false)
             result = await self.run(options, authorizer: authorizer)
         }
         // Who learned what, with the notices Apple's push service carried for the task.

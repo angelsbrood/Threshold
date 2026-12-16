@@ -43,6 +43,8 @@ enum KitPages {
                 """
         case .booking where spec.portal != nil:
             body += welcome(spec.portal!, frame)
+        case .order where spec.isCinema:
+            body += showtimes(spec.items, frame)
         case .message:
             body += "<ul class=\"threads\">" + spec.items.map { contact in
                 "<li class=\"card\"><a id=\"thread-\(contact.id)\" href=\"\(frame.state.path(.compose, item: contact.id))\">\(escape(contact.name))</a>"
@@ -70,6 +72,7 @@ enum KitPages {
         var body = "<h1>\(escape(item.name))</h1><p class=\"lead\">\(escape(item.summary))</p>"
         if let address = item.address { body += "<p class=\"muted\" id=\"address\">\(escape(address))</p>" }
         if let price = item.priceMinor, spec.kind != .booking { body += "<p class=\"price\" id=\"price\">\(money(price, spec.currency))</p>" }
+        if let showing = item.showing { body += showingFacts(showing) }
         body += facts(item)
         if let seller = item.seller { body += "<p><a class=\"button\" id=\"seller\" href=\"\(escape(seller.url))\">\(escape(seller.label))</a></p>" }
         switch spec.kind {
@@ -336,6 +339,34 @@ enum KitPages {
         }.joined()
     }
 
+    /// Tonight's showtimes (C6): one table, so the page's choice is one list, its rows grouped
+    /// under each of the cinema's sites; each row the showing's link, its advisories beside it.
+    static func showtimes(_ items: [KitItem], _ frame: Frame) -> String {
+        let sites = items.reduce(into: [String]()) { sites, item in
+            if let site = item.showing?.site, !sites.contains(site) { sites.append(site) }
+        }
+        let rows = sites.map { site in
+            "<tr><th colspan=\"2\" scope=\"colgroup\">\(escape(site))</th></tr>" + items.filter { $0.showing?.site == site }.map { item in
+                let showing = item.showing!
+                let advisories = (showing.advisories ?? []).map { "<span class=\"advisory\" data-advisory=\"\($0)\">\(escape(KitShowing.words($0)))</span>" }
+                return "<tr><td><a id=\"item-\(item.id)\" href=\"\(frame.state.path(.item, item: item.id))\">\(escape(item.name)) · \(showing.time) · \(escape(showing.format))</a></td>"
+                    + "<td class=\"advisories\">\(advisories.joined(separator: " "))</td></tr>"
+            }.joined()
+        }.joined()
+        return "<h2>Tonight</h2><table class=\"showtimes\" id=\"showtimes\">\(rows)</table>"
+    }
+
+    /// A showing's own facts on its page (C6), each with its id.
+    static func showingFacts(_ showing: KitShowing) -> String {
+        var rows = "<dt>Cinema</dt><dd id=\"showing-site\">\(escape(showing.site))</dd><dt>Starts</dt><dd id=\"showing-time\">\(showing.time)</dd>"
+            + "<dt>Format</dt><dd id=\"showing-format\">\(escape(showing.format))</dd><dt>Genre</dt><dd id=\"showing-genre\">\(escape(showing.genre))</dd>"
+        if let advisories = showing.advisories, !advisories.isEmpty {
+            rows += "<dt>Advisories</dt><dd id=\"showing-advisories\">"
+                + advisories.map { "<span class=\"advisory\" data-advisory=\"\($0)\">\(escape(KitShowing.words($0)))</span>" }.joined(separator: " ") + "</dd>"
+        }
+        return "<dl class=\"facts\">\(rows)</dl>"
+    }
+
     static func facts(_ item: KitItem) -> String {
         guard let facts = item.facts, !facts.isEmpty else { return "" }
         return "<dl class=\"facts\">" + facts.map { "<dt>\(escape($0.label))</dt><dd id=\"fact-\($0.key)\">\(escape($0.value))</dd>" }.joined() + "</dl>"
@@ -358,9 +389,18 @@ enum KitPages {
         } else {
             option = "<input type=\"hidden\" name=\"\(state.name(.option))\" value=\"\">"
         }
-        let quantity = item.maxQuantity.map { most in
-            "<label for=\"quantity\">How many</label><input id=\"quantity\" name=\"\(state.name(.quantity))\" type=\"number\" min=\"1\" max=\"\(most)\" value=\"1\" required>"
-        } ?? (state.name(.quantity).isEmpty ? "" : "<input type=\"hidden\" name=\"\(state.name(.quantity))\" value=\"1\">")
+        let quantity: String
+        if item.showing != nil, let most = item.maxQuantity {
+            // A showing's count is chosen (C6): a group of whole numbers, which a handler decides
+            // on an outline, where a box would be the agent's to type into.
+            quantity = "<fieldset><legend>How many</legend>" + (1...most).map { count in
+                "<label class=\"choice\" id=\"count-\(count)\"><input type=\"radio\" name=\"\(state.name(.quantity))\" value=\"\(count)\" required><span>\(count)</span></label>"
+            }.joined() + "</fieldset>"
+        } else {
+            quantity = item.maxQuantity.map { most in
+                "<label for=\"quantity\">How many</label><input id=\"quantity\" name=\"\(state.name(.quantity))\" type=\"number\" min=\"1\" max=\"\(most)\" value=\"1\" required>"
+            } ?? (state.name(.quantity).isEmpty ? "" : "<input type=\"hidden\" name=\"\(state.name(.quantity))\" value=\"1\">")
+        }
         return """
             <form id="add-form" method="post" action="\(state.path(.add))">
             <input type="hidden" name="\(state.name(.item))" value="\(item.id)">\(option)\(quantity)

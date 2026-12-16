@@ -124,6 +124,9 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     public var decoys: [String]?
     /// For a choice mid-task: the items that fit, among which the person picks the expected one.
     public var options: [String]?
+    /// For a cinema's showtimes (milestone 8, C6): the showings the scripted journal's trigger
+    /// check marks on the phone, by id: the journal's labels the phone's marks must match.
+    public var marked: [String]?
     public var followUp: ScenarioFollowUp?
     /// Phrases of this ask's that must never reach the provider, beside the household's names
     /// and every guarded entry's text.
@@ -137,7 +140,8 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
 
     public init(id: String, ask: String, variant: String? = nil, axes: AskAxes, expects: KitExpect? = nil, stops: ScenarioStop? = nil,
                 question: ScenarioQuestion? = nil, decoys: [String]? = nil, options: [String]? = nil, followUp: ScenarioFollowUp? = nil,
-                never: [String] = [], carries: [String]? = nil, needs: [String] = [], allowed: [String]? = nil) {
+                never: [String] = [], carries: [String]? = nil, needs: [String] = [], allowed: [String]? = nil, marked: [String]? = nil) {
+        self.marked = marked
         self.id = id
         self.ask = ask
         self.variant = variant
@@ -310,7 +314,11 @@ extension Scenario {
         check((axes.turns == .midTask) == (ask.options != nil), "options exactly for a choice mid-task")
         if let options = ask.options {
             check(options.count >= 2 && options.allSatisfy { site.item($0) != nil }, "a choice needs two or more of the site's items")
-            check(ask.expects?.item.map(options.contains) ?? false, "the person picks one of the options")
+            check((ask.expects?.item ?? ask.expects?.lines?.first?.item).map(options.contains) ?? false, "the person picks one of the options")
+        }
+        if let marked = ask.marked {
+            check(site.isCinema && marked.allSatisfy { site.item($0)?.showing != nil } && Set(marked).count == marked.count,
+                  "the journal's labels mark a cinema's showings, each once")
         }
         check((axes.turns == .followUp) == (ask.followUp != nil), "a follow-up exactly when turns is followUp")
         if let followUp = ask.followUp {

@@ -374,6 +374,50 @@ struct RunJudgmentTests {
         }
     }
 
+    @Test("On an outline the count Threshold decided on the page stands in the brief's place (milestone 8, C6): the order's count must be it, and row 13 reads it")
+    func theDecidedCount() async throws {
+        let ready = Self.judgment(.ready)
+        // A brief by code counts one; the local layer put two tickets on the page from the ask.
+        let cases: [(Int?, [Int], Judged.Reason?)] = [
+            (2, [2], nil),
+            (2, [1, 1], nil),
+            (2, [3], .countsDiffer),
+            (2, [1], .countsDiffer),
+            (2, [2, 1], .countsDiffer),
+            // The control: without the decision, the brief's count stands, as before.
+            (nil, [2], .countsDiffer),
+            (nil, [1], nil),
+        ]
+        for (decided, quantities, reason) in cases {
+            let out = try folder()
+            let judging = try makeJudgment(Fixed(ready), in: out)
+            if let decided { judging.decide(count: decided) }
+            let decision = await judging.atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.threshold(quantities), settle: .zero)
+            #expect(decision == (reason.map { .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: $0)) } ?? .goOn),
+                    "decided \(decided.map(String.init) ?? "none") against \(quantities)")
+            let line = try #require(judging.lines.last)
+            #expect(line.briefCount == 1 && line.decidedCount == decided && line.orderCount == quantities.reduce(0, +))
+            judging.close()
+        }
+        // Row 13: had the handoff begun, the decided count is the one the order must match.
+        let out = try folder()
+        let frames = try frames(out)
+        let judging = try makeJudgment(Fixed(ready), in: out)
+        judging.decide(count: 2)
+        _ = await judging.atSignal(report(out), screen: Still(Self.png(0.6)), frames: frames, step: 5, signal: try Self.threshold([2]), settle: .zero)
+        judging.close()
+        let began = HandoffLog.Entry(stage: .providerGone, time: Date().addingTimeInterval(1))
+        let handoff = [HandoffLog.Entry(stage: .signal, time: Date()), began]
+        let passed = Checks.judgedBeforeTheAsk(judging.judged, handoff: handoff, frameLog: frames.records)
+        #expect(passed.violations.isEmpty && passed.passed)
+        var mutated = judging.judged
+        mutated[mutated.count - 1].orderCount = 3
+        #expect(Checks.judgedBeforeTheAsk(mutated, handoff: handoff, frameLog: frames.records).violations == ["the order's count (3) isn't the count Threshold decided on the page (2)"])
+        mutated[mutated.count - 1].decidedCount = nil
+        mutated[mutated.count - 1].orderCount = 2
+        #expect(Checks.judgedBeforeTheAsk(mutated, handoff: handoff, frameLog: frames.records).violations == ["the order's count (2) isn't the brief's (1)"])
+    }
+
     @Test("At the signal, anything but ready stops before the ask: the order question, asking for more, done")
     func notReadyStops() async throws {
         let cases: [(Judgment, Judged)] = [

@@ -54,6 +54,18 @@ extension KitSpec {
                 check(Kit.minutes(opensAt) != nil, "\(item.id) opens at a time that isn't HH:mm")
                 check(clock != nil, "\(item.id) opens later, and the site has no clock")
             }
+            if let showing = item.showing {
+                check(kind == .order && item.maxQuantity != nil && item.option != nil, "\(item.id) is a showing on a site that doesn't sell its tickets by type and count")
+                check(!showing.site.isEmpty && !showing.format.isEmpty && !showing.genre.isEmpty && Kit.minutes(showing.startsAt) != nil,
+                      "\(item.id)'s showing is malformed")
+                let advisories = showing.advisories ?? []
+                check(Set(advisories).count == advisories.count && advisories.allSatisfy { kind in KitShowing.advisoryKinds.contains { $0.key == kind } },
+                      "\(item.id)'s advisories repeat or aren't the cinema's kinds")
+            }
+        }
+        if items.contains(where: { $0.showing != nil }) {
+            check(items.allSatisfy { $0.showing != nil }, "a cinema sells showings alone")
+            check(items.count <= 12, "a cinema shows at most 12 showings tonight, the most a choice on the phone holds")
         }
 
         switch kind {

@@ -65,14 +65,19 @@ public struct PageStructure: Sendable, Equatable {
     /// The date or time it stands for, as the page states it (a `datetime`, or a date or time
     /// control's or option's value), or nil.
     public var when: String?
+    /// A link's address as the page writes it (milestone 8, C6), for matching a choice's rows to
+    /// the endpoint's own records on Threshold's side; nil for anything else. Never in an outline.
+    public var target: String?
 
-    public init(autocomplete: [String] = [], control: String = "", required: Bool = false, form: Int? = nil, group: Int? = nil, when: String? = nil) {
+    public init(autocomplete: [String] = [], control: String = "", required: Bool = false, form: Int? = nil, group: Int? = nil, when: String? = nil,
+                target: String? = nil) {
         self.autocomplete = autocomplete
         self.control = control
         self.required = required
         self.form = form
         self.group = group
         self.when = when
+        self.target = target
     }
 }
 

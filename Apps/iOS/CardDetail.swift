@@ -124,7 +124,7 @@ struct CardDetail: View {
         // What each grant did, from this iPhone's own log, in order: after the draw, before the
         // agent (milestone 6 grants, item 5). A section of its own, with a header, audited as
         // failed contrast with no element (2026-12-09).
-        lines += link.grantRecords(for: entry.id).map(GrantWords.record)
+        lines += GrantWords.lines(link.grantRecords(for: entry.id))
         // One row per agent; a task split between agents (milestone 7, A5) has one per role, and
         // the person's choice after the researcher's.
         for agent in footprint?.agents ?? [] {

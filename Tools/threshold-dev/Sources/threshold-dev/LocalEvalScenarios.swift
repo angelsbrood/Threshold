@@ -505,6 +505,12 @@ final class ScenariosEval: EvalReport {
                 run.healthHours = true
                 stub.content = ScriptedHealth.content(now: today)
             }
+            // A cinema's run (C6): its showtimes go to the phone's stand-in, whose trigger check
+            // marks rows from the demo journal on its own side, and the person's stand-in picks
+            // the scenario's showing.
+            if scenario.file.site.isCinema, let today = run.today {
+                run.chooser = ScriptedPhoneChooser(pick: scenario.ask.expects?.lines?.first?.item, now: today, labels: scenario.ask.marked.map(Set.init))
+            }
             let record = try await Orchestrator.run(run, authorizer: stub)
             let completed: Bool = if case .completed? = record.endState { true } else { false }
             let ending = ScenarioEnding(completed: completed, answered: record.endState?.answer != nil, stop: record.endState?.stop ?? record.stop,

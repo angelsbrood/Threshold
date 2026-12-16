@@ -119,6 +119,10 @@ public struct GroundFamily: Sendable {
     /// Whether the site is behind a sign-in (milestone 8, C3/C5): every page of it holds private
     /// data, so a run on it is outlined.
     public var signsIn = false
+    /// Whether the site is a cinema whose showtimes the person picks on the phone (milestone 8,
+    /// C6): its rows carry the advisories the journal's triggers are checked against, so a run on
+    /// it is outlined, and its brief is by code.
+    public var showtimes = false
     /// The stand-in's walk to a set's commitment (milestone 6 breadth, item 6): the shop's
     /// product in its size, the booking's service in its window, the message's words to its
     /// contact. Nil for a family that walks only `walk`.

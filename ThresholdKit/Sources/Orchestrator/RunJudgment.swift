@@ -160,6 +160,10 @@ final class RunJudgment {
         /// to: "go on", "step in" or "stop". Absent on every other line.
         var checkpoint: Int? = nil
         var oversight: String? = nil
+        /// At the signal on an outlined site (milestone 8, C6): the count Threshold's handler put on
+        /// the page, by the local layer from the ask, which the order's count was checked against in
+        /// the brief's place. Absent where no handler decided one.
+        var decidedCount: Int? = nil
 
         var made: Int { requests ?? (escalated ? 2 : 1) }
     }
@@ -192,6 +196,10 @@ final class RunJudgment {
     let commits: Bool
     /// How many items it asks for in all.
     let count: Int?
+    /// On an outlined site (milestone 8, C6), the count Threshold's handler put on the page, by
+    /// the local layer from the ask ("my wife and I": two tickets). A brief written by code names
+    /// no count, so the order's is checked against this one in the brief's place.
+    private(set) var decided: Int?
     private let log: JSONLines<Line>
     private(set) var wentBack = false
     /// Requests the layer made for a done reason.
@@ -212,6 +220,9 @@ final class RunJudgment {
 
     var url: URL { log.url }
     var lines: [Line] { log.records }
+
+    /// The count Threshold's handler decided on an outlined page; the latest stands.
+    func decide(count: Int) { decided = count }
 
     /// The sharper brief: the brief, then the fixed sentence.
     static func sharper(_ brief: String, register: Register = .shop) -> String {
@@ -282,7 +293,7 @@ final class RunJudgment {
         switch judgment.verdict {
         case .ready:
             // The count, without a model: a ready stands only when it's the brief's.
-            decision = switch CountCheck(brief: count, order: orderCount) {
+            decision = switch CountCheck(brief: decided ?? count, order: orderCount) {
             case .noBriefCount: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noCount))
             case .noOrderLines: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noOrderLines))
             case .differs: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .countsDiffer))
@@ -295,7 +306,8 @@ final class RunJudgment {
         case .done:
             decision = .stop(Judged(point: .checkoutSignal, verdict: .done, reason: Judged.Reason(await doneReason(run, png: png))))
         }
-        run.note("     the order's count at the signal: \(orderCount.map(String.init) ?? "none listed"); the brief's: \(count.map(String.init) ?? "none")")
+        run.note("     the order's count at the signal: \(orderCount.map(String.init) ?? "none listed"); the brief's: \(count.map(String.init) ?? "none")"
+                 + (decided.map { "; Threshold's on the page, by the local layer from the ask, checked in the brief's place: \($0)" } ?? ""))
         record(judgment, png: png, frames: frames, at: .checkoutSignal, signal: signal?.sequence, orderCount: orderCount, decision: decision, seconds: seconds)
         report(run, decision)
         return decision
@@ -354,7 +366,7 @@ final class RunJudgment {
     /// judge's verdict by the rule, and at the signal both counts.
     var judged: [JudgedFrame] {
         lines.map { JudgedFrame(atSignal: $0.point == .checkoutSignal, time: $0.time, sha256: $0.sha256, ready: $0.judged == .ready,
-                                briefCount: $0.briefCount, orderCount: $0.orderCount) }
+                                briefCount: $0.briefCount, orderCount: $0.orderCount, decidedCount: $0.decidedCount) }
     }
 
     /// Section 6's row 14 reads the layer as this: when it closed and, with oMLX, what its wire
@@ -424,7 +436,8 @@ final class RunJudgment {
             let sha256 = png.sha256
             log.append(Line(point: point, signal: signal, time: Date(), frame: frames.records.last { $0.sha256 == sha256 }?.file, sha256: sha256,
                             escalated: (failure?.requests ?? 0) >= 2, briefCount: point == .checkoutSignal ? count : nil, reason: .notJudged,
-                            seconds: Self.seconds(took), failure: failure?.kind ?? .other, requests: failure?.requests ?? 0))
+                            seconds: Self.seconds(took), failure: failure?.kind ?? .other, requests: failure?.requests ?? 0,
+                            decidedCount: point == .checkoutSignal ? decided : nil))
             report(run, decision)
             return nil
         }
@@ -461,7 +474,7 @@ final class RunJudgment {
                         standing: judgment.standing, confidence: judgment.confidence, overAsks: judgment.overAsks, toAgent: judgment.toAgent,
                         signIn: judgment.signIn, orderMatches: judgment.orderMatches, escalated: judgment.escalated, judged: judgment.verdict,
                         briefCount: point == .checkoutSignal ? count : nil, orderCount: orderCount, verdict: verdict, reason: reason, seconds: seconds,
-                        requests: judgment.escalated ? 2 : 1))
+                        requests: judgment.escalated ? 2 : 1, decidedCount: point == .checkoutSignal ? decided : nil))
     }
 
     private func report(_ run: RoomCheck, _ decision: Decision) {

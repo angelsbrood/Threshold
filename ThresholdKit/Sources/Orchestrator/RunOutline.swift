@@ -225,7 +225,14 @@ public final class OutlinedWalk: StepProvider {
                     next += 1
                     continue
                 }
-                guard let index = try await page.index(ofLinkTo: path), let call = click(atRead: index) else {
+                guard var index = try await page.index(ofLinkTo: path) else {
+                    notes.append("no link to \(path) on \(visiting)")
+                    return .endTurn("No link to the next page.")
+                }
+                // A link among a choice's options that someone else was chosen over (C6: the
+                // person picked another showing): the walk follows the one chosen, as a model does.
+                if screen?.read?.elements[index].handled == .handledElsewhere, let chosen = screen?.chosenByThreshold { index = chosen }
+                guard let call = click(atRead: index) else {
                     notes.append("no link to \(path) on \(visiting)")
                     return .endTurn("No link to the next page.")
                 }
@@ -259,6 +266,13 @@ public final class OutlinedWalk: StepProvider {
                 return .toolCall(call)
             case .click(let id, _, _, _), .type(_, let id, _):
                 if case .click(_, _, _, let to?) = step { visiting = to }
+                // A choice or field a handler took (C6: a ticket type, a count) is Threshold's:
+                // the walk goes on past it, as a model does on seeing its chip.
+                if let index = try await page.index(ofElementID: id), let handled = screen?.read?.elements[index].handled,
+                   !(OutlineScreen.isChosen(handled) && [.link, .button].contains(screen?.read?.elements[index].kind)) {
+                    next += 1
+                    continue
+                }
                 guard let index = try await page.index(ofElementID: id), let call = click(atRead: index) else {
                     notes.append("no element \(id) in the outline's read")
                     return .endTurn("No element \(id).")
@@ -317,8 +331,10 @@ extension OutlineHandlers.Deciders {
         guard let target = expect ?? KitWalk.intended(spec, variant: chosen) else {
             throw Refusal(description: "\(spec.name) has nothing for the stand-in's deciders to decide")
         }
-        let item = target.item.flatMap { id in spec.items.first { $0.id == id } }
-        let names = [item?.name, item?.services?.first { $0.id == target.service }?.name].compactMap { $0 }
+        let line = target.lines?.first
+        let item = (target.item ?? line?.item).flatMap { id in spec.items.first { $0.id == id } }
+        // An order's line (C6): its option, such as a ticket type, and its count.
+        let names = [item?.name, item?.services?.first { $0.id == target.service }?.name, line?.option].compactMap { $0 }
         let calendar = site.calendar
         let window = target.window
         return OutlineHandlers.Deciders(pick: { choice in
@@ -329,6 +345,9 @@ extension OutlineHandlers.Deciders {
                 let times = choice.whens.enumerated().compactMap { place, when in when.flatMap(calendar.time(stated:)).map { (place, $0) } }
                 let free = times.filter { window?.admits(dayOffset: $0.1.dayOffset, time: $0.1.time) ?? true }
                 return free.min { $0.1 < $1.1 }.map { OutlineHandlers.Pick(index: $0.0, by: .code) }
+            }
+            if choice.kind == .count, let line {
+                return choice.options.firstIndex { $0.trimmingCharacters(in: .whitespaces) == "\(line.quantity)" }.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
             }
             let place = choice.options.firstIndex { option in names.contains { option == $0 || option.hasPrefix($0 + " ") } }
             return place.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
@@ -408,6 +427,32 @@ extension OutlineHandlers.Deciders {
             }
             return try await choose?(choice)
         })
+    }
+}
+
+extension OutlineHandlers.Deciders {
+    /// These deciders, each count they decide also told to `decided` (milestone 8, C6): an
+    /// option of a count choice, or a free count field's value, read as a whole number. On an
+    /// outlined site the count is Threshold's, by the local layer from the ask, and the order's
+    /// count at the signal is checked against it in the brief's place.
+    public func reportingCounts(to decided: @escaping @MainActor (Int) -> Void) -> OutlineHandlers.Deciders {
+        var deciders = self
+        if let pick {
+            deciders.pick = { choice in
+                let made = try await pick(choice)
+                if choice.kind == .count, let made, choice.options.indices.contains(made.index),
+                   let count = Int(choice.options[made.index].trimmingCharacters(in: .whitespaces)) { decided(count) }
+                return made
+            }
+        }
+        if let value {
+            deciders.value = { kind, field in
+                let made = try await value(kind, field)
+                if kind == .count, let count = made.flatMap({ Int($0.trimmingCharacters(in: .whitespaces)) }) { decided(count) }
+                return made
+            }
+        }
+        return deciders
     }
 }
 

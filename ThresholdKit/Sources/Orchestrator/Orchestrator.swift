@@ -218,6 +218,10 @@ public enum Orchestrator {
         /// A site behind a sign-in (milestone 8, C2): the agent has no room, and drives an outline
         /// Threshold draws from the real page in its own room. Nil: the agent drives the room.
         public var outline: OutlineOptions?
+        /// The person's pick, on the phone's "Which one?" sheet, for a choice on an outline whose
+        /// rows are the endpoint's own records (milestone 8, C6: a cinema's showtimes). Nil: such
+        /// a choice goes to the local layer, as any other.
+        public var chooser: (any Chooser)?
         /// The task's today: the draw's, and the booking site's week's. Nil for now.
         public var today: Date?
         /// A booking's entries drawn into the brief that disagree about the time of day are a
@@ -441,7 +445,9 @@ public enum Orchestrator {
                 options.family = routed.family.name
                 // A site behind a sign-in (C5: the clinic's portal) is never run unoutlined: every
                 // page of it holds private data.
-                if routed.family.signsIn, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
+                // A cinema's showtimes (C6) are the person's, picked on the phone: the agent sees
+                // none of their advisories.
+                if routed.family.signsIn || routed.family.showtimes, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
                 route = routed
             } catch let none as RunRoute.NoSite {
                 routeWire?.close()
@@ -505,7 +511,8 @@ public enum Orchestrator {
         let brief: RunBrief?
         // A kind with a brief by code on an outline (C5, a visit) has no run without the local
         // layer, whose absence would send the ask itself.
-        let byCode = options.outline != nil ? register.outlinedBrief : nil
+        // A cinema's (C6) is its own: the shop's register stays as milestone 5 measured it.
+        let byCode = options.outline != nil ? register.outlinedBrief ?? (family.showtimes ? RunShowtimes.brief : nil) : nil
         if byCode != nil, layer == nil {
             throw Refusal(description: "\(family.kind.article) on an outline needs the local layer: its brief is by code and its judge is the layer's")
         }
@@ -643,6 +650,8 @@ public enum Orchestrator {
             defer { chooser?.close() }
             // The run's sign-in, when the site has one (C3).
             var signIn: RunSignIn?
+            // The cinema's showtimes, when the person picks one on the phone (C6).
+            var showtimes: RunShowtimes?
             if let executors = options.executors {
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
@@ -675,6 +684,14 @@ public enum Orchestrator {
                     choose = { choice in try await made.pick(ask: ask, choice) }
                 }
                 outlineDeciders = .forRun(free: free, avoid: grants?.health?.hours, choose: choose)
+            }
+            // A cinema's showtimes go to the person on the phone (C6), each row from the
+            // cinema's own records; any other choice is decided as before.
+            if options.outline != nil, outlineDeciders != nil, let chooser = options.chooser, let site = endpoint.kit, site.spec.isCinema {
+                let made = RunShowtimes(chooser: chooser, site: site, task: options.task)
+                showtimes = made
+                let decided = outlineDeciders?.pick
+                outlineDeciders?.pick = made.wrapping(decided)
             }
             // The site's sign-in (C3): the iPhone's sign-ins entry for it, with Face ID, or a kit
             // account's stand-in in a scripted run. None: a password field stops the run.
@@ -756,6 +773,9 @@ public enum Orchestrator {
                 judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.kind.descriptor?.commits ?? true,
                                            today: options.today ?? startedAt)
             }
+            // On an outlined site the count is Threshold's (C6: the tickets, by the local layer
+            // from the ask), and the order's count at the signal is checked against it.
+            if let judging = judgment { outlineDeciders = outlineDeciders?.reportingCounts { judging.decide(count: $0) } }
             defer { judgment?.close() }
             var expectation = options.expectation
             // A kind that commits to nothing ends answered, unless the scenario stops.
@@ -783,7 +803,7 @@ public enum Orchestrator {
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink, linkLog: options.linkLog,
                         brief: brief, judgment: judgment, draw: draw, route: route, agents: agents, edges: edges, screen: runScreen,
                         pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal), catalog: family.catalog, outline: outline,
-                        chooser: chooser, signIn: signIn
+                        chooser: chooser, signIn: signIn, showtimes: showtimes?.asked.first ?? []
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
@@ -1056,6 +1076,11 @@ public enum Orchestrator {
                             run.note("the judgment turned down the scenario's expected pick at the signal \(down.times == 1 ? "once" : "\(down.times) times"); "
                                      + "\(down.stepsAfter) step\(down.stepsAfter == 1 ? "" : "s") after, \(down.claudeRequestsAfter) Claude request\(down.claudeRequestsAfter == 1 ? "" : "s")")
                         }
+                    }
+                    // A cinema's showtimes (C6): to the phone once as the cinema's own rows, the
+                    // pick alone back, selected on the real page, and the order made for it.
+                    if let showtimes {
+                        RunShowtimes.report(showtimes, signalled: endpoint.kit?.loggedSignals.last?.commitment, into: run)
                     }
                     // A sent message's reply (A7): that it came and when, from the endpoint's log.
                     if case .completed(_, .message)? = record.endState, let sent = endpoint.firstSignal {

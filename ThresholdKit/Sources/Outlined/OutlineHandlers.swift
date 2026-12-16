@@ -68,6 +68,17 @@ public final class OutlineHandlers {
         public var whens: [String?]
         /// The heading above it, for the local layer's and the phone's question.
         public var heading: String
+        /// Each option's link address as the page writes it, or nil (C6): what the run matches to
+        /// the endpoint's own records, so the phone's rows are typed, never the page's text.
+        public var targets: [String?]
+
+        public init(kind: Kind, options: [String], whens: [String?], heading: String, targets: [String?]? = nil) {
+            self.kind = kind
+            self.options = options
+            self.whens = whens
+            self.heading = heading
+            self.targets = targets ?? options.map { _ in nil }
+        }
     }
 
     public struct Pick: Sendable, Equatable {
@@ -281,7 +292,8 @@ public final class OutlineHandlers {
                 } else {
                     let heading = Self.heading(above: item.options[0], in: page)
                     guard let made = try await deciders.pick?(Choice(kind: item.kind, options: item.options.map { page.elements[$0].text },
-                                                                         whens: item.options.map { page.elements[$0].structure.when }, heading: heading)),
+                                                                         whens: item.options.map { page.elements[$0].structure.when }, heading: heading,
+                                                                         targets: item.options.map { page.elements[$0].structure.target })),
                           item.options.indices.contains(made.index) else {
                         throw Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read")
                     }

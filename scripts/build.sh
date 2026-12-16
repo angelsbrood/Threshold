@@ -233,10 +233,23 @@ print(paired, spent, peers)' "$material/link.jsonl")
     xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
     xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChanged
     # AUTH_SIM_ROUNDS: the rounds instead, such as "send:signIn" (milestone 8, C3: the clinic's sign-in)
-    # or "send:visit" (C5: the clinic's visit, with the note and summary from the seeded journal).
+    # or "send:visit" (C5: the clinic's visit, with the note and summary from the seeded journal),
+    # or "pick:showtimes" alone (C6: the cinema's showtimes as a choice, the journal's marks
+    # checked on the phone against the scenario's labels, the pick back alone; no Face ID).
     rounds=(${=AUTH_SIM_ROUNDS:-approve:order send:order late:order decline:order nomatch:order send:booking send:message send:form send:change})
     kinds=${(j:,:)${rounds[@]#*:}}
-    coproc "$bin" link serve --test --enroll --ask --ask-kinds "$kinds" --out "$material" 2>"$material/server.txt"
+    serving=(--ask --ask-kinds "$kinds")
+    others=(${rounds:#pick:showtimes})
+    if (( ${#others} == 0 )); then
+      serving=(--showtimes)
+    elif [[ $kinds == *showtimes* ]]; then
+      print -u2 "pick:showtimes rounds run on their own: AUTH_SIM_ROUNDS=\"pick:showtimes\""; exit 1
+    fi
+    # The scenario's labels: the rows the seeded journal's trigger check marks, and the row picked.
+    cinema=$repo/Eval/outlined/ostlemere-cinemas.json
+    marks=$(python3 -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["asks"][0]["marked"]))' "$cinema")
+    picked=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["asks"][0]["expects"]["lines"][0]["item"])' "$cinema")
+    coproc "$bin" link serve --test --enroll $serving --out "$material" 2>"$material/server.txt"
     server=$!
     trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT
     failures=0
@@ -252,7 +265,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
       : > "$log"
       # A visit (milestone 8, C5) reads the journal `journal-seed` wrote: the standing grant on.
       health=()
-      [[ $kind == visit ]] && health=(-ThresholdAuthSimHealth)
+      [[ $kind == visit || $kind == showtimes ]] && health=(-ThresholdAuthSimHealth)
+      [[ $kind == showtimes ]] && health+=(-ThresholdAuthSimMarks "$marks" -ThresholdAuthSimPick "$picked")
       xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
           -ThresholdPairSim "$payload" -ThresholdAuthSim "$mode" -ThresholdSeedHousehold $health 2>&1 |
         while IFS= read -r line; do
@@ -295,8 +309,18 @@ print(paired, spent, peers)' "$material/link.jsonl")
       kill $watchdog 2>/dev/null || true
       lines=$(<"$log")
       [[ $lines == *"PAIRSIM done"* ]] || { print -u2 "[auth-sim] FAIL $mode, $kind: the app didn't finish"; failures=$((failures + 1)); }
-      [[ $lines == *"AUTHSIM PASS the ask came"* ]] || { print -u2 "[auth-sim] FAIL $mode, $kind: no ask came"; failures=$((failures + 1)); }
       [[ $lines != *" FAIL "* ]] || failures=$((failures + 1))
+      if [[ $kind == showtimes ]]; then
+        # The cinema's (C6): the choice came, and the server's CHOICE line has the pick alone.
+        [[ $lines == *"AUTHSIM PASS the choice came"* ]] || { print -u2 "[auth-sim] FAIL $mode, $kind: no choice came"; failures=$((failures + 1)); }
+        for _ in {1..40}; do grep -q '^\[link\] CHOICE ' "$material/server.txt" && break; sleep 0.25; done
+        choice=$(grep '^\[link\] CHOICE ' "$material/server.txt" | tail -1)
+        print -u2 -r -- "[auth-sim] the server: ${choice:-no CHOICE line}"
+        [[ $choice == "[link] CHOICE picked: row 4 of 9, 0 dropped; the answer decoded as the pick alone"* ]] ||
+          { print -u2 "[auth-sim] FAIL $mode, $kind: the server's CHOICE line isn't the fourth row's pick, alone"; failures=$((failures + 1)); }
+        continue
+      fi
+      [[ $lines == *"AUTHSIM PASS the ask came"* ]] || { print -u2 "[auth-sim] FAIL $mode, $kind: no ask came"; failures=$((failures + 1)); }
       # The server's side: one more ASK line, and how it ended.
       for _ in {1..40}; do
         (( $(grep -c '^\[link\] ASK ' "$material/server.txt" || true) > asks_before )) && break

@@ -71,6 +71,7 @@ extension GroundFamily {
         }
         family.fromKit = true
         family.signsIn = spec.account != nil
+        family.showtimes = spec.isCinema
         family.catalog = [spec.name, spec.host] + spec.items.flatMap { item in [item.id, item.name] + (item.services ?? []).flatMap { [$0.id, $0.name] } }
         return family
     }

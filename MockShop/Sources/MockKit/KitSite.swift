@@ -355,7 +355,9 @@ final class KitState: Sendable {
             guard !session.basket.isEmpty else { return nil }
             let lines = session.basket.compactMap { line -> KitCommittedLine? in
                 guard let item = spec.item(line.item) else { return nil }
-                return KitCommittedLine(item: item.id, name: item.name, option: line.option, quantity: line.quantity, unitMinor: item.priceMinor)
+                // A showing's line names it whole (C6): the film, when tonight and which cinema.
+                let name = item.showing.map { "\(item.name), \($0.time) at \($0.site)" } ?? item.name
+                return KitCommittedLine(item: item.id, name: name, option: line.option, quantity: line.quantity, unitMinor: item.priceMinor)
             }
             let total = lines.reduce(0) { $0 + ($1.unitMinor ?? 0) * $1.quantity }
             return KitCommitment(kind: .order, party: spec.party, lines: lines, totalMinor: total, currency: currency)

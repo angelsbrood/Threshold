@@ -113,6 +113,9 @@
     "× %lld" : {
       "comment" : "An order line's quantity."
     },
+    "3D" : {
+      "comment" : "A cinema's advisory, in a sentence: the showing is in 3D."
+    },
     "A few questions" : {
       "comment" : "The question sheet's title when it asks about the profile and notes."
     },
@@ -480,6 +483,9 @@
     "First name" : {
       "comment" : "A vault field."
     },
+    "flashing lights" : {
+      "comment" : "A cinema's advisory, in a sentence: the showing has flashing lights."
+    },
     "Found on %@" : {
       "comment" : "A card's block header, read aloud: the site the answer was found on, by its address."
     },
@@ -627,6 +633,9 @@
     "Its values are deleted from this iPhone. Entries about it are kept." : {
       "comment" : "The confirmation before a delivery profile is removed."
     },
+    "Journal" : {
+      "comment" : "A mark on a showing: a typed advisory matches a trigger in the headache journal."
+    },
     "Judged" : {
       "comment" : "A grant limit's badge: decided by Apple's on-device model."
     },
@@ -674,6 +683,18 @@
     },
     "Mac" : {
       "comment" : "Settings: the row naming the paired Mac."
+    },
+    "Marks come from your headache journal on this iPhone. Only your pick goes to your Mac." : {
+      "comment" : "The choice sheet's footer under a cinema's showtimes, when the journal marked some."
+    },
+    "Might" : {
+      "comment" : "A mark on a showing: Apple's on-device model thinks it might set off a migraine."
+    },
+    "Might be bright or flashing: Apple's model on this iPhone read the title and format. The cinema didn't flag it." : {
+      "comment" : "Why a showing is marked Might, for light."
+    },
+    "Might be loud: Apple's model on this iPhone read the title and format. The cinema didn't flag it." : {
+      "comment" : "Why a showing is marked Might, for sound."
     },
     "Month" : {
       "comment" : "A picker for a payment card's expiry month."
@@ -976,6 +997,9 @@
     "Save" : {
       "comment" : "Saves a profile or a vault entry."
     },
+    "Says why this showing is marked." : {
+      "comment" : "The hint on a showing's mark on the choice sheet."
+    },
     "scripted" : {
       "comment" : "The test agent's engine, in a role's row: Researcher (scripted)."
     },
@@ -1143,6 +1167,28 @@
     },
     "The calendars you allow, on this iPhone" : {
       "comment" : "The grant's Looks At row, before iOS has allowed calendar access."
+    },
+    "The cinema notes %@ for this showing. Your headache journal on this iPhone noted bright or flashing light before ^[%lld migraine](inflect: true)." : {
+      "comment" : "Why a showing is marked Journal, for light. The first variable is the cinema's advisories; the second is a count.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The cinema notes %1$@ for this showing. Your headache journal on this iPhone noted bright or flashing light before ^[%2$lld migraine](inflect: true)."
+          }
+        }
+      }
+    },
+    "The cinema notes %@ for this showing. Your headache journal on this iPhone noted loud sound before ^[%lld migraine](inflect: true)." : {
+      "comment" : "Why a showing is marked Journal, for sound. The first variable is the cinema's advisories; the second is a count.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The cinema notes %1$@ for this showing. Your headache journal on this iPhone noted loud sound before ^[%2$lld migraine](inflect: true)."
+          }
+        }
+      }
     },
     "the date" : {
       "comment" : "Completes \"Your Mac gets …\" on the grant sheet, for an event."
@@ -1365,6 +1411,9 @@
     "Vault" : {
       "comment" : "Settings: the heading of the vault's section."
     },
+    "very loud sound" : {
+      "comment" : "A cinema's advisory, in a sentence: the showing is very loud."
+    },
     "Waiting for iOS…" : {
       "comment" : "The grant sheet's button while iOS asks for calendar access."
     },
@@ -1515,6 +1564,9 @@
     "Your details were sent." : {
       "comment" : "A task's detail: a release without Face ID (a test stub)."
     },
+    "Your headache journal checked ^[%lld showtime](inflect: true) and marked none. Nothing left your iPhone." : {
+      "comment" : "A task's detail: the Health grant's trigger check on a cinema's showtimes, none marked. The variable is a count."
+    },
     "Your headache journal checked a showing and marked nothing. Nothing left your iPhone." : {
       "comment" : "A task's detail: the Health grant's trigger check on one showing, unmarked."
     },
@@ -1526,6 +1578,9 @@
     },
     "Your headache journal isn't on for Threshold, so nothing was read." : {
       "comment" : "A task's detail: a Health grant asked while the standing grant is off."
+    },
+    "Your headache journal marked ^[%lld showtime](inflect: true). Nothing left your iPhone." : {
+      "comment" : "A task's detail: the Health grant's trigger check on a cinema's showtimes. The variable is a count."
     },
     "Your headache journal marked a showing that might set off a migraine. Nothing left your iPhone." : {
       "comment" : "A task's detail: the Health grant's trigger check marked one showing."

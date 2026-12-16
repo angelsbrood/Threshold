@@ -8,11 +8,15 @@ import Foundation
 // whole frame that trips would be withheld. Not Now is an answer with no pick.
 
 extension LinkWire {
-    /// Mac → phone: "Which one?", with up to three options.
+    /// Mac → phone: "Which one?", with up to twelve options (three until milestone 8, C6: a
+    /// cinema's showtimes).
     public struct ChoiceAsk: WireFrame, Equatable {
         public static let frameType = FrameType.choiceAsk
         /// The most options a choice holds.
-        public static let most = 3
+        public static let most = 12
+        /// Past three options, each text an option shows keeps this many bytes (its id keeps
+        /// `ChoiceOption.textLimit`), so twelve fit a frame; three or fewer are as before.
+        public static let manyTextLimit = 80
 
         public var request: UUID
         public var task: UUID
@@ -26,7 +30,8 @@ extension LinkWire {
         public init(request: UUID = UUID(), task: UUID, options: [ChoiceOption], dropped: Int = 0, expires: Date) {
             self.request = request
             self.task = task
-            self.options = Array(options.prefix(Self.most))
+            let kept = Array(options.prefix(Self.most))
+            self.options = kept.count > 3 ? kept.map { $0.cut(to: Self.manyTextLimit) } : kept
             self.dropped = dropped
             self.expires = expires
         }
@@ -78,9 +83,23 @@ extension LinkWire {
             self.dropped = dropped
         }
 
-        private enum CodingKeys: String, CodingKey { case request, pick, dropped }
+        private enum CodingKeys: String, CodingKey, CaseIterable { case request, pick, dropped }
 
+        /// Any key, to find one that isn't the answer's.
+        private struct AnyKey: CodingKey {
+            var stringValue: String
+            var intValue: Int? { nil }
+            init(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { nil }
+        }
+
+        /// An answer with any key but its three doesn't decode: the pick goes back alone, so a
+        /// mark or anything else planted beside it is refused (milestone 8, C6).
         public init(from decoder: any Decoder) throws {
+            let known = Set(CodingKeys.allCases.map(\.rawValue))
+            if let extra = try decoder.container(keyedBy: AnyKey.self).allKeys.first(where: { !known.contains($0.stringValue) }) {
+                throw DecodingError.dataCorrupted(.init(codingPath: [extra], debugDescription: "an answer carries its pick alone"))
+            }
             let container = try decoder.container(keyedBy: CodingKeys.self)
             request = try container.decode(UUID.self, forKey: .request)
             pick = try container.decodeIfPresent(String.self, forKey: .pick)

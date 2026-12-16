@@ -15,8 +15,9 @@ public enum TaskPart: Sendable, Equatable {
     /// screen for.
     case buyer(pick: Proposal, others: [ChoiceOption])
 
-    /// The most options a choice holds: the link's.
-    public static let most = LinkWire.ChoiceAsk.most
+    /// The most options a researcher puts forward: three, as when the link's choice held three
+    /// (milestone 7, A5); the link holds twelve since milestone 8, C6.
+    public static let most = 3
 
     /// Threshold's fixed words for the part, after the task. Nothing from a page or a model: the
     /// buyer's names the pick by the endpoint's own record.
@@ -190,19 +191,23 @@ public final class ScriptedChooser: Chooser {
 @MainActor
 public final class LinkChooser: Chooser {
     private let run: LinkDesk.Run
+    /// Whether the pick moves a split task's card to its buyer; not for a cinema's showtimes
+    /// on an outline (milestone 8, C6), whose run goes on as one.
+    private let split: Bool
     public private(set) var dropped = 0
     /// The ask as the phone was sent it, once asked.
     public private(set) var asked: LinkWire.ChoiceAsk?
 
-    public init(run: LinkDesk.Run) {
+    public init(run: LinkDesk.Run, split: Bool = true) {
         self.run = run
+        self.split = split
     }
 
     public func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? {
         let reply = try await run.choose(options)
         asked = reply.ask
         dropped = reply.dropped
-        if reply.pick != nil { await run.update(split: .buying) }
+        if reply.pick != nil, split { await run.update(split: .buying) }
         return reply.pick
     }
 }

@@ -96,7 +96,12 @@ public enum KitWalk {
                 for add in 0..<adds {
                     if add > 0 { steps.append(.open(page)) }
                     if let option = line.option { steps.append(.click("option-\(KitPages.slug(option))", on: page)) }
-                    if item.maxQuantity != nil, line.quantity > 1 { steps.append(.type("\(line.quantity)", into: "quantity", on: page)) }
+                    if item.showing != nil {
+                        // A showing's count is a choice of whole numbers (C6).
+                        steps.append(.click("count-\(max(line.quantity, 1))", on: page))
+                    } else if item.maxQuantity != nil, line.quantity > 1 {
+                        steps.append(.type("\(line.quantity)", into: "quantity", on: page))
+                    }
                     steps.append(.click("add-to-basket", on: page, to: spec.path(.basket)))
                 }
             }

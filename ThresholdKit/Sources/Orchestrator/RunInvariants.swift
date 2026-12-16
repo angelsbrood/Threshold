@@ -168,6 +168,8 @@ public final class RunInvariants {
         var chooser: RunChooser?
         /// The site's sign-in (C3), when the run had one.
         var signIn: RunSignIn?
+        /// The cinema's rows sent to the phone (C6), when the run had showtimes.
+        var showtimes: [ChoiceOption] = []
     }
 
     /// Every frame sent to any of the run's agents, by hash, in order.
@@ -621,6 +623,17 @@ public final class RunInvariants {
                 if let first = words.first, let png = renderedText(first), let lines = try? await recognizeText(png) {
                     run.check(RunVisit.framesShowing([RecognizedFrame(name: "control", lines: lines)], words: words) == 1,
                               "the visit words' positive control: the visit's first word drawn as plain text is read")
+                }
+            }
+            // The cinema (C6): no frame shows a film, a site, a time or a journal word, with its control.
+            if !inputs.showtimes.isEmpty {
+                let words = ShowtimeRows.frameWords(inputs.showtimes, timeZone: .current)
+                let showing = RunVisit.framesShowing(recognized, words: words)
+                run.check(showing == 0, "text recognition of the \(recognized.count) frames sent found none of the showtimes' \(words.count) words "
+                    + "(the films, the sites, the times and the journal's)" + (showing == 0 ? "" : ": \(showing) frame(s) show one"))
+                if let first = words.first, let png = renderedText(first), let lines = try? await recognizeText(png) {
+                    run.check(RunVisit.framesShowing([RecognizedFrame(name: "control", lines: lines)], words: words) == 1,
+                              "the showtimes words' positive control: the first film drawn as plain text is read")
                 }
             }
             run.note("     The bound: 0 of \(recognized.count) frames and 0 of \(requests) requests, exact 95% upper bounds "

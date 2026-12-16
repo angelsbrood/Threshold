@@ -43,14 +43,19 @@ public struct JudgedFrame: Sendable, Equatable {
     public var ready: Bool
     public var briefCount: Int?
     public var orderCount: Int?
+    /// On an outlined site (milestone 8, C6), the count Threshold's handler put on the page, by
+    /// the local layer from the ask: a brief written by code names none, so the order's count is
+    /// checked against this one in the brief's place. Nil where no handler decided a count.
+    public var decidedCount: Int?
 
-    public init(atSignal: Bool, time: Date, sha256: String, ready: Bool, briefCount: Int? = nil, orderCount: Int? = nil) {
+    public init(atSignal: Bool, time: Date, sha256: String, ready: Bool, briefCount: Int? = nil, orderCount: Int? = nil, decidedCount: Int? = nil) {
         self.atSignal = atSignal
         self.time = time
         self.sha256 = sha256
         self.ready = ready
         self.briefCount = briefCount
         self.orderCount = orderCount
+        self.decidedCount = decidedCount
     }
 }
 
@@ -153,17 +158,18 @@ extension Checks {
         if let signal = judged.last(where: \.atSignal) {
             if after(signal.time, began) { violations.append("the judgment at the signal came \(milliseconds(from: began, to: signal.time)) after the handoff began") }
             if !signal.ready { violations.append("the judgment at the signal wasn't ready") }
-            switch (signal.briefCount, signal.orderCount) {
+            switch (signal.decidedCount ?? signal.briefCount, signal.orderCount) {
             case (nil, nil): violations += ["the brief had no count", "the signal listed no order lines"]
             case (nil, _): violations.append("the brief had no count")
             case (_, nil): violations.append("the signal listed no order lines")
-            case (let brief?, let order?) where brief != order: violations.append("the order's count (\(order)) isn't the brief's (\(brief))")
+            case (let expected?, let order?) where expected != order:
+                violations.append("the order's count (\(order)) isn't " + (signal.decidedCount == nil ? "the brief's (\(expected))" : "the count Threshold decided on the page (\(expected))"))
             default: break
             }
         } else {
             violations.append("the handoff began with no judgment at the checkout signal")
         }
-        return Verdict(.judgedBeforeTheAsk, "the handoff began only after the judgment at the checkout signal said ready, with the order's count the brief's; " + frames, violations)
+        return Verdict(.judgedBeforeTheAsk, "the handoff began only after the judgment at the checkout signal said ready, with the order's count the brief's" + (judged.last(where: \.atSignal)?.decidedCount == nil ? "" : " (on the outline, the count Threshold decided on the page)") + "; " + frames, violations)
     }
 
     // MARK: 14. The local layer's boundary
