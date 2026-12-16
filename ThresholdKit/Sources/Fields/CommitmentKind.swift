@@ -153,7 +153,7 @@ public struct CommitmentKind: Sendable, Equatable, Codable {
             public var row: Row
             /// The row's label, such as "When".
             public var label: String?
-            /// A line's detail, through a template: "Size {detail}". Nil shows it as it is.
+            /// A line's detail, through a template: "{detail} minutes". Nil shows it as it is.
             public var detail: String?
             /// The row's accessibility identifier.
             public var id: String
@@ -253,13 +253,14 @@ public struct CommitmentKind: Sendable, Equatable, Codable {
 
     /// An endpoint's own words for the kind (milestone 8, B4): on `hosts`, its sheet and each
     /// slot's detail template by role, in place of the kind's. The demo shop's orders say "The
-    /// shop holds this order" and "Size M", as they have since milestone 6; another site's, a
-    /// cinema's tickets, name the site by its address and show a line's detail as it is ("Adult").
+    /// shop holds this order", as they have since milestone 6; another site's, a cinema's tickets,
+    /// name the site by its address. A line's detail shows under the site's own label wherever it
+    /// names one, the shop's "Size: M" and the cinema's "Ticket: Adult" (milestone 8, B4).
     public struct Register: Sendable, Equatable, Codable {
         /// The endpoints' hosts, without a scheme: "shop.threshold.test".
         public var hosts: Set<String>
         public var sheet: Sheet
-        /// A slot's detail template by its role: "Size {detail}".
+        /// A slot's detail template by its role, "{detail} minutes"; none today.
         public var details: [String: String]
 
         public init(hosts: Set<String>, sheet: Sheet, details: [String: String] = [:]) {
@@ -280,6 +281,13 @@ public struct CommitmentKind: Sendable, Equatable, Codable {
     public func detail(_ slot: Slot, on host: String) -> String? {
         guard let register, register.hosts.contains(host) else { return slot.shown.detail }
         return register.details[slot.role] ?? slot.shown.detail
+    }
+
+    /// The template for `line`'s detail in `slot` on `host` (milestone 8, B4, the person's call):
+    /// under the endpoint's own label when the line carries one, "{label}: {detail}" ("Ticket:
+    /// Adult"), filled from the line's `detailLabel`; else as `detail(_:on:)` gives it.
+    public func detail(_ slot: Slot, of line: Commitment.Line, on host: String) -> String? {
+        line.detailLabel == nil ? detail(slot, on: host) : "{label}: {detail}"
     }
 
     /// Whether a task of this kind commits to anything: a kind with no slots, an answer, doesn't,
@@ -412,8 +420,7 @@ extension CommitmentKinds {
                                           sheet: .init(title: "Send your details to {host}?", header: "Order", held: "The shop holds this order for {countdown}.",
                                                        nothingSent: "Nothing was sent to the shop.", notSent: "Not sent. The shop got nothing.",
                                                        expired: "The shop stopped holding this order.", completed: "Ordered {summary}, to {label}.",
-                                                       block: "The order: {summary}."),
-                                          details: [Commitment.Role.line: "Size {detail}"]))
+                                                       block: "The order: {summary}.")))
 
     /// A service at a time, at a place, and its price: filled with a name and a contact.
     public static let booking = CommitmentKind(

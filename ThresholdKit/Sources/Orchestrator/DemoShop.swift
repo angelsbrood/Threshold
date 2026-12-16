@@ -22,6 +22,9 @@ public enum DemoShop {
     public static let asked: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
     /// The currency the shop's prices are in. Its signal gives amounts in cents and names none.
     public static let currency = "USD"
+    /// What the shop calls a line's size: its product page's fieldset legend, as a kit site's
+    /// option label is its own (milestone 8, B4).
+    public static let sizeLabel = "Size"
 
     /// A value as it is, and as a form body or a URL would encode it.
     public static func encodings(_ value: String) -> [String] {
@@ -65,10 +68,11 @@ extension Commitment {
 }
 
 extension Commitment.Line {
-    /// A cart's line as an order's: the item's name, its size (none when the shop names none),
-    /// how many, and one's price.
+    /// A cart's line as an order's: the item's name, its size under the shop's label for it (none
+    /// when the shop names none), how many, and one's price.
     public init(cart line: CartLine) {
-        self.init(what: line.name, detail: line.size.isEmpty ? nil : line.size, quantity: line.quantity, unitMinor: line.unitPriceCents)
+        self.init(what: line.name, detail: line.size.isEmpty ? nil : line.size, quantity: line.quantity, unitMinor: line.unitPriceCents,
+                  detailLabel: line.size.isEmpty ? nil : DemoShop.sizeLabel)
     }
 }
 

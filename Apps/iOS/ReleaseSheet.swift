@@ -706,7 +706,7 @@ struct AskedCommitment: View {
         if let kind = commitment.kind.descriptor {
             Section {
                 ForEach(Array(kind.slots.enumerated()), id: \.offset) { _, slot in
-                    AskedSlot(slot: slot, detail: kind.detail(slot, on: host), parts: commitment.parts(slot.role), currency: commitment.total?.currency)
+                    AskedSlot(slot: slot, kind: kind, host: host, parts: commitment.parts(slot.role))
                 }
             } header: {
                 Text(KindWords.resource(kind.sheet(on: host).header))
@@ -716,20 +716,19 @@ struct AskedCommitment: View {
     }
 }
 
-/// One slot's parts, each in the row its descriptor names: a line counted and priced (an
-/// order's item), a line named (a booking's service), a value beside its label (a time, a
+/// One slot's parts, each in the row its descriptor names: a line counted (an order's item), a
+/// line named (a booking's service), a value beside its label (a time, a
 /// place, a recipient, a form's answer under its question), the person's own words (a
 /// message's text, hidden as the task's are while Threshold isn't in front, work item 8), or
 /// the total.
 private struct AskedSlot: View {
     @Environment(\.scenePhase) private var phase
     let slot: CommitmentKind.Slot
-    /// A line's detail template on this endpoint: the demo shop's "Size {detail}"; nil shows
-    /// the detail as it is.
-    let detail: String?
+    /// The kind and the endpoint's host, for a line's detail: under the site's own label,
+    /// "Ticket: Adult"; in the demo shop's register, "Size: M"; else as it is.
+    let kind: CommitmentKind
+    let host: String
     let parts: [Commitment.Part]
-    /// The total's currency, for a line's price.
-    let currency: String?
 
     var body: some View {
         ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
@@ -740,18 +739,15 @@ private struct AskedSlot: View {
     @ViewBuilder private func row(_ part: Commitment.Part) -> some View {
         switch (slot.shown.row, part.value) {
         case (.item, .line(let line)):
+            // Its count beside it, and no price (milestone 8, B4, the person's call): the only
+            // amount the sheet shows is the order's total, the endpoint's own, where a line's
+            // price was its unit price times its count, made on the phone and read as each.
             LabeledContent {
-                VStack(alignment: .trailing, spacing: 2) {
-                    if let price = price(of: line) {
-                        Text(verbatim: price)
-                            .foregroundStyle(.primary)
-                    }
-                    Text("× \(line.quantity ?? 1)", comment: "An order line's quantity.")
-                }
+                Text("Qty \(line.quantity ?? 1)", comment: "An order line's count, beside its name: \"Qty 2\".")
             } label: {
                 Text(verbatim: line.what)
                 if let detail = line.detail {
-                    Text(KindWords.resource(self.detail ?? "{detail}", ["detail": detail]))
+                    Text(KindWords.resource(kind.detail(slot, of: line, on: host) ?? "{detail}", ["detail": detail, "label": line.detailLabel ?? ""]))
                 }
             }
             .accessibilityElement(children: .combine)
@@ -809,12 +805,6 @@ private struct AskedSlot: View {
         case .count(let count): count.formatted()
         case .line(let line): line.what
         }
-    }
-
-    /// The line's price, its unit price times its quantity, when the endpoint named one.
-    private func price(of line: Commitment.Line) -> String? {
-        guard let unit = line.unitMinor, let currency else { return nil }
-        return Commitment.Total(minorUnits: unit * (line.quantity ?? 1), currency: currency).shown()
     }
 }
 

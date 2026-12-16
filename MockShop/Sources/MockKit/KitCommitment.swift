@@ -118,20 +118,24 @@ public struct KitCommitment: Sendable, Codable, Equatable {
     }
 }
 
-/// An order's line as committed: the item, its name, the option's value, how many, one unit's price.
+/// An order's line as committed: the item, its name, the option's value, how many, one unit's
+/// price, and the option's label, as the site's own record names it (its fieldset's legend,
+/// "Ticket"; milestone 8, B4), nil for a line with no option.
 public struct KitCommittedLine: Sendable, Codable, Equatable {
     public var item: String
     public var name: String
     public var option: String?
     public var quantity: Int
     public var unitMinor: Int?
+    public var optionLabel: String?
 
-    public init(item: String, name: String, option: String?, quantity: Int, unitMinor: Int?) {
+    public init(item: String, name: String, option: String?, quantity: Int, unitMinor: Int?, optionLabel: String? = nil) {
         self.item = item
         self.name = name
         self.option = option
         self.quantity = quantity
         self.unitMinor = unitMinor
+        self.optionLabel = optionLabel
     }
 }
 

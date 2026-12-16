@@ -455,9 +455,10 @@ final class Fixture {
             return
         }
         try? await Task.sleep(for: .milliseconds(400))
-        // As the kit cinema's checkout names the line: the showing whole, and the ticket type.
+        // As the kit cinema's checkout names the line: the showing whole, and the ticket type under
+        // its label (milestone 8, B4).
         let tickets = Commitment.Line(what: "\(row.name), \(showing.startsAt.formatted(date: .omitted, time: .shortened)) at \(showing.site)",
-                                      detail: "Adult", quantity: 2, unitMinor: row.priceCents ?? 0)
+                                      detail: "Adult", quantity: 2, unitMinor: row.priceCents ?? 0, detailLabel: "Ticket")
         let order = Commitment.order([tickets], total: Commitment.Total(minorUnits: 2 * (row.priceCents ?? 0), currency: "USD"))
         let endpoint = "http://\(row.host)"
         var release = Footprint.Release(endpoint: endpoint, profile: profile, fields: [.name, .email], fromDefault: [],
@@ -554,7 +555,7 @@ final class Fixture {
 
     /// The shop's checkout fields (the mock shop's form), and the order its signal names.
     nonisolated static let shopFields: [AutofillField] = [.name, .email, .tel, .streetAddress, .postalCode, .country, .ccName, .ccNumber, .ccExp, .ccCSC]
-    nonisolated static let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800),
+    nonisolated static let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800, detailLabel: "Size"),
                                                      Commitment.Line(what: "Canvas tote bag", detail: nil, quantity: 2, unitMinor: 1800)],
                                                     total: Commitment.Total(minorUnits: 5400, currency: "USD"))
 

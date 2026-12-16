@@ -110,9 +110,6 @@
     "^[%lld field](inflect: true) set" : {
       "comment" : "A delivery profile's row in the vault: how many of its fields hold a value."
     },
-    "× %lld" : {
-      "comment" : "An order line's quantity."
-    },
     "3D" : {
       "comment" : "A cinema's advisory, in a sentence: the showing is in 3D."
     },
@@ -931,6 +928,9 @@
     },
     "Profiles" : {
       "comment" : "The vault: the heading of the profiles (name, address and so on, kept behind Face ID), used for an order's delivery or a booking's or form's contact details."
+    },
+    "Qty %lld" : {
+      "comment" : "An order line's count, beside its name: \"Qty 2\"."
     },
     "Read from the site's own records, not from what a model said." : {
       "comment" : "The answer's block: where its rows came from."

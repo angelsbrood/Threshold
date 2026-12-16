@@ -188,15 +188,18 @@ struct CardDetail: View {
 
     /// A finished task's end in its kind's words, as its card's line says it (milestone 7, B4):
     /// "Found “Direct debit”, from …", "Ordered 2 × Canvas tote bag, $36.00, to Home.", "Sent a
-    /// message to Ash.", or nil for a kind without them.
+    /// message to Ash.", or nil for a kind without them. Where the sentence runs on into the
+    /// site's phrase, its first letter is lowered (milestone 8, B4: "Booked new concern or
+    /// symptom, …"; `SiteWords`).
     static func completed(_ card: LinkWire.Card, labels: [UUID: String]) -> LocalizedStringResource? {
         if let answer = card.footprint?.answer, let completed = answer.kind.descriptor?.sheet.completed {
-            return KindWords.resource(completed, ["summary": answer.subject, "host": answer.host])
+            return KindWords.resource(completed, ["summary": SiteWords.phrase(answer.subject, for: "summary", in: completed), "host": answer.host])
         }
         if let release = card.footprint?.committed.last, let commitment = release.commitment,
            let completed = commitment.kind.descriptor?.sheet(on: URL(string: release.endpoint)?.host() ?? release.endpoint).completed {
             let label = labels[release.profile] ?? String(localized: "a profile not on this iPhone")
-            return KindWords.resource(completed, commitment.words.merging(["summary": commitment.summary, "label": label]) { $1 })
+            let summary = SiteWords.phrase(commitment.summary, for: "summary", in: completed)
+            return KindWords.resource(completed, commitment.words.merging(["summary": summary, "label": label]) { $1 })
         }
         return nil
     }
@@ -488,8 +491,8 @@ private struct Footprints: View {
         // What it committed to, in the kind's words (milestone 7, B4): "The order: …", or a
         // message's words, hidden while Threshold isn't in front.
         if let commitment = release.commitment, let sheet = commitment.kind.descriptor?.sheet(on: URL(string: release.endpoint)?.host() ?? release.endpoint) {
-            Text(KindWords.resource(hidden ? sheet.blockHidden ?? sheet.block : sheet.block,
-                                    commitment.words.merging(["summary": commitment.summary]) { $1 }))
+            let block = hidden ? sheet.blockHidden ?? sheet.block : sheet.block
+            Text(KindWords.resource(block, commitment.words.merging(["summary": SiteWords.phrase(commitment.summary, for: "summary", in: block)]) { $1 }))
         }
     }
 

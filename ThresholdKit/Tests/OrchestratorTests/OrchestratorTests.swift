@@ -386,12 +386,15 @@ struct OrchestratorTests {
         let signal = ThresholdSignal(shop: shop)
         #expect(signal.sequence == shop.sequence && signal.time == shop.time && signal.session == shop.session)
         let order = signal.commitment
-        #expect(order == Commitment.order([.init(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800),
-                                           .init(what: "Plain black t-shirt", detail: "L", quantity: 2, unitMinor: 1800)],
+        // Each size under the shop's label for it, its product page's legend (milestone 8, B4),
+        // which the order's words don't read.
+        #expect(order == Commitment.order([.init(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800, detailLabel: "Size"),
+                                           .init(what: "Plain black t-shirt", detail: "L", quantity: 2, unitMinor: 1800, detailLabel: "Size")],
                                           total: .init(minorUnits: 5400, currency: "USD")))
         #expect(order.isShowable && order.count == 3 && order.description == "Plain white t-shirt M ×1, Plain black t-shirt L ×2, total $54.00")
-        // A line with no size has no detail, as the order had no size.
-        #expect(Commitment(cart: try Self.lines([(name: "Canvas tote bag", size: "", quantity: 1, cents: 1800)])).lines[0].detail == nil)
+        // A line with no size has no detail, as the order had no size, and no label.
+        let plain = Commitment(cart: try Self.lines([(name: "Canvas tote bag", size: "", quantity: 1, cents: 1800)])).lines[0]
+        #expect(plain.detail == nil && plain.detailLabel == nil)
         // A signal with nothing in it gives an order the phone can't show, so the run doesn't ask.
         #expect(!ThresholdSignal(shop: try Self.signal([], totalCents: 0)).commitment.isShowable)
     }

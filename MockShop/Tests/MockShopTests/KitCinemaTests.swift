@@ -28,8 +28,9 @@ struct KitCinemaTests {
         let result = try await KitSpecs.check(site, expect: KitExpect(lines: [Self.picked]))
         #expect(result.problems.isEmpty, "\(result.problems)")
         let made = try #require(result.confirmed)
+        // The ticket type under the label its page's fieldset shows (milestone 8, B4).
         #expect(made.commitment.lines == [KitCommittedLine(item: Self.picked.item, name: "Saltmarsh Summer, 7:15 PM at Ostlemere Millpond Lane", option: "Adult",
-                                                           quantity: 2, unitMinor: 1450)])
+                                                           quantity: 2, unitMinor: 1450, optionLabel: "Ticket")])
         #expect(made.commitment.totalMinor == 2900 && made.commitment.party == "Ostlemere Cinemas")
     }
 

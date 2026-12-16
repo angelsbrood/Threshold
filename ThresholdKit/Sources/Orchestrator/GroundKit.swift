@@ -151,7 +151,9 @@ extension Commitment.Kind {
 
 extension Commitment {
     /// A kit site's commitment as the phone shows it (milestone 7, B4: through its kind's
-    /// descriptor): each thing the kit names becomes a part in its role, an order's lines and a
+    /// descriptor), the only way one is made, for the signal, a hold and a confirmation alike, so
+    /// a line's label means the same in each: each thing the kit names becomes a part in its
+    /// role, an order's lines (with their options' labels, milestone 8, B4) and a
     /// booking's service as lines, what a form or a change is to by name, its time, its party
     /// (in the kind's first party slot: a booking's provider, a message's recipient, a form's
     /// recipient), its words, a form's answers under their labels, a change's reference and
@@ -162,7 +164,10 @@ extension Commitment {
         let total = kit.totalMinor.map { Total(minorUnits: $0, currency: kit.currency) }
         var when: DateInterval?
         if let start = kit.start, let end = kit.end, end >= start { when = DateInterval(start: start, end: end) }
-        var named: [Part] = kit.lines.map { Part(Role.line, .line(Line(what: $0.name, detail: $0.option, quantity: $0.quantity, unitMinor: $0.unitMinor))) }
+        // A line's option under its label, as the site's record names it (milestone 8, B4).
+        var named: [Part] = kit.lines.map {
+            Part(Role.line, .line(Line(what: $0.name, detail: $0.option, quantity: $0.quantity, unitMinor: $0.unitMinor, detailLabel: $0.optionLabel)))
+        }
         if let service = kit.service { named.append(Part(Role.line, .line(Line(what: service, detail: when.map { "\(Int($0.duration / 60)) minutes" })))) }
         if let name = kit.name { named.append(Part(Role.subject, .text(name))) }
         if let focus = kit.focus { named.append(Part(Role.focus, .text(focus))) }

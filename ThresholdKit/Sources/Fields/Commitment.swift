@@ -94,12 +94,16 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         public var quantity: Int?
         /// One item's price in the total's minor units, or nil when the endpoint names none.
         public var unitMinor: Int?
+        /// What the detail is, as the endpoint's own record names it: an option's label, "Ticket"
+        /// for "Adult" (milestone 8, B4). Nil when it names none; then the JSON has no key for it.
+        public var detailLabel: String?
 
-        public init(what: String, detail: String? = nil, quantity: Int? = nil, unitMinor: Int? = nil) {
+        public init(what: String, detail: String? = nil, quantity: Int? = nil, unitMinor: Int? = nil, detailLabel: String? = nil) {
             self.what = what
             self.detail = detail
             self.quantity = quantity
             self.unitMinor = unitMinor
+            self.detailLabel = detailLabel
         }
     }
 
@@ -375,18 +379,24 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
     }
 
     /// Why `held`, the commitment as the endpoint holds or took it, isn't this one, or nil when
-    /// it is: the same kind, the same lines (names, details, quantities and unit prices) in the
-    /// same order, the same other parts, and the same total when this one has one. The one rule
-    /// for the handoff's stop and the report's check (2026-12-08). The person's own words (a
-    /// message's text) are never quoted.
+    /// it is: the same kind, the same lines (names, details, quantities, unit prices and details'
+    /// labels) in the same order, the same other parts, and the same total when this one has one.
+    /// The one rule for the handoff's stop and the report's check (2026-12-08). The person's own
+    /// words (a message's text) are never quoted.
     public func mismatch(_ held: Commitment) -> String? {
         let descriptor = kind.descriptor
         let party = descriptor?.words.holder ?? "the endpoint's"
         guard held.kind == kind else { return "\(party) was \(held.kind.article), not \(kind.article)" }
         guard held.lines == lines else {
+            // The same lines under another label (milestone 8, B4): the report names the line and
+            // the label, since the commitment's words show no label and would read as the same.
+            let unlabelled = { (lines: [Line]) in lines.map { Line(what: $0.what, detail: $0.detail, quantity: $0.quantity, unitMinor: $0.unitMinor) } }
+            if unlabelled(held.lines) == unlabelled(lines), let line = zip(held.lines, lines).first(where: { $0.detailLabel != $1.detailLabel })?.0 {
+                return "\(party) option for \(line.what) was \(line.detailLabel ?? "none")"
+            }
             // The same lines at another price: the report names the line and its price, since
             // the commitment's words show no unit price.
-            let unpriced = { (lines: [Line]) in lines.map { Line(what: $0.what, detail: $0.detail, quantity: $0.quantity) } }
+            let unpriced = { (lines: [Line]) in lines.map { Line(what: $0.what, detail: $0.detail, quantity: $0.quantity, detailLabel: $0.detailLabel) } }
             if unpriced(held.lines) == unpriced(lines), let line = zip(held.lines, lines).first(where: { $0.unitMinor != $1.unitMinor })?.0 {
                 let currency = total?.currency ?? held.total?.currency
                 let price = line.unitMinor.map { minor in

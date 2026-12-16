@@ -359,7 +359,9 @@ final class KitState: Sendable {
                 guard let item = spec.item(swap?.item ?? line.item) else { return nil }
                 // A showing's line names it whole (C6): the film, when tonight and which cinema.
                 let name = item.showing.map { "\(item.name), \($0.time) at \($0.site)" } ?? item.name
-                return KitCommittedLine(item: item.id, name: name, option: line.option, quantity: line.quantity + (swap?.more ?? 0), unitMinor: item.priceMinor)
+                // The option's label is the item's own, the legend its page shows (milestone 8, B4).
+                return KitCommittedLine(item: item.id, name: name, option: line.option, quantity: line.quantity + (swap?.more ?? 0), unitMinor: item.priceMinor,
+                                        optionLabel: line.option == nil ? nil : item.option?.label)
             }
             let total = lines.reduce(0) { $0 + ($1.unitMinor ?? 0) * $1.quantity }
             return KitCommitment(kind: .order, party: spec.party, lines: lines, totalMinor: total, currency: currency)

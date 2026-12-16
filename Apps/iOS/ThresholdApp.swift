@@ -397,7 +397,7 @@ enum AuthSim {
         check(link.task(of: review.ask) != nil, "the sheet names the task, from its card")
         // What it commits to, before Face ID (2026-12-08): read off the screen itself, so it's the
         // sheet that shows it. The task's words name none of it. Every committing kind
-        // (milestone 8, B3): an order's items, sizes, prices and total; another kind's named parts.
+        // (milestone 8, B3): an order's items, sizes, counts and total; another kind's named parts.
         let commitment = review.ask.commitment, kind = commitment.kind.rawValue
         let screen = await screenText()
         func squashed(_ text: String) -> String { text.lowercased().filter { !$0.isWhitespace } }
@@ -405,21 +405,21 @@ enum AuthSim {
             let order = commitment
             check(order.isShowable && order.lines.count == 2 && order.total != nil, "the ask names the order: \(order.lines.count) lines and a total")
             let names = order.lines.filter { screen.contains(squashed($0.what)) }.count
-            // Each line's detail as the sheet shows it on this endpoint: the demo shop's "Size M",
-            // another site's as it is (milestone 8, B4).
-            let shown = order.kind.descriptor.flatMap { kind in kind.slot(Commitment.Role.line).flatMap { kind.detail($0, on: review.host) } } ?? "{detail}"
+            // Each line's detail as the sheet shows it on this endpoint: under the site's own label,
+            // "Ticket: Adult"; the demo shop's "Size: M"; else as it is (milestone 8, B4).
             let sizes = order.lines.filter { line in
-                line.detail.map { screen.contains(squashed(String(localized: KindWords.resource(shown, ["detail": $0])))) } ?? false
+                let shown = order.kind.descriptor.flatMap { kind in kind.slot(Commitment.Role.line).flatMap { kind.detail($0, of: line, on: review.host) } } ?? "{detail}"
+                return line.detail.map { screen.contains(squashed(String(localized: KindWords.resource(shown, ["detail": $0, "label": line.detailLabel ?? ""])))) } ?? false
             }.count
             let total = order.total.map { screen.contains(squashed($0.shown())) } ?? false
-            // Each line's price too (`threshold-release/4`): the shown price of the line, its unit
-            // price times its quantity.
-            let prices = order.lines.filter { line in
-                guard let unit = line.unitMinor, let quantity = line.quantity, let currency = order.total?.currency else { return false }
-                return screen.contains(squashed(Commitment.Total(minorUnits: unit * quantity, currency: currency).shown()))
+            // Each line's count (milestone 8, B4, the person's call): "Qty 2" beside its name, where
+            // the sheet showed a price the phone made, the unit price times the count; the only
+            // amount is the order's total, the endpoint's own.
+            let counts = order.lines.filter { line in
+                screen.contains(squashed(String(localized: LocalizedStringResource("Qty \(line.quantity ?? 1)", comment: "An order line's count, beside its name: \"Qty 2\"."))))
             }.count
-            check(review.stage == .waiting && names == order.lines.count && sizes == order.lines.count && prices == order.lines.count && total,
-                  "before Face ID, the screen shows the order: OCR read \(names) of \(order.lines.count) items, \(sizes) of their sizes, \(prices) of their prices, and \(total ? "the" : "no") total")
+            check(review.stage == .waiting && names == order.lines.count && sizes == order.lines.count && counts == order.lines.count && total,
+                  "before Face ID, the screen shows the order: OCR read \(names) of \(order.lines.count) items, \(sizes) of their sizes, \(counts) of their counts, and \(total ? "the" : "no") total")
         } else {
             let named: [String] = commitment.parts.compactMap { part in
                 switch part.value {

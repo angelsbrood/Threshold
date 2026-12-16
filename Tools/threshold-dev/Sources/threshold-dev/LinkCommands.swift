@@ -398,10 +398,11 @@ enum AskOnce {
     static let task = "Buy three t-shirts, one white in M and two black in L"
     nonisolated static let endpoint = "http://shop.threshold.test"
     nonisolated static let fields: [AutofillField] = [.ccCSC, .ccExp, .ccName, .ccNumber, .country, .email, .name, .postalCode, .streetAddress, .tel]
-    /// The order the ask names, as the shop's signal would: two lines of the catalog's, so the
-    /// sheet shows more than one, and the checkout's total.
-    nonisolated static let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800),
-                                         Commitment.Line(what: "Plain black t-shirt", detail: "L", quantity: 2, unitMinor: 1800)],
+    /// The order the ask names, as the shop's signal would: two lines of the catalog's, each size
+    /// under the shop's label for it (milestone 8, B4), so the sheet shows more than one, and the
+    /// checkout's total.
+    nonisolated static let order = Commitment.order([Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800, detailLabel: DemoShop.sizeLabel),
+                                         Commitment.Line(what: "Plain black t-shirt", detail: "L", quantity: 2, unitMinor: 1800, detailLabel: DemoShop.sizeLabel)],
                                         total: Commitment.Total(minorUnits: 5400, currency: "USD"))
 
     /// One committing kind's ask (milestone 8, B3): where it goes, the fields its site asks for

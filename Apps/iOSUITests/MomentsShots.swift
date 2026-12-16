@@ -48,6 +48,7 @@ final class MomentsShots: XCTestCase {
         "28-release-sign-in", "29-release-visit", "29-release-visit-content", "36-card-visit",
         "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
         "90-health-sheet", "92-card-health", "93-choice-showtimes", "94-choice-showtimes-why", "95-card-showtimes",
+        "96-release-tickets",
     ]
 
     /// The screens gated only at the largest text size: the one-part question sheets, full
@@ -337,6 +338,15 @@ final class MomentsShots: XCTestCase {
         let app = launch(.linked, extra: household)
         toRelease("Order a t-shirt and two totes for the studio, question, checkout", in: app)
         shoot("20-release-arrived", app)
+        // Each line's count beside it, the shop's "Size: M" under the t-shirt, and no price but
+        // the order's total (milestone 8, B4, the person's calls).
+        let lines = app.descendants(matching: .any).matching(identifier: "release.order.line")
+        for (index, (shown, what)) in [(["Size: M", "Qty 1"], "the t-shirt's line"), (["Qty 2"], "the totes' line")].enumerated() {
+            let line = lines.element(boundBy: index)
+            XCTAssert(reveal(line, in: app), what)
+            let label = line.exists ? line.label : ""
+            XCTAssert(shown.allSatisfy(label.contains) && !label.contains("$") && !label.contains("×"), "\(what): \(label)")
+        }
     }
 
     func test21ReleaseWithdrawn() {
@@ -442,11 +452,15 @@ final class MomentsShots: XCTestCase {
         XCTAssert(reveal(visit, in: app, down: true))
         open(visit, in: app)
         // In their order down What happened: at the largest sizes each is scrolled to.
+        // The booked line runs on into the clinic's reason in small letters (milestone 8, B4, the
+        // person's call): "Booked new concern or symptom, …", the rest as the clinic wrote it.
         for (line, what) in [("outline of 5 pages", "the outline's line"), ("Signed in to Ferrowyn Clinic", "the sign-in's line"),
-                             ("note and headache summary went to Ferrowyn Clinic", "the content's line")] {
+                             ("note and headache summary went to Ferrowyn Clinic", "the content's line"),
+                             ("Booked new concern or symptom, with Dr. Ada Quillfeather", "the booked line, run on")] {
             let text = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", line)).firstMatch
             XCTAssert(reveal(text, in: app, seconds: 30), what)
         }
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Booked New")).firstMatch.exists, "no capital mid-sentence")
         shoot("36-card-visit", app)
     }
 
@@ -694,8 +708,13 @@ final class MomentsShots: XCTestCase {
         let line = app.descendants(matching: .any)["release.order.line"].firstMatch
         XCTAssert(reveal(line, in: app), "the tickets' line")
         let label = line.exists ? line.label : ""
-        XCTAssert(label.contains("Adult") && !label.contains("Size"), "the ticket type as it is: \(label)")
-        XCTAssert(reveal(app.descendants(matching: .any)["release.order.total"].firstMatch, in: app), "the order's total")
+        // The ticket type as it is and the count, with no price (milestone 8, B4, the person's
+        // call): the only amount is the order's own total, the cinema's.
+        XCTAssert(label.contains("Ticket: Adult") && label.contains("Qty 2") && !label.contains("Size") && !label.contains("$") && !label.contains("×"),
+                  "the ticket type under the cinema's label, and the count: \(label)")
+        let total = app.descendants(matching: .any)["release.order.total"].firstMatch
+        XCTAssert(reveal(total, in: app), "the order's total")
+        XCTAssert(total.exists && total.label.contains("$29.00"), "the cinema's total for two")
     }
 
     /// Full Access with no calendar switched on (2026-12-09): Looks At says none yet, a switch

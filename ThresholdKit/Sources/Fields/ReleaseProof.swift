@@ -20,8 +20,12 @@ import Foundation
 /// length-prefixed; a time is its start and end in whole milliseconds since 1970 (two
 /// big-endian `Int64`s); money is its minor units (a big-endian `Int64`) and currency code
 /// (length-prefixed); a count is a big-endian `Int64`; a line is its name (length-prefixed),
-/// detail, quantity and unit price (each optional). An optional part is a byte, 0 when it's
-/// absent, or 1 and the part. Then the approval time in whole milliseconds since 1970, as a
+/// detail, quantity and unit price (each optional), then, only when it has one, its detail's
+/// label (milestone 8, B4: a 1 and the label, length-prefixed), so a release whose lines name
+/// none signs as before, byte for byte. That stays unambiguous because whatever follows a line
+/// part starts with a zero byte: the next part's role length, a big-endian `UInt32`, or the
+/// approval time, a big-endian `Int64` (until the year 2527). An optional part is a byte, 0
+/// when it's absent, or 1 and the part. Then the approval time in whole milliseconds since 1970, as a
 /// big-endian `Int64`. An ask for the person's own content (milestone 8, C5) appends the kinds it
 /// names (a count, then each kind's id, length-prefixed, sorted) after the time; an ask for none
 /// signs as before, byte for byte, and the words are never signed, as values aren't. A new kind
@@ -106,6 +110,11 @@ public enum ReleaseProof {
                 append(line.detail, to: &message)
                 append(line.quantity, to: &message)
                 append(line.unitMinor, to: &message)
+                // The detail's label, only when the line has one (milestone 8, B4).
+                if let label = line.detailLabel {
+                    message.append(1)
+                    append(Data(label.utf8), to: &message)
+                }
             }
         }
     }
