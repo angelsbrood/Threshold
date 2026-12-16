@@ -64,6 +64,13 @@ struct OutlineRendererTests {
         #expect(OutlineRenderer.words(.filledByThreshold) == "filled by Threshold")
         #expect(OutlineRenderer.words(.chosenByThreshold) == "chosen by Threshold")
         #expect(OutlineRenderer.words(.chosenByYou) == "chosen by you")
+        // A chosen link or button is the way on, and its chip says so; a chosen option, a filled
+        // field or words not shown don't.
+        #expect(OutlineRenderer.words(.chosenByThreshold, onLinkOrButton: true) == "chosen by Threshold: click it to go on")
+        #expect(OutlineRenderer.words(.chosenByYou, onLinkOrButton: true) == "chosen by you: click it to go on")
+        #expect(OutlineRenderer.words(.chosenByThreshold, onLinkOrButton: false) == "chosen by Threshold")
+        #expect(OutlineRenderer.words(.filledByThreshold, onLinkOrButton: true) == "filled by Threshold")
+        #expect(OutlineRenderer.words(.unlisted(nil), onLinkOrButton: true) == "▢")
         #expect(Set(OutlineFieldHint.allCases.map { OutlineRenderer.words($0) }).count == OutlineFieldHint.allCases.count)
     }
 }

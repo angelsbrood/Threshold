@@ -159,11 +159,21 @@ struct OutlineScreenTests {
         #expect(screen.outline?.elements[2].value == .chip(.chosenByThreshold) && screen.outline?.elements[3].value == .chip(.filledByThreshold))
         let field = try Self.point(screen, 3), button = try Self.point(screen, 6)
         await #expect(throws: Door.ActionError("Threshold fills this field")) { try await screen.act(.click(x: field.x, y: field.y, button: .left, count: 1)) }
-        await #expect(throws: Door.ActionError("Threshold handles this choice")) { try await screen.act(.click(x: button.x, y: button.y, button: .left, count: 1)) }
+        // The refusal points to the link chosen to go on (C6: Inkling missed it by a row, and stopped).
+        await #expect(throws: Door.ActionError("Threshold handles this choice: click the one chosen to go on")) {
+            try await screen.act(.click(x: button.x, y: button.y, button: .left, count: 1))
+        }
         #expect(site.calls.isEmpty)
         let link = try Self.point(screen, 2)
         try await screen.act(.click(x: link.x, y: link.y, button: .left, count: 1))
         #expect(site.calls == ["click 2"] && site.path == "/review")
+        // With nothing chosen to go on (an option chosen on the page), the refusal names none.
+        let unchosen = FakeSite()
+        unchosen.handled = [6: .handledElsewhere]
+        let plain = OutlineScreen(site: unchosen, list: try Self.probeList(), origin: unchosen.origin)
+        _ = try await plain.screenshot()
+        let other = try Self.point(plain, 6)
+        await #expect(throws: Door.ActionError("Threshold handles this choice")) { try await plain.act(.click(x: other.x, y: other.y, button: .left, count: 1)) }
     }
 
     @Test("Scrolling moves the outline's window and reads nothing")

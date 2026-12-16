@@ -29,6 +29,19 @@ public enum OutlineRenderer {
         }
     }
 
+    /// The words after a chosen link's or button's chip: it's the way on, the agent's to click
+    /// (milestone 8, C6: Claude and Inkling read "chosen by Threshold" on the clinic's chosen time
+    /// as done already, and stopped there looking for another way on).
+    public static let goOnWords = "click it to go on"
+
+    /// A chip as drawn after a link or a button: a chosen one says it's the way on.
+    public static func words(_ chip: OutlineChip, onLinkOrButton: Bool) -> String {
+        switch chip {
+        case .chosenByThreshold, .chosenByYou: onLinkOrButton ? words(chip) + ": " + goOnWords : words(chip)
+        case .unlisted, .filledByThreshold: words(chip)
+        }
+    }
+
     public static func words(_ hint: OutlineFieldHint) -> String {
         switch hint {
         case .date: "a date"
@@ -94,14 +107,14 @@ public enum OutlineRenderer {
                 let used = draw(label, in: context, at: CGPoint(x: x + 12, y: baseline), font: font(18, bold: true), color: gray(0), width: row.rect.width - 24)
                 stroke(CGRect(x: x, y: row.rect.minY + 4, width: used + 24, height: row.rect.height - 8), in: context, width: focused ? 3 : 1.5)
                 if case .chip(let chip) = element.value {
-                    draw(words(chip), in: context, at: CGPoint(x: x + used + 40, y: baseline), font: font(18, italic: true), color: gray(0.35))
+                    draw(words(chip, onLinkOrButton: true), in: context, at: CGPoint(x: x + used + 40, y: baseline), font: font(18, italic: true), color: gray(0.35))
                 }
             case .link:
                 let used = draw(label, in: context, at: CGPoint(x: x, y: baseline), font: font(18), color: gray(0), width: row.rect.width)
                 context.setFillColor(gray(0))
                 context.fill(CGRect(x: x, y: baseline + 20, width: used, height: 1.5))
                 if case .chip(let chip) = element.value {
-                    draw(words(chip), in: context, at: CGPoint(x: x + used + 16, y: baseline), font: font(18, italic: true), color: gray(0.35))
+                    draw(words(chip, onLinkOrButton: true), in: context, at: CGPoint(x: x + used + 16, y: baseline), font: font(18, italic: true), color: gray(0.35))
                 }
                 if focused { stroke(row.rect.insetBy(dx: -4, dy: 2), in: context, width: 3) }
             case .field(let kind):
