@@ -18,7 +18,9 @@
 #                                its fixture: a made-up Mac in memory, with no network
 #   scripts/build.sh journal-seed  the demo headache journal written into the Simulator's Health
 #                                under Threshold's own source, through iOS's Health sheet
-#   scripts/build.sh strings     syncs the iPhone app's String Catalogs (Apps/iOS's and its Live
+#   scripts/build.sh journal-delete  Threshold's own journal samples deleted from the Simulator's
+#                                Health, none of its own read back (after journal-seed)
+#   scripts/build.sh strings    syncs the iPhone app's String Catalogs (Apps/iOS's and its Live
 #                                Activity's, Apps/iOSActivity's) with their code: a command-line
 #                                build extracts but doesn't write them
 #   scripts/build.sh moments     the five moments' screens (MomentsShots), each with the
@@ -591,7 +593,11 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # iOS's Health sheet, and the app writes the demo journal under its own source and reads it
     # back through the broker's source. The seed's line, counts only, comes from the app's
     # container. Simulator Debug builds only; the person's iPhone is seeded at the sitting.
+    # Booted first: a test that boots a shut-down Simulator shuts it down again when it ends,
+    # before the line can be read from the container.
     device=$(simulator unfolded)
+    xcrun simctl boot "$device" 2>/dev/null || true
+    xcrun simctl bootstatus "$device" -b >&2
     xcodebuild test -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS \
       -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$apps_data" \
       -only-testing:Threshold-iOS-UITests/JournalSeedTests >&2
@@ -600,6 +606,21 @@ print(paired, spent, peers)' "$material/link.jsonl")
     [[ -s $report ]] || { print -u2 "[journal-seed] no line from the seed"; exit 1; }
     print -u2 -r -- "[journal-seed] $(<"$report")"
     grep -q '^JOURNALSEED wrote' "$report"
+    ;;
+  journal-delete)
+    # The journal's delete (milestone 8, C7; the sitting's last step on the person's iPhone):
+    # the app, launched with the argument, deletes Threshold's own samples of the journal's
+    # types and reads back none of its own. After journal-seed, whose allowing covers it.
+    device=$(simulator unfolded)
+    xcrun simctl boot "$device" 2>/dev/null || true
+    xcrun simctl bootstatus "$device" -b >&2
+    report="$(xcrun simctl get_app_container "$device" moon.Threshold data)/Documents/journal-delete.txt"
+    rm -f "$report"
+    xcrun simctl launch --terminate-running-process "$device" moon.Threshold -ThresholdDeleteJournal >/dev/null
+    for _ in {1..30}; do [[ -s $report ]] && break; sleep 1; done
+    [[ -s $report ]] || { print -u2 "[journal-delete] no line from the delete"; exit 1; }
+    print -u2 -r -- "[journal-delete] $(<"$report")"
+    grep -q '^JOURNALDELETE removed [0-9]*; read back 0 headaches, 0 nausea, 0 nights' "$report"
     ;;
   strings)
     # The words (milestone 6): exporting the localizations writes the code's strings into the
@@ -690,7 +711,7 @@ PY
     esac
     ;;
   *)
-    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|grant-sim|ui-tests|journal-seed|moments|strings|vault-check|mac-app|ios-app [simulator|device]"
+    print -u2 "usage: scripts/build.sh host|guest|ios-tests|link-sim|pair-sim|auth-sim|grant-sim|ui-tests|journal-seed|journal-delete|moments|strings|vault-check|mac-app|ios-app [simulator|device]"
     exit 64
     ;;
 esac

@@ -24,10 +24,12 @@ struct ThresholdApp: App {
     init() {
         #if DEBUG
         VaultCheck.runIfAsked()
+        // The journal's seed and delete: the Simulator's, and the person's iPhone at the sitting
+        // (decision 8).
+        JournalSeed.runIfAsked()
         #endif
         #if DEBUG && targetEnvironment(simulator)
         CalendarSeed.runIfAsked()
-        JournalSeed.runIfAsked()
         #endif
     }
 
