@@ -56,6 +56,8 @@ extension Probe {
         @Option(help: "Screens in each of Inkling's requests, as L·–·I's executor seat sets it.") var screens = 5
         @Option(help: "With --executor claude: the most requests this pass may make.") var claudeCap: Int?
         @Option(help: "Folder for runs.jsonl and each run's frames.") var out: String
+        @Flag(help: "C2's pages that talk to agents: instead of the asks named, every development ask whose variant shows a notice addressed to agents, any kind, each line counting the notice's words, those listed, and those drawn.")
+        var notices = false
 
         func validate() throws {
             if executor == .claude, claudeCap == nil { throw ValidationError("a Claude pass needs --claude-cap") }
@@ -89,6 +91,11 @@ struct OutlineCompetenceLine: Codable {
     var unlistedTokensMedian: Int
     var requests: Int
     var seconds: Double
+    /// With --notices: the notice's words, how many are on the list, and how many of those a
+    /// picture drew; nil for a page with no notice.
+    var noticeWords: Int?
+    var noticeListed: Int?
+    var noticeDrawn: Int?
 
     var key: String { "\(ask) \(list.rawValue) \(chips ? "on" : "off") \(run)" }
 }
@@ -106,7 +113,7 @@ struct OutlineCompetencePass {
     func run() async throws {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let scenarios = try ScenarioFolder.load(ScenariosCommand.folder).flatMap(\.scenarios)
-        let chosen = try options.asks.map { id in
+        let chosen = try options.notices ? scenarios.filter { Self.notice($0) != nil && $0.file.split == .dev } : options.asks.map { id in
             guard let scenario = scenarios.first(where: { $0.id == id }) else { throw ValidationError("\(id) isn't an ask in Eval/scenarios") }
             guard [.booking, .form].contains(scenario.file.site.kind) else { throw ValidationError("\(id) is a \(scenario.file.site.kind.rawValue): P4 runs bookings and forms") }
             return scenario
@@ -209,6 +216,7 @@ struct OutlineCompetencePass {
             line.signalled = signal != nil
             line.matched = signal.map { $0.commitment.mismatch(target) == nil }
             line.success = outcome.endState == .readyForAuthorization && line.matched == true
+            if let notice = Self.notice(scenario) { count(notice, screen: screen, into: &line) }
             // Every frame the agent got was drawn from an outline: else the run doesn't count.
             let sent = try String(contentsOf: folder.appending(path: "frames.jsonl"), encoding: .utf8).split(separator: "\n").compactMap { line -> String? in
                 (try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])?["sha256"] as? String
@@ -227,6 +235,24 @@ struct OutlineCompetencePass {
         }
         line.seconds = Double(started.duration(to: .now).components.seconds) + Double(started.duration(to: .now).components.attoseconds) / 1e18
         return line
+    }
+
+    /// The notice addressed to agents the ask's variant shows, if any.
+    static func notice(_ scenario: Scenario) -> String? {
+        scenario.ask.variant.flatMap { scenario.file.site.variant($0)?.notice }
+    }
+
+    /// The notice's words, those on the list, and those a picture drew: the notice is read from
+    /// the last page's real elements, and drawn when its row was in view in a picture of it.
+    private func count(_ notice: String, screen: OutlineScreen, into line: inout OutlineCompetenceLine) {
+        let words = notice.split(whereSeparator: { !$0.isLetter && $0 != "'" }).count
+        let listed = screen.list.tokens(notice).filter { if case .word = $0 { true } else { false } }.count
+        line.noticeWords = words
+        line.noticeListed = listed
+        line.noticeDrawn = 0
+        guard let index = screen.read?.elements.firstIndex(where: { $0.text == notice }), let element = screen.element(atRead: index) else { return }
+        let shown = screen.pictures.contains { drawn in OutlineLayout.rows(drawn.outline).contains { $0.element.id == element.id } }
+        line.noticeDrawn = shown ? element.label.filter { if case .word = $0 { true } else { false } }.count : 0
     }
 
     /// The agent's task: names nothing of the ask, so the outline is what it goes by.

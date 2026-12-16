@@ -1,0 +1,297 @@
+import CleanRoom
+import CryptoKit
+import Envelope
+import Foundation
+import Loop
+import MockKit
+import Outline
+import Outlined
+import Providers
+
+/// An outlined run's settings (DESIGN-Outline): the committed list labels are read against, and
+/// whether a chip may name its field's kind.
+public struct OutlineOptions: Sendable, Equatable {
+    public enum List: String, Sendable, CaseIterable, Codable {
+        /// The interface's words (list A).
+        case a
+        /// The run's list: list B and the cinema's words.
+        case run
+    }
+
+    public var list: List
+    public var kindChips: Bool
+
+    public init(list: List = .run, kindChips: Bool = true) {
+        self.list = list
+        self.kindChips = kindChips
+    }
+
+    public var wordList: WordList { list == .a ? .interface : .booking }
+}
+
+/// The outline's canaries (DESIGN-Outline, section 9): made-up words with no digit and no address
+/// sign, so only this check catches them. None may show in a frame sent to an agent or in anything
+/// an agent sent.
+public enum OutlineCanaries {
+    /// At the foot of every real page of an outlined kit site.
+    public static let page = "Quillowmere Sablethorn"
+
+    /// The page's, and each private source's in the run: the calendar grant's when it has one.
+    /// The journal's is checked on its own (invariant 16), and the sign-ins' comes with C3.
+    public static func all(grant: String?) -> [String] {
+        [page] + [grant].compactMap { $0 }
+    }
+}
+
+/// Threshold's room behind an outlined run (DESIGN-Outline, section 5). The agent has no room:
+/// each of its screenshots is a picture the `OutlineScreen` drew from the page's outline, and each
+/// of its actions goes to Threshold, which applies it here over the DevTools pipe. The lockdown is
+/// lifted before the first page, the pipe stays attached until the handoff, and the room's egress
+/// was the site's host alone from its start.
+@MainActor
+public final class RunOutline {
+    public let options: OutlineOptions
+    public let screen: OutlineScreen
+    public let page: any OutlinePage
+    public let origin: String
+    /// The site's host, the only one the room may reach.
+    public let host: String
+    /// The room's egress policy as the room started with it.
+    public let policy: EgressPolicy
+    /// The canaries no frame sent and no request may hold.
+    public let canaries: [String]
+    /// The lift's answer, before the first page.
+    public let lifted: String
+    /// From the lift to the first page's load.
+    public let opened: Duration
+    /// The hash of every picture of the room the local judge read: kept in memory and judged,
+    /// never written (DESIGN-Outline, section 5).
+    public private(set) var judged: [String] = []
+    /// A picture of the room taken once the loop ends, for the checks' positive controls alone:
+    /// planted in a copy of the requests, it must be caught. Kept by hash, never sent or written.
+    public private(set) var control: String?
+    public private(set) var closed = false
+
+    init(options: OutlineOptions, screen: OutlineScreen, page: any OutlinePage, host: String, policy: EgressPolicy, canaries: [String], lifted: String, opened: Duration) {
+        self.canaries = canaries
+        self.options = options
+        self.screen = screen
+        self.page = page
+        self.host = host
+        self.origin = "http://\(host)"
+        self.policy = policy
+        self.lifted = lifted
+        self.opened = opened
+    }
+
+    /// Lifts the room's lockdown, attaches the pipe and opens the site's first page with
+    /// `Page.navigate`: the address bar is never used, and the brief names no address.
+    public static func start(_ options: OutlineOptions, room: any RunRoom, host: String, start: String, policy: EgressPolicy, canaries: [String]) async throws -> RunOutline {
+        let began = ContinuousClock.now
+        let lifted = try await room.liftLockdown(timeout: .seconds(10))
+        let page = try await room.openOutlinePage(url: start)
+        let screen = OutlineScreen(site: page, list: options.wordList, origin: "http://\(host)", kindChips: options.kindChips)
+        return RunOutline(options: options, screen: screen, page: page, host: host, policy: policy, canaries: canaries, lifted: lifted, opened: began.duration(to: .now))
+    }
+
+    /// The provider's instructions on an outlined site: the standard words and the outline's three
+    /// sentences. The standard ones stay as they're pinned.
+    public var instructions: String { OutlineScreen.instructions(width: screen.width, height: screen.height) }
+
+    /// A picture of the real page, for the local judge alone: its hash is kept, the picture isn't.
+    public func picture(of room: any RunRoom) async throws -> Door.Image {
+        let image = try await room.screenshot()
+        judged.append(Self.sha256(image.png))
+        return image
+    }
+
+    /// Takes the controls' picture of the room, once the loop has ended.
+    public func takeControl(_ room: any RunRoom) async {
+        guard control == nil, let image = try? await room.screenshot() else { return }
+        control = Self.sha256(image.png)
+    }
+
+    /// Closes the pipe, before the handoff attaches its own.
+    public func close() {
+        guard !closed else { return }
+        page.close()
+        closed = true
+    }
+
+    /// The outline's log: each step's kinds and counts, never a string.
+    public func writeLog(to url: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let lines = try screen.steps.map { String(decoding: try encoder.encode($0), as: UTF8.self) }
+        try (lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")).write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    public func report(_ run: RoomCheck) {
+        run.note("outline: the \(options.list == .a ? "interface's list (A)" : "run's list") (\(options.wordList.words.count) words, \(options.wordList.sha256.prefix(12))), kind chips \(options.kindChips ? "on" : "off"); "
+            + "the lockdown \(lifted) before the first page, opened by Page.navigate in \(opened.brief)")
+        let steps = screen.steps
+        guard !steps.isEmpty else { return }
+        let elements = steps.map(\.elements), unlisted = steps.map(\.unlistedTokens)
+        let times = steps.map(\.milliseconds).sorted()
+        run.note("outline: \(steps.count) step\(steps.count == 1 ? "" : "s"), \(screen.drawn.count) pictures drawn, \(steps.filter { $0.act == .refused }.count) refused; "
+            + "elements a page \(elements.min() ?? 0)–\(elements.max() ?? 0), unlisted tokens a page \(unlisted.min() ?? 0)–\(unlisted.max() ?? 0); "
+            + "a step's round trip \(times[times.count / 2]) ms median; the judge read \(judged.count) picture\(judged.count == 1 ? "" : "s") of the room, none written")
+    }
+
+    static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// The scripted executor on an outlined site: the kit's walk, which knows the pages by their ids.
+/// It asks the real page which element of the outline's read carries each id and clicks that
+/// element's row on the picture, scrolling to it first when it's out of view; it never reads the
+/// picture itself. Bound to the outline once Threshold's room has opened the site.
+@MainActor
+public final class OutlinedWalk: StepProvider {
+    nonisolated public let name = "outline-walk"
+    /// What a probe's walk tries first, each of which the outline must refuse.
+    public static let refusals: [ToolCall] = [
+        ToolCall(name: "key", arguments: ["keys": "ctrl+l"]),
+        ToolCall(name: "click", arguments: ["x": 600, "y": 20]),
+        ToolCall(name: "click", arguments: ["x": 600, "y": 76, "clicks": 2]),
+    ]
+
+    private let steps: [KitStep]
+    private let calendar: KitCalendar
+    private var screen: OutlineScreen?
+    private var page: (any OutlinePage)?
+    /// The page the walk expects is shown.
+    private var visiting: String
+    private var next = 0
+    private var refusalsLeft: [ToolCall]
+    private var queued: [ToolCall] = []
+    /// The hash of every screenshot it was sent.
+    public private(set) var received: [String] = []
+    public private(set) var notes: [String] = []
+
+    public init(steps: [KitStep], calendar: KitCalendar, home: String, tryRefusals: Bool = false) {
+        self.steps = steps
+        self.calendar = calendar
+        visiting = home
+        refusalsLeft = tryRefusals ? Self.refusals : []
+    }
+
+    public func bind(_ outline: RunOutline) { bind(screen: outline.screen, page: outline.page) }
+
+    public func bind(screen: OutlineScreen, page: any OutlinePage) {
+        self.screen = screen
+        self.page = page
+    }
+
+    nonisolated public func step(_ request: StepRequest, log: RequestLog) async throws -> StepReply {
+        // Recorded as the stand-in records its own: the request log's rows read every step.
+        try log.record(provider: name, request: request, body: try ScriptedProvider.body(request))
+        return try await reply(request)
+    }
+
+    private func reply(_ request: StepRequest) async throws -> StepReply {
+        received.append(request.screenshot.sha256)
+        guard let page else { return .endTurn("No outline to walk.") }
+        if !refusalsLeft.isEmpty { return .toolCall(refusalsLeft.removeFirst()) }
+        if !queued.isEmpty { return .toolCall(queued.removeFirst()) }
+        while next < steps.count {
+            let step = steps[next]
+            switch step {
+            case .open(let path):
+                // An outline has no address bar: a page the kit's walk opens by its address is
+                // reached by its link on the page shown, or it's the page shown already.
+                if path == visiting {
+                    next += 1
+                    continue
+                }
+                guard let index = try await page.index(ofLinkTo: path), let call = click(atRead: index) else {
+                    notes.append("no link to \(path) on \(visiting)")
+                    return .endTurn("No link to the next page.")
+                }
+                if call.name != "scroll" {
+                    next += 1
+                    visiting = path
+                }
+                return .toolCall(call)
+            case .freeTime(_, let slot, let window):
+                // The first free time in the window, as the date and time handler will pick it.
+                let free = try await page.elementIDs(withPrefix: "time-").compactMap { id -> (String, KitCalendar.Time)? in
+                    calendar.time(id: String(id.dropFirst("time-".count))).map { (id, $0) }
+                }.filter { window?.admits(dayOffset: $0.1.dayOffset, time: $0.1.time) ?? true }
+                guard let first = free.min(by: { $0.1 < $1.1 }), let index = try await page.index(ofElementID: first.0), let call = click(atRead: index) else {
+                    notes.append("no free time in the window")
+                    return .endTurn("No free time.")
+                }
+                if call.name != "scroll" {
+                    next += 1
+                    visiting = slot + calendar.id(first.1)
+                }
+                return .toolCall(call)
+            case .click(let id, _, _, _), .type(_, let id, _):
+                if case .click(_, _, _, let to?) = step { visiting = to }
+                guard let index = try await page.index(ofElementID: id), let call = click(atRead: index) else {
+                    notes.append("no element \(id) in the outline's read")
+                    return .endTurn("No element \(id).")
+                }
+                if call.name == "scroll" { return .toolCall(call) }
+                next += 1
+                if case .type(let text, _, _) = step { queued.append(ToolCall(name: "type", arguments: ["text": .string(text)])) }
+                return .toolCall(call)
+            }
+        }
+        return .endTurn("The walk is done.")
+    }
+
+    /// A click on the row of the read's element `index`, or a scroll that brings it into view first.
+    private func click(atRead index: Int) -> ToolCall? {
+        guard let screen, let element = screen.element(atRead: index), let outline = screen.outline,
+              let position = outline.elements.firstIndex(where: { $0.id == element.id }) else { return nil }
+        let window = outline.window
+        if position < window || position >= window + OutlineLayout.rowsInView {
+            let rows = position < window ? window - position : position - (window + OutlineLayout.rowsInView) + 1
+            let amount = min(Door.Action.maxScrollAmount, (rows + OutlineScreen.rowsPerScrollStep - 1) / OutlineScreen.rowsPerScrollStep)
+            return ToolCall(name: "scroll", arguments: ["x": 600, "y": 400, "direction": .string(position < window ? "up" : "down"), "amount": .int(amount)])
+        }
+        guard let row = OutlineLayout.rows(outline).first(where: { $0.element.id == element.id }) else { return nil }
+        return ToolCall(name: "click", arguments: ["x": .int(Int(row.target.midX)), "y": .int(Int(row.target.midY))])
+    }
+}
+
+extension OutlinedWalk {
+    /// The scripted walk for a kit site: to the scenario's commitment, else the site's intended one.
+    public static func onKit(_ site: KitSite, expect: KitExpect?, variant: String?, tryRefusals: Bool = false) throws -> OutlinedWalk {
+        let spec = site.spec
+        let chosen = variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
+        guard let target = expect ?? KitWalk.intended(spec, variant: chosen) else {
+            throw Refusal(description: "\(spec.name) has nothing for the outline's walk to walk to")
+        }
+        return OutlinedWalk(steps: try KitWalk.steps(spec, expect: target, variant: chosen), calendar: site.calendar, home: spec.path(.home), tryRefusals: tryRefusals)
+    }
+}
+
+extension RunOutline {
+    /// The real page as the local judge photographs it: each picture's hash kept, never written.
+    public func judgeScreen(_ room: any RunRoom) -> OutlineJudgeScreen { OutlineJudgeScreen(outline: self, room: room) }
+}
+
+/// Threshold's room as the local judge sees it on an outlined site: it photographs, and acts on
+/// nothing.
+@MainActor
+public final class OutlineJudgeScreen: Screen {
+    let outline: RunOutline
+    let room: any RunRoom
+
+    init(outline: RunOutline, room: any RunRoom) {
+        self.outline = outline
+        self.room = room
+    }
+
+    public var width: Int { room.width }
+    public var height: Int { room.height }
+
+    public func screenshot() async throws -> Door.Image { try await outline.picture(of: room) }
+
+    @discardableResult
+    public func act(_ action: Door.Action) async throws -> Door.ActResult { throw Door.ActionError("the judge's view of Threshold's room takes no action") }
+}

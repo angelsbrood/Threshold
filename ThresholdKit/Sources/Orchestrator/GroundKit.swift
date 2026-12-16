@@ -53,7 +53,7 @@ extension GroundFamily {
                             walls: KitWalk.walls(spec, expect: target, variant: chosen).map { ScriptedWall(id: $0.id, says: $0.says) }) { family, log, start in
             // The scenario's variant, unless the run names one.
             let site = try await KitSite.start(spec: spec, log: log, options: KitSite.Options(reportsLayout: start.reportsLayout, variant: start.variant ?? chosen?.name,
-                                                                                             today: start.today ?? Date()))
+                                                                                             today: start.today ?? Date(), canary: start.pageCanary))
             calendar.set(site.calendar)
             return GroundEndpoint(site, family: family, signal: { ThresholdSignal(kit: $0, as: kind) }, answer: { site in
                 site.shown.map { item in

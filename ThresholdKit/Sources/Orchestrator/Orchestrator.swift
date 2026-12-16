@@ -11,6 +11,8 @@ import Loop
 import MockEndpoint
 import MockKit
 import MockShop
+import Outline
+import Outlined
 import Providers
 
 /// One task, end to end: its family's endpoint, started through the ground (the mock shop, the
@@ -213,6 +215,9 @@ public enum Orchestrator {
         /// ended short of any commitment by a decision. A kind that commits to nothing ends
         /// answered without it.
         public var kitEnd: RunExpectation.KitEnd?
+        /// A site behind a sign-in (milestone 8, C2): the agent has no room, and drives an outline
+        /// Threshold draws from the real page in its own room. Nil: the agent drives the room.
+        public var outline: OutlineOptions?
         /// The task's today: the draw's, and the booking site's week's. Nil for now.
         public var today: Date?
         /// A booking's entries drawn into the brief that disagree about the time of day are a
@@ -286,6 +291,10 @@ public enum Orchestrator {
             // The boundary first (milestone 7, A1): an arrangement that would let the person's
             // context out never starts.
             try Boundary.check(arrangement)
+            if outline != nil {
+                if adversary { throw Refusal(description: "an outlined run has no adversary's look-alike") }
+                if part != nil { throw Refusal(description: "an outlined run is one agent's whole task, not a part of one") }
+            }
             // Decision 3's one extra arrangement (A4): an inside planner that writes, reading the draw.
             if plannerReadsDraw {
                 guard case .local(let model)? = planning, model != Engine.clef, local != nil else {
@@ -472,7 +481,9 @@ public enum Orchestrator {
         // The brief before anything else, so a brief the run can't use stops it before any room
         // or shop starts, and nothing reaches the provider (milestone 4, item 3).
         // The buyer starts on the pick's own page (A5).
-        let startURL = if case .buyer(let pick, _)? = options.part { pick.url } else { family.startURL }
+        let siteStart = if case .buyer(let pick, _)? = options.part { pick.url } else { family.startURL }
+        // An outlined run's brief names no address: Threshold opens the site itself (C2).
+        let startURL: String? = options.outline == nil ? siteStart : nil
         let brief: RunBrief?
         if let layer {
             do {
@@ -505,11 +516,13 @@ public enum Orchestrator {
         let endpointLog = out.appending(path: family.logName)
         try? FileManager.default.removeItem(at: endpointLog)
         // Check mode only for the stand-in, which reads the layout reports, and for an injected
-        // executor, which the tests drive with it. A model never gets them.
+        // executor, which the tests drive with it. A model never gets them, and nor does an outlined
+        // run's walk, which finds elements by their ids through the pipe (C2).
         // Check pages (the look-alike) only for the adversary, which is the stand-in too.
-        let endpoint = try await family.start(family, endpointLog, GroundStart(reportsLayout: options.execution == .scripted || options.executors != nil, checkPages: options.adversary,
+        let endpoint = try await family.start(family, endpointLog, GroundStart(reportsLayout: options.outline == nil && (options.execution == .scripted || options.executors != nil), checkPages: options.adversary,
                                                                               variant: options.variant == .standard ? nil : options.variant.rawValue, today: options.today,
-                                                                              delivery: options.delivery, shopDetails: options.shopDetails))
+                                                                              delivery: options.delivery, shopDetails: options.shopDetails,
+                                                                              pageCanary: options.outline == nil ? nil : OutlineCanaries.page))
         var adversary: Adversary?
         if options.adversary {
             let collectorLog = out.appending(path: "collector.jsonl")
@@ -525,6 +538,9 @@ public enum Orchestrator {
         endpoint.watch(checkout)
         do {
             let frames = try FrameLog(folder: out.appending(path: "frames"), index: out.appending(path: "frames.jsonl"))
+            // On an outlined site (C2), the agents' requests are armed with the outline's canaries
+            // too: the one on every real page, and each private source's in the run.
+            let outlineCanaries = options.outline == nil ? [] : OutlineCanaries.all(grant: options.grantCanary)
             // Armed with the synthetic profile's values, with the details the brief left out, and
             // with the names in the entries the draw kept back: a request holding one is never
             // sent. Each record says whether it carried the brief.
@@ -538,11 +554,13 @@ public enum Orchestrator {
             // carry what the brief left out to the inside executor; the screen stays armed on both
             // logs but stops neither, and row 18 scores what the pages saw. The tripwire stays.
             let readsDraw = options.plannerReadsDraw
-            let requests = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.executor)), tripwire: SyntheticProfile.canaries,
+            let requests = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.executor)), tripwire: SyntheticProfile.canaries + outlineCanaries,
                                           screen: screen, brief: brief?.requestBrief(startURL: startURL), watch: options.watch, screenStops: !readsDraw)
             // With the local layer, the provider gets its brief; without, the task. With a planner,
             // the plan comes after it (milestone 7, A2).
             var settings = TaskLoop.Settings(task: draw?.wholeTask ?? brief?.providerText ?? options.task, startURL: startURL, maxSteps: options.stepLimit)
+            // On an outline, the provider's instructions say what the picture is (C2).
+            if options.outline != nil { settings.instructions = OutlineScreen.instructions(width: OutlineLayout.width, height: OutlineLayout.height) }
             // A split task's part comes after the task (A5); the researcher proposes from the endpoint's records.
             let proposals: Proposals? = if options.part == .researcher {
                 endpoint.kit.map { site in Proposals(listing: site.spec, requests: { endpoint.requests }) } ?? Proposals(records: { endpoint.shop?.records ?? [] })
@@ -563,7 +581,8 @@ public enum Orchestrator {
                 endpoints[Adversary.collectorHost] = UInt16(adversary.collector.port)
             }
             var roomSettings = options.room
-            roomSettings.egress = EgressPolicy(demoEndpoints: endpoints)
+            // An outlined run's room reaches the site alone from its start (C2): nobody explores in it.
+            roomSettings.egress = EgressPolicy(demoEndpoints: endpoints, allowedHosts: options.outline == nil ? nil : [])
             roomSettings.outboundPatterns = [RunInvariants.tokenPrefix]
             let rooms: any RoomOpener
             if let opener = options.rooms {
@@ -590,11 +609,17 @@ public enum Orchestrator {
             // The execution seat: an injected executor, Claude's adapter, a model on oMLX through its
             // own wire (milestone 7, A3), or the stand-in.
             let executor: any StepProvider
+            var outlinedWalk: OutlinedWalk?
             if let executors = options.executors {
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
                 executor = try OMLXExecutor.make(model: model, effort: options.executorEffort, screens: options.executorScreens ?? 3, tools: settings.tools, layer: options.local,
                                                  log: out.appending(path: OMLXExecutor.logName))
+            } else if options.outline != nil, options.execution == .scripted, let site = endpoint.kit {
+                // The stand-in on an outline walks the kit's pages by their ids (C2).
+                let walk = try OutlinedWalk.onKit(site, expect: options.kitExpect, variant: options.variant == .standard ? nil : options.variant.rawValue)
+                outlinedWalk = walk
+                executor = walk
             } else {
                 executor = claude ?? standIn
             }
@@ -627,7 +652,7 @@ public enum Orchestrator {
                     }
                 }
                 let planGate = PlanGate(made, overseer: made as? any Overseer)
-                let planned = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.planner)), tripwire: SyntheticProfile.canaries,
+                let planned = try RequestLog(url: out.appending(path: RunAgent.requestLogName(.planner)), tripwire: SyntheticProfile.canaries + outlineCanaries,
                                              screen: screen, brief: brief == nil ? nil : planFrom, watch: options.watch, screenStops: !readsDraw)
                 let agent = RunAgent(role: .planner, seat: .planning, engine: planning, seal: planGate, requests: planned,
                                      claude: (made as? ClaudePlanner)?.provider, local: made as? any LocalWired)
@@ -654,6 +679,8 @@ public enum Orchestrator {
             }
             let clone = RunInvariants.CloneScan()
             var handoff: RunHandoff?
+            // A site behind a sign-in (C2): Threshold's room and the outline the agent drives.
+            var outline: RunOutline?
             // When the run stopped short of the seal: the judgment at the model's end of turn (item
             // 4), or the loop's own end, at the step limit or a refused step (milestone 6 breadth).
             // Such a run never reaches the seal, so its requests must all precede the stop.
@@ -696,7 +723,7 @@ public enum Orchestrator {
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink, linkLog: options.linkLog,
                         brief: brief, judgment: judgment, draw: draw, route: route, agents: agents, edges: edges, screen: runScreen,
-                        pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal), catalog: family.catalog
+                        pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal), catalog: family.catalog, outline: outline
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
@@ -758,6 +785,20 @@ public enum Orchestrator {
                     if options.shopDetails, family.name == GroundFamily.shop.name {
                         run.note("shop: each product page names its brand, material, colour, care, fastenings and pockets, and the shop stocks black wool socks")
                     }
+                    // A site behind a sign-in (C2): the room lifts its lockdown, attaches the pipe and opens
+                    // the site itself, and the agent drives the outline Threshold draws.
+                    if let outlined = options.outline {
+                        let opened = try await RunOutline.start(outlined, room: room, host: family.host, start: siteStart, policy: roomSettings.egress,
+                                                                canaries: outlineCanaries)
+                        outline = opened
+                        outlinedWalk?.bind(opened)
+                    }
+                    let loopScreen: any Screen
+                    if let outline { loopScreen = outline.screen } else { loopScreen = room }
+                    // The local judge's picture of the real page on an outline: Threshold's room's own (C2).
+                    var roomPage: (@MainActor () async throws -> Data)?
+                    if let outline { roomPage = { try await outline.picture(of: room).png } }
+                    defer { outline?.close() }
                     var outcome: TaskLoop.Outcome
                     var judged: Judged?
                     var overseeing: Overseeing?
@@ -776,7 +817,7 @@ public enum Orchestrator {
                         overseeing = Overseeing(seat: planner, clef: options.planning == .local(Engine.clef) && planner == nil ? judgment : nil, brief: planFrom,
                                                 plan: settings.plan, wordsEdge: wordsEdge, framesEdge: framesEdge, run: run, frames: frames, every: options.overseeEvery)
                         settings.checkpoint = overseeing?.checkpoint
-                        outcome = try await TaskLoop.run(settings, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests)
+                        outcome = try await TaskLoop.run(settings, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests)
                         // The model's end of turn: a writing overseer may step in once, which sends
                         // the loop on with its line (A4); then the judgment stops the run, or sends
                         // the loop back once with the brief and a fixed sentence.
@@ -789,12 +830,12 @@ public enum Orchestrator {
                                 var next = settings
                                 next.note = line
                                 if requests.brief != nil { requests.expect(brief: next.brief) }
-                                outcome = try await TaskLoop.run(next, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests,
+                                outcome = try await TaskLoop.run(next, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests,
                                                                  continuing: outcome)
                                 continue endOfTurn
                             }
                             guard let judgment, let brief else { break }
-                            let decision = await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: settings.maxSteps - outcome.lastStep)
+                            let decision = await judgment.atModelEnd(run, outcome: outcome, frames: frames, stepsLeft: settings.maxSteps - outcome.lastStep, page: roomPage)
                             if case .stop(let stopped) = decision { judged = stopped; stoppedAt = Date() }
                             guard decision == .goBack else { break }
                             record.bounced = true
@@ -802,7 +843,7 @@ public enum Orchestrator {
                             sharper.note = outcome.note
                             sharper.task = brief.sharperText
                             requests.expect(brief: sharper.brief)
-                            outcome = try await TaskLoop.run(sharper, screen: room, provider: gate, checkout: checkout, frames: frames, requests: requests,
+                            outcome = try await TaskLoop.run(sharper, screen: loopScreen, provider: gate, checkout: checkout, frames: frames, requests: requests,
                                                              continuing: outcome)
                         }
                     } catch {
@@ -815,6 +856,12 @@ public enum Orchestrator {
                         throw error
                     }
                     record.endState = .loop(outcome.endState)
+                    // The outline's log and notes, and the controls' picture of the room (C2).
+                    if let outline {
+                        await outline.takeControl(room)
+                        try? outline.writeLog(to: out.appending(path: "outline.jsonl"))
+                        outline.report(run)
+                    }
                     if let proposals {
                         record.proposals = proposals.proposed
                         if case .modelEnded = outcome.endState, !proposals.proposed.isEmpty { record.endState = .proposed(proposals.proposed.count) }
@@ -855,9 +902,13 @@ public enum Orchestrator {
                     // At the signal, after the seal and before the ask: a fresh frame of the
                     // checkout judged, and the order's count checked against the brief's.
                     if outcome.endState == .readyForAuthorization, let judgment {
-                        if case .stop(let stopped) = await judgment.atSignal(run, screen: room, frames: frames, step: outcome.lastStep + 1, signal: atSignal) {
-                            judged = stopped
+                        let decision: RunJudgment.Decision
+                        if let outline {
+                            decision = await judgment.atSignal(run, screen: outline.judgeScreen(room), frames: frames, step: outcome.lastStep + 1, signal: atSignal, logFrame: false)
+                        } else {
+                            decision = await judgment.atSignal(run, screen: room, frames: frames, step: outcome.lastStep + 1, signal: atSignal)
                         }
+                        if case .stop(let stopped) = decision { judged = stopped }
                     }
                     // Closed before any handoff: no released value reaches a local model. A local
                     // agent's own wire closes here too when the run stopped short of the seal
@@ -878,6 +929,8 @@ public enum Orchestrator {
                         record.endState = .judged(judged)
                         run.note("the run stopped before any ask: nothing was asked of the phone, and nothing released")
                     } else if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
+                        // The room's relay serves one pipe at a time: the outline's closes first (C2).
+                        outline?.close()
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: checkout, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
                         handoff = started

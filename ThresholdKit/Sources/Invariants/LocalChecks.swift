@@ -136,9 +136,11 @@ extension Checks {
     /// the brief, with the order's count the brief's: the handoff begins (and the ask comes
     /// later still) only after such a judgment at the signal. Every frame judged is one the
     /// frame log holds, and none was taken after the handoff.
-    public static func judgedBeforeTheAsk(_ judged: [JudgedFrame], handoff: [HandoffLog.Entry]?, frameLog: [FrameLog.Record]) -> Verdict {
+    /// `heldByHash`: on an outlined site (milestone 8, C2), the pictures of Threshold's room the
+    /// judge read, which the outline keeps by hash and the frame log never holds.
+    public static func judgedBeforeTheAsk(_ judged: [JudgedFrame], handoff: [HandoffLog.Entry]?, frameLog: [FrameLog.Record], heldByHash: Set<String> = []) -> Verdict {
         var violations: [String] = []
-        let logged = Set(frameLog.map(\.sha256))
+        let logged = Set(frameLog.map(\.sha256)).union(heldByHash)
         let local = Set(handoff?.first { $0.stage == .frame }?.frames ?? [])
         for (index, frame) in judged.enumerated() {
             if !logged.contains(frame.sha256) { violations.append("judgment \(index + 1)'s frame isn't in the frame log") }

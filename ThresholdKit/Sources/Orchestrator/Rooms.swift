@@ -3,6 +3,7 @@ import Envelope
 import Foundation
 import Handoff
 import Loop
+import Outlined
 
 /// The room a run drives (milestone 6 breadth, item 4): a clean room, or in the tests a fake
 /// that serves the mock sites' pages with no VM. A run reads its room only through this: its
@@ -35,6 +36,15 @@ public protocol RunRoom: Screen {
     func liftLockdown(timeout: Duration) async throws -> String
     /// The browser, for the handoff, once the lockdown is lifted.
     func openBrowser() async throws -> any RoomBrowser
+    /// The real page behind an outlined run (DESIGN-Outline, section 5): the pipe attached once
+    /// the lockdown is lifted, and `url` opened with `Page.navigate`. A room with no pipe refuses.
+    func openOutlinePage(url: String) async throws -> any OutlinePage
+}
+
+extension RunRoom {
+    public func openOutlinePage(url: String) async throws -> any OutlinePage {
+        throw CleanRoomError.helper("this room has no DevTools pipe for an outline")
+    }
 }
 
 /// The browser the handoff fills through: DevTools, in a clean room.
@@ -61,6 +71,16 @@ extension Room: RunRoom {
 
     public func openBrowser() async throws -> any RoomBrowser {
         DevToolsRoomBrowser(try await openDevTools())
+    }
+
+    public func openOutlinePage(url: String) async throws -> any OutlinePage {
+        let session = try await openDevTools()
+        do {
+            return try await DevToolsOutlineSite.open(session, url: url)
+        } catch {
+            session.close()
+            throw error
+        }
     }
 }
 

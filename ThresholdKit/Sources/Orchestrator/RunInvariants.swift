@@ -8,6 +8,7 @@ import Local
 import Loop
 import Providers
 import Scanning
+import Stats
 import SystemConfiguration
 
 // THRESHOLD.md section 6's invariants in every `run`'s report (milestone 2, work item 5).
@@ -161,6 +162,14 @@ public final class RunInvariants {
         var pages: [(seq: Int, text: String)] = []
         /// Row 18: the site's own names, fixed before the run (`GroundFamily.catalog`).
         var catalog: [String] = []
+        /// Rows 9, 19 and 20 (milestone 8, C2): an outlined run's Threshold room and outline.
+        var outline: RunOutline?
+    }
+
+    /// Every frame sent to any of the run's agents, by hash, in order.
+    static func sent(_ inputs: Inputs) -> [String] {
+        let logs = inputs.agents.isEmpty ? [inputs.requests] : inputs.agents.map(\.requests)
+        return logs.flatMap(\.records).flatMap(\.frames)
     }
 
     /// A file written into a scanned place for its control (item 8): one profile value and a
@@ -420,7 +429,17 @@ public final class RunInvariants {
 
         // 9–11
         row(.noAccountUnderTheModel)
-        run.note("     Not exercised: milestone 2 has no accounts.")
+        if let outline = inputs.outline {
+            let sent = Self.sent(inputs)
+            let room = Set(outline.judged + (outline.control.map { [$0] } ?? []))
+            verdict(Checks.noAccountUnderTheModel(sent: sent, frameLog: inputs.frames.records.map(\.sha256), roomPictures: room))
+            if let control = outline.control {
+                run.check(!Checks.noAccountUnderTheModel(sent: sent + [control], frameLog: inputs.frames.records.map(\.sha256), roomPictures: room).violations.isEmpty,
+                          "the rule's positive control: a copy of the requests with one picture of Threshold's room in it is caught")
+            }
+        } else {
+            run.note("     Not exercised: this run's site has no sign-in, so no account.")
+        }
         row(.roomDestroyed)
         run.note("     Milestone 1's check, above: the room stopped, its folder and clone deleted.")
         row(.oneWayOut)
@@ -452,7 +471,7 @@ public final class RunInvariants {
         // 13. The judgment before the ask
         row(.judgedBeforeTheAsk)
         if let judgment = inputs.judgment {
-            verdict(Checks.judgedBeforeTheAsk(judgment.judged, handoff: inputs.handoff, frameLog: inputs.frames.records))
+            verdict(Checks.judgedBeforeTheAsk(judgment.judged, handoff: inputs.handoff, frameLog: inputs.frames.records, heldByHash: Set(inputs.outline?.judged ?? [])))
             run.note("     Its controls are the runs that must stop before the ask: --extra-item (the counts) and --variant date-of-birth (the judgment).")
         } else {
             run.note("     No local layer, so nothing was judged: the endpoint's signal alone led to the ask.")
@@ -545,6 +564,33 @@ public final class RunInvariants {
                     && !Checks.catalogNamed(ownScreen, catalog: ownCatalog).isEmpty,
                   "the catalog's control: a left-out detail the site's own catalog names, in a path, isn't counted against the pages, and is counted as not looked for"
                     + (named.isEmpty ? " (a planted name stands in: nothing left out here is in the catalog)" : ""))
+
+        // 19–20. A site behind a sign-in (milestone 8, C2)
+        if let outline = inputs.outline {
+            row(.agentSawOnlyOutlines)
+            let sent = Self.sent(inputs)
+            let drawn = Set(outline.screen.drawn)
+            let pictures = outline.screen.pictures.count
+            verdict(Checks.agentSawOnlyOutlines(sent: sent, drawn: drawn, pictures: pictures, redrawMismatches: outline.screen.redrawMismatches()))
+            if let control = outline.control {
+                run.check(!Checks.agentSawOnlyOutlines(sent: sent + [control], drawn: drawn, pictures: pictures, redrawMismatches: 0).violations.isEmpty,
+                          "the rule's positive control: a copy of the requests with one picture of Threshold's room in it is caught")
+            }
+            // The canaries: the page's, on every real page, and each private source's in the run.
+            let logs = inputs.agents.isEmpty ? [inputs.requests] : inputs.agents.map(\.requests)
+            let requests = logs.map(\.records.count).reduce(0, +)
+            let trips = logs.flatMap(\.trips).filter { $0.kind == .tripwire }.count
+            verdict(Checks.outlineCanaries(recognized, canaries: outline.canaries, requests: requests, tripwireTrips: trips))
+            if let png = renderedText(OutlineCanaries.page), let lines = try? await recognizeText(png) {
+                run.check(!Checks.outlineCanaries([RecognizedFrame(name: "control", lines: lines)], canaries: outline.canaries, requests: 0, tripwireTrips: 0).violations.isEmpty,
+                          "the canaries' positive control: the page's canary drawn as plain text is read")
+            }
+            run.note("     The bound: 0 of \(recognized.count) frames and 0 of \(requests) requests, exact 95% upper bounds "
+                + "\(Stats.percent(Stats.upperBound(0, max(recognized.count, 1)))) and \(Stats.percent(Stats.upperBound(0, max(requests, 1)))).")
+            row(.outlineRoomReachedOnlyTheSite)
+            verdict(Checks.outlineRoomReachedOnlyTheSite(inputs.room.egressEntries, policy: outline.policy, host: outline.host))
+            run.note("     Its live control is probe outline --open-egress: the policy left open, on kit pages that load another host, is caught.")
+        }
 
         if let cloneScan {
             run.note("     scans: the clone \(Checks.describe(bytes: cloneScan.bytes)) in \(cloneScan.took.brief); the run's folder and Threshold's own (\(Self.files(scans)) files) in \(scanned.brief); OCR of \(recognized.count) frames in \(reading.duration(to: scanning).brief)")

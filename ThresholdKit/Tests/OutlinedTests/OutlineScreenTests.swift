@@ -194,4 +194,45 @@ struct OutlineScreenTests {
         let second = Set(try #require(screen.outline).elements.map(\.id))
         #expect(first.isDisjoint(with: second))
     }
+
+    /// A long list of links: a times page, one of which Threshold chose.
+    final class LongSite: OutlineSite {
+        var chosen: Int?
+        let origin = "http://portal.test"
+        func read() async throws -> PageRead {
+            var elements = [PageElement(kind: .heading(level: 1), text: "Book an appointment")]
+            elements += (0..<40).map { _ in PageElement(kind: .link, text: "Next") }
+            if let chosen { elements[chosen].handled = .chosenByThreshold }
+            return PageRead(origin: origin, path: "/times", elements: elements)
+        }
+        func click(_ element: Int) async throws {}
+        func focus(_ element: Int) async throws {}
+        func insert(_ text: String) async throws {}
+        func press(_ key: OutlineKey) async throws {}
+        func settle() async throws -> Bool { true }
+    }
+
+    @Test("A new page opens with Threshold's chosen link in view; with none chosen, at its top (P4's note)")
+    func chosenInView() async throws {
+        let site = LongSite()
+        site.chosen = 36
+        let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        let outline = try #require(screen.outline)
+        let row = try #require(outline.elements.firstIndex { screen.element(atRead: 36)?.id == $0.id })
+        #expect(OutlineLayout.rows(outline).contains { $0.element.id == outline.elements[row].id }, "the chosen link is on the first picture")
+        #expect(outline.window == min(row - 2, outline.elements.count - OutlineLayout.rowsInView), "two rows above it, or as far as the page scrolls")
+        // The control: nothing chosen, the page opens at its top and the same row is out of view.
+        site.chosen = nil
+        let plain = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await plain.screenshot()
+        let plainOutline = try #require(plain.outline)
+        let far = plain.element(atRead: 36)?.id
+        #expect(plainOutline.window == 0 && !OutlineLayout.rows(plainOutline).contains { $0.element.id == far })
+        // A chosen row already in view leaves the window at the top.
+        site.chosen = 3
+        let near = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await near.screenshot()
+        #expect(near.outline?.window == 0)
+    }
 }

@@ -55,6 +55,15 @@ public final class OutlineScreen: Screen {
     public private(set) var typed: [String] = []
     /// The hash of every picture drawn, in order: every frame an agent is sent is one of these.
     public private(set) var drawn: [String] = []
+    /// Every outline drawn, with how many of the agent's words it showed and its picture's hash,
+    /// so the report can draw each again and match it (invariant 19).
+    public private(set) var pictures: [Drawn] = []
+
+    public struct Drawn: Sendable, Equatable {
+        public var outline: Outline
+        public var typed: Int
+        public var sha256: String
+    }
     public private(set) var steps: [StepRecord] = []
     private var picture: Data?
     private var nextID: UInt32 = 1
@@ -181,7 +190,7 @@ public final class OutlineScreen: Screen {
         }
         nextID &+= UInt32(max(page.elements.count, 1))
         read = page
-        outline = built.outline
+        outline = samePage ? built.outline : Self.opening(built, page: page)
         handles = built.handles
         lastNavigated = navigated
         try draw()
@@ -189,11 +198,37 @@ public final class OutlineScreen: Screen {
 
     private var lastNavigated = false
 
+    /// A new page opens at its top, unless Threshold chose a link or button on it: then it opens
+    /// with that row in view, so the agent needn't scroll for it (P4: Claude scrolled a times page
+    /// eight to ten times to reach Threshold's chosen time). The chip was there either way.
+    static func opening(_ built: OutlineBuilder.Built, page: PageRead) -> Outline {
+        let chosen = built.outline.elements.firstIndex { element in
+            guard let index = built.handles[element.id], page.elements.indices.contains(index) else { return false }
+            let real = page.elements[index]
+            return real.handled == .chosenByThreshold && (real.kind == .link || real.kind == .button)
+        }
+        return chosen.map { OutlineLayout.revealing(built.outline, row: $0) } ?? built.outline
+    }
+
     private func draw() throws {
         guard let outline else { return }
         let png = try OutlineRenderer.png(outline, list: list, typed: typed)
         picture = png
-        drawn.append(SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined())
+        let sha256 = Self.sha256(png)
+        drawn.append(sha256)
+        pictures.append(Drawn(outline: outline, typed: typed.count, sha256: sha256))
+    }
+
+    /// Draws each recorded outline again from the list and the agent's own words, and returns
+    /// how many pictures don't match their recorded hash (invariant 19: none).
+    public func redrawMismatches() -> Int {
+        pictures.filter { drawn in
+            (try? OutlineRenderer.png(drawn.outline, list: list, typed: Array(typed.prefix(drawn.typed)))).map(Self.sha256) != drawn.sha256
+        }.count
+    }
+
+    static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     static func milliseconds(since started: ContinuousClock.Instant) -> Int {

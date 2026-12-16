@@ -162,7 +162,7 @@ final class ScriptedProvider: StepProvider {
 
     /// The request as a real adapter would send it on the documented route: Threshold's
     /// instructions, the brief and history as text, and the latest screenshot as an image.
-    static func body(_ request: StepRequest) throws -> Data {
+    nonisolated static func body(_ request: StepRequest) throws -> Data {
         let object: [String: Any] = [
             "instructions": request.instructions,
             "brief": request.brief,

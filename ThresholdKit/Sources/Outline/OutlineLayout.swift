@@ -52,6 +52,13 @@ public enum OutlineLayout {
     public static func moreAbove(_ outline: Outline) -> Bool { outline.window > 0 }
     public static func moreBelow(_ outline: Outline) -> Bool { outline.window + rowsInView < outline.elements.count }
 
+    /// The outline with row `row` in view: as it is when the row is in view already, else with
+    /// its window moved so the row sits two rows from the top, kept in the outline.
+    public static func revealing(_ outline: Outline, row: Int) -> Outline {
+        guard row < outline.window || row >= outline.window + rowsInView else { return outline }
+        return scrolled(outline, by: max(0, row - 2) - outline.window)
+    }
+
     /// The window after a scroll of `rows` rows, down for a positive count, kept in the outline.
     public static func scrolled(_ outline: Outline, by rows: Int) -> Outline {
         var moved = outline

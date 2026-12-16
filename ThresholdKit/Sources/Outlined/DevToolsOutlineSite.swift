@@ -62,6 +62,9 @@ public final class DevToolsOutlineSite: OutlineSite {
         return DevToolsOutlineSite(session: session, target: target, mainFrame: frame)
     }
 
+    /// Closes the pipe: before the handoff attaches its own, as the room's relay serves one.
+    public func close() { session.close() }
+
     public func read() async throws -> PageRead {
         _ = try? await session.send("Runtime.releaseObjectGroup", ["objectGroup": .string(Self.group)], session: target, timeout: .seconds(5))
         let list = try await evaluateReference(Self.scan)

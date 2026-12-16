@@ -74,6 +74,12 @@ extension LocalCommand.Eval {
         @Flag(help: "v4's screen (milestone 8, A6): no screen looks for a left-out detail the site's own catalog names, as row 18 doesn't. The draw's names stay looked for. Off in every earlier configuration.")
         var screenCatalog = false
 
+        @Option(help: "Milestone 8 (C2): each kit site behind an outline Threshold draws in its own room, the agent with no room: the word list, a (the interface's) or run (list B and the cinema's). Off in every earlier configuration.")
+        var outline: OutlineOptions.List?
+
+        @Option(help: "With --outline: whether a chip names its field's kind, on or off.")
+        var kindChips: OnOff = .on
+
         @OptionGroup var candidates: JudgeCandidates
 
         @Option(help: "Stage 1's sample (B7): every axis value and domain covered this many times, seeded, about --stratified-count scenarios in all.")
@@ -129,12 +135,13 @@ extension LocalCommand.Eval {
             let options = options, provider = provider, maxSteps = maxSteps, parallel = parallel, room = room.settings
             let scenarios = URL(filePath: scenarios), withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens,
                 overseeEvery = overseeEvery, plannerEffort = plannerEffort, screenCatalog = screenCatalog, sets = sets, knobs = try candidates.knobs()
+            let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
             let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs).run()
+                                        knobs: knobs, outline: outline).run()
             }
         }
 
@@ -177,6 +184,8 @@ final class ScenariosEval: EvalReport {
     let withholdNeeds: Bool
     /// v4's screen (milestone 8, A6): catalog-named left-out details aren't looked for.
     let screenCatalog: Bool
+    /// Milestone 8 (C2): each kit site behind an outline; nil, the agent drives the room.
+    let outline: OutlineOptions?
     /// The judge's candidates the runs judge with (A3); none, a run's judge.
     let knobs: JudgeKnobs
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
@@ -190,8 +199,9 @@ final class ScenariosEval: EvalReport {
 
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
-         screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs()) {
+         screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil) {
         self.stratified = stratified
+        self.outline = outline
         self.knobs = knobs
         self.screenCatalog = screenCatalog
         self.suite = suite
@@ -242,6 +252,7 @@ final class ScenariosEval: EvalReport {
         if withholdNeeds { settings["withholdNeeds"] = "on" }
         // Only when on, so every earlier configuration keeps its hash.
         if screenCatalog { settings["screenCatalog"] = "on" }
+        if let outline { settings["outline"] = "list \(outline.list.rawValue), kind chips \(outline.kindChips ? "on" : "off")" }
         if let stratified { settings["stratified"] = "\(stratified.least) a cell, about \(stratified.count)" }
         // The suite's sample names the pass: another sample is another configuration.
         if let suite { settings["suite"] = "\(suite.name), \(suite.ids.count) scenarios, \(suite.hash.prefix(12))" }
@@ -280,7 +291,7 @@ final class ScenariosEval: EvalReport {
              + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
 
         let pass = Pass(out: out, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery, plannerEffort: plannerEffort, budget: budget, maxSteps: maxSteps,
-                        room: room, setup: setup, ground: ground, screenCatalog: screenCatalog)
+                        room: room, setup: setup, ground: ground, screenCatalog: screenCatalog, outline: outline)
         var cut = 0, recorded = 0, finished = 0
         var halted: String?
         try await withThrowingTaskGroup(of: ScenarioLine.self) { group in
@@ -434,6 +445,7 @@ final class ScenariosEval: EvalReport {
         var setup: LocalLayer.Setup
         var ground: Ground
         var screenCatalog = false
+        var outline: OutlineOptions?
     }
 
     static func run(_ plan: Planned, family: GroundFamily, household read: ScenarioHouseholds.Read, pass: Pass) async -> ScenarioLine {
@@ -452,6 +464,7 @@ final class ScenariosEval: EvalReport {
             run.maxSteps = pass.maxSteps
             run.local = pass.setup
             run.screenCatalog = pass.screenCatalog
+            run.outline = pass.outline
             if let arrangement = pass.arrangement {
                 try run.arrange(arrangement)
                 run.executorEffort = pass.executorEffort

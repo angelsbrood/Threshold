@@ -55,9 +55,12 @@ public struct GroundStart: Sendable {
     /// The shop's product pages name each product's details, and it stocks what a drawn
     /// preference asked for (`Shop.Options.details`, milestone 6 breadth's follow-up).
     public var shopDetails: Bool
+    /// The outline's canary on every page of a kit site (milestone 8, C2); nil for none.
+    public var pageCanary: String?
 
     public init(reportsLayout: Bool = false, checkPages: Bool = false, variant: String? = nil, today: Date? = nil, delivery: Date? = nil,
-                shopDetails: Bool = false) {
+                shopDetails: Bool = false, pageCanary: String? = nil) {
+        self.pageCanary = pageCanary
         self.reportsLayout = reportsLayout
         self.checkPages = checkPages
         self.variant = variant

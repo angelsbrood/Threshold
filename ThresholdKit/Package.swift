@@ -120,7 +120,7 @@ let package = Package(
         .target(
             name: "Orchestrator",
             dependencies: [
-                "Fields", "Household", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants", "Link", "Local", "Grants",
+                "Fields", "Household", "CleanRoom", "Providers", "Loop", "Handoff", "Scanning", "Invariants", "Link", "Local", "Grants", "Outline", "Outlined", "Stats",
                 .product(name: "MockShop", package: "MockShop"),
                 .product(name: "MockEndpoint", package: "MockShop"),
                 .product(name: "MockBooking", package: "MockShop"),

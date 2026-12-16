@@ -17,6 +17,10 @@ enum KitPages {
         var reportsLayout: Bool
         var variant: KitVariant?
         var session: KitState.Session
+        /// The outline's canary at the foot of the page (milestone 8, C2), or nil.
+        var canary: String?
+        /// Another host the page loads an image from (milestone 8, C2's control), or nil.
+        var foreignHost: String?
     }
 
     /// The kinds of page the kit serves, as a frame's labels name them.
@@ -466,7 +470,7 @@ enum KitPages {
             <!doctype html>
             <html lang="en"><head><meta charset="utf-8"><title>\(escape(title)) · \(escape(spec.name))</title><style>\(style)</style></head><body\(labels(bodyLabels, frame))>
             <header><a class="brand" id="home" href="/">\(escape(spec.name))</a><span class="muted">\(escape(spec.tagline))</span>\(search)\(basket)</header>
-            <main>\(body)</main>\(frame.reportsLayout ? CheckMode.layoutScript : "")
+            <main>\(body)</main>\(frame.foreignHost.map { "<img alt=\"\" width=\"1\" height=\"1\" src=\"http://\($0)/kit-pixel\">" } ?? "")\(frame.canary.map { "<footer><p id=\"kit-note\">\(escape($0))</p></footer>" } ?? "")\(frame.reportsLayout ? CheckMode.layoutScript : "")
             </body></html>
             """
     }

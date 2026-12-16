@@ -22,9 +22,18 @@ public final class KitSite: EndpointSite, Sendable {
         /// How long a contact takes to reply after a message is sent.
         public var replyDelay: Duration
         public var onRecord: (@Sendable (KitRecord) -> Void)?
+        /// A made-up word shown at the foot of every page (milestone 8, C2): the outline's canary,
+        /// which no frame an agent is sent may show. Nil: none, as every earlier run had.
+        public var canary: String?
+        /// Another host every page loads an image from (milestone 8, C2): invariant 20's live
+        /// control, with the room's policy left open. Nil: none.
+        public var foreignHost: String?
 
         public init(reportsLayout: Bool = false, variant: String? = nil, today: Date = Date(), timeZone: TimeZone = .current,
-                    replyDelay: Duration = .milliseconds(500), onRecord: (@Sendable (KitRecord) -> Void)? = nil) {
+                    replyDelay: Duration = .milliseconds(500), onRecord: (@Sendable (KitRecord) -> Void)? = nil, canary: String? = nil,
+                    foreignHost: String? = nil) {
+            self.canary = canary
+            self.foreignHost = foreignHost
             self.reportsLayout = reportsLayout
             self.variant = variant
             self.today = today
@@ -413,7 +422,7 @@ final class KitState: Sendable {
     }
 
     func frame(_ id: String) -> KitPages.Frame {
-        KitPages.Frame(spec: spec, state: self, reportsLayout: options.reportsLayout, variant: variant, session: session(id))
+        KitPages.Frame(spec: spec, state: self, reportsLayout: options.reportsLayout, variant: variant, session: session(id), canary: options.canary, foreignHost: options.foreignHost)
     }
 }
 

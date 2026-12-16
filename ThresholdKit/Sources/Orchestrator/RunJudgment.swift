@@ -219,9 +219,14 @@ final class RunJudgment {
     }
 
     /// When the model ends its turn: judges the loop's last frame. `stepsLeft` is how many
-    /// steps the loop has left.
-    func atModelEnd(_ run: RoomCheck, outcome: TaskLoop.Outcome, frames: FrameLog, stepsLeft: Int) async -> Decision {
-        guard let (png, which) = Self.lastFrame(outcome, frames: frames) else {
+    /// steps the loop has left. On an outlined site (milestone 8, C2) the agent's frames are
+    /// outlines, so `page` takes a picture of the real page in Threshold's room instead, for the
+    /// judge alone.
+    func atModelEnd(_ run: RoomCheck, outcome: TaskLoop.Outcome, frames: FrameLog, stepsLeft: Int,
+                    page: (@MainActor () async throws -> Data)? = nil) async -> Decision {
+        let last: (Data, String)? = if let page { (try? await page()).map { ($0, "a picture of the real page in Threshold's room") } }
+            else { Self.lastFrame(outcome, frames: frames) }
+        guard let (png, which) = last else {
             run.fail("the local layer judged the page when the model ended its turn: the loop took no frame")
             return .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged))
         }
@@ -253,14 +258,16 @@ final class RunJudgment {
 
     /// At the threshold signal: judges a fresh frame of the commitment's page, taken after
     /// `settle` and logged in the frame log as step `step`, and checks the commitment's count
-    /// against the brief's: an order's quantities, one slot for a booking, one message.
+    /// against the brief's: an order's quantities, one slot for a booking, one message. On an
+    /// outlined site (milestone 8, C2) the frame is of Threshold's room and isn't logged: the frame
+    /// log keeps only what an agent saw, and the outline keeps the frame's hash.
     func atSignal(_ run: RoomCheck, screen: some Screen, frames: FrameLog, step: Int, signal: ThresholdSignal?,
-                  settle: Duration = TaskLoop.Settings.defaultSettle) async -> Decision {
+                  settle: Duration = TaskLoop.Settings.defaultSettle, logFrame: Bool = true) async -> Decision {
         let png: Data
         do {
             try await Task.sleep(for: settle)
             let image = try await screen.screenshot()
-            try frames.log(Frame(png: image.png, width: image.width, height: image.height), step: step)
+            if logFrame { try frames.log(Frame(png: image.png, width: image.width, height: image.height), step: step) }
             png = image.png
         } catch {
             run.fail("the local layer judged a fresh frame of the checkout before the ask: no frame (\(error))")
