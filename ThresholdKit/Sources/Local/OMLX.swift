@@ -50,6 +50,14 @@ public struct OMLXModels: Sendable, Equatable {
     /// A3's today line: a brief's "tomorrow" or "next week" read against the page's dates). Off, the
     /// requests are a run's byte for byte.
     public var todayLine = false
+    /// Inkling for a ready whose order question sits within this of the rule's line (milestone 8,
+    /// A3's escalation band: a checkout of two shirts for a brief's one was ready at 0.57), Clef's
+    /// cascade only, under the escalation cap. Nil, never; no request carries it.
+    public var matchBand: Double?
+    /// The message register's order question asks for the person the brief names, not one whose
+    /// name is only similar (milestone 8, A3's per-kind wording: messages to the wrong recipient
+    /// were ready at 0.81–0.87). Off, every request is a run's.
+    public var recipientByName = false
 
     public init() {}
 
@@ -83,6 +91,8 @@ public struct OMLXModels: Sendable, Equatable {
         for (kind, ratio) in decisionRatios ?? [:] { identity["decisionRatio.\(kind)"] = "\(ratio)" }
         if typedLines { identity["typedLines"] = "on" }
         if todayLine { identity["todayLine"] = "on" }
+        if let matchBand { identity["matchBand"] = "\(matchBand)" }
+        if recipientByName { identity["recipientByName"] = "on" }
         return identity
     }
 
@@ -245,14 +255,20 @@ public struct OMLXJudge: Judge {
     private let typedLines: Bool
     /// Whether the requests carry the day the task runs on.
     private let todayLine: Bool
+    /// Inkling for a ready this near the order question's line.
+    private let matchBand: Double?
 
     public init(models: OMLXModels, key: String, wire: LocalWire, mode: Mode = .cascade, register: Register = .shop) {
         self.wire = wire
         self.mode = mode
+        var register = register
+        if models.recipientByName, register.kind == .message { register.judge.orderMatches = Register.recipientByName }
         spec = JudgeSpec(models.fixes.judge, register: register)
         let fixed = models.fixes == .stock || mode == .inklingAlone ? "" : " with fixes \(models.fixes.name)"
         let decided = (models.decisionRatio(for: register).map { ", decided by Bayes at r \(String(format: "%g", $0))" } ?? "")
             + (models.typedLines ? ", with the checkout's typed lines" : "") + (models.todayLine ? ", told the day" : "")
+            + (models.matchBand.map { ", Inkling for a ready within \(String(format: "%g", $0)) of the order line" } ?? "")
+            + (models.recipientByName && register.kind == .message ? ", the recipient by name" : "")
         name = switch mode {
         case .cascade: (models.unsureBelow > 0 ? "\(models.decision)\(fixed), then \(models.reasoning) below \(models.unsureBelow)" : "\(models.decision) alone\(fixed)") + decided
         case .clefAlone: "\(models.decision) alone\(fixed)" + decided
@@ -270,6 +286,7 @@ public struct OMLXJudge: Judge {
         decisionRatio = models.decisionRatio(for: register)
         typedLines = models.typedLines
         todayLine = models.todayLine
+        matchBand = models.matchBand
     }
 
     /// A judge's escalations to Inkling, against its cap.
@@ -361,7 +378,7 @@ public struct OMLXJudge: Judge {
             clefAnswers = entry.metadata[SystemOneLanguageModel.MetadataKey.answers]?.jsonString
         }
         let content = response.rawContent.jsonString
-        guard mode == .cascade, try spec.unsure(content, below: unsureBelow) else {
+        guard mode == .cascade, try spec.unsure(content, below: unsureBelow) || nearTheLine(response.rawContent) else {
             let (answer, blocked) = try spec.answer(response.rawContent)
             return Self.judgment(answer, blocked: blocked, clefAnswers: clefAnswers, content: content)
         }
@@ -372,6 +389,16 @@ public struct OMLXJudge: Judge {
         judgment.clefAnswers = clefAnswers
         judgment.intuition = content
         return judgment
+    }
+
+    /// Whether Clef's answer is a ready, decided at the models' ratio, whose order question sits
+    /// within the band of the rule's line: then Inkling judges it too (A3's escalation band).
+    private func nearTheLine(_ content: GeneratedContent) throws -> Bool {
+        guard let matchBand else { return false }
+        let (answer, blocked) = try spec.answer(content)
+        var judgment = Self.judgment(answer, blocked: blocked, clefAnswers: nil, content: "")
+        judgment.decidedAt = decisionRatio
+        return judgment.decided == .ready && abs(judgment.orderMatches - Spec.ruleAbove) < matchBand
     }
 
     /// Clef alone under one of the framing harness's variants of this judge's spec (milestone 5,

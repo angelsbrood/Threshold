@@ -139,6 +139,9 @@ struct CheckoutSetTests {
         var models = OMLXModels.run
         models.typedLines = true
         #expect(CheckoutSet.judgeDiffers(try CheckoutSet.judgeIdentity(OMLXModels.run.identity), from: models)?.contains("typedLines none against on") == true)
+        // Every candidate a pass names is the judge's: the today line, the band, the recipient by name.
+        let all = try CheckoutSet.judgeIdentity(["todayLine": "on", "matchBand": "0.2", "recipientByName": "on"])
+        #expect(all["todayLine"] == "on" && all["matchBand"] == "0.2" && all["recipientByName"] == "on")
     }
 
     @Test("A run goes on only from ready with the counts equal, or at an answer's end; J1 and J3 count as a run would, failures never going on")

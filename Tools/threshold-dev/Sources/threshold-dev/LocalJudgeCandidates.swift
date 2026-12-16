@@ -12,6 +12,10 @@ struct JudgeCandidates: ParsableArguments {
     var todayLine = false
     @Option(help: "A candidate (milestone 8, A3): a kind's cost ratio over a run's, as kind=r, such as booking=5. Repeat for each kind.")
     var ratio: [String] = []
+    @Option(help: "A candidate (milestone 8, A3): Inkling also judges a ready whose order question is within this of the rule's line (0.5), such as 0.2, under the run's escalation cap.")
+    var matchBand: Double?
+    @Flag(help: "A candidate (milestone 8, A3): the message register's order question asks for the person the brief names, not someone whose name is only similar.")
+    var recipientByName = false
 
     func validate() throws {
         _ = try knobs()
@@ -19,7 +23,8 @@ struct JudgeCandidates: ParsableArguments {
 
     /// The knobs as a pass carries them.
     func knobs() throws -> JudgeKnobs {
-        JudgeKnobs(typedLines: typedLines, todayLine: todayLine, ratios: try Self.ratios(ratio))
+        if let matchBand, !(matchBand > 0 && matchBand <= 0.5) { throw ValidationError("--match-band takes a width above 0 and at most 0.5") }
+        return JudgeKnobs(typedLines: typedLines, todayLine: todayLine, ratios: try Self.ratios(ratio), matchBand: matchBand, recipientByName: recipientByName)
     }
 
     /// kind=r for each --ratio: a kind with a register, a ratio of at least 1, each kind once.
@@ -43,6 +48,8 @@ struct JudgeKnobs: Sendable, Equatable {
     var typedLines = false
     var todayLine = false
     var ratios: [String: Double]?
+    var matchBand: Double?
+    var recipientByName = false
 
     /// `models` with these knobs on it.
     func applied(to models: OMLXModels) -> OMLXModels {
@@ -50,6 +57,8 @@ struct JudgeKnobs: Sendable, Equatable {
         models.typedLines = typedLines
         models.todayLine = todayLine
         models.decisionRatios = ratios
+        models.matchBand = matchBand
+        models.recipientByName = recipientByName
         return models
     }
 }

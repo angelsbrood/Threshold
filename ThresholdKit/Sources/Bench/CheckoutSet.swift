@@ -190,7 +190,7 @@ public struct CheckoutSet: Codable, Sendable {
     public static func judgeIdentity(_ options: [String: String]) throws -> [String: String] {
         // A kind's ratio and the typed lines too (milestone 8, A3), when a pass names them.
         var judge = options.filter {
-            ["unsureBelow", "reasonAbove", "escalationCap", "decisionRatio", "deliberationEffort", "typedLines", "todayLine"].contains($0.key) || $0.key.hasPrefix("decisionRatio.")
+            ["unsureBelow", "reasonAbove", "escalationCap", "decisionRatio", "deliberationEffort", "typedLines", "todayLine", "matchBand", "recipientByName"].contains($0.key) || $0.key.hasPrefix("decisionRatio.")
         }
         judge["judgeFixes"] = JudgeFix.allCases.filter(try LocalFixes(options["fixes"] ?? "stock").judge.contains).map(\.rawValue).joined(separator: ",")
         return judge

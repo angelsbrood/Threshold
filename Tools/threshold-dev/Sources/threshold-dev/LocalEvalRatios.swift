@@ -39,9 +39,10 @@ extension LocalCommand.Eval {
         }
 
         /// The judge's knobs that differ between two passes' configurations, apart from those a
-        /// frame with no signal never reads (the typed lines) and the ratios this works out.
+        /// frame with no signal or day never reads (the typed lines, the today line) and the
+        /// ratios this works out.
         nonisolated static func differs(_ a: Configuration, _ b: Configuration) -> String? {
-            let skipped: (String) -> Bool = { $0 == "typedLines" || $0.hasPrefix("decisionRatio") || $0 == "sets" || $0 == "point" || $0 == "half" }
+            let skipped: (String) -> Bool = { $0 == "typedLines" || $0 == "todayLine" || $0.hasPrefix("decisionRatio") || $0 == "sets" || $0 == "point" || $0 == "half" }
             let keys = Set(a.options.keys).union(b.options.keys).filter { !skipped($0) }.sorted()
             var differ = keys.filter { a.options[$0] != b.options[$0] }.map { "\($0) \(a.options[$0] ?? "none") against \(b.options[$0] ?? "none")" }
             if a.models != b.models { differ.append("models \(a.models) against \(b.models)") }

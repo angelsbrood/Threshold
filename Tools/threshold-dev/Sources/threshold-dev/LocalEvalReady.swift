@@ -24,11 +24,15 @@ extension LocalCommand.Eval {
                 """
         )
         @OptionGroup var options: Options
+        @OptionGroup var candidates: JudgeCandidates
 
         func validate() throws {
             guard options.local == .omlx || options.local == .scripted else {
                 throw ValidationError("--local omlx or scripted: this pass judges with a run's judge, or its stand-in")
             }
+            let knobs = try candidates.knobs()
+            if knobs.typedLines || knobs.todayLine { throw ValidationError("--typed-lines and --today-line: the ready set's frames have no signal and no day") }
+            if options.local != .omlx, knobs != JudgeKnobs() { throw ValidationError("the judge's candidates are the oMLX judge's: the scripted control reads none of them") }
             if options.split != .dev { throw ValidationError("item 5's frames are development frames: there's no sealed split") }
             if options.fixes != .stock { throw ValidationError("--fixes: this pass judges with a run's fixes, the chosen set") }
             if options.deliberationTokens != nil { throw ValidationError("--deliberation-tokens: this pass keeps a run's cap") }
@@ -36,8 +40,8 @@ extension LocalCommand.Eval {
         }
 
         func run() async throws {
-            let options = options
-            try await Interrupt.cancelling(tag: "eval") { try await ReadyEval(options).run() }
+            let options = options, knobs = try candidates.knobs()
+            try await Interrupt.cancelling(tag: "eval") { try await ReadyEval(options, knobs: knobs).run() }
         }
     }
 }
@@ -65,7 +69,11 @@ final class ReadyEval: EvalReport {
         var brief: String
     }
 
-    init(_ options: LocalCommand.Eval.Options) {
+    /// The judge's candidates it runs (A3); none, a run's judge.
+    let knobs: JudgeKnobs
+
+    init(_ options: LocalCommand.Eval.Options, knobs: JudgeKnobs = JudgeKnobs()) {
+        self.knobs = knobs
         super.init(options, kind: "ready")
     }
 
@@ -118,7 +126,7 @@ final class ReadyEval: EvalReport {
         var models: [String] = []
         var settings = ["sets": "judgments.json, signal/scenes.json", "point": DecisionPoint.modelEnded.rawValue]
         if let (key, wire) = try omlx() {
-            var run = OMLXModels.run
+            var run = knobs.applied(to: OMLXModels.run)
             // Each pair is a judgment of its own, as in an eval: a run's cap on escalations is a run's.
             run.escalationCap = nil
             // Inkling's effort as a run's pass sets it (milestone 8, A3: stage 2's runs had minimal).

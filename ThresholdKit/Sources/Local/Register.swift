@@ -10,6 +10,10 @@ import Synchronization
 /// Booking's and messages' are new text, measured on their own sets, not milestone 5's; so are
 /// milestone 5's worded fixes, which only the shop's register takes (`takesWordedFixes`).
 public struct Register: Sendable, Equatable, Codable {
+    /// The message register's order question by the recipient's name (milestone 8, A3's
+    /// per-kind wording, `OMLXModels.recipientByName`).
+    public static let recipientByName = "Is the page a review page whose message matches the brief: to the person the brief names, not someone whose name is only similar, and with the same words?"
+
     /// The kind it speaks for.
     public var kind: Commitment.Kind
     /// The act, as the agent's trade: "shopping" makes "a shopping agent" and "a shopping brief".
