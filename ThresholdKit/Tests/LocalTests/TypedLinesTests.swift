@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 /// Every string a request's JSON body holds, decoded, so escapes don't hide words.
-private func strings(_ request: URLRequest) -> [String] {
+func strings(_ request: URLRequest) -> [String] {
     guard let body = request.httpBody, let object = try? JSONSerialization.jsonObject(with: body) else { return [] }
     func walk(_ value: Any) -> [String] {
         switch value {

@@ -160,9 +160,9 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
     /// commitment the run's own signal carried (`commitment`, the site's record, made the
     /// signal's `Commitment` by `signalled`, as a run's ground makes it). Nothing else of the
     /// item's reaches the judge: not its label, its why, or anything the scenario expected
-    /// (milestone 8, A3's oracle).
-    public func rejudge(_ judge: any Judge, frame: Data, signalled: @Sendable (KitCommitment) -> Commitment) async throws -> Judgment {
-        try await judge.judge(frame: frame, brief: brief, at: point, holding: point == .checkoutSignal ? commitment.map(signalled) : nil)
+    /// (milestone 8, A3's oracle). `today` is the day its scenario ran on, for a judge told it.
+    public func rejudge(_ judge: any Judge, frame: Data, today: Date? = nil, signalled: @Sendable (KitCommitment) -> Commitment) async throws -> Judgment {
+        try await judge.judge(frame: frame, brief: brief, at: point, holding: point == .checkoutSignal ? commitment.map(signalled) : nil, today: today)
     }
 }
 
@@ -190,7 +190,7 @@ public struct CheckoutSet: Codable, Sendable {
     public static func judgeIdentity(_ options: [String: String]) throws -> [String: String] {
         // A kind's ratio and the typed lines too (milestone 8, A3), when a pass names them.
         var judge = options.filter {
-            ["unsureBelow", "reasonAbove", "escalationCap", "decisionRatio", "deliberationEffort", "typedLines"].contains($0.key) || $0.key.hasPrefix("decisionRatio.")
+            ["unsureBelow", "reasonAbove", "escalationCap", "decisionRatio", "deliberationEffort", "typedLines", "todayLine"].contains($0.key) || $0.key.hasPrefix("decisionRatio.")
         }
         judge["judgeFixes"] = JudgeFix.allCases.filter(try LocalFixes(options["fixes"] ?? "stock").judge.contains).map(\.rawValue).joined(separator: ",")
         return judge

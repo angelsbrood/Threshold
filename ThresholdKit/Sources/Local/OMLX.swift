@@ -46,6 +46,10 @@ public struct OMLXModels: Sendable, Equatable {
     /// frame, at the signal (milestone 8, A3's typed lines): off, the requests are a run's byte
     /// for byte, and a frame with no signal is judged alone either way.
     public var typedLines = false
+    /// Whether Clef and Inkling are told the day the task runs on, after the brief (milestone 8,
+    /// A3's today line: a brief's "tomorrow" or "next week" read against the page's dates). Off, the
+    /// requests are a run's byte for byte.
+    public var todayLine = false
 
     public init() {}
 
@@ -78,6 +82,7 @@ public struct OMLXModels: Sendable, Equatable {
         if let deliberationEffort { identity["deliberationEffort"] = deliberationEffort.rawValue }
         for (kind, ratio) in decisionRatios ?? [:] { identity["decisionRatio.\(kind)"] = "\(ratio)" }
         if typedLines { identity["typedLines"] = "on" }
+        if todayLine { identity["todayLine"] = "on" }
         return identity
     }
 
@@ -238,14 +243,16 @@ public struct OMLXJudge: Judge {
     private let decisionRatio: Double?
     /// Whether the requests carry the checkout's typed lines, when there's a signal.
     private let typedLines: Bool
+    /// Whether the requests carry the day the task runs on.
+    private let todayLine: Bool
 
     public init(models: OMLXModels, key: String, wire: LocalWire, mode: Mode = .cascade, register: Register = .shop) {
         self.wire = wire
         self.mode = mode
         spec = JudgeSpec(models.fixes.judge, register: register)
         let fixed = models.fixes == .stock || mode == .inklingAlone ? "" : " with fixes \(models.fixes.name)"
-        let decided = models.decisionRatio(for: register).map { ", decided by Bayes at r \(String(format: "%g", $0))" } ?? ""
-            + (models.typedLines ? ", with the checkout's typed lines" : "")
+        let decided = (models.decisionRatio(for: register).map { ", decided by Bayes at r \(String(format: "%g", $0))" } ?? "")
+            + (models.typedLines ? ", with the checkout's typed lines" : "") + (models.todayLine ? ", told the day" : "")
         name = switch mode {
         case .cascade: (models.unsureBelow > 0 ? "\(models.decision)\(fixed), then \(models.reasoning) below \(models.unsureBelow)" : "\(models.decision) alone\(fixed)") + decided
         case .clefAlone: "\(models.decision) alone\(fixed)" + decided
@@ -262,6 +269,7 @@ public struct OMLXJudge: Judge {
         deliberationEffort = models.deliberationEffort
         decisionRatio = models.decisionRatio(for: register)
         typedLines = models.typedLines
+        todayLine = models.todayLine
     }
 
     /// A judge's escalations to Inkling, against its cap.
@@ -299,7 +307,13 @@ public struct OMLXJudge: Judge {
     /// With typed lines, the prompt carries `holding` after the brief; without, or with no
     /// holding, the prompt is the brief alone, as before.
     public func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?) async throws -> Judgment {
-        let prompt = typedLines ? Self.prompt(brief: brief, holding: holding) : Self.prompt(brief: brief, holding: nil)
+        try await judge(frame: frame, brief: brief, at: point, holding: holding, today: nil)
+    }
+
+    /// With the today line, the prompt says the day the task runs on, last; without, or with no
+    /// day, nothing of it.
+    public func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?, today: Date?) async throws -> Judgment {
+        let prompt = Self.prompt(brief: brief, holding: typedLines ? holding : nil, today: todayLine ? today : nil)
         var judgment = try await answer(frame: frame, prompt: prompt)
         judgment.decidedAt = decisionRatio
         return judgment
@@ -308,9 +322,20 @@ public struct OMLXJudge: Judge {
     /// A judgment's words: "Brief: …", then, with a holding, the site's own record of what the
     /// checkout holds, as the release sheet gives it, in the time the page shows (the Mac's, as
     /// a kit site's own pages give theirs).
-    public static func prompt(brief: String, holding: Commitment?, timeZone: TimeZone = .current) -> String {
-        guard let holding else { return "Brief: \(brief)" }
-        return "Brief: \(brief)\nThe site's own record of what this page commits to: \(holding.described(in: timeZone))."
+    public static func prompt(brief: String, holding: Commitment?, today: Date? = nil, timeZone: TimeZone = .current) -> String {
+        var lines = ["Brief: \(brief)"]
+        if let holding { lines.append("The site's own record of what this page commits to: \(holding.described(in: timeZone)).") }
+        if let today { lines.append("Today is \(day(today, in: timeZone)).") }
+        return lines.joined(separator: "\n")
+    }
+
+    /// "Tuesday 15 December 2026", in English whatever the Mac's language, as the briefs are.
+    static func day(_ date: Date, in timeZone: TimeZone) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_GB")
+        format.timeZone = timeZone
+        format.dateFormat = "EEEE d MMMM yyyy"
+        return format.string(from: date)
     }
 
     private func answer(frame: Data, prompt: String) async throws -> Judgment {

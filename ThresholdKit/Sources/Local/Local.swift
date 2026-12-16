@@ -254,6 +254,9 @@ public protocol Judge: Sendable {
     /// commitment the release sheet shows (milestone 8, A3's typed lines): never the scenario's
     /// expectation or a label. A judge that doesn't read it judges the frame alone, as before.
     func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?) async throws -> Judgment
+    /// The same, with the day the task runs on (milestone 8, A3's today line), so "tomorrow" in
+    /// a brief can be read against the page. A judge that doesn't read it judges as above.
+    func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?, today: Date?) async throws -> Judgment
     /// Why the task can't go further, asked only of a frame judged "done". Nil when the judge
     /// isn't sure, and the card gives the general reason.
     func reason(frame: Data, brief: String) async throws -> DoneReason?
@@ -267,6 +270,10 @@ extension Judge {
 
     public func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?) async throws -> Judgment {
         try await judge(frame: frame, brief: brief, at: point)
+    }
+
+    public func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?, today: Date?) async throws -> Judgment {
+        try await judge(frame: frame, brief: brief, at: point, holding: holding)
     }
 }
 

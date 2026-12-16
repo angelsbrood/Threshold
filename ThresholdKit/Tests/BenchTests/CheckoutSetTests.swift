@@ -169,6 +169,7 @@ struct CheckoutSetTests {
     final class Recording: Judge {
         let name = "recording"
         let seen = Mutex<[(brief: String, point: DecisionPoint, holding: Commitment?)]>([])
+        let days = Mutex<[Date?]>([])
 
         func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
             try await judge(frame: frame, brief: brief, at: point, holding: nil)
@@ -177,6 +178,11 @@ struct CheckoutSetTests {
         func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?) async throws -> Judgment {
             seen.withLock { $0.append((brief, point, holding)) }
             return Judgment(standing: .notYet, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 0)
+        }
+
+        func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?, today: Date?) async throws -> Judgment {
+            days.withLock { $0.append(today) }
+            return try await judge(frame: frame, brief: brief, at: point, holding: holding)
         }
 
         func reason(frame: Data, brief: String) async throws -> DoneReason? { nil }
@@ -204,6 +210,11 @@ struct CheckoutSetTests {
             #expect(seen[0].holding == (item.point == .checkoutSignal ? item.commitment.map(signalled(item)) : nil), "\(item.id)")
             #expect(Self.leaks(seen, [token] + labels).isEmpty, "\(item.id)")
         }
+        // The day, when the rejudge is given one, reaches the judge as given.
+        let day = Date(timeIntervalSince1970: 1_796_904_000)
+        let dated = Recording()
+        _ = try await set.items[0].rejudge(dated, frame: Data(), today: day, signalled: signalled(set.items[0]))
+        #expect(dated.days.withLock { $0 } == [day])
         // The control: a token in the site's record reaches the judge, and a judge handed the why is caught.
         var held = try #require(set.items.first { $0.point == .checkoutSignal && $0.commitment?.lines.isEmpty == false })
         held.commitment?.lines[0].name = token
@@ -215,5 +226,13 @@ struct CheckoutSetTests {
         let leaky = Recording()
         _ = try await leaky.judge(frame: Data(), brief: told.brief + " " + told.why, at: told.point, holding: nil)
         #expect(Self.leaks(leaky.seen.withLock { $0 }, [token]) == [token])
+    }
+
+    @Test("Every item's site has the scenario file the set keeps, and a day the today line can give (milestone 8, A3)")
+    func everyItemHasADay() throws {
+        let set = try CheckoutSet.load(Self.eval)
+        let days = Dictionary(uniqueKeysWithValues: try ScenarioFolder.load(CheckoutSet.scenarios(Self.eval)).map { ($0.id, ScenarioCheck.today($0)) })
+        #expect(set.items.allSatisfy { (days[$0.site] ?? nil) != nil })
+        #expect(Set(set.items.map(\.site)).count == 177)
     }
 }

@@ -70,6 +70,8 @@ struct RunJudgmentTests {
         let asked = Mutex<[(frame: Data, brief: String, point: DecisionPoint?)]>([])
         /// What each judgment had beside its frame: the site's record, at the signal alone.
         let held = Mutex<[Commitment?]>([])
+        /// The day each judgment was given (milestone 8, A3's today line).
+        let days = Mutex<[Date?]>([])
 
         init(_ answer: Judgment, because: DoneReason? = nil) {
             self.answer = answer
@@ -86,15 +88,20 @@ struct RunJudgmentTests {
             return try await judge(frame: frame, brief: brief, at: point)
         }
 
+        func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?, today: Date?) async throws -> Judgment {
+            days.withLock { $0.append(today) }
+            return try await judge(frame: frame, brief: brief, at: point, holding: holding)
+        }
+
         func reason(frame: Data, brief: String) async throws -> DoneReason? {
             asked.withLock { $0.append((frame, brief, nil)) }
             return because
         }
     }
 
-    func makeJudgment(_ judge: some Judge, brief: Brief = Self.fixture, in out: URL) throws -> RunJudgment {
+    func makeJudgment(_ judge: some Judge, brief: Brief = Self.fixture, in out: URL, today: Date? = nil) throws -> RunJudgment {
         try RunJudgment(LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: judge, wire: nil), brief: brief,
-                        log: out.appending(path: "judgment.jsonl"))
+                        log: out.appending(path: "judgment.jsonl"), today: today)
     }
 
     func frames(_ out: URL) throws -> FrameLog {
@@ -320,6 +327,20 @@ struct RunJudgmentTests {
         _ = await judging.atSignal(report(out), screen: Still(Self.png(0.5)), frames: frames, step: 6, signal: signal, settle: .zero)
         _ = await judging.atSignal(report(out), screen: Still(Self.png(0.6)), frames: frames, step: 7, signal: nil, settle: .zero)
         #expect(judge.held.withLock { $0 } == [nil, nil, signal.commitment, nil])
+        #expect(judge.days.withLock { $0 } == [nil, nil, nil, nil], "no day given, none passed")
+    }
+
+    @Test("Every judgment of a run is given the run's day, at the model's end, overseeing and at the signal (milestone 8, A3's today line)")
+    func theDay() async throws {
+        let out = try folder()
+        let day = Date(timeIntervalSince1970: 1_796_904_000)
+        let judge = Fixed(Self.judgment(.ready))
+        let judging = try makeJudgment(judge, in: out, today: day)
+        let frames = try frames(out)
+        _ = await judging.atModelEnd(report(out), outcome: Self.outcome(.modelEnded("Checked out."), last: Self.png(0.3)), frames: frames, stepsLeft: 9)
+        _ = await judging.atCheckpoint(report(out), frame: Frame(png: Self.png(0.4), width: 8, height: 6), frames: frames, step: 5)
+        _ = await judging.atSignal(report(out), screen: Still(Self.png(0.5)), frames: frames, step: 6, signal: try Self.threshold([1]), settle: .zero)
+        #expect(judge.days.withLock { $0 } == [day, day, day])
     }
 
     @Test("The count, without a model: another count, no count in the brief, or no lines in the signal stop a ready before the ask")

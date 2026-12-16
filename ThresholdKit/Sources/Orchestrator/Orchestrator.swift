@@ -625,7 +625,8 @@ public enum Orchestrator {
             // The judgment, acting at the model's end of turn and at the signal (item 4).
             var judgment: RunJudgment?
             if let layer, let brief {
-                judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.kind.descriptor?.commits ?? true)
+                judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.kind.descriptor?.commits ?? true,
+                                           today: options.today ?? startedAt)
             }
             defer { judgment?.close() }
             var expectation = options.expectation

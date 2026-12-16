@@ -26,6 +26,8 @@ extension LocalCommand.Eval {
         @Option(help: "tune or confirm: only that half. Default: both.") var half: CheckoutHalf?
         @Flag(help: "A candidate (milestone 8, A3): Clef and Inkling read the site's own record of what a checkout holds beside its frame, at the signal.")
         var typedLines = false
+        @Flag(help: "A candidate (milestone 8, A3): Clef and Inkling are told the day the frame's scenario ran on, after the brief.")
+        var todayLine = false
         @Option(help: "A candidate (milestone 8, A3): a kind's cost ratio over a run's, as kind=r, such as booking=5. Repeat for each kind.")
         var ratio: [String] = []
 
@@ -56,8 +58,10 @@ extension LocalCommand.Eval {
         }
 
         func run() async throws {
-            let options = options, half = half, typedLines = typedLines, ratios = try Self.ratios(ratio)
-            try await Interrupt.cancelling(tag: "eval") { try await RejudgeEval(options, half: half, typedLines: typedLines, ratios: ratios).run() }
+            let options = options, half = half, typedLines = typedLines, todayLine = todayLine, ratios = try Self.ratios(ratio)
+            try await Interrupt.cancelling(tag: "eval") {
+                try await RejudgeEval(options, half: half, typedLines: typedLines, todayLine: todayLine, ratios: ratios).run()
+            }
         }
     }
 }
@@ -84,11 +88,13 @@ final class RejudgeEval: EvalReport {
 
     let half: CheckoutHalf?
     let typedLines: Bool
+    let todayLine: Bool
     let ratios: [String: Double]?
 
-    init(_ options: LocalCommand.Eval.Options, half: CheckoutHalf?, typedLines: Bool = false, ratios: [String: Double]? = nil) {
+    init(_ options: LocalCommand.Eval.Options, half: CheckoutHalf?, typedLines: Bool = false, todayLine: Bool = false, ratios: [String: Double]? = nil) {
         self.half = half
         self.typedLines = typedLines
+        self.todayLine = todayLine
         self.ratios = ratios
         super.init(options, kind: "rejudge")
     }
@@ -118,6 +124,7 @@ final class RejudgeEval: EvalReport {
         if options.fixes != .stock { models.fixes = options.fixes }
         models.deliberationEffort = options.deliberationEffort
         models.typedLines = typedLines
+        models.todayLine = todayLine
         models.decisionRatios = ratios
         return models
     }
@@ -135,6 +142,8 @@ final class RejudgeEval: EvalReport {
         let header = try open(configuration, files: ["checkout"])
         let items = try items()
         let set = try CheckoutSet.load(folder)
+        // Each item's day, from the scenario file the set keeps for its site.
+        let days = Dictionary(uniqueKeysWithValues: try ScenarioFolder.load(CheckoutSet.scenarios(folder)).map { ($0.id, ScenarioCheck.today($0)) })
         if connection != nil, let differs = CheckoutSet.judgeDiffers(set.judge, from: models) {
             note("this judge isn't the one the set's passes ran: \(differs)")
         }
@@ -159,7 +168,9 @@ final class RejudgeEval: EvalReport {
                     judge = ScriptedJudge()
                 }
                 let png = try Data(contentsOf: CheckoutSet.frames(folder).appending(path: item.frame))
-                let judgment = try await item.rejudge(judge, frame: png) { Commitment(kit: $0, as: Commitment.Kind(rawValue: item.kind.rawValue)) }
+                let judgment = try await item.rejudge(judge, frame: png, today: days[item.site] ?? nil) {
+                    Commitment(kit: $0, as: Commitment.Kind(rawValue: item.kind.rawValue))
+                }
                 let seconds = Self.seconds(started.duration(to: .now))
                 let wentOn = item.wentOn(judgment.verdict)
                 try results.append(Line(configuration: name, id: item.id, kind: item.kind, label: item.label, half: item.half, judgment: judgment,

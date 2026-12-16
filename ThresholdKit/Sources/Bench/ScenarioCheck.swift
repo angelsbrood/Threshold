@@ -15,11 +15,16 @@ public enum ScenarioCheck {
 
     /// The scenario's day at noon, UTC: what its site counts days from.
     public static func today(_ scenario: Scenario) -> Date? {
+        today(scenario.file)
+    }
+
+    /// A scenario file's day at noon, UTC.
+    public static func today(_ file: ScenarioFile) -> Date? {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.timeZone = TimeZone(identifier: "UTC")
         format.dateFormat = "yyyy-MM-dd HH:mm"
-        return format.date(from: scenario.file.today + " 12:00")
+        return format.date(from: file.today + " 12:00")
     }
 
     /// Walks `scenario`'s site, logging into `folder`.

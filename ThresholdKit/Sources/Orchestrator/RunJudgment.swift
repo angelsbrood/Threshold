@@ -172,6 +172,8 @@ final class RunJudgment {
     }
 
     let layer: LocalLayer
+    /// The day the task runs on, for a judge told it (milestone 8, A3's today line).
+    let today: Date?
     /// The brief the provider got, which the judge judges against.
     let brief: String
     /// Whether the run's kind commits to anything: without a commitment, ready at the model's
@@ -187,8 +189,9 @@ final class RunJudgment {
 
     /// `layer` has written `brief`, through its wire, for a kind that commits to something or,
     /// as an answer, doesn't. The log goes to `log`.
-    init(_ layer: LocalLayer, brief: Brief, log: URL, commits: Bool = true) throws {
+    init(_ layer: LocalLayer, brief: Brief, log: URL, commits: Bool = true, today: Date? = nil) throws {
         self.layer = layer
+        self.today = today
         self.brief = brief.text
         self.commits = commits
         count = brief.count
@@ -366,7 +369,7 @@ final class RunJudgment {
         let started = ContinuousClock.now
         let when = checkpoint.map { "overseeing after step \($0)" } ?? (point == .checkoutSignal ? "at the checkout signal" : "when the model ended its turn")
         do {
-            let judgment = try await layer.judge.judge(frame: png, brief: brief, at: point, holding: holding)
+            let judgment = try await layer.judge.judge(frame: png, brief: brief, at: point, holding: holding, today: today)
             let took = started.duration(to: .now)
             run.note("     judgment by \(layer.judge.name) \(when), of \(which): \(judgment.summary); \(judgment.escalated ? "escalated" : "not escalated"), in \(took.brief)")
             return (judgment, Self.seconds(took))
