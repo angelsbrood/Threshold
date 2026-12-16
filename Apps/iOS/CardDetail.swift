@@ -321,7 +321,10 @@ private struct Footprints: View {
             Section {
                 shop(release)
             } header: {
-                Label { Text(verbatim: URL(string: release.endpoint)?.host() ?? release.endpoint) } icon: { Image(systemName: "bag") }
+                let host = URL(string: release.endpoint)?.host() ?? release.endpoint
+                Label { Text(verbatim: host) } icon: { Image(systemName: "bag") }
+                    // A host alone reads as an identifier, not words (87, milestone 8, B4).
+                    .accessibilityLabel(Text("Sent to \(host)", comment: "A card's block header, read aloud: the site the details went to, by its address."))
             }
         }
         // What no single party learned (milestone 7, A5 and A6): a line for each of the
@@ -357,6 +360,8 @@ private struct Footprints: View {
                 Text("Read from the site's own records, not from what a model said.", comment: "The answer's block: where its rows came from.")
             } header: {
                 Label { Text(verbatim: answer.host) } icon: { Image(systemName: "text.magnifyingglass") }
+                    // A host alone reads as an identifier, not words (35, milestone 8, B4).
+                    .accessibilityLabel(Text("Found on \(answer.host)", comment: "A card's block header, read aloud: the site the answer was found on, by its address."))
             }
         }
         if let line = entry.card?.draw {

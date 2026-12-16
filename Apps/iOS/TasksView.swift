@@ -47,7 +47,7 @@ struct Composer: View {
                         } icon: {
                             Image(systemName: "arrowshape.turn.up.left")
                         }
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.homeSecondary)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("task.replying")
                         Spacer()
@@ -160,19 +160,19 @@ struct Composer: View {
                 .accessibilityIdentifier("task.failed")
         } else if sending {
             Text("Sending to your Mac…")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.homeSecondary)
         } else {
             switch link.status {
             case .connecting:
                 Text("Connecting to your Mac…")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.homeSecondary)
             case .unreachable:
                 Text("Your Mac isn't reachable. Tasks send on your home network.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.homeSecondary)
                     .accessibilityIdentifier("task.unreachable")
             case .linked, .unpaired:
                 Text("Goes to your Mac. Claude sees a brief, never your details.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.homeSecondary)
                     .accessibilityIdentifier("task.line")
             }
         }
@@ -362,7 +362,7 @@ struct CardRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(entry.seen, format: Calendar.current.isDateInToday(entry.seen) ? .dateTime.hour().minute() : .dateTime.month(.abbreviated).day())
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.homeSecondary)
             if let text = entry.text {
                 Text(text)
             } else {
@@ -382,12 +382,12 @@ struct CardRow: View {
                 Text("\(Text(timerInterval: Date()...max(Date(), waiting), countsDown: true)) left to answer.",
                      comment: "A card whose question was put off. The variable is a countdown, such as 4:12.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.homeSecondary)
                     .accessibilityIdentifier("card.waiting")
             } else if let line {
                 Text(line)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.homeSecondary)
                     .accessibilityIdentifier("card.line")
             }
         }
@@ -441,5 +441,20 @@ struct Phase {
         case .refused?, .cancelled?: (title, symbol, tint) = ("Stopped", "stop.circle", .orange)
         case .failed?: (title, symbol, tint) = ("Didn't finish", "exclamationmark.triangle", .red)
         }
+    }
+}
+
+private extension ShapeStyle where Self == Color {
+    /// The home's secondary text (milestone 8, B4): the cards' times, lines and countdowns, the
+    /// composer's footer and the reply line. The system's secondary label is #8A8A8E on white in
+    /// light, 3.44:1, under the 4.5:1 small text needs; this is #6B6B70 there, 5.3:1 on white and
+    /// 4.75:1 on the grouped grey, and #505056 with Increase Contrast. Dark keeps the system's.
+    static var homeSecondary: Color {
+        Color(UIColor { traits in
+            guard traits.userInterfaceStyle != .dark else { return .secondaryLabel }
+            return traits.accessibilityContrast == .high
+                ? UIColor(red: 80 / 255, green: 80 / 255, blue: 86 / 255, alpha: 1)
+                : UIColor(red: 107 / 255, green: 107 / 255, blue: 112 / 255, alpha: 1)
+        })
     }
 }

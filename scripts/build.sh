@@ -641,10 +641,16 @@ for test in json.load(open(os.path.join(source, "manifest.json"))):
         shutil.copy(os.path.join(source, exported), os.path.join(target, stem + os.path.splitext(exported)[1]))
 PY
       # A report ends without a newline, so the files are read one by one: run together, two
-      # "no issues" became one line, counted as an issue (milestone 7, A9).
-      issues=$(grep -h -v -e '^no issues$' -e '^warning, ' "$out/$pass"/*-audit.txt 2>/dev/null | grep -c . || true)
+      # "no issues" became one line, counted as an issue (milestone 7, A9). A passed control
+      # (the edges', milestone 8) is neither an issue nor a warning.
+      issues=$(grep -h -v -e '^no issues$' -e '^warning, ' -e '^control, ' "$out/$pass"/*-audit.txt 2>/dev/null | grep -c . || true)
       warnings=$(grep -h '^warning, ' "$out/$pass"/*-audit.txt 2>/dev/null | grep -c . || true)
-      print -u2 "[moments] $pass: $(ls "$out/$pass"/*.png 2>/dev/null | wc -l | tr -d ' ') screens, $issues audit issue(s) and $warnings warning(s); the log is $results/$pass.log"
+      # The edges' control writes one line for each row: passed or failed in full view, or not
+      # audited there (not found, or not clear of the edges), which fails the screen.
+      passed=$(grep -h '^control, passed: ' "$out/$pass"/*-audit.txt 2>/dev/null | grep -c . || true)
+      failed_rows=$(grep -h "^the edge's control failed in full view" "$out/$pass"/*-audit.txt 2>/dev/null | grep -c . || true)
+      unproven=$(grep -h "^the edge's control: " "$out/$pass"/*-audit.txt 2>/dev/null | grep -c . || true)
+      print -u2 "[moments] $pass: $(ls "$out/$pass"/*.png 2>/dev/null | wc -l | tr -d ' ') screens, $issues audit issue(s) and $warnings warning(s); the edges' control audited $(( passed + failed_rows )) row(s) in full view, $passed passed, and $unproven unaudited; the log is $results/$pass.log"
     done
     if (( ${#failed} > 0 )); then
       print -u2 "[moments] FAIL in: ${failed[*]}"

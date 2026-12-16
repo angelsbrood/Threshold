@@ -480,6 +480,9 @@
     "First name" : {
       "comment" : "A vault field."
     },
+    "Found on %@" : {
+      "comment" : "A card's block header, read aloud: the site the answer was found on, by its address."
+    },
     "From %@" : {
       "comment" : "A section of details, by the profile they come from."
     },
@@ -1016,7 +1019,7 @@
       "comment" : "The grant sheet, a moment after one free time went to the Mac."
     },
     "Sent to %@" : {
-      "comment" : "The release sheet, a moment after sending. The variable is the site's address."
+      "comment" : "A card's block header, read aloud: the site the details went to, by its address.\nThe release sheet, a moment after sending. The variable is the site's address."
     },
     "Sent to your Mac. Nothing has happened yet." : {
       "comment" : "A task's detail, before the Mac answers."

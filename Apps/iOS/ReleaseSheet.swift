@@ -882,7 +882,12 @@ struct AskedFields: View {
                         Button {
                             show?()
                         } label: {
+                            // The standard style, its icon at the text's scale like Send with Face ID's:
+                            // the list's own style draws it large, as tall as the line, and the audit
+                            // read the label as clipped (25 and 27, milestone 8, B4), with or without
+                            // padding, and drawn by hand at that size too; at the text's scale it's clean.
                             Label("Show Details with Face ID", systemImage: "faceid")
+                                .labelStyle(.titleAndIcon)
                         }
                         .buttonStyle(.borderless)
                         .disabled(show == nil)

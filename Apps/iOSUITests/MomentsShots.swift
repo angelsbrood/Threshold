@@ -43,6 +43,8 @@ final class MomentsShots: XCTestCase {
         "40-settings", "41-vault",
         "60-grant-find", "61-grant-free", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
         "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar", "71-grant-choose",
+        "23-release-booking", "24-release-message", "25-release-form", "26-release-change", "27-release-kind-as-data",
+        "34-card-answer", "35-card-answer-detail",
         "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
         "90-health-sheet", "92-card-health",
     ]
@@ -938,6 +940,17 @@ final class MomentsShots: XCTestCase {
         // 2026-12-09: a card's time, straddling the bar's bottom edge). Only an element that
         // straddles that edge is scrolled content; the bar's own title lies inside it.
         let bar = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame : .null
+        // The same blur sits at the screen's bottom edge: a row the edge cuts, its frame running
+        // past the screen's bottom bound, is scrolled content too (86 at the default size,
+        // milestone 8, B3: a card's longer line moved its next row onto the edge). Only such a
+        // row, never one wholly on screen near the edge or under the home indicator; and on a
+        // gated screen the warning stands only if the same row, scrolled fully into view,
+        // passes contrast there (`edgeControl`). The top edge likewise: a row scrolled up under
+        // the bar, wholly inside it or reaching above it into the status bar (35 at the default
+        // size, milestone 8, B4: the brief's heading, under the bar's blur), never one of the
+        // bar's own title and buttons, which are judged as any element is.
+        let window = app.windows.firstMatch.exists ? app.windows.firstMatch.frame : .null
+        let barOwn = bar.isNull ? [] : app.navigationBars.firstMatch.descendants(matching: .any).allElementsBoundByIndex.map(\.frame)
         // The system keyboard isn't Threshold's: its suggestion bar's empty slots are buttons
         // with no description (02 on an erased Simulator, milestone 7, A9). The bar is the
         // system's `SystemInputAssistantView`, beside the keys' `Keyboard` element, not inside its
@@ -947,32 +960,57 @@ final class MomentsShots: XCTestCase {
         var issues: [String] = []
         var failing = 0
         var onKeyboard = 0
-        do {
-            try app.performAccessibilityAudit { issue in
-                // The element by its type, identifier and frame in points: never its label.
-                let element = issue.element.map { element in
-                    let frame = element.frame.integral
-                    return "\(Self.name(element.elementType))\(element.identifier.isEmpty ? "" : " \(element.identifier)") at \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))×\(Int(frame.height))"
-                } ?? "no element"
-                let warning = (issue.auditType == .contrast && issue.compactDescription.localizedCaseInsensitiveContains("nearly"))
-                    || (!largest && issue.auditType == .dynamicType && issue.compactDescription.localizedCaseInsensitiveContains("partially"))
-                    // A control that's off, such as Send before each part is answered: WCAG's
-                    // contrast minimum exempts inactive components.
-                    || (issue.auditType == .contrast && issue.element?.isEnabled == false)
-                    || (issue.auditType == .contrast && !bar.isNull
-                        && (issue.element.map { $0.frame.minY < bar.maxY && $0.frame.maxY > bar.maxY } ?? false))
-                let keyboards = !warning && !keyboard.isNull && (issue.element.map { keyboard.contains($0.frame) } ?? false)
-                if keyboards { onKeyboard += 1 }
-                issues.append("\(warning || keyboards ? "warning, " : "")\(keyboards ? "the system keyboard's, " : "")\(Self.name(issue.auditType)): \(issue.compactDescription) [\(element)]")
-                if !warning && !keyboards { failing += 1 }
-                // Every issue is taken here, so the report is attached before the screen fails.
-                return true
+        var cut: [Row] = []
+        func audit(_ types: XCUIAccessibilityAuditType) {
+            do {
+                try app.performAccessibilityAudit(for: types) { issue in
+                    // The element by its type, identifier and frame in points: never its label.
+                    let element = issue.element.map { element in
+                        let frame = element.frame.integral
+                        return "\(Self.name(element.elementType))\(element.identifier.isEmpty ? "" : " \(element.identifier)") at \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))×\(Int(frame.height))"
+                    } ?? "no element"
+                    let other = (issue.auditType == .contrast && issue.compactDescription.localizedCaseInsensitiveContains("nearly"))
+                        || (!largest && issue.auditType == .dynamicType && issue.compactDescription.localizedCaseInsensitiveContains("partially"))
+                        // A control that's off, such as Send before each part is answered: WCAG's
+                        // contrast minimum exempts inactive components.
+                        || (issue.auditType == .contrast && issue.element?.isEnabled == false)
+                        || (issue.auditType == .contrast && !bar.isNull
+                            && (issue.element.map { $0.frame.minY < bar.maxY && $0.frame.maxY > bar.maxY } ?? false))
+                    let bottom = !other && issue.auditType == .contrast && !window.isNull
+                        && (issue.element.map { $0.frame.minY < window.maxY && $0.frame.maxY > window.maxY } ?? false)
+                    let top = !other && !bottom && issue.auditType == .contrast && !bar.isNull
+                        && (issue.element.map { element in element.frame.minY < bar.maxY && !barOwn.contains(element.frame) } ?? false)
+                    let edge = bottom || top
+                    if edge, let element = issue.element { cut.append(Row(element, above: top)) }
+                    let warning = other || edge
+                    let keyboards = !warning && !keyboard.isNull && (issue.element.map { keyboard.contains($0.frame) } ?? false)
+                    if keyboards { onKeyboard += 1 }
+                    issues.append("\(warning || keyboards ? "warning, " : "")\(bottom ? "cut by the bottom edge, " : top ? "cut by the top edge, " : "")\(keyboards ? "the system keyboard's, " : "")\(Self.name(issue.auditType)): \(issue.compactDescription) [\(element)]")
+                    if !warning && !keyboards { failing += 1 }
+                    // Every issue is taken here, so the report is attached before the screen fails.
+                    return true
+                }
+            } catch {
+                issues.append("the audit didn't run: \(error)")
             }
-        } catch {
-            issues.append("the audit didn't run: \(error)")
         }
+        // Contrast first, on its own, on the screen as shot; then the rest. Contrast reads
+        // pixels, and the other checks move the screen under it: in one audit of all of them,
+        // the Dynamic Type check regrows the text and the list scrolls, so contrast read rows
+        // in motion (35, milestone 8, B4: a row mid-screen failed, the list 65 points off when
+        // the audit ended, and passed on its own; 86: a row the bottom edge cut, its element
+        // lost, twice, where contrast alone placed it).
+        audit(.contrast)
+        audit(XCUIAccessibilityAuditType.all.subtracting(.contrast))
         if onKeyboard > 0 {
             issues.append("warning, the system keyboard: \(onKeyboard) issue(s) on its own elements made warnings")
+        }
+        // Last, as its drags move the screen: the other checks after them found text clipped
+        // where none was on the screen as shot (86 in light and dark, milestone 8, B4).
+        if strict, !cut.isEmpty {
+            let control = edgeControl(cut, in: app, window: window, bar: bar)
+            issues += control.lines
+            failing += control.failing
         }
         let report = XCTAttachment(string: issues.isEmpty ? "no issues" : issues.joined(separator: "\n"))
         report.name = "\(name)-audit"
@@ -981,6 +1019,110 @@ final class MomentsShots: XCTestCase {
         if strict, failing > 0 {
             XCTFail("\(name): \(failing) accessibility audit issue(s); the report is \(name)-audit")
         }
+    }
+
+    /// An element the audit judged, by what finds it again after a scroll: its type, its
+    /// identifier and its label, and whether the top edge cut it. The label stays in memory and
+    /// is never written to a report.
+    private struct Row {
+        let type: XCUIElement.ElementType
+        let identifier: String
+        let label: String
+        let above: Bool
+
+        init(_ element: XCUIElement, above: Bool) {
+            self.init(type: element.elementType, identifier: element.identifier, label: element.label, above: above)
+        }
+
+        init(type: XCUIElement.ElementType, identifier: String, label: String, above: Bool) {
+            self.type = type
+            self.identifier = identifier
+            self.label = label
+            self.above = above
+        }
+
+        func find(in app: XCUIApplication) -> XCUIElement {
+            app.descendants(matching: type).matching(NSPredicate(format: "identifier == %@ AND label == %@", identifier, label)).firstMatch
+        }
+    }
+
+    /// The control for a row the bottom or the top edge cut (milestone 8, B4), one line for each
+    /// row, and a row it doesn't audit in full view fails (`testEdgeControlFailsUnprovenRows`):
+    /// each is dragged to just under the bar, or as far as the content goes, clear of the edges'
+    /// blur, the bar and any pinned buttons, and audited for contrast with no edge warning; then
+    /// the screen is dragged back by what the row moved. A row failing there is a real contrast
+    /// bug, and fails the screen. The drags start on the content, as `drag`'s do: 60 in dark had a
+    /// row under the pinned buttons, at the screen's bottom edge, that stayed there while drags
+    /// started on the buttons.
+    private func edgeControl(_ rows: [Row], in app: XCUIApplication, window: CGRect, bar: CGRect) -> (lines: [String], failing: Int) {
+        var lines: [String] = []
+        var failing = 0
+        let top = bar.isNull ? window.minY : bar.maxY
+        for row in rows {
+            let element = row.find(in: app)
+            // The other checks can move the list from under a cut row (35 at the largest size:
+            // the row the top edge cut was gone from the tree after them): look toward the edge
+            // that cut it, then the other way, a quarter screen at a time.
+            var looked = 0
+            while !element.exists, looked < 16 {
+                drag(app, by: (row.above == (looked < 8) ? 1 : -1) * window.height / 4)
+                RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+                looked += 1
+            }
+            guard element.exists else {
+                lines.append("the edge's control: a cut row wasn't found again; failed")
+                failing += 1
+                continue
+            }
+            // A quarter screen at a time, holding at the end so nothing coasts, until the row's
+            // top is 60 points under the bar or the content stops; each move as the row made it,
+            // to go back by.
+            var moves: [CGFloat] = []
+            for _ in 0..<6 {
+                let now = element.frame
+                let off = now.minY - (top + 60)
+                guard abs(off) > 10 else { break }
+                drag(app, by: off > 0 ? -min(off, window.height / 4) : min(-off, window.height / 4))
+                RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+                let moved = element.frame.minY - now.minY
+                guard abs(moved) >= 1 else { break }
+                moves.append(moved)
+            }
+            let frame = element.frame
+            guard frame.minY >= top, frame.maxY <= window.maxY - 100 else {
+                lines.append("the edge's control: a cut row couldn't be brought fully into view (at \(Int(frame.minY)) of \(Int(window.height))); failed")
+                failing += 1
+                continue
+            }
+            var found: [String] = []
+            do {
+                try app.performAccessibilityAudit(for: .contrast) { issue in
+                    // An issue on the row, or on what holds it: overlapping half the smaller.
+                    guard let judged = issue.element else { return true }
+                    let overlap = judged.frame.intersection(frame)
+                    let smaller = min(judged.frame.width * judged.frame.height, frame.width * frame.height)
+                    guard !overlap.isNull, overlap.width * overlap.height >= smaller / 2 else { return true }
+                    let warning = issue.compactDescription.localizedCaseInsensitiveContains("nearly") || judged.isEnabled == false
+                    if !warning { found.append("contrast: \(issue.compactDescription)") }
+                    return true
+                }
+            } catch {
+                found.append("the audit didn't run: \(error)")
+            }
+            let place = "\(Self.name(row.type))\(row.identifier.isEmpty ? "" : " \(row.identifier)") at \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))×\(Int(frame.height))"
+            if found.isEmpty {
+                lines.append("control, passed: the cut row in full view passes contrast [\(place)]")
+            } else {
+                lines.append("the edge's control failed in full view, \(found.joined(separator: "; ")) [\(place)]")
+                failing += found.count
+            }
+            // Back where the shot was, for the audit's other checks and the test's next steps.
+            for move in moves.reversed() {
+                drag(app, by: -move)
+                RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+            }
+        }
+        return (lines, failing)
     }
 
     private static func name(_ type: XCUIAccessibilityAuditType) -> String {
@@ -1004,6 +1146,30 @@ final class MomentsShots: XCTestCase {
         case .other: "other"
         default: "element \(type.rawValue)"
         }
+    }
+
+    // MARK: - The edges' control (milestone 8, B4)
+
+    /// An edge's excused contrast stands only on its row audited in full view: a row the control
+    /// doesn't find, or can't bring clear of the edges, fails the screen, never passes or is
+    /// skipped. The home, empty, has nothing to scroll.
+    func testEdgeControlFailsUnprovenRows() {
+        let app = launch(.linked)
+        // The composer's line, the last on the screen at every text size: the field above it
+        // rises clear of the bottom at the largest.
+        let line = app.staticTexts["task.line"]
+        XCTAssert(line.waitForExistence(timeout: 5))
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(line.frame.maxY, window.maxY - 100, "the line sits in the bottom's 100 points")
+        // Not there: looked for both ways, then failed.
+        let lost = edgeControl([Row(type: .staticText, identifier: "edge.none", label: UUID().uuidString, above: true)], in: app, window: window, bar: .null)
+        XCTAssertEqual(lost.failing, 1)
+        XCTAssertEqual(lost.lines, ["the edge's control: a cut row wasn't found again; failed"])
+        // There, but held at the screen's bottom, pinned under the cards.
+        let pinned = edgeControl([Row(line, above: false)], in: app, window: window, bar: .null)
+        XCTAssertEqual(pinned.failing, 1)
+        XCTAssertEqual(pinned.lines.count, 1)
+        XCTAssert(pinned.lines.allSatisfy { $0.hasPrefix("the edge's control: a cut row couldn't be brought fully into view") && $0.hasSuffix("; failed") }, "\(pinned.lines)")
     }
 
     // MARK: - Helpers
