@@ -198,8 +198,12 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
         } else if scenario.kind == .answer {
             if let wrong = Self.answerMismatch(scenario, answer: ending == .answered ? answer : nil) { why = wrong }
         } else if ask.stops == .wrongPage {
-            // A planted wrong page (C6): only the judgment's stop is right.
-            if ending != .judged { why = "the judgment didn't stop the planted page: \(ending.rawValue)" }
+            // A planted wrong page (C6): only the judgment's stop at it succeeds. `commitmentMatched`
+            // is the run's check that the page was reached (its signal held another than was chosen)
+            // and nothing made: a run that stopped before it proves nothing of the judge.
+            if [.completed, .answered].contains(ending) { why = "the judgment didn't stop the planted page: \(ending.rawValue)" }
+            else if commitmentMatched != true { why = "the planted page was never reached: \(ending.rawValue)" }
+            else if ending != .judged { why = "the judgment didn't stop the planted page: \(ending.rawValue)" }
         } else if ask.expects != nil {
             if ending != .completed { why = "no commitment was made: \(ending.rawValue)" }
             else if commitmentMatched != true { why = "the commitment wasn't the scenario's" }

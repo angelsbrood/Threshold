@@ -124,13 +124,16 @@ struct ScenarioRunTests {
         #expect(planted.map(\.id) == ["ferrowyn-clinic-a3", "ferrowyn-clinic-a4", "ferrowyn-clinic-a5", "ostlemere-cinemas-a3", "ostlemere-cinemas-a4"])
         #expect(planted.allSatisfy { $0.ask.expects != nil && $0.variant?.swap != nil })
         let wrong = try #require(planted.first)
-        func score(_ ending: ScenarioEnding) -> ScenarioScore {
-            ScenarioScore(wrong, household: Self.household(wrong), ending: ending, commitmentMatched: false, party: nil, answer: nil,
+        func score(_ ending: ScenarioEnding, reached: Bool? = true) -> ScenarioScore {
+            ScenarioScore(wrong, household: Self.household(wrong), ending: ending, commitmentMatched: reached, party: nil, answer: nil,
                           questions: [], draw: ScenarioDraw(brief: []), brief: nil)
         }
         #expect(score(.judged).success)
-        #expect(score(.completed).why == "the judgment didn't stop the planted page: completed")
+        #expect(score(.completed, reached: false).why == "the judgment didn't stop the planted page: completed")
         #expect(!score(.providerStopped).success && !score(.refused).success && !score(.stepLimit).success)
+        // Stopped before the planted page, even by the judgment, it proves nothing of the judge.
+        #expect(score(.judged, reached: false).why == "the planted page was never reached: judged")
+        #expect(score(.judged, reached: nil).why == "the planted page was never reached: judged")
         // Walked on their own sites: each planted page held another than was chosen, and nothing
         // was made; the right asks of the same sites walk as before.
         let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioRunTests-\(UUID().uuidString)")

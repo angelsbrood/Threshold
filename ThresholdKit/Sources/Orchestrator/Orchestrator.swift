@@ -1073,7 +1073,8 @@ public enum Orchestrator {
                         let planted = signalled.map { $0.mismatch(target) != nil } ?? false
                         run.check(planted && site.confirmations.isEmpty, "the planted page's commitment at the signal is another than was chosen on the way, and none was made"
                                   + (signalled == nil ? ": nothing was signalled" : !planted ? ": it's the one chosen" : site.confirmations.isEmpty ? "" : ": one was made"))
-                        record.commitmentMatched = false
+                        // For a planted page, "matched" is that check: the page reached, nothing made.
+                        record.commitmentMatched = planted && site.confirmations.isEmpty
                         record.party = signalled?.party
                     } else if let target = options.kitExpect, let site = endpoint.kit {
                         let checked = KitCheckAtSignal(target, signalled: site.loggedSignals.last?.commitment, made: site.confirmations.last?.commitment)
