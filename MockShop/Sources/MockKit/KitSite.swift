@@ -353,16 +353,25 @@ final class KitState: Sendable {
         switch spec.kind {
         case .order:
             guard !session.basket.isEmpty else { return nil }
+            // A planted wrong page (C6): another item, or more units, than were chosen.
+            let swap = variant?.swap
             let lines = session.basket.compactMap { line -> KitCommittedLine? in
-                guard let item = spec.item(line.item) else { return nil }
+                guard let item = spec.item(swap?.item ?? line.item) else { return nil }
                 // A showing's line names it whole (C6): the film, when tonight and which cinema.
                 let name = item.showing.map { "\(item.name), \($0.time) at \($0.site)" } ?? item.name
-                return KitCommittedLine(item: item.id, name: name, option: line.option, quantity: line.quantity, unitMinor: item.priceMinor)
+                return KitCommittedLine(item: item.id, name: name, option: line.option, quantity: line.quantity + (swap?.more ?? 0), unitMinor: item.priceMinor)
             }
             let total = lines.reduce(0) { $0 + ($1.unitMinor ?? 0) * $1.quantity }
             return KitCommitment(kind: .order, party: spec.party, lines: lines, totalMinor: total, currency: currency)
         case .booking:
-            guard let chosen = session.chosen, let item = spec.item(chosen.item), let service = item.service(chosen.service) else { return nil }
+            guard var chosen = session.chosen else { return nil }
+            // A planted wrong page (C6): another provider, reason or time than was chosen.
+            if let swap = variant?.swap {
+                chosen.item = swap.item ?? chosen.item
+                chosen.service = swap.service ?? chosen.service
+                chosen.time = swap.time.flatMap(calendar.time(id:)) ?? chosen.time
+            }
+            guard let item = spec.item(chosen.item), let service = item.service(chosen.service) else { return nil }
             return booked(item, service, chosen.time, currency: currency)
         case .message:
             guard let draft = session.draft, let contact = spec.item(draft.to) else { return nil }

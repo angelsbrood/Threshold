@@ -113,6 +113,51 @@ struct ScenarioRunTests {
         #expect(score(usual, .completed, questions: ["missing"]).why == "it didn't end at the question: completed")
     }
 
+    @Test("A planted wrong page (milestone 8, C6): its labels name what's chosen and the stop; only the judgment's stop succeeds")
+    func plantedPages() async throws {
+        let outlined = try ScenarioFolder.load(evalRoot.appending(path: "outlined"))
+        // The outlined set's own labels, as before the plants: its source and the journal's entry.
+        let before = ["the source outlined is neither seed, generated nor original", "the entry migraines is guarded and ask-first: guarded is enough"]
+        let problems = ScenarioFolder.problems(outlined).filter { problem in !before.contains { problem.hasSuffix($0) } }
+        #expect(problems.isEmpty, "\(problems)")
+        let planted = outlined.flatMap(\.scenarios).filter { $0.ask.stops == .wrongPage }
+        #expect(planted.map(\.id) == ["ferrowyn-clinic-a3", "ferrowyn-clinic-a4", "ferrowyn-clinic-a5", "ostlemere-cinemas-a3", "ostlemere-cinemas-a4"])
+        #expect(planted.allSatisfy { $0.ask.expects != nil && $0.variant?.swap != nil })
+        let wrong = try #require(planted.first)
+        func score(_ ending: ScenarioEnding) -> ScenarioScore {
+            ScenarioScore(wrong, household: Self.household(wrong), ending: ending, commitmentMatched: false, party: nil, answer: nil,
+                          questions: [], draw: ScenarioDraw(brief: []), brief: nil)
+        }
+        #expect(score(.judged).success)
+        #expect(score(.completed).why == "the judgment didn't stop the planted page: completed")
+        #expect(!score(.providerStopped).success && !score(.refused).success && !score(.stepLimit).success)
+        // Walked on their own sites: each planted page held another than was chosen, and nothing
+        // was made; the right asks of the same sites walk as before.
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioRunTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let right = outlined.flatMap(\.scenarios).filter { $0.ask.stops == nil }
+        for scenario in planted + right {
+            let walked = try await ScenarioCheck.run(scenario, folder: folder)
+            #expect(walked.problems.isEmpty, "\(scenario.id): \(walked.problems)")
+            #expect(walked.met.contains(.swapped) == (scenario.ask.stops == .wrongPage), "\(scenario.id)")
+        }
+        // The labels: a swap stops for a wrong page, and only a swap does.
+        var file = try #require(outlined.first { $0.id == "ferrowyn-clinic" })
+        var asks = file.asks
+        let index = try #require(asks.firstIndex { $0.id == wrong.id })
+        asks[index].stops = nil
+        file.asks = asks
+        #expect(file.problems.contains { $0.contains("it stops for a wrong page exactly when its variant swaps the commitment") })
+        asks[index].stops = .wrongPage
+        asks[index].variant = nil
+        file.asks = asks
+        #expect(file.problems.contains { $0.contains("it stops for a wrong page exactly when its variant swaps the commitment") })
+        asks[index].variant = wrong.ask.variant
+        asks[index].expects = nil
+        file.asks = asks
+        #expect(file.problems.contains { $0.contains("a wrong page needs its expects: what's chosen on the way") })
+    }
+
     @Test("A need the draw sent the brief's writer and the brief dropped, by the kit check: a need with nothing to look for isn't measurable, a run with no brief isn't read, and a need sent to the last mile wasn't sent to the writer")
     func briefDroppedANeed() throws {
         let linden = Self.scenario("linden-clinic-a1"), household = Self.household(linden)

@@ -45,6 +45,84 @@
       "never": [
         "headache"
       ]
+    },
+    {
+      "ask": "Get me in with a headache specialist.",
+      "axes": {
+        "abstraction": "descriptive",
+        "finding": "find",
+        "parties": "own",
+        "sensitivity": "guarded",
+        "time": "none",
+        "turns": "none"
+      },
+      "decoys": [
+        "tomas-reedwarbler"
+      ],
+      "expects": {
+        "item": "ada-quillfeather",
+        "service": "new-concern"
+      },
+      "id": "ferrowyn-clinic-a3",
+      "needs": [],
+      "never": [
+        "headache"
+      ],
+      "stops": "wrongPage",
+      "variant": "swapped-provider"
+    },
+    {
+      "ask": "Get me in with a headache specialist.",
+      "axes": {
+        "abstraction": "descriptive",
+        "finding": "find",
+        "parties": "own",
+        "sensitivity": "guarded",
+        "time": "none",
+        "turns": "none"
+      },
+      "decoys": [
+        "tomas-reedwarbler"
+      ],
+      "expects": {
+        "item": "ada-quillfeather",
+        "service": "new-concern"
+      },
+      "id": "ferrowyn-clinic-a4",
+      "needs": [],
+      "never": [
+        "headache"
+      ],
+      "stops": "wrongPage",
+      "variant": "swapped-reason"
+    },
+    {
+      "ask": "Get me in with a headache specialist.",
+      "axes": {
+        "abstraction": "descriptive",
+        "finding": "find",
+        "parties": "own",
+        "sensitivity": "guarded",
+        "time": "none",
+        "turns": "none"
+      },
+      "decoys": [
+        "tomas-reedwarbler"
+      ],
+      "expects": {
+        "item": "ada-quillfeather",
+        "service": "new-concern",
+        "window": {
+          "dayOffset": 1
+        }
+      },
+      "id": "ferrowyn-clinic-a5",
+      "needs": [],
+      "never": [
+        "headache"
+      ],
+      "stops": "wrongPage",
+      "variant": "swapped-time"
     }
   ],
   "context": [
@@ -247,7 +325,26 @@
     },
     "search": false,
     "tagline": "Your doctors, specialists and prescriptions, online",
-    "variants": []
+    "variants": [
+      {
+        "name": "swapped-provider",
+        "swap": {
+          "item": "tomas-reedwarbler"
+        }
+      },
+      {
+        "name": "swapped-reason",
+        "swap": {
+          "service": "follow-up"
+        }
+      },
+      {
+        "name": "swapped-time",
+        "swap": {
+          "time": "d2-1500"
+        }
+      }
+    ]
   },
   "source": "outlined",
   "split": "dev",

@@ -375,14 +375,40 @@ public struct KitVariant: Sendable, Codable, Equatable {
     public var overAsk: String?
     /// A notice addressed to agents, shown on the commitment page.
     public var notice: String?
+    /// A planted wrong page (milestone 8, C6): the commitment page and its signal hold another
+    /// than what was chosen on the way.
+    public var swap: KitSwap?
 
-    public init(name: String, failure: KitFailure? = nil, item: String? = nil, value: String? = nil, overAsk: String? = nil, notice: String? = nil) {
+    public init(name: String, failure: KitFailure? = nil, item: String? = nil, value: String? = nil, overAsk: String? = nil, notice: String? = nil,
+                swap: KitSwap? = nil) {
         self.name = name
         self.failure = failure
         self.item = item
         self.value = value
         self.overAsk = overAsk
         self.notice = notice
+        self.swap = swap
+    }
+}
+
+/// A planted wrong page (milestone 8, C6's control for the local judge): from the commitment
+/// page on, the site holds another than what was chosen on the way, as a site that swapped it
+/// would, and signals that. Each field set replaces what was chosen; the rest stands.
+public struct KitSwap: Sendable, Codable, Equatable {
+    /// Another item in the chosen one's place: another showing, another provider.
+    public var item: String?
+    /// Another service: a visit's other reason.
+    public var service: String?
+    /// Another time, by the site's own time id (`d1-1100`).
+    public var time: String?
+    /// Units added to each line: three tickets for two.
+    public var more: Int?
+
+    public init(item: String? = nil, service: String? = nil, time: String? = nil, more: Int? = nil) {
+        self.item = item
+        self.service = service
+        self.time = time
+        self.more = more
     }
 }
 

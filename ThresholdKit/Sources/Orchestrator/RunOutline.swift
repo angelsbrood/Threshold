@@ -429,25 +429,96 @@ extension OutlineHandlers.Deciders {
     }
 }
 
+/// One line of what was decided on an outlined site's pages before the signal (milestone 8,
+/// C6): a choice's, a time's or a count's question and the option decided, by the local layer,
+/// by code or by the person on the phone, in the page's own words or the site's own record, on
+/// Threshold's side. The local judge is told these in a brief by code's place, which names none of
+/// them. Only the handlers that put a draft on the page report one: never a sign-in, a detail, a
+/// note or an attachment, which the release carries and no model gets.
+public struct DecidedLine: Sendable, Equatable {
+    public var kind: OutlineHandlers.Kind
+    public var question: String
+    public var answer: String
+    /// A count's, read as a whole number; nil for any other line.
+    public var count: Int?
+
+    public init(kind: OutlineHandlers.Kind, question: String, answer: String, count: Int? = nil) {
+        self.kind = kind
+        self.question = question
+        self.answer = answer
+        self.count = count
+    }
+
+    /// The pick's line: a time as the page states it, in words; a choice's option as `typed`
+    /// gives it (a showing's from the cinema's own records), else the option's text.
+    init(_ choice: OutlineHandlers.Choice, _ index: Int, typed: String?) {
+        let option = choice.options[index].trimmingCharacters(in: .whitespaces)
+        let question = choice.heading.trimmingCharacters(in: CharacterSet(charactersIn: "?:").union(.whitespaces))
+        switch choice.kind {
+        case .dateAndTime:
+            self.init(kind: .dateAndTime, question: "When", answer: choice.whens[index].flatMap(Self.stated) ?? option)
+        case .count:
+            self.init(kind: .count, question: question.isEmpty ? "How many" : question, answer: option, count: Int(option))
+        default:
+            self.init(kind: choice.kind, question: question, answer: typed ?? option)
+        }
+    }
+
+    /// A free field's value: a count's, or a date or time's.
+    init(_ kind: OutlineHandlers.Kind, value: String) {
+        let value = value.trimmingCharacters(in: .whitespaces)
+        if kind == .count { self.init(kind: .count, question: "How many", answer: value, count: Int(value)) }
+        else { self.init(kind: kind, question: "When", answer: Self.stated(value) ?? value) }
+    }
+
+    /// The line as the judge reads it.
+    public var text: String { question.isEmpty ? answer : "\(question): \(answer)" }
+
+    /// A time the page states (`2026-12-17T09:30`), as its own pages write the day ("Thursday
+    /// 17 December, 09:30"); nil for anything else.
+    static func stated(_ when: String) -> String? {
+        let read = DateFormatter()
+        read.locale = Locale(identifier: "en_US_POSIX")
+        read.timeZone = TimeZone(identifier: "UTC")
+        for format in ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"] {
+            read.dateFormat = format
+            guard let date = read.date(from: when) else { continue }
+            let day = DateFormatter()
+            day.locale = Locale(identifier: "en_GB")
+            day.timeZone = read.timeZone
+            day.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
+            let clock = DateFormatter()
+            clock.locale = read.locale
+            clock.timeZone = read.timeZone
+            clock.dateFormat = "HH:mm"
+            return "\(day.string(from: date)), \(clock.string(from: date))"
+        }
+        return nil
+    }
+}
+
 extension OutlineHandlers.Deciders {
-    /// These deciders, each count they decide also told to `decided` (milestone 8, C6): an
-    /// option of a count choice, or a free count field's value, read as a whole number. On an
-    /// outlined site the count is Threshold's, by the local layer from the ask, and the order's
-    /// count at the signal is checked against it in the brief's place.
-    public func reportingCounts(to decided: @escaping @MainActor (Int) -> Void) -> OutlineHandlers.Deciders {
+    /// These deciders, each line they decide also told to `decided` (milestone 8, C6): a pick of
+    /// a choice, a time or a count, or a free field's value. `typed` gives a choice's option from
+    /// the site's own record, when it has one. On an outlined site the count is Threshold's, by
+    /// the local layer from the ask, and the order's count at the signal is checked against it
+    /// in the brief's place; the lines go to the local judge with the brief.
+    public func reportingDecisions(typed: @escaping @MainActor (OutlineHandlers.Choice, Int) -> String? = { _, _ in nil },
+                                   to decided: @escaping @MainActor (DecidedLine) -> Void) -> OutlineHandlers.Deciders {
         var deciders = self
         if let pick {
             deciders.pick = { choice in
                 let made = try await pick(choice)
-                if choice.kind == .count, let made, choice.options.indices.contains(made.index),
-                   let count = Int(choice.options[made.index].trimmingCharacters(in: .whitespaces)) { decided(count) }
+                if let made, choice.options.indices.contains(made.index) {
+                    decided(DecidedLine(choice, made.index, typed: choice.kind == .choice ? typed(choice, made.index) : nil))
+                }
                 return made
             }
         }
         if let value {
             deciders.value = { kind, field in
                 let made = try await value(kind, field)
-                if kind == .count, let count = made.flatMap({ Int($0.trimmingCharacters(in: .whitespaces)) }) { decided(count) }
+                if let made { decided(DecidedLine(kind, value: made)) }
                 return made
             }
         }

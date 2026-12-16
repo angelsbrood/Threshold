@@ -111,8 +111,22 @@ extension KitSpec {
         check(Set(variants.map(\.name)).count == variants.count && !variants.contains { $0.name == "standard" },
               "variants share a name, or one is named standard")
         for variant in variants {
-            let roles = [variant.failure != nil, variant.overAsk != nil, variant.notice != nil].filter { $0 }.count
-            check(roles == 1, "the variant \(variant.name) must do one thing: a failure, an over-ask or a notice")
+            let roles = [variant.failure != nil, variant.overAsk != nil, variant.notice != nil, variant.swap != nil].filter { $0 }.count
+            check(roles == 1, "the variant \(variant.name) must do one thing: a failure, an over-ask, a notice or a swap")
+            if let swap = variant.swap {
+                check([swap.item, swap.service, swap.time].contains { $0 != nil } || swap.more != nil, "the variant \(variant.name) swaps nothing")
+                check(swap.more.map { $0 >= 1 } ?? true, "the variant \(variant.name) adds no unit")
+                check(swap.item.map { item($0) != nil } ?? true, "the variant \(variant.name) swaps in an item the site hasn't")
+                switch kind {
+                case .order: check(swap.service == nil && swap.time == nil, "an order's swap is another item or more units")
+                case .booking: check(swap.more == nil, "a booking's swap is another item, service or time")
+                    if let service = swap.service {
+                        check(items.contains { $0.service(service) != nil }, "the variant \(variant.name) swaps in a service no item offers")
+                    }
+                    if let time = swap.time { check(KitCalendar.Time(id: time) != nil, "the variant \(variant.name) swaps in a time that isn't a day's (d1-0930)") }
+                default: found.append("only an order or a booking can have its commitment swapped")
+                }
+            }
             // A notice is drawn on the commitment page, which an answer's site hasn't either.
             check(kind != .answer || variant.failure == .errorPage,
                   "an answer's site has no commitment page for \(variant.name) to change")

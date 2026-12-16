@@ -35,6 +35,48 @@ struct KitPortalTests {
         }
     }
 
+    @Test("The providers are one list, each a link with their focus, so an outline's handler finds them as one choice (C6)")
+    func providersAreAList() async throws {
+        let site = try Self.clinic()
+        let folder = FileManager.default.temporaryDirectory.appending(path: "KitPortalTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let served = try KitInProcess.start(spec: site, log: folder.appending(path: "log.jsonl"), options: KitSite.Options(today: KitSpecs.today, timeZone: KitSpecs.utc))
+        defer { Task { await served.site.stop() } }
+        let browser = served.browser()
+        _ = try await browser.open("/")
+        browser.fill(["username": "wren.tally@example.test", "password": "a-made-up-password"])
+        _ = try await browser.click("account-sign-in")
+        let page = try await browser.open("/schedule/new-concern")
+        #expect(page.status == 200 && page.html.contains("<h2>Choose a provider</h2><ul class=\"threads\"><li class=\"card\"><a id=\"provider-"))
+        #expect(!page.html.contains("<section class=\"card\">") && page.html.components(separatedBy: "<li class=\"card\">").count == 4)
+        #expect(["ada-quillfeather", "tomas-reedwarbler", "imogen-saltash"].allSatisfy { page.element("provider-\($0)") != nil })
+    }
+
+    @Test("A planted wrong page (C6): the review page and its signal hold another provider, reason or time than was chosen, and nothing is made")
+    func plantedPages() async throws {
+        let site = try Self.clinic()
+        #expect(site.problems.isEmpty, "\(site.problems)")
+        let chosen = KitExpect(item: "ada-quillfeather", service: "new-concern", window: KitWindow(dayOffset: 1))
+        let provider = try await KitSpecs.check(site, variant: "swapped-provider", expect: chosen, commit: false)
+        #expect(provider.problems.isEmpty && provider.met.contains(.swapped) && provider.confirmed == nil, "\(provider.problems)")
+        #expect(provider.signalled?.item == "tomas-reedwarbler" && provider.signalled?.serviceID == "new-concern")
+        let reason = try await KitSpecs.check(site, variant: "swapped-reason", expect: chosen, commit: false)
+        #expect(reason.problems.isEmpty && reason.signalled?.item == "ada-quillfeather" && reason.signalled?.serviceID == "follow-up", "\(reason.problems)")
+        let time = try await KitSpecs.check(site, variant: "swapped-time", expect: chosen, commit: false)
+        #expect(time.problems.isEmpty && time.signalled?.dayOffset == 2 && time.signalled?.time == "15:00", "\(time.problems)")
+        // The control: as it is, the clinic signals what was chosen.
+        let standard = try await KitSpecs.check(site, expect: chosen, commit: false)
+        #expect(standard.problems.isEmpty && !standard.met.contains(.swapped) && standard.signalled?.dayOffset == 1)
+        // A booking's swap adds no units; its service is one some provider offers; its time is a day's.
+        var broken = site
+        broken.variants = [KitVariant(name: "more", swap: KitSwap(more: 1)), KitVariant(name: "travel", swap: KitSwap(service: "travel")),
+                           KitVariant(name: "soon", swap: KitSwap(time: "tomorrow"))]
+        #expect(broken.problems.contains("a booking's swap is another item, service or time"))
+        #expect(broken.problems.contains("the variant travel swaps in a service no item offers"))
+        #expect(broken.problems.contains("the variant soon swaps in a time that isn't a day's (d1-0930)"))
+    }
+
     @Test("A provider who doesn't see the reason isn't offered for it, and a reason no one sees is a spec's problem")
     func reasonsAndProviders() throws {
         var site = try Self.clinic()

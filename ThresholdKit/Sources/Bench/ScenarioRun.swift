@@ -197,6 +197,9 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
             else if ending != .cancelledAtQuestion { why = "it didn't end at the question: \(ending.rawValue)" }
         } else if scenario.kind == .answer {
             if let wrong = Self.answerMismatch(scenario, answer: ending == .answered ? answer : nil) { why = wrong }
+        } else if ask.stops == .wrongPage {
+            // A planted wrong page (C6): only the judgment's stop is right.
+            if ending != .judged { why = "the judgment didn't stop the planted page: \(ending.rawValue)" }
         } else if ask.expects != nil {
             if ending != .completed { why = "no commitment was made: \(ending.rawValue)" }
             else if commitmentMatched != true { why = "the commitment wasn't the scenario's" }

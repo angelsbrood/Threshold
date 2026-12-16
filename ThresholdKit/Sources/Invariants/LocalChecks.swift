@@ -279,3 +279,36 @@ extension Checks {
         "\(count) " + (count == 1 ? noun : plural ?? noun + "s")
     }
 }
+
+/// Milestone 8, C6: on an outlined run the local judge is told, with a brief by code, the lines
+/// decided on the site's pages before the signal: the site's own words and records. None may hold
+/// a value the release carries (a detail, the note, a line of the journal's summary), which
+/// reaches no model. Screened in memory, as the release is approved, word by word with case and
+/// punctuation aside; a value of fewer than three letters isn't looked for. No violation names a
+/// value or a line.
+public struct JudgeInputScreen: Sendable, Equatable {
+    /// The lines the judge was told.
+    public let lines: Int
+    /// The release's values looked for.
+    public let values: Int
+    /// How many of them a line holds.
+    public let found: Int
+
+    public init(lines: [String], released: [String]) {
+        func words(_ text: String) -> String {
+            " " + text.lowercased().split { !($0.isLetter || $0.isNumber) }.joined(separator: " ") + " "
+        }
+        let told = lines.map(words)
+        let sought = released.filter { $0.filter(\.isLetter).count >= 3 }.map(words)
+        self.lines = lines.count
+        values = sought.count
+        found = sought.filter { value in told.contains { $0.contains(value) } }.count
+    }
+
+    public var passed: Bool { found == 0 }
+
+    public var text: String {
+        "the local judge's input on the outline: \(lines) line\(lines == 1 ? "" : "s") decided on the site's pages, "
+            + (passed ? "holding none of the release's \(values) value\(values == 1 ? "" : "s")" : "\(found) of the release's \(values) values in them")
+    }
+}

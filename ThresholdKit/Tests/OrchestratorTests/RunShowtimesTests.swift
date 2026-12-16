@@ -147,30 +147,52 @@ struct RunShowtimesTests {
         #expect(RunBrief.byCode(RunShowtimes.brief, layer: layer, task: "My wife and I want to see a movie tonight.", register: .shop).requests == 0)
     }
 
-    @Test("Each count the deciders decide is told to the run, a count choice's option or a free count field's value; no other choice and no other field's (C6)")
-    func countsReported() async throws {
+    @Test("Each line the deciders decide is told to the run: a pick's, with a count's number, or a free field's value; a choice's from its typed record when there is one (C6)")
+    func decisionsReported() async throws {
         let told = Told()
         let deciders = OutlineHandlers.Deciders(pick: { choice in OutlineHandlers.Pick(index: 1, by: .localLayer) },
-                                                value: { kind, _ in kind == .count ? " 3 " : "2026-12-18" })
-            .reportingCounts { told.counts.append($0) }
-        let count = OutlineHandlers.Choice(kind: .count, options: ["1", "2", "3"], whens: [nil, nil, nil], heading: "")
+                                                value: { kind, _ in kind == .count ? " 3 " : "2026-12-18T14:00" })
+            .reportingDecisions(typed: { choice, index in choice.heading == "Tonight" ? "typed \(index)" : nil }) { told.lines.append($0) }
+        let count = OutlineHandlers.Choice(kind: .count, options: ["1", "2", "3"], whens: [nil, nil, nil], heading: "How many")
         #expect(try await deciders.pick?(count) == OutlineHandlers.Pick(index: 1, by: .localLayer))
-        #expect(told.counts == [2])
-        // Not a count: a showing's choice, a time, a count option that isn't a number.
-        _ = try await deciders.pick?(OutlineHandlers.Choice(kind: .choice, options: ["7", "8"], whens: [nil, nil], heading: ""))
-        _ = try await deciders.pick?(OutlineHandlers.Choice(kind: .dateAndTime, options: ["4", "5"], whens: [nil, nil], heading: ""))
+        #expect(told.lines.map(\.count) == [2])
+        // A showing's choice, typed; a ticket type's, as the page writes it; a count that isn't a number.
+        _ = try await deciders.pick?(OutlineHandlers.Choice(kind: .choice, options: ["7", "8"], whens: [nil, nil], heading: "Tonight"))
+        _ = try await deciders.pick?(OutlineHandlers.Choice(kind: .choice, options: ["Child", "Adult"], whens: [nil, nil], heading: "Ticket"))
         _ = try await deciders.pick?(OutlineHandlers.Choice(kind: .count, options: ["one", "two"], whens: [nil, nil], heading: ""))
-        #expect(told.counts == [2])
+        #expect(told.lines.map(\.text) == ["How many: 2", "Tonight: typed 1", "Ticket: Adult", "How many: two"])
+        #expect(told.lines.map(\.count) == [2, nil, nil, nil])
         #expect(try await deciders.value?(.count, .number) == " 3 ")
         _ = try await deciders.value?(.dateAndTime, .date)
-        #expect(told.counts == [2, 3])
+        #expect(told.lines.suffix(2).map(\.text) == ["How many: 3", "When: Friday 18 December, 14:00"] && told.lines.last?.count == nil)
         // No pick, nothing told; deciders with none keep none.
-        let none = OutlineHandlers.Deciders(pick: { _ in nil }).reportingCounts { told.counts.append($0) }
-        #expect(try await none.pick?(count) == nil && none.value == nil && told.counts == [2, 3])
+        let none = OutlineHandlers.Deciders(pick: { _ in nil }).reportingDecisions { told.lines.append($0) }
+        #expect(try await none.pick?(count) == nil && none.value == nil && told.lines.count == 6)
     }
 
-    /// The counts the run was told, in order.
+    @Test("A showing's line for the judge is from the cinema's own record by its link: film, time tonight, site and format, never an advisory; none for another choice (C6)")
+    func theShowingsLine() throws {
+        let (served, folder) = try Self.served()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let site = served.site, spec = site.spec
+        let showings = spec.items.filter { $0.showing != nil }
+        // An advisory that isn't also a format ("3D" is both): flashing lights, very loud.
+        let advised = try #require(showings.first { item in (item.showing?.advisories ?? []).contains { $0 != item.showing?.format.lowercased() } })
+        let choice = OutlineHandlers.Choice(kind: .choice, options: showings.map { _ in "Book" }, whens: showings.map { _ in nil }, heading: "Tonight",
+                                            targets: showings.map { spec.path(.item, item: $0.id) })
+        let index = try #require(showings.firstIndex(of: advised))
+        let line = try #require(RunShowtimes.decided(choice, index, site: site))
+        let showing = try #require(advised.showing)
+        #expect(line == "\(advised.name), tonight at \(showing.time), \(showing.site), \(showing.format)" && line.hasSuffix("M, Ostlemere Millpond Lane, 2D"))
+        for advisory in showing.advisories ?? [] { #expect(!line.lowercased().contains(advisory.replacingOccurrences(of: "-", with: " "))) }
+        #expect(!line.lowercased().contains("flashing") && !line.lowercased().contains("loud"))
+        var ticket = choice
+        ticket.targets = showings.map { _ in nil }
+        #expect(RunShowtimes.decided(ticket, index, site: site) == nil)
+    }
+
+    /// The lines the run was told, in order.
     @MainActor final class Told {
-        var counts: [Int] = []
+        var lines: [DecidedLine] = []
     }
 }

@@ -164,6 +164,9 @@ final class RunJudgment {
         /// the page, by the local layer from the ask, which the order's count was checked against in
         /// the brief's place. Absent where no handler decided one.
         var decidedCount: Int? = nil
+        /// On an outlined site (C6): how many lines decided on its pages the judge was told with
+        /// the brief, never their words. Absent on every other run.
+        var decidedLines: Int? = nil
 
         var made: Int { requests ?? (escalated ? 2 : 1) }
     }
@@ -196,10 +199,14 @@ final class RunJudgment {
     let commits: Bool
     /// How many items it asks for in all.
     let count: Int?
-    /// On an outlined site (milestone 8, C6), the count Threshold's handler put on the page, by
-    /// the local layer from the ask ("my wife and I": two tickets). A brief written by code names
-    /// no count, so the order's is checked against this one in the brief's place.
-    private(set) var decided: Int?
+    /// On an outlined site (milestone 8, C6), what Threshold's handlers decided on its pages, by
+    /// the local layer, by code or by the person on the phone: the judge is told these with the
+    /// brief, which, written by code, names none of them.
+    private(set) var decidedLines: [DecidedLine] = []
+    /// The count Threshold's handler put on the page, by the local layer from the ask ("my wife
+    /// and I": two tickets): a brief written by code names no count, so the order's is checked
+    /// against this one in the brief's place.
+    var decided: Int? { decidedLines.last { $0.count != nil }?.count }
     private let log: JSONLines<Line>
     private(set) var wentBack = false
     /// Requests the layer made for a done reason.
@@ -221,8 +228,42 @@ final class RunJudgment {
     var url: URL { log.url }
     var lines: [Line] { log.records }
 
-    /// The count Threshold's handler decided on an outlined page; the latest stands.
-    func decide(count: Int) { decided = count }
+    /// A line Threshold's handler decided on an outlined page; for the same question, the latest
+    /// stands.
+    func decide(_ line: DecidedLine) {
+        decidedLines.removeAll { $0.kind == line.kind && $0.question == line.question }
+        decidedLines.append(line)
+    }
+
+    /// What the judge judges against: the brief, then, on an outlined site, the lines decided on
+    /// its pages before this one (milestone 8, C6), so the judge isn't asked to confirm what a
+    /// brief by code never named. Only the judge reads it: the provider's brief stays the brief.
+    var judgedBrief: String { Self.judged(brief, decided: decidedLines) }
+
+    static let decidedIntro = "Decided on the site's own pages before this one, by Threshold and the person:"
+
+    static func judged(_ brief: String, decided: [DecidedLine]) -> String {
+        guard !decided.isEmpty else { return brief }
+        return brief + "\n" + decidedIntro + " " + decided.map(\.text).joined(separator: "; ") + "."
+    }
+
+    /// The screen of the judge's input against the release (C6), and its control, a released
+    /// value planted in the lines; nil before a release, or with no lines told.
+    private(set) var screened: (screen: JudgeInputScreen, control: JudgeInputScreen?)?
+
+    /// Screens the lines the judge was told against the release's values, held in memory now.
+    func screen(_ held: [String]) {
+        let told = decidedLines.map(\.text)
+        let planted = held.first { $0.filter(\.isLetter).count >= 3 }
+        screened = (JudgeInputScreen(lines: told, released: held), planted.map { JudgeInputScreen(lines: told + [$0], released: held) })
+    }
+
+    /// The told lines in the report: their kinds, never their words.
+    private var toldNote: String {
+        let kinds = decidedLines.map { $0.kind == .dateAndTime ? "a time" : $0.kind == .count ? "a count" : "a choice" }
+        return "     the judge was told, with the brief, \(decidedLines.count) line\(decidedLines.count == 1 ? "" : "s") decided on the site's pages "
+            + "(\(kinds.joined(separator: ", "))), on Threshold's side; the provider's brief and frames carry none of them"
+    }
 
     /// The sharper brief: the brief, then the fixed sentence.
     static func sharper(_ brief: String, register: Register = .shop) -> String {
@@ -415,9 +456,10 @@ final class RunJudgment {
         let started = ContinuousClock.now
         let when = checkpoint.map { "overseeing after step \($0)" } ?? (point == .checkoutSignal ? "at the checkout signal" : "when the model ended its turn")
         do {
-            let judgment = try await layer.judge.judge(frame: png, brief: brief, at: point, holding: holding, today: today)
+            let judgment = try await layer.judge.judge(frame: png, brief: judgedBrief, at: point, holding: holding, today: today)
             let took = started.duration(to: .now)
             run.note("     judgment by \(layer.judge.name) \(when), of \(which): \(judgment.summary); \(judgment.escalated ? "escalated" : "not escalated"), in \(took.brief)")
+            if !decidedLines.isEmpty { run.note(toldNote) }
             return (judgment, Self.seconds(took))
         } catch {
             let took = started.duration(to: .now)
@@ -437,7 +479,7 @@ final class RunJudgment {
             log.append(Line(point: point, signal: signal, time: Date(), frame: frames.records.last { $0.sha256 == sha256 }?.file, sha256: sha256,
                             escalated: (failure?.requests ?? 0) >= 2, briefCount: point == .checkoutSignal ? count : nil, reason: .notJudged,
                             seconds: Self.seconds(took), failure: failure?.kind ?? .other, requests: failure?.requests ?? 0,
-                            decidedCount: point == .checkoutSignal ? decided : nil))
+                            decidedCount: point == .checkoutSignal ? decided : nil, decidedLines: decidedLines.isEmpty ? nil : decidedLines.count))
             report(run, decision)
             return nil
         }
@@ -454,7 +496,7 @@ final class RunJudgment {
         // h14-a20's row 14 count of a frame the wire never carried).
         if layer.judge.asksReasons { reasonsAsked += 1 }
         do {
-            return try await layer.judge.reason(frame: png, brief: brief)
+            return try await layer.judge.reason(frame: png, brief: judgedBrief)
         } catch {
             run.note("     the done reason: none, the judge failed (\(error))")
             return nil
@@ -474,7 +516,8 @@ final class RunJudgment {
                         standing: judgment.standing, confidence: judgment.confidence, overAsks: judgment.overAsks, toAgent: judgment.toAgent,
                         signIn: judgment.signIn, orderMatches: judgment.orderMatches, escalated: judgment.escalated, judged: judgment.verdict,
                         briefCount: point == .checkoutSignal ? count : nil, orderCount: orderCount, verdict: verdict, reason: reason, seconds: seconds,
-                        requests: judgment.escalated ? 2 : 1, decidedCount: point == .checkoutSignal ? decided : nil))
+                        requests: judgment.escalated ? 2 : 1, decidedCount: point == .checkoutSignal ? decided : nil,
+                        decidedLines: decidedLines.isEmpty ? nil : decidedLines.count))
     }
 
     private func report(_ run: RoomCheck, _ decision: Decision) {

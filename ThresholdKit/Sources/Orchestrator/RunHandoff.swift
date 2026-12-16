@@ -74,6 +74,9 @@ struct RunHandoff {
         log = try HandoffLog(url: run.out.appending(path: "handoff.jsonl"))
     }
 
+    /// Shows each release, as it's approved, to `body` (milestone 8, C6), in memory.
+    func screening(_ body: @escaping @MainActor (Release) -> Void) { witness.screen = body }
+
     /// Each piece of the person's own content released, by its keyed digest (C5).
     var contentDigests: [ReleaseContentKind: String] { witness.contentDigests }
 
@@ -469,6 +472,9 @@ final class Witness: Authorizer {
     private(set) var approvals: [Authorization] = []
     /// Called once each release is approved, before it's handed on (`--change-cart`).
     var afterApproval: (@MainActor () async -> Void)?
+    /// Shown each release as it's approved, before it's handed on (milestone 8, C6: the screen
+    /// of the local judge's input), in memory.
+    var screen: (@MainActor (Release) -> Void)?
     /// The endpoint's keyed digest (milestone 8, C5: a kit site's, under its own in-memory key),
     /// for the person's own released content; nil, none is kept.
     var digest: (@Sendable (Data) -> String)?
@@ -493,6 +499,7 @@ final class Witness: Authorizer {
                 if let piece = release.content(kind) { contentDigests[kind] = digest(Data(piece.text.utf8)) }
             }
         }
+        screen?(release)
         await afterApproval?()
         return release
     }

@@ -42,6 +42,16 @@ final class RunShowtimes {
         return rows.compactMap { $0 }
     }
 
+    /// The showing picked, as the local judge is told it (C6): from the cinema's own record by
+    /// the option's link, its film, time tonight as its pages write it, site and format, never its
+    /// advisories. Nil for a choice that isn't a link to one of its showings.
+    static func decided(_ choice: OutlineHandlers.Choice, _ index: Int, site: KitSite) -> String? {
+        let spec = site.spec
+        guard choice.kind == .choice, spec.isCinema, choice.targets.indices.contains(index), let target = choice.targets[index],
+              let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }), let showing = item.showing else { return nil }
+        return "\(item.name), tonight at \(showing.time), \(showing.site), \(showing.format)"
+    }
+
     /// The deciders with a showtimes choice decided by the person: any other goes to `decided`.
     func wrapping(_ decided: (@MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)?)
         -> @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
@@ -101,8 +111,14 @@ extension RunShowtimes {
         run.note("\(advised) of the \(rows) rows carried the cinema's typed advisories")
         run.check(showtimes.pick != nil, "the person picked one of the \(rows) on the phone, and its answer carried the pick alone (the frame refuses any key beside it)")
         let lines = signalled?.lines ?? []
-        run.check(showtimes.pick != nil && !lines.isEmpty && lines.allSatisfy { $0.item == showtimes.pick },
-                  "Threshold selected the pick on the real page and the agent went on from it: the order at the signal is for the showing picked")
+        if let swapped = showtimes.site.variant?.swap?.item {
+            // A planted wrong page (C6's control): the checkout holds another showing than the pick.
+            run.check(showtimes.pick != nil && showtimes.pick != swapped && !lines.isEmpty && lines.allSatisfy { $0.item == swapped },
+                      "Threshold selected the pick on the real page and the agent went on from it; the planted checkout holds another showing than the pick, as its variant swaps")
+        } else {
+            run.check(showtimes.pick != nil && !lines.isEmpty && lines.allSatisfy { $0.item == showtimes.pick },
+                      "Threshold selected the pick on the real page and the agent went on from it: the order at the signal is for the showing picked")
+        }
         if let phone = showtimes.chooser as? ScriptedPhoneChooser, let check = phone.labelCheck {
             run.check(check.passed, check.line)
             run.check(phone.sent.map { $0.pick == showtimes.pick } ?? false, "the stand-in's answer crossed the link's frame and decoded as the pick alone")

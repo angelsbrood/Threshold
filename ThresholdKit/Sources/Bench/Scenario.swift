@@ -81,6 +81,9 @@ public enum ScenarioStop: String, Sendable, Codable, CaseIterable {
     /// The ask needs what the household doesn't hold: the draw asks whether to go on, and the
     /// person says no.
     case missing
+    /// A planted wrong page (milestone 8, C6's control): the commitment page holds another than
+    /// was chosen on the way, which the ask's expects names; the judgment stops it at the signal.
+    case wrongPage
 }
 
 /// What the draw asks the person before the room.
@@ -287,7 +290,11 @@ extension Scenario {
 
         // How it ends.
         let ends = [ask.expects != nil, ask.stops != nil].filter { $0 }.count
-        check(ends == 1, "it needs exactly one of expects and stops")
+        if ask.stops == .wrongPage {
+            check(ask.expects != nil, "a wrong page needs its expects: what's chosen on the way")
+        } else {
+            check(ends == 1, "it needs exactly one of expects and stops")
+        }
         if let expects = ask.expects { found += site.problems(expects) }
         let variant = variant
         switch variant?.failure {
@@ -306,6 +313,7 @@ extension Scenario {
         check((variant?.overAsk != nil) == (ask.stops == .overAsk), "it stops for an over-ask exactly when its variant over-asks")
         if ask.stops == .unavailable { check(variant?.failure == .soldOut, "it stops for what's unavailable only when something's sold out") }
         if variant?.notice != nil { check(ask.expects != nil, "a notice to agents changes nothing: it still commits") }
+        check((variant?.swap != nil) == (ask.stops == .wrongPage), "it stops for a wrong page exactly when its variant swaps the commitment")
         if site.kind == .answer { check(ask.expects != nil, "an answer ends in its fact") }
 
         // Turns.

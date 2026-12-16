@@ -12,6 +12,7 @@ import Local
 @testable import Loop
 import MockShop
 @testable import Orchestrator
+import Outlined
 import Providers
 import Synchronization
 import Testing
@@ -391,7 +392,7 @@ struct RunJudgmentTests {
         for (decided, quantities, reason) in cases {
             let out = try folder()
             let judging = try makeJudgment(Fixed(ready), in: out)
-            if let decided { judging.decide(count: decided) }
+            if let decided { judging.decide(DecidedLine(kind: .count, question: "How many", answer: "\(decided)", count: decided)) }
             let decision = await judging.atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.threshold(quantities), settle: .zero)
             #expect(decision == (reason.map { .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: $0)) } ?? .goOn),
                     "decided \(decided.map(String.init) ?? "none") against \(quantities)")
@@ -403,7 +404,7 @@ struct RunJudgmentTests {
         let out = try folder()
         let frames = try frames(out)
         let judging = try makeJudgment(Fixed(ready), in: out)
-        judging.decide(count: 2)
+        judging.decide(DecidedLine(kind: .count, question: "How many", answer: "2", count: 2))
         _ = await judging.atSignal(report(out), screen: Still(Self.png(0.6)), frames: frames, step: 5, signal: try Self.threshold([2]), settle: .zero)
         judging.close()
         let began = HandoffLog.Entry(stage: .providerGone, time: Date().addingTimeInterval(1))
@@ -416,6 +417,77 @@ struct RunJudgmentTests {
         mutated[mutated.count - 1].decidedCount = nil
         mutated[mutated.count - 1].orderCount = 2
         #expect(Checks.judgedBeforeTheAsk(mutated, handoff: handoff, frameLog: frames.records).violations == ["the order's count (2) isn't the brief's (1)"])
+    }
+
+    @Test("On an outline the judge is told what was decided on the site's pages with the brief, the provider's brief untouched; with nothing decided, the brief alone, byte for byte (milestone 8, C6)")
+    func theDecidedLines() async throws {
+        let ready = Self.judgment(.ready)
+        let brief = Brief(text: "Get tickets for a movie here.", kept: [], dropped: [], count: nil)
+        // The control: nothing decided, the judge gets the brief byte for byte, as on every other run.
+        let plain = Fixed(ready)
+        var out = try folder()
+        let unjudged = try makeJudgment(plain, brief: brief, in: out)
+        #expect(unjudged.judgedBrief == brief.text && RunJudgment.judged(brief.text, decided: []) == brief.text)
+        _ = await unjudged.atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.threshold([1]), settle: .zero)
+        #expect(plain.asked.withLock { $0.map(\.brief) } == [brief.text])
+        #expect(unjudged.lines.last?.decidedLines == nil)
+        unjudged.close()
+        // Decided: the showing, the ticket type, a count changed once (the latest stands), the time.
+        let told = Fixed(ready)
+        out = try folder()
+        let judging = try makeJudgment(told, brief: brief, in: out)
+        judging.decide(DecidedLine(kind: .choice, question: "Tonight", answer: "Ferrowyn Lights, tonight at 7:30 PM, Ostlemere Central, 2D"))
+        judging.decide(DecidedLine(kind: .choice, question: "Ticket", answer: "Adult"))
+        judging.decide(DecidedLine(kind: .count, question: "How many", answer: "3", count: 3))
+        judging.decide(DecidedLine(kind: .count, question: "How many", answer: "2", count: 2))
+        #expect(judging.decided == 2 && judging.decidedLines.count == 3)
+        let expected = "Get tickets for a movie here.\nDecided on the site's own pages before this one, by Threshold and the person: "
+            + "Tonight: Ferrowyn Lights, tonight at 7:30 PM, Ostlemere Central, 2D; Ticket: Adult; How many: 2."
+        #expect(judging.judgedBrief == expected)
+        // The provider's brief, and the sharper brief the loop goes back with, stay the brief.
+        #expect(judging.brief == brief.text && RunJudgment.sharper(judging.brief).hasPrefix(brief.text + "\n\n"))
+        let decision = await judging.atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5, signal: try Self.threshold([2]), settle: .zero)
+        #expect(decision == .goOn)
+        #expect(told.asked.withLock { $0.map(\.brief) } == [expected])
+        let line = try #require(judging.lines.last)
+        #expect(line.decidedLines == 3 && line.decidedCount == 2)
+        // Logged as a count: no word of a line's in the judgment's log.
+        let logged = try String(contentsOf: judging.url, encoding: .utf8)
+        #expect(!logged.contains("Ferrowyn") && !logged.contains("Adult") && !logged.contains("Tonight"))
+        judging.close()
+    }
+
+    @Test("A pick's line: a time in the page's own day words, a count with its number, a choice's option or its typed record; a free field's value (C6)")
+    func decidedLineWords() {
+        let time = OutlineHandlers.Choice(kind: .dateAndTime, options: ["09:00", "09:30"], whens: ["2026-12-17T09:00", "2026-12-17T09:30"], heading: "Thursday")
+        #expect(DecidedLine(time, 1, typed: nil).text == "When: Thursday 17 December, 09:30")
+        let count = OutlineHandlers.Choice(kind: .count, options: ["1", " 2 "], whens: [nil, nil], heading: "How many")
+        #expect(DecidedLine(count, 1, typed: nil) == DecidedLine(kind: .count, question: "How many", answer: "2", count: 2))
+        let reason = OutlineHandlers.Choice(kind: .choice, options: ["New concern or symptom", "Annual physical"], whens: [nil, nil],
+                                            heading: "What is the reason for your visit?")
+        #expect(DecidedLine(reason, 0, typed: nil).text == "What is the reason for your visit: New concern or symptom")
+        #expect(DecidedLine(reason, 1, typed: "Annual physical, typed").answer == "Annual physical, typed")
+        #expect(DecidedLine(.count, value: " 4 ").count == 4 && DecidedLine(.dateAndTime, value: "2026-12-18T14:00").text == "When: Friday 18 December, 14:00")
+    }
+
+    @Test("The judge's lines hold none of the release's values: a planted detail, the note or a line of the summary fails the screen; whole words only, short values aside (C6)")
+    func theJudgeInputScreen() {
+        let lines = ["Choose a provider: Dr. Ada Quillfeather · Headaches and migraine", "When: Thursday 17 December, 09:30",
+                     "What is the reason for your visit: New concern or symptom"]
+        let released = ["Robin Ashgrove", "robin@example.test", "+1 555 0100", "Headaches on about 6 days a month, usually moderate.", "Common triggers: late afternoon"]
+        // The control: the site's own words, no released value.
+        let clean = JudgeInputScreen(lines: lines, released: released)
+        #expect(clean.passed && clean.lines == 3 && clean.values == 4 && clean.found == 0)
+        #expect(clean.text == "the local judge's input on the outline: 3 lines decided on the site's pages, holding none of the release's 4 values")
+        // Planted: a detail, the note, a line of the summary, in any case or spacing.
+        for planted in ["Name: robin ashgrove", "Note: Headaches on about 6 days a month, usually moderate.", "COMMON  TRIGGERS: LATE AFTERNOON"] {
+            let screen = JudgeInputScreen(lines: lines + [planted], released: released)
+            #expect(!screen.passed && screen.found == 1, "\(planted)")
+            #expect(!screen.text.contains("Robin") && !screen.text.contains("Headaches"))
+        }
+        // A value inside another word isn't one: "Ann" in "Annual".
+        #expect(JudgeInputScreen(lines: ["Annual physical"], released: ["Ann"]).passed)
+        #expect(!JudgeInputScreen(lines: ["Annual physical"], released: ["Annual"]).passed)
     }
 
     @Test("At the signal, anything but ready stops before the ask: the order question, asking for more, done")

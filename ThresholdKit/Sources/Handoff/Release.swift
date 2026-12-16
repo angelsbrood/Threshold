@@ -118,6 +118,20 @@ public final class Release {
         values[field]
     }
 
+    /// Every released value that's text, and each line of the person's own content (milestone 8,
+    /// C6), until the release is cleared: what the run's screen of the local judge's input looks
+    /// for, in memory, never written. Dates and numbers aren't: a count's line holds digits.
+    public func heldTexts() -> [String] {
+        let fields = values.values.compactMap { value -> String? in
+            switch value {
+            case .text(let text): text
+            case .country(_, let name): name
+            default: nil
+            }
+        }
+        return fields + content.values.flatMap { $0.text.split(whereSeparator: \.isNewline).map(String.init) }
+    }
+
     /// A sign-in's released value as text (milestone 8, C3), for the sign-in handler to put into
     /// Threshold's own room, until the release is cleared; nil for any field but a sign-in's.
     public func signInText(_ field: AutofillField) -> String? {

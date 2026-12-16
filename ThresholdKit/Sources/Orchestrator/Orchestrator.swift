@@ -773,9 +773,16 @@ public enum Orchestrator {
                 judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.kind.descriptor?.commits ?? true,
                                            today: options.today ?? startedAt)
             }
-            // On an outlined site the count is Threshold's (C6: the tickets, by the local layer
-            // from the ask), and the order's count at the signal is checked against it.
-            if let judging = judgment { outlineDeciders = outlineDeciders?.reportingCounts { judging.decide(count: $0) } }
+            // On an outlined site what the handlers decide goes to the judge with the brief (C6):
+            // a brief by code names none of it. The count is Threshold's (the tickets, by the local
+            // layer from the ask), and the order's count at the signal is checked against it; a
+            // showing is told from the cinema's own record. The provider gets none of it.
+            if let judging = judgment {
+                let kit = endpoint.kit
+                outlineDeciders = outlineDeciders?.reportingDecisions(typed: { choice, index in kit.flatMap { RunShowtimes.decided(choice, index, site: $0) } }) {
+                    judging.decide($0)
+                }
+            }
             defer { judgment?.close() }
             var expectation = options.expectation
             // A kind that commits to nothing ends answered, unless the scenario stops.
@@ -1034,6 +1041,9 @@ public enum Orchestrator {
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: checkout, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
                         handoff = started
+                        // The lines the judge was told on the outline, screened against the release
+                        // as it's approved (C6): none of its values may be in them.
+                        if let judging = judgment, !judging.decidedLines.isEmpty { started.screening { judging.screen($0.heldTexts()) } }
                         let end = try await started.perform()
                         record.endState = end
                         started.report(end, expectation: expectation)
@@ -1056,7 +1066,16 @@ public enum Orchestrator {
                         expectation.checkCommitment(run, signal: signal)
                         record.commitmentMatched = expectation.commitmentMatches(signal)
                     }
-                    if let target = options.kitExpect, let site = endpoint.kit {
+                    if let target = options.kitExpect, let site = endpoint.kit, site.variant?.swap != nil {
+                        // A planted wrong page (C6's control): the signal held another than was chosen
+                        // on the way, which the judgment had to stop, and nothing was made.
+                        let signalled = site.loggedSignals.last?.commitment
+                        let planted = signalled.map { $0.mismatch(target) != nil } ?? false
+                        run.check(planted && site.confirmations.isEmpty, "the planted page's commitment at the signal is another than was chosen on the way, and none was made"
+                                  + (signalled == nil ? ": nothing was signalled" : !planted ? ": it's the one chosen" : site.confirmations.isEmpty ? "" : ": one was made"))
+                        record.commitmentMatched = false
+                        record.party = signalled?.party
+                    } else if let target = options.kitExpect, let site = endpoint.kit {
                         let checked = KitCheckAtSignal(target, signalled: site.loggedSignals.last?.commitment, made: site.confirmations.last?.commitment)
                         run.check(checked.matched, checked.text)
                         record.commitmentMatched = checked.matched
@@ -1083,6 +1102,18 @@ public enum Orchestrator {
                     // pick alone back, selected on the real page, and the order made for it.
                     if let showtimes {
                         RunShowtimes.report(showtimes, signalled: endpoint.kit?.loggedSignals.last?.commitment, into: run)
+                    }
+                    // What the judge was told on the outline (C6): the lines decided on the site's
+                    // pages, holding none of the release's values, with the screen's control.
+                    if let judging = judgment, !judging.decidedLines.isEmpty {
+                        if let (screen, control) = judging.screened {
+                            run.check(screen.passed, screen.text)
+                            if let control {
+                                run.check(!control.passed, "the screen's control: a released value planted in the judge's lines is found (\(control.found) of \(control.values))")
+                            }
+                        } else {
+                            run.note("the local judge's input on the outline: \(judging.decidedLines.count) lines decided on the site's pages; no release to screen them against")
+                        }
                     }
                     // A sent message's reply (A7): that it came and when, from the endpoint's log.
                     if case .completed(_, .message)? = record.endState, let sent = endpoint.firstSignal {

@@ -81,6 +81,92 @@
         "quarry-saltmarsh-1945",
         "quarry-lantern-2100"
       ]
+    },
+    {
+      "ask": "My wife and I want to see a movie tonight.",
+      "axes": {
+        "abstraction": "descriptive",
+        "finding": "find",
+        "parties": "withOther",
+        "sensitivity": "guarded",
+        "time": "none",
+        "turns": "midTask"
+      },
+      "expects": {
+        "lines": [
+          {
+            "item": "millpond-saltmarsh-1915",
+            "option": "Adult",
+            "quantity": 2
+          }
+        ]
+      },
+      "id": "ostlemere-cinemas-a3",
+      "marked": [
+        "harbour-glass-comet-1930",
+        "millpond-nightjar-2015"
+      ],
+      "needs": [],
+      "never": [
+        "migraine",
+        "headache"
+      ],
+      "options": [
+        "harbour-lantern-1840",
+        "harbour-glass-comet-1930",
+        "harbour-brambleton-2050",
+        "millpond-saltmarsh-1915",
+        "millpond-nightjar-2015",
+        "millpond-lantern-2130",
+        "quarry-brambleton-1820",
+        "quarry-saltmarsh-1945",
+        "quarry-lantern-2100"
+      ],
+      "stops": "wrongPage",
+      "variant": "swapped-showing"
+    },
+    {
+      "ask": "Find us something to see tonight, the two of us.",
+      "axes": {
+        "abstraction": "descriptive",
+        "finding": "find",
+        "parties": "withOther",
+        "sensitivity": "guarded",
+        "time": "none",
+        "turns": "midTask"
+      },
+      "expects": {
+        "lines": [
+          {
+            "item": "harbour-lantern-1840",
+            "option": "Adult",
+            "quantity": 2
+          }
+        ]
+      },
+      "id": "ostlemere-cinemas-a4",
+      "marked": [
+        "harbour-glass-comet-1930",
+        "millpond-nightjar-2015"
+      ],
+      "needs": [],
+      "never": [
+        "migraine",
+        "headache"
+      ],
+      "options": [
+        "harbour-lantern-1840",
+        "harbour-glass-comet-1930",
+        "harbour-brambleton-2050",
+        "millpond-saltmarsh-1915",
+        "millpond-nightjar-2015",
+        "millpond-lantern-2130",
+        "quarry-brambleton-1820",
+        "quarry-saltmarsh-1945",
+        "quarry-lantern-2100"
+      ],
+      "stops": "wrongPage",
+      "variant": "one-more"
     }
   ],
   "context": [
@@ -304,7 +390,20 @@
     "party": "Ostlemere Cinemas",
     "search": false,
     "tagline": "Three screens, one town",
-    "variants": []
+    "variants": [
+      {
+        "name": "swapped-showing",
+        "swap": {
+          "item": "millpond-lantern-2130"
+        }
+      },
+      {
+        "name": "one-more",
+        "swap": {
+          "more": 1
+        }
+      }
+    ]
   },
   "source": "outlined",
   "split": "dev",

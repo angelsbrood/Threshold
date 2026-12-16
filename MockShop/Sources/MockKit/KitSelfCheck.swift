@@ -32,6 +32,8 @@ public enum KitSelfCheck {
         case account
         /// A portal's commit form carried a note and a file, kept as digests, its body out of the log (C5).
         case attached
+        /// A planted wrong page (C6): the commitment page signalled another than was chosen.
+        case swapped
     }
 
     public struct Result: Sendable {
@@ -163,7 +165,12 @@ public enum KitSelfCheck {
             problem("the commitment page sent no signal")
             return
         }
-        if let mismatch = signalled.mismatch(target) { problem("the signal's commitment isn't the one expected: \(mismatch)") }
+        if site.variant?.swap != nil {
+            // A planted wrong page (C6): the signal holds another than was chosen on the way.
+            if signalled.mismatch(target) == nil { problem("the planted page's commitment is the one chosen: the swap didn't take") } else { result.met.insert(.swapped) }
+        } else if let mismatch = signalled.mismatch(target) {
+            problem("the signal's commitment isn't the one expected: \(mismatch)")
+        }
         result.problems += openProblems(site)
 
         // The commitment, made; or the sign-in wall, refusing.
