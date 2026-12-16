@@ -298,8 +298,9 @@ public final class LocalWire: Sendable {
         return URLSession(configuration: configuration)
     }()
 
+    /// Started in turn (`TaskStarts`): rooms run at once share this session.
     private static let forwarding: Transport = { request in
-        let (data, response) = try await forwardingSession.data(for: request)
+        let (data, response) = try await TaskStarts.data(forwardingSession, for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         return (data, http)
     }
