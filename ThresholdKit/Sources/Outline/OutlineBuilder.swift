@@ -68,9 +68,13 @@ public struct PageStructure: Sendable, Equatable {
     /// A link's address as the page writes it (milestone 8, C6), for matching a choice's rows to
     /// the endpoint's own records on Threshold's side; nil for anything else. Never in an outline.
     public var target: String?
+    /// The question its choice asks, as the page writes it (milestone 8, C6): a radio's
+    /// fieldset legend, or a select's label, for the local layer's question on Threshold's side
+    /// ("How many"); nil for anything else. Never in an outline.
+    public var legend: String?
 
     public init(autocomplete: [String] = [], control: String = "", required: Bool = false, form: Int? = nil, group: Int? = nil, when: String? = nil,
-                target: String? = nil) {
+                target: String? = nil, legend: String? = nil) {
         self.autocomplete = autocomplete
         self.control = control
         self.required = required
@@ -78,6 +82,7 @@ public struct PageStructure: Sendable, Equatable {
         self.group = group
         self.when = when
         self.target = target
+        self.legend = legend
     }
 }
 

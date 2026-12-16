@@ -392,7 +392,7 @@ final class RunJudgment {
         let failed = lines.filter { $0.failure != nil && $0.checkpoint == nil }.count
         let wentOn = lines.filter { $0.failure != nil && $0.checkpoint != nil }.count
         let images = records.map(\.images).reduce(0, +)
-        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(drawn > 0 ? "the draw, " : "")\(briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
             + (failed > 0 ? "; \(failed) judgment\(failed == 1 ? "" : "s") failed closed" : "")
             + (wentOn > 0 ? "; \(wentOn) overseeing judgment\(wentOn == 1 ? "" : "s") failed, and the run went on" : ""))
     }

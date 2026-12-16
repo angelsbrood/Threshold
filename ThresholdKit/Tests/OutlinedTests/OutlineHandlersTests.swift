@@ -128,6 +128,8 @@ struct OutlineHandlersTests {
     final class Site: OutlineSite {
         var page: PageRead
         var calls: [String] = []
+        /// The page Return goes on to, as a form's submit does; nil: it stays.
+        var next: PageRead?
 
         init(_ page: PageRead) { self.page = page }
         func read() async throws -> PageRead { page }
@@ -144,11 +146,14 @@ struct OutlineHandlersTests {
             calls.append("insert")
             if let focused { page.elements[focused].value = .text(text) }
         }
-        func press(_ key: OutlineKey) async throws {}
+        func press(_ key: OutlineKey) async throws {
+            calls.append("press \(key.rawValue)")
+            if key == .returnKey, let next { page = next }
+        }
         func settle() async throws -> Bool { false }
     }
 
-    @Test("Running: the sign-in fills after its decider, once; a declined sign-in or no pick stops the run; marks go on the page")
+    @Test("Running: the sign-in fills after its decider and Threshold submits it, once, its next page's handlers running before the agent sees it; a declined sign-in or no pick stops the run; marks go on the page")
     func running() async throws {
         final class Count { var asked = 0 }
         let count = Count()
@@ -158,13 +163,24 @@ struct OutlineHandlersTests {
             return OutlineHandlers.Credential(username: "u", password: "p")
         }))
         let site = Site(Self.page(Self.signInPage))
-        let marked = try await handlers.run(on: site.page, site: site)
-        #expect(site.calls == ["focus 1", "insert", "focus 2", "insert"])
+        // Signed in, the site goes on to its next page, whose own handler runs there (a reason
+        // the agent can't read, decided by the local layer).
+        let reasons = [Self.option("Ferrowyn review", group: 0), Self.option("Quillon visit", group: 0)]
+        site.next = Self.page(reasons, path: "/home")
+        let deciding = try Self.handlers(deciders: .init(credential: handlers.deciders.credential, pick: { _ in OutlineHandlers.Pick(index: 0, by: .localLayer) }))
+        let after = try await deciding.run(on: site.page, site: site)
+        #expect(site.calls == ["focus 1", "insert", "focus 2", "insert", "press Return", "click 0"])
+        #expect(after.path == "/home" && after.elements.map(\.handled) == [.chosenByThreshold, .handledElsewhere])
+        #expect(deciding.fired.map(\.kind) == [.signIn, .choice] && deciding.fired[0] == OutlineHandlers.Firing(kind: .signIn, elements: 2, decidedBy: .person, disclosure: .signIn))
+        // A refused sign-in brings the same page back: it's marked, and not asked again.
+        let refused = Site(Self.page(Self.signInPage))
+        let marked = try await handlers.run(on: refused.page, site: refused)
+        #expect(refused.calls == ["focus 1", "insert", "focus 2", "insert", "press Return"])
         #expect(marked.elements[1].handled == .filledByThreshold && marked.elements[2].handled == .filledByThreshold && marked.elements[3].handled == nil)
         #expect(handlers.fired == [OutlineHandlers.Firing(kind: .signIn, elements: 2, decidedBy: .person, disclosure: .signIn)])
         // Read again, the page isn't asked again.
-        _ = try await handlers.run(on: site.page, site: site)
-        #expect(count.asked == 1 && site.calls.count == 4)
+        _ = try await handlers.run(on: refused.page, site: refused)
+        #expect(count.asked == 2 && refused.calls.count == 5)
 
         let declined = try Self.handlers(deciders: .init(credential: { _, _ in nil }))
         await #expect(throws: OutlineHandlers.Stop(description: "the sign-in was declined")) {
@@ -174,6 +190,23 @@ struct OutlineHandlersTests {
         await #expect(throws: OutlineHandlers.Stop(description: "nothing picked a choice the agent can't read")) {
             try await Self.handlers().run(on: Self.page(choice), site: Site(Self.page(choice)))
         }
+    }
+
+    @Test("A choice's question is the page's own for it, a legend (C6: \"How many\"), else the heading above it")
+    func question() async throws {
+        final class Asked { var headings: [String] = [] }
+        let asked = Asked()
+        let handlers = try Self.handlers(deciders: .init(pick: { choice in
+            asked.headings.append(choice.heading)
+            return OutlineHandlers.Pick(index: 1, by: .localLayer)
+        }))
+        var counts = (1...3).map { Self.option("\($0)", group: 0) }
+        for index in counts.indices { counts[index].structure.legend = "How many" }
+        let film = [PageElement(kind: .heading(level: 1), text: "Ferrowyn Lights")]
+        _ = try await handlers.run(on: Self.page(film + counts), site: Site(Self.page(film + counts)))
+        let plain = (1...3).map { Self.option("\($0)", group: 0) }
+        _ = try await handlers.run(on: Self.page(film + plain, path: "/other"), site: Site(Self.page(film + plain, path: "/other")))
+        #expect(asked.headings == ["How many", "Ferrowyn Lights"])
     }
 
     @Test("Running: a picked option is chosen on the page and marked, the rest handled elsewhere; the person's pick is theirs; a link is the agent's to follow")

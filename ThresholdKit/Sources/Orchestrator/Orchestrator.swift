@@ -947,6 +947,7 @@ public enum Orchestrator {
                         // A refused step ends the run; what each process did is still reported.
                         if gate.sealedAt == nil, stoppedAt == nil { stoppedAt = Date(); stop = "a step ended the run" }
                         judgment?.close()
+                        chooser?.close()
                         if gate.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
                         record.claude = claudes.flatMap(\.records)
                         for agent in agents { agent.claude.map { ClaudeReport(run: run, provider: $0, requests: agent.requests.records.count).write() } }
@@ -1009,8 +1010,10 @@ public enum Orchestrator {
                     }
                     // Closed before any handoff: no released value reaches a local model. A local
                     // agent's own wire closes here too when the run stopped short of the seal
-                    // (milestone 7, A3–A4); sealed, the seal closed it.
+                    // (milestone 7, A3–A4); sealed, the seal closed it. So does the local layer's
+                    // chooser on an outline (C3), whether or not a handoff follows.
                     judgment?.close()
+                    chooser?.close()
                     if gate.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
                     if let judged, judged.reason == .answered {
                         // An answer (milestone 7, B4): its rows from the endpoint's own records,
@@ -1028,7 +1031,6 @@ public enum Orchestrator {
                     } else if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
                         // The room's relay serves one pipe at a time: the outline's closes first (C2).
                         outline?.close()
-                        chooser?.close()
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: checkout, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
                         handoff = started

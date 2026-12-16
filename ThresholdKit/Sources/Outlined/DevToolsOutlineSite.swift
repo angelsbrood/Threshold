@@ -249,12 +249,22 @@ public final class DevToolsOutlineSite: OutlineSite {
           };
           const controlOf = e => e instanceof HTMLSelectElement ? 'select' : e.tagName === 'TEXTAREA' ? 'textarea'
             : e.tagName === 'INPUT' ? (e.type || 'text') : e.matches('label.choice') ? 'radio' : '';
+          // A choice's question as the page writes it (C6): a radio's fieldset legend, a select's label.
+          const legendOf = e => {
+            const input = inputOf(e);
+            if (input && input.type === 'radio') {
+              const legend = input.closest('fieldset') && input.closest('fieldset').querySelector('legend');
+              return legend ? text(legend) : null;
+            }
+            const select = e instanceof HTMLOptionElement ? e.closest('select') : e instanceof HTMLSelectElement ? e : null;
+            return select ? (labelOf(select) || null) : null;
+          };
           const structureOf = e => {
             const input = inputOf(e) || e;
             const form = input.form || null;
             return {autocomplete: (input.getAttribute('autocomplete') || '').toLowerCase().split(/\\s+/).filter(t => t),
                     control: controlOf(e), required: !!input.required, form: form ? forms.indexOf(form) : null,
-                    group: groupOf(e), when: whenOf(e), target: e.tagName === 'A' ? e.getAttribute('href') : null};
+                    group: groupOf(e), when: whenOf(e), target: e.tagName === 'A' ? e.getAttribute('href') : null, legend: legendOf(e)};
           };
           return this.map(e => {
             const base = {type: e.type || '', autocomplete: e.getAttribute ? (e.getAttribute('autocomplete') || '') : '', focused: e === document.activeElement, depth: 0,
@@ -302,7 +312,7 @@ public final class DevToolsOutlineSite: OutlineSite {
         guard let value else { return PageStructure() }
         return PageStructure(autocomplete: value["autocomplete"]?.array?.compactMap(\.string) ?? [], control: value["control"]?.string ?? "",
                              required: value["required"]?.bool ?? false, form: value["form"]?.int, group: value["group"]?.int, when: value["when"]?.string,
-                             target: value["target"]?.string)
+                             target: value["target"]?.string, legend: value["legend"]?.string)
     }
 
     static func kindOf(_ described: JSONValue) -> PageElement {

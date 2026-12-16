@@ -250,6 +250,7 @@ public final class OutlineHandlers {
         let found = try find(page)
         guard !found.isEmpty else { return page }
         var changed = false
+        var signedIn = false
         var marks: [Int: PageElement.Handling] = [:]
         for item in found {
             let key = "\(page.path)#\(item.kind.rawValue)#\((item.elements + item.options).min() ?? 0)"
@@ -267,7 +268,10 @@ public final class OutlineHandlers {
                     try await site.focus(index)
                     try await site.insert(value)
                 }
-                changed = true
+                // Threshold signs in itself, before the agent's first step (DESIGN-Outline 8.1):
+                // Return in the last field filled submits the form, and no agent is asked to.
+                try await site.press(.returnKey)
+                signedIn = true
                 decided[key] = Pick(index: 0, by: .person)
                 log(item, by: .person, .signIn)
             case .choice, .dateAndTime, .count:
@@ -290,7 +294,9 @@ public final class OutlineHandlers {
                 if let earlier = decided[key] {
                     pick = earlier
                 } else {
-                    let heading = Self.heading(above: item.options[0], in: page)
+                    // The choice's own question when the page writes one (a legend: "How many"),
+                    // else the heading above it.
+                    let heading = page.elements[item.options[0]].structure.legend ?? Self.heading(above: item.options[0], in: page)
                     guard let made = try await deciders.pick?(Choice(kind: item.kind, options: item.options.map { page.elements[$0].text },
                                                                          whens: item.options.map { page.elements[$0].structure.when }, heading: heading,
                                                                          targets: item.options.map { page.elements[$0].structure.target })),
@@ -313,6 +319,12 @@ public final class OutlineHandlers {
                 }
                 for index in item.elements { marks[index] = .handledElsewhere }
             }
+        }
+        // Signed in, the site goes on to its next page: its handlers run there, and it's what
+        // the agent first sees. The same page back (a refused sign-in) isn't asked again.
+        if signedIn {
+            _ = try await site.settle()
+            return try await run(on: try await site.read(), site: site)
         }
         var marked = page
         if changed {

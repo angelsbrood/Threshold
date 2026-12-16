@@ -282,10 +282,11 @@ extension OutlineScreen {
         TaskLoop.standardInstructions(width: width, height: height) + " " + outlineSentences
     }
 
-    /// The three sentences an outlined site's instructions add.
+    /// The three sentences an outlined site's instructions add. The third names "chosen by you"
+    /// too (milestone 8, C6): the person's own pick on the phone, which the agent read as its own.
     public static let outlineSentences = """
         The screenshot is an outline of the page that Threshold drew, not the page itself. \
         "▢" marks words Threshold can't show you. \
-        "filled by Threshold" and "chosen by Threshold" mark what Threshold handles: leave those alone, but follow a link or button chosen by Threshold to go on.
+        "filled by Threshold", "chosen by Threshold" and "chosen by you" (the person's own pick, on their phone) mark what's handled: leave those alone, but follow a link or button chosen by Threshold or by the person to go on.
         """
 }

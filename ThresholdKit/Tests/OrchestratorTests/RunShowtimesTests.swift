@@ -3,6 +3,7 @@ import Foundation
 import Grants
 import Invariants
 import Link
+import Local
 import MockKit
 import Outline
 import Outlined
@@ -141,6 +142,9 @@ struct RunShowtimesTests {
         #expect(!WordList.booking.tokens(RunShowtimes.brief).contains(.unlisted))
         let family = try GroundFamily.kit(try Self.scenario().site)
         #expect(family.showtimes && !family.signsIn)
+        // Written by code, it took no request of the local layer's: row 14 counts none for it.
+        let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil)
+        #expect(RunBrief.byCode(RunShowtimes.brief, layer: layer, task: "My wife and I want to see a movie tonight.", register: .shop).requests == 0)
     }
 
     @Test("Each count the deciders decide is told to the run, a count choice's option or a free count field's value; no other choice and no other field's (C6)")

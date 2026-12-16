@@ -41,8 +41,9 @@ struct RunBrief {
     /// when it got none: `brief` is then the second.
     var rewrote: BriefRewrite?
 
-    /// The requests the brief took: one, or two with the rewrite (section 6's row 14).
-    var requests: Int { rewrote == nil ? 1 : 2 }
+    /// The requests the brief took: one, or two with the rewrite (section 6's row 14); none for
+    /// a brief written by code (milestone 8, C5–C6: an outlined site's), which no model wrote.
+    var requests: Int { writer == "code" ? 0 : rewrote == nil ? 1 : 2 }
 
     /// Why a brief can't be used. None of them names a detail or a value.
     enum Refusal: Error, Equatable, CustomStringConvertible {

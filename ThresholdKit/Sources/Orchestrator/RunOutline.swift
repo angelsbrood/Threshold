@@ -309,10 +309,9 @@ extension OutlinedWalk {
         guard let target = expect ?? KitWalk.intended(spec, variant: chosen) else {
             throw Refusal(description: "\(spec.name) has nothing for the outline's walk to walk to")
         }
-        var steps = try KitWalk.steps(spec, expect: target, variant: chosen)
-        // Behind an account (C3), the site opens on its sign-in: Threshold's handler fills it in
-        // its own room, and the walk presses Sign in, which the outline shows as listed words.
-        if spec.account != nil { steps.insert(.click("account-sign-in", on: spec.path(.account), to: spec.path(.home)), at: 0) }
+        // Behind an account (C3), the site opens on its sign-in, which Threshold's handler fills
+        // and submits in its own room before the first step: the walk starts on the page after.
+        let steps = try KitWalk.steps(spec, expect: target, variant: chosen)
         return OutlinedWalk(steps: steps, calendar: site.calendar, home: spec.path(.home), tryRefusals: tryRefusals)
     }
 }
