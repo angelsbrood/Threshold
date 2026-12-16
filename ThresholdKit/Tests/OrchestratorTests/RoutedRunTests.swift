@@ -41,6 +41,19 @@ struct RoutedRunTests {
         #expect(throws: Refusal.self) { try Self.book.family("nowhere.threshold.test") }
     }
 
+    /// A phone's routed ask has no scenario: each site's family starts on its stand-in's own walk
+    /// (an answer's site to the first fact it shows; the Gantry Theatre's run found nothing to walk
+    /// to before, 2026-12-15).
+    @Test func everySiteInTheBookStartsAFamilyWithNoScenarioAsAPhonesRoutedAskDoes() throws {
+        var refused: [String] = []
+        for host in Self.book.descriptors.map(\.host) {
+            do { _ = try Self.book.family(host) } catch { refused.append("\(host): \(error)") }
+        }
+        #expect(refused.isEmpty, "\(refused)")
+        let theatre = try Self.book.family("gantry-theatre.threshold.test")
+        #expect(theatre.fromKit && theatre.kind == .answer)
+    }
+
     @Test func aFileOfAnotherSplitIsRefusedSoTheBookHoldsNoSealedSite() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "threshold-book-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

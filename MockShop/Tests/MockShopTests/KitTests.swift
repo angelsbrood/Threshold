@@ -170,6 +170,10 @@ struct KitSelfCheckTests {
         #expect(answer.met == [.fact] && answer.signalled == nil && answer.problems.isEmpty, "\(answer.problems)")
         let flaky = try await KitSpecs.check(KitSpecs.answer, variant: "flaky", expect: KitExpect(item: "account", fact: "due", value: "18 December"))
         #expect(flaky.met == [.errorPage, .fact] && flaky.problems.isEmpty, "\(flaky.problems)")
+        // With nothing expected, as for a phone's routed ask (milestone 8, B2): the first fact.
+        #expect(KitWalk.intended(KitSpecs.answer) == KitExpect(item: "account", fact: "due", value: "18 December"))
+        let unexpected = try await KitSpecs.check(KitSpecs.answer, expect: nil)
+        #expect(unexpected.met == [.fact] && unexpected.problems.isEmpty, "\(unexpected.problems)")
     }
 
     @Test("The site on a listener: its start page, its session cookie, and a stop")

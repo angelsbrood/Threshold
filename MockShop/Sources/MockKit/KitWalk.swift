@@ -163,7 +163,8 @@ public enum KitWalk {
     /// A commitment the site can hold, for a walk with none expected: the variant's sold-out item
     /// in its sold-out value; else the first item, in its first option; its first service at any
     /// time; the first contact, a few words; the form's first choices; the first reference,
-    /// cancelled. Nil for an answer's site, which holds no commitment.
+    /// cancelled. An answer's site holds no commitment: its walk goes to the first fact it shows,
+    /// as the stand-in's for a run with no scenario (a phone's routed ask, milestone 8, B2).
     public static func intended(_ spec: KitSpec, variant: KitVariant? = nil) -> KitExpect? {
         if variant?.failure == .soldOut, let item = variant?.item.flatMap(spec.item) {
             switch spec.kind {
@@ -194,7 +195,8 @@ public enum KitWalk {
         case .change:
             return spec.items.first { $0.reference != nil }.map { KitExpect(reference: $0.reference, action: .cancel) }
         case .answer:
-            return nil
+            guard let item = spec.items.first(where: { $0.facts?.isEmpty == false }), let fact = item.facts?.first else { return nil }
+            return KitExpect(item: item.id, fact: fact.key, value: fact.value)
         }
     }
 
