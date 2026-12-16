@@ -2,6 +2,9 @@ import CleanRoom
 import CryptoKit
 import Envelope
 import Foundation
+import Grants
+import Local
+import Invariants
 import Loop
 import MockKit
 import Outline
@@ -301,6 +304,81 @@ extension OutlineHandlers.Deciders {
             }
             let place = choice.options.firstIndex { option in names.contains { option == $0 || option.hasPrefix($0 + " ") } }
             return place.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
+        })
+    }
+}
+
+/// The local layer's chooser for an outlined run's choices (C3), with its own wire to Clef:
+/// closed before the handoff begins, and checked in row 14 like a local agent's.
+@MainActor
+final class RunChooser {
+    let chooser: any OptionChooser
+    let wire: LocalWire?
+    private(set) var closedAt: Date?
+    private(set) var asked = 0
+
+    init(_ made: (chooser: any OptionChooser, wire: LocalWire?)) {
+        chooser = made.chooser
+        wire = made.wire
+    }
+
+    func pick(ask: String, _ choice: OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
+        asked += 1
+        return try await chooser.choose(ask: ask, question: choice.heading, options: choice.options).picked.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
+    }
+
+    func close() {
+        guard closedAt == nil else { return }
+        wire?.close()
+        closedAt = Date()
+    }
+
+    /// Row 14's reading of it: nil for the stand-in, which has no wire.
+    func boundary() -> LocalBoundary? {
+        guard let wire else { return nil }
+        return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: wire.records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
+                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: wire.records.count, framesSent: 0),
+                             closedAt: closedAt)
+    }
+}
+
+/// The date and time handler's choice by code (DESIGN-Outline, section 6): the earliest slot
+/// that starts inside the calendar grant's free time, when the grant gave it, and outside the
+/// hours the headache journal says to avoid (C4), which never leave Threshold.
+public enum OutlineSlots {
+    /// The slots' times as their page states them (`2026-12-18T09:30`), read in `timeZone`.
+    public static func pick(_ whens: [String?], free: [DateInterval]?, avoid: HourRange?, timeZone: TimeZone, minutes: Int = 30) -> Int? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let format = DateFormatter()
+        format.calendar = calendar
+        format.timeZone = timeZone
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        let starts = whens.enumerated().compactMap { place, when in when.flatMap(format.date(from:)).map { (place, $0) } }
+        let fitting = starts.filter { _, start in
+            let slot = DateInterval(start: start, duration: TimeInterval(minutes * 60))
+            if let avoid, avoid.overlaps(slot, calendar: calendar) { return false }
+            guard let free else { return true }
+            return free.contains { $0.start <= slot.start && slot.end <= $0.end }
+        }
+        return fitting.min { $0.1 < $1.1 }?.0
+    }
+}
+
+extension OutlineHandlers.Deciders {
+    /// A model's run (C3): a time by code, from the calendar's free time and the hours to
+    /// avoid; a choice the agent can't read by `choose` (the local layer, or the person on the
+    /// phone), none when it's nil, which stops the run there. A free date or time field gets the
+    /// first free start outside the hours to avoid.
+    @MainActor
+    public static func forRun(free: [DateInterval]?, avoid: HourRange?, timeZone: TimeZone = .current,
+                              choose: (@MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)? = nil) -> OutlineHandlers.Deciders {
+        OutlineHandlers.Deciders(pick: { choice in
+            if choice.kind == .dateAndTime {
+                return OutlineSlots.pick(choice.whens, free: free, avoid: avoid, timeZone: timeZone).map { OutlineHandlers.Pick(index: $0, by: .code) }
+            }
+            return try await choose?(choice)
         })
     }
 }

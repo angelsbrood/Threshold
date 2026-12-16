@@ -612,6 +612,10 @@ public enum Orchestrator {
             var outlinedWalk: OutlinedWalk?
             // The handlers' deciders on an outline (C3): nil, none runs, as in C2.
             var outlineDeciders: OutlineHandlers.Deciders?
+            // The local layer's chooser on an outline, with its own wire to Clef: closed before
+            // the handoff, and at the run's end when it never got there.
+            var chooser: RunChooser?
+            defer { chooser?.close() }
             if let executors = options.executors {
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
@@ -626,6 +630,23 @@ public enum Orchestrator {
                 executor = walk
             } else {
                 executor = claude ?? standIn
+            }
+            // A model's run on an outline (C3): a time by code from the grants, and no choice
+            // decided yet, so a choice the agent can't read stops the run there.
+            // A model's run on an outline (C3): a time by code from the grants, and a choice the
+            // agent can't read by the local layer's chooser from the ask, when it clearly fits;
+            // otherwise the run stops there (the person's pick on the phone comes with C6).
+            if options.outline != nil, outlineDeciders == nil, options.execution != .scripted {
+                var free: [DateInterval]?
+                if case .free(let intervals)? = grants?.reply?.outcome { free = intervals }
+                var choose: (@MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)?
+                if let local = options.local {
+                    let made = RunChooser(try local.optionChooser(log: out.appending(path: "local-choices.jsonl")))
+                    chooser = made
+                    let ask = options.task
+                    choose = { choice in try await made.pick(ask: ask, choice) }
+                }
+                outlineDeciders = .forRun(free: free, avoid: grants?.health?.hours, choose: choose)
             }
             let localExecutor = executor as? OMLXExecutor
             // Closed at the seal by its gate; and at the run's end, when it never sealed.
@@ -727,7 +748,8 @@ public enum Orchestrator {
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink, linkLog: options.linkLog,
                         brief: brief, judgment: judgment, draw: draw, route: route, agents: agents, edges: edges, screen: runScreen,
-                        pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal), catalog: family.catalog, outline: outline
+                        pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal), catalog: family.catalog, outline: outline,
+                        chooser: chooser
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
@@ -935,6 +957,7 @@ public enum Orchestrator {
                     } else if outcome.endState == .readyForAuthorization && !options.stopAtCheckout {
                         // The room's relay serves one pipe at a time: the outline's closes first (C2).
                         outline?.close()
+                        chooser?.close()
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: checkout, signal: atSignal, endpoint: endpoint,
                                                      claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
                         handoff = started

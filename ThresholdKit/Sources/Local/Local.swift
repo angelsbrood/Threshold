@@ -374,6 +374,18 @@ public struct LocalLayer: Sendable {
             }
         }
 
+        /// The chooser for a choice on a page the agent can't read (milestone 8, C3): the
+        /// stand-in, or Clef through a wire of its own.
+        public func optionChooser(log: URL) throws -> (chooser: any OptionChooser, wire: LocalWire?) {
+            switch self {
+            case .scripted:
+                return (ScriptedOptionChooser(), nil)
+            case .omlx(let key, let models):
+                let wire = try LocalWire(endpoint: models.endpoint, log: log)
+                return (OMLXOptionChooser(models: models, key: key, wire: wire), wire)
+            }
+        }
+
         /// The orchestration seat's engine (milestone 7, A1): the stand-ins, or Clef and Inkling
         /// on this Mac. Inside either way.
         public var engine: Engine {

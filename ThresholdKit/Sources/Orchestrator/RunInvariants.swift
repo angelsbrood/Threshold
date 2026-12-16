@@ -164,6 +164,8 @@ public final class RunInvariants {
         var catalog: [String] = []
         /// Rows 9, 19 and 20 (milestone 8, C2): an outlined run's Threshold room and outline.
         var outline: RunOutline?
+        /// The local layer's chooser on an outline (C3), or nil.
+        var chooser: RunChooser?
     }
 
     /// Every frame sent to any of the run's agents, by hash, in order.
@@ -506,6 +508,15 @@ public final class RunInvariants {
                 + (agent.role == .executor ? " for \(steps.count) step\(steps.count == 1 ? "" : "s")" : "")
                 + (retried.isEmpty ? "" : " (retried: " + Dictionary(grouping: retried, by: { $0 }).map { "\($0.value.count) \($0.key)" }.sorted().joined(separator: ", ") + ")")
                 + ", \(records.map(\.images).reduce(0, +)) images, \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all")
+        }
+
+        if let chooser = inputs.chooser {
+            if let boundary = chooser.boundary() {
+                verdict(Checks.localAgentBoundary(boundary, handoff: inputs.handoff, role: "chooser"))
+                run.note("     The chooser through oMLX: \(chooser.asked) choice\(chooser.asked == 1 ? "" : "s") on the outline's pages, no image, closed before the handoff.")
+            } else {
+                run.note("     The chooser is the stand-in: \(chooser.asked) choice\(chooser.asked == 1 ? "" : "s"), no model.")
+            }
         }
 
         // 15. The draw
