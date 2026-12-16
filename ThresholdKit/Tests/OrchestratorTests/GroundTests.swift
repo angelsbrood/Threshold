@@ -35,7 +35,8 @@ struct GroundTests {
                 request.httpBody = Data(encoded.joined(separator: "&").utf8)
                 request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             }
-            let (data, response) = try await session.data(for: request)
+            // In turn with the process's other local requests: see LocalRequests.
+            let (data, response) = try await LocalRequests.data(session, for: request)
             return ((response as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data, as: UTF8.self))
         }
     }

@@ -26,7 +26,7 @@ struct ScriptedProviderTests {
         items += ids.enumerated().map { URLQueryItem(name: $0.element, value: "\(100 + $0.offset * 10),200,40,20") }
         var components = URLComponents(string: "http://127.0.0.1:\(shop.storefrontPort)/__layout")!
         components.queryItems = items
-        _ = try await URLSession.shared.data(from: components.url!)
+        _ = try await LocalRequests.data(for: URLRequest(url: components.url!))
     }
 
     /// The request for the move after `taken` moves.

@@ -147,7 +147,7 @@ struct EndpointRulesTests {
                 request.httpBody = Data(body.utf8)
                 request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             }
-            _ = try await URLSession.shared.data(for: request)
+            _ = try await LocalRequests.data(for: request)
         }
         try await send(messages.port, Messages.host, "GET", "/thread/ash")
         try await send(messages.port, Messages.host, "POST", "/draft", "to=ash&text=" + Self.encoded(EndpointLogTests.plainCanary))
