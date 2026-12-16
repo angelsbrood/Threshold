@@ -110,6 +110,30 @@ struct PhoneTaskTests {
         try options.check()
     }
 
+    /// The step-limit switch (milestone 8, C7): a turn's limit replaces the leader's, and with
+    /// Claude executing the task's Claude budget is that limit, so two tasks at 7 ask 14 at most.
+    /// Unset, the leader's 30; a value outside 1–30, a fraction, a string or a flag is refused.
+    @Test func aTurnsStepLimitIsItsClaudeBudget() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "phone-task-steps-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let claude = try TaskArrangement.switches(arrangement: nil, provider: "claude", local: nil)
+        var limited = Self.options("2026-12-16T15-00-00Z-phone-L.-.C")
+        try PhoneTask.Turn(arrangement: claude, out: limited.out, maxSteps: 7).apply(to: &limited, key: { "not-a-key" })
+        #expect(limited.maxSteps == 7 && limited.stepLimit == 7 && limited.execution == .claude)
+        #expect(try limited.milestoneBudget(ledger: folder.appending(path: "claude-use.jsonl"))?.cap == 7)
+        var leaders = Self.options("2026-12-16T15-00-00Z-phone-L.-.C")
+        try PhoneTask.Turn(arrangement: claude, out: leaders.out).apply(to: &leaders, key: { "not-a-key" })
+        #expect(leaders.maxSteps == Leader.maxSteps)
+        #expect(try leaders.milestoneBudget(ledger: folder.appending(path: "claude-use.jsonl"))?.cap == Leader.maxSteps)
+
+        #expect(try PhoneTask.Turn.steps(nil) == nil)
+        #expect(try PhoneTask.Turn.steps(NSNumber(value: 7)) == 7)
+        #expect(try PhoneTask.Turn.steps(NSNumber(value: 1)) == 1 && PhoneTask.Turn.steps(NSNumber(value: Leader.maxSteps)) == Leader.maxSteps)
+        for refused: Any in [NSNumber(value: 0), NSNumber(value: Leader.maxSteps + 1), NSNumber(value: -3), NSNumber(value: 7.5), "7", NSNumber(value: true)] {
+            #expect(throws: Refusal.self) { try PhoneTask.Turn.steps(refused) }
+        }
+    }
+
     /// A phone task's options: row 12 reads the link log of the host that serves the phone
     /// (Threshold for macOS's unless a test host's), and a booking's disagreeing notes go to the
     /// person.

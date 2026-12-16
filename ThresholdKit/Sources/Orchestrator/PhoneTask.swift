@@ -145,13 +145,36 @@ public struct PhoneTask {
         /// The book the task is routed on, to one of its sites or none (milestone 8, B2). Nil, or
         /// a split task: the shop, as before routing.
         public var routing: RunRoute.Setup?
+        /// The run's step limit, the leader's when nil (milestone 8, C7). With Claude in a seat
+        /// the task's Claude budget is its step limit, so this caps what one task may ask: the
+        /// person's cap over a sitting's Claude tasks holds by construction.
+        public var maxSteps: Int?
 
-        public init(arrangement: TaskArrangement, out: URL, split: Bool = false, listing: Bool = false, routing: RunRoute.Setup? = nil) {
+        public init(arrangement: TaskArrangement, out: URL, split: Bool = false, listing: Bool = false, routing: RunRoute.Setup? = nil,
+                    maxSteps: Int? = nil) {
             self.arrangement = arrangement
             self.out = out
             self.split = split
             self.listing = listing
             self.routing = routing
+            self.maxSteps = maxSteps
+        }
+
+        /// The seats and the leader's settings (`TaskArrangement.apply`), then this turn's step
+        /// limit when it names one. Before the run's Claude budget is taken, which follows it.
+        public func apply(to options: inout Orchestrator.Options, key: () throws -> String) throws {
+            try arrangement.apply(to: &options, key: key)
+            if let maxSteps { options.maxSteps = maxSteps }
+        }
+
+        /// A step limit as a switch gives it: a whole number from 1 to the leader's, or nil when
+        /// it's unset. Anything else is refused, never read as unset.
+        public static func steps(_ value: Any?) throws -> Int? {
+            guard let value else { return nil }
+            guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), let steps = Int(exactly: number),
+                  (1...Leader.maxSteps).contains(steps)
+            else { throw Refusal(description: "a step limit is a whole number from 1 to \(Leader.maxSteps), not \(value)") }
+            return steps
         }
     }
 
@@ -244,7 +267,7 @@ public struct PhoneTask {
         }
         var options = options(task: run.task.text, out: read.out, notes: notes)
         do {
-            try read.arrangement.apply(to: &options, key: key)
+            try read.apply(to: &options, key: key)
             // With Claude in a seat, every request goes in the ledger under the milestone and its
             // seat, and the task starts only with room for its step limit (milestone 7, A9).
             options.claudeBudget = try options.milestoneBudget()

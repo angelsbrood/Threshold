@@ -60,6 +60,13 @@ enum TaskRuns {
     ///     defaults write moon.Threshold.mac TaskRoute -string off
     static let routeKey = "TaskRoute"
 
+    /// The Mac's switch for the iPhone's tasks' step limit (milestone 8, C7): unset, the
+    /// leader's; else a whole number from 1 to the leader's. With Claude in a seat it's also the
+    /// task's Claude budget, so a sitting's Claude tasks stay inside the person's cap.
+    ///
+    ///     defaults write moon.Threshold.mac TaskMaxSteps -int 7
+    static let maxStepsKey = "TaskMaxSteps"
+
     static let queue = RunQueue()
 
     typealias Ending = PhoneTask.Ending
@@ -79,11 +86,12 @@ enum TaskRuns {
     }
 
     /// An iPhone task's turn: its seats, its folder in `runs/<stamp>-phone-<seats>`, whether
-    /// it's split, and its route.
+    /// it's split, its route and its step limit.
     static func phoneTurn() throws -> PhoneTask.Turn {
         let arrangement = try arrangement(), defaults = defaults
         return PhoneTask.Turn(arrangement: arrangement, out: folder("phone", arrangement: arrangement), split: defaults.bool(forKey: splitKey),
-                              listing: defaults.bool(forKey: listingKey), routing: try routing())
+                              listing: defaults.bool(forKey: listingKey), routing: try routing(),
+                              maxSteps: try PhoneTask.Turn.steps(defaults.object(forKey: maxStepsKey)))
     }
 
     /// The development switch's seats: the scripted stand-in executing, with a local layer only
