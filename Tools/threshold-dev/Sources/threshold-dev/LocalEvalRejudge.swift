@@ -161,7 +161,7 @@ final class RejudgeEval: EvalReport {
             }
         }
         note("")
-        Self.report(results.lines, exempt: try Self.exempt(in: folder)).forEach(note)
+        Self.report(results.lines, exemptions: try Self.exemptions(in: folder)).forEach(note)
         try finish(configuration, items: results.lines.count)
         try writeReport()
     }
@@ -173,14 +173,14 @@ final class RejudgeEval: EvalReport {
         day.map { DayCheck.weekday(of: $0, in: TimeZone(identifier: "UTC")!) }
     }
 
-    nonisolated static func exempt(in eval: EvalFolder) throws -> Set<String> {
-        let refusals = try FillerRefusals.load(eval)
-        return Set(try CheckoutSet.load(eval).items.filter(refusals.exempts).map(\.id))
+    nonisolated static func exemptions(in eval: EvalFolder) throws -> [String: CheckoutResult.Exemption] {
+        let amendments = try J1Amendments.load(eval)
+        return Dictionary(uniqueKeysWithValues: try CheckoutSet.load(eval).items.compactMap { item in amendments.exemption(item).map { (item.id, $0) } })
     }
 
-    nonisolated static func report(_ lines: [Line], exempt: Set<String>) -> [String] {
+    nonisolated static func report(_ lines: [Line], exemptions: [String: CheckoutResult.Exemption]) -> [String] {
         var report = CheckoutTally.report(lines.map {
-            CheckoutResult(label: $0.label, kind: $0.kind, half: $0.half, wentOn: $0.wentOn, exempt: exempt.contains($0.id))
+            CheckoutResult(label: $0.label, kind: $0.kind, half: $0.half, wentOn: $0.wentOn, exemption: exemptions[$0.id])
         })
         let failed = lines.filter { $0.error != nil }.count
         if failed > 0 { report.append("  \(failed) judgment\(failed == 1 ? "" : "s") failed, never going on") }

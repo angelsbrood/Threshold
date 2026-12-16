@@ -55,6 +55,20 @@ public enum DayCheck: Sendable, Equatable {
     /// this doesn't read for certain ("by Friday", "Friday" alone, "the 14th", "in three days",
     /// "the weekend" said any other way): then nothing is checked.
     public static func days(in brief: String, weekday: Int) -> Set<Int>? {
+        if case .days(let days) = reading(brief, weekday: weekday) { days } else { nil }
+    }
+
+    /// What a brief says of the day: the days it names, none, or day words this doesn't read
+    /// for certain.
+    public enum Reading: Sendable, Equatable {
+        case days(Set<Int>)
+        case none
+        case uncertain
+    }
+
+    /// The brief's day words read: as `days(in:weekday:)`, telling a brief that names no day from
+    /// one that names a day this can't read.
+    public static func reading(_ brief: String, weekday: Int) -> Reading {
         var text = " " + brief.lowercased().replacingOccurrences(of: "’", with: "'") + " "
         var days = Set<Int>()
         // Days after today to the coming Monday (7 on a Monday), and to the coming Saturday.
@@ -90,8 +104,8 @@ public enum DayCheck: Sendable, Equatable {
                       #"\b(january|february|april|june|july|august|september|october|november|december)\b"#,
                       #"\b\d{1,2}(st|nd|rd|th)\b"#, #"\b\d{1,2}\s*(may|mar|march|jan|feb|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b"#,
                       #"\b(may|mar|march|jan|feb|apr|jun|jul|aug|sep|sept|oct|nov|dec)\s*\d{1,2}\b"#, #"\b\d{1,2}/\d{1,2}\b"#]
-        if unread.contains(where: { text.contains(regex($0)) }) { return nil }
-        return days.isEmpty ? nil : days
+        if unread.contains(where: { text.contains(regex($0)) }) { return .uncertain }
+        return days.isEmpty ? .none : .days(days)
     }
 
     static let weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]

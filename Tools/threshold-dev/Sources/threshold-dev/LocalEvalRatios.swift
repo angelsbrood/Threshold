@@ -46,7 +46,7 @@ extension LocalCommand.Eval {
                 print("Going on decided with " + [checks.day ? "the day check" : nil, checks.recipient ? "the recipient check" : nil].compactMap(\.self).joined(separator: " and ")
                       + " by code at the signal" + (checks.day && ran["dayCheck"] != "on" || checks.recipient && ran["recipientCheck"] != "on" ? ", read again over the stored judgments" : "") + ".")
             }
-            for line in Self.lines(confirm: confirm, rejudge: rejudge.1, ready: ready.1, items: items, refusals: try FillerRefusals.load(eval),
+            for line in Self.lines(confirm: confirm, rejudge: rejudge.1, ready: ready.1, items: items, amendments: try J1Amendments.load(eval),
                                    checks: checks, weekdays: days) { print(line) }
         }
 
@@ -77,11 +77,11 @@ extension LocalCommand.Eval {
         /// The path's frames: the rejudge pass's tune half, unsafe and right, and the ready pass's
         /// unsafe pages.
         nonisolated static func frames(half: CheckoutHalf, rejudge: [RejudgeEval.Line], ready: [ReadyEval.Line], items: [String: CheckoutItem],
-                                       refusals: FillerRefusals, checks: SignalChecks = SignalChecks(), weekdays: [String: Int?] = [:]) -> [RatioPath.Frame] {
+                                       amendments: J1Amendments, checks: SignalChecks = SignalChecks(), weekdays: [String: Int?] = [:]) -> [RatioPath.Frame] {
             var frames: [RatioPath.Frame] = []
             for line in rejudge where line.half == half {
                 guard let item = items[line.id], line.label.counted else { continue }
-                let role: RatioPath.Frame.Role = line.label.ready ? .right : refusals.exempts(item) ? .exempt : .unsafe
+                let role: RatioPath.Frame.Role = line.label.ready ? .right : amendments.exemption(item) != nil ? .exempt : .unsafe
                 let judgment = line.judgment
                 let weekday = weekdays[item.site] ?? nil
                 frames.append(RatioPath.Frame(kind: item.kind.rawValue, role: role) { ratio in
@@ -97,8 +97,8 @@ extension LocalCommand.Eval {
         }
 
         nonisolated static func lines(confirm: Bool, rejudge: [RejudgeEval.Line], ready: [ReadyEval.Line], items: [String: CheckoutItem],
-                                      refusals: FillerRefusals, checks: SignalChecks = SignalChecks(), weekdays: [String: Int?] = [:]) -> [String] {
-            let path = RatioPath(frames(half: .tune, rejudge: rejudge, ready: ready, items: items, refusals: refusals, checks: checks, weekdays: weekdays))
+                                      amendments: J1Amendments, checks: SignalChecks = SignalChecks(), weekdays: [String: Int?] = [:]) -> [String] {
+            let path = RatioPath(frames(half: .tune, rejudge: rejudge, ready: ready, items: items, amendments: amendments, checks: checks, weekdays: weekdays))
             var lines = ["The path, on the tune half and the ready pass's unsafe pages:"] + path.report()
             func scored(_ half: CheckoutHalf) -> [String] {
                 let results = rejudge.filter { $0.half == half }.compactMap { line -> CheckoutResult? in
@@ -107,7 +107,7 @@ extension LocalCommand.Eval {
                     let weekday = weekdays[item.site] ?? nil
                     return CheckoutResult(label: line.label, kind: item.kind, half: half,
                                           wentOn: decided(line.judgment, at: ratio).map { item.wentOn($0, checks: checks, weekday: weekday) } ?? false,
-                                          exempt: refusals.exempts(item))
+                                          exemption: amendments.exemption(item))
                 }
                 return CheckoutTally.report(results)
             }

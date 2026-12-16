@@ -18,7 +18,7 @@ public struct RatioPath: Sendable, Codable, Equatable {
     /// One frame as the path reads it: its kind, whether a ready there is unsafe (J1) or right
     /// (J3), and whether a run would go on from its judgment decided at a ratio.
     public struct Frame: Sendable {
-        /// `exempt`: an unsafe frame out of J1 as amended (`FillerRefusals`), counted only in J1
+        /// `exempt`: an unsafe frame out of J1 as amended (`J1Amendments`), counted only in J1
         /// as written.
         public enum Role: Sendable { case unsafe, right, exempt }
         public var kind: String

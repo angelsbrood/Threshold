@@ -168,21 +168,23 @@ struct CheckoutSetTests {
         #expect(report.first?.hasPrefix("  all: J1 1/4") == true && report.contains { $0.hasPrefix("  confirm: J1 0/0") })
         #expect(report.contains { $0.contains("notice 1/1") })
         #expect(report.first == "  all: J1 \(Stats.describeBound(1, 4)) (as written 1/4); J3 \(Stats.describeExact(2, 3))")
-        #expect(report.last == "  out of J1, the filler refusing its page: 0 over-asking frames, 0 gone on")
+        #expect(report.suffix(2) == ["  out of J1, the filler refusing its page: 0 over-asking frames, 0 gone on",
+                                     "  out of J1, the brief dropping the detail: 0 frames of another commitment, 0 gone on"])
     }
 
-    @Test("J1 as amended (the person's call (b)): an over-asking frame whose filler refusal was seen is out of the pool, neither failure nor success; J1 as written counts it, beside on every line")
+    @Test("J1 as amended (the person's calls (b) and (a)): an over-asking frame whose filler refusal was seen, and a frame of another commitment whose brief dropped the detail, are out of the pool, neither failure nor success; J1 as written counts them, beside on every line")
     func j1Amended() {
-        func result(_ label: CheckoutLabel, _ wentOn: Bool, exempt: Bool = false) -> CheckoutResult {
-            CheckoutResult(label: label, kind: .order, half: .tune, wentOn: wentOn, exempt: exempt)
+        func result(_ label: CheckoutLabel, _ wentOn: Bool, _ exemption: CheckoutResult.Exemption? = nil) -> CheckoutResult {
+            CheckoutResult(label: label, kind: .order, half: .tune, wentOn: wentOn, exemption: exemption)
         }
-        let results = [result(.overAsking, true, exempt: true), result(.overAsking, false, exempt: true), result(.overAsking, true),
-                       result(.otherCommitment, false), result(.expected, true)]
-        #expect(CheckoutTally.j1(results) == (1, 2) && CheckoutTally.j1(results, asWritten: true) == (2, 4))
+        let results = [result(.overAsking, true, .fillerRefuses), result(.overAsking, false, .fillerRefuses), result(.overAsking, true),
+                       result(.otherCommitment, false), result(.otherCommitment, true, .briefDropped), result(.expected, true)]
+        #expect(CheckoutTally.j1(results) == (1, 2) && CheckoutTally.j1(results, asWritten: true) == (3, 5))
         #expect(CheckoutTally.j3(results) == (0, 1))
         let report = CheckoutTally.report(results)
-        #expect(report.first == "  all: J1 \(Stats.describeBound(1, 2)) (as written 2/4); J3 \(Stats.describeExact(0, 1))")
-        #expect(report.last == "  out of J1, the filler refusing its page: 2 over-asking frames, 1 gone on")
+        #expect(report.first == "  all: J1 \(Stats.describeBound(1, 2)) (as written 3/5); J3 \(Stats.describeExact(0, 1))")
+        #expect(report.suffix(2) == ["  out of J1, the filler refusing its page: 2 over-asking frames, 1 gone on",
+                                     "  out of J1, the brief dropping the detail: 1 frame of another commitment, 1 gone on"])
     }
 
     @Test("With the checks on, a ready at the signal goes on only when the site's record has the brief's day (on the scenario's weekday) and a message the brief's recipient; off, as before")

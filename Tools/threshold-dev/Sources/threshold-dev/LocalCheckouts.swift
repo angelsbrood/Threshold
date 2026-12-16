@@ -24,16 +24,27 @@ extension LocalCommand {
                 """
         )
         @Option(name: .customLong("from"), parsing: .upToNextOption, help: "Development passes' folders, from `local eval scenarios`.")
-        var passes: [String]
+        var passes: [String] = []
         @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
         var set: String = EvalOptions.repositorySet.path
         @Flag(help: """
             Instead (milestone 8, A3's J1 amendment): read the set's own passes' handoff logs for the over-asking pages' runs             and write the filler refusals seen there, Eval/dev/checkout/refusals.json. The set itself isn't changed.
             """)
         var refusals = false
+        @Flag(help: """
+            Instead (milestone 8, A3's second J1 amendment, the person's call (a)): read, by code and once, which frames of             another commitment have a brief that carries the detail the page gets wrong, on both halves, and write the list,             Eval/dev/checkout/details.json. No pass is read and the set itself isn't changed. Prints counts only.
+            """)
+        var details = false
+
+        func validate() throws {
+            if refusals && details { throw ValidationError("--refusals or --details, not both") }
+            if details && !passes.isEmpty { throw ValidationError("--details reads no pass: leave out --from") }
+            if !details && passes.isEmpty { throw ValidationError("--from: the passes to read") }
+        }
 
         func run() throws {
             let eval = EvalFolder(URL(filePath: set))
+            if details { return try Self.details(eval: eval) }
             let folders = passes.map { URL(filePath: $0).standardizedFileURL }
             for folder in folders { if let why = CheckoutSet.refuses(folder) { throw ValidationError(why) } }
             if refusals { return try Self.refusals(eval: eval, folders: folders) }
@@ -131,6 +142,26 @@ extension LocalCommand {
         /// Which of the set's over-asking pages the filler refuses, from one scripted pass that ran
         /// them (the scripted provider and local layer: no model decides whether a run reaches
         /// the handoff). Prints counts only.
+        /// The second amendment's list, built by code from the set and its scenario copies.
+        static func details(eval: EvalFolder) throws {
+            let set = try CheckoutSet.load(eval)
+            let files = try ScenarioFolder.load(CheckoutSet.scenarios(eval))
+            let scenarios = Dictionary(files.flatMap(\.scenarios).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let weekdays = Dictionary(uniqueKeysWithValues: files.map { ($0.id, RejudgeEval.weekday(ScenarioCheck.today($0))) })
+            let built = BriefDetails.build(set, scenarios: scenarios, weekdays: weekdays, build: BuildSource.current ?? "unrecorded")
+            let byID = Dictionary(uniqueKeysWithValues: set.items.map { ($0.id, $0) })
+            for half in CheckoutHalf.allCases {
+                let mine = built.frames.filter { byID[$0.id]?.half == half }
+                print("\(half.rawValue): \(mine.count) frames of another commitment; the brief doesn't carry the detail: \(mine.filter { !$0.carried }.count) ("
+                      + BriefDetails.Field.allCases.compactMap { field in
+                          let some = mine.filter { $0.field == field }
+                          return some.isEmpty ? nil : "\(field.rawValue) \(some.filter { !$0.carried }.count)/\(some.count)"
+                      }.joined(separator: ", ") + ")")
+            }
+            try built.write(eval)
+            print("wrote dev/checkout/details.json")
+        }
+
         static func refusals(eval: EvalFolder, folders: [URL]) throws {
             guard folders.count == 1, let folder = folders.first else { throw ValidationError("--refusals reads one scripted pass: nothing was written") }
             let (header, lines) = try ResultsLog<ScenarioLine>.read(folder)

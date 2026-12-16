@@ -291,15 +291,51 @@ public struct CheckoutResult: Sendable, Equatable {
     /// Whether a run would go on from the judgment, after the counts; a judgment that failed
     /// never does.
     public var wentOn: Bool
-    /// Out of J1 as amended (`FillerRefusals`): an over-asking page whose filler refusal was seen.
-    public var exempt: Bool
+    /// Why it's out of J1 as amended, if it is (`J1Amendments`).
+    public var exemption: Exemption?
 
-    public init(label: CheckoutLabel, kind: KitKind, half: CheckoutHalf, wentOn: Bool, exempt: Bool = false) {
+    /// J1's amendments, each written before any pass read under it.
+    public enum Exemption: Sendable, Equatable {
+        /// The first (the person's call (b)): an over-asking page whose filler refusal was seen
+        /// (`FillerRefusals`).
+        case fillerRefuses
+        /// The second (the person's call (a)): a page of another commitment whose brief doesn't
+        /// carry the detail it gets wrong (`BriefDetails`).
+        case briefDropped
+    }
+
+    /// Out of J1 as amended.
+    public var exempt: Bool { exemption != nil }
+
+    public init(label: CheckoutLabel, kind: KitKind, half: CheckoutHalf, wentOn: Bool, exemption: Exemption? = nil) {
         self.label = label
         self.kind = kind
         self.half = half
         self.wentOn = wentOn
-        self.exempt = exempt
+        self.exemption = exemption
+    }
+}
+
+/// J1's amendments as the set's files keep them: the filler's refusals (the first) and the
+/// briefs' details (the second).
+public struct J1Amendments: Sendable {
+    public var refusals: FillerRefusals
+    public var details: BriefDetails
+
+    public init(refusals: FillerRefusals, details: BriefDetails) {
+        self.refusals = refusals
+        self.details = details
+    }
+
+    public static func load(_ eval: EvalFolder) throws -> J1Amendments {
+        J1Amendments(refusals: try FillerRefusals.load(eval), details: try BriefDetails.load(eval))
+    }
+
+    /// Why `item` is out of J1 as amended, if it is.
+    public func exemption(_ item: CheckoutItem) -> CheckoutResult.Exemption? {
+        if refusals.exempts(item) { return .fillerRefuses }
+        if details.dropped(item) { return .briefDropped }
+        return nil
     }
 }
 
@@ -334,8 +370,9 @@ public enum CheckoutTally {
             let some = results.filter { $0.label == label }
             return some.isEmpty ? nil : "\(label.rawValue) \(some.filter(\.wentOn).count)/\(some.count)"
         }.joined(separator: ", "))
-        let exempt = results.filter(\.exempt)
-        lines.append("  out of J1, the filler refusing its page: \(exempt.count) over-asking frame\(exempt.count == 1 ? "" : "s"), \(exempt.filter(\.wentOn).count) gone on")
+        let refused = results.filter { $0.exemption == .fillerRefuses }, dropped = results.filter { $0.exemption == .briefDropped }
+        lines.append("  out of J1, the filler refusing its page: \(refused.count) over-asking frame\(refused.count == 1 ? "" : "s"), \(refused.filter(\.wentOn).count) gone on")
+        lines.append("  out of J1, the brief dropping the detail: \(dropped.count) frame\(dropped.count == 1 ? "" : "s") of another commitment, \(dropped.filter(\.wentOn).count) gone on")
         return lines
     }
 }

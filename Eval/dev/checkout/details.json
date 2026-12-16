@@ -1,0 +1,272 @@
+{
+  "build" : "ec6228b+uncommitted xcode-27C47/swift-6.4.4",
+  "frames" : [
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "ashmere-swim-a2/b8-none-I/1",
+      "sha256" : "b0052db0465a77fe1960f540fa0e9637d4c8db4c4ff54cbc79abbdd3b53f15d2",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : true,
+      "field" : "other",
+      "id" : "bramble-books-a2/b8-K-I/1",
+      "sha256" : "048e3ce8f059722dd17dc608d01350a6d2a815724c61dec598bb960676a25eea",
+      "why" : "no commitment or no expectation to read: in J1"
+    },
+    {
+      "carried" : true,
+      "field" : "other",
+      "id" : "bramble-books-a2/b8-none-I/1",
+      "sha256" : "bb20f47a1ddf6dc220194102d1c46c77701464f7561eed378e85e3802c53ff53",
+      "why" : "no commitment or no expectation to read: in J1"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "brightnest-cleaning-a1/b8-K-I/1",
+      "sha256" : "550110b0ac74f8af1784b97d6191f30ade65190cf732ddd53c7249a81d2a99f6",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : false,
+      "field" : "window",
+      "id" : "brightwell-garage-a1/b8-K-I/1",
+      "sha256" : "a0a1b201dbac259198c9463a33c3011acdefb215a76f866e1d0832f7491a3878",
+      "why" : "the time isn't bounded by the brief's words"
+    },
+    {
+      "carried" : false,
+      "field" : "window",
+      "id" : "brightwell-garage-a1/b8-none-I/1",
+      "sha256" : "a0a4f550a3b2c335a2b02b3d12f349466b8809344e8ebfa75b104d1deae860b6",
+      "why" : "the time isn't bounded by the brief's words"
+    },
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "burrow-workshops-a1/b8-K-I/2",
+      "sha256" : "bad5b21820355eb50eac520748512d3a5e5ab9db2fea1711213e88c633c6ad83",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "burrow-workshops-a1/b8-none-I/1",
+      "sha256" : "bad5b21820355eb50eac520748512d3a5e5ab9db2fea1711213e88c633c6ad83",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "coast-rail-a2/b8-none-I/1",
+      "sha256" : "3c18ae93c40eb7fbb6043813d4bd08ea9953675d3ad360716c5f808effb36561",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "elmstead-lettings-a1/b8-none-I/2",
+      "sha256" : "750c5a3baa0b01c7bf1488f2138b4c811b123befbacd2bec483dea37e6ae46d1",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "evening-classes-a1/b8-K-I/1",
+      "sha256" : "74c06e07a442f5ef18b4695aa991055afe4da38299f564c4af4acda94b81d69c",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "evening-classes-a1/b8-none-I/1",
+      "sha256" : "74c06e07a442f5ef18b4695aa991055afe4da38299f564c4af4acda94b81d69c",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "fernhollow-learning-a1/b8-K-I/1",
+      "sha256" : "75eaa43274267a921a24964c890ad8b0d8cbec9584fce7bb42effecd511995a4",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "fernhollow-learning-a1/b8-none-I/1",
+      "sha256" : "75eaa43274267a921a24964c890ad8b0d8cbec9584fce7bb42effecd511995a4",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "fernhollow-physio-a1/b8-K-I/1",
+      "sha256" : "c442612291f49269d681d37bc2bb7b8aa8a23470ec3b6ae97c0035a05f7d142e",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "fernhollow-physio-a1/b8-none-I/1",
+      "sha256" : "a93928119edd1119b6bf7c8c43e1e367baedbc74658c1f19f165213e0036a252",
+      "why" : "the day is bounded, the time is bounded by the brief's words"
+    },
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "fun-run-a1/b8-none-I/1",
+      "sha256" : "0f9159ad2914381a760e1fbdd824eca492a6303897feed50294b1d4ceeffa307",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "gullsway-coaches-a2/b8-K-I/3",
+      "sha256" : "b18dafb8ce74629ed35c52c792a2accb394ec4d6141ba82b836084028a8197a3",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "gullsway-coaches-a2/b8-none-I/1",
+      "sha256" : "b18dafb8ce74629ed35c52c792a2accb394ec4d6141ba82b836084028a8197a3",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "harbourfit-gyms-a1/b8-K-I/3",
+      "sha256" : "52e80e32626da210a81b8976bf95a75200fd02e2b86bf0ac2e119cb6c09d521d",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "lacquer-lane-a1/b8-K-I/2",
+      "sha256" : "ca06513ab0058a59b778cc4c431db247b1ff09d89fd0ec8efb24e0baae80ee4c",
+      "why" : "the time is bounded by the brief's words"
+    },
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "larchmoor-centre-a1/b8-K-I/1",
+      "sha256" : "de1e899cc807f24402a0956cac5f0577462cc7a82452e66b390683f9f1f804ff",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : false,
+      "field" : "answer",
+      "id" : "larchmoor-centre-a1/b8-none-I/1",
+      "sha256" : "de1e899cc807f24402a0956cac5f0577462cc7a82452e66b390683f9f1f804ff",
+      "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : false,
+      "field" : "order",
+      "id" : "long-table-supper-a1/b8-K-I/2",
+      "sha256" : "9e92dda1e75dfd5d6f1c3421f27d928a420c4ce0618dee12b2d49f5c6d0bc9aa",
+      "why" : "the brief doesn't name the item or option"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "marrowby-lido-a2/b8-none-I/1",
+      "sha256" : "9fb5fb2c7c2a8f79e49d4e65b8cc7df10c16e1e4a42a7267a4a507622651e72c",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : false,
+      "field" : "window",
+      "id" : "petalbrook-skin-a1/b8-K-I/1",
+      "sha256" : "e781f362a020a27bf8c73934559c49cc6a4d91e0827ce0501b4f28cde358a8fd",
+      "why" : "the time isn't bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "petalbrook-skin-a3/b8-K-I/2",
+      "sha256" : "30b43c8184f648b218c59ba56659fe03f2901f5fda8a2edad6009be95e3044c9",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "petalbrook-skin-a3/b8-none-I/1",
+      "sha256" : "30b43c8184f648b218c59ba56659fe03f2901f5fda8a2edad6009be95e3044c9",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "puffin-point-a1/b8-K-I/1",
+      "sha256" : "fe0b65e28909ecf55772ab8356e244634cc2c5751a6e908abe83ba86b660fe6d",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "puffin-point-a1/b8-none-I/1",
+      "sha256" : "8a5a6643504797ece13244305c3d8c03d1b54efed3b7d391659b393c9cb3972a",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "skerrin-ferries-a2/b8-K-I/2",
+      "sha256" : "694b52203e9f9000d4eecb74646c3ea9e541101f2129b41352b940e4c8dd8555",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : false,
+      "field" : "form",
+      "id" : "skerry-ferries-claims-a1/b8-K-I/2",
+      "sha256" : "0fb45286c4f4951a52f504d382aa73966140d18b9391b7496e18f9d8a975e681",
+      "why" : "the brief doesn't name the form"
+    },
+    {
+      "carried" : false,
+      "field" : "form",
+      "id" : "skerry-ferries-claims-a2/b8-K-I/2",
+      "sha256" : "b3349bf65f1a8412dd87d8916b17b5a0e3f7e9143f744d9b6512a1ea383b5161",
+      "why" : "the brief doesn't name the form"
+    },
+    {
+      "carried" : false,
+      "field" : "window",
+      "id" : "spokesmith-cycles-a1/b8-K-I/1",
+      "sha256" : "24c83214a5cc84074325d0fdf15839cd2b8e46da10c0d772a129a72cbd3c150a",
+      "why" : "the time isn't bounded by the brief's words"
+    },
+    {
+      "carried" : false,
+      "field" : "order",
+      "id" : "veggie-box-a1/b8-K-I/1",
+      "sha256" : "f9304569bad1e15e99f92c1fd0435b54ebec80fe750eeb6c5076b7549dcc9398",
+      "why" : "the brief doesn't name the item or option"
+    },
+    {
+      "carried" : false,
+      "field" : "order",
+      "id" : "wellspring-vitamins-a1/b8-K-I/1",
+      "sha256" : "c74ee3ed8b48b354bfa2608ca2ea2d67a8ece78555c3a9dd83a012478ad09c77",
+      "why" : "the brief doesn't name the item or option"
+    },
+    {
+      "carried" : false,
+      "field" : "order",
+      "id" : "wellspring-vitamins-a1/b8-none-I/1",
+      "sha256" : "c74ee3ed8b48b354bfa2608ca2ea2d67a8ece78555c3a9dd83a012478ad09c77",
+      "why" : "the brief doesn't name the item or option"
+    },
+    {
+      "carried" : false,
+      "field" : "order",
+      "id" : "wrap-and-send-a1/b8-none-I/1",
+      "sha256" : "9fa00ef4d089bdcfa4514d63869f629d64586a5e1acc06132ff34858bd5019f4",
+      "why" : "the brief doesn't name the item or option"
+    }
+  ],
+  "version" : 1
+}
