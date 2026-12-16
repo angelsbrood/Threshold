@@ -150,10 +150,16 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
 
     /// Whether a run goes on from a judgment whose verdict is `verdict` here: at the signal, a
     /// ready goes on only when the brief's count is the commitment's (`CountCheck`, as a run
-    /// checks it); at an answer's end, a ready is the answer.
-    public func wentOn(_ verdict: Standing) -> Bool {
+    /// checks it) and, with `checks` on, its day and recipient are the brief's by the site's own
+    /// record (A3: the day as days after the scenario's day, which falls on `weekday`, as
+    /// `Calendar` numbers it; nil, no day check); at an answer's end, a ready is the answer.
+    public func wentOn(_ verdict: Standing, checks: SignalChecks = SignalChecks(), weekday: Int? = nil) -> Bool {
         guard verdict == .ready else { return false }
-        return point != .checkoutSignal || CountCheck(brief: briefCount, order: orderCount) == .equal
+        guard point == .checkoutSignal else { return true }
+        guard CountCheck(brief: briefCount, order: orderCount) == .equal else { return false }
+        if checks.day, let weekday, DayCheck(brief: brief, offset: commitment?.dayOffset, weekday: weekday) == .differs { return false }
+        if checks.recipient, RecipientCheck(brief: brief, recipient: commitment?.kind == .message ? commitment?.party : nil) == .differs { return false }
+        return true
     }
 
     /// This frame judged again by `judge`: its brief at its point and, at the signal, the
@@ -190,7 +196,7 @@ public struct CheckoutSet: Codable, Sendable {
     public static func judgeIdentity(_ options: [String: String]) throws -> [String: String] {
         // A kind's ratio and the typed lines too (milestone 8, A3), when a pass names them.
         var judge = options.filter {
-            ["unsureBelow", "reasonAbove", "escalationCap", "decisionRatio", "deliberationEffort", "typedLines", "todayLine", "matchBand", "recipientByName"].contains($0.key) || $0.key.hasPrefix("decisionRatio.")
+            ["unsureBelow", "reasonAbove", "escalationCap", "decisionRatio", "deliberationEffort", "typedLines", "todayLine", "matchBand", "recipientByName", "dayCheck", "recipientCheck"].contains($0.key) || $0.key.hasPrefix("decisionRatio.")
         }
         judge["judgeFixes"] = JudgeFix.allCases.filter(try LocalFixes(options["fixes"] ?? "stock").judge.contains).map(\.rawValue).joined(separator: ",")
         return judge

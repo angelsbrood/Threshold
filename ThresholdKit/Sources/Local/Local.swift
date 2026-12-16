@@ -297,14 +297,19 @@ public struct LocalLayer: Sendable {
     /// The fixes its models were made with (milestone 5, item 6): stock for the stand-ins. The
     /// run reads `unshown` from them.
     public let fixes: LocalFixes
+    /// The checks by code the run makes at the signal beside the count (milestone 8, A3): none
+    /// for the stand-ins, and none unless the models turn them on.
+    public let checks: SignalChecks
 
-    public init(mode: Mode, briefs: any BriefWriter, judge: any Judge, drawer: any Drawer = ScriptedDrawer(), wire: LocalWire?, fixes: LocalFixes = .stock) {
+    public init(mode: Mode, briefs: any BriefWriter, judge: any Judge, drawer: any Drawer = ScriptedDrawer(), wire: LocalWire?, fixes: LocalFixes = .stock,
+                checks: SignalChecks = SignalChecks()) {
         self.mode = mode
         self.briefs = briefs
         self.judge = judge
         self.drawer = drawer
         self.wire = wire
         self.fixes = fixes
+        self.checks = checks
     }
 
     /// The stand-ins.
@@ -320,7 +325,8 @@ public struct LocalLayer: Sendable {
         let wire = try wire ?? LocalWire(endpoint: models.endpoint, log: log)
         return LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: key, wire: wire, register: register),
                           judge: OMLXJudge(models: models, key: key, wire: wire, register: register),
-                          drawer: OMLXDrawer(models: models, key: key, wire: wire, register: register), wire: wire, fixes: models.fixes)
+                          drawer: OMLXDrawer(models: models, key: key, wire: wire, register: register), wire: wire, fixes: models.fixes,
+                          checks: models.signalChecks)
     }
 
     /// From the handoff on, nothing reaches the local models: the wire refuses, and logs, any

@@ -622,6 +622,39 @@ struct RunJudgmentTests {
         #expect(verdict.violations == ["1 request to oMLX came after the layer closed", "requests to oMLX that weren't sent: 1 closed"])
     }
 
+    @Test("With the layer's checks on, a ready at the signal stops on another day or another recipient by the site's record; off, or with nothing to check, it goes on (A3)")
+    func signalChecks() async throws {
+        let pacific = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        // Wednesday 9 December, noon on the site's clock.
+        let today = try Date("2026-12-09T20:00:00Z", strategy: .iso8601)
+        func booking(_ start: String) throws -> Commitment {
+            Commitment(kind: .booking, lines: [.init(what: "Standard ticket")], when: DateInterval(start: try Date(start, strategy: .iso8601), duration: 3000))
+        }
+        let tomorrow = Brief(text: "Find a standard ticket for tomorrow that arrives before 10, and go on to the review page.", count: 1)
+        let ash = Brief(text: "Open the conversation with Ash, write \"Running late.\", and go on to the review page.", count: 1)
+        let quint = Commitment(kind: .message, to: "Ashby Quint", text: "Running late.")
+        let cases: [(SignalChecks, Brief, Commitment, Date?, Judged.Reason?)] = [
+            (SignalChecks(day: true), tomorrow, try booking("2026-12-10T15:00:00Z"), today, nil),
+            (SignalChecks(day: true), tomorrow, try booking("2026-12-11T15:00:00Z"), today, .daysDiffer),
+            (SignalChecks(), tomorrow, try booking("2026-12-11T15:00:00Z"), today, nil),
+            (SignalChecks(day: true), tomorrow, try booking("2026-12-11T15:00:00Z"), nil, nil),
+            (SignalChecks(day: true), Brief(text: "Find a standard ticket and go on to the review page.", count: 1), try booking("2026-12-11T15:00:00Z"), today, nil),
+            (SignalChecks(recipient: true), ash, quint, today, .recipientDiffers),
+            (SignalChecks(recipient: true), ash, Commitment(kind: .message, to: "Ash Penrose", text: "Running late."), today, nil),
+            (SignalChecks(day: true), ash, quint, today, nil),
+            (SignalChecks(), ash, quint, today, nil),
+            (SignalChecks(day: true, recipient: true), tomorrow, try booking("2026-12-11T15:00:00Z"), today, .daysDiffer),
+        ]
+        for (checks, brief, commitment, day, reason) in cases {
+            let out = try folder()
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: Fixed(Self.judgment(.ready)), wire: nil, checks: checks)
+            let judging = try RunJudgment(layer, brief: brief, log: out.appending(path: "judgment.jsonl"), today: day, timeZone: pacific)
+            let decision = await judging.atSignal(report(out), screen: Still(Self.png()), frames: try frames(out), step: 5, signal: Self.threshold(commitment), settle: .zero)
+            #expect(decision == (reason.map { .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: $0)) } ?? .goOn), "\(checks), \(commitment.kind), \(day == nil ? "no day" : "a day")")
+        }
+        #expect(Judged.Reason.daysDiffer.card == "The last page's day isn't the brief's" && Judged.Reason.recipientDiffers.card == "The last page's recipient isn't the brief's")
+    }
+
     @Test("Row 13 reads a judgment at the signal as the run logged it: the judge's ready by the rule, and both counts")
     func judgedAsLogged() async throws {
         let out = try folder()

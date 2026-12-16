@@ -147,7 +147,7 @@ final class RejudgeEval: EvalReport {
                     Commitment(kit: $0, as: Commitment.Kind(rawValue: item.kind.rawValue))
                 }
                 let seconds = Self.seconds(started.duration(to: .now))
-                let wentOn = item.wentOn(judgment.verdict)
+                let wentOn = item.wentOn(judgment.verdict, checks: models.signalChecks, weekday: Self.weekday(days[item.site] ?? nil))
                 try results.append(Line(configuration: name, id: item.id, kind: item.kind, label: item.label, half: item.half, judgment: judgment,
                                         verdict: judgment.verdict, wentOn: wentOn, stored: item.stored, seconds: seconds))
                 let mark = !item.label.counted || wentOn == item.label.ready ? "  " : "✗ "
@@ -168,6 +168,11 @@ final class RejudgeEval: EvalReport {
 
     /// The items out of J1 as amended (A3, the person's call (b)): over-asking pages whose filler
     /// refusal `Eval/dev/checkout/refusals.json` holds.
+    /// A scenario's day of the week, its day read at noon UTC as the scenario check reads it.
+    nonisolated static func weekday(_ day: Date?) -> Int? {
+        day.map { DayCheck.weekday(of: $0, in: TimeZone(identifier: "UTC")!) }
+    }
+
     nonisolated static func exempt(in eval: EvalFolder) throws -> Set<String> {
         let refusals = try FillerRefusals.load(eval)
         return Set(try CheckoutSet.load(eval).items.filter(refusals.exempts).map(\.id))

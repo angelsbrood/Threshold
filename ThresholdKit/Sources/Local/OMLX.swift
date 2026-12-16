@@ -58,6 +58,15 @@ public struct OMLXModels: Sendable, Equatable {
     /// name is only similar (milestone 8, A3's per-kind wording: messages to the wrong recipient
     /// were ready at 0.81–0.87). Off, every request is a run's.
     public var recipientByName = false
+    /// At the checkout signal, the run checks the commitment's day against the brief's by code
+    /// (milestone 8, A3's day check, `DayCheck`). No request carries it.
+    public var dayCheck = false
+    /// At the checkout signal, the run checks a message's recipient against the brief's words by
+    /// code (milestone 8, A3's recipient check, `RecipientCheck`). No request carries it.
+    public var recipientCheck = false
+
+    /// The checks by code these models' runs make at the signal.
+    public var signalChecks: SignalChecks { SignalChecks(day: dayCheck, recipient: recipientCheck) }
 
     public init() {}
 
@@ -93,6 +102,8 @@ public struct OMLXModels: Sendable, Equatable {
         if todayLine { identity["todayLine"] = "on" }
         if let matchBand { identity["matchBand"] = "\(matchBand)" }
         if recipientByName { identity["recipientByName"] = "on" }
+        if dayCheck { identity["dayCheck"] = "on" }
+        if recipientCheck { identity["recipientCheck"] = "on" }
         return identity
     }
 

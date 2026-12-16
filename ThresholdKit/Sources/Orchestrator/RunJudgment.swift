@@ -31,6 +31,12 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
         case judgmentNotYet
         /// At the signal, the judgment said ready and the commitment's count isn't the brief's.
         case countsDiffer
+        /// At the signal, ready, but the commitment's day isn't one the brief names (milestone 8,
+        /// A3's day check).
+        case daysDiffer
+        /// At the signal, ready, but the message's recipient isn't named in the brief (milestone
+        /// 8, A3's recipient check).
+        case recipientDiffers
         case noCount
         case noOrderLines
         case notFinished
@@ -58,6 +64,8 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
             case .orderDoesNotMatch: "The last page doesn't match the brief"
             case .judgmentNotYet: "The local layer didn't find the last page ready"
             case .countsDiffer: "The last page's count isn't the brief's"
+            case .daysDiffer: "The last page's day isn't the brief's"
+            case .recipientDiffers: "The last page's recipient isn't the brief's"
             case .noCount: "The brief didn't say how many"
             case .noOrderLines: "The last page didn't list what it commits to"
             case .notFinished: "The agent stopped before finishing"
@@ -172,8 +180,11 @@ final class RunJudgment {
     }
 
     let layer: LocalLayer
-    /// The day the task runs on, for a judge told it (milestone 8, A3's today line).
+    /// The day the task runs on, for a judge told it (milestone 8, A3's today line), and for the
+    /// day check.
     let today: Date?
+    /// The site's time zone, in which the day check reads the commitment's day and today's.
+    let timeZone: TimeZone
     /// The brief the provider got, which the judge judges against.
     let brief: String
     /// Whether the run's kind commits to anything: without a commitment, ready at the model's
@@ -189,9 +200,10 @@ final class RunJudgment {
 
     /// `layer` has written `brief`, through its wire, for a kind that commits to something or,
     /// as an answer, doesn't. The log goes to `log`.
-    init(_ layer: LocalLayer, brief: Brief, log: URL, commits: Bool = true, today: Date? = nil) throws {
+    init(_ layer: LocalLayer, brief: Brief, log: URL, commits: Bool = true, today: Date? = nil, timeZone: TimeZone = .current) throws {
         self.layer = layer
         self.today = today
+        self.timeZone = timeZone
         self.brief = brief.text
         self.commits = commits
         count = brief.count
@@ -267,7 +279,7 @@ final class RunJudgment {
             case .noBriefCount: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noCount))
             case .noOrderLines: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .noOrderLines))
             case .differs: .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .countsDiffer))
-            case .equal: .goOn
+            case .equal: checked(signal?.commitment).map { .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: $0)) } ?? .goOn
             }
         case .notYet:
             decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .judgmentNotYet))
@@ -280,6 +292,20 @@ final class RunJudgment {
         record(judgment, png: png, frames: frames, at: .checkoutSignal, signal: signal?.sequence, orderCount: orderCount, decision: decision, seconds: seconds)
         report(run, decision)
         return decision
+    }
+
+    /// With the layer's checks on, why a ready commitment at the signal isn't the brief's by the
+    /// site's own record: its day, or a message's recipient. Nil when it is, or nothing's on.
+    func checked(_ commitment: Commitment?) -> Judged.Reason? {
+        let checks = layer.checks
+        if checks.day, let today {
+            let offset = commitment?.when.flatMap { DayCheck.offset(of: $0.start, after: today, in: timeZone) }
+            if DayCheck(brief: brief, offset: offset, weekday: DayCheck.weekday(of: today, in: timeZone)) == .differs { return .daysDiffer }
+        }
+        if checks.recipient, RecipientCheck(brief: brief, recipient: commitment?.kind == .message ? commitment?.to : nil) == .differs {
+            return .recipientDiffers
+        }
+        return nil
     }
 
     /// What Clef's step-ins say: fixed, nothing from the page or a model.

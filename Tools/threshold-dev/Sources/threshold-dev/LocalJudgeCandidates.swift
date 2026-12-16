@@ -16,6 +16,10 @@ struct JudgeCandidates: ParsableArguments {
     var matchBand: Double?
     @Flag(help: "A candidate (milestone 8, A3): the message register's order question asks for the person the brief names, not someone whose name is only similar.")
     var recipientByName = false
+    @Flag(help: "A candidate (milestone 8, A3): at the signal, a ready goes on only when the commitment's day, by the site's record, is one the brief's day words name; no request carries it.")
+    var dayCheck = false
+    @Flag(help: "A candidate (milestone 8, A3): at the signal, a message's ready goes on only when a word of its recipient's name, by the site's record, is a word of the brief; no request carries it.")
+    var recipientCheck = false
 
     func validate() throws {
         _ = try knobs()
@@ -24,7 +28,8 @@ struct JudgeCandidates: ParsableArguments {
     /// The knobs as a pass carries them.
     func knobs() throws -> JudgeKnobs {
         if let matchBand, !(matchBand > 0 && matchBand <= 0.5) { throw ValidationError("--match-band takes a width above 0 and at most 0.5") }
-        return JudgeKnobs(typedLines: typedLines, todayLine: todayLine, ratios: try Self.ratios(ratio), matchBand: matchBand, recipientByName: recipientByName)
+        return JudgeKnobs(typedLines: typedLines, todayLine: todayLine, ratios: try Self.ratios(ratio), matchBand: matchBand, recipientByName: recipientByName,
+                          dayCheck: dayCheck, recipientCheck: recipientCheck)
     }
 
     /// kind=r for each --ratio: a kind with a register, a ratio of at least 1, each kind once.
@@ -50,6 +55,11 @@ struct JudgeKnobs: Sendable, Equatable {
     var ratios: [String: Double]?
     var matchBand: Double?
     var recipientByName = false
+    var dayCheck = false
+    var recipientCheck = false
+
+    /// The checks by code at the signal these knobs turn on.
+    var checks: SignalChecks { SignalChecks(day: dayCheck, recipient: recipientCheck) }
 
     /// `models` with these knobs on it.
     func applied(to models: OMLXModels) -> OMLXModels {
@@ -59,6 +69,8 @@ struct JudgeKnobs: Sendable, Equatable {
         models.decisionRatios = ratios
         models.matchBand = matchBand
         models.recipientByName = recipientByName
+        models.dayCheck = dayCheck
+        models.recipientCheck = recipientCheck
         return models
     }
 }

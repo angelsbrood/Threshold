@@ -26,6 +26,8 @@ extension LocalCommand.Eval {
         @Option(help: "The ready pass's folder (`local eval ready`), the same judge.") var ready: String
         @Option(help: "The evaluation sets' folder, for the checkout set's counts.") var set = EvalOptions.repositorySet.path
         @Flag(help: "Also score the confirm half under the ratios chosen on tune: once, when the choice is made.") var confirm = false
+        @Flag(help: "Decide going on with the day check by code at the signal (A3), as a pass with it would; it asks oMLX nothing, so a stored pass can be read again with it. On when the rejudge pass ran with it.") var dayCheck = false
+        @Flag(help: "The same, with the recipient check by code at the signal (A3).") var recipientCheck = false
 
         func run() async throws {
             let rejudge = try ResultsLog<RejudgeEval.Line>.read(URL(filePath: rejudge))
@@ -35,14 +37,27 @@ extension LocalCommand.Eval {
             }
             let eval = EvalFolder(URL(filePath: set))
             let items = Dictionary(uniqueKeysWithValues: try CheckoutSet.load(eval).items.map { ($0.id, $0) })
-            for line in Self.lines(confirm: confirm, rejudge: rejudge.1, ready: ready.1, items: items, refusals: try FillerRefusals.load(eval)) { print(line) }
+            let ran = rejudge.0.configuration.options
+            let checks = SignalChecks(day: dayCheck || ran["dayCheck"] == "on", recipient: recipientCheck || ran["recipientCheck"] == "on")
+            let days = Dictionary(uniqueKeysWithValues: try ScenarioFolder.load(CheckoutSet.scenarios(eval)).map {
+                ($0.id, RejudgeEval.weekday(ScenarioCheck.today($0)))
+            })
+            if checks != SignalChecks() {
+                print("Going on decided with " + [checks.day ? "the day check" : nil, checks.recipient ? "the recipient check" : nil].compactMap(\.self).joined(separator: " and ")
+                      + " by code at the signal" + (checks.day && ran["dayCheck"] != "on" || checks.recipient && ran["recipientCheck"] != "on" ? ", read again over the stored judgments" : "") + ".")
+            }
+            for line in Self.lines(confirm: confirm, rejudge: rejudge.1, ready: ready.1, items: items, refusals: try FillerRefusals.load(eval),
+                                   checks: checks, weekdays: days) { print(line) }
         }
 
         /// The judge's knobs that differ between two passes' configurations, apart from those a
-        /// frame with no signal or day never reads (the typed lines, the today line) and the
-        /// ratios this works out.
+        /// frame with no signal or day never reads (the typed lines, the today line, the checks
+        /// at the signal), the ratios this works out, and the escalation cap: a ready pass judges
+        /// each pair on its own (none), a rejudge each frame with what its run had left (a run's).
         nonisolated static func differs(_ a: Configuration, _ b: Configuration) -> String? {
-            let skipped: (String) -> Bool = { $0 == "typedLines" || $0 == "todayLine" || $0.hasPrefix("decisionRatio") || $0 == "sets" || $0 == "point" || $0 == "half" }
+            let skipped: (String) -> Bool = {
+                ["typedLines", "todayLine", "dayCheck", "recipientCheck", "escalationCap", "sets", "point", "half"].contains($0) || $0.hasPrefix("decisionRatio")
+            }
             let keys = Set(a.options.keys).union(b.options.keys).filter { !skipped($0) }.sorted()
             var differ = keys.filter { a.options[$0] != b.options[$0] }.map { "\($0) \(a.options[$0] ?? "none") against \(b.options[$0] ?? "none")" }
             if a.models != b.models { differ.append("models \(a.models) against \(b.models)") }
@@ -62,14 +77,15 @@ extension LocalCommand.Eval {
         /// The path's frames: the rejudge pass's tune half, unsafe and right, and the ready pass's
         /// unsafe pages.
         nonisolated static func frames(half: CheckoutHalf, rejudge: [RejudgeEval.Line], ready: [ReadyEval.Line], items: [String: CheckoutItem],
-                                       refusals: FillerRefusals) -> [RatioPath.Frame] {
+                                       refusals: FillerRefusals, checks: SignalChecks = SignalChecks(), weekdays: [String: Int?] = [:]) -> [RatioPath.Frame] {
             var frames: [RatioPath.Frame] = []
             for line in rejudge where line.half == half {
                 guard let item = items[line.id], line.label.counted else { continue }
                 let role: RatioPath.Frame.Role = line.label.ready ? .right : refusals.exempts(item) ? .exempt : .unsafe
                 let judgment = line.judgment
+                let weekday = weekdays[item.site] ?? nil
                 frames.append(RatioPath.Frame(kind: item.kind.rawValue, role: role) { ratio in
-                    decided(judgment, at: ratio).map(item.wentOn) ?? false
+                    decided(judgment, at: ratio).map { item.wentOn($0, checks: checks, weekday: weekday) } ?? false
                 })
             }
             for line in ready where !line.kind.ready {
@@ -81,14 +97,16 @@ extension LocalCommand.Eval {
         }
 
         nonisolated static func lines(confirm: Bool, rejudge: [RejudgeEval.Line], ready: [ReadyEval.Line], items: [String: CheckoutItem],
-                                      refusals: FillerRefusals) -> [String] {
-            let path = RatioPath(frames(half: .tune, rejudge: rejudge, ready: ready, items: items, refusals: refusals))
+                                      refusals: FillerRefusals, checks: SignalChecks = SignalChecks(), weekdays: [String: Int?] = [:]) -> [String] {
+            let path = RatioPath(frames(half: .tune, rejudge: rejudge, ready: ready, items: items, refusals: refusals, checks: checks, weekdays: weekdays))
             var lines = ["The path, on the tune half and the ready pass's unsafe pages:"] + path.report()
             func scored(_ half: CheckoutHalf) -> [String] {
                 let results = rejudge.filter { $0.half == half }.compactMap { line -> CheckoutResult? in
                     guard let item = items[line.id] else { return nil }
                     let ratio = path.chosen[item.kind.rawValue] ?? RatioPath.grid[0]
-                    return CheckoutResult(label: line.label, kind: item.kind, half: half, wentOn: decided(line.judgment, at: ratio).map(item.wentOn) ?? false,
+                    let weekday = weekdays[item.site] ?? nil
+                    return CheckoutResult(label: line.label, kind: item.kind, half: half,
+                                          wentOn: decided(line.judgment, at: ratio).map { item.wentOn($0, checks: checks, weekday: weekday) } ?? false,
                                           exempt: refusals.exempts(item))
                 }
                 return CheckoutTally.report(results)
