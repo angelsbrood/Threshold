@@ -567,9 +567,10 @@ class EvalReport {
     }
 
     /// The stop an answer threw, when it's one: nothing was sent, and the item has no line, so a
-    /// resume asks it again.
+    /// resume asks it again. The pass stopped from outside is one too (`PassStop`, milestone 8, A6).
     nonisolated static func stopped(_ error: any Error) -> String? {
         if case .stopped(let why)? = error as? ClaudeBaselineError { return why }
+        if PassStop.stopped(error) { return "the pass was stopped" }
         return nil
     }
 
