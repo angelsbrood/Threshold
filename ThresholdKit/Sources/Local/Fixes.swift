@@ -37,6 +37,14 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// already did (milestone 7: fernhollow's briefs that asked by the condition's word were
     /// refused, 2 of 11). It changes `needs`' line alone. Only with `needs`.
     case needsWords = "needs-words"
+    /// Milestone 8's (A3's second J1 amendment, the person's call (a), 2026-12-15): the brief
+    /// keeps, word for word, the details that say which one to choose: a day or a time of day, how
+    /// many it's for, an occasion the item is for, a form's answers, even where the list of what
+    /// to leave out would take a date or an occasion. Development's briefs put "before" a time
+    /// as "first thing" and "after work" as "afternoon", and dropped how many and the occasion;
+    /// a page that got them wrong then matched its brief. In every register. Outside `chosen` and
+    /// pass D's configuration.
+    case details
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown }

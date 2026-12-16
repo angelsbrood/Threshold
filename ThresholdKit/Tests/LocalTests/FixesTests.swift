@@ -217,6 +217,40 @@ struct FixesTests {
         }
     }
 
+    @Test("The details (milestone 8, A3's second J1 amendment): its line after what the brief keeps (and the deadline), before the steps, in every register; its examples in no development file; outside chosen; the rest of the request stock's")
+    func details() async throws {
+        for register in Register.builtIn {
+            let fixed = Spec.brief([.details], register: register)
+            #expect(fixed.contains(register.brief.keeps + "\n" + Spec.BriefFixWords.details + "\n" + register.brief.steps), "\(register.kind)")
+            #expect(fixed.components(separatedBy: Spec.BriefFixWords.details).count == 2, "\(register.kind)")
+            #expect(fixed.replacingOccurrences(of: Spec.BriefFixWords.details + "\n", with: "") == Spec.brief([], register: register), "\(register.kind)")
+            #expect(Spec.briefNotes([.details], register: register) == Spec.briefNotes([], register: register))
+        }
+        #expect(Spec.brief([.deadline, .details]).contains(Spec.briefItemLine + "\n" + Spec.BriefFixWords.deadline + "\n" + Spec.BriefFixWords.details + "\n- the steps:"))
+        #expect(!LocalFixes.chosen.brief.contains(.details) && BriefFix.details.changesTheWriter)
+        #expect(try LocalFixes("needs,details").brief == [.needs, .details])
+        for kind in [RequestSkeleton.Kind.brief, .briefNotes] {
+            #expect(try await Self.restIsStock(kind, LocalFixes(brief: [.details]), [(Spec.BriefFixWords.details + "\n", "")]), "\(kind.rawValue)")
+        }
+        // The examples are in none of the files the development passes read; the control, a word a
+        // development scenario holds, is found by the same scan. Never the sealed split.
+        let quoted = Spec.BriefFixWords.details.components(separatedBy: "\"").enumerated().filter { $0.offset % 2 == 1 }.map(\.element)
+        #expect(quoted == ["before 8am", "for three", "a housewarming present"])
+        let eval = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "Eval")
+        var texts: [String] = []
+        for folder in ["dev", "scenarios", "originals"] {
+            let files = FileManager.default.enumerator(at: eval.appending(path: folder), includingPropertiesForKeys: nil)
+            while let file = files?.nextObject() as? URL {
+                if let text = try? String(contentsOf: file, encoding: .utf8) { texts.append(text.lowercased()) }
+            }
+        }
+        #expect(texts.count > 100 && texts.contains { $0.contains("after work") })
+        for example in quoted { #expect(!texts.contains { $0.contains(example) }, "\(example)") }
+        // Every register's words: none of the shop's.
+        for word in RegisterTests.shopWords { #expect(!Spec.BriefFixWords.details.lowercased().contains(word), "\(word)") }
+    }
+
     @Test("The owner: the draw's examples without a colour, and whose note it is after its own sentence; Clef's body is otherwise stock's, byte for byte")
     func owner() async throws {
         let fixes = LocalFixes(draw: [.owner])

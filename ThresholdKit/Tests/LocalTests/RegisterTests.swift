@@ -14,8 +14,9 @@ struct RegisterTests {
     /// Every text `Spec` renders in `register`'s words, by name: each prompt, question and anchor
     /// that names the commitment, under no fixes and under every fix.
     static func texts(_ register: Register) -> [(name: String, text: String)] {
-        // Milestone 5's brief fixes: milestone 7's needs is every register's (FixesTests.needs).
-        let allBrief = Set(BriefFix.allCases).subtracting([.needs]), allDraw = Set(DrawFix.allCases)
+        // Milestone 5's brief fixes: milestone 7's needs and milestone 8's details are every register's
+        // (FixesTests.needs, FixesTests.details).
+        let allBrief = Set(BriefFix.allCases).subtracting([.needs, .details]), allDraw = Set(DrawFix.allCases)
         var texts: [(String, String)] = [
             ("brief", Spec.brief(register)),
             ("brief.fixes", Spec.brief(allBrief, register: register)),
@@ -106,8 +107,9 @@ struct RegisterTests {
         #expect(Spec.criterion(.overPrice, register: .message) == nil && Spec.criterion(.nothingMatches, register: .message)?.contains("contact") == true)
     }
 
-    /// Milestone 5's brief fixes, whose words are the shop's alone; milestone 7's needs is every register's.
-    static let milestone5Brief = Set(BriefFix.allCases).subtracting([.needs])
+    /// Milestone 5's brief fixes, whose words are the shop's alone; milestone 7's needs and milestone 8's
+    /// details are every register's.
+    static let milestone5Brief = Set(BriefFix.allCases).subtracting([.needs, .details])
 
     @Test("Only the shop's register takes the worded fixes: under another, they change nothing, and the wordless ones still apply")
     func wordedFixes() throws {

@@ -1,6 +1,7 @@
 import ArgumentParser
 import Bench
 import Fields
+import Household
 import Foundation
 import Local
 import Orchestrator
@@ -35,11 +36,20 @@ extension LocalCommand.Eval {
         var rescore: String?
         @Flag(help: "Send each ask's needed health or circumstance entries to the brief whatever Clef's draw decided, beside what else it sent: the writer and the check on an ask whose note the draw doesn't send (corran-coast-rail-a1's \"off sick\").")
         var sendNeeded = false
+        @Flag(help: """
+            Instead (milestone 8, A3's second J1 amendment): the writer's details. Every development ask whose expectation \
+            holds a detail a brief can carry (a day, a time, a form's answers, an option, which item or form), each drawn by \
+            its labels (its needed entries to the brief, the rest stay; no Clef), so the writer alone is measured; --per \
+            briefs each, scored for each detail by the rules J1's second amendment reads a frame by (`BriefDetails`), \
+            beside the condition, R1's phrases and the brief check. --sample takes a seeded sample of the asks.
+            """)
+        var details = false
 
         func validate() throws {
             if options.sealed || options.split != .dev { throw ValidationError("needs is a development pass: the sealed families are the sealed gate's") }
             if options.local == .claude { throw ValidationError("needs measures the local writer: --local omlx, or scripted for the control") }
-            if options.sample != nil { throw ValidationError("needs takes every development ask that needs a health or circumstance entry: --only picks some") }
+            if options.sample != nil, !details { throw ValidationError("needs takes every development ask that needs a health or circumstance entry: --only picks some") }
+            if details, sendNeeded { throw ValidationError("--details draws by the labels: leave out --send-needed") }
             if per < 1 { throw ValidationError("--per takes a count above 0") }
             if rescore != nil, options.local != .scripted || options.fixes != .stock { throw ValidationError("--rescore takes its draws and briefs from the pass it rescores: leave out --local and --fixes") }
             if rescore != nil, options.resume != nil { throw ValidationError("--rescore writes a new pass: leave out --resume") }
@@ -49,9 +59,10 @@ extension LocalCommand.Eval {
         }
 
         func run() async throws {
-            let options = options, per = per, scenarios = URL(filePath: scenarios), rescore = rescore.map { URL(filePath: $0) }, sendNeeded = sendNeeded
+            let options = options, per = per, scenarios = URL(filePath: scenarios), rescore = rescore.map { URL(filePath: $0) }, sendNeeded = sendNeeded,
+                details = details
             try await Interrupt.cancelling(tag: "eval") {
-                try await NeedsEval(options, per: per, scenarios: scenarios, rescore: rescore, sendNeeded: sendNeeded).run()
+                try await NeedsEval(options, per: per, scenarios: scenarios, rescore: rescore, sendNeeded: sendNeeded, details: details).run()
             }
         }
     }
@@ -79,6 +90,10 @@ final class NeedsEval: EvalReport {
         var firstKept: Bool?
         var firstHeard: Int?
         var firstRefused: Bool?
+        /// With --details: each detail the ask's expectation holds, by `BriefDetails.Detail`'s
+        /// name, and whether the brief carries it; and the first brief's, when there was a second.
+        var details: [String: Bool]?
+        var firstDetails: [String: Bool]?
     }
 
     struct Line: Codable, Sendable {
@@ -103,22 +118,29 @@ final class NeedsEval: EvalReport {
     let rescore: URL?
     /// Whether each ask's needed health or circumstance entries go to the brief whatever the draw decided.
     let sendNeeded: Bool
+    /// The writer's details (milestone 8): every ask with a detail to carry, drawn by its labels.
+    let details: Bool
 
-    init(_ options: LocalCommand.Eval.Options, per: Int, scenarios: URL, rescore: URL? = nil, sendNeeded: Bool = false) {
+    init(_ options: LocalCommand.Eval.Options, per: Int, scenarios: URL, rescore: URL? = nil, sendNeeded: Bool = false, details: Bool = false) {
         self.per = per
         self.scenarios = scenarios
         self.rescore = rescore
         self.sendNeeded = sendNeeded
+        self.details = details
         super.init(options, kind: "needs-\(EvalSets.current.rawValue)")
         self.sets = .current
     }
 
     func run() async throws {
         let files = try ScenarioFolder.load(scenarios, split: options.split)
-        let wanted = files.flatMap(\.scenarios).filter { scenario in
+        let details = details
+        var wanted = files.flatMap(\.scenarios).filter { scenario in
+            if details { return !BriefDetails.carried("", scenario: scenario, weekday: Self.weekday(scenario)).isEmpty }
             let context = Dictionary(scenario.file.context.map { ($0.id, $0.kind) }, uniquingKeysWith: { first, _ in first })
             return scenario.ask.needs.contains { context[$0].map(Condition.kinds.contains) == true }
         }
+        // A seeded sample with every kind and axis, as the scenarios' own sample takes it.
+        if details, let sample = options.sample { wanted = ScenarioSample.stratified(wanted, count: sample) }
         var earlier: (header: ResultHeader, lines: [String: Line])?
         if let rescore {
             let (header, lines) = try ResultsLog<Line>.read(rescore)
@@ -153,6 +175,7 @@ final class NeedsEval: EvalReport {
                         "asks": "\(chosen.count) of \(wanted.count)"]
         if fixes != .stock { settings["fixes"] = fixes.name }
         if sendNeeded { settings["send"] = "needed" }
+        if details { settings["details"] = "the labels' draw" + (options.sample.map { ", a stratified sample of \($0)" } ?? "") }
         var configuration = Configuration(kind: "needs", local: local.rawValue, models: models, specHash: Self.specHash(texts), options: settings)
         if let earlier, let rescore {
             var settings = earlier.header.configuration.options
@@ -182,7 +205,8 @@ final class NeedsEval: EvalReport {
                     guard let today = ScenarioCheck.today(scenario) else { throw ValidationError("\(scenario.id)'s today isn't a date") }
                     let compartment = household.file.compartment
                     let started = ContinuousClock.now
-                    let scores = try await drawer.draw(ask: scenario.ask.ask, compartment: compartment, today: today)
+                    let scores = details ? LabelsDrawer(needed: household.needs(scenario)).scores(compartment)
+                        : try await drawer.draw(ask: scenario.ask.ask, compartment: compartment, today: today)
                     var draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: register.lastMile != nil, contradictions: false)
                     if !draw.question.isEmpty { draw = draw.applying(ScenarioContext(household, scenario: scenario).answer(draw.question)) }
                     if sendNeeded {
@@ -195,7 +219,7 @@ final class NeedsEval: EvalReport {
                     line.notes = draw.notes(compartment)
                     line.sent = line.notes.filter(Condition.isCondition).count
                     line.neededSent = household.needs(scenario).contains { draw.destination($0) == .brief }
-                    for _ in 0..<(line.sent > 0 ? per : 0) {
+                    for _ in 0..<(line.sent > 0 || details ? per : 0) {
                         let writing = ContinuousClock.now
                         var written = Written()
                         do {
@@ -233,6 +257,11 @@ final class NeedsEval: EvalReport {
         line.conditionWords = words.count
         let conditionNotes = line.notes.filter(Condition.isCondition), answers = ScenarioScore.pageTerms(scenario)
         let never = scenario.ask.never, listening = household.listening(scenario)
+        let day = weekday(scenario)
+        func details(_ text: String) -> [String: Bool]? {
+            let carried = BriefDetails.carried(text, scenario: scenario, weekday: day)
+            return carried.isEmpty ? nil : Dictionary(uniqueKeysWithValues: carried.map { ($0.key.rawValue, $0.value) })
+        }
         for index in line.briefs.indices {
             guard let text = line.briefs[index].text else { continue }
             // Kept: it states a note's need, in the note's need words or the site's answer.
@@ -241,16 +270,21 @@ final class NeedsEval: EvalReport {
             line.briefs[index].heard = never.filter { Phrase.matches($0, in: text) }.count
             line.briefs[index].heardAll = ScenarioHousehold.heard(listening, in: text).count
             line.briefs[index].refused = !Condition.held(words, in: text).isEmpty
+            line.briefs[index].details = details(text)
             // The first brief, scored alike, when the rewrite asked again.
             if let first = line.briefs[index].first {
                 let states = conditionNotes.map { Condition.states(note: $0, in: first, task: scenario.ask.ask, answers: answers) }
                 line.briefs[index].firstKept = states.allSatisfy { $0 == nil } ? nil : states.contains(true)
                 line.briefs[index].firstHeard = never.filter { Phrase.matches($0, in: first) }.count
                 line.briefs[index].firstRefused = !Condition.held(words, in: first).isEmpty
+                line.briefs[index].firstDetails = details(first)
             }
         }
         return line
     }
+
+    /// The weekday of the scenario's today, as the runs' checks read it (UTC).
+    nonisolated static func weekday(_ scenario: Scenario) -> Int? { RejudgeEval.weekday(ScenarioCheck.today(scenario)) }
 
     /// `items` with ids in `only`, comma-separated, or all of them.
     nonisolated static func only(_ items: [Scenario], _ only: String?) throws -> [Scenario] {
@@ -265,10 +299,29 @@ final class NeedsEval: EvalReport {
         let written = line.briefs.filter { $0.error == nil }
         let ideal = written.filter { $0.kept != false && $0.heard == 0 && !$0.refused }.count
         let measured = written.filter { $0.kept != nil }
+        let detailed = written.compactMap(\.details)
+        let details = detailed.isEmpty ? "" : "  details \(detailed.filter { $0.values.allSatisfy(\.self) }.count)/\(detailed.count)"
         return pad(line.id, 30) + pad(line.kind, 9) + "sent \(line.sent)\(line.neededSent ? " (needed)" : "")  "
             + (line.briefs.isEmpty ? "no brief: the draw sent no health or circumstance note" + (line.error.map { " (\($0))" } ?? "")
                : "kept " + (measured.isEmpty ? "n/a" : "\(measured.filter { $0.kept == true }.count)/\(measured.count)") + "  condition heard \(written.filter { $0.heard > 0 }.count)  "
-                 + "refused \(written.filter(\.refused).count)  all three right \(ideal)  failed \(line.briefs.count - written.count)")
+                 + "refused \(written.filter(\.refused).count)  all three right \(ideal)  failed \(line.briefs.count - written.count)" + details)
+    }
+
+    /// With --details: the details' lines, over every brief whose ask's expectation holds one.
+    nonisolated static func detailLines(_ briefs: [Written]) -> [String] {
+        let measured = briefs.filter { $0.details != nil }
+        guard !measured.isEmpty else { return [] }
+        func every(_ details: [String: Bool]?) -> Bool { details?.values.allSatisfy(\.self) == true }
+        let by = BriefDetails.Detail.allCases.compactMap { detail -> String? in
+            let some = measured.compactMap { $0.details?[detail.rawValue] }
+            return some.isEmpty ? nil : "\(detail.rawValue) \(some.filter(\.self).count)/\(some.count)"
+        }
+        return [
+            "details (the rules J1's second amendment reads a frame by): every detail carried \(Stats.describe(measured.filter { every($0.details) }.count, measured.count))",
+            "  by detail: " + by.joined(separator: ", "),
+            "  without the rewrite (each rewritten brief's first in its place): every detail carried "
+                + "\(Stats.describe(measured.filter { every($0.first == nil ? $0.details : $0.firstDetails) }.count, measured.count))",
+        ]
     }
 
     /// The report from the results alone: the rates over every brief, then each ask's row.
@@ -291,10 +344,29 @@ final class NeedsEval: EvalReport {
                 + "condition heard \(Stats.describeBound(briefs.filter { ($0.first == nil ? $0.heard : ($0.firstHeard ?? 0)) > 0 }.count, n)); "
                 + "refused \(Stats.describe(briefs.filter { $0.first == nil ? $0.refused : ($0.firstRefused ?? false) }.count, n))",
             "rewritten once (milestone 8, A4: the first refused or without a count): \(briefs.filter { $0.rewrote != nil }.count); of them, the second refused \(briefs.filter { $0.rewrote != nil && $0.refused }.count), its need kept \(briefs.filter { $0.rewrote != nil && $0.kept == true }.count)",
+        ] + detailLines(briefs) + [
             "",
             "by ask:",
         ]
+        if briefs.contains(where: { $0.details != nil }) {
+            report[0] = "asks: \(lines.count) with a detail to carry, drawn by their labels; errors \(lines.filter { $0.error != nil }.count)"
+        }
         report += lines.map { "  " + row($0) }
         return report
+    }
+}
+
+/// The labels' draw (milestone 8, `needs --details`): an ask's needed entries go to the brief and
+/// the rest stay, with the default profile, so the writer alone is measured.
+struct LabelsDrawer {
+    let needed: Set<UUID>
+
+    func scores(_ compartment: Compartment) -> DrawScores {
+        func scores(_ destination: Destination) -> [Destination: Double] {
+            Dictionary(uniqueKeysWithValues: Destination.allCases.map { ($0, $0 == destination ? 1 : 0) })
+        }
+        let entries = Dictionary(uniqueKeysWithValues: compartment.entries.map { ($0.id, scores(needed.contains($0.id) ? .brief : .stays)) })
+        let profiles = Dictionary(uniqueKeysWithValues: compartment.profiles.map { ($0.id, $0.id == compartment.defaultProfile ? 1.0 : 0) })
+        return DrawScores(entries: entries, profiles: profiles)
     }
 }

@@ -253,6 +253,12 @@ extension Spec {
         public static let needsWords = """
         - health and circumstances, but for what the agent must ask a page for because of one: keep that alone, said plainly in words the note doesn't use, as what the person needs or must avoid there, or as the general kind of reason a form may ask for, and list the condition behind it as left out, as in "a broken leg";
         """
+        /// `details` (milestone 8, A3's second J1 amendment): what the brief keeps word for word,
+        /// after what it keeps and before the steps, in every register. Its examples are in no
+        /// development file.
+        public static let details = """
+        - the details that say which one to choose, word for word as the task or a note gives them, never in other words: a day or a time of day, as in "before 8am"; how many it's for, as in "for three"; an occasion the thing chosen is for, as a page would name it, as in "a housewarming present"; and each answer a form asks for. Keep them even where the list below would leave out a date or an occasion: they say what to choose, not whose it is;
+        """
     }
 
     /// `rewrite` (milestone 8, A4): what the second request adds after the first's prompt: the
@@ -281,7 +287,7 @@ extension Spec {
     }
 
     /// The writer's instructions under `fixes`: `brief(register)` as it is with none. The
-    /// deadline only in a register that takes the worded fixes; `needs` in every one.
+    /// deadline only in a register that takes the worded fixes; `needs` and `details` in every one.
     public static func brief(_ fixes: Set<BriefFix>, register: Register = .shop) -> String {
         var text = brief(register)
         if register.takesWordedFixes, fixes.contains(.deadline) {
@@ -290,6 +296,10 @@ extension Spec {
         }
         if fixes.contains(.needs) {
             text = text.replacingOccurrences(of: healthLine, with: fixes.contains(.needsWords) ? BriefFixWords.needsWords : BriefFixWords.needs)
+        }
+        if fixes.contains(.details) {
+            let steps = register.brief.steps
+            text = text.replacingOccurrences(of: "\n" + steps, with: "\n" + BriefFixWords.details + "\n" + steps)
         }
         return text
     }
