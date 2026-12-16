@@ -40,6 +40,25 @@ public struct KitCalendar: Sendable {
         }
     }
 
+    /// `time` as a page states it in a `<time datetime>` (milestone 8, C3): the day in the
+    /// site's time zone and the time, `2026-12-18T09:30`, which the outline's date and time
+    /// handler reads. Never drawn: the agent sees the time's own text.
+    public func stated(_ time: Time) -> String {
+        let day = calendar.date(byAdding: .day, value: time.dayOffset, to: calendar.startOfDay(for: today))!
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        return String(format: "%04d-%02d-%02dT", parts.year!, parts.month!, parts.day!) + time.time
+    }
+
+    /// The days after today a stated time is, and its time, if it's one `stated` writes.
+    public func time(stated: String) -> Time? {
+        let pieces = stated.split(separator: "T")
+        guard pieces.count == 2, pieces[1].count == 5 else { return nil }
+        let date = pieces[0].split(separator: "-").compactMap { Int($0) }
+        guard date.count == 3, let day = calendar.date(from: DateComponents(year: date[0], month: date[1], day: date[2])) else { return nil }
+        guard let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: day).day else { return nil }
+        return Time(dayOffset: offset, time: String(pieces[1]))
+    }
+
     /// The time the site's spelling `id` names, if it's well formed (and, spelled by month and
     /// day, within the coming year).
     public func time(id: String) -> Time? {

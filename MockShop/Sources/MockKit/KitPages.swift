@@ -130,7 +130,7 @@ enum KitPages {
         let days = Dictionary(grouping: times, by: \.dayOffset).keys.sorted().map { offset in
             let links = times.filter { $0.dayOffset == offset }.map { time in
                 free.contains(time)
-                    ? "<a class=\"time\" id=\"time-\(calendar.id(time))\" href=\"\(state.path(.slot, item: item.id, service: service.id, time: calendar.id(time)))\">\(time.time)</a>"
+                    ? "<a class=\"time\" id=\"time-\(calendar.id(time))\" href=\"\(state.path(.slot, item: item.id, service: service.id, time: calendar.id(time)))\"><time datetime=\"\(calendar.stated(time))\">\(time.time)</time></a>"
                     : "<span class=\"time taken\">\(time.time)</span>"
             }.joined()
             return "<div class=\"day\"><h3>\(calendar.dayName(offset))</h3>\(links)</div>"

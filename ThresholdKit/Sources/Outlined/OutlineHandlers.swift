@@ -60,6 +60,8 @@ public final class OutlineHandlers {
     public struct Choice: Sendable, Equatable {
         public var kind: Kind
         public var options: [String]
+        /// Each option's date or time as the page states it, or nil.
+        public var whens: [String?]
         /// The heading above it, for the local layer's and the phone's question.
         public var heading: String
     }
@@ -267,7 +269,8 @@ public final class OutlineHandlers {
                     pick = earlier
                 } else {
                     let heading = Self.heading(above: item.options[0], in: page)
-                    guard let made = try await deciders.pick?(Choice(kind: item.kind, options: item.options.map { page.elements[$0].text }, heading: heading)),
+                    guard let made = try await deciders.pick?(Choice(kind: item.kind, options: item.options.map { page.elements[$0].text },
+                                                                         whens: item.options.map { page.elements[$0].structure.when }, heading: heading)),
                           item.options.indices.contains(made.index) else {
                         throw Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read")
                     }

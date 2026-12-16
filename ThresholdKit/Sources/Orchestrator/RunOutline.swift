@@ -86,11 +86,14 @@ public final class RunOutline {
 
     /// Lifts the room's lockdown, attaches the pipe and opens the site's first page with
     /// `Page.navigate`: the address bar is never used, and the brief names no address.
-    public static func start(_ options: OutlineOptions, room: any RunRoom, host: String, start: String, policy: EgressPolicy, canaries: [String]) async throws -> RunOutline {
+    /// With `deciders`, the handlers run at every step (C3); without, none does, as in C2.
+    public static func start(_ options: OutlineOptions, room: any RunRoom, host: String, start: String, policy: EgressPolicy, canaries: [String],
+                             deciders: OutlineHandlers.Deciders? = nil, signInOrigin: String? = nil) async throws -> RunOutline {
         let began = ContinuousClock.now
         let lifted = try await room.liftLockdown(timeout: .seconds(10))
         let page = try await room.openOutlinePage(url: start)
         let screen = OutlineScreen(site: page, list: options.wordList, origin: "http://\(host)", kindChips: options.kindChips)
+        if let deciders { screen.handlers = OutlineHandlers(list: options.wordList, signInOrigin: signInOrigin, deciders: deciders) }
         return RunOutline(options: options, screen: screen, page: page, host: host, policy: policy, canaries: canaries, lifted: lifted, opened: began.duration(to: .now))
     }
 
@@ -118,11 +121,12 @@ public final class RunOutline {
         closed = true
     }
 
-    /// The outline's log: each step's kinds and counts, never a string.
+    /// The outline's log: each step's kinds and counts, then each handler's firing, never a string.
     public func writeLog(to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let lines = try screen.steps.map { String(decoding: try encoder.encode($0), as: UTF8.self) }
+            + (screen.handlers?.fired ?? []).map { String(decoding: try encoder.encode(["handler": $0]), as: UTF8.self) }
         try (lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")).write(to: url, atomically: true, encoding: .utf8)
     }
 
@@ -136,6 +140,10 @@ public final class RunOutline {
         run.note("outline: \(steps.count) step\(steps.count == 1 ? "" : "s"), \(screen.drawn.count) pictures drawn, \(steps.filter { $0.act == .refused }.count) refused; "
             + "elements a page \(elements.min() ?? 0)–\(elements.max() ?? 0), unlisted tokens a page \(unlisted.min() ?? 0)–\(unlisted.max() ?? 0); "
             + "a step's round trip \(times[times.count / 2]) ms median; the judge read \(judged.count) picture\(judged.count == 1 ? "" : "s") of the room, none written")
+        if let handlers = screen.handlers {
+            let fired = handlers.fired.map { "\($0.kind.rawValue) (\($0.elements) elements, by \($0.decidedBy.rawValue), the site learns it \($0.disclosure.rawValue))" }
+            run.note("outline: the handlers fired \(fired.count) time\(fired.count == 1 ? "" : "s")" + (fired.isEmpty ? "" : ": " + fired.joined(separator: "; ")))
+        }
     }
 
     static func sha256(_ data: Data) -> String {
@@ -267,6 +275,33 @@ extension OutlinedWalk {
             throw Refusal(description: "\(spec.name) has nothing for the outline's walk to walk to")
         }
         return OutlinedWalk(steps: try KitWalk.steps(spec, expect: target, variant: chosen), calendar: site.calendar, home: spec.path(.home), tryRefusals: tryRefusals)
+    }
+}
+
+extension OutlineHandlers.Deciders {
+    /// The stand-in's deciders on a kit site (C3), in the local layer's place: what the kit's
+    /// walk chooses, as P4's stand-ins did. A choice is the walk's item or service by its name,
+    /// a time the first free one the scenario's window admits; nothing else is decided.
+    @MainActor
+    public static func onKit(_ site: KitSite, expect: KitExpect?, variant: String?) throws -> OutlineHandlers.Deciders {
+        let spec = site.spec
+        let chosen = variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
+        guard let target = expect ?? KitWalk.intended(spec, variant: chosen) else {
+            throw Refusal(description: "\(spec.name) has nothing for the stand-in's deciders to decide")
+        }
+        let item = target.item.flatMap { id in spec.items.first { $0.id == id } }
+        let names = [item?.name, item?.services?.first { $0.id == target.service }?.name].compactMap { $0 }
+        let calendar = site.calendar
+        let window = target.window
+        return OutlineHandlers.Deciders(pick: { choice in
+            if choice.kind == .dateAndTime {
+                let times = choice.whens.enumerated().compactMap { place, when in when.flatMap(calendar.time(stated:)).map { (place, $0) } }
+                let free = times.filter { window?.admits(dayOffset: $0.1.dayOffset, time: $0.1.time) ?? true }
+                return free.min { $0.1 < $1.1 }.map { OutlineHandlers.Pick(index: $0.0, by: .code) }
+            }
+            let place = choice.options.firstIndex { option in names.contains { option == $0 || option.hasPrefix($0 + " ") } }
+            return place.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
+        })
     }
 }
 

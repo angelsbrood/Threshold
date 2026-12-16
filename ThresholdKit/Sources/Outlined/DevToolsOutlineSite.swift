@@ -233,6 +233,7 @@ public final class DevToolsOutlineSite: OutlineSite {
             if (e instanceof HTMLOptionElement) key = e.closest('select');
             else if (e instanceof HTMLSelectElement) key = e;
             else if (input && input.type === 'radio') key = forms.indexOf(input.form) + ':' + input.name;
+            else if ((e.tagName === 'A' || e.tagName === 'BUTTON') && whenOf(e)) key = 'slots';
             else if (e.tagName === 'A' || e.tagName === 'BUTTON') key = e.closest('ul,ol,table,[role=list]');
             if (key === null) return null;
             if (!groups.has(key)) groups.set(key, groups.size);

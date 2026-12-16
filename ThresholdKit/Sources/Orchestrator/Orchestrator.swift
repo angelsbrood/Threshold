@@ -610,6 +610,8 @@ public enum Orchestrator {
             // own wire (milestone 7, A3), or the stand-in.
             let executor: any StepProvider
             var outlinedWalk: OutlinedWalk?
+            // The handlers' deciders on an outline (C3): nil, none runs, as in C2.
+            var outlineDeciders: OutlineHandlers.Deciders?
             if let executors = options.executors {
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
@@ -618,6 +620,8 @@ public enum Orchestrator {
             } else if options.outline != nil, options.execution == .scripted, let site = endpoint.kit {
                 // The stand-in on an outline walks the kit's pages by their ids (C2).
                 let walk = try OutlinedWalk.onKit(site, expect: options.kitExpect, variant: options.variant == .standard ? nil : options.variant.rawValue)
+                // Its handlers decide what the kit's walk chooses (C3), in the local layer's place.
+                outlineDeciders = try OutlineHandlers.Deciders.onKit(site, expect: options.kitExpect, variant: options.variant == .standard ? nil : options.variant.rawValue)
                 outlinedWalk = walk
                 executor = walk
             } else {
@@ -789,7 +793,7 @@ public enum Orchestrator {
                     // the site itself, and the agent drives the outline Threshold draws.
                     if let outlined = options.outline {
                         let opened = try await RunOutline.start(outlined, room: room, host: family.host, start: siteStart, policy: roomSettings.egress,
-                                                                canaries: outlineCanaries)
+                                                                canaries: outlineCanaries, deciders: outlineDeciders)
                         outline = opened
                         outlinedWalk?.bind(opened)
                     }
