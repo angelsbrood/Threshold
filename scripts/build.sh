@@ -232,7 +232,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
     xcrun simctl install "$device" "$app" >&2
     xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
     xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChanged
-    # AUTH_SIM_ROUNDS: the rounds instead, such as "send:signIn" (milestone 8, C3: the clinic's sign-in).
+    # AUTH_SIM_ROUNDS: the rounds instead, such as "send:signIn" (milestone 8, C3: the clinic's sign-in)
+    # or "send:visit" (C5: the clinic's visit, with the note and summary from the seeded journal).
     rounds=(${=AUTH_SIM_ROUNDS:-approve:order send:order late:order decline:order nomatch:order send:booking send:message send:form send:change})
     kinds=${(j:,:)${rounds[@]#*:}}
     coproc "$bin" link serve --test --enroll --ask --ask-kinds "$kinds" --out "$material" 2>"$material/server.txt"
@@ -249,8 +250,11 @@ print(paired, spent, peers)' "$material/link.jsonl")
       watchdog=$!
       log=$material/$mode-$kind.txt
       : > "$log"
+      # A visit (milestone 8, C5) reads the journal `journal-seed` wrote: the standing grant on.
+      health=()
+      [[ $kind == visit ]] && health=(-ThresholdAuthSimHealth)
       xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
-          -ThresholdPairSim "$payload" -ThresholdAuthSim "$mode" -ThresholdSeedHousehold 2>&1 |
+          -ThresholdPairSim "$payload" -ThresholdAuthSim "$mode" -ThresholdSeedHousehold $health 2>&1 |
         while IFS= read -r line; do
           line=${line%$'\r'}
           [[ $line == PAIRSIM* || $line == AUTHSIM* ]] || continue
@@ -258,6 +262,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
           print -u2 -r -- "$line"
           case $line in
             "AUTHSIM AWAIT match")
+              print -u2 -r -- "[auth-sim] load at Face ID: $(sysctl -n vm.loadavg)"
               # Posted again until the app prints its next line, so one that came before the
               # Face ID sheet still lands; a later AWAIT starts its own.
               awaited=$(wc -l < "$log")
@@ -274,12 +279,15 @@ print(paired, spent, peers)' "$material/link.jsonl")
             "AUTHSIM SHOT "*)
               # The sheet's stage, named (milestone 6: arrived, reviewing, sent). A foldable
               # has two displays, and simctl asks which: each is taken.
+              # The app waits for the capture to be done before it goes on: a Face ID asked
+              # while the screen is captured missed its 5 s to bring up its UI (-1000).
               shot=sheet-${line#AUTHSIM SHOT }
               {
-                xcrun simctl io "$device" screenshot "$material/$shot.png" >/dev/null 2>&1 ||
+                xcrun simctl io "$device" screenshot "$material/$shot.png" >>"$material/shots.txt" 2>&1 ||
                   for d in $(xcrun simctl io "$device" screenshot "$material/displays.png" 2>&1 | sed -n 's/.*--display=\([0-9]*\).*/\1/p'); do
                     xcrun simctl io "$device" screenshot --display="$d" "$material/$shot-$d.png" >/dev/null 2>&1
                   done
+                xcrun simctl spawn "$device" notifyutil -p moon.Threshold.authsim.shot
               } &
               ;;
           esac
@@ -298,6 +306,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
       print -u2 -r -- "[auth-sim] the server: ${ask:-no ASK line}"
       case $mode:$kind in
         approve:order|send:order|late:order) wanted="ASK released: faceID, 10 field(s), 5 from the default, with its proof, verified against the paired release key, for the order it asked about (2 lines and the total)" ;;
+        send:visit) wanted="for the visit it asked about (5 parts); 2 of 2 piece(s) of the person's own (note, summary), the signature over their kinds" ;;
         send:*) wanted="with its proof, verified against the paired release key, for the $kind it asked about (" ;;
         *)       wanted="ASK no release: declined on the iPhone (the person tapped Don't Send)" ;;
       esac

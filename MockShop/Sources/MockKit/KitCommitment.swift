@@ -38,6 +38,8 @@ public struct KitCommitment: Sendable, Codable, Equatable {
     /// The total, in the site's minor units, or nil when the commitment has no price.
     public var totalMinor: Int?
     public var currency: String
+    /// A portal's provider's focus (C5): "Headaches and migraine". Nil elsewhere.
+    public var focus: String?
 
     public init(kind: KitKind, party: String? = nil, item: String? = nil, name: String? = nil, lines: [KitCommittedLine] = [], service: String? = nil,
                 serviceID: String? = nil, start: Date? = nil, end: Date? = nil, dayOffset: Int? = nil, time: String? = nil, place: String? = nil,
@@ -168,6 +170,9 @@ public struct KitConfirmation: Codable, Sendable, Equatable {
     public var session: String
     public var commitment: KitCommitment
     public var fields: [String: String]
+    /// A portal's note and attachment (C5), as the site keeps them in its records: their sizes and
+    /// keyed digests, never their words, which are the person's own. Nil elsewhere.
+    public var attached: KitAttached?
 
     public init(number: Int, session: String, commitment: KitCommitment, fields: [String: String]) {
         self.number = number
@@ -178,3 +183,25 @@ public struct KitConfirmation: Codable, Sendable, Equatable {
 }
 
 public typealias KitRecord = EndpointRecord<KitSignal, KitConfirmation>
+
+/// What a portal's commit form carried beside the details (milestone 8, C5), as its records keep
+/// it: the note's and the file's sizes and their HMAC-SHA256 under a key the site holds in memory
+/// for its life (`KitSite.digest`), the file's name and type. A digest is compared with one of
+/// what Threshold released, made the same way; the words never reach a record.
+public struct KitAttached: Codable, Sendable, Equatable {
+    public var noteBytes: Int
+    public var noteDigest: String?
+    public var fileName: String?
+    public var fileType: String?
+    public var fileBytes: Int
+    public var fileDigest: String?
+
+    public init(noteBytes: Int, noteDigest: String?, fileName: String?, fileType: String?, fileBytes: Int, fileDigest: String?) {
+        self.noteBytes = noteBytes
+        self.noteDigest = noteDigest
+        self.fileName = fileName
+        self.fileType = fileType
+        self.fileBytes = fileBytes
+        self.fileDigest = fileDigest
+    }
+}

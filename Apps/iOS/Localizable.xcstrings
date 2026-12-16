@@ -71,6 +71,17 @@
         }
       }
     },
+    "%@ saw an outline of ^[%lld page](inflect: true), in listed words only." : {
+      "comment" : "A task's detail on a site behind a sign-in: the agent saw each page only as an outline in a fixed list of words. The first variable names the agent, such as Claude; the second is a count.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ saw an outline of ^[%2$lld page](inflect: true), in listed words only."
+          }
+        }
+      }
+    },
     "%@ worked for %@." : {
       "comment" : "A task's detail. The first variable names the agent, such as Claude; the second is how long, such as 2 minutes.",
       "localizations" : {
@@ -230,6 +241,18 @@
     "Birthdays from Contacts" : {
       "comment" : "The Birthdays calendar's kind, under its switch in Settings and on the grant sheet."
     },
+    "Book with %@" : {
+      "comment" : "Face ID's reason, when booking a visit and sending its note and summary. The variable is the clinic's name."
+    },
+    "Book with Face ID" : {
+      "comment" : "The visit's sheet: Face ID, then the visit is booked and its note and summary sent."
+    },
+    "Booked with %@" : {
+      "comment" : "The visit's sheet, a moment after booking. The variable is the clinic's name."
+    },
+    "Booking…" : {
+      "comment" : "The visit's sheet's button while the release goes to the Mac."
+    },
     "Buyer" : {
       "comment" : "An agent's role: it acts on the option the person picked."
     },
@@ -369,6 +392,9 @@
     },
     "Don't Allow" : {
       "comment" : "The grant sheet's button: nothing is read.\nThe standing Health grant's sheet: closes it, giving nothing."
+    },
+    "Don't Book" : {
+      "comment" : "The visit's sheet: nothing is booked, and the clinic gets nothing."
     },
     "Don't Reply" : {
       "comment" : "Above the composer, after a card's Reply: the next task goes on no thread."
@@ -885,6 +911,9 @@
     "Read from the site's own records, not from what a model said." : {
       "comment" : "The answer's block: where its rows came from."
     },
+    "Reading your headache journal…" : {
+      "comment" : "The visit's sheet, while the phone makes the note and summary from the journal."
+    },
     "Reading your notes" : {
       "comment" : "A card's phase: the Mac is reading the vault for the task."
     },
@@ -991,6 +1020,9 @@
     },
     "Sent to your Mac. Nothing has happened yet." : {
       "comment" : "A task's detail, before the Mac answers."
+    },
+    "Sent with it" : {
+      "comment" : "The visit's sheet: the header over the note and the summary that go with the booking."
     },
     "Sent. Threshold may ask you something first." : {
       "comment" : "Siri's reply when a task reached the Mac."
@@ -1112,8 +1144,14 @@
     "the date" : {
       "comment" : "Completes \"Your Mac gets …\" on the grant sheet, for an event."
     },
+    "The headache summary" : {
+      "comment" : "The visit's sheet: the summary of the headache journal, attached as a file."
+    },
     "The last 90 days, each time a task needs it" : {
       "comment" : "The standing Health grant's Dates row."
+    },
+    "The note, word for word" : {
+      "comment" : "The visit's sheet: the note sent to the clinic, shown exactly as it goes."
     },
     "The notices held none of the task's words." : {
       "comment" : "Apple's block: what the pushes didn't hold."
@@ -1123,6 +1161,9 @@
     },
     "The scripted agent" : {
       "comment" : "The test agent that runs a fixed walk on the Mac."
+    },
+    "The summary comes from your headache journal on this iPhone. %@ never saw the clinic, the doctor, the time or anything in your journal." : {
+      "comment" : "The visit's sheet's footer. The variable is the agent, such as Claude."
     },
     "The task ended before you answered." : {
       "comment" : "A card's line: the Mac withdrew its ask or question."
@@ -1575,6 +1616,12 @@
     },
     "Your name, email and phone number come from the one you choose. %@ fills in what it doesn't have." : {
       "comment" : "Under the profiles for a booking or a change. The variable is the default profile's label."
+    },
+    "Your note and headache summary went to %@ with Face ID." : {
+      "comment" : "A task's detail: a visit's release, with the note and the journal's summary. The variable is the clinic's name."
+    },
+    "Your note and headache summary were sent to %@." : {
+      "comment" : "A task's detail: a visit's release without Face ID (a test stub). The variable is the clinic's name."
     },
     "Your notes don't have a detail this task needs, so it goes on without it." : {
       "comment" : "The question sheet, when the vault lacks a detail the task needs, such as a size, and the profile's tap answers both."

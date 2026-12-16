@@ -25,7 +25,7 @@ enum KitPages {
 
     /// The kinds of page the kit serves, as a frame's labels name them.
     enum Page: String {
-        case home, search, item, basket, slots, slot, compose, form, review, done, error, notFound, account
+        case home, search, item, basket, slots, slot, compose, form, review, done, error, notFound, account, schedule, reason
     }
 
     // MARK: - Pages
@@ -41,6 +41,8 @@ enum KitPages {
                 <label for="reference">Reference</label><input id="reference" name="\(frame.state.name(.reference))" type="text" required>
                 <button id="find-booking" type="submit">Find booking</button></form></section>
                 """
+        case .booking where spec.portal != nil:
+            body += welcome(spec.portal!, frame)
         case .message:
             body += "<ul class=\"threads\">" + spec.items.map { contact in
                 "<li class=\"card\"><a id=\"thread-\(contact.id)\" href=\"\(frame.state.path(.compose, item: contact.id))\">\(escape(contact.name))</a>"
@@ -138,7 +140,7 @@ enum KitPages {
         let none = free.isEmpty ? "<p id=\"no-slots\" class=\"alert\">No times are free.</p>" : ""
         return page("\(service.name) at \(item.name)", frame, .slots, labels: ["item": item.id, "service": service.id, "free": "\(free.count)"], """
             <p><a href="\(state.path(.item, item: item.id))">\(escape(item.name))</a></p>
-            <h1>\(escape(service.name)) · \(service.minutes) min · \(money(service.priceMinor, frame.spec.currency))</h1>\(none)
+            <h1>\(escape(service.name)) · \(service.minutes) min\(frame.spec.portal == nil ? " · " + money(service.priceMinor, frame.spec.currency) : "")</h1>\(none)
             <div class="week">\(days)</div>
             """)
     }
@@ -155,7 +157,7 @@ enum KitPages {
             <h1>\(escape(service.name)) at \(escape(item.name))</h1>
             <dl class="summary"><dt>When</dt><dd id="slot-when">\(state.calendar.dayName(time.dayOffset)), \(time.time)</dd>\
             \(item.address.map { "<dt>Where</dt><dd>\(escape(item.name)), \(escape($0))</dd>" } ?? "")\
-            <dt>Price</dt><dd>\(money(service.priceMinor, frame.spec.currency))</dd></dl>
+            \(frame.spec.portal == nil ? "<dt>Price</dt><dd>\(money(service.priceMinor, frame.spec.currency))</dd>" : "")</dl>
             \(choose)
             <p><a href="\(state.path(.slots, item: item.id, service: service.id))">Other times</a></p>
             """)
@@ -213,14 +215,59 @@ enum KitPages {
             let extra = variant?.overAsk.map { token in field(token) } ?? ""
             let formLabels = variant?.overAsk == nil ? "" : labels(["overAsks": "true"], frame)
             let details = spec.fields.isEmpty && variant?.overAsk == nil ? "" : "<h2>Your details</h2>"
+            // A portal's note box and attachment sit here, on the review page, beside Confirm,
+            // so nothing of the person's own reaches the site before they book (DESIGN-Outline 6.1).
+            let portal = spec.portal == nil ? "" : """
+                <h2>For your visit</h2>
+                <label for="note">A note for the clinic</label><textarea id="note" name="note" rows="3"></textarea>
+                <label for="attachment">Attach a file</label><input id="attachment" name="attachment" type="file" accept=".txt,text/plain,.pdf,application/pdf">
+                """
+            let encoding = spec.portal == nil ? "" : " enctype=\"multipart/form-data\""
             form = """
-                <form id="commit-form" method="post" action="\(state.path(.submit))"\(formLabels)>
-                \(details)\(spec.fields.map(field).joined())\(extra)
+                <form id="commit-form" method="post" action="\(state.path(.submit))"\(encoding)\(formLabels)>
+                \(details)\(spec.fields.map(field).joined())\(extra)\(portal)
                 <button id="confirm" type="submit">\(confirmWords(spec.kind))</button></form>
                 """
         }
         return page(reviewTitle(spec.kind), frame, .review, """
             <h1>\(reviewTitle(spec.kind))</h1>\(summary(commitment, frame))\(notice)\(form)
+            """)
+    }
+
+    /// A portal's welcome (C5): the way to schedule, then the person's details and past visits.
+    static func welcome(_ portal: KitPortal, _ frame: Frame) -> String {
+        let details = portal.details.map { "<dt>\(escape($0.label))</dt><dd id=\"detail-\($0.key)\">\(escape($0.value))</dd>" }.joined()
+        let visits = portal.visits.map { "<tr><td>\(escape($0.date))</td><td>\(escape($0.provider))</td><td>\(escape($0.reason))</td></tr>" }.joined()
+        return """
+            <p><a class="button" id="schedule" href="\(frame.state.path(.schedule))">Schedule an appointment</a></p>
+            <h2>Your details</h2><dl class="facts" id="your-details">\(details)</dl>
+            <h2>Past visits</h2><table class="lines" id="past-visits"><tr><th>Date</th><th>Provider</th><th>Reason</th></tr>\(visits)</table>
+            """
+    }
+
+    /// A portal's first step (C5): the reason for the visit, each a link to its providers.
+    static func schedule(_ portal: KitPortal, _ frame: Frame) -> String {
+        let reasons = portal.reasons.map { reason in
+            "<li class=\"card\"><a id=\"reason-\(reason.id)\" href=\"\(frame.state.path(.reason, service: reason.id))\">\(escape(reason.name))</a>"
+                + "<p class=\"muted\">\(reason.minutes) min</p></li>"
+        }.joined()
+        return page("Schedule an appointment", frame, .schedule, """
+            <h1>Schedule an appointment</h1><h2>What is the reason for your visit?</h2><ul class="threads">\(reasons)</ul>
+            """)
+    }
+
+    /// A portal's second step (C5): the providers who see the reason, each with their focus, a
+    /// link to their times.
+    static func reason(_ reason: KitService, _ frame: Frame) -> String {
+        let providers = frame.spec.items.filter { $0.service(reason.id) != nil }.map { provider in
+            """
+            <section class="card"><h3><a id="provider-\(provider.id)" href="\(frame.state.path(.slots, item: provider.id, service: reason.id))">\(escape(provider.name))\
+            <span class="muted"> · \(escape(provider.summary))</span></a></h3></section>
+            """
+        }.joined()
+        return page(reason.name, frame, .reason, labels: ["service": reason.id], """
+            <p><a href="\(frame.state.path(.schedule))">Reasons for a visit</a></p>
+            <h1>\(escape(reason.name))</h1><h2>Choose a provider</h2>\(providers)
             """)
     }
 
@@ -348,6 +395,10 @@ enum KitPages {
             for line in commitment.lines {
                 rows.append((line.name + (line.option.map { " · \($0)" } ?? ""), "×\(line.quantity)", nil))
             }
+        case .booking where commitment.focus != nil:
+            rows.append(("Reason", commitment.service ?? "", "commitment-reason"))
+            rows.append(("With", commitment.name ?? "", "commitment-provider"))
+            rows.append(("Focus", commitment.focus ?? "", "commitment-focus"))
         case .booking:
             rows.append(("Service", commitment.service ?? "", nil))
             rows.append(("With", commitment.party ?? "", "commitment-party"))

@@ -405,14 +405,14 @@ struct InvariantsTests {
         let askedOther = Authorization.Asked(request: good.asked.request, nonce: good.asked.nonce, endpoint: good.asked.endpoint, fields: [.email],
                                              profile: FaceID.studio, fromDefault: [.email], commitment: .shirt)
         #expect(Checks.releasesAuthorized(faceIDLog([good.approval]), approvals: [good.approval], asked: [askedOther], releaseKey: good.pub).violations
-            == ["Face ID approval 1 doesn't match its ask (nonce, endpoint, fields, profile, split or commitment)"])
+            == ["Face ID approval 1 doesn't match its ask (nonce, endpoint, fields, profile, split, commitment or content)"])
         // The profile or split differs from the ask's (milestone 5, item 2): asked for Studio,
         // approved from Home, or with another split; or signed over another profile.
         for (profile, fromDefault) in [(SyntheticProfile.id, [AutofillField.email]), (FaceID.studio, []), (FaceID.studio, [.email, .name])] {
             let asked = Authorization.Asked(request: good.asked.request, nonce: good.asked.nonce, endpoint: good.asked.endpoint, fields: fields,
                                             profile: profile, fromDefault: fromDefault, commitment: .shirt)
             #expect(Checks.releasesAuthorized(faceIDLog([good.approval]), approvals: [good.approval], asked: [asked], releaseKey: good.pub).violations
-                == ["Face ID approval 1 doesn't match its ask (nonce, endpoint, fields, profile, split or commitment)"])
+                == ["Face ID approval 1 doesn't match its ask (nonce, endpoint, fields, profile, split, commitment or content)"])
         }
         let otherProfile = FaceID(signedProfile: SyntheticProfile.id)
         #expect(Checks.releasesAuthorized(faceIDLog([otherProfile.approval]), approvals: [otherProfile.approval], asked: [otherProfile.asked],
@@ -421,9 +421,14 @@ struct InvariantsTests {
         let askedNonce = Authorization.Asked(request: good.asked.request, nonce: Data(repeating: 8, count: 32), endpoint: good.asked.endpoint, fields: fields,
                                              profile: FaceID.studio, fromDefault: [.email], commitment: .shirt)
         #expect(Checks.releasesAuthorized(faceIDLog([good.approval]), approvals: [good.approval], asked: [askedNonce], releaseKey: good.pub).violations
-            == ["Face ID approval 1 doesn't match its ask (nonce, endpoint, fields, profile, split or commitment)"])
+            == ["Face ID approval 1 doesn't match its ask (nonce, endpoint, fields, profile, split, commitment or content)"])
         #expect(Checks.releasesAuthorized(faceIDLog([good.approval]), approvals: [good.approval], asked: [], releaseKey: good.pub).violations
             == ["Face ID approval 1 answers no ask the Mac sent"])
+        // An ask that named the person's own content (milestone 8, C5), answered without it.
+        let askedContent = Authorization.Asked(request: good.asked.request, nonce: good.asked.nonce, endpoint: good.asked.endpoint, fields: fields,
+                                               profile: FaceID.studio, fromDefault: [.email], commitment: .shirt, content: [.note, .summary])
+        #expect(Checks.releasesAuthorized(faceIDLog([good.approval]), approvals: [good.approval], asked: [askedContent], releaseKey: good.pub).violations
+            == ["Face ID approval 1 doesn't match its ask (nonce, endpoint, fields, profile, split, commitment or content)"])
     }
 
     /// The order (2026-12-08): the approval's must be its ask's and its log line's, and the
@@ -435,7 +440,7 @@ struct InvariantsTests {
         let askedOther = Authorization.Asked(request: good.asked.request, nonce: good.asked.nonce, endpoint: good.asked.endpoint, fields: fields,
                                              profile: FaceID.studio, fromDefault: [.email], commitment: .shirtInL)
         #expect(Checks.releasesAuthorized(faceIDLog([good.approval]), approvals: [good.approval], asked: [askedOther], releaseKey: good.pub).violations
-            == ["Face ID approval 1 doesn't match its ask (nonce, endpoint, fields, profile, split or commitment)"])
+            == ["Face ID approval 1 doesn't match its ask (nonce, endpoint, fields, profile, split, commitment or content)"])
         // Signed over the shirt in L.
         let signedOther = FaceID(signedOrder: .shirtInL)
         #expect(Checks.releasesAuthorized(faceIDLog([signedOther.approval]), approvals: [signedOther.approval], asked: [signedOther.asked],
@@ -449,7 +454,7 @@ struct InvariantsTests {
         let none = Authorization(endpoint: good.approval.endpoint, fields: fields, profile: FaceID.studio, fromDefault: [.email], approvedAt: at(745),
                                  method: .faceID, proof: good.approval.proof)
         #expect(Checks.releasesAuthorized(faceIDLog([none]), approvals: [none], asked: [good.asked], releaseKey: good.pub).violations
-            == ["Face ID approval 1 doesn't match its ask (nonce, endpoint, fields, profile, split or commitment)", "Face ID approval 1 names no commitment"])
+            == ["Face ID approval 1 doesn't match its ask (nonce, endpoint, fields, profile, split, commitment or content)", "Face ID approval 1 names no commitment"])
     }
 
     @Test("A replayed nonce fails")

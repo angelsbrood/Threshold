@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 
 // The standing Health grant's journal (milestone 8, C4; DESIGN-Outline, section 7): what the
@@ -165,6 +166,57 @@ public struct JournalSummary: Sendable, Equatable, Codable {
         if withNausea * 2 >= headaches { text += ", often with nausea" } else if withNausea * 5 >= headaches { text += ", sometimes with nausea" }
         if !triggers.isEmpty { text += "; common triggers: " + triggers.map(\.trigger.words).joined(separator: ", ") }
         return text + "."
+    }
+}
+
+extension JournalSummary {
+    /// The summary's file's name, as the clinic's attachment (C5).
+    public static let fileName = "headache-summary.txt"
+
+    /// The summary's lines (milestone 8, C5): what the release sheet shows before Face ID and
+    /// the file holds, by code from the typed facts.
+    public var lines: [String] {
+        var lines = ["Headache days: about \(headacheDaysPerMonth) a month", "Usual severity: \(typicalSeverity.word)"]
+        if let onsetHours { lines.append("Usual onset: \(onsetHours.words)") }
+        lines.append("With nausea: \(withNausea) of \(headaches) headaches")
+        if let before = sleepBefore, let otherwise = sleepOtherwise {
+            lines.append(String(format: "Sleep the night before: %.1f hours (%.1f on other nights)", before, otherwise))
+        }
+        if !triggers.isEmpty {
+            lines.append("Common triggers: " + triggers.map { "\($0.trigger.words) (noted before \($0.count))" }.joined(separator: ", "))
+        }
+        return lines
+    }
+
+    /// The summary as its file holds it: a title, then its lines.
+    public var fileText: String {
+        (["Headache journal summary, the last 90 days"] + lines).joined(separator: "\n") + "\n"
+    }
+
+    /// The person's own content a release carries (C5), by kind, made by code from the summary
+    /// on the phone (and by the stand-in from the demo journal, the same way): the note, and the
+    /// summary as a text file.
+    public func content(_ kinds: [ReleaseContentKind]) -> [ReleasedContent] {
+        Set(kinds).sorted().map { kind in
+            switch kind {
+            case .note: ReleasedContent(kind: .note, text: note)
+            case .summary: ReleasedContent(kind: .summary, text: fileText, fileName: Self.fileName, fileType: "text/plain")
+            }
+        }
+    }
+}
+
+extension HourRange {
+    /// "3 pm to 7 pm".
+    public var words: String { "\(Self.words(hour: from)) to \(Self.words(hour: to))" }
+
+    static func words(hour: Int) -> String {
+        switch hour % 24 {
+        case 0: "midnight"
+        case 12: "noon"
+        case let hour where hour < 12: "\(hour) am"
+        case let hour: "\(hour - 12) pm"
+        }
     }
 }
 

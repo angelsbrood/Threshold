@@ -70,6 +70,7 @@ extension GroundFamily {
             }
         }
         family.fromKit = true
+        family.signsIn = spec.account != nil
         family.catalog = [spec.name, spec.host] + spec.items.flatMap { item in [item.id, item.name] + (item.services ?? []).flatMap { [$0.id, $0.name] } }
         return family
     }
@@ -163,6 +164,7 @@ extension Commitment {
         var named: [Part] = kit.lines.map { Part(Role.line, .line(Line(what: $0.name, detail: $0.option, quantity: $0.quantity, unitMinor: $0.unitMinor))) }
         if let service = kit.service { named.append(Part(Role.line, .line(Line(what: service, detail: when.map { "\(Int($0.duration / 60)) minutes" })))) }
         if let name = kit.name { named.append(Part(Role.subject, .text(name))) }
+        if let focus = kit.focus { named.append(Part(Role.focus, .text(focus))) }
         if let when { named.append(Part(Role.when, .time(when))) }
         let slots = kind.descriptor?.slots ?? []
         if let party = kit.party, let role = slots.first(where: { $0.type == .party })?.role { named.append(Part(role, .party(party))) }

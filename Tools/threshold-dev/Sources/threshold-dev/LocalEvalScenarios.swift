@@ -280,8 +280,10 @@ final class ScenariosEval: EvalReport {
         var families: [String: GroundFamily] = [:]
         for plan in planned {
             var site = plan.scenario.file.site
-            // Behind the household's account (C3): the sign-in's probe.
-            if outline?.account == true { site.account = .household }
+            // Behind the household's account (C3): the sign-in's probe. A patient portal (C5) is
+            // always behind it, and only on an outline.
+            if outline?.account == true || site.portal != nil { site.account = .household }
+            if site.portal != nil, outline == nil { throw ValidationError("\(site.host) is a patient portal: run it with --outline") }
             families[plan.folder] = try GroundFamily.kit(site, expect: plan.scenario.ask.expects, variant: plan.scenario.ask.variant)
         }
         let ground = families.values.reduce(Ground.standard) { $0.adding($1) }
@@ -495,7 +497,15 @@ final class ScenariosEval: EvalReport {
             run.notes = ["milestone 7's scenario \(scenario.id) (\(scenario.domain.rawValue), \(scenario.kind.rawValue)) on \(scenario.file.site.host)"
                          + (plan.withheld ? ", its needed entries withheld" : "")]
             // The stub takes the household's profiles, the synthetic values standing in for theirs.
-            let record = try await Orchestrator.run(run, authorizer: StubAuthorizer(standingIn: Set(read.file.profiles.map(\.id))))
+            let stub = StubAuthorizer(standingIn: Set(read.file.profiles.map(\.id)))
+            // A patient portal's run (C5): scripted Calendar and Health channels, and the stub's
+            // release makes the note and summary from the demo journal as the phone does.
+            if scenario.file.site.portal != nil, let today = run.today {
+                run.grants = ScriptedHealth.channel(now: today)
+                run.healthHours = true
+                stub.content = ScriptedHealth.content(now: today)
+            }
+            let record = try await Orchestrator.run(run, authorizer: stub)
             let completed: Bool = if case .completed? = record.endState { true } else { false }
             let ending = ScenarioEnding(completed: completed, answered: record.endState?.answer != nil, stop: record.endState?.stop ?? record.stop,
                                         cancelledAtQuestion: context.cancelled)

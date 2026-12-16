@@ -30,6 +30,8 @@ public enum KitSelfCheck {
         case reply
         /// The account's sign-in (C3): a wrong password refused, the account's values admitted.
         case account
+        /// A portal's commit form carried a note and a file, kept as digests, its body out of the log (C5).
+        case attached
     }
 
     public struct Result: Sendable {
@@ -174,8 +176,26 @@ public enum KitSelfCheck {
         guard commit else { return }
         let asked = spec.fields + [site.variant?.overAsk].compactMap { $0 }
         browser.fill(Dictionary(asked.map { token in (KitPages.fieldName(token), madeUp[KitPages.fieldName(token)] ?? "test") }, uniquingKeysWith: { first, _ in first }))
+        // A portal's note and attachment (C5): made-up words, kept by the site as digests only.
+        let note = "A made-up note for the self-check.", file = "Made-up lines\nfor the self-check.\n"
+        if spec.portal != nil {
+            try browser.type(note, into: "note")
+            browser.attach("attachment", file: "summary.txt", type: "text/plain", text: file)
+        }
         let done = try await browser.click("confirm")
         result.confirmed = site.confirmations.last
+        if spec.portal != nil {
+            let attached = result.confirmed?.attached
+            if attached?.noteDigest != site.digest(Data(note.utf8)) || attached?.fileDigest != site.digest(Data(file.utf8)) || attached?.fileName != "summary.txt" {
+                problem("the portal's records didn't keep the note and the attachment as their digests")
+            }
+            let posted = site.records.last { $0.kind == .request && $0.method == "POST" && $0.target == spec.path(.submit) }
+            if posted?.body != nil || posted?.bodyWithheld == nil || posted?.bodyParts?.contains("attachment (file)") != true {
+                problem("the portal's log kept the commit form's body, which holds the person's own words")
+            } else {
+                result.met.insert(.attached)
+            }
+        }
         if done.status != 200 || done.element("confirmation-number") == nil { problem("the confirmation page didn't show its number") }
         if result.confirmed?.commitment != signalled { problem("the commitment made isn't the one signalled") }
         if Set(result.confirmed?.fields.keys.map { $0 } ?? []) != Set(asked.map(KitPages.fieldName)) { problem("the commitment took other fields than its form asks for") }

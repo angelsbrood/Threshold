@@ -36,6 +36,11 @@ targets:
         type: folder
         buildPhase: resources
         group: Site book
+      # The outlined sites (milestone 8, C5): the clinic's patient portal.
+      - path: ../Eval/outlined
+        type: folder
+        buildPhase: resources
+        group: Site book
     dependencies:
       - package: ThresholdKit
         product: Orchestrator

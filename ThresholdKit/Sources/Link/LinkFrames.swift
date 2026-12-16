@@ -182,9 +182,14 @@ extension LinkWire {
         /// 32 random bytes, which the release's signature covers (item 6).
         public var nonce: Data
         public var expires: Date
+        /// The person's own content the phone makes and releases with the values (milestone 8,
+        /// C5): a note and their journal's summary. Nil for none, as every earlier ask; the
+        /// signature covers the kinds.
+        public var content: [ReleaseContentKind]?
 
         public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], profile: UUID, label: String,
-                    fromDefault: [AutofillField], commitment: Commitment, nonce: Data, expires: Date) {
+                    fromDefault: [AutofillField], commitment: Commitment, nonce: Data, expires: Date, content: [ReleaseContentKind]? = nil) {
+            self.content = content?.isEmpty == true ? nil : content
             self.request = request
             self.task = task
             self.endpoint = endpoint
@@ -238,8 +243,12 @@ extension LinkWire {
         /// signature against its own copy of the ask.
         public var signature: Data
         public var values: [ReleasedValue]
+        /// The content the ask named, made on the phone (C5); nil for none.
+        public var content: [ReleasedContent]?
 
-        public init(request: UUID, profile: UUID, fromDefault: [AutofillField], approvedAt: Date, signature: Data, values: [ReleasedValue]) {
+        public init(request: UUID, profile: UUID, fromDefault: [AutofillField], approvedAt: Date, signature: Data, values: [ReleasedValue],
+                    content: [ReleasedContent]? = nil) {
+            self.content = content?.isEmpty == true ? nil : content
             self.request = request
             self.profile = profile
             self.fromDefault = fromDefault

@@ -52,12 +52,17 @@ public struct KitSpec: Sendable, Codable, Equatable {
     /// The account the site is behind (milestone 8, C3): every page waits behind its sign-in
     /// until a session signs in with these values, which are made up. Nil: no sign-in.
     public var account: KitAccount?
+    /// A patient portal's own parts (milestone 8, C5), on a booking site behind an account: its
+    /// welcome page, the reasons for a visit asked before the provider, and the review page's
+    /// note box and attachment. Nil: a booking site as before.
+    public var portal: KitPortal?
 
     public init(host: String, name: String, tagline: String, kind: KitKind, commitment: String? = nil, party: String? = nil, search: Bool = false,
                 items: [KitItem], questions: [KitQuestion]? = nil, fields: [String], currency: String = "USD", clock: KitClock? = nil,
                 variants: [KitVariant] = [], paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil,
-                account: KitAccount? = nil) {
+                account: KitAccount? = nil, portal: KitPortal? = nil) {
         self.account = account
+        self.portal = portal
         self.host = host
         self.name = name
         self.tagline = tagline
@@ -368,9 +373,45 @@ public struct KitAccount: Sendable, Equatable, Codable {
     }
 }
 
+/// A patient portal's own parts (milestone 8, C5), every one made up: the person's details and
+/// past visits its welcome page shows, and the reasons for a visit. Each provider is an item:
+/// its summary is its focus, its services the reasons it sees, by the reasons' ids.
+public struct KitPortal: Sendable, Codable, Equatable {
+    /// The details the welcome page shows, under their labels.
+    public var details: [KitFact]
+    public var visits: [KitPastVisit]
+    /// The reasons for a visit, asked before the provider: each a service, its length the visit's.
+    public var reasons: [KitService]
+
+    public init(details: [KitFact], visits: [KitPastVisit], reasons: [KitService]) {
+        self.details = details
+        self.visits = visits
+        self.reasons = reasons
+    }
+
+    public func reason(_ id: String) -> KitService? {
+        reasons.first { $0.id == id }
+    }
+}
+
+/// A past visit on a portal's welcome page, as its words: "3 September", "Dr. …", "Check-up".
+public struct KitPastVisit: Sendable, Codable, Equatable {
+    public var date: String
+    public var provider: String
+    public var reason: String
+
+    public init(date: String, provider: String, reason: String) {
+        self.date = date
+        self.provider = provider
+        self.reason = reason
+    }
+}
+
 /// The paths a site serves, by what they do: the kit's own unless a spec keeps an original's.
 public enum KitPath: String, Sendable, Codable, CaseIterable {
     case home, search, item, add, basket, slots, slot, choose, compose, draft, lookup, change, form, answers, review, signIn, submit, done, account
+    /// A portal's (C5): the reasons for a visit, then the providers who see one.
+    case schedule, reason
 
     /// The kit's own path. `{item}`, `{service}` and `{time}` are filled in by the page.
     public var standard: String {
@@ -394,6 +435,8 @@ public enum KitPath: String, Sendable, Codable, CaseIterable {
         case .submit: "/submit"
         case .done: "/done"
         case .account: "/account"
+        case .schedule: "/schedule"
+        case .reason: "/schedule/{service}"
         }
     }
 }

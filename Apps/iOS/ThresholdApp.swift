@@ -2,6 +2,8 @@ import AppIntents
 import Fields
 import Household
 import Link
+import LocalAuthentication
+import notify
 import os
 import SwiftUI
 import UserNotifications
@@ -258,6 +260,13 @@ enum PairSim {
             print("GRANTSIM \(given ? "the standing Health grant is on" : "FAIL the standing Health grant couldn't be given")")
             fflush(stdout)
         }
+        // Auth-sim's visit (milestone 8, C5): the standing grant on, so the phone makes the note
+        // and summary from the seeded journal.
+        if AuthSim.mode != nil, arguments.contains(AuthSim.healthArgument) {
+            let given = await link.giveHealthGrant()
+            print("AUTHSIM \(given ? "PASS the standing Health grant is on" : "FAIL the standing Health grant couldn't be given")")
+            fflush(stdout)
+        }
         do {
             let payload = try PairingPayload.parse(arguments[index + 1])
             let before = link.mac
@@ -308,6 +317,8 @@ enum PairSim {
 @MainActor
 enum AuthSim {
     static let argument = "-ThresholdAuthSim"
+    /// With a visit's round (milestone 8, C5): the standing Health grant given before pairing.
+    static let healthArgument = "-ThresholdAuthSimHealth"
 
     enum Mode: String {
         /// Show Details, then Send inside the 30 s: one Face ID.
@@ -333,6 +344,17 @@ enum AuthSim {
         }
         func check(_ passed: Bool, _ line: String) {
             say("\(passed ? "PASS" : "FAIL") \(line)")
+        }
+        // The Simulator boots cold for each run, and its Face ID UI service starts on the first
+        // Face ID. On a loaded Mac that start missed coreauthd's 5 s watchdog (LAError -1000, "UI
+        // activation timed out", 2026-12-15). One Face ID before the round brings the service up.
+        // It reads nothing, and the review's own prompts are counted apart: any extra one fails.
+        say("AWAIT match")
+        do {
+            try await LAContext().evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Auth-sim brings Face ID up before the round")
+            say("the warm-up Face ID matched: Face ID's UI is up before the round")
+        } catch {
+            say("the warm-up Face ID ended with \((error as NSError).code): Face ID's UI was started before the round")
         }
         // The draw's question first (milestone 5, item 2): Studio, and Don't for the entry.
         guard let question = await wait(seconds: 60, for: { link.questions.first }) else {
@@ -391,13 +413,32 @@ enum AuthSim {
             check(commitment.isShowable && review.stage == .waiting && !named.isEmpty && read == named.count,
                   "before Face ID, the screen shows the \(kind): OCR read \(read) of its \(named.count) named parts")
             // Each kind's sheet as it arrives, for the design review's contact sheet (milestone 8, B4).
-            say("SHOT arrived-\(kind)")
+            await shot("arrived-\(kind)", say: say)
         }
         // The sheet's question, in the kind's words, as the sheet words it.
         let template = commitment.kind.descriptor?.sheet.title ?? "Send your details to {host}?"
         let asking = String(localized: KindWords.resource(template, commitment.words.merging(["host": review.host]) { $1 }))
         check(screen.contains(squashed(asking)), "the sheet asks its question in the \(kind)'s words")
         let fromDefault = review.ask.fromDefault.count
+        if review.carriesContent {
+            // A visit (milestone 8, C5; DESIGN-Outline 8.2): the note word for word and the
+            // summary's lines, made here from the journal, on the screen before Face ID.
+            let content = await wait(seconds: 20, for: { review.content })
+            check(content?.map(\.kind) == review.ask.content && link.refusal(of: review.ask) == nil,
+                  "the phone made \(content?.count ?? 0) of the ask's \(review.ask.content?.count ?? 0) piece(s) of the person's own from the journal, and its check passes")
+            // The sheet runs past the screen: scrolled half a page at a time, as the person scrolls.
+            let shownNow = await scrolledText()
+            func letters(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+            let note = content?.first { $0.kind == .note }.map { letters(shownNow).contains(letters($0.text)) } ?? false
+            let lines = content?.first { $0.kind == .summary }?.text.split(separator: "\n").dropFirst().map(String.init) ?? []
+            let read = lines.filter { letters(shownNow).contains(letters($0)) }.count
+            check(note && !lines.isEmpty && read == lines.count,
+                  "before Face ID, the sheet shows the note word for word (\(note ? "read" : "NOT read")) and \(read) of the summary's \(lines.count) lines")
+            let book = shownNow.contains("bookwithface"), dont = shownNow.contains("tbook"), footer = shownNow.contains("neversawtheclinic")
+            check(book && dont && footer,
+                  "the sheet offers Book with Face ID (\(book ? "read" : "NOT read")) and Don't Book (\(dont ? "read" : "NOT read")), and says the agent never saw the clinic or the journal (\(footer ? "read" : "NOT read"))")
+            await shot("content-\(kind)", say: say)
+        }
         if review.isSignIn {
             // A sign-in (milestone 8, C3): from the sign-ins compartment's entry for the site, its
             // fields alone; the account is said only after Face ID, and the agent never sees the site.
@@ -420,7 +461,7 @@ enum AuthSim {
               "the card's draw used Studio, \(line?.stayed ?? 0) stayed, and the phone kept when the context was read")
         switch mode {
         case .approve:
-            say("SHOT arrived")
+            await shot("arrived", say: say)
             try? await Task.sleep(for: .seconds(2))
             say("AWAIT match")
             await review.review()
@@ -434,10 +475,10 @@ enum AuthSim {
             let cover = await covered(review.ask, values)
             check(cover.front > 0 && cover.away == 0,
                   "the sheet hides its values while the app isn't in front: OCR of its fields rendered in front read \(cover.front) of \(values.count) values, and rendered inactive or in the background read \(cover.away)")
-            say("SHOT reviewing")
+            await shot("reviewing", say: say)
             try? await Task.sleep(for: .seconds(3))
             await review.release()
-            if review.stage == .ended(.sent) { say("SHOT sent") }
+            if review.stage == .ended(.sent) { await shot("sent", say: say) }
             check(review.stage == .ended(.sent) && review.prompts == 1,
                   "Send signed and sent the values within the Face ID's \(Int(ReleaseWindow.reuse)) seconds, with \(review.prompts) Face ID in all")
             let cleared = await wait(seconds: 20, for: { link.cleared?.request == review.id ? link.cleared : nil })
@@ -446,11 +487,11 @@ enum AuthSim {
             say("AWAIT match")
             await review.release()
             check(review.stage == .ended(.sent) && review.prompts == 1,
-                  "Send with Face ID, one tap: \(review.prompts) Face ID, and the values were read, signed and sent without being shown")
+                  "Send with Face ID, one tap: \(review.prompts) Face ID, and the values were read, signed and sent without being shown\(review.stage == .ended(.sent) ? "" : " (the sheet: \(stageName(review.stage)))")")
             if review.isSignIn {
                 // The account, said after Face ID; the value itself is never printed.
                 check(review.signedInAs != nil, "after Face ID, the sheet knows the account it signed in as")
-                say("SHOT sent-signIn")
+                await shot("sent-signIn", say: say)
             }
             let cleared = await wait(seconds: 20, for: { link.cleared?.request == review.id ? link.cleared : nil })
             check(cleared != nil, "the Mac checked the release and cleared it\(cleared.map { " after \($0.heldMilliseconds) ms" } ?? "")")
@@ -488,6 +529,65 @@ enum AuthSim {
             check(review.stage == .ended(.notSent), "Don't Send sent no after the failed Face ID")
         }
         try? await Task.sleep(for: .seconds(1))
+    }
+
+    /// Asks the script for a screenshot of the sheet as it is now (`SHOT <stage>`) and waits
+    /// until the script says it's taken, up to 20 seconds. A Face ID asked while the Simulator
+    /// captures its screen missed its 5 seconds to bring up its UI (LAError -1000, "UI activation
+    /// timed out"), so nothing goes on until the capture is done.
+    private static func shot(_ stage: String, say: (String) -> Void) async {
+        let taken = OSAllocatedUnfairLock(initialState: false)
+        var token: Int32 = 0
+        notify_register_dispatch(shotTaken, &token, .main) { _ in taken.withLock { $0 = true } }
+        defer { notify_cancel(token) }
+        say("SHOT \(stage)")
+        for _ in 0..<80 where !taken.withLock({ $0 }) {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        if !taken.withLock({ $0 }) { say("FAIL the script didn't say the screenshot of \(stage) was taken within 20 s") }
+    }
+
+    /// The Darwin notification the script posts once a screenshot is taken.
+    static let shotTaken = "moon.Threshold.authsim.shot"
+
+    /// The sheet's stage by name, never the values a review holds.
+    private static func stageName(_ stage: ReleaseReview.Stage) -> String {
+        switch stage {
+        case .waiting: "waiting"
+        case .checking: "checking"
+        case .reviewing: "reviewing"
+        case .sending: "sending"
+        case .failed(let why): "failed: \(why)"
+        case .ended(let ending): "ended \(ending)"
+        }
+    }
+
+    /// The text OCR reads on the presented sheet from its top to its end, half a page at a time,
+    /// then scrolled back to its top: what the person reads scrolling it. The screen's alone when
+    /// nothing scrolls.
+    private static func scrolledText() async -> String {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden }
+        var presented = windows.compactMap(\.rootViewController).first
+        while let next = presented?.presentedViewController { presented = next }
+        func scrollViews(in view: UIView) -> [UIScrollView] {
+            ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
+        }
+        guard let view = presented?.view,
+              let scroll = scrollViews(in: view).filter({ $0.isScrollEnabled && $0.window != nil }).max(by: { $0.contentSize.height < $1.contentSize.height }) else {
+            return await screenText()
+        }
+        let top = -scroll.adjustedContentInset.top
+        let end = max(top, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
+        let step = max(scroll.bounds.height / 2, 120)
+        var offsets = Array(stride(from: top, to: end, by: step))
+        offsets.append(end)
+        var text = ""
+        for y in offsets {
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+            text += await screenText()
+        }
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: top), animated: false)
+        return text
     }
 
     /// The text OCR reads on every window of the app's, as drawn now: the presented sheet among

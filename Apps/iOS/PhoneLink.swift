@@ -58,6 +58,10 @@ final class PhoneLink {
     /// The asks answered no here, so an ask the Mac sends again on catch-up is answered no
     /// again, unseen: the Mac may not have heard the first no.
     @ObservationIgnored private var declined: Set<UUID> = []
+    /// The person's own content each open ask names (milestone 8, C5: a visit's note and
+    /// summary), by request, made by code from the headache journal on arrival: what the sheet
+    /// shows word for word before Face ID and the release carries. Gone with its ask.
+    private(set) var contents: [UUID: [ReleasedContent]] = [:]
     /// The Mac's open draw questions, soonest to expire first. The question sheet shows the
     /// first not put off, while no ask's review is shown.
     private(set) var questions: [LinkWire.DrawQuestion] = [] {
@@ -467,7 +471,8 @@ final class PhoneLink {
             var open = asks.filter { $0.request != ask.request }
             open.append(ask)
             asks = open.sorted { $0.expires < $1.expires }
-            log.notice("ask: the Mac asks for \(ask.fields.count) field(s)")
+            log.notice("ask: the Mac asks for \(ask.fields.count) field(s)\(ask.content.map { " and \($0.count) piece(s) of your own" } ?? "", privacy: .public)")
+            if ask.content?.isEmpty == false, contents[ask.request] == nil { Task { await prepare(ask) } }
         case .contextAsk(let ask):
             grant(ask)
         case .grant(let ask):
@@ -523,6 +528,14 @@ final class PhoneLink {
         // one it can't show (2026-12-08; every kind since milestone 6 breadth).
         guard ask.commitment.isShowable else { return "the ask names no commitment this iPhone can show" }
         guard let directory = vault.state?.directory else { return "this iPhone's vault can't be read" }
+        // The person's own content (milestone 8, C5): only what the commitment's kind carries,
+        // and only from a headache journal this iPhone gives.
+        if let content = ask.content, !content.isEmpty {
+            guard Set(content).isSubset(of: Set(ask.commitment.kind.descriptor?.content ?? [])) else {
+                return "the ask asks for content its commitment doesn't carry"
+            }
+            guard healthGrant?.isOn == true else { return "this iPhone doesn't give its headache journal" }
+        }
         // A sign-in (milestone 8, C3) names an entry of the sign-ins compartment, for its own
         // site, and asks only for the fields it holds.
         if ask.commitment.kind == .signIn {
@@ -1122,15 +1135,42 @@ final class PhoneLink {
     /// (evaluated by Face ID), and sends it. The signature covers the ask, the profile it
     /// names and the split, the commitment the sheet showed, and the approval's time, never a value
     /// (`ReleaseProof`).
+    ///
+    /// A visit's release (C5) carries the note and summary the sheet showed, and the signature
+    /// covers their kinds.
     func release(_ ask: LinkWire.AuthorizationAsk, values: [LinkWire.ReleasedValue], context: LAContext) async throws {
         guard let mac, status == .linked else { throw PhoneDesk.DeskError.notConnected }
+        let kinds = ask.content ?? []
+        let content = contents[ask.request] ?? []
+        guard content.map(\.kind).sorted() == kinds else { throw ContentNotReady() }
         let approvedAt = ReleaseProof.truncated(Date())
         let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                           fromDefault: ask.fromDefault, commitment: ask.commitment, approvedAt: approvedAt)
+                                           fromDefault: ask.fromDefault, commitment: ask.commitment, approvedAt: approvedAt, content: kinds)
         let signature = try keychain.signRelease(message, pairing: mac.pairing, context: context)
-        try await desk.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt, signature: signature, values: values)
+        try await desk.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt, signature: signature, values: values,
+                               content: content)
         remove(ask.request, .sent)
-        log.notice("ask: released \(values.count) value(s)")
+        log.notice("ask: released \(values.count) value(s)\(content.isEmpty ? "" : " and \(content.count) piece(s) of your own", privacy: .public)")
+    }
+
+    /// A visit's note and summary aren't made yet: nothing is signed or sent.
+    struct ContentNotReady: Error, CustomStringConvertible {
+        var description: String { "Your headache journal's summary isn't ready yet." }
+    }
+
+    /// The person's own content `ask` names (milestone 8, C5), made by code from the headache
+    /// journal's summary on this iPhone, for the sheet to show word for word before Face ID and
+    /// the release to carry. With no summary (too few headaches, or the grant stopped), the ask
+    /// is answered no.
+    private func prepare(_ ask: LinkWire.AuthorizationAsk) async {
+        let (_, summary) = await healthBroker.summary(task: ask.task)
+        guard asks.contains(where: { $0.request == ask.request }) else { return }
+        guard let summary else {
+            log.notice("ask: the headache journal gives no summary; declined")
+            await decline(ask, reason: "the headache journal gives no summary")
+            return
+        }
+        contents[ask.request] = summary.content(ask.content ?? [])
     }
 
     /// Answers `ask` with no. Nothing is read or signed. It's no here even when the Mac can't
@@ -1157,6 +1197,7 @@ final class PhoneLink {
         clearNotification(for: request)
         if let review, review.id == request, !review.isEnded { review.end(ending) }
         asks.removeAll { $0.request == request }
+        contents[request] = nil
     }
 
     /// Removes the notification delivered for `request`, if one was. Once the request has ended

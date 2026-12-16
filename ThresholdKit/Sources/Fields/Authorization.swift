@@ -11,11 +11,15 @@ public struct AuthorizationRequest: Sendable, Equatable {
     /// only where no phone is asked (the stub's checks); the phone's authorizer refuses a
     /// request without a showable one.
     public let commitment: Commitment?
+    /// The person's own content the release also carries (milestone 8, C5): a note and the
+    /// journal's summary, which the phone makes. Sorted, without repeats; empty for most asks.
+    public let content: [ReleaseContentKind]
 
-    public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil) {
+    public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil, content: some Sequence<ReleaseContentKind> = []) {
         self.endpoint = endpoint
         self.fields = Set(fields).sorted()
         self.commitment = commitment
+        self.content = Set(content).sorted()
     }
 }
 
@@ -54,9 +58,11 @@ public struct Authorization: Sendable, Equatable, Codable {
         public let fromDefault: [AutofillField]
         /// The commitment the ask showed the person.
         public let commitment: Commitment
+        /// The content it asked the phone to make (C5); nil for none.
+        public let content: [ReleaseContentKind]?
 
         public init(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField],
-                    commitment: Commitment) {
+                    commitment: Commitment, content: [ReleaseContentKind]? = nil) {
             self.request = request
             self.nonce = nonce
             self.endpoint = endpoint
@@ -64,6 +70,7 @@ public struct Authorization: Sendable, Equatable, Codable {
             self.profile = profile
             self.fromDefault = fromDefault
             self.commitment = commitment
+            self.content = content?.isEmpty == true ? nil : content
         }
     }
 
@@ -80,9 +87,12 @@ public struct Authorization: Sendable, Equatable, Codable {
     public let method: Method
     /// Set for `.faceID`; nil for the stub.
     public let proof: Proof?
+    /// The kinds of the person's own content released with it (C5), never the words; nil for none.
+    public let content: [ReleaseContentKind]?
 
     public init(endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField] = [], commitment: Commitment? = nil,
-                approvedAt: Date, method: Method, proof: Proof? = nil) {
+                approvedAt: Date, method: Method, proof: Proof? = nil, content: [ReleaseContentKind]? = nil) {
+        self.content = content?.isEmpty == true ? nil : content
         self.endpoint = endpoint
         self.fields = fields
         self.profile = profile

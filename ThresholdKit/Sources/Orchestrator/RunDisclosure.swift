@@ -12,7 +12,8 @@ enum RunDisclosure {
     /// entries and the brief's kept details, and the frames it was sent), each host the browser
     /// reached (what was released to it, and the pages it served), and Apple's push service.
     static func entry(task: UUID, thread: UUID? = nil, agents: [RunAgent], part: TaskPart?, proposed: [Proposal], layer: String?, drawn: [UUID], kept: Int,
-                      requests: [LoggedRequest], signal: Int?, host: String, shop: Bool, releases: [Footprint.Release], pushes: [String]) -> DisclosureEntry {
+                      requests: [LoggedRequest], signal: Int?, host: String, shop: Bool, releases: [Footprint.Release], pushes: [String],
+                      outlined: Bool = false) -> DisclosureEntry {
         let released = releases.map(\.approvedAt).min()
         var entry = DisclosureEntry(task: task, thread: thread)
         if let layer { entry.addInside("\(layer) (orchestration)") }
@@ -28,6 +29,8 @@ enum RunDisclosure {
             party.kept = kept
             party.frames = Set(agent.requests.records.flatMap(\.frames)).count
             party.sealedBeforeRelease = released.map { released in agent.seal.sealedAt.map { $0 <= released } ?? false }
+            // Behind an outline (milestone 8, C5), the agent saw the site in listed words alone.
+            if outlined { party.listedWordsOnly = true }
             if agent.role == .executor {
                 switch part {
                 case .researcher?: party.options = proposed.map(\.option.id)
@@ -53,6 +56,10 @@ enum RunDisclosure {
             var party = hosts[name] ?? DisclosureParty(kind: .host, name: name, roles: ["endpoint"])
             party.fields = DisclosureParty.union(party.fields, release.fields.map(\.rawValue))
             party.commitment = release.commitment?.kind.rawValue ?? party.commitment
+            // A visit's note and summary (C5), by kind.
+            if let content = release.content, !content.isEmpty {
+                party.content = DisclosureParty.union(party.content ?? [], content.map(\.rawValue))
+            }
             // The order's products, by the catalog's names on the commitment's lines.
             let ordered = (release.commitment?.lines ?? []).compactMap { line in Catalog.products.first { $0.name == line.what }?.slug }
             party.ordered = DisclosureParty.union(party.ordered, ordered)
@@ -84,6 +91,15 @@ enum RunDisclosure {
         if !sealed.isEmpty {
             lines.append((nil, "the ledger: " + sealed.map { "\($0.key) was \($0.sealedBeforeRelease == true ? "" : "not ")sealed before the release" }.joined(separator: "; ")
                 + (sealed.allSatisfy { $0.sealedBeforeRelease == true } ? ", so no account received a released field" : "")))
+        }
+        // A visit (milestone 8, C5): who learned the person's own content, and who saw only outlines.
+        for party in entry.parties {
+            guard let content = party.content, !content.isEmpty else { continue }
+            lines.append((nil, "the ledger: \(party.key) learned the person's \(content.joined(separator: " and ")), by kind, with the \(party.commitment ?? "commitment") and its time"))
+        }
+        let listed = entry.parties.filter { $0.listedWordsOnly == true }
+        if !listed.isEmpty {
+            lines.append((nil, "the ledger: " + listed.map(\.key).joined(separator: ", ") + " saw the site only as outlines, in listed words only"))
         }
         if entry.parties.contains(where: { $0.kind == .host && $0.pages > 0 }) {
             lines.append((nil, "the ledger counts what a host was looked at by: every page it served in any room but the order's own, its products' pages and the checkout path through the confirmation"))

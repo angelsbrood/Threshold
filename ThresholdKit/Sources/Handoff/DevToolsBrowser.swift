@@ -103,6 +103,35 @@ final class DevToolsFormPage: FillerPage {
         }
     }
 
+    func put(_ content: ReleasedContent, into control: FormControl) async throws {
+        switch control.type {
+        case "textarea":
+            try await session.send("DOM.focus", ["objectId": .string(control.id)], session: target)
+            try await call(control.id, "function() { this.select(); }")
+            try await session.send("Input.insertText", ["text": .string(content.text)], session: target)
+            let back = try await readBack(control)
+            guard back.value.revealed == content.text else { throw FillerPageError(description: "the note box didn't hold the released note") }
+        case "file":
+            // A file made in the page from the released words, as a person's chosen file is set.
+            let held = try await call(control.id, Self.attachFile, [.string(content.fileName ?? "summary.txt"), .string(content.fileType ?? "text/plain"),
+                                                                     .string(content.text)])["value"]?.bool
+            guard held == true else { throw FillerPageError(description: "the file control didn't hold the released file") }
+        default:
+            throw FillerPageError(description: "a \(control.type) takes no content of the person's own")
+        }
+    }
+
+    private static let attachFile = """
+        function(name, type, text) {
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([text], name, {type}));
+          this.files = transfer.files;
+          this.dispatchEvent(new Event('input', {bubbles: true}));
+          this.dispatchEvent(new Event('change', {bubbles: true}));
+          return this.files.length === 1 && this.files[0].name === name && this.files[0].size === new Blob([text]).size;
+        }
+        """
+
     func readBack(_ control: FormControl) async throws -> ReadBack {
         let result = try await call(control.id, "function() { return {value: this.value, valid: this.validity.valid}; }")["value"]
         guard let value = result?["value"]?.string, let valid = result?["valid"]?.bool else {

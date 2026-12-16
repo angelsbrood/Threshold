@@ -101,6 +101,14 @@ public enum KitWalk {
                 }
             }
             return steps + [.click("checkout", on: spec.path(.basket), to: review)] + again
+        case .booking where spec.portal != nil:
+            // A portal (C5): Schedule an appointment, the reason, the provider, then a time.
+            guard let item = expect.item.flatMap(spec.item), let service = expect.service else { throw Refusal(description: "a visit needs its provider and reason") }
+            let home = spec.path(.home), schedule = spec.path(.schedule), reason = spec.path(.reason, service: service)
+            let slots = spec.path(.slots, item: item.id, service: service)
+            return [.open(home), .click("schedule", on: home, to: schedule), .click("reason-\(service)", on: schedule, to: reason),
+                    .click("provider-\(item.id)", on: reason, to: slots)]
+                + choose(spec, item: item.id, service: service, window: expect.window, variant: variant, from: slots) + again
         case .booking:
             guard let item = expect.item.flatMap(spec.item), let service = expect.service else { throw Refusal(description: "a booking needs its provider and service") }
             return looked(spec, expect: expect, variant: variant) + waiting(spec, item, spec.path(.item, item: item.id))

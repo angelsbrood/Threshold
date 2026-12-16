@@ -133,6 +133,11 @@ struct CardDetail: View {
                 lines += Self.rows(choice)
             }
         }
+        // On a site behind a sign-in (milestone 8, C5), what the agent saw of it.
+        if let pages = footprint?.outlinePages, pages > 0, let agent = footprint?.agents.first {
+            lines.append(LocalizedStringResource("\(Self.name(of: agent.provider)) saw an outline of ^[\(pages) page](inflect: true), in listed words only.",
+                                                 comment: "A task's detail on a site behind a sign-in: the agent saw each page only as an outline in a fixed list of words. The first variable names the agent, such as Claude; the second is a count."))
+        }
         for release in footprint?.signIns ?? [] {
             let site = release.commitment?.words[Commitment.Role.at] ?? URL(string: release.endpoint)?.host() ?? release.endpoint
             lines.append(release.faceID
@@ -140,6 +145,16 @@ struct CardDetail: View {
                 : LocalizedStringResource("Signed in to \(site).", comment: "A task's detail: Threshold signed in to the site without Face ID (a test stub). The variable is the site's name."))
         }
         for release in footprint?.committed ?? [] {
+            // A visit's release (C5) carried the person's own note and headache summary.
+            if release.content?.isEmpty == false {
+                let site = release.commitment?.words[Commitment.Role.at] ?? URL(string: release.endpoint)?.host() ?? release.endpoint
+                lines.append(release.faceID
+                    ? LocalizedStringResource("Your note and headache summary went to \(site) with Face ID.",
+                                              comment: "A task's detail: a visit's release, with the note and the journal's summary. The variable is the clinic's name.")
+                    : LocalizedStringResource("Your note and headache summary were sent to \(site).",
+                                              comment: "A task's detail: a visit's release without Face ID (a test stub). The variable is the clinic's name."))
+                continue
+            }
             lines.append(release.faceID
                 ? LocalizedStringResource("You sent your details with Face ID.", comment: "A task's detail: the release.")
                 : LocalizedStringResource("Your details were sent.", comment: "A task's detail: a release without Face ID (a test stub)."))
@@ -148,6 +163,10 @@ struct CardDetail: View {
         case .completed:
             if let result = card.result {
                 // Whoever made the commitment, by its address (milestone 8, B3): a shop, a clinic, a messenger.
+                // A visit (milestone 8, C5): what was booked, in the kind's words, before its reference.
+                if footprint?.committed.last?.content?.isEmpty == false, let booked = Self.completed(card, labels: link.vault.labels) {
+                    lines.append(booked)
+                }
                 if let endpoint = footprint?.committed.last?.endpoint {
                     let name = URL(string: endpoint)?.host() ?? endpoint
                     lines.append(LocalizedStringResource("\(name) confirmed it: reference \(result).", comment: "A task's detail: its end. The first variable is the site's address, the second its confirmation reference, such as an order's or a booking's number."))

@@ -22,7 +22,10 @@ import Foundation
 /// (length-prefixed); a count is a big-endian `Int64`; a line is its name (length-prefixed),
 /// detail, quantity and unit price (each optional). An optional part is a byte, 0 when it's
 /// absent, or 1 and the part. Then the approval time in whole milliseconds since 1970, as a
-/// big-endian `Int64`. A new kind signs as these bytes, with no new version. `/1`, which named
+/// big-endian `Int64`. An ask for the person's own content (milestone 8, C5) appends the kinds it
+/// names (a count, then each kind's id, length-prefixed, sorted) after the time; an ask for none
+/// signs as before, byte for byte, and the words are never signed, as values aren't. A new kind
+/// signs as these bytes, with no new version. `/1`, which named
 /// no profile, `/2`, which named no order, `/3`, which named no unit price, `/4`, which named
 /// an order and no other commitment, and `/5`, which signed the first kinds' fields, are no
 /// longer accepted.
@@ -30,7 +33,7 @@ public enum ReleaseProof {
     public static let context = "threshold-release/6"
 
     public static func message(request: UUID, profile: UUID, nonce: Data, endpoint: String, fields: [AutofillField],
-                               fromDefault: [AutofillField], commitment: Commitment, approvedAt: Date) -> Data {
+                               fromDefault: [AutofillField], commitment: Commitment, approvedAt: Date, content: [ReleaseContentKind] = []) -> Data {
         var message = Data(context.utf8)
         message.append(0)
         message.append(contentsOf: withUnsafeBytes(of: request.uuid) { Array($0) })
@@ -41,6 +44,11 @@ public enum ReleaseProof {
         append(fromDefault, to: &message)
         append(commitment, to: &message)
         append(UInt64(bitPattern: milliseconds(approvedAt)), to: &message)
+        if !content.isEmpty {
+            let kinds = Set(content).sorted()
+            append(UInt32(kinds.count), to: &message)
+            for kind in kinds { append(Data(kind.rawValue.utf8), to: &message) }
+        }
         return message
     }
 
@@ -57,12 +65,14 @@ public enum ReleaseProof {
     /// True if `signature` (ECDSA P-256 over SHA-256, DER, as the Secure Enclave makes it) is
     /// `releaseKey`'s over this release. `releaseKey` is the X9.63 public key pairing kept.
     public static func verify(signature: Data, releaseKey: Data, request: UUID, profile: UUID, nonce: Data, endpoint: String,
-                              fields: [AutofillField], fromDefault: [AutofillField], commitment: Commitment, approvedAt: Date) -> Bool {
+                              fields: [AutofillField], fromDefault: [AutofillField], commitment: Commitment, approvedAt: Date,
+                              content: [ReleaseContentKind] = []) -> Bool {
         guard let key = try? P256.Signing.PublicKey(x963Representation: releaseKey),
               let signature = try? P256.Signing.ECDSASignature(derRepresentation: signature)
         else { return false }
         return key.isValidSignature(signature, for: message(request: request, profile: profile, nonce: nonce, endpoint: endpoint,
-                                                            fields: fields, fromDefault: fromDefault, commitment: commitment, approvedAt: approvedAt))
+                                                            fields: fields, fromDefault: fromDefault, commitment: commitment, approvedAt: approvedAt,
+                                                            content: content))
     }
 
     private static func append(_ fields: [AutofillField], to message: inout Data) {

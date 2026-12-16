@@ -21,6 +21,9 @@ public enum DisclosureClass: String, Codable, Sendable, CaseIterable, Comparable
     case options
     /// That something waited for the person: the pushes Apple's service carried.
     case notices
+    /// The person's own health content a release carried (milestone 8, C5): a visit's note and
+    /// its headache journal's summary, by kind.
+    case health
 
     public static func < (lhs: Self, rhs: Self) -> Bool {
         allCases.firstIndex(of: lhs)! < allCases.firstIndex(of: rhs)!
@@ -64,6 +67,12 @@ public struct DisclosureParty: Codable, Equatable, Sendable {
     /// The options it saw, by id; the pushes it carried, by kind.
     public var options: [String] = []
     public var notices: [String] = []
+    /// The person's own content released to it, by kind ("note", "summary"; milestone 8, C5),
+    /// never the words; nil for none, so a line from before reads and writes as it was.
+    public var content: [String]?
+    /// An account whose agents saw the site only as outlines, in listed words only (C5); nil
+    /// for a run not outlined.
+    public var listedWordsOnly: Bool?
 
     public init(kind: Kind, name: String, roles: [String]) {
         self.kind = kind
@@ -88,6 +97,7 @@ public struct DisclosureParty: Codable, Equatable, Sendable {
         if frames > 0 || lookedAt > 0 { classes.insert(.browsing) }
         if !options.isEmpty { classes.insert(.options) }
         if !notices.isEmpty { classes.insert(.notices) }
+        if content?.isEmpty == false { classes.insert(.health) }
         return classes
     }
 
@@ -114,6 +124,12 @@ public struct DisclosureParty: Codable, Equatable, Sendable {
         merged.ordered = Self.union(ordered, other.ordered)
         merged.options = Self.union(options, other.options)
         merged.notices = Self.union(notices, other.notices)
+        merged.content = content.map { Self.union($0, other.content ?? []) } ?? other.content
+        merged.listedWordsOnly = switch (listedWordsOnly, other.listedWordsOnly) {
+        case (nil, nil): nil
+        case (let one?, nil), (nil, let one?): one
+        case (let one?, let two?): one && two
+        }
         return merged
     }
 

@@ -80,6 +80,14 @@ private final class FakePage: FillerPage {
     }
 
     func close() async { closed = true }
+
+    /// The person's own content put, by control: its kind (C5).
+    private(set) var putContent: [String: ReleaseContentKind] = [:]
+
+    func put(_ content: ReleasedContent, into control: FormControl) async throws {
+        putContent[control.id] = content.kind
+        values[control.id] = content.text
+    }
 }
 
 /// The stub, keeping the last release it gave, so a test can see whether it's cleared.
@@ -721,6 +729,68 @@ struct FillerTests {
         // An order's form must ask for a field.
         let (order, _) = try kindFiller(for: .shirt, StubAuthorizer())
         #expect(try await order.run(shop(FakePage(forms: [send]))) == .refused(.noForm))
+    }
+
+    // MARK: - A visit's own content (milestone 8, C5)
+
+    nonisolated static let visit = Commitment(kind: .visit, parts: [
+        Commitment.Part(Commitment.Role.line, .line(Commitment.Line(what: "New concern or symptom", detail: "30 minutes"))),
+        Commitment.Part(Commitment.Role.subject, .text("Dr. Ada Quillfeather")),
+        Commitment.Part(Commitment.Role.focus, .text("Headaches and migraine")),
+        Commitment.Part(Commitment.Role.when, .time(DateInterval(start: clock, duration: 1800))),
+        Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
+    ])
+
+    nonisolated static let visitForm = PageForm(handle: "visit-form", controls: [
+        FormControl(id: "v-tel", type: "tel", autocomplete: "tel", required: true),
+        FormControl(id: "v-note", type: "textarea", autocomplete: nil),
+        FormControl(id: "v-file", type: "file", autocomplete: nil),
+    ])
+
+    nonisolated static let note = ReleasedContent(kind: .note, text: "Headaches on about 6 days a month, usually moderate.")
+    nonisolated static let summary = ReleasedContent(kind: .summary, text: "Headache journal summary\nHeadache days: about 6 a month\n", fileName: "headache-summary.txt", fileType: "text/plain")
+
+    @Test func aVisitAsksForTheNoteAndSummaryAndPutsThemInTheirControlsAfterTheRelease() async throws {
+        let stub = StubAuthorizer(now: { Self.clock })
+        stub.content = [Self.summary, Self.note]
+        let (filler, log) = try kindFiller(for: Self.visit, stub)
+        let page = FakePage(forms: [Self.visitForm])
+        #expect(try await filler.run(shop(page)) == .submitted(EndpointAnswer(status: 200, url: Self.endpoint + "/order")))
+        #expect(stub.approvals.map(\.content) == [[.note, .summary]] && stub.approvals.map(\.fields) == [[.tel]])
+        #expect(page.putContent == ["v-note": .note, "v-file": .summary])
+        #expect(page.values["v-note"] == Self.note.text && page.values["v-file"] == Self.summary.text)
+        // The log names the kinds, never the words.
+        let authorization = log.entries.first { $0.stage == .authorization }
+        #expect(authorization?.content == [.note, .summary])
+        let filled = log.entries.first { $0.stage == .filled }?.controls ?? []
+        #expect(filled.contains { $0.result == "filled with the released note" } && filled.contains { $0.result == "filled with the released summary" })
+        let written = try String(contentsOf: log.url, encoding: .utf8)
+        #expect(!written.contains("Headaches on about") && !written.contains("journal summary"))
+    }
+
+    @Test func aReleaseWithoutTheContentAskedFillsNothing() async throws {
+        // The stand-in made no summary: the release is refused before anything's filled.
+        let stub = StubAuthorizer(now: { Self.clock })
+        stub.content = [Self.note]
+        let (filler, _) = try kindFiller(for: Self.visit, stub)
+        let page = FakePage(forms: [Self.visitForm])
+        let outcome = try await filler.run(shop(page))
+        #expect(outcome != .submitted(EndpointAnswer(status: 200, url: Self.endpoint + "/order")))
+        #expect(page.filled.isEmpty && page.putContent.isEmpty && page.submitted.isEmpty)
+    }
+
+    @Test func aBookingNeverAsksForContentEvenWithANoteBox() async throws {
+        let stub = StubAuthorizer(now: { Self.clock })
+        stub.content = [Self.note, Self.summary]
+        let (filler, _) = try kindFiller(for: Self.haircut, stub)
+        let form = PageForm(handle: "booking-form", controls: [
+            FormControl(id: "b-name", type: "text", autocomplete: "name", required: true),
+            FormControl(id: "b-note", type: "textarea", autocomplete: nil),
+            FormControl(id: "b-file", type: "file", autocomplete: nil),
+        ])
+        let page = FakePage(forms: [form])
+        #expect(try await filler.run(shop(page)) == .submitted(EndpointAnswer(status: 200, url: Self.endpoint + "/order")))
+        #expect(stub.approvals.map(\.content) == [nil] && page.putContent.isEmpty)
     }
 
     @Test func onlyAShowableMessageIsApprovedWithNoField() async throws {

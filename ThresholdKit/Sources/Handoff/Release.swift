@@ -94,14 +94,23 @@ extension Authorizer {
 public final class Release {
     public let authorization: Authorization
     private var values: [AutofillField: ProfileValue]
+    /// The person's own content (C5), by kind: a note and the journal's summary.
+    private var content: [ReleaseContentKind: ReleasedContent]
     public private(set) var isCleared = false
     private let received = ContinuousClock.now
     private let cleared: ((Duration) -> Void)?
 
-    init(authorization: Authorization, values: [AutofillField: ProfileValue], cleared: ((Duration) -> Void)? = nil) {
+    init(authorization: Authorization, values: [AutofillField: ProfileValue], content: [ReleasedContent] = [], cleared: ((Duration) -> Void)? = nil) {
         self.authorization = authorization
         self.values = values
+        self.content = Dictionary(content.map { ($0.kind, $0) }) { first, _ in first }
         self.cleared = cleared
+    }
+
+    /// Released content of `kind` (C5), until the release is cleared: for the one call that puts
+    /// it in the page, in Threshold's room.
+    public func content(_ kind: ReleaseContentKind) -> ReleasedContent? {
+        content[kind]
     }
 
     /// A released value, until the release is cleared.
@@ -118,6 +127,7 @@ public final class Release {
 
     public func clear() {
         values.removeAll()
+        content.removeAll()
         guard !isCleared else { return }
         isCleared = true
         cleared?(ContinuousClock.now - received)
@@ -134,6 +144,9 @@ public final class Release {
 @MainActor
 public final class StubAuthorizer: Authorizer {
     public private(set) var approvals: [Authorization] = []
+    /// The person's own content the stand-in releases when an ask names it (milestone 8, C5):
+    /// the scripted Health channel's note and summary, made by the code the phone runs.
+    public var content: [ReleasedContent] = []
     private let now: () -> Date
     private let standIns: Set<UUID>
     private var chosen = SyntheticProfile.id
@@ -156,10 +169,14 @@ public final class StubAuthorizer: Authorizer {
         guard !request.fields.isEmpty || request.asksOnlyForApproval else { throw AuthorizationError.emptyRequest }
         let missing = request.fields.filter { SyntheticProfile.values[$0] == nil }
         guard missing.isEmpty else { throw AuthorizationError.unanswerable(missing) }
+        let made = request.content.compactMap { kind in content.first { $0.kind == kind } }
+        guard made.count == request.content.count else {
+            throw AuthorizationError.declined("the stand-in's Health channel made no \(request.content.map(\.rawValue).joined(separator: " or "))")
+        }
         let authorization = Authorization(endpoint: request.endpoint, fields: request.fields, profile: chosen, commitment: request.commitment,
-                                          approvedAt: now(), method: .stub)
+                                          approvedAt: now(), method: .stub, content: request.content)
         approvals.append(authorization)
-        return Release(authorization: authorization, values: SyntheticProfile.values.filter { request.fields.contains($0.key) })
+        return Release(authorization: authorization, values: SyntheticProfile.values.filter { request.fields.contains($0.key) }, content: made)
     }
 
     /// A sign-in's stand-in (milestone 8, C3): releases `values`, a kit account's made-up

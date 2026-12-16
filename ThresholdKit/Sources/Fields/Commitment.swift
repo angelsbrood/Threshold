@@ -53,6 +53,8 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         /// A sign-in to a site behind one (milestone 8, C3): no task's kind but a step of one,
         /// released with Face ID like any release.
         public static let signIn: Kind = "signIn"
+        /// A visit booked on a patient portal behind an outline (milestone 8, C5).
+        public static let visit: Kind = "visit"
 
         /// Its registered descriptor, or nil.
         public var descriptor: CommitmentKind? { CommitmentKinds.descriptor(self) }
@@ -72,8 +74,11 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         public static let reference = "reference"
         public static let action = "action"
         public static let answer = "answer"
-        /// What a form is, or what a change's reference holds: "Ask for a payment break".
+        /// What a form is, or what a change's reference holds: "Ask for a payment break". A
+        /// visit's provider (C5).
         public static let subject = "subject"
+        /// A visit's provider's focus (C5): "Headaches and migraine".
+        public static let focus = "focus"
         /// The order a part of each role takes when it's set and the kind has no descriptor.
         static let order = [line, subject, when, at, to, reference, action, answer, text, total]
     }

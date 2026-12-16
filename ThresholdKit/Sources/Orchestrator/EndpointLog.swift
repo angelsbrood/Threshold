@@ -62,7 +62,8 @@ public enum EndpointLog {
             }
             let body = request.bodyEncoding == nil ? request.body ?? "" : ""
             if request.method == "POST" {
-                if open.forms[path] != Set(form(body).keys) || request.bodyEncoding != nil { found(.form) }
+                // A form with a file, whose body the log never keeps (C5), is never an open form.
+                if open.forms[path] != Set(form(body).keys) || request.bodyEncoding != nil || request.bodyWithheld != nil { found(.form) }
             }
             if let query, open.queries[path] != Set(form(query).keys) { found(.query) }
             if signInsLeft > 0, request.method == "POST", path == open.signIn, query == nil, request.bodyEncoding == nil,

@@ -9,9 +9,9 @@ struct FieldsTests {
         let request = AuthorizationRequest(endpoint: "http://shop.threshold.test", fields: [.tel, .name, .tel, .email])
         #expect(request.fields == [.email, .name, .tel])
         // The commitment is the endpoint's, never the vault's: what it is, when, where, to whom
-        // and a total.
-        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment"])
-        #expect(request.commitment == nil)
+        // and a total. The person's own content by kind alone (milestone 8, C5), never its words.
+        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment", "content"])
+        #expect(request.commitment == nil && request.content.isEmpty)
     }
 
     @Test func theProfilesCanaries() {

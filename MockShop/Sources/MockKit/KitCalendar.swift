@@ -12,6 +12,9 @@ public struct KitCalendar: Sendable {
     /// The coming year's days as `monthDay` spells them ("dec10"), the day after today first.
     private let monthDays: [String]
 
+    /// The site's own time zone, in which its pages state their times.
+    public var timeZone: TimeZone { calendar.timeZone }
+
     public init(today: Date, timeZone: TimeZone, ids: KitTimeIDs = .dayOffset) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone

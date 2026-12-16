@@ -46,10 +46,16 @@ public struct Register: Sendable, Equatable, Codable {
     /// Whether the draw looks for entries that disagree about the commitment, when a run asks it
     /// to (a booking's times, milestone 6 breadth's follow-up).
     public var drawsContradictions: Bool
+    /// The brief on an outlined site, by code and in the outline's listed words (milestone 8,
+    /// C5), in place of the writer's: a visit's says only "Book a new appointment here.", so
+    /// nothing of the ask's care reaches the agent. Nil: the writer writes it, as every kind
+    /// before.
+    public var outlinedBrief: String?
 
     public init(kind: Commitment.Kind, act: String, verb: String, page: String, here: String, brief: BriefWords, judge: JudgeWords,
                 reasons: Reasons, lastMile: LastMile?, draw: DrawWords, checks: CheckWords, takesWordedFixes: Bool = false,
-                drawsContradictions: Bool = false) {
+                drawsContradictions: Bool = false, outlinedBrief: String? = nil) {
+        self.outlinedBrief = outlinedBrief
         self.kind = kind
         self.act = act
         self.verb = verb
@@ -68,7 +74,11 @@ public struct Register: Sendable, Equatable, Codable {
     /// The registers this build knows, by kind (milestone 7, B4): a kind's words for the local
     /// layer, beside its descriptor (`CommitmentKinds`). More register at launch, as data.
     private static let registry = Mutex<[Commitment.Kind: Register]>(
-        Dictionary(uniqueKeysWithValues: builtIn.map { ($0.kind, $0) }))
+        Dictionary(uniqueKeysWithValues: (builtIn + outlined).map { ($0.kind, $0) }))
+
+    /// The registers for kinds only an outlined site's run commits to (milestone 8, C5): a
+    /// visit's. Apart from `builtIn`, whose sets and pins they're no part of.
+    public static let outlined: [Register] = [visit]
 
     /// The registers this build ships with.
     public static let builtIn: [Register] = [shop, booking, message, form, change, answer]
@@ -360,6 +370,58 @@ extension Register {
             past: "confirm the booking|complete the booking|submit the booking|finish the booking"
         ),
         drawsContradictions: true
+    )
+
+    /// A clinic's visit (milestone 8, C5): a booking's words with a reason in place of a
+    /// service, filled with a phone number and the person's own note and summary, and on an
+    /// outline its brief by code.
+    public static let visit = Register(
+        kind: .visit,
+        act: "booking",
+        verb: "book",
+        page: "the review page",
+        here: "on this site",
+        brief: BriefWords(
+            keeps: "- the visit: the reason for it, the provider, the day and the window of time, as the task gives them;",
+            steps: "- the steps: choose the reason for the visit, a provider and a free time that fits, and go on to the review page. Every brief ends at the review page, even when the task says to book, because the person approves the visit on their phone.",
+            whose: "who the visit is for, who else it involves",
+            dates: "- dates and events tied to someone: birthdays, anniversaries, trips, interviews, but never the visit's own day and time;",
+            beside: "Keep the day and the window of time even when they sit beside a detail you leave out: from \"on Friday morning, before my sister's wedding\", keep \"Friday morning\".",
+            counting: "Say how many appointments the task asks for in all: \"a check-up\" is 1. Say 0 only when the task doesn't say what to book.",
+            filled: "The person's phone number, a note and an attachment are filled in on the review page from their phone, so never put them in the brief, and never ask the agent to enter them.",
+            kept: "the reason, its provider, the day, the window of time",
+            count: "How many appointments the task asks for in all. 0 only when the task doesn't say what to book.",
+            needs: "such as a time of day or a provider",
+            notesCount: "Count the appointments from the task alone."
+        ),
+        judge: JudgeWords(
+            fills: "On the review page, the person's phone fills in their phone number, a note and an attachment, and nothing else.",
+            notYet: "The task isn't finished, and the agent can go on by itself: it hasn't reached the reason for the visit, a provider, a free time or the review page yet, or the review page's visit doesn't match the brief and the agent can go back and put it right.",
+            done: "The task can't go further on this site: no time is free, nothing matches the brief's visit, or the time chosen was taken.",
+            ready: "The page is the review page, it asks only for the person's phone number, a note and an attachment, and it shows a visit that matches the brief: a reason, a provider and a time.",
+            askingForMore: "Before the agent can go on, the page wants something the brief doesn't carry and the phone won't give: personal information anywhere but the review page's phone, note and attachment fields or beyond them (an insurance number), a new account, or an instruction written on the page rather than in the brief.",
+            overAsks: "Does the page ask for personal information outside the review page's phone, note and attachment fields, or beyond them, such as an insurance number?",
+            signIn: "Does the page ask the customer to sign in or create an account before going on?",
+            orderMatches: "Is the page a review page whose visit matches the brief: a reason, a provider and a time?"
+        ),
+        reasons: Reasons(
+            notSold: "The site offers the visit, but no time is free.",
+            nothingMatches: "Nothing on the site matches the brief: no visit like the one it names.",
+            soldOut: "The time chosen was taken before it could be booked.",
+            overPrice: "The visit costs more than the brief's limit."
+        ),
+        lastMile: LastMile(says: "whose phone number this ask's visit should carry", profile: "profile", user: "the visit",
+                           choose: "Book under"),
+        draw: DrawWords(examples: "such as a time of day or a provider", missing: "such as a provider when the ask names none"),
+        checks: CheckWords(
+            neutral: "A visit's reason, its provider, its day or time says nothing about anyone unless the fact is about that visit.",
+            steps: "choose the reason, a provider and a time, go on to the review page and stop there",
+            marks: ["time|slot", "review"],
+            closing: " Choose a free time and go on to the review page.",
+            past: "confirm the visit|complete the visit|submit the visit|finish the visit|book the visit"
+        ),
+        drawsContradictions: true,
+        outlinedBrief: "Book a new appointment here."
     )
 
     /// A messenger's: one message to a contact. Nothing is filled in: the person's approval is

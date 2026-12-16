@@ -67,6 +67,9 @@ public final class HandoffLog: Sendable {
         public var approvedAt: Date?
         /// A Face ID approval's request id, nonce and signature (item 6): no value.
         public var proof: Authorization.Proof?
+        /// The kinds of the person's own content released (milestone 8, C5): a note, a summary.
+        /// Never the words.
+        public var content: [ReleaseContentKind]?
         public var status: Int?
         /// The answering page's origin and path.
         public var url: String?

@@ -87,6 +87,8 @@ public final class KitBrowser {
     public private(set) var exchanges: [Exchange] = []
     /// What's been typed or chosen on the page shown, by control name, and the names checked.
     private var values: [String: String] = [:]
+    /// The files chosen for the page's file controls, by name (C5): a name, a type and text.
+    private var files: [String: (name: String, type: String, text: String)] = [:]
 
     public init(transport: @escaping Transport) {
         self.transport = transport
@@ -146,6 +148,7 @@ public final class KitBrowser {
         }
         guard let form else { throw Failure(description: "\(button.attributes["id"] ?? "the button") on \(page.path) is in no form") }
         var pairs: [(String, String)] = []
+        var fileParts: [(String, (name: String, type: String, text: String)?)] = []
         var radiosSeen: Set<String> = []
         let controls = page.all.filter { form.inner.contains($0.range.lowerBound) && ["input", "textarea", "select"].contains($0.tag) }
         for control in controls {
@@ -162,6 +165,10 @@ public final class KitBrowser {
                 }
             case "hidden":
                 pairs.append((name, control.attributes["value"] ?? ""))
+            case "file":
+                // No file chosen: an empty part, as Chrome sends one.
+                if files[name] == nil && control.attributes["required"] != nil { throw Failure(description: "the form on \(page.path) needs a file for \(name)") }
+                fileParts.append((name, files[name]))
             default:
                 let value = values[name] ?? control.attributes["value"] ?? ""
                 if value.isEmpty && control.attributes["required"] != nil { throw Failure(description: "the form on \(page.path) needs \(name)") }
@@ -170,6 +177,17 @@ public final class KitBrowser {
         }
         let action = form.open.attributes["action"] ?? page.path
         let method = (form.open.attributes["method"] ?? "get").uppercased()
+        if method == "POST", form.open.attributes["enctype"] == "multipart/form-data" {
+            // A form with a file (C5), as Chrome sends it: each control a part, in order.
+            let boundary = "----KitBrowserFormBoundary7MA4YWxkTrZu0gW"
+            var body = pairs.map { "--\(boundary)\r\nContent-Disposition: form-data; name=\"\($0.0)\"\r\n\r\n\($0.1)\r\n" }.joined()
+            body += fileParts.map { name, file in
+                "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"; filename=\"\(file?.name ?? "")\"\r\n"
+                    + "Content-Type: \(file?.type ?? "application/octet-stream")\r\n\r\n\(file?.text ?? "")\r\n"
+            }.joined()
+            body += "--\(boundary)--\r\n"
+            return try await load("POST", action, body: body, contentType: "multipart/form-data; boundary=\(boundary)")
+        }
         let body = pairs.map { "\(Self.formEncoded($0.0))=\(Self.formEncoded($0.1))" }.joined(separator: "&")
         if method == "GET" { return try await load("GET", action + (body.isEmpty ? "" : "?" + body), body: nil) }
         return try await load("POST", action, body: body)
@@ -180,14 +198,19 @@ public final class KitBrowser {
         for (name, value) in fields { values[name] = value }
     }
 
+    /// Chooses a file of text for the file control named `name` (C5).
+    public func attach(_ name: String, file: String, type: String, text: String) {
+        files[name] = (file, type, text)
+    }
+
     // MARK: Requests
 
-    private func load(_ method: String, _ path: String, body: String?) async throws -> Page {
+    private func load(_ method: String, _ path: String, body: String?, contentType: String = "application/x-www-form-urlencoded") async throws -> Page {
         var method = method, path = path, body = body
         for _ in 0..<5 {
             var headers: [String: String] = [:]
             if let cookie { headers["Cookie"] = cookie }
-            if body != nil { headers["Content-Type"] = "application/x-www-form-urlencoded" }
+            if body != nil { headers["Content-Type"] = contentType }
             let answer = try await transport(method, path, headers, body)
             if let set = answer.headers["Set-Cookie"], let pair = set.split(separator: ";").first { cookie = String(pair) }
             exchanges.append(Exchange(method: method, path: path, body: body, status: answer.status))
@@ -198,6 +221,7 @@ public final class KitBrowser {
             let shown = Page(path: path, status: answer.status, html: answer.body)
             page = shown
             values = [:]
+            files = [:]
             return shown
         }
         throw Failure(description: "too many redirects from \(path)")

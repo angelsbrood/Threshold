@@ -192,6 +192,7 @@ public final class OutlineScreen: Screen {
             }
         }
         let samePage = !navigated && page.path == read?.path
+        if !samePage { pagesSeen += 1 }
         let built: OutlineBuilder.Built
         do {
             built = try OutlineBuilder.build(page.elements, list: list, typed: typed, firstID: nextID,
@@ -208,6 +209,16 @@ public final class OutlineScreen: Screen {
     }
 
     private var lastNavigated = false
+
+    /// How many pages the agent saw outlined: each new page read, not a page drawn again after a
+    /// scroll or a click that stays on it (the card's "an outline of N pages", milestone 8, C5).
+    public private(set) var pagesSeen = 0
+
+    /// The read's index of the link or button Threshold chose on the page, if any: the one the
+    /// agent follows to go on.
+    public var chosenByThreshold: Int? {
+        read?.elements.firstIndex { $0.handled == .chosenByThreshold && ($0.kind == .link || $0.kind == .button) }
+    }
 
     /// A new page opens at its top, unless Threshold chose a link or button on it: then it opens
     /// with that row in view, so the agent needn't scroll for it (P4: Claude scrolled a times page

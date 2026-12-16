@@ -4,6 +4,7 @@ import Fields
 import Foundation
 import Handoff
 import Loop
+import MockKit
 import MockShop
 import Providers
 
@@ -69,8 +70,12 @@ struct RunHandoff {
         self.options = options
         self.textRecognition = textRecognition
         witness = Witness(authorizer)
+        if let kit = endpoint.kit { witness.digest = { kit.digest($0) } }
         log = try HandoffLog(url: run.out.appending(path: "handoff.jsonl"))
     }
+
+    /// Each piece of the person's own content released, by its keyed digest (C5).
+    var contentDigests: [ReleaseContentKind: String] { witness.contentDigests }
 
     /// Whether anything still holds the release. Once the handoff has ended, nothing should.
     var releaseStillReferenced: Bool { witness.release != nil }
@@ -464,6 +469,12 @@ final class Witness: Authorizer {
     private(set) var approvals: [Authorization] = []
     /// Called once each release is approved, before it's handed on (`--change-cart`).
     var afterApproval: (@MainActor () async -> Void)?
+    /// The endpoint's keyed digest (milestone 8, C5: a kit site's, under its own in-memory key),
+    /// for the person's own released content; nil, none is kept.
+    var digest: (@Sendable (Data) -> String)?
+    /// Each released piece's keyed digest, by kind: what the run compares with the endpoint's
+    /// record of it. Never the words.
+    private(set) var contentDigests: [ReleaseContentKind: String] = [:]
 
     init(_ authorizer: any Authorizer) {
         self.authorizer = authorizer
@@ -477,6 +488,11 @@ final class Witness: Authorizer {
         let release = try await authorizer.authorize(request)
         self.release = release
         approvals.append(release.authorization)
+        if let digest {
+            for kind in release.authorization.content ?? [] {
+                if let piece = release.content(kind) { contentDigests[kind] = digest(Data(piece.text.utf8)) }
+            }
+        }
         await afterApproval?()
         return release
     }

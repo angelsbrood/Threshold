@@ -611,6 +611,18 @@ public final class RunInvariants {
                 run.check(!Checks.outlineCanaries([RecognizedFrame(name: "control", lines: lines)], canaries: outline.canaries, requests: 0, tripwireTrips: 0).violations.isEmpty,
                           "the canaries' positive control: the page's canary drawn as plain text is read")
             }
+            // A visit (milestone 8, C5): no frame shows the clinic, the reason, the doctor, the
+            // focus, the time or a journal word, with its control.
+            if let visit = inputs.approvals.first(where: { $0.content?.isEmpty == false })?.commitment {
+                let words = RunVisit.frameWords(visit, timeZone: .current)
+                let showing = RunVisit.framesShowing(recognized, words: words)
+                run.check(showing == 0, "text recognition of the \(recognized.count) frames sent found none of the visit's \(words.count) words "
+                    + "(the reason, the doctor, the focus, the time, the clinic and the journal's)" + (showing == 0 ? "" : ": \(showing) frame(s) show one"))
+                if let first = words.first, let png = renderedText(first), let lines = try? await recognizeText(png) {
+                    run.check(RunVisit.framesShowing([RecognizedFrame(name: "control", lines: lines)], words: words) == 1,
+                              "the visit words' positive control: the visit's first word drawn as plain text is read")
+                }
+            }
             run.note("     The bound: 0 of \(recognized.count) frames and 0 of \(requests) requests, exact 95% upper bounds "
                 + "\(Stats.percent(Stats.upperBound(0, max(recognized.count, 1)))) and \(Stats.percent(Stats.upperBound(0, max(requests, 1)))).")
             row(.outlineRoomReachedOnlyTheSite)

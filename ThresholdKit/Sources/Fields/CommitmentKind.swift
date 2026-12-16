@@ -27,8 +27,13 @@ public struct CommitmentKind: Sendable, Equatable, Codable {
     public var words: Words
     /// How the phone shows it.
     public var sheet: Sheet
+    /// The person's own content a release for it carries beside the values (milestone 8, C5),
+    /// which the phone makes: a visit's note and journal summary. Nil for none.
+    public var content: [ReleaseContentKind]?
 
-    public init(kind: Commitment.Kind, slots: [Slot], count: CountRule, fills: Set<AutofillField>, words: Words, sheet: Sheet) {
+    public init(kind: Commitment.Kind, slots: [Slot], count: CountRule, fills: Set<AutofillField>, words: Words, sheet: Sheet,
+                content: [ReleaseContentKind]? = nil) {
+        self.content = content
         self.kind = kind
         self.slots = slots
         self.count = count
@@ -310,13 +315,15 @@ public struct CommitmentKind: Sendable, Equatable, Codable {
 /// kind, or one read from JSON.
 public enum CommitmentKinds {
     private static let registry = Mutex<[Commitment.Kind: CommitmentKind]>(
-        Dictionary(uniqueKeysWithValues: (builtIn + access).map { ($0.kind, $0) }))
+        Dictionary(uniqueKeysWithValues: (builtIn + access + outlined).map { ($0.kind, $0) }))
 
     /// The kinds this build ships with.
     public static let builtIn: [CommitmentKind] = [order, booking, message, form, change, answer]
     /// The steps of a task released like a commitment (milestone 8, C3): the sign-in. Never a
     /// task's kind, so no register, route or set holds them.
     public static let access: [CommitmentKind] = [signIn]
+    /// The kinds a site behind an outline commits to (milestone 8, C5): the clinic's visit.
+    public static let outlined: [CommitmentKind] = [visit]
 
     /// The registered descriptor for `kind`, or nil.
     public static func descriptor(_ kind: Commitment.Kind) -> CommitmentKind? {
@@ -437,6 +444,31 @@ extension CommitmentKinds {
         sheet: .init(title: "Sign in to {at|host}?", header: "Sign-in", held: "This stays open for {countdown}.",
                      nothingSent: "Nothing was sent to {at|host}.", notSent: "Not signed in. {at|host} got nothing.",
                      expired: "This sign-in expired.", completed: "Signed in to {at|host} with Face ID.", block: "The sign-in: {summary}."))
+
+    /// A visit booked on a patient portal (DESIGN-Outline, section 8.2): the reason, the provider
+    /// with their focus, the time, at the clinic; filled with a contact. The phone sends the
+    /// person's note and their journal's summary with it, which no descriptor holds.
+    public static let visit = CommitmentKind(
+        kind: .visit,
+        slots: [
+            Slot(Commitment.Role.line, .line, required: true, quantity: .absent, report: .init(.named, noun: "reason"),
+                 shown: .init(.named, id: "release.visit.reason", phrase: .named)),
+            Slot(Commitment.Role.subject, .text, required: true, report: .init(.value, noun: "provider", prefix: "with "),
+                 shown: .init(.value, label: "With", id: "release.visit.with", phrase: .value, template: "with {value}")),
+            Slot(Commitment.Role.focus, .text, report: .init(.value, noun: "focus"),
+                 shown: .init(.value, label: "Focus", id: "release.visit.focus")),
+            Slot(Commitment.Role.when, .time, required: true, named: false, report: .init(.value, noun: "time"),
+                 shown: .init(.value, label: "When", id: "release.visit.when", phrase: .time)),
+            Slot(Commitment.Role.at, .party, report: .init(.value, noun: "clinic", prefix: "at "),
+                 shown: .init(.value, label: "Where", id: "release.visit.at", phrase: .value, template: "at {value}")),
+        ],
+        count: .init(.presence, Commitment.Role.when),
+        fills: AutofillField.contact,
+        words: .init(article: "a visit", holder: "the clinic's", holds: "visit", approved: "the visit approved"),
+        sheet: .init(title: "Book this visit with {at|host}?", header: "Visit", held: "{at|host} holds this time for {countdown}.",
+                     nothingSent: "Nothing was sent to {at|host}.", notSent: "Not booked. {at|host} got nothing.",
+                     expired: "{at|host} stopped holding this time.", completed: "Booked {summary}.", block: "The visit: {summary}."),
+        content: [.note, .summary])
 
     /// A cancellation or a change to something existing, by its reference: what the reference
     /// holds, the reference, the change, and the new time for a move; filled with a name and a

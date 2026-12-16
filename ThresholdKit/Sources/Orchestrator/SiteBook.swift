@@ -32,14 +32,18 @@ public struct SiteBook: Sendable {
     public func family(_ host: String, expect: KitExpect? = nil, variant: String? = nil) throws -> GroundFamily {
         guard let site = sites.first(where: { $0.descriptor.host == host }) else { throw Refusal(description: "the site book has no \(host)") }
         if let original = Self.originals[host] { return original }
-        guard let spec = site.spec else { throw Refusal(description: "\(host) has no spec") }
+        guard var spec = site.spec else { throw Refusal(description: "\(host) has no spec") }
+        // A patient portal (C5) is behind the synthetic household's account, which the phone's
+        // sign-ins compartment holds.
+        if spec.portal != nil, spec.account == nil { spec.account = .household }
         return try .kit(spec, expect: expect, variant: variant)
     }
 
-    /// The development book: the kit's development sites and the three originals, from an
-    /// `Eval` folder (the repository's, or the copy bundled in Threshold for macOS).
+    /// The development book: the kit's development sites, the outlined sites (milestone 8, C5:
+    /// the clinic's portal) and the three originals, from an `Eval` folder (the repository's, or
+    /// the copy bundled in Threshold for macOS).
     public static func development(_ eval: URL) throws -> SiteBook {
-        try load([eval.appending(path: "scenarios"), eval.appending(path: "originals")])
+        try load([eval.appending(path: "scenarios"), eval.appending(path: "originals"), eval.appending(path: "outlined")])
     }
 
     /// One scenario file, as far as the book reads it.

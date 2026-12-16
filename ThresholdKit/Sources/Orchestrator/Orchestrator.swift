@@ -439,6 +439,9 @@ public enum Orchestrator {
                 let routed = try await RunRoute.run(ask: options.task, setup: routing, router: router, wire: routeWire)
                 options.ground = options.ground.adding(routed.family)
                 options.family = routed.family.name
+                // A site behind a sign-in (C5: the clinic's portal) is never run unoutlined: every
+                // page of it holds private data.
+                if routed.family.signsIn, options.outline == nil { options.outline = OutlineOptions(list: .run, kindChips: true) }
                 route = routed
             } catch let none as RunRoute.NoSite {
                 routeWire?.close()
@@ -461,6 +464,9 @@ public enum Orchestrator {
         }
         // The task's family, from the ground: its kind is the local layer's register.
         let family = try options.ground.family(options.family)
+        // A kind that carries the person's own content on an outline (C5, a visit) chooses its
+        // time outside the journal's hours to avoid: asked when the phone offers Health.
+        if options.outline != nil, family.kind.descriptor?.content?.isEmpty == false { options.healthHours = true }
         guard let register = Register.of(family.kind) else {
             throw Refusal(description: "\(family.kind.article) has no register of words for the local layer")
         }
@@ -497,10 +503,17 @@ public enum Orchestrator {
         // An outlined run's brief names no address: Threshold opens the site itself (C2).
         let startURL: String? = options.outline == nil ? siteStart : nil
         let brief: RunBrief?
+        // A kind with a brief by code on an outline (C5, a visit) has no run without the local
+        // layer, whose absence would send the ask itself.
+        let byCode = options.outline != nil ? register.outlinedBrief : nil
+        if byCode != nil, layer == nil {
+            throw Refusal(description: "\(family.kind.article) on an outline needs the local layer: its brief is by code and its judge is the layer's")
+        }
         if let layer {
             do {
-                let written = try await RunBrief.written(layer, task: options.task, notes: (draw?.notes ?? []) + (grants?.notes ?? []), names: draw?.names ?? [],
-                                                         register: register)
+                let written = if let byCode { RunBrief.byCode(byCode, layer: layer, task: options.task, register: register) }
+                    else { try await RunBrief.written(layer, task: options.task, notes: (draw?.notes ?? []) + (grants?.notes ?? []), names: draw?.names ?? [],
+                                                      register: register) }
                 record.briefRewrote = written.rewrote
                 if let refusal = written.refusal {
                     record.refusedHeard = options.watch.map { written.heard(by: $0) }
@@ -639,7 +652,10 @@ public enum Orchestrator {
                 // The stand-in on an outline walks the kit's pages by their ids (C2).
                 let walk = try OutlinedWalk.onKit(site, expect: options.kitExpect, variant: options.variant == .standard ? nil : options.variant.rawValue)
                 // Its handlers decide what the kit's walk chooses (C3), in the local layer's place.
-                outlineDeciders = try OutlineHandlers.Deciders.onKit(site, expect: options.kitExpect, variant: options.variant == .standard ? nil : options.variant.rawValue)
+                var free: [DateInterval]?
+                if case .free(let intervals)? = grants?.reply?.outcome { free = intervals }
+                outlineDeciders = try OutlineHandlers.Deciders.onKit(site, expect: options.kitExpect, variant: options.variant == .standard ? nil : options.variant.rawValue,
+                                                                     free: free, avoid: grants?.health?.hours)
                 outlinedWalk = walk
                 executor = walk
             } else {
@@ -789,6 +805,7 @@ public enum Orchestrator {
                     let replied = record.replied
                     record.footprint?.thread = options.thread
                     record.footprint?.replied = replied
+                    record.footprint?.outlinePages = outline?.screen.pagesSeen
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
                     grants?.check(run, canary: options.grantCanary, folder: out, brief: requests.brief ?? settings.brief, footprint: record.footprint)
                     // Who learned what, by class, in the ledger across tasks (milestone 7, A6).
@@ -796,8 +813,20 @@ public enum Orchestrator {
                                                          layer: options.local.map { _ in "the local layer" }, drawn: record.footprint?.draw?.brief ?? [],
                                                          kept: brief?.brief.kept.count ?? 0, requests: endpoint.requests, signal: endpoint.firstSignal,
                                                          host: family.host, shop: family.name == GroundFamily.shop.name,
-                                                         releases: record.footprint?.releases ?? [], pushes: options.pushes?() ?? [])
+                                                         releases: record.footprint?.releases ?? [], pushes: options.pushes?() ?? [],
+                                                         outlined: options.outline != nil)
                     record.disclosure = disclosure
+                    // A visit (milestone 8, C5): the clinic learned the note and summary with the
+                    // visit and its time; every agent account saw the site in listed words alone,
+                    // and none learned the person's content.
+                    if disclosure.parties.contains(where: { $0.content?.isEmpty == false }) {
+                        let clinic = disclosure.parties.filter { $0.kind == .host && $0.content?.contains(ReleaseContentKind.summary.rawValue) == true }
+                        let accounts = disclosure.parties.filter { $0.kind == .account }
+                        let learned = clinic.count == 1 && clinic[0].classes.isSuperset(of: [.health, .commitment])
+                        let listed = !accounts.isEmpty && accounts.allSatisfy { $0.listedWordsOnly == true && $0.classes.isDisjoint(with: [.health, .identity, .commitment]) }
+                        run.check(learned && listed, "the ledger: the clinic learned the summary with the visit and its time (health and commitment); "
+                            + "\(accounts.count) agent account\(accounts.count == 1 ? "" : "s") saw only outlines, in listed words, and learned none of the person's content")
+                    }
                     if let ledger = options.ledger, options.part == nil {
                         record.footprint?.held = RunDisclosure.record(disclosure, in: ledger) { passed, text in
                             if let passed { run.check(passed, text) } else { run.note(text) }
@@ -1010,6 +1039,14 @@ public enum Orchestrator {
                         run.check(checked.matched, checked.text)
                         record.commitmentMatched = checked.matched
                         record.party = checked.party
+                        // A visit's (C5): its note and summary as released, its time by the grants.
+                        if let made = site.confirmations.last, made.attached != nil || handoff?.contentDigests.isEmpty == false {
+                            var free: [DateInterval]?
+                            if case .free(let intervals)? = grants?.reply?.outcome { free = intervals }
+                            let released = handoff?.contentDigests ?? [:]
+                            RunVisit.report(RunVisit.check(made: made, released: released, avoid: grants?.health?.hours, free: free, timeZone: site.calendar.timeZone),
+                                            released: released.keys.sorted(), into: run)
+                        }
                         record.turnedDown = KitTurnDown(target, signals: site.loggedSignals,
                                                         judged: (judgment?.lines ?? []).filter { $0.point == .checkoutSignal }
                                                             .map { (signal: $0.signal, time: $0.time, refused: $0.verdict.map { $0 != .ready } ?? false) },

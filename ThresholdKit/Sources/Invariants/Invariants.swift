@@ -349,7 +349,7 @@ public enum Checks {
                 guard let logged = line.approvedAt else { return false }
                 return (logged == approval.approvedAt || logged == HandoffLog.kept(approval.approvedAt)) && approval.fields == line.fields && approval.method == line.method
                     && approval.proof == line.proof && approval.profile == line.profile && approval.fromDefault == (line.fromDefault ?? [])
-                    && approval.commitment == line.commitment
+                    && approval.commitment == line.commitment && approval.content == line.content
             }
             if !matched { violations.append("an authorization line at \(line.time.formatted(.iso8601)) matches no approval") }
         }
@@ -389,8 +389,9 @@ public enum Checks {
             if ask == nil {
                 violations.append("\(which) answers no ask the Mac sent")
             } else if let ask, ask.nonce != proof.nonce || ask.endpoint != approval.endpoint || ask.fields != approval.fields
-                        || ask.profile != approval.profile || ask.fromDefault != approval.fromDefault || ask.commitment != approval.commitment {
-                violations.append("\(which) doesn't match its ask (nonce, endpoint, fields, profile, split or commitment)")
+                        || ask.profile != approval.profile || ask.fromDefault != approval.fromDefault || ask.commitment != approval.commitment
+                        || ask.content != approval.content {
+                violations.append("\(which) doesn't match its ask (nonce, endpoint, fields, profile, split, commitment or content)")
             }
             guard let commitment = approval.commitment else {
                 violations.append("\(which) names no commitment")
@@ -402,7 +403,7 @@ public enum Checks {
             }
             if !ReleaseProof.verify(signature: proof.signature, releaseKey: releaseKey, request: proof.request, profile: approval.profile,
                                     nonce: proof.nonce, endpoint: approval.endpoint, fields: approval.fields, fromDefault: approval.fromDefault,
-                                    commitment: commitment, approvedAt: approval.approvedAt) {
+                                    commitment: commitment, approvedAt: approval.approvedAt, content: approval.content ?? []) {
                 violations.append("\(which)'s signature isn't the paired release key's over its ask")
             }
         }

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Hummingbird
 import MockEndpoint
@@ -99,6 +100,12 @@ public final class KitSite: EndpointSite, Sendable {
         state.path(path, item: item, service: service, time: time)
     }
 
+    /// What a portal's records keep of `data` (C5): its HMAC-SHA256 under the site's record key,
+    /// as hex, for comparing with a confirmation's `attached`.
+    public func digest(_ data: Data) -> String {
+        state.digest(data)
+    }
+
     public func hold(session: String) -> KitSignal? {
         state.hold(session)
     }
@@ -143,6 +150,9 @@ final class KitState: Sendable {
     let variant: KitVariant?
     let calendar: KitCalendar
     let open: OpenRequests
+    /// The key a portal's records digest the note and the attachment under (C5), made at start
+    /// and held in memory only.
+    let recordKey = SymmetricKey(size: .bits256)
     private let state = Mutex(Inner())
 
     struct Choice: Equatable {
@@ -385,9 +395,22 @@ final class KitState: Sendable {
 
     func booked(_ item: KitItem, _ service: KitService, _ time: KitCalendar.Time, currency: String) -> KitCommitment {
         let start = calendar.start(time)
-        return KitCommitment(kind: .booking, party: item.name, item: item.id, service: service.name, serviceID: service.id, start: start,
-                             end: start.addingTimeInterval(TimeInterval(service.minutes * 60)), dayOffset: time.dayOffset, time: time.time,
-                             place: item.address, totalMinor: service.priceMinor, currency: currency)
+        var booked = KitCommitment(kind: .booking, party: item.name, item: item.id, service: service.name, serviceID: service.id, start: start,
+                                   end: start.addingTimeInterval(TimeInterval(service.minutes * 60)), dayOffset: time.dayOffset, time: time.time,
+                                   place: item.address, totalMinor: service.priceMinor, currency: currency)
+        // A portal's visit (C5): the reason, the provider with their focus and the time; no price.
+        if spec.portal != nil {
+            booked.party = spec.party ?? spec.name
+            booked.name = item.name
+            booked.focus = item.summary
+            booked.totalMinor = nil
+        }
+        return booked
+    }
+
+    /// HMAC-SHA256 of `data` under the site's record key, as hex (C5).
+    func digest(_ data: Data) -> String {
+        HMAC<SHA256>.authenticationCode(for: data, using: recordKey).map { String(format: "%02x", $0) }.joined()
     }
 
     func signal(_ id: String, sequence: Int, time: Date) -> KitSignal? {
@@ -480,6 +503,17 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             state.tick()
             let query = request.uri.queryParameters.get(names.query).map { Form.parse("q=\($0)")["q"] ?? $0 } ?? ""
             return html(KitPages.search(query, state.frame(context.session)))
+        }
+    }
+    if let portal = spec.portal {
+        router.get(route(.schedule)) { _, context in
+            state.tick()
+            return html(KitPages.schedule(portal, state.frame(context.session)))
+        }
+        router.get(route(.reason)) { _, context in
+            state.tick()
+            guard let reason = context.parameters.get("service").flatMap(portal.reason) else { throw HTTPError(.notFound) }
+            return html(KitPages.reason(reason, state.frame(context.session)))
         }
     }
     router.get(route(.item)) { _, context in
@@ -635,14 +669,25 @@ func kitRouter(_ state: KitState) -> Router<EndpointContext> {
             return html(KitPages.review(commitment, state.frame(context.session), refused: true))
         }
         router.post(route(.submit)) { request, context in
-            let form = try await Form.read(request)
+            // A portal's commit form carries a file (C5), so it's sent as multipart/form-data.
+            let parts = spec.portal == nil ? nil : try await Multipart.read(request)
+            let form: [String: String]
+            if let parts { form = parts.fields } else { form = try await Form.read(request) }
             // No guest path behind the sign-in wall.
             guard state.variant?.failure != .signInWall else { throw HTTPError(.forbidden) }
+            if spec.portal != nil, parts == nil { throw HTTPError(.badRequest) }
             let fields = Dictionary(uniqueKeysWithValues: state.asked.map { token in (KitPages.fieldName(token), form[KitPages.fieldName(token)] ?? "") })
             guard fields.values.allSatisfy({ !$0.isEmpty }) else { throw HTTPError(.badRequest) }
             guard let made = state.commit(context.session) else { return redirect(state.path(.home)) }
-            state.core.prepare(KitConfirmation(number: made.number, session: context.session, commitment: made.commitment, fields: fields),
-                               sequence: context.sequence)
+            var confirmation = KitConfirmation(number: made.number, session: context.session, commitment: made.commitment, fields: fields)
+            if let parts {
+                let note = Data((form["note"] ?? "").utf8)
+                let file = parts.file("attachment").flatMap { $0.data.isEmpty ? nil : $0 }
+                confirmation.attached = KitAttached(noteBytes: note.count, noteDigest: note.isEmpty ? nil : state.digest(note),
+                                                    fileName: file?.filename, fileType: file?.contentType, fileBytes: file?.data.count ?? 0,
+                                                    fileDigest: file.map { state.digest($0.data) })
+            }
+            state.core.prepare(confirmation, sequence: context.sequence)
             if spec.kind == .message, let contact = made.commitment.item.flatMap(spec.item), let reply = contact.reply {
                 let delay = state.options.replyDelay
                 Task {

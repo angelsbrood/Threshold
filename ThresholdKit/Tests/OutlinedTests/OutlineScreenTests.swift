@@ -99,6 +99,7 @@ struct OutlineScreenTests {
         let image = try await screen.screenshot()
         #expect(screen.drawn.last == Self.hash(image.png) && screen.drawn.count == 2)
         #expect(screen.steps.map(\.act) == [.click])
+        #expect(screen.pagesSeen == 2, "the card's count: two pages seen, each once (milestone 8, C5)")
     }
 
     @Test("Refused: a point on no actionable element, other clicks, a drag, keys outside the outline's")
@@ -173,6 +174,7 @@ struct OutlineScreenTests {
         try await screen.act(.scroll(x: 100, y: 100, direction: .down, amount: 1))
         #expect(site.reads == 1 && screen.outline?.window == 0, "seven rows fit in the window: nothing to scroll")
         #expect(screen.drawn.count == 2)
+        #expect(screen.pagesSeen == 1, "a page drawn again after a scroll is still one page seen")
     }
 
     @Test("A page off the site's origin stops the run")

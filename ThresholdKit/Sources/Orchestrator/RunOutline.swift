@@ -235,7 +235,16 @@ public final class OutlinedWalk: StepProvider {
                 }
                 return .toolCall(call)
             case .freeTime(_, let slot, let window):
-                // The first free time in the window, as the date and time handler will pick it.
+                // The time Threshold chose, when its handler chose one (C5: by the grants), as a
+                // model follows it; else the first free time in the window, as the handler picks
+                // it then.
+                if let chosen = screen?.chosenByThreshold, let call = click(atRead: chosen) {
+                    if call.name != "scroll" {
+                        next += 1
+                        visiting = slot
+                    }
+                    return .toolCall(call)
+                }
                 let free = try await page.elementIDs(withPrefix: "time-").compactMap { id -> (String, KitCalendar.Time)? in
                     calendar.time(id: String(id.dropFirst("time-".count))).map { (id, $0) }
                 }.filter { window?.admits(dayOffset: $0.1.dayOffset, time: $0.1.time) ?? true }
@@ -299,7 +308,10 @@ extension OutlineHandlers.Deciders {
     /// walk chooses, as P4's stand-ins did. A choice is the walk's item or service by its name,
     /// a time the first free one the scenario's window admits; nothing else is decided.
     @MainActor
-    public static func onKit(_ site: KitSite, expect: KitExpect?, variant: String?) throws -> OutlineHandlers.Deciders {
+    ///
+    /// With the run's grants (C5), a time is chosen as a model's run chooses it: by code, from the
+    /// calendar's free time and outside the journal's hours to avoid.
+    public static func onKit(_ site: KitSite, expect: KitExpect?, variant: String?, free: [DateInterval]? = nil, avoid: HourRange? = nil) throws -> OutlineHandlers.Deciders {
         let spec = site.spec
         let chosen = variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
         guard let target = expect ?? KitWalk.intended(spec, variant: chosen) else {
@@ -310,6 +322,9 @@ extension OutlineHandlers.Deciders {
         let calendar = site.calendar
         let window = target.window
         return OutlineHandlers.Deciders(pick: { choice in
+            if choice.kind == .dateAndTime, free != nil || avoid != nil {
+                return OutlineSlots.pick(choice.whens, free: free, avoid: avoid, timeZone: calendar.timeZone).map { OutlineHandlers.Pick(index: $0, by: .code) }
+            }
             if choice.kind == .dateAndTime {
                 let times = choice.whens.enumerated().compactMap { place, when in when.flatMap(calendar.time(stated:)).map { (place, $0) } }
                 let free = times.filter { window?.admits(dayOffset: $0.1.dayOffset, time: $0.1.time) ?? true }

@@ -43,6 +43,15 @@ public protocol FillerPage: AnyObject {
     func submit(_ form: PageForm, timeout: Duration) async throws -> EndpointAnswer
     /// Lets the page go. It never fails.
     func close() async
+    /// The person's own released content put into `control` (milestone 8, C5): a note typed into
+    /// its note box, a summary set as its file. Throws when it doesn't hold.
+    func put(_ content: ReleasedContent, into control: FormControl) async throws
+}
+
+extension FillerPage {
+    public func put(_ content: ReleasedContent, into control: FormControl) async throws {
+        throw FillerPageError(description: "this page takes no content of the person's own")
+    }
 }
 
 /// A form and its controls, in order.
@@ -364,15 +373,16 @@ public final class Filler {
         let plan = FieldPlan(controls: form.controls, answerable: authorizer.answerable, fulfilment: fulfilment)
         var planned = entry(.form)
         planned.forms = forms.count
-        planned.controls = notes(form, plan, filled: false)
+        planned.controls = notes(form, plan, filled: false, content: contentControls(form))
         planned.fields = plan.fields
         planned.unanswered = plan.unanswered
         log.append(planned)
         // The field check, before anything is asked or released.
         if let refusal = check(form, plan) { return .refused(refusal) }
 
+        let content = contentControls(form)
         do {
-            return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: commitment)) { release in
+            return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: commitment, content: content.map(\.kind))) { release in
                 self.release = release
                 var approved = entry(.authorization)
                 approved.fields = release.authorization.fields
@@ -382,9 +392,10 @@ public final class Filler {
                 approved.commitment = release.authorization.commitment
                 approved.approvedAt = release.authorization.approvedAt
                 approved.proof = release.authorization.proof
+                approved.content = release.authorization.content
                 log.append(approved)
                 if let refusal = try await held(release) { return .refused(refusal) }
-                return try await fillAndSubmit(page, form, plan, release)
+                return try await fillAndSubmit(page, form, plan, release, content: content)
             }
         } catch let error where release == nil && !(error is CancellationError) {
             // The authorizer said no; nothing was released.
@@ -405,20 +416,29 @@ public final class Filler {
     }
 
     /// 4–6. Fill, read back, the local frame, submit.
-    private func fillAndSubmit(_ page: any FillerPage, _ form: PageForm, _ plan: FieldPlan, _ release: Release) async throws -> Outcome {
+    private func fillAndSubmit(_ page: any FillerPage, _ form: PageForm, _ plan: FieldPlan, _ release: Release,
+                               content: [(kind: ReleaseContentKind, control: FormControl)] = []) async throws -> Outcome {
         let fills: [Fill]
         do {
             fills = try plan.fills(from: release)
         } catch {
             return .refused(.cannotFill(error.refusals.map { "\($0.control.autocomplete ?? $0.control.type): \($0.reason)" }))
         }
+        let pieces = content.compactMap { asked in release.content(asked.kind).map { (piece: $0, control: asked.control) } }
+        guard pieces.count == content.count else {
+            return .refused(.cannotFill(content.filter { release.content($0.kind) == nil }.map { "\($0.control.type): the release held no \($0.kind.rawValue)" }))
+        }
 
         let started = ContinuousClock.now
         for fill in fills {
             try await page.fill(fill)
         }
+        // The person's own content (C5), into its controls, in Threshold's room only.
+        for (piece, control) in pieces {
+            try await page.put(piece, into: control)
+        }
         var filled = entry(.filled)
-        filled.controls = notes(form, plan, filled: true)
+        filled.controls = notes(form, plan, filled: true, content: content)
         filled.milliseconds = started.duration(to: .now).wholeMilliseconds
         log.append(filled)
 
@@ -461,9 +481,28 @@ public final class Filler {
         HandoffLog.Entry(stage: stage, time: now())
     }
 
+    /// The person's own content the commitment's kind takes (C5), and the form's control for each:
+    /// its one shown note box for the note, its one shown file control for the summary. None
+    /// for a kind that takes none, which is every kind but a visit's.
+    func contentControls(_ form: PageForm) -> [(kind: ReleaseContentKind, control: FormControl)] {
+        let kinds = commitment?.kind.descriptor?.content ?? []
+        guard !kinds.isEmpty else { return [] }
+        let boxes = form.controls.filter { $0.type == "textarea" && $0.isShown }
+        let files = form.controls.filter { $0.type == "file" && $0.isShown }
+        var found: [(kind: ReleaseContentKind, control: FormControl)] = []
+        if kinds.contains(.note), boxes.count == 1 { found.append((.note, boxes[0])) }
+        if kinds.contains(.summary), files.count == 1 { found.append((.summary, files[0])) }
+        return found
+    }
+
     /// Each control of the form, by its token: planned (or filled), or left empty and why.
-    private func notes(_ form: PageForm, _ plan: FieldPlan, filled: Bool) -> [HandoffLog.ControlNote] {
+    private func notes(_ form: PageForm, _ plan: FieldPlan, filled: Bool,
+                       content: [(kind: ReleaseContentKind, control: FormControl)] = []) -> [HandoffLog.ControlNote] {
         form.controls.map { control in
+            if let asked = content.first(where: { $0.control.id == control.id }) {
+                return HandoffLog.ControlNote(token: control.autocomplete, type: control.type,
+                                              result: filled ? "filled with the released \(asked.kind.rawValue)" : "planned for the released \(asked.kind.rawValue)")
+            }
             if plan.entries.contains(where: { $0.control.id == control.id }) {
                 return HandoffLog.ControlNote(token: control.autocomplete, type: control.type, result: filled ? "filled" : "planned")
             }

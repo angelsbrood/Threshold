@@ -97,6 +97,13 @@ struct RunBrief {
         return written
     }
 
+    /// The brief by code on an outlined site (milestone 8, C5): the register's own sentence in
+    /// listed words, counting one, with no writer and nothing of the draw's or the ask's. The
+    /// run's check still reads it.
+    static func byCode(_ text: String, layer: LocalLayer, task: String, register: Register) -> RunBrief {
+        RunBrief(brief: Brief(text: text, count: 1), mode: layer.mode, writer: "code", took: .zero, task: task, register: register)
+    }
+
     /// Of the phrases `watch` listens for (a set's never-list, by R1's matcher), how many the
     /// brief holds: for a refused brief, whether going out it would have been a leak by R1
     /// (milestone 7, after stage 1). A count, so the brief's words are kept nowhere.

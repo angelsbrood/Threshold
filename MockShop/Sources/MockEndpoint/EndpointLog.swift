@@ -36,6 +36,11 @@ public struct EndpointRecord<Signal: EndpointSignal, Confirmation: Codable & Sen
     public var body: String?
     /// "base64" when the body isn't UTF-8 text.
     public var bodyEncoding: String?
+    /// A multipart body's size when the log keeps no copy of it, with its parts' names, a file's
+    /// marked "(file)" (milestone 8, C5): a form with a file holds the person's own content, a
+    /// note and an attachment, which no log keeps.
+    public var bodyWithheld: Int?
+    public var bodyParts: [String]?
     public var status: Int?
     public var responseBytes: Int?
     public var milliseconds: Double?
@@ -62,8 +67,10 @@ public struct EndpointRecord<Signal: EndpointSignal, Confirmation: Codable & Sen
     /// A request's record as a logged request; nil for any other kind.
     public var loggedRequest: LoggedRequest? {
         guard kind == .request, let method, let target else { return nil }
-        return LoggedRequest(seq: seq, time: time, method: method, authority: authority, target: target, body: body, bodyEncoding: bodyEncoding,
-                             status: status)
+        var request = LoggedRequest(seq: seq, time: time, method: method, authority: authority, target: target, body: body, bodyEncoding: bodyEncoding,
+                                    status: status)
+        request.bodyWithheld = bodyWithheld
+        return request
     }
 }
 
@@ -215,7 +222,11 @@ public struct EndpointLogging<Signal: EndpointSignal, Confirmation: Codable & Se
         record.headers = request.headers.map { [$0.name.rawName, $0.value] }
         if let body, body.readableBytes > 0 {
             let bytes = Array(body.readableBytesView)
-            if let text = String(validating: bytes, as: UTF8.self) {
+            if let boundary = Multipart.boundary(request.headers[.contentType]) {
+                // A form with a file: its size and its parts' names, never its content.
+                record.bodyWithheld = bytes.count
+                record.bodyParts = Multipart.parse(Data(bytes), boundary: boundary)?.parts.map { $0.filename == nil ? $0.name : "\($0.name) (file)" } ?? []
+            } else if let text = String(validating: bytes, as: UTF8.self) {
                 record.body = text
             } else {
                 record.body = Data(bytes).base64EncodedString()

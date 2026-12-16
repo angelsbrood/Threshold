@@ -78,7 +78,7 @@ let package = Package(
         // Grants (milestone 6): one narrow capability on a broad source for one task, its typed
         // answer with no text, and the broker's log of counts. Foundation only, so the iPhone app
         // builds it, and the Mac checks what comes back with the same types.
-        .target(name: "Grants"),
+        .target(name: "Grants", dependencies: ["Fields"]),
 
         // VM lifecycle through Virtualization, and the host end of the socket.
         .target(name: "CleanRoom", dependencies: ["Envelope", "Scanning"]),

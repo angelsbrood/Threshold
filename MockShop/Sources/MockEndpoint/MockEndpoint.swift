@@ -112,6 +112,8 @@ public struct LoggedRequest: Sendable, Equatable {
     public var body: String?
     /// "base64" when the body isn't UTF-8 text.
     public var bodyEncoding: String?
+    /// A multipart body's size, when the log kept no copy of it (milestone 8, C5).
+    public var bodyWithheld: Int?
     public var status: Int?
 
     public init(seq: Int, time: Date, method: String, authority: String?, target: String, body: String? = nil, bodyEncoding: String? = nil,

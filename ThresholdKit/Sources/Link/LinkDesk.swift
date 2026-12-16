@@ -90,8 +90,9 @@ public actor LinkDesk {
         /// `fromDefault` from the default's, for `commitment`, and waits for its answer, or the
         /// ask's expiry.
         public func ask(endpoint: String, fields: [AutofillField], choice: ReleaseChoice, fromDefault: [AutofillField],
-                        commitment: Commitment) async throws -> Answer {
-            try await desk.ask(task: task.id, endpoint: endpoint, fields: fields, choice: choice, fromDefault: fromDefault, commitment: commitment)
+                        commitment: Commitment, content: [ReleaseContentKind] = []) async throws -> Answer {
+            try await desk.ask(task: task.id, endpoint: endpoint, fields: fields, choice: choice, fromDefault: fromDefault, commitment: commitment,
+                               content: content)
         }
 
         /// Asks the phone for the context compartment, and waits for it, or the ask's expiry
@@ -142,9 +143,12 @@ public actor LinkDesk {
         public let approvedAt: Date
         public let signature: Data
         public let values: [LinkWire.ReleasedValue]
+        /// The person's own content the ask named, made on the phone (milestone 8, C5).
+        public let content: [ReleasedContent]
 
         public init(ask: LinkWire.AuthorizationAsk, profile: UUID, fromDefault: [AutofillField], approvedAt: Date, signature: Data,
-                    values: [LinkWire.ReleasedValue]) {
+                    values: [LinkWire.ReleasedValue], content: [ReleasedContent] = []) {
+            self.content = content
             self.ask = ask
             self.profile = profile
             self.fromDefault = fromDefault
@@ -550,11 +554,11 @@ public actor LinkDesk {
     // MARK: - Requests
 
     fileprivate func ask(task: UUID, endpoint: String, fields: [AutofillField], choice: ReleaseChoice, fromDefault: [AutofillField],
-                         commitment: Commitment) async throws -> Answer {
+                         commitment: Commitment, content: [ReleaseContentKind] = []) async throws -> Answer {
         let nonce = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
         let frame = LinkWire.AuthorizationAsk(request: UUID(), task: task, endpoint: endpoint, fields: fields.sorted(),
                                               profile: choice.profile, label: choice.label, fromDefault: fromDefault.sorted(), commitment: commitment,
-                                              nonce: nonce, expires: Date().addingTimeInterval(window / .seconds(1)))
+                                              nonce: nonce, expires: Date().addingTimeInterval(window / .seconds(1)), content: Set(content).sorted())
         return try await open(frame, request: frame.request, task: task, expires: frame.expires, window: window, waits: true,
                               notice: .asked(frame)) { .authorization($0, frame) }
     }
@@ -657,7 +661,7 @@ public actor LinkDesk {
         }
         _ = take(header.request) { _ in true }
         waiter.resume(returning: Answer(ask: ask, profile: release.profile, fromDefault: release.fromDefault, approvedAt: release.approvedAt,
-                                        signature: release.signature, values: release.values))
+                                        signature: release.signature, values: release.values, content: release.content ?? []))
         return .handled
     }
 

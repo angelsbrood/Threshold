@@ -170,9 +170,13 @@ public struct Footprint: Sendable, Equatable, Codable {
         public var approvedAt: Date
         /// With Face ID on the paired iPhone; false for the stub.
         public var faceID: Bool
+        /// The kinds of the person's own content it carried (milestone 8, C5): a visit's note and
+        /// headache summary. Never the words. Nil for none.
+        public var content: [ReleaseContentKind]?
 
         public init(endpoint: String, profile: UUID, fields: [AutofillField], fromDefault: [AutofillField], commitment: Commitment?,
-                    approvedAt: Date, faceID: Bool) {
+                    approvedAt: Date, faceID: Bool, content: [ReleaseContentKind]? = nil) {
+            self.content = content?.isEmpty == true ? nil : content
             self.endpoint = endpoint
             self.profile = profile
             self.fields = fields
@@ -184,7 +188,7 @@ public struct Footprint: Sendable, Equatable, Codable {
 
         public init(_ approval: Authorization) {
             self.init(endpoint: approval.endpoint, profile: approval.profile, fields: approval.fields, fromDefault: approval.fromDefault,
-                      commitment: approval.commitment, approvedAt: approval.approvedAt, faceID: approval.method == .faceID)
+                      commitment: approval.commitment, approvedAt: approval.approvedAt, faceID: approval.method == .faceID, content: approval.content)
         }
     }
 
@@ -337,7 +341,11 @@ public struct Footprint: Sendable, Equatable, Codable {
         self.answer = answer
     }
 
-    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, replied, thread }
+    /// On a site behind a sign-in (milestone 8, C5), how many pages the agent saw, each as an
+    /// outline in listed words only; nil for a run not outlined.
+    public var outlinePages: Int?
+
+    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, replied, thread, outlinePages }
 
     /// A kind of push this build doesn't know is left out, not a card that fails to decode: the
     /// phone keeps a card a newer Mac sends.
@@ -355,5 +363,6 @@ public struct Footprint: Sendable, Equatable, Codable {
         held = try container.decodeIfPresent([String].self, forKey: .held)
         replied = try container.decodeIfPresent(Date.self, forKey: .replied)
         thread = try container.decodeIfPresent(UUID.self, forKey: .thread)
+        outlinePages = try container.decodeIfPresent(Int.self, forKey: .outlinePages)
     }
 }

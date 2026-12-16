@@ -65,7 +65,7 @@ struct PhoneAuthorizerTests {
     func authorizer(answerable: [AutofillField] = [.name, .email], choice: ReleaseChoice? = nil, releaseKey: Data = key.publicKey.x963Representation,
                     _ result: @escaping @Sendable () throws -> LinkDesk.Answer) -> (PhoneAuthorizer, Asks) {
         let asks = Asks()
-        let authorizer = PhoneAuthorizer(releaseKey: releaseKey, ask: { _, _, choice, fromDefault, order in
+        let authorizer = PhoneAuthorizer(releaseKey: releaseKey, ask: { _, _, choice, fromDefault, order, _ in
             asks.count.withLock { $0 += 1 }
             asks.made.withLock { $0.append((choice, fromDefault)) }
             asks.orders.withLock { $0.append(order) }
@@ -194,7 +194,7 @@ struct PhoneAuthorizerTests {
 
     @Test func itNeverAsksWithNoProfileChosen() async throws {
         let asks = Asks()
-        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, ask: { _, _, _, _, _ in
+        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, ask: { _, _, _, _, _, _ in
             asks.count.withLock { $0 += 1 }
             return Self.answer([.name])
         }, cleared: { _, _ in })

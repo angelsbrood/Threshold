@@ -138,7 +138,7 @@ struct LinkCommand: AsyncParsableCommand {
             let ask = ask
             let kinds = askKinds.split(separator: ",").map { Commitment.Kind(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
             guard !kinds.isEmpty, kinds.allSatisfy({ AskOnce.sample($0) != nil }) else {
-                throw ValidationError("--ask-kinds takes order, booking, message, form, change and signIn")
+                throw ValidationError("--ask-kinds takes order, booking, message, form, change, signIn and visit")
             }
             let askKinds = AskOnce.Kinds(kinds)
             try await Interrupt.cancelling(tag: "link") { try await serve(out: out, port: port, enroll: enroll, ask: ask, askKinds: askKinds, grant: grant, tasks: arrangement, routing: routing) }
@@ -367,6 +367,8 @@ enum AskOnce {
         var endpoint: String
         var fields: [AutofillField]
         var commitment: Commitment
+        /// The person's own content the ask names (milestone 8, C5): a visit's note and summary.
+        var content: [ReleaseContentKind] = []
     }
 
     /// Each committing kind's sample; the order's is milestone 6's.
@@ -391,6 +393,19 @@ enum AskOnce {
             return Sample(endpoint: "http://ferrowyn.threshold.test", fields: [.currentPassword, .username],
                           commitment: Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
                                                                         Commitment.Part(Commitment.Role.subject, .text("a reason, a doctor and a time"))]))
+        case .visit:
+            // The clinic's visit (milestone 8, C5; DESIGN-Outline 8.2): its reason, the doctor
+            // with their focus, the time and the clinic, filled with a phone number, and the note
+            // and headache summary the phone makes from its journal.
+            let morning = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: Date().addingTimeInterval(86_400))!
+            return Sample(endpoint: "http://ferrowyn.threshold.test", fields: [.tel],
+                          commitment: Commitment(kind: .visit, parts: [
+                              Commitment.Part(Commitment.Role.line, .line(Commitment.Line(what: "New concern or symptom", detail: "30 minutes"))),
+                              Commitment.Part(Commitment.Role.subject, .text("Dr. Ada Quillfeather")),
+                              Commitment.Part(Commitment.Role.focus, .text("Headaches and migraine")),
+                              Commitment.Part(Commitment.Role.when, .time(DateInterval(start: morning, duration: 1_800))),
+                              Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
+                          ]), content: [.note, .summary])
         case .change:
             return Sample(endpoint: "http://coastline-rail-changes.threshold.test", fields: [.email, .name],
                           commitment: Commitment(kind: .change, parts: [Commitment.Part(Commitment.Role.subject, .text("Train booking")),
@@ -455,7 +470,7 @@ enum AskOnce {
             return
         }
         let authorizer = PhoneAuthorizer(run: run, releaseKey: releaseKey)
-        let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment)
+        let request = AuthorizationRequest(endpoint: sample.endpoint, fields: sample.fields, commitment: sample.commitment, content: sample.content)
         if kind == .signIn {
             // From the granted compartment's sign-ins entry for the site, checked as any release.
             guard let entry = signIns.first(where: { $0.origin == sample.endpoint }) else {
@@ -490,7 +505,10 @@ enum AskOnce {
                 let signed = authorization.commitment != commitment ? "for ANOTHER \(kind.rawValue)"
                     : kind == .order ? "for the order it asked about (\(commitment.lines.count) lines and the total)"
                     : "for the \(kind.rawValue) it asked about (\(commitment.parts.count) parts)"
-                return "ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key, \(signed)"
+                // The person's own content (C5), by kind, never its words: the proof covers the kinds.
+                let pieces = sample.content.filter { release.content($0).map { !$0.text.isEmpty } ?? false }
+                let content = sample.content.isEmpty ? "" : "; \(pieces.count) of \(sample.content.count) piece(s) of the person's own (\(pieces.map(\.rawValue).joined(separator: ", "))), the signature over their kinds"
+                return "ASK released: \(authorization.method), \(authorization.fields.count) field(s), \(authorization.fromDefault.count) from the default, \(proof), verified against the paired release key, \(signed)\(content)"
             }
             await run.update(.completed, result: "released and checked")
             tell(line)

@@ -90,7 +90,23 @@ final class ReleaseReview: Identifiable {
         ask.commitment.kind == .signIn
     }
 
-    /// The site a sign-in names, as this iPhone's vault names it; the host otherwise.
+    /// A visit's release (milestone 8, C5): it carries the person's own note and headache
+    /// summary, which the sheet shows word for word before Face ID.
+    var carriesContent: Bool {
+        ask.content?.isEmpty == false
+    }
+
+    /// The note and summary as this iPhone made them for the ask; nil until they're made.
+    var content: [ReleasedContent]? {
+        link.contents[ask.request]
+    }
+
+    /// Whether the release can go: a visit's content is made.
+    var ready: Bool {
+        !carriesContent || content != nil
+    }
+
+    /// The site a sign-in or a visit names, as its commitment names it; the host otherwise.
     var site: String {
         ask.commitment.words[Commitment.Role.at] ?? host
     }
@@ -131,9 +147,13 @@ final class ReleaseReview: Identifiable {
     private func sendUnseen() async {
         stage = .checking
         do {
-            let reason = isSignIn
-                ? String(localized: "Sign in to \(site)", comment: "Face ID's reason, when signing in to a site. The variable is the site's name.")
-                : String(localized: "Send your details to \(host)", comment: "Face ID's reason, when sending the details. The variable is the shop's address.")
+            let reason = if isSignIn {
+                String(localized: "Sign in to \(site)", comment: "Face ID's reason, when signing in to a site. The variable is the site's name.")
+            } else if carriesContent {
+                String(localized: "Book with \(site)", comment: "Face ID's reason, when booking a visit and sending its note and summary. The variable is the clinic's name.")
+            } else {
+                String(localized: "Send your details to \(host)", comment: "Face ID's reason, when sending the details. The variable is the shop's address.")
+            }
             let context = try await faceID(reason)
             cover(context)
             stage = .sending
@@ -297,6 +317,9 @@ struct ReleaseSheet: View {
                 } else {
                     AskedCommitment(commitment: review.ask.commitment)
                 }
+                if review.carriesContent, !review.isEnded {
+                    SentWithIt(review: review, agent: agent)
+                }
                 if !review.isSignIn, !review.isEnded, !review.ask.fields.isEmpty {
                     AskedFields(ask: review.ask, stage: review.stage, sources: sources, agent: agent,
                                 show: reachable ? { Task { await review.review() } } : nil)
@@ -436,6 +459,9 @@ extension ReleaseReview.Ending {
     /// the descriptor's; sent and withdrawn, every kind's.
     func words(host: String, kind: Commitment.Kind, site: String? = nil) -> LocalizedStringResource {
         let sheet = kind.descriptor?.sheet
+        if kind.descriptor?.content?.isEmpty == false, self == .sent {
+            return LocalizedStringResource("Booked with \(site ?? host)", comment: "The visit's sheet, a moment after booking. The variable is the clinic's name.")
+        }
         if kind == .signIn {
             let site = site ?? host
             switch self {
@@ -482,6 +508,8 @@ private struct ReleaseActions: View {
                     Group {
                         if review.isSignIn {
                             Text("Don't Sign In", comment: "The sign-in sheet's button: Threshold doesn't sign in, and the site gets nothing.")
+                        } else if review.carriesContent {
+                            Text("Don't Book", comment: "The visit's sheet: nothing is booked, and the clinic gets nothing.")
                         } else {
                             Text("Don't Send")
                         }
@@ -509,13 +537,15 @@ private struct ReleaseActions: View {
                 Group {
                     if review.isSignIn {
                         Label { Text("Sign In with Face ID", comment: "The sign-in sheet's button: Face ID, then Threshold signs in to the site in its own room.") } icon: { Image(systemName: "faceid") }
+                    } else if review.carriesContent {
+                        Label { Text("Book with Face ID", comment: "The visit's sheet: Face ID, then the visit is booked and its note and summary sent.") } icon: { Image(systemName: "faceid") }
                     } else {
                         Label("Send with Face ID", systemImage: "faceid")
                     }
                 }
                     .frame(maxWidth: .infinity)
             }
-            .disabled(!reachable)
+            .disabled(!reachable || !review.ready)
             .accessibilityIdentifier("release.send")
         case .reviewing:
             // "Send" while the details' Face ID still covers it, "Send with Face ID" once it
@@ -531,7 +561,7 @@ private struct ReleaseActions: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .disabled(!reachable)
+            .disabled(!reachable || !review.ready)
             .accessibilityIdentifier("release.send")
         case .checking, .sending:
             Button {} label: {
@@ -541,6 +571,8 @@ private struct ReleaseActions: View {
                         Text("Checking Face ID…")
                     } else if review.isSignIn {
                         Text("Signing In…", comment: "The sign-in sheet's button while the sign-in goes to the Mac.")
+                    } else if review.carriesContent {
+                        Text("Booking…", comment: "The visit's sheet's button while the release goes to the Mac.")
                     } else {
                         Text("Sending…")
                     }
@@ -602,6 +634,60 @@ private struct SignInRows: View {
         }
         return LocalizedStringResource("Threshold fills in what the task needs there. \(site) sees it as a draft. Nothing is booked or sent until you send it with Face ID.",
                                        comment: "The sign-in sheet: what Threshold does on the site, when the ask names no choices. The variable is the site's name.")
+    }
+}
+
+/// What goes with a visit (DESIGN-Outline, section 8.2): the note, word for word, and the
+/// headache summary's lines, made on this iPhone by code from the journal and shown before Face
+/// ID, hidden while Threshold isn't in front; under them, where the summary comes from and what
+/// the agent never saw.
+private struct SentWithIt: View {
+    @Environment(\.scenePhase) private var phase
+    let review: ReleaseReview
+    let agent: LocalizedStringResource
+
+    var body: some View {
+        Section {
+            if let content = review.content {
+                ForEach(content, id: \.kind) { piece in
+                    VStack(alignment: .leading, spacing: 4) {
+                        title(piece.kind)
+                            .font(.subheadline.weight(.semibold))
+                        if phase == .active {
+                            Text(verbatim: shown(piece))
+                        } else {
+                            Text("Hidden")
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("release.content.\(piece.kind.rawValue)")
+                }
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Reading your headache journal…", comment: "The visit's sheet, while the phone makes the note and summary from the journal.")
+                }
+                .accessibilityIdentifier("release.content.reading")
+            }
+        } header: {
+            Text("Sent with it", comment: "The visit's sheet: the header over the note and the summary that go with the booking.")
+        } footer: {
+            Text("The summary comes from your headache journal on this iPhone. \(agent) never saw the clinic, the doctor, the time or anything in your journal.",
+                 comment: "The visit's sheet's footer. The variable is the agent, such as Claude.")
+        }
+    }
+
+    private func title(_ kind: ReleaseContentKind) -> Text {
+        switch kind {
+        case .note: Text("The note, word for word", comment: "The visit's sheet: the note sent to the clinic, shown exactly as it goes.")
+        case .summary: Text("The headache summary", comment: "The visit's sheet: the summary of the headache journal, attached as a file.")
+        }
+    }
+
+    /// The note as it goes; the summary's lines, without its file's title line.
+    private func shown(_ piece: ReleasedContent) -> String {
+        guard piece.kind == .summary else { return piece.text }
+        return piece.text.split(separator: "\n").dropFirst().joined(separator: "\n")
     }
 }
 

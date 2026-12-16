@@ -52,6 +52,7 @@
 		B5A53E13943D4FA29E76B51A /* GrantSim.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8087443DDAB51024B94A7D9 /* GrantSim.swift */; };
 		B5F99A4686E562928A91E8FF /* ThresholdMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */; };
 		B7B591CCACFEEF70C67D1EBE /* TaskRuns.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F0EB2CAA94ED1E9E15EB72 /* TaskRuns.swift */; };
+		BE90DD1A409C4A38C840C605 /* outlined in Resources */ = {isa = PBXBuildFile; fileRef = 0DF1691EA569D3699B5062E7 /* outlined */; };
 		BFA40B5D9446156B13C973BB /* HealthGrantSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7594C7B855D9FC69A514B101 /* HealthGrantSheet.swift */; };
 		C2358C2DF16B3E1684FA70F1 /* TaskActivities.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5FA749769B1388E0E5D8656 /* TaskActivities.swift */; };
 		C835551CDBBFFE142C9AC6F6 /* PairingChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92890C7E4EB87ADDA7492BB5 /* PairingChecks.swift */; };
@@ -106,6 +107,7 @@
 		0017DB308E14BD500F4B46E7 /* CardDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardDetail.swift; sourceTree = "<group>"; };
 		05138B01F034B1EEBA50D2C8 /* Threshold-iOS-UITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = "Threshold-iOS-UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		088EFD4F89B526F0C3B7F925 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		0DF1691EA569D3699B5062E7 /* outlined */ = {isa = PBXFileReference; lastKnownFileType = folder; name = outlined; path = ../Eval/outlined; sourceTree = SOURCE_ROOT; };
 		0F87993802605C5CD9FEB3EF /* ThresholdMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThresholdMac.swift; sourceTree = "<group>"; };
 		111CFAC1C7065C00D883FFB4 /* HealthGrantUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthGrantUITests.swift; sourceTree = "<group>"; };
 		22C17B6BA5C66826AD446394 /* LinkService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkService.swift; sourceTree = "<group>"; };
@@ -218,6 +220,7 @@
 			isa = PBXGroup;
 			children = (
 				95C6DA1387DF2F8A3B6B50ED /* originals */,
+				0DF1691EA569D3699B5062E7 /* outlined */,
 				EDFC710A30CC60FB2E8A9681 /* scenarios */,
 			);
 			name = "Site book";
@@ -487,6 +490,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				8BCCFD778FF2B952ECA2A590 /* originals in Resources */,
+				BE90DD1A409C4A38C840C605 /* outlined in Resources */,
 				8FACA3D6914115118C5BC701 /* scenarios in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

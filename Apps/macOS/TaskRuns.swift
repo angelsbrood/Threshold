@@ -98,11 +98,11 @@ enum TaskRuns {
         return try LocalKey.appGroup(group)
     }
 
-    /// The site book bundled in the app: its development sites and the three originals, read
-    /// once.
+    /// The site book bundled in the app: its development sites, the outlined sites (milestone 8,
+    /// C5) and the three originals, read once.
     private static let book = Result { () throws -> SiteBook in
         guard let resources = Bundle.main.resourceURL else { throw Refusal(description: "the app has no resources") }
-        return try SiteBook.load([resources.appending(path: "scenarios"), resources.appending(path: "originals")])
+        return try SiteBook.load([resources.appending(path: "scenarios"), resources.appending(path: "originals"), resources.appending(path: "outlined")])
     }
 
     /// The route from the switch, read fresh: nil when it's off. A value it doesn't take is

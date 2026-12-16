@@ -62,8 +62,19 @@ extension KitSpec {
             check(items.allSatisfy { $0.priceMinor != nil }, "every item an order can hold needs a price")
         case .booking:
             check(items.allSatisfy { $0.services != nil }, "every provider a booking can be with needs services and hours")
+            // A portal (C5): behind an account, each provider seeing only the portal's reasons, each
+            // reason seen by someone.
+            if let portal {
+                check(!portal.reasons.isEmpty && Set(portal.reasons.map(\.id)).count == portal.reasons.count, "a portal's reasons are empty or share an id")
+                check(portal.reasons.allSatisfy { Kit.isSlug($0.id) && $0.minutes > 0 && !$0.name.isEmpty }, "a portal's reason is malformed")
+                check(items.allSatisfy { ($0.services ?? []).allSatisfy { service in portal.reason(service.id) == service } },
+                      "a provider sees a reason the portal doesn't list, or lists it otherwise")
+                check(portal.reasons.allSatisfy { reason in items.contains { $0.service(reason.id) != nil } }, "a portal's reason has no provider")
+                check(!portal.details.isEmpty, "a portal's welcome shows the person's details")
+            }
         case .message:
             check(fields.isEmpty || fields.allSatisfy({ !$0.isEmpty }), "a message's fill set is malformed")
+            check(portal == nil, "only a booking's site is a portal")
         case .form:
             check(party != nil, "a form's site needs its name as the party")
             check(!(questions ?? []).isEmpty, "a form's site needs its questions")
