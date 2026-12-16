@@ -299,8 +299,10 @@ final class ScenariosEval: EvalReport {
              + (withholdNeeds ? ", \(planned.count - chosen.count) with their needs withheld" : "") + ", \(parallel) at a time"
              + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
 
+        // Under form-asks, each run's draw reads its site from Threshold's own book, by host.
+        let siteBook = local == .omlx && layerModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet) : nil
         let pass = Pass(out: out, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery, plannerEffort: plannerEffort, budget: budget, maxSteps: maxSteps,
-                        room: room, setup: setup, ground: ground, screenCatalog: screenCatalog, outline: outline)
+                        room: room, setup: setup, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook)
         var cut = 0, recorded = 0, finished = 0
         var halted: String?
         try await withThrowingTaskGroup(of: ScenarioLine.self) { group in
@@ -455,6 +457,7 @@ final class ScenariosEval: EvalReport {
         var ground: Ground
         var screenCatalog = false
         var outline: OutlineOptions?
+        var siteBook: SiteBook?
     }
 
     static func run(_ plan: Planned, family: GroundFamily, household read: ScenarioHouseholds.Read, pass: Pass) async -> ScenarioLine {
@@ -474,6 +477,7 @@ final class ScenariosEval: EvalReport {
             run.local = pass.setup
             run.screenCatalog = pass.screenCatalog
             run.outline = pass.outline
+            run.siteBook = pass.siteBook
             if let arrangement = pass.arrangement {
                 try run.arrange(arrangement)
                 run.executorEffort = pass.executorEffort

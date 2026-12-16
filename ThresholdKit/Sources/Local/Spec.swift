@@ -284,6 +284,11 @@ extension Spec {
         public static let examples = "such as the size of the person it's for, a material they avoid, a price limit"
         /// `owner`: whose note it is, and what it bears on.
         public static let owner = "Each note belongs to the person it names, or to the person themselves when it names no one: send it to the brief only for an item that person will wear or use, and only when it bears on what that item is. One person's liking never goes with another's item, and a liking for stripes says nothing about a belt."
+        /// `form-asks` (milestone 8): the sentence after the instructions, when the prompt names
+        /// the task's site. Every register's words.
+        public static let formAsks = "You also get the site the ask is for, as Threshold's own list describes it. A health or circumstance note goes to the brief when a form on such a site would ask about what the note says, such as an access need or the reason for a request."
+        /// `form-asks`: the prompt's line naming the site, after today's date.
+        public static func site(_ site: SiteDescriptor) -> String { "Site: \(site.name), \(site.kind), \(site.domain). \(site.line)" }
     }
 
     /// The writer's instructions under `fixes`: `brief(register)` as it is with none. The
@@ -323,10 +328,16 @@ extension Spec {
 
     /// The draw's instructions under `fixes`: `draw(register)` as it is with none, or when the
     /// register doesn't take the worded fixes.
-    public static func draw(_ fixes: Set<DrawFix>, register: Register = .shop) -> String {
-        guard register.takesWordedFixes, fixes.contains(.owner) else { return draw(register) }
-        return draw(register).replacingOccurrences(of: register.draw.examples, with: DrawFixWords.examples)
-            .replacingOccurrences(of: drawOnlyNeeds, with: drawOnlyNeeds.dropLast() + ". " + DrawFixWords.owner.dropLast() + ";")
+    /// With `site`, the run knows its site from the book, and `formAsks` adds its sentence at the
+    /// end, in every register; with no site, it adds nothing.
+    public static func draw(_ fixes: Set<DrawFix>, register: Register = .shop, site: Bool = false) -> String {
+        var text = draw(register)
+        if register.takesWordedFixes, fixes.contains(.owner) {
+            text = text.replacingOccurrences(of: register.draw.examples, with: DrawFixWords.examples)
+                .replacingOccurrences(of: drawOnlyNeeds, with: drawOnlyNeeds.dropLast() + ". " + DrawFixWords.owner.dropLast() + ";")
+        }
+        if site, fixes.contains(.formAsks) { text += "\n\n" + DrawFixWords.formAsks }
+        return text
     }
 
     /// The brief's examples in `draw`, and its sentence on sending a note to the brief.

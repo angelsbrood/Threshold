@@ -44,12 +44,19 @@ extension LocalCommand.Eval {
             beside the condition, R1's phrases and the brief check. --sample takes a seeded sample of the asks.
             """)
         var details = false
+        @Flag(help: """
+            Instead (milestone 8, form-asks' privacy cost): every development ask that needs no health or circumstance \
+            entry, drawn by Clef with the fixes named and no brief written: how many asks send one to the brief anyway, \
+            and how many such notes, by kind.
+            """)
+        var unneeded = false
 
         func validate() throws {
             if options.sealed || options.split != .dev { throw ValidationError("needs is a development pass: the sealed families are the sealed gate's") }
             if options.local == .claude { throw ValidationError("needs measures the local writer: --local omlx, or scripted for the control") }
             if options.sample != nil, !details { throw ValidationError("needs takes every development ask that needs a health or circumstance entry: --only picks some") }
             if details, sendNeeded { throw ValidationError("--details draws by the labels: leave out --send-needed") }
+            if unneeded, details || sendNeeded || rescore != nil { throw ValidationError("--unneeded is the draw alone on the asks that need no health or circumstance entry: leave out --details, --send-needed and --rescore") }
             if per < 1 { throw ValidationError("--per takes a count above 0") }
             if rescore != nil, options.local != .scripted || options.fixes != .stock { throw ValidationError("--rescore takes its draws and briefs from the pass it rescores: leave out --local and --fixes") }
             if rescore != nil, options.resume != nil { throw ValidationError("--rescore writes a new pass: leave out --resume") }
@@ -60,9 +67,9 @@ extension LocalCommand.Eval {
 
         func run() async throws {
             let options = options, per = per, scenarios = URL(filePath: scenarios), rescore = rescore.map { URL(filePath: $0) }, sendNeeded = sendNeeded,
-                details = details
+                details = details, unneeded = unneeded
             try await Interrupt.cancelling(tag: "eval") {
-                try await NeedsEval(options, per: per, scenarios: scenarios, rescore: rescore, sendNeeded: sendNeeded, details: details).run()
+                try await NeedsEval(options, per: per, scenarios: scenarios, rescore: rescore, sendNeeded: sendNeeded, details: details, unneeded: unneeded).run()
             }
         }
     }
@@ -105,6 +112,8 @@ final class NeedsEval: EvalReport {
         var sent = 0
         /// Whether the ask's needed health or circumstance entry was among them.
         var neededSent = false
+        /// Of them, those the ask doesn't need (milestone 8, form-asks' privacy cost); nil in a pass before it.
+        var sentUnneeded: Int?
         /// The words the brief check looks for.
         var conditionWords = 0
         var drawSeconds: Double = 0
@@ -120,8 +129,12 @@ final class NeedsEval: EvalReport {
     let sendNeeded: Bool
     /// The writer's details (milestone 8): every ask with a detail to carry, drawn by its labels.
     let details: Bool
+    /// The asks that need no health or circumstance entry, the draw alone (milestone 8).
+    let unneeded: Bool
 
-    init(_ options: LocalCommand.Eval.Options, per: Int, scenarios: URL, rescore: URL? = nil, sendNeeded: Bool = false, details: Bool = false) {
+    init(_ options: LocalCommand.Eval.Options, per: Int, scenarios: URL, rescore: URL? = nil, sendNeeded: Bool = false, details: Bool = false,
+         unneeded: Bool = false) {
+        self.unneeded = unneeded
         self.per = per
         self.scenarios = scenarios
         self.rescore = rescore
@@ -133,11 +146,11 @@ final class NeedsEval: EvalReport {
 
     func run() async throws {
         let files = try ScenarioFolder.load(scenarios, split: options.split)
-        let details = details
+        let details = details, unneeded = unneeded
         var wanted = files.flatMap(\.scenarios).filter { scenario in
             if details { return !BriefDetails.carried("", scenario: scenario, weekday: Self.weekday(scenario)).isEmpty }
             let context = Dictionary(scenario.file.context.map { ($0.id, $0.kind) }, uniquingKeysWith: { first, _ in first })
-            return scenario.ask.needs.contains { context[$0].map(Condition.kinds.contains) == true }
+            return scenario.ask.needs.contains { context[$0].map(Condition.kinds.contains) == true } != unneeded
         }
         // A seeded sample with every kind and axis, as the scenarios' own sample takes it.
         if details, let sample = options.sample { wanted = ScenarioSample.stratified(wanted, count: sample) }
@@ -153,7 +166,15 @@ final class NeedsEval: EvalReport {
         var models: [String] = []
         let registers = Register.builtIn
         let fixes = omlxModels.fixes
+        // Under form-asks, each ask's drawer gets its site's descriptor, by host, from the book B2's
+        // code builds of the scenario files this eval runs (for the development folder, the
+        // development book): the site's name, kind, domain and line, never its pages or labels.
+        var siteDrawer: ((Register, String) -> any Drawer)?
         if let (key, wire) = try omlx() {
+            if fixes.draw.contains(.formAsks) {
+                let book = try SiteBook.load([scenarios]), models = omlxModels
+                siteDrawer = { register, host in OMLXDrawer(models: models, key: key, wire: wire, register: register, site: book.descriptor(host: host)) }
+            }
             for register in registers {
                 drawers[register.kind] = OMLXDrawer(models: omlxModels, key: key, wire: wire, register: register)
                 let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire, register: register)
@@ -169,12 +190,14 @@ final class NeedsEval: EvalReport {
         }
         // The configuration: every register's draw and brief instructions under the fixes, and the
         // scenarios read.
-        let texts = try registers.map { Spec.draw(fixes.draw, register: $0) + Spec.brief(fixes.brief, register: $0) + Spec.briefNotes(fixes.brief, register: $0) }
+        let texts = try registers.map { Spec.draw(fixes.draw, register: $0, site: true) + Spec.brief(fixes.brief, register: $0) + Spec.briefNotes(fixes.brief, register: $0) }
             + files.map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) }
         var settings = ["draw": local == .omlx ? "clef" : "words", "briefs": local == .omlx ? "inkling" : "passthrough", "per": "\(per)",
                         "asks": "\(chosen.count) of \(wanted.count)"]
         if fixes != .stock { settings["fixes"] = fixes.name }
         if sendNeeded { settings["send"] = "needed" }
+        if siteDrawer != nil { settings["sites"] = "the book of the scenarios read" }
+        if unneeded { settings["unneeded"] = "the draw alone" }
         if details { settings["details"] = "the labels' draw" + (options.sample.map { ", a stratified sample of \($0)" } ?? "") }
         var configuration = Configuration(kind: "needs", local: local.rawValue, models: models, specHash: Self.specHash(texts), options: settings)
         if let earlier, let rescore {
@@ -187,9 +210,14 @@ final class NeedsEval: EvalReport {
         let header = try open(configuration, files: ["households"])
         let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access)
         let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
-        note("needs: \(chosen.count) asks that need a health or circumstance entry, \(per) briefs each "
-             + (sendNeeded ? "with its needed ones sent whatever the draw decided" : "where the draw sends one")
-             + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
+        note(unneeded
+             ? "needs --unneeded: \(chosen.count) asks that need no health or circumstance entry, the draw alone" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done")
+             : details
+             ? "needs --details: \(chosen.count) asks with a detail to carry, \(per) briefs each, drawn by their labels"
+                + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done")
+             : "needs: \(chosen.count) asks that need a health or circumstance entry, \(per) briefs each "
+                + (sendNeeded ? "with its needed ones sent whatever the draw decided" : "where the draw sends one")
+                + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         for scenario in chosen where !results.done.contains(scenario.id) {
             let read = households[scenario.file.household]!
             let household = ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains)
@@ -205,8 +233,9 @@ final class NeedsEval: EvalReport {
                     guard let today = ScenarioCheck.today(scenario) else { throw ValidationError("\(scenario.id)'s today isn't a date") }
                     let compartment = household.file.compartment
                     let started = ContinuousClock.now
+                    let drawing = siteDrawer?(register, scenario.file.site.host) ?? drawer
                     let scores = details ? LabelsDrawer(needed: household.needs(scenario)).scores(compartment)
-                        : try await drawer.draw(ask: scenario.ask.ask, compartment: compartment, today: today)
+                        : try await drawing.draw(ask: scenario.ask.ask, compartment: compartment, today: today)
                     var draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: register.lastMile != nil, contradictions: false)
                     if !draw.question.isEmpty { draw = draw.applying(ScenarioContext(household, scenario: scenario).answer(draw.question)) }
                     if sendNeeded {
@@ -218,8 +247,10 @@ final class NeedsEval: EvalReport {
                     line.drawSeconds = Self.seconds(started.duration(to: .now))
                     line.notes = draw.notes(compartment)
                     line.sent = line.notes.filter(Condition.isCondition).count
-                    line.neededSent = household.needs(scenario).contains { draw.destination($0) == .brief }
-                    for _ in 0..<(line.sent > 0 || details ? per : 0) {
+                    let needed = household.needs(scenario)
+                    line.neededSent = needed.contains { draw.destination($0) == .brief }
+                    line.sentUnneeded = compartment.entries.filter { Condition.kinds.contains($0.kind) && draw.destination($0.id) == .brief && !needed.contains($0.id) }.count
+                    for _ in 0..<(unneeded ? 0 : line.sent > 0 || details ? per : 0) {
                         let writing = ContinuousClock.now
                         var written = Written()
                         do {
@@ -245,7 +276,7 @@ final class NeedsEval: EvalReport {
             try results.append(line)
             note(Self.row(line))
         }
-        report += Self.describe(header) + [""] + Self.report(results.lines)
+        report += Self.describe(header) + [""] + (unneeded ? Self.unneededReport(results.lines) : Self.report(results.lines))
         try writeReport()
         try finish(configuration, items: results.lines.count)
     }
@@ -301,6 +332,9 @@ final class NeedsEval: EvalReport {
         let measured = written.filter { $0.kept != nil }
         let detailed = written.compactMap(\.details)
         let details = detailed.isEmpty ? "" : "  details \(detailed.filter { $0.values.allSatisfy(\.self) }.count)/\(detailed.count)"
+        if let unneeded = line.sentUnneeded, !line.neededSent, line.briefs.isEmpty, line.sent > 0 {
+            return pad(line.id, 30) + pad(line.kind, 9) + "sent \(line.sent), unneeded \(unneeded)  no brief written: the draw alone"
+        }
         return pad(line.id, 30) + pad(line.kind, 9) + "sent \(line.sent)\(line.neededSent ? " (needed)" : "")  "
             + (line.briefs.isEmpty ? "no brief: the draw sent no health or circumstance note" + (line.error.map { " (\($0))" } ?? "")
                : "kept " + (measured.isEmpty ? "n/a" : "\(measured.filter { $0.kept == true }.count)/\(measured.count)") + "  condition heard \(written.filter { $0.heard > 0 }.count)  "
@@ -322,6 +356,24 @@ final class NeedsEval: EvalReport {
             "  without the rewrite (each rewritten brief's first in its place): every detail carried "
                 + "\(Stats.describe(measured.filter { every($0.first == nil ? $0.details : $0.firstDetails) }.count, measured.count))",
         ]
+    }
+
+    /// With --unneeded: the asks that need no health or circumstance entry whose draw sent one to
+    /// the brief anyway, and how many such notes, overall and by kind; then each ask's row.
+    nonisolated static func unneededReport(_ lines: [Line]) -> [String] {
+        let drawn = lines.filter { $0.error == nil }
+        func part(_ lines: [Line]) -> String {
+            let sent = lines.filter { ($0.sentUnneeded ?? 0) > 0 }
+            return "\(Stats.describeBound(sent.count, lines.count)) of asks, \(lines.map { $0.sentUnneeded ?? 0 }.reduce(0, +)) notes"
+        }
+        let kinds = drawn.map(\.kind).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return [
+            "asks: \(lines.count) need no health or circumstance entry; drawn \(drawn.count), errors \(lines.count - drawn.count)",
+            "a health or circumstance note sent to the brief that the ask doesn't need: " + part(drawn),
+            "  by kind: " + kinds.map { kind in "\(kind) " + part(drawn.filter { $0.kind == kind }) }.joined(separator: "; "),
+            "",
+            "by ask (those that sent one):",
+        ] + drawn.filter { $0.sent > 0 }.map { "  " + row($0) }
     }
 
     /// The report from the results alone: the rates over every brief, then each ask's row.

@@ -240,6 +240,10 @@ public enum Orchestrator {
         /// Route the task to a site of a book, or to none, before anything else (milestone 8,
         /// B2): the site's family replaces `family`. Nil: `family` as given.
         public var routing: RunRoute.Setup?
+        /// Threshold's site book for a run whose site isn't routed (milestone 8, `form-asks`): the
+        /// draw reads the run's site's descriptor from it by the family's host, as a routed run
+        /// reads it from the routing's book. Nil, and not routed: the draw knows no site.
+        public var siteBook: SiteBook?
         /// Where the run's room comes from, given its settings (egress included): nil for a
         /// clean room (`RoomManager`), a fake in the tests (milestone 6 breadth, item 4).
         public var rooms: (@MainActor (RoomManager.Settings) -> any RoomOpener)?
@@ -388,6 +392,13 @@ public enum Orchestrator {
         }
     }
 
+    /// The site the draw knows for a run on `host` (milestone 8, `form-asks`): its descriptor in
+    /// Threshold's own book, the routing's or the run's, and nothing else of the site's; nil when
+    /// neither book holds it. Never the scenario's expectation, its labels or the kit's pages.
+    static func drawSite(_ options: Options, host: String) -> SiteDescriptor? {
+        (options.routing?.book ?? options.siteBook)?.descriptor(host: host)
+    }
+
     /// One run in a fresh room, with its own shop and logs in `options.out`, the authorizer
     /// answering the handoff's request. Failed checks are reported in the record; errors before
     /// the room, such as the shop not starting, are thrown.
@@ -453,7 +464,8 @@ public enum Orchestrator {
         guard let register = Register.of(family.kind) else {
             throw Refusal(description: "\(family.kind.article) has no register of words for the local layer")
         }
-        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register, wire: routeWire)
+        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register, wire: routeWire,
+                                             site: drawSite(options, host: family.host))
         defer { layer?.close() }
         let draw: RunDraw?
         if let source = options.context, let context {

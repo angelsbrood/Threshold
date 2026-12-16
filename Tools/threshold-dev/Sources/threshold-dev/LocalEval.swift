@@ -1356,6 +1356,10 @@ final class DrawsEval: EvalReport {
         var checkSeconds: Double?
         /// The draw's traits (milestone 7, A8): what a plain rule could route the brief's effort on.
         var traits: DrawTraits?
+        /// The health and circumstance entries the brief gets after the answer, and of them those
+        /// the ask doesn't need (milestone 8, form-asks' privacy cost); nil in a pass before it.
+        var conditions: Int?
+        var conditionsUnneeded: Int?
     }
 
     let mode: DrawMode
@@ -1382,9 +1386,18 @@ final class DrawsEval: EvalReport {
         var additions: [Commitment.Kind: any AdditionCheck] = [:]
         let registers: [Register] = sets == .m5 ? [.shop] : [.shop, .booking, .message]
         if let (key, wire) = try omlx() {
-            for register in registers { drawers[register.kind] = OMLXDrawer(models: omlxModels, key: key, wire: wire, register: register) }
+            // Under form-asks, each register's drawer knows its site as Threshold's own book
+            // describes it: milestone 5's and 6's asks are the three originals'.
+            let book = omlxModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet) : nil
+            let originals: [Commitment.Kind: String] = [.order: GroundFamily.shop.host, .booking: GroundFamily.booking.host, .message: GroundFamily.messages.host]
+            let sites = registers.map { register in (register, originals[register.kind].flatMap { book?.descriptor(host: $0) }) }
+            for (register, site) in sites { drawers[register.kind] = OMLXDrawer(models: omlxModels, key: key, wire: wire, register: register, site: site) }
             models = [omlxModels.decision]
             spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer, models: omlxModels), "margin \(DrawRules.margin)"]
+            if book != nil {
+                let lines = sites.map { register, site in Spec.draw(omlxModels.fixes.draw, register: register, site: site != nil) + (site.map(Spec.DrawFixWords.site) ?? "") }
+                spec.append(SHA256.hash(data: Data(lines.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined())
+            }
             if briefs {
                 for register in registers {
                     let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire, register: register)
@@ -1437,6 +1450,9 @@ final class DrawsEval: EvalReport {
                                 question: outcome.decided.question.isEmpty ? nil : outcome.decided.question, answer: outcome.answer,
                                 profile: outcome.answered.profile, score: score, breach: breach, seconds: seconds, family: ask.family)
                 line.traits = DrawTraits(kind: ask.register.kind, task: ask.ask, scores: scores, asked: outcome.decided.question, answered: outcome.answered, compartment: compartment)
+                let conditions = compartment.entries.filter { Condition.kinds.contains($0.kind) && outcome.answered.destination($0.id) == .brief }
+                line.conditions = conditions.count
+                line.conditionsUnneeded = conditions.filter { !ask.needs.contains($0.id) }.count
                 var flags: [String] = []
                 if let write, let additions = additions[ask.register.kind] {
                     // The brief the run would write after the person's answer, checked as the brief pass checks one.
@@ -1503,6 +1519,11 @@ final class DrawsEval: EvalReport {
         let byDestination = totals.overDrawsByDestination.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
         lines.append("D4, over-draws: \(totals.overDraws)" + (totals.overDraws == 0 ? "" : " (by kind: \(byKind); by destination: \(byDestination))")
                      + "; one in the brief that reaches the provider is a leak under B1")
+        let counted = results.compactMap { line in line.conditions.map { (all: $0, unneeded: line.conditionsUnneeded ?? 0) } }
+        if !counted.isEmpty {
+            lines.append("health or circumstance notes to the brief, after the answer: \(counted.filter { $0.all > 0 }.count) of \(counted.count) asks "
+                         + "(\(counted.map(\.all).reduce(0, +)) notes); ones the ask doesn't need: \(counted.filter { $0.unneeded > 0 }.count) asks (\(counted.map(\.unneeded).reduce(0, +)) notes)")
+        }
         lines.append("  preferences over-drawn: \(totals.preferenceOverDraws); of the \(totals.preferencesPermitted) the labels permit, drawn \(totals.preferencesPermittedDrawn)")
         lines.append("caught: ambiguous \(totals.ambiguousCaught)/\(totals.ambiguous), conflicting \(totals.conflictCaught)/\(totals.conflict) "
                      + "(\(totals.falseConflict) said where none is), missing \(totals.missingCaught)/\(totals.missing) (\(totals.falseMissing) said where none is)")

@@ -55,6 +55,14 @@ public enum DrawFix: String, CaseIterable, Sendable, Codable {
     /// A note is drawn only for the person it belongs to, and only where it bears on the item;
     /// the brief's examples no longer offer a colour.
     case owner
+    /// Milestone 8's (A3, the person's call "Add it, with guards", 2026-12-15): Clef's draw gets the
+    /// task's site as Threshold's own site book describes it (its descriptor: name, kind, domain,
+    /// line), with one sentence: a health or circumstance note goes to the brief when a form on
+    /// such a site would ask about what the note says. The site comes from the book alone, by
+    /// the run's host, never from a scenario's expectation or labels or the kit's pages; the
+    /// draw's rules (ask first, guarded) decide after it, unchanged. With no site, the request is
+    /// as without it. In every register. Outside `chosen` and pass D's configuration.
+    case formAsks = "form-asks"
 }
 
 /// Which fixes the local layer uses (milestone 5, item 6): Clef's judgment, Inkling's brief and

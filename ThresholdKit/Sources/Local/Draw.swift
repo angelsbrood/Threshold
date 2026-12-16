@@ -109,10 +109,14 @@ public struct OMLXDrawer: Drawer {
     private let fixes: Set<DrawFix>
     /// The words its request is in (milestone 6 breadth).
     private let register: Register
+    /// The task's site as Threshold's site book describes it (milestone 8, `form-asks`); nil
+    /// when the run doesn't know it.
+    private let site: SiteDescriptor?
 
-    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .shop) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .shop, site: SiteDescriptor? = nil) {
         self.wire = wire
         self.register = register
+        self.site = site
         fixes = models.fixes.draw
         name = models.decision
         clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx,
@@ -121,8 +125,9 @@ public struct OMLXDrawer: Drawer {
     }
 
     public func draw(ask: String, compartment: Compartment, today: Date) async throws -> DrawScores {
-        let prompt = DrawPrompt(ask: ask, compartment: compartment, today: today, lastMile: register.lastMile)
-        let session = LanguageModelSession(model: clef, instructions: Spec.draw(fixes, register: register))
+        let site = fixes.contains(.formAsks) ? self.site : nil
+        let prompt = DrawPrompt(ask: ask, compartment: compartment, today: today, lastMile: register.lastMile, site: site)
+        let session = LanguageModelSession(model: clef, instructions: Spec.draw(fixes, register: register, site: site != nil))
         let content = try await session.respond(to: prompt.text, schema: try prompt.schema()).content
         return try prompt.scores(content)
     }
@@ -137,6 +142,8 @@ struct DrawPrompt {
     let compartment: Compartment
     let today: Date
     var lastMile: Register.LastMile? = .delivery
+    /// The task's site, under `form-asks`: its line goes after today's date.
+    var site: SiteDescriptor?
 
     func entryID(_ index: Int) -> String { String(format: "n%02d", index + 1) }
     func profileID(_ index: Int) -> String { "p\(index + 1)" }
@@ -146,7 +153,7 @@ struct DrawPrompt {
         let notes = compartment.entries.enumerated().map { index, entry in
             "\(entryID(index)) [\(entry.kind.rawValue)\(entry.sensitive ? ", ask first" : "")] \(entry.text)"
         }
-        var lines = ["Ask: \(ask)", "Today: \(date)"]
+        var lines = ["Ask: \(ask)", "Today: \(date)"] + (site.map { [Spec.DrawFixWords.site($0)] } ?? [])
         if let lastMile {
             let labels = compartment.profiles.enumerated().map { "\(profileID($0.offset)) \($0.element.label)" }.joined(separator: ", ")
             lines.append("\(lastMile.profile.prefix(1).uppercased())\(lastMile.profile.dropFirst())s: \(labels)")

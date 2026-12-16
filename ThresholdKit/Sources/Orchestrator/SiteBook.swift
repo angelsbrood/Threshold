@@ -21,6 +21,9 @@ public struct SiteBook: Sendable {
     /// What the router reads: each site's descriptor, in the book's order.
     public var descriptors: [SiteDescriptor] { sites.map(\.descriptor) }
 
+    /// The descriptor of the site at `host`, or nil when the book has none.
+    public func descriptor(host: String) -> SiteDescriptor? { sites.first { $0.descriptor.host == host }?.descriptor }
+
     /// The originals by host: their own families, not the kit's re-expressions of them.
     static let originals: [String: GroundFamily] = Dictionary(uniqueKeysWithValues: [GroundFamily.shop, .booking, .messages].map { ($0.host, $0) })
 
