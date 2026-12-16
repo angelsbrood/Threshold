@@ -322,6 +322,9 @@
     "Connecting…" : {
       "comment" : "Settings: the link's status while it's starting."
     },
+    "Contact details" : {
+      "comment" : "The question sheet's heading over the profiles whose contact details a booking, a form or a change uses, beside other questions."
+    },
     "Context" : {
       "comment" : "The vault: the heading of the entries, facts about the person such as sizes and preferences."
     },
@@ -570,6 +573,9 @@
     },
     "It went on without a detail your vault doesn't have." : {
       "comment" : "A task's detail: the person said go on without a missing detail, such as a size."
+    },
+    "Its details come from the one you choose. %@ fills in what it doesn't have." : {
+      "comment" : "Under the profiles for a task whose kind fills nothing from one. The variable is the default profile's label."
     },
     "Its push service carried a notice that a task was ready for your Face ID." : {
       "comment" : "Apple's block: the release ask's push."
@@ -854,6 +860,9 @@
     },
     "Private Cloud Compute" : {
       "comment" : "An agent's engine: Apple's Private Cloud Compute."
+    },
+    "Profile" : {
+      "comment" : "The question sheet's heading over the profiles, beside other questions, for a kind that fills nothing from one."
     },
     "Profiles" : {
       "comment" : "The vault: the heading of the profiles (name, address and so on, kept behind Face ID), used for an order's delivery or a booking's or form's contact details."
@@ -1293,19 +1302,31 @@
       "comment" : "Settings, Sources' footer."
     },
     "Where should this go?" : {
-      "comment" : "Siri's question for the delivery profile.\nThe question sheet's title when it asks which delivery profile to use."
+      "comment" : "The question sheet's title and Siri's question when it asks which delivery profile an order uses."
     },
     "Where should this go? Your notes don't have a detail this task needs, so it goes on without it." : {
-      "comment" : "Siri's question for the delivery profile, when the vault also lacks a detail the task needs, such as a size."
+      "comment" : "Siri's question for an order's delivery profile, when the vault also lacks a detail the task needs."
     },
     "Where to" : {
-      "comment" : "The question sheet: the heading of the delivery profiles to choose from."
+      "comment" : "The question sheet's heading over an order's delivery profiles, beside other questions."
     },
     "Which note should Threshold follow?" : {
       "comment" : "The question sheet's title when it asks which of two notes that disagree about the time of day to follow."
     },
     "Which one?" : {
       "comment" : "The choice sheet's title: which of the options a task found it should go on with."
+    },
+    "Which profile should this use?" : {
+      "comment" : "The question sheet's title and Siri's question when it asks which profile a task uses, and its kind fills nothing from one."
+    },
+    "Which profile should this use? Your notes don't have a detail this task needs, so it goes on without it." : {
+      "comment" : "Siri's question for a task's profile, when the vault also lacks a detail the task needs."
+    },
+    "Whose details should this use?" : {
+      "comment" : "The question sheet's title and Siri's question when it asks which profile's contact details a booking, a form or a change uses."
+    },
+    "Whose details should this use? Your notes don't have a detail this task needs, so it goes on without it." : {
+      "comment" : "Siri's question for a booking's, a form's or a change's profile, when the vault also lacks a detail the task needs."
     },
     "Working" : {
       "comment" : "A card's phase: the agent is working on the task."
@@ -1497,7 +1518,13 @@
       "comment" : "The grant sheet, after nothing matched."
     },
     "Your name and address come from the one you choose. %@ fills in what it doesn't have." : {
-      "comment" : "Under the delivery profiles. The variable is the default profile's label."
+      "comment" : "Under an order's delivery profiles. The variable is the default profile's label."
+    },
+    "Your name, contact details and address come from the one you choose. %@ fills in what it doesn't have." : {
+      "comment" : "Under the profiles for a form. The variable is the default profile's label."
+    },
+    "Your name, email and phone number come from the one you choose. %@ fills in what it doesn't have." : {
+      "comment" : "Under the profiles for a booking or a change. The variable is the default profile's label."
     },
     "Your notes don't have a detail this task needs, so it goes on without it." : {
       "comment" : "The question sheet, when the vault lacks a detail the task needs, such as a size, and the profile's tap answers both."

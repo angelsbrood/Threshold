@@ -1,3 +1,4 @@
+import Fields
 import Household
 import Link
 import SwiftUI
@@ -148,7 +149,7 @@ struct QuestionSheet: View {
         }
         switch needs {
         case (true, true): return LocalizedStringResource("A few questions", comment: "The question sheet's title when it asks about the profile and notes.")
-        case (true, false): return LocalizedStringResource("Where should this go?", comment: "The question sheet's title when it asks which delivery profile to use.")
+        case (true, false): return ProfileDetails(kind: question.kind).question
         case (false, true):
             return question.sensitive.count == 1
                 ? LocalizedStringResource("Can Threshold use this note?", comment: "The question sheet's title when it asks about one note marked to ask first.")
@@ -195,12 +196,12 @@ struct QuestionSheet: View {
             }
         } header: {
             if needs.notes {
-                Text("Where to")
+                Text(ProfileDetails(kind: question.kind).heading)
                     .font(.subheadline.weight(.semibold))
             }
         } footer: {
-            Text("Your name and address come from the one you choose. \(fallback ?? String(localized: "Your default profile")) fills in what it doesn't have.",
-                 comment: "Under the delivery profiles. The variable is the default profile's label.")
+            // What the profile gives, by the task's kind (milestone 8, B3).
+            Text(ProfileDetails(kind: question.kind).footer(fallback ?? String(localized: "Your default profile")))
         }
     }
 

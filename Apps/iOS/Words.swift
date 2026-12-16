@@ -142,3 +142,45 @@ extension Commitment {
         return words
     }
 }
+
+/// The words for which profile a task uses, by what its kind fills (milestone 8, B3): the
+/// question sheet's and Siri's.
+extension ProfileDetails {
+    /// The question sheet's title, and Siri's question, when it asks which profile to use.
+    var question: LocalizedStringResource {
+        switch self {
+        case .delivery: LocalizedStringResource("Where should this go?", comment: "The question sheet's title and Siri's question when it asks which delivery profile an order uses.")
+        case .contact, .contactAndAddress: LocalizedStringResource("Whose details should this use?", comment: "The question sheet's title and Siri's question when it asks which profile's contact details a booking, a form or a change uses.")
+        case .none: LocalizedStringResource("Which profile should this use?", comment: "The question sheet's title and Siri's question when it asks which profile a task uses, and its kind fills nothing from one.")
+        }
+    }
+
+    /// Siri's question when the vault also lacks a detail the task needs.
+    var questionGoingOn: LocalizedStringResource {
+        switch self {
+        case .delivery: LocalizedStringResource("Where should this go? Your notes don't have a detail this task needs, so it goes on without it.", comment: "Siri's question for an order's delivery profile, when the vault also lacks a detail the task needs.")
+        case .contact, .contactAndAddress: LocalizedStringResource("Whose details should this use? Your notes don't have a detail this task needs, so it goes on without it.", comment: "Siri's question for a booking's, a form's or a change's profile, when the vault also lacks a detail the task needs.")
+        case .none: LocalizedStringResource("Which profile should this use? Your notes don't have a detail this task needs, so it goes on without it.", comment: "Siri's question for a task's profile, when the vault also lacks a detail the task needs.")
+        }
+    }
+
+    /// The profiles' heading, beside other questions on the sheet.
+    var heading: LocalizedStringResource {
+        switch self {
+        case .delivery: LocalizedStringResource("Where to", comment: "The question sheet's heading over an order's delivery profiles, beside other questions.")
+        case .contact, .contactAndAddress: LocalizedStringResource("Contact details", comment: "The question sheet's heading over the profiles whose contact details a booking, a form or a change uses, beside other questions.")
+        case .none: LocalizedStringResource("Profile", comment: "The question sheet's heading over the profiles, beside other questions, for a kind that fills nothing from one.")
+        }
+    }
+
+    /// Under the profiles: what the one chosen gives, and that `fallback`, the default
+    /// profile's label, fills in the rest.
+    func footer(_ fallback: String) -> LocalizedStringResource {
+        switch self {
+        case .delivery: LocalizedStringResource("Your name and address come from the one you choose. \(fallback) fills in what it doesn't have.", comment: "Under an order's delivery profiles. The variable is the default profile's label.")
+        case .contact: LocalizedStringResource("Your name, email and phone number come from the one you choose. \(fallback) fills in what it doesn't have.", comment: "Under the profiles for a booking or a change. The variable is the default profile's label.")
+        case .contactAndAddress: LocalizedStringResource("Your name, contact details and address come from the one you choose. \(fallback) fills in what it doesn't have.", comment: "Under the profiles for a form. The variable is the default profile's label.")
+        case .none: LocalizedStringResource("Its details come from the one you choose. \(fallback) fills in what it doesn't have.", comment: "Under the profiles for a task whose kind fills nothing from one. The variable is the default profile's label.")
+        }
+    }
+}

@@ -1,3 +1,4 @@
+import Fields
 import AppIntents
 import Household
 import Link
@@ -121,10 +122,9 @@ struct SendTaskIntent: AppIntent, ProgressReportingIntent {
             IntentDialog(LocalizedStringResource("Your notes don't have a detail this task needs. Go on without it?",
                                                  comment: "Siri's question when the vault lacks a detail the task needs, such as a size or a usual appointment."))
         } else if asked.missing {
-            IntentDialog(LocalizedStringResource("Where should this go? Your notes don't have a detail this task needs, so it goes on without it.",
-                                                 comment: "Siri's question for the delivery profile, when the vault also lacks a detail the task needs, such as a size."))
+            IntentDialog(ProfileDetails(kind: asked.kind).questionGoingOn)
         } else {
-            IntentDialog(LocalizedStringResource("Where should this go?", comment: "Siri's question for the delivery profile."))
+            IntentDialog(ProfileDetails(kind: asked.kind).question)
         }
     }
 
