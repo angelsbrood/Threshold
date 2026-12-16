@@ -116,7 +116,8 @@ struct RunDrawTests {
         let choosing = Choosing()
         let draw = try await draw(ask, layer: Self.undecided(ask), source: source, authorizer: choosing)
         let question = DrawQuestion(profiles: [SyntheticHousehold.home, SyntheticHousehold.studio, SyntheticHousehold.grans],
-                                    sensitive: [Self.id(10), Self.id(11)], missing: true)
+                                    sensitive: [Self.id(10), Self.id(11)], missing: true, kind: "order")
+        // The question names the task's kind, the shop's register here (milestone 8, B3).
         #expect(source.asked.withLock { $0 } == [question] && draw.asked == question)
         #expect(draw.draw.profile == SyntheticHousehold.studio && draw.draw.source == .answered && choosing.chosen.map(\.profile) == [SyntheticHousehold.studio])
         #expect(draw.draw.destination(Self.id(10)) == .stays && draw.draw.destination(Self.id(11)) == .stays)
@@ -155,7 +156,7 @@ struct RunDrawTests {
 
         let unscripted = StandIn()
         await #expect(throws: ContextError.unscripted) { try await self.draw(ask, layer: .scripted(drawer: ScriptedDrawer(.everything)), source: unscripted, authorizer: choosing) }
-        #expect(unscripted.asked.withLock { $0 } == [DrawQuestion(sensitive: [Self.id(10), Self.id(11)])])
+        #expect(unscripted.asked.withLock { $0 } == [DrawQuestion(sensitive: [Self.id(10), Self.id(11)], kind: "order")])
         #expect(RunDraw.Breach(reason: "an ask-first entry was drawn without the person's yes").description == "the draw failed its check: an ask-first entry was drawn without the person's yes")
     }
 

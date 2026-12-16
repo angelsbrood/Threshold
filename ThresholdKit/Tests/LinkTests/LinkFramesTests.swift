@@ -123,6 +123,14 @@ struct LinkFramesTests {
             == #"{"contradictions":[["00000000-0000-0000-0000-000000000003","00000000-0000-0000-0000-000000000004"]],"expires":300,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#)
         #expect(try Self.body(LinkWire.DrawAnswer(request: Self.one, answer: Household.DrawAnswer(kept: [Self.four])))
             == #"{"allowed":[],"kept":["00000000-0000-0000-0000-000000000004"],"request":"00000000-0000-0000-0000-000000000001"}"#)
+        // Milestone 8, B3: the task's kind, written only when the Mac knows it (the bytes above
+        // don't change), and read back; a frame without it, an older Mac's, reads as nil.
+        let booking = LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: Household.DrawQuestion(profiles: [Self.three], kind: "booking"),
+                                            expires: Date(timeIntervalSinceReferenceDate: 300))
+        #expect(try Self.body(booking)
+            == #"{"expires":300,"kind":"booking","profiles":["00000000-0000-0000-0000-000000000003"],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#)
+        #expect(try JSONDecoder().decode(LinkWire.DrawQuestion.self, from: JSONEncoder().encode(booking)).question.kind == "booking")
+        #expect(try JSONDecoder().decode(LinkWire.DrawQuestion.self, from: Data(#"{"expires":300,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#.utf8)).kind == nil)
         // Milestone 6's, written only when true.
         #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .working, draw: DrawLine(drawn: [], profile: nil, stayed: 13, wentOnWithout: true)))
             == #"{"draw":{"drawn":[],"heldBack":0,"stayed":13,"wentOnWithout":true},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)

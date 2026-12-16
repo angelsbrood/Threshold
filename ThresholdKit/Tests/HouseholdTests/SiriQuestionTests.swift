@@ -17,6 +17,8 @@ struct SiriQuestionTests {
         let answer = asked.answer(asked.choices[1])
         #expect(answer == DrawAnswer(profile: Self.home))
         #expect(DrawQuestion(profiles: [Self.studio, Self.home]).admits(answer))
+        // The task's kind goes with it, for the words (milestone 8, B3).
+        #expect(asked.kind == nil && SiriQuestion(DrawQuestion(profiles: [Self.studio], kind: "booking"), labels: Self.labels)?.kind == "booking")
     }
 
     @Test func aMissingDetailAloneGoesOnWithAnEmptyAnswer() throws {

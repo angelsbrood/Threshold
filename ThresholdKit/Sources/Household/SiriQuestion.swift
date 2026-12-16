@@ -19,6 +19,8 @@ public struct SiriQuestion: Sendable, Equatable {
     public let missing: Bool
     /// The detail is a date the calendar didn't give (milestone 6 grants, item 6).
     public let missingDate: Bool
+    /// The task's kind, as its id, for the words of which profile to use (milestone 8, B3).
+    public let kind: String?
 
     /// `labels` are this iPhone's, by profile id.
     public init?(_ question: DrawQuestion, labels: [UUID: String]) {
@@ -34,6 +36,7 @@ public struct SiriQuestion: Sendable, Equatable {
         self.choices = choices
         missing = question.missing
         missingDate = question.missingDate
+        kind = question.kind
     }
 
     /// The answer for choosing `choice`, or, for a missing detail alone, for going on without it.

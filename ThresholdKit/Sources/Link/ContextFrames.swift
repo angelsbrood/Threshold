@@ -63,6 +63,10 @@ extension LinkWire {
         /// follow-up). Written only when there are some.
         public var contradictions: [[UUID]]
         public var expires: Date
+        /// The task's kind of commitment, as its id, for the sheet's words on which profile to
+        /// use (milestone 8, B3): a fixed word, never the person's. Written only when the Mac
+        /// knows it, so a question without it keeps its bytes; nil reads as the shop's.
+        public var kind: String?
 
         public init(request: UUID, task: UUID, question: Household.DrawQuestion, expires: Date) {
             self.request = request
@@ -72,14 +76,15 @@ extension LinkWire {
             missing = question.missing
             missingDate = question.missingDate
             contradictions = question.contradictions
+            kind = question.kind
             self.expires = expires
         }
 
         public var question: Household.DrawQuestion {
-            Household.DrawQuestion(profiles: profiles, sensitive: sensitive, missing: missing, missingDate: missingDate, contradictions: contradictions)
+            Household.DrawQuestion(profiles: profiles, sensitive: sensitive, missing: missing, missingDate: missingDate, contradictions: contradictions, kind: kind)
         }
 
-        private enum CodingKeys: String, CodingKey { case request, task, profiles, sensitive, missing, date, contradictions, expires }
+        private enum CodingKeys: String, CodingKey { case request, task, profiles, sensitive, missing, date, contradictions, expires, kind }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -91,6 +96,7 @@ extension LinkWire {
             missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? missingDate
             contradictions = try container.decodeIfPresent([[UUID]].self, forKey: .contradictions) ?? []
             expires = try container.decode(Date.self, forKey: .expires)
+            kind = try container.decodeIfPresent(String.self, forKey: .kind)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -103,6 +109,7 @@ extension LinkWire {
             if missingDate { try container.encode(true, forKey: .date) }
             if !contradictions.isEmpty { try container.encode(contradictions, forKey: .contradictions) }
             try container.encode(expires, forKey: .expires)
+            try container.encodeIfPresent(kind, forKey: .kind)
         }
     }
 

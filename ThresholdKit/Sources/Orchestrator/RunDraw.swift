@@ -62,7 +62,10 @@ struct RunDraw {
         }
         let took = started.duration(to: .now)
         let requests = (layer?.wire?.records.dropFirst(before) ?? []).map { LocalBoundary.Request(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) }
-        let asked = draw.question
+        // The task's kind goes with the question, so the phone words which profile to use by
+        // what the kind fills (milestone 8, B3).
+        var asked = draw.question
+        asked.kind = register.kind.rawValue
         var answering: Duration?
         if !asked.isEmpty {
             let waited = ContinuousClock.now
