@@ -5,7 +5,9 @@ import Link
 /// Sends the ask's alert through APNs (work item 6), and a task's Live Activity's updates
 /// (milestone 6, item 7), with token authentication: an ES256 token signed by the team's APNs
 /// key, renewed every 40 minutes (APNs takes one between 20 and 60 minutes old). Development
-/// builds register with the sandbox environment.
+/// builds register with the sandbox environment. Each push starts in turn with the process's
+/// other URL requests (`TaskStarts`), so an activity's update and an ask's alert sent at once
+/// can't lose one to the system's URL filter check (milestone 8, 3f68d81's race).
 public actor APNsClient {
     public enum Environment: String, Sendable {
         case sandbox = "api.sandbox.push.apple.com"
@@ -54,25 +56,31 @@ public actor APNsClient {
     private let keyID: String
     private let teamID: String
     private let topic: String
-    private let environment: Environment
+    /// Where pushes go: `https://` and the environment's host.
+    private let origin: String
     private let session: URLSession
     private var token: (value: String, made: Date)?
 
     public init(key: P256.Signing.PrivateKey, keyID: String, teamID: String, topic: String, environment: Environment = .sandbox,
                 session: URLSession = .shared) {
+        self.init(key: key, keyID: keyID, teamID: teamID, topic: topic, origin: "https://\(environment.rawValue)", session: session)
+    }
+
+    /// Pushes to `origin` in place of APNs: a test's loopback server.
+    init(key: P256.Signing.PrivateKey, keyID: String, teamID: String, topic: String, origin: String, session: URLSession) {
         self.key = key
         self.keyID = keyID
         self.teamID = teamID
         self.topic = topic
-        self.environment = environment
+        self.origin = origin
         self.session = session
     }
 
     /// Posts `payload` to `device` (a device token, or a Live Activity's) as `kind`.
     /// `collapse` makes a later push with the same id replace this one on the phone; `expires`
-    /// is when APNs stops trying.
+    /// is when APNs stops trying. It starts in turn (`TaskStarts`); the request is the same.
     public func send(_ payload: Data, to device: Data, as kind: Kind = .alert, collapse: String? = nil, expires: Date) async throws {
-        let (data, response) = try await session.data(for: try request(payload, to: device, as: kind, collapse: collapse, expires: expires))
+        let (data, response) = try await TaskStarts.data(session, for: try request(payload, to: device, as: kind, collapse: collapse, expires: expires))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             let reason = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["reason"] as? String ?? ""
@@ -83,7 +91,7 @@ public actor APNsClient {
     /// The request `send` posts.
     func request(_ payload: Data, to device: Data, as kind: Kind, collapse: String?, expires: Date) throws -> URLRequest {
         let hex = device.map { String(format: "%02x", $0) }.joined()
-        var request = URLRequest(url: URL(string: "https://\(environment.rawValue)/3/device/\(hex)")!)
+        var request = URLRequest(url: URL(string: "\(origin)/3/device/\(hex)")!)
         request.httpMethod = "POST"
         request.httpBody = payload
         request.setValue("bearer \(try bearer())", forHTTPHeaderField: "authorization")

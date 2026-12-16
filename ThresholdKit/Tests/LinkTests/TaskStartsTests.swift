@@ -1,5 +1,5 @@
 import Foundation
-@testable import Local
+@testable import Link
 import Network
 import Synchronization
 import Testing
