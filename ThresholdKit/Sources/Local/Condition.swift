@@ -99,9 +99,15 @@ public enum Condition {
         return (condition, need)
     }
 
-    /// The condition words `text` holds, each as `words` gave it.
-    public static func held(_ words: [String], in text: String) -> [String] {
-        words.filter { word in forms(word).contains { Phrase.words($0, in: text) } }
+    /// The condition words `text` holds, each as `words` gave it. With `formsOutside` (milestone 8,
+    /// A4, `BriefFix.conditionForms`), a word is held in its other forms too (`Phrase.forms`), unless
+    /// that task holds one of them: a brief may carry what the person typed. Never fewer than
+    /// without it.
+    public static func held(_ words: [String], in text: String, formsOutside task: String? = nil) -> [String] {
+        words.filter { word in
+            forms(word).contains { Phrase.words($0, in: text) }
+                || task.map { !Phrase.forms(word, in: $0) && Phrase.forms(word, in: text) } == true
+        }
     }
 
     /// A word and its plural or singular: "stair" and "stairs", "wheelchairs" and "wheelchair".

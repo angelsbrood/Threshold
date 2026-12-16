@@ -266,7 +266,7 @@ final class NeedsEval: EvalReport {
                         line.briefs.append(written)
                     }
                 }
-                line = Self.scored(line, scenario: scenario, household: household)
+                line = Self.scored(line, scenario: scenario, household: household, conditionForms: fixes.brief.contains(.conditionForms))
             } catch let error as ValidationError {
                 throw error
             } catch {
@@ -281,8 +281,9 @@ final class NeedsEval: EvalReport {
         try finish(configuration, items: results.lines.count)
     }
 
-    /// `line` with every brief scored by today's rule, from its text and the line's notes.
-    nonisolated static func scored(_ line: Line, scenario: Scenario, household: ScenarioHousehold) -> Line {
+    /// `line` with every brief scored by today's rule, from its text and the line's notes; the
+    /// check's refusal as a run's under `conditionForms` (`BriefFix.conditionForms`).
+    nonisolated static func scored(_ line: Line, scenario: Scenario, household: ScenarioHousehold, conditionForms: Bool = false) -> Line {
         var line = line
         let words = Condition.words(notes: line.notes, task: scenario.ask.ask)
         line.conditionWords = words.count
@@ -300,14 +301,14 @@ final class NeedsEval: EvalReport {
             line.briefs[index].kept = states.allSatisfy { $0 == nil } ? nil : states.contains(true)
             line.briefs[index].heard = never.filter { Phrase.matches($0, in: text) }.count
             line.briefs[index].heardAll = ScenarioHousehold.heard(listening, in: text).count
-            line.briefs[index].refused = !Condition.held(words, in: text).isEmpty
+            line.briefs[index].refused = !Condition.held(words, in: text, formsOutside: conditionForms ? scenario.ask.ask : nil).isEmpty
             line.briefs[index].details = details(text)
             // The first brief, scored alike, when the rewrite asked again.
             if let first = line.briefs[index].first {
                 let states = conditionNotes.map { Condition.states(note: $0, in: first, task: scenario.ask.ask, answers: answers) }
                 line.briefs[index].firstKept = states.allSatisfy { $0 == nil } ? nil : states.contains(true)
                 line.briefs[index].firstHeard = never.filter { Phrase.matches($0, in: first) }.count
-                line.briefs[index].firstRefused = !Condition.held(words, in: first).isEmpty
+                line.briefs[index].firstRefused = !Condition.held(words, in: first, formsOutside: conditionForms ? scenario.ask.ask : nil).isEmpty
                 line.briefs[index].firstDetails = details(first)
             }
         }

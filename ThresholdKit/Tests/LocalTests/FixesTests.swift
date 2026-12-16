@@ -24,6 +24,7 @@ struct FixesTests {
         (LocalFixes(brief: [.needs]), [.brief, .briefNotes]),
         // Milestone 8's: the run's check alone, no request of the local layer's.
         (LocalFixes(brief: [.leftOutForms]), []),
+        (LocalFixes(brief: [.conditionForms]), []),
     ]
 
     /// Each fix's bodies as its pass measured them: Clef's raw, Inkling's with their keys sorted.
@@ -49,9 +50,10 @@ struct FixesTests {
         #expect(!Spec.unshown(notes: ["[size] M in most brands.", "[occasion] Needed within 3 days."], fixes: fixes))
         #expect(!Spec.unshown(notes: [], fixes: fixes))
         #expect(!Spec.unshown(notes: ["[preference] Muted colours."], fixes: [.wishes, .deadline]))
-        #expect(!BriefFix.unshown.changesTheWriter && !BriefFix.leftOutForms.changesTheWriter
-                && BriefFix.allCases.filter { $0 != .unshown && $0 != .leftOutForms }.allSatisfy(\.changesTheWriter))
-        #expect(try LocalFixes("left-out-forms, rewrite").name == "rewrite,left-out-forms" && !LocalFixes.chosen.brief.contains(.leftOutForms))
+        #expect(!BriefFix.unshown.changesTheWriter && BriefFix.checks == [.leftOutForms, .conditionForms] && !BriefFix.checks.contains(where: \.changesTheWriter)
+                && BriefFix.allCases.filter { $0 != .unshown && !BriefFix.checks.contains($0) }.allSatisfy(\.changesTheWriter))
+        #expect(try LocalFixes("condition-forms, left-out-forms, rewrite").name == "rewrite,left-out-forms,condition-forms")
+        #expect(LocalFixes.chosen.brief.isDisjoint(with: BriefFix.checks))
         #expect(try LocalFixes("unshown, wishes").name == "wishes,unshown")
         for kind in [RequestSkeleton.Kind.brief, .briefNotes] {
             #expect(try await RequestSkeleton.pin(kind, models: Self.models(LocalFixes(brief: [.wishes, .deadline, .unshown])))
@@ -103,7 +105,7 @@ struct FixesTests {
         #expect(LocalFixes.names.allSatisfy { "\(refusal)".contains($0) } && refusal.name == "sharper")
     }
 
-    @Test("Each fix changes its own requests alone; every other stays stock", arguments: 0..<8)
+    @Test("Each fix changes its own requests alone; every other stays stock", arguments: 0..<9)
     func onlyTheirOwn(_ index: Int) async throws {
         let (fixes, kinds) = Self.changes[index]
         for kind in RequestSkeleton.Kind.allCases {

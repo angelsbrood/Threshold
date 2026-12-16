@@ -1,6 +1,6 @@
 /// One of the brief's fixes (milestone 5, item 6). Each changes the writer's request alone, but
-/// `unshown`, which changes only the brief the provider gets, and `leftOutForms`, which changes
-/// only what the run's check refuses.
+/// `unshown`, which changes only the brief the provider gets, and the check's (`checks`), which
+/// change only what the run's check refuses.
 public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// The notes' instructions: a preference is a wish the agent follows where the page offers
     /// the choice, never a reason not to buy, and an avoid applies where the page says it.
@@ -56,9 +56,19 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// what the check refuses, and with `rewrite`, which briefs get the second request. Outside
     /// `chosen` and pass D's configuration.
     case leftOutForms = "left-out-forms"
+    /// Milestone 8's (A4, the same call, the planner's guards of 2026-12-16): the run's check finds
+    /// a health or circumstance note's condition word in its other forms too (`Phrase.forms`), as
+    /// "pregnancy" for a note's "pregnant", where before it found a word as itself or its plural,
+    /// unless the task holds one of those forms, which a brief may carry. Stricter, never looser,
+    /// and the need-kept measure (`Condition.states`) reads as before. It changes no request.
+    /// Outside `chosen` and pass D's configuration.
+    case conditionForms = "condition-forms"
+
+    /// The fixes that change only the run's check of a brief.
+    public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]
 
     /// Whether it changes the writer's request.
-    public var changesTheWriter: Bool { self != .unshown && self != .leftOutForms }
+    public var changesTheWriter: Bool { self != .unshown && !Self.checks.contains(self) }
 }
 
 /// One of Clef's draw fixes (milestone 5, item 6). Each changes the draw's request alone.

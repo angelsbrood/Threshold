@@ -121,4 +121,41 @@ struct ConditionTests {
         // The control: what the note says behind the reason is refused too.
         #expect(Condition.held(words, in: "Say Wren is between jobs.") == ["wren", "between", "jobs"])
     }
+
+    @Test("Under condition-forms, a condition word is held in its other forms too, never fewer than without it, and not where the task holds one of them")
+    func otherForms() {
+        let task = Self.task
+        // Each note made up for the test; its condition word and a brief holding it only in another form.
+        let cases: [(note: String, brief: String, word: String)] = [
+            ("[health] Asha is pregnant, so she needs a seat near the door.", "A table for Asha; nothing about the pregnancy.", "pregnant"),
+            ("[health] Tomas gets a migraine, so a quiet corner, please.", "A quiet corner, away from anything migrainous.", "migraine"),
+            ("[health] Ines is diabetic, so the menu must list sugar.", "A menu listing sugar, for her diabetes.", "diabetic"),
+            ("[health] Ravi is recovering, so no stairs.", "No stairs: he is in recovery.", "recovering"),
+        ]
+        for (note, brief, word) in cases {
+            let words = Condition.words(notes: [note], task: task)
+            #expect(words.contains(word), "\(note): \(words)")
+            #expect(!Condition.held(words, in: brief).contains(word), "\(brief): plural and singular alone already hold it")
+            #expect(Condition.held(words, in: brief, formsOutside: task).contains(word), "\(brief)")
+        }
+        // Never fewer: what plural and singular find, the forms find.
+        let crutches = Condition.words(notes: [Self.crutches], task: task)
+        for brief in ["A table for someone on crutches, no stairs.", "A crutch-friendly table.", "He USES CRUTCHES."] {
+            #expect(Condition.held(crutches, in: brief, formsOutside: task) == ["crutches"], "\(brief)")
+        }
+        let migraine = Condition.words(notes: ["[health] Tomas gets a migraine, so a quiet corner, please."], task: task)
+        #expect(Condition.held(migraine, in: "Away from his migraines.", formsOutside: task) == ["migraine"])
+        // The need still passes, and a word that only starts the same isn't the condition's.
+        for need in ["A step-free table, please: no stairs.", "A table he can reach without stairs, since he can't use them."] {
+            #expect(Condition.held(crutches, in: need, formsOutside: task).isEmpty, "\(need)")
+        }
+        let pain = Condition.words(notes: ["[health] Mira has back pain, so a chair with a back."], task: task)
+        #expect(pain.contains("pain") && Condition.held(pain, in: "A table by the painting, with a firm chair.", formsOutside: task).isEmpty)
+        // Where the task holds another form of the word, the brief may carry it: what the person typed.
+        let pillow = "Find a pregnancy pillow, add it to the cart and go to checkout."
+        let pregnant = Condition.words(notes: ["[health] Asha is pregnant, so a firm one."], task: pillow)
+        #expect(pregnant.contains("pregnant") && Condition.held(pregnant, in: "Find a firm pregnancy pillow.", formsOutside: pillow).isEmpty)
+        // ... and the word itself is still held, as without the fix.
+        #expect(Condition.held(pregnant, in: "Find a firm pillow; she is pregnant.", formsOutside: pillow) == ["pregnant"])
+    }
 }
