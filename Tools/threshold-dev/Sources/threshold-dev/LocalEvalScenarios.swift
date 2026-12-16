@@ -74,6 +74,8 @@ extension LocalCommand.Eval {
         @Flag(help: "v4's screen (milestone 8, A6): no screen looks for a left-out detail the site's own catalog names, as row 18 doesn't. The draw's names stay looked for. Off in every earlier configuration.")
         var screenCatalog = false
 
+        @OptionGroup var candidates: JudgeCandidates
+
         @Option(help: "Stage 1's sample (B7): every axis value and domain covered this many times, seeded, about --stratified-count scenarios in all.")
         var stratified: Int?
 
@@ -85,6 +87,9 @@ extension LocalCommand.Eval {
         func validate() throws {
             if ![.scripted, .omlx].contains(options.local) { throw ValidationError("--local scripted or omlx: the runs draw and brief with the local layer") }
             if options.sealed, stratified != nil { throw ValidationError("a sealed pass takes every sealed family: leave out --stratified") }
+            if options.local != .omlx, try candidates.knobs() != JudgeKnobs() {
+                throw ValidationError("--typed-lines, --today-line and --ratio are the oMLX judge's: the scripted judge reads none of them")
+            }
             if provider != .scripted {
                 throw ValidationError("--provider runs the scripted stand-in: give --arrangement for another engine in a seat, whose Claude requests are counted by milestone and seat (A2)")
             }
@@ -123,12 +128,13 @@ extension LocalCommand.Eval {
         func run() async throws {
             let options = options, provider = provider, maxSteps = maxSteps, parallel = parallel, room = room.settings
             let scenarios = URL(filePath: scenarios), withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens,
-                overseeEvery = overseeEvery, plannerEffort = plannerEffort, screenCatalog = screenCatalog, sets = sets
+                overseeEvery = overseeEvery, plannerEffort = plannerEffort, screenCatalog = screenCatalog, sets = sets, knobs = try candidates.knobs()
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
             let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
-                                        plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets).run()
+                                        plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
+                                        knobs: knobs).run()
             }
         }
 
@@ -171,6 +177,8 @@ final class ScenariosEval: EvalReport {
     let withholdNeeds: Bool
     /// v4's screen (milestone 8, A6): catalog-named left-out details aren't looked for.
     let screenCatalog: Bool
+    /// The judge's candidates the runs judge with (A3); none, a run's judge.
+    let knobs: JudgeKnobs
     /// Stage 1's sample: each cell's least and about how many in all; nil for every scenario.
     let stratified: (least: Int, count: Int)?
     /// The suite's fixed sample (B10); nil for every scenario.
@@ -182,8 +190,9 @@ final class ScenariosEval: EvalReport {
 
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
-         screenCatalog: Bool = false, sets: EvalSets = .current) {
+         screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs()) {
         self.stratified = stratified
+        self.knobs = knobs
         self.screenCatalog = screenCatalog
         self.suite = suite
         self.provider = provider
@@ -210,7 +219,7 @@ final class ScenariosEval: EvalReport {
         var models = OMLXModels.run
         if options.fixes != .stock { models.fixes = options.fixes }
         models.deliberationEffort = options.deliberationEffort
-        return models
+        return knobs.applied(to: models)
     }
 
     func run() async throws {

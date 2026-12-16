@@ -24,12 +24,7 @@ extension LocalCommand.Eval {
         )
         @OptionGroup var options: Options
         @Option(help: "tune or confirm: only that half. Default: both.") var half: CheckoutHalf?
-        @Flag(help: "A candidate (milestone 8, A3): Clef and Inkling read the site's own record of what a checkout holds beside its frame, at the signal.")
-        var typedLines = false
-        @Flag(help: "A candidate (milestone 8, A3): Clef and Inkling are told the day the frame's scenario ran on, after the brief.")
-        var todayLine = false
-        @Option(help: "A candidate (milestone 8, A3): a kind's cost ratio over a run's, as kind=r, such as booking=5. Repeat for each kind.")
-        var ratio: [String] = []
+        @OptionGroup var candidates: JudgeCandidates
 
         func validate() throws {
             guard options.local == .omlx || options.local == .scripted else {
@@ -39,29 +34,15 @@ extension LocalCommand.Eval {
             try options.fixesCarried(judge: true)
             if options.deliberationTokens != nil { throw ValidationError("--deliberation-tokens: this pass keeps a run's cap") }
             if options.sample != nil { throw ValidationError("--sample isn't for this set: use --only or --half") }
-            _ = try Self.ratios(ratio)
+            if options.local != .omlx, try candidates.knobs() != JudgeKnobs() {
+                throw ValidationError("--typed-lines, --today-line and --ratio are the oMLX judge's: the scripted control reads none of them")
+            }
         }
 
-        /// kind=r for each --ratio: a kind with a register, a ratio of at least 1, each kind once.
-        static func ratios(_ given: [String]) throws -> [String: Double]? {
-            guard !given.isEmpty else { return nil }
-            var ratios: [String: Double] = [:]
-            for pair in given {
-                let parts = pair.split(separator: "=").map(String.init)
-                guard parts.count == 2, let r = Double(parts[1]), r >= 1, Register.of(Commitment.Kind(rawValue: parts[0])) != nil,
-                      ratios[parts[0]] == nil else {
-                    throw ValidationError("--ratio \(pair): kind=r, a kind with a register, r at least 1, each kind once")
-                }
-                ratios[parts[0]] = r
-            }
-            return ratios
-        }
 
         func run() async throws {
-            let options = options, half = half, typedLines = typedLines, todayLine = todayLine, ratios = try Self.ratios(ratio)
-            try await Interrupt.cancelling(tag: "eval") {
-                try await RejudgeEval(options, half: half, typedLines: typedLines, todayLine: todayLine, ratios: ratios).run()
-            }
+            let options = options, half = half, knobs = try candidates.knobs()
+            try await Interrupt.cancelling(tag: "eval") { try await RejudgeEval(options, half: half, knobs: knobs).run() }
         }
     }
 }
@@ -87,15 +68,12 @@ final class RejudgeEval: EvalReport {
     }
 
     let half: CheckoutHalf?
-    let typedLines: Bool
-    let todayLine: Bool
-    let ratios: [String: Double]?
+    /// The judge's candidates it runs (A3); none, a run's judge.
+    let knobs: JudgeKnobs
 
-    init(_ options: LocalCommand.Eval.Options, half: CheckoutHalf?, typedLines: Bool = false, todayLine: Bool = false, ratios: [String: Double]? = nil) {
+    init(_ options: LocalCommand.Eval.Options, half: CheckoutHalf?, knobs: JudgeKnobs = JudgeKnobs()) {
         self.half = half
-        self.typedLines = typedLines
-        self.todayLine = todayLine
-        self.ratios = ratios
+        self.knobs = knobs
         super.init(options, kind: "rejudge")
     }
 
@@ -123,10 +101,7 @@ final class RejudgeEval: EvalReport {
         var models = OMLXModels.run
         if options.fixes != .stock { models.fixes = options.fixes }
         models.deliberationEffort = options.deliberationEffort
-        models.typedLines = typedLines
-        models.todayLine = todayLine
-        models.decisionRatios = ratios
-        return models
+        return knobs.applied(to: models)
     }
 
 
