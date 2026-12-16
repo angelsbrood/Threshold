@@ -284,6 +284,7 @@ struct HarnessTests {
         let folder = try sealable()
         var pre = try Preregistration.load(folder)
         pre.version = 4
+        pre.configurations = ["briefs": Self.configuration.knobsHash]
         try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
         var built = Self.configuration
         #expect(throws: SealError.buildUnmeasurable(nil)) { try Seal.open(built, folder: folder, out: scratch(), resume: false, pin: Self.pin) }
@@ -304,6 +305,85 @@ struct HarnessTests {
         // The control: under v3 and earlier the build isn't asked for.
         let v3 = try sealable()
         _ = try Seal.open(Self.configuration, folder: v3, out: scratch(), resume: false, pin: Self.pin)
+    }
+
+    static let scenarios = Configuration(kind: "scenarios", local: "omlx", models: ["clef-oQ4e", "Inkling-2-Mini-oQ4e-mtp"], specHash: "development texts",
+                                         options: ["arrangement": "L·–·I", "maxSteps": "30", "parallel": "8", "scenarios": "182 files", "fixes": "over-asks,ids"],
+                                         build: "9e450c7 xcode-27C47/swift-6.4.4")
+
+    @Test("A scenarios pass's knobs leave out its build, its set and its pace; any other option, the models or the kind moves them; another kind's spec is a knob")
+    func knobs() {
+        var sealed = Self.scenarios
+        sealed.specHash = "sealed texts"
+        sealed.options["scenarios"] = "6 files"
+        sealed.options["parallel"] = "1"
+        sealed.options["stratified"] = "1 a cell, about 40"
+        sealed.build = "a1b2c3d xcode-27C47/swift-6.4.4"
+        #expect(sealed.knobsHash == Self.scenarios.knobsHash && sealed.hash != Self.scenarios.hash)
+        for change in [{ (c: inout Configuration) in c.options["fixes"] = "over-asks,ids,rewrite" }, { $0.options["screenCatalog"] = "on" },
+                       { $0.models = ["clef-oQ4e"] }, { $0.local = "scripted" }, { $0.kind = "scenarios-2" }] {
+            var changed = Self.scenarios
+            change(&changed)
+            #expect(changed.knobsHash != Self.scenarios.knobsHash)
+        }
+        var otherSpec = Self.configuration
+        otherSpec.specHash = "other words"
+        #expect(otherSpec.knobsHash != Self.configuration.knobsHash, "a briefs pass's spec is its words: a knob")
+    }
+
+    @Test("v4's freeze records the knobs of the passes it holds, at least one; before v4 it holds none")
+    func freezeHoldsKnobs() throws {
+        let folder = try sealable()
+        try writePreregistration(folder, frozen: false, sealedFiles: try Preregistration.load(folder).sealedFiles)
+        #expect(throws: PreregistrationError.invalid("a pre-registration before v4 holds no configurations")) {
+            try Preregistration.freeze(folder, costRatio: 20, j2Tolerance: 0.05, configurations: ["L·–·I": Self.scenarios])
+        }
+        var pre = try Preregistration.load(folder)
+        pre.version = 4
+        try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
+        #expect(throws: PreregistrationError.invalid("v4 freezes the knobs of the passes it holds: name each, with the development pass that ran it")) {
+            try Preregistration.freeze(folder, costRatio: 20, j2Tolerance: 0.05)
+        }
+        _ = try Preregistration.freeze(folder, costRatio: 20, j2Tolerance: 0.05, configurations: ["L·–·I": Self.scenarios])
+        #expect(try Preregistration.load(folder).configurations == ["L·–·I": Self.scenarios.knobsHash])
+    }
+
+    @Test("Under v4 the seal opens only a pass the freeze recorded: its set and pace may differ, a knob may not")
+    func sealHoldsKnobs() throws {
+        let folder = try sealable()
+        var pre = try Preregistration.load(folder)
+        pre.version = 4
+        pre.configurations = ["L·–·I": Self.scenarios.knobsHash]
+        try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
+        var changed = Self.scenarios
+        changed.options["fixes"] = "over-asks,ids,rewrite"
+        #expect(throws: SealError.knobsNotPreregistered) { try Seal.open(changed, folder: folder, out: scratch(), resume: false, pin: Self.pin) }
+        #expect(try Seal.log(folder).isEmpty)
+        var sealed = Self.scenarios
+        sealed.specHash = "sealed texts"
+        sealed.options["scenarios"] = "6 files"
+        sealed.options["parallel"] = "1"
+        _ = try Seal.open(sealed, folder: folder, out: scratch(), resume: false, pin: Self.pin)
+        // None recorded: none opens.
+        pre.configurations = nil
+        try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
+        #expect(throws: SealError.knobsNotPreregistered) { try Seal.open(Self.scenarios, folder: folder, out: scratch(), resume: false, pin: Self.pin) }
+    }
+
+    @Test("v4's draft (A7): version 4, a draft, Claude's cap 0, R1 and S1, six families of 60 scenarios at least, written as the encoder writes it; v1–v3 encode as they did")
+    func draftV4() throws {
+        let eval = evalFolder
+        let data = try Data(contentsOf: Preregistration.file(eval, .m8))
+        let pre = try Preregistration.load(eval, .m8)
+        #expect(pre.version == 4 && pre.frozen == nil && pre.costRatio == nil && pre.j2Tolerance == nil && pre.claudeCap == 0)
+        #expect(pre.targets.map(\.id) == ["R1", "S1"] && pre.minimums["scenarios.test"] == ["families": 6, "scenarios": 60])
+        #expect(pre.configurations == nil, "the freeze records them")
+        #expect(try EvalFolder.encoder.encode(pre) + Data("\n".utf8) == data)
+        for sets in [EvalSets.m5, .m6, .m7] {
+            let frozen = try Preregistration.load(eval, sets)
+            #expect(frozen.configurations == nil && frozen.isFrozen)
+            #expect(!String(decoding: try EvalFolder.encoder.encode(frozen), as: UTF8.self).contains("configurations"), "\(sets)")
+        }
     }
 
     @Test("A development pass carries on across a rebuild: the build, like the source, is outside sameAs")

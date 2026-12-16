@@ -27,6 +27,9 @@ extension LocalCommand {
                 print("the cost matrix: \(pre.costMatrix)")
                 print("the sealed stock pass: \(pre.stockPass)")
                 print("sealed files pinned: \(pre.sealedFiles.keys.sorted().joined(separator: ", "))")
+                if let configurations = pre.configurations {
+                    print("passes held (their knobs): " + configurations.sorted(by: { $0.key < $1.key }).map { "\($0.key) \($0.value.prefix(12))" }.joined(separator: ", "))
+                }
             }
         }
 
@@ -76,10 +79,24 @@ extension LocalCommand {
             @Option(help: "The evaluation sets' folder.") var set = EvalOptions.repositorySet.path
             @Option(help: "m8 (v4, preregistration-m8.json, the default); m5 (v1, frozen 2026-12-08), m6 (v2, frozen 2026-12-10) and m7 (v3, frozen 2026-12-15) refuse a second freeze.") var sets: EvalSets = .current
 
+            @Option(name: .customLong("configuration"),
+                    help: "v4: a pass it holds, as name=<folder of the development pass that ran it>, such as L·–·I=<pass>; repeat for each. Its knobs are read from the pass's header.")
+            var configurations: [String] = []
+
             func run() async throws {
                 let folder = EvalFolder(URL(filePath: set))
-                let hash = try Preregistration.freeze(folder, sets, costRatio: costRatio, j2Tolerance: j2Tolerance)
-                print("frozen: cost ratio \(costRatio), J2's tolerance \(j2Tolerance); pre-registration \(hash)")
+                var held: [String: Configuration] = [:]
+                for entry in configurations {
+                    guard let equals = entry.firstIndex(of: "="), equals != entry.startIndex else { throw ValidationError("--configuration \(entry): name=<pass folder>") }
+                    let name = String(entry[..<equals]), pass = URL(filePath: String(entry[entry.index(after: equals)...]))
+                    let header = try ResultHeader.read(in: pass)
+                    guard header.split == .dev, !header.sealed else { throw ValidationError("--configuration \(name): a development pass's header, not a sealed one") }
+                    held[name] = header.configuration
+                }
+                let hash = try Preregistration.freeze(folder, sets, costRatio: costRatio, j2Tolerance: j2Tolerance, configurations: held)
+                print("frozen: cost ratio \(costRatio), J2's tolerance \(j2Tolerance)"
+                      + (held.isEmpty ? "" : "; holding " + held.sorted(by: { $0.key < $1.key }).map { "\($0.key) (knobs \($0.value.knobsHash.prefix(12)))" }.joined(separator: ", "))
+                      + "; pre-registration \(hash)")
             }
         }
     }

@@ -96,6 +96,23 @@ public struct Configuration: Codable, Sendable, Equatable {
         return Digest.hex(SHA256.hash(data: (try? encoder.encode(self)) ?? Data()))
     }
 
+    /// What the pass's knobs are (milestone 8, A7): the configuration less its build and, for a
+    /// scenarios pass, less what its set and its pace are (the scenarios' texts in the spec hash,
+    /// their count, rooms at once, a sample). A development pass and a sealed pass of the same
+    /// knobs share it; v4's freeze records it and the seal holds a sealed pass to it.
+    public var knobsHash: String {
+        var knobs = self
+        knobs.build = nil
+        if kind == "scenarios" {
+            knobs.specHash = ""
+            for key in Self.paceAndSet { knobs.options[key] = nil }
+        }
+        return knobs.hash
+    }
+
+    /// A scenarios pass's options that say which scenarios and how fast, not how it judges.
+    public static let paceAndSet = ["scenarios", "parallel", "stratified", "suite"]
+
     /// This configuration as a pass on `sets` runs it: with `build` under pre-registration v4 and
     /// later, whose configuration names its code; as it is under earlier ones, or with no
     /// pre-registration written.

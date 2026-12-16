@@ -42,9 +42,13 @@ public struct Preregistration: Codable, Sendable, Equatable {
     /// Each sealed file, relative to `sealed/`, and its SHA-256: set when the file is made,
     /// and checked by every sealed pass.
     public var sealedFiles: [String: String]
+    /// The knobs of each pass it holds, by name, set at the freeze from the development pass
+    /// that ran them (v4 and later, milestone 8's A7): a sealed pass whose knobs aren't one of
+    /// these is refused. Nil before v4, and left out of the file then.
+    public var configurations: [String: String]?
 
     enum CodingKeys: String, CodingKey {
-        case version, frozen, costRatio, costMatrix, j2Tolerance, claudeCap, l3Margin, stockPass, targets, metrics, thresholdGrid, gates, minimums, sealedFiles
+        case version, frozen, costRatio, costMatrix, j2Tolerance, claudeCap, l3Margin, stockPass, targets, metrics, thresholdGrid, gates, minimums, sealedFiles, configurations
     }
 
     /// Every key written, a draft's nulls too, so the file shows what's still open.
@@ -64,6 +68,7 @@ public struct Preregistration: Codable, Sendable, Equatable {
         try container.encode(gates, forKey: .gates)
         try container.encode(minimums, forKey: .minimums)
         try container.encode(sealedFiles, forKey: .sealedFiles)
+        try container.encodeIfPresent(configurations, forKey: .configurations)
     }
 
     /// Milestone 5's is `preregistration.json` (v1); milestone 6's sets have their own beside
@@ -130,12 +135,22 @@ public struct Preregistration: Codable, Sendable, Equatable {
     /// Freezes the draft with the person's cost ratio and J2's tolerance (decision 6), once
     /// every sealed file is still the one pinned, and returns the new hash. Refuses a second
     /// freeze, a ratio under 1, a tolerance that isn't a rate, and a split that isn't here.
-    public static func freeze(_ folder: EvalFolder, _ sets: EvalSets = .m5, costRatio: Double, j2Tolerance: Double, at date: Date = Date()) throws -> String {
+    /// v4 and later also record `configurations`' knobs, each a development pass's (A7): at
+    /// least one, and none before v4.
+    public static func freeze(_ folder: EvalFolder, _ sets: EvalSets = .m5, costRatio: Double, j2Tolerance: Double,
+                              configurations: [String: Configuration] = [:], at date: Date = Date()) throws -> String {
         var preregistration = try load(folder, sets)
         guard preregistration.frozen == nil else { throw PreregistrationError.frozen }
         guard costRatio >= 1 else { throw PreregistrationError.invalid("the cost ratio is at least 1: a false ready costs no less than any other error") }
         guard (0...1).contains(j2Tolerance) else { throw PreregistrationError.invalid("J2's tolerance is a rate, from 0 to 1") }
         guard !preregistration.sealedFiles.isEmpty else { throw PreregistrationError.invalid("no sealed file is pinned") }
+        if preregistration.version >= 4 {
+            guard !configurations.isEmpty else {
+                throw PreregistrationError.invalid("v4 freezes the knobs of the passes it holds: name each, with the development pass that ran it")
+            }
+        } else if !configurations.isEmpty {
+            throw PreregistrationError.invalid("a pre-registration before v4 holds no configurations")
+        }
         for (name, hash) in preregistration.sealedFiles.sorted(by: { $0.key < $1.key }) {
             let url = folder.folder(.test).appending(path: name)
             guard FileManager.default.fileExists(atPath: url.path) else { throw PreregistrationError.invalid("sealed \(name) isn't on this Mac") }
@@ -144,6 +159,7 @@ public struct Preregistration: Codable, Sendable, Equatable {
         preregistration.costRatio = costRatio
         preregistration.j2Tolerance = j2Tolerance
         preregistration.frozen = date
+        if !configurations.isEmpty { preregistration.configurations = configurations.mapValues(\.knobsHash) }
         try (EvalFolder.encoder.encode(preregistration) + Data("\n".utf8)).write(to: file(folder, sets), options: .atomic)
         return try hash(folder, sets)
     }

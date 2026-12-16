@@ -60,6 +60,10 @@ public enum Seal {
         if preregistration.version >= 4, !BuildSource.isMeasurable(configuration.build) {
             throw SealError.buildUnmeasurable(configuration.build)
         }
+        // v4's knobs (A7): only a pass the freeze recorded, from the development pass that ran it.
+        if preregistration.version >= 4, !(preregistration.configurations ?? [:]).values.contains(configuration.knobsHash) {
+            throw SealError.knobsNotPreregistered
+        }
         let hash = configuration.hash, measured = configuration.measuredHash
         let entries = try log(folder)
         if let earlier = entries.first(where: { $0.configuration.measuredHash == measured && $0.event == "started" }) {
@@ -122,6 +126,7 @@ public enum SealError: Error, Equatable, CustomStringConvertible {
     case alreadyRun(Date)
     case buildUnmeasurable(String?)
     case resumedAtAnotherBuild(String?)
+    case knobsNotPreregistered
 
     public var description: String {
         switch self {
@@ -139,6 +144,8 @@ public enum SealError: Error, Equatable, CustomStringConvertible {
         case .buildUnmeasurable(let build):
             "the pre-registration (v4 or later) puts the build in the configuration, and \(build.map { "\"\($0)\"" } ?? "an unrecorded build") "
                 + "can't name it: build with `scripts/build.sh host` from a commit with nothing uncommitted"
+        case .knobsNotPreregistered:
+            "the pre-registration (v4 or later) holds no pass with these knobs: a sealed pass runs a configuration the freeze recorded from its development pass"
         case .resumedAtAnotherBuild(let build):
             "this sealed pass started at \(build.map { "build \($0)" } ?? "no recorded build"): it carries on only at the build it started at"
         }
