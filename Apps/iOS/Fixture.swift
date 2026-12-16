@@ -23,7 +23,10 @@ import Phases
 ///   draw's profile, for a two-line order), and completes when it's released; with
 ///   "withdraw" the run ends two seconds in, and the ask is withdrawn with it. With "booking"
 ///   the ask is a booking's, with "message" a message's, which asks for no detail (milestone 6
-///   breadth); with " form" a form's, and starting "Move " a change's (milestone 7, B4).
+///   breadth); with " form" a form's, and starting "Move " a change's (milestone 7, B4). With
+///   "sign in" the ask is the clinic's sign-in, from the vault's sign-ins entry for the site
+///   (milestone 8, C3); with "visit" the clinic's visit, which carries the person's note and
+///   their journal's summary, made on the phone with the standing Health grant on (C5).
 /// - "calendar": asks for a grant to find "the dinner with Wren" in the next fortnight (with
 ///   "nothing", "the dinner with Sol", which isn't there); "free",
 ///   for an hour's free time in the next week (milestone 6 grants, item 5). The calendar is the
@@ -42,6 +45,9 @@ import Phases
 /// - "fail": failed, as when a check fails.
 /// - "find out": completed with an answer, the site's typed rows, and nothing released
 ///   (milestone 7, B4).
+/// - "booked": as if the clinic's visit had been booked from an outlined run (milestone 8, C5):
+///   signed in, then the visit with its note and summary, each with Face ID, so the card has a
+///   line for each.
 /// - "message" without "checkout": as if the message had gone to Ash with Face ID; with
 ///   "replied", Ash's reply came a moment after, its time only (milestone 7, A7). A task sent
 ///   from a card's Reply ends the same way, and its card names the thread it went on.
@@ -297,28 +303,38 @@ final class Fixture {
                 try? await Task.sleep(for: .seconds(1))
             }
         } else if text.contains("refuse") {
-            await run.update(footprint: Self.footprint(draw: drawn, releases: [], checksPassed: false))
+            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false))
             await run.update(.refused, detail: "the person tapped Decline", reason: .declined)
         } else if text.contains("fail") {
-            await run.update(footprint: Self.footprint(draw: drawn, releases: [], checksPassed: false))
+            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: [], checksPassed: false))
             await run.update(.failed, detail: "the endpoint answered 500 from the fixture's shop", reason: .handoffFailed)
         } else if text.contains("message") {
             let endpoint = endpoint(for: text)
             let release = Footprint.Release(endpoint: endpoint.url, profile: answer.profile ?? compartment.defaultProfile, fields: [], fromDefault: [],
                                             commitment: endpoint.commitment, approvedAt: Date(), faceID: true)
-            var footprint = Self.footprint(draw: drawn, releases: [release], checksPassed: true)
-            footprint.agents[0].brief = Self.messageBrief
+            var footprint = Self.footprint(Self.messageBrief, draw: drawn, releases: [release], checksPassed: true)
             if text.contains("replied") { footprint.replied = Date().addingTimeInterval(1) }
             footprint.thread = run.task.thread
             await run.update(footprint: footprint)
             await run.update(.completed)
         } else if text.contains("find out") {
-            var footprint = Self.footprint(draw: drawn, releases: [], checksPassed: true)
-            footprint.agents[0].brief = Self.answerBrief
+            var footprint = Self.footprint(Self.answerBrief, draw: drawn, releases: [], checksPassed: true)
             footprint.pushes = []
             footprint.answer = Self.answer
             await run.update(footprint: footprint)
             await run.update(.completed)
+        } else if text.contains("booked") {
+            // The clinic's visit from an outlined run (milestone 8, C5): the agent saw the pages
+            // as outlines in listed words, Threshold signed in with the vault's entry, and the
+            // visit went with the note and summary, each with Face ID.
+            let signIn = Footprint.Release(endpoint: Self.clinic, profile: SyntheticHousehold.clinicSignIn, fields: [.currentPassword, .username],
+                                           fromDefault: [], commitment: Self.clinicSignIn, approvedAt: Date(), faceID: true)
+            let visit = Footprint.Release(endpoint: Self.clinic, profile: answer.profile ?? compartment.defaultProfile, fields: [.tel], fromDefault: [],
+                                          commitment: Self.visit, approvedAt: Date(), faceID: true, content: [.note, .summary])
+            var footprint = Self.footprint(Self.clinicBrief, draw: drawn, releases: [signIn, visit], checksPassed: true)
+            footprint.outlinePages = 5
+            await run.update(footprint: footprint)
+            await run.update(.completed, result: "1000")
         } else {
             // "ordered": as if the release had gone with Face ID, so the card has a shop to show.
             let profile = answer.profile ?? compartment.defaultProfile
@@ -326,7 +342,7 @@ final class Fixture {
                 ? [Footprint.Release(endpoint: "http://shop.threshold.test", profile: profile, fields: [.name, .streetAddress, .postalCode, .tel, .email],
                                      fromDefault: profile == compartment.defaultProfile ? [] : [.email], commitment: order, approvedAt: Date(), faceID: true)]
                 : []
-            await run.update(footprint: Self.footprint(draw: drawn, releases: releases, checksPassed: true))
+            await run.update(footprint: Self.footprint(Self.brief(for: text), draw: drawn, releases: releases, checksPassed: true))
             await run.update(.completed, result: "1000")
         }
     }
@@ -349,8 +365,20 @@ final class Fixture {
         return nil
     }
 
-    /// The made-up brief: the task's kind of words, none of the person's details.
-    nonisolated static let brief = "Buy one plain white t-shirt in size M and two canvas tote bags from shop.threshold.test. Add them to the cart and go to checkout. Stop at the checkout form: Threshold fills it in."
+    /// The made-up brief, from the task's words and none of the person's details, so each card
+    /// reads as the task it's for: the clinic's own for a headache appointment, a sign-in or a
+    /// visit (milestone 8, C5), a gift card's or a kettle's from the shop, and the shop's order
+    /// otherwise.
+    nonisolated static func brief(for text: String) -> String {
+        if text.contains("headache") || text.contains("sign in") || text.contains("visit") { return clinicBrief }
+        if text.contains("gift card") { return shopBrief("one $50 gift card", "it") }
+        if text.contains("kettle") { return shopBrief("one electric kettle", "it") }
+        return shopBrief("one plain white t-shirt in size M and two canvas tote bags", "them")
+    }
+
+    nonisolated private static func shopBrief(_ items: String, _ them: String) -> String {
+        "Buy \(items) from shop.threshold.test. Add \(them) to the cart and go to checkout. Stop at the checkout form: Threshold fills it in."
+    }
 
     /// The fixture's draw, as the Mac's `RunDraw.footprint` words it: the allowed notes to the
     /// brief, nothing to the last mile.
@@ -361,7 +389,7 @@ final class Fixture {
     }
 
     /// A footprint as the Mac's run makes one: the scripted provider, told the brief.
-    nonisolated private static func footprint(draw: Footprint.Draw, releases: [Footprint.Release], checksPassed: Bool) -> Footprint {
+    nonisolated private static func footprint(_ brief: String, draw: Footprint.Draw, releases: [Footprint.Release], checksPassed: Bool) -> Footprint {
         Footprint(agents: [.init(provider: "scripted", brief: brief, wroteBrief: true, sawNoValue: true, steps: 6, seconds: 38)],
                   draw: draw, releases: releases, pushes: releases.isEmpty ? [] : [.authorization], roomErased: true, checksPassed: checksPassed)
     }
@@ -397,7 +425,7 @@ final class Fixture {
             if !(error is CancellationError) { await run.update(.failed, detail: "\(error)", reason: .withdrawn) }
             return
         }
-        var footprint = Self.footprint(draw: draw, releases: [], checksPassed: true)
+        var footprint = Self.footprint(researcherBrief, draw: draw, releases: [], checksPassed: true)
         footprint.agents = [.init(provider: "scripted", brief: researcherBrief, wroteBrief: true, sawNoValue: true, steps: 9, seconds: 52,
                                   role: "researcher", engine: "scripted")]
         footprint.choice = Footprint.Choice(shown: options.count - reply.dropped, dropped: reply.dropped,
@@ -436,14 +464,38 @@ final class Fixture {
                                                      Commitment.Line(what: "Canvas tote bag", detail: nil, quantity: 2, unitMinor: 1800)],
                                                     total: Commitment.Total(minorUnits: 5400, currency: "USD"))
 
-    /// The endpoint a checkout task's words pick, lowercased (milestone 6 breadth): a form's
-    /// (" form"), a change's (starting "move "), a booking's ("booking"), a message's ("message",
-    /// which asks for no detail), or the shop's.
+    /// The clinic behind a sign-in (milestone 8, C3 and C5), as `threshold-dev link serve --ask`'s
+    /// samples ask for it: its site, the sign-in with what Threshold chooses there, and the visit
+    /// with its reason, the doctor and their focus, the time and the clinic.
+    nonisolated static let clinic = "http://ferrowyn.threshold.test"
+    nonisolated static let clinicBrief = "Book a new appointment here."
+    nonisolated static let clinicSignIn = Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
+                                                                         Commitment.Part(Commitment.Role.subject, .text("a reason, a doctor and a time"))])
+    nonisolated static var visit: Commitment {
+        let morning = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 10)) ?? Date(timeIntervalSince1970: 1_797_501_600)
+        return Commitment(kind: .visit, parts: [
+            Commitment.Part(Commitment.Role.line, .line(Commitment.Line(what: "New concern or symptom", detail: "30 minutes"))),
+            Commitment.Part(Commitment.Role.subject, .text("Dr. Ada Quillfeather")),
+            Commitment.Part(Commitment.Role.focus, .text("Headaches and migraine")),
+            Commitment.Part(Commitment.Role.when, .time(DateInterval(start: morning, duration: 1_800))),
+            Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
+        ])
+    }
+
+    /// The endpoint a checkout task's words pick, lowercased (milestone 6 breadth): the clinic's
+    /// sign-in ("sign in") or visit ("visit"), a form's (" form"), a change's (starting "move "),
+    /// a booking's ("booking"), a message's ("message", which asks for no detail), or the shop's.
     nonisolated static func endpoint(for text: String) -> (url: String, fields: [AutofillField], commitment: Commitment) {
         typealias Part = Commitment.Part
         typealias Role = Commitment.Role
         if let given = givenCheckout {
             return (given.url, given.fields, given.commitment)
+        }
+        if text.contains("sign in") {
+            return (clinic, [.currentPassword, .username], clinicSignIn)
+        }
+        if text.contains("visit") {
+            return (clinic, [.tel], visit)
         }
         if text.contains(" form") {
             let form = Commitment(kind: .form, parts: [Part(Role.subject, .text("Ask for a payment break")), Part(Role.to, .party("Brook Energy")),
@@ -474,17 +526,31 @@ final class Fixture {
     /// does, and ends the run by its answer. `withdraws`: the run ends two seconds in instead, which withdraws the ask.
     nonisolated private static func release(_ run: LinkDesk.Run, text: String, compartment: Compartment, profile: UUID, withdraws: Bool,
                                             draw: Footprint.Draw) async {
-        guard let choice = compartment.choice(profile) else {
-            await run.update(.failed, detail: "the fixture's profile isn't in the context", reason: .handoffFailed)
+        let endpoint = endpoint(for: text)
+        // A sign-in is released from the vault's sign-ins entry for the site, as the Mac's
+        // `RunSignIn` asks it (milestone 8, C3); the rest from the draw's profile.
+        let chosen: ReleaseChoice?
+        if endpoint.commitment.kind == .signIn {
+            chosen = compartment.signIn(origin: endpoint.url).map { entry in
+                ReleaseChoice(profile: entry.id, label: entry.site, held: Set(entry.fields).intersection(AutofillField.signIn))
+            }
+        } else {
+            chosen = compartment.choice(profile)
+        }
+        guard let choice = chosen else {
+            await run.update(.failed, detail: "the fixture's profile or sign-in isn't in the context", reason: .handoffFailed)
             return
         }
-        let endpoint = endpoint(for: text)
         let fields = endpoint.fields.filter(choice.answerable.contains)
         guard let fromDefault = choice.split(fields) else {
             await run.update(.failed, detail: "the fixture's fields can't be answered", reason: .formRefused)
             return
         }
-        let ask = { try await run.ask(endpoint: endpoint.url, fields: fields, choice: choice, fromDefault: fromDefault, commitment: endpoint.commitment) }
+        // The person's own content its kind carries, as the Mac's ask names it: a visit's note and
+        // summary (C5).
+        let content = CommitmentKinds.descriptor(endpoint.commitment.kind)?.content ?? []
+        let ask = { try await run.ask(endpoint: endpoint.url, fields: fields, choice: choice, fromDefault: fromDefault, commitment: endpoint.commitment,
+                                      content: content) }
         if withdraws {
             // Not awaited: the runner returns, and the desk withdraws what it left open.
             Task { _ = try? await ask() }
@@ -497,8 +563,9 @@ final class Fixture {
             try? await Task.sleep(for: .milliseconds(300))
             await run.cleared(answer.ask.request, held: .milliseconds(300))
             let release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.fields,
-                                            fromDefault: answer.fromDefault, commitment: answer.ask.commitment, approvedAt: answer.approvedAt, faceID: true)
-            await run.update(footprint: footprint(draw: draw, releases: [release], checksPassed: true))
+                                            fromDefault: answer.fromDefault, commitment: answer.ask.commitment, approvedAt: answer.approvedAt, faceID: true,
+                                            content: answer.ask.content)
+            await run.update(footprint: footprint(brief(for: text), draw: draw, releases: [release], checksPassed: true))
             await run.update(.completed, result: "1000")
         } catch is CancellationError {
         } catch let error as LinkDesk.AskError {

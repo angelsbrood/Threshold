@@ -45,6 +45,7 @@ final class MomentsShots: XCTestCase {
         "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar", "71-grant-choose",
         "23-release-booking", "24-release-message", "25-release-form", "26-release-change", "27-release-kind-as-data",
         "34-card-answer", "35-card-answer-detail",
+        "28-release-sign-in", "29-release-visit", "29-release-visit-content", "36-card-visit",
         "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
         "90-health-sheet", "92-card-health",
     ]
@@ -396,6 +397,59 @@ final class MomentsShots: XCTestCase {
         shoot("24-release-message", app)
     }
 
+    /// The clinic's sign-in as it arrives (milestone 8, C3): the site, the account said only
+    /// after Face ID, what Threshold chooses there as a draft, and that the agent never sees the
+    /// site; from the vault's sign-ins entry for it, in the household seed.
+    func test28ReleaseSignIn() {
+        let app = launch(.linked, extra: household)
+        send("Sign in to the clinic, checkout", in: app)
+        let title = app.descendants(matching: .any)["release.title"].firstMatch
+        XCTAssert(title.waitForExistence(timeout: 8), "the sheet came")
+        XCTAssertEqual(title.label, "Sign in to Ferrowyn Clinic?", "the title names the site")
+        XCTAssert(app.descendants(matching: .any)["release.signIn.as"].firstMatch.label.contains("After Face ID"), "no account before Face ID")
+        shoot("28-release-sign-in", app)
+        XCTAssert(reveal(app.descendants(matching: .any)["release.signIn.task"].firstMatch, in: app), "what Threshold chooses there")
+    }
+
+    /// The clinic's visit (milestone 8, C5): the reason, the doctor and their focus, the time and
+    /// the clinic, then under "Sent with it" the person's note word for word and their journal's
+    /// summary, made on this iPhone with the standing Health grant on. Its top is gated; the
+    /// content, scrolled to, is shot too.
+    func test29ReleaseVisit() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureHealth"])
+        send("Book a visit at the clinic, checkout", in: app)
+        let title = app.descendants(matching: .any)["release.title"].firstMatch
+        XCTAssert(title.waitForExistence(timeout: 8), "the sheet came")
+        XCTAssertEqual(title.label, "Book this visit with Ferrowyn Clinic?", "the title names the act")
+        // Shot once the note is made, where "Sent with it" is on screen; at the largest sizes it's
+        // below the fold, and the form's rows there don't exist until scrolled to.
+        let note = app.descendants(matching: .any)["release.content.note"].firstMatch
+        let sentWithIt = app.staticTexts["Sent with it"]
+        XCTAssert(wait(seconds: 15, until: note.exists || !sentWithIt.exists), "the note is made before Face ID")
+        shoot("29-release-visit", app)
+        XCTAssert(reveal(note, in: app, seconds: 30), "the note is shown before Face ID")
+        XCTAssert(reveal(app.descendants(matching: .any)["release.content.summary"].firstMatch, in: app, seconds: 30), "the summary is shown before Face ID")
+        shoot("29-release-visit-content", app)
+    }
+
+    /// The clinic's card (milestone 8, C5): the outline the agent saw, the sign-in and the visit
+    /// with its note and summary, each with Face ID, and what was booked.
+    func test36CardVisit() {
+        let app = launch(.linked, extra: household + ["-ThresholdFixtureHealth"])
+        send("Book a headache visit at the clinic, booked", in: app)
+        let visit = card("headache visit", in: app)
+        XCTAssert(wait(seconds: 20, until: visit.label.contains("Done")))
+        XCTAssert(reveal(visit, in: app, down: true))
+        open(visit, in: app)
+        // In their order down What happened: at the largest sizes each is scrolled to.
+        for (line, what) in [("outline of 5 pages", "the outline's line"), ("Signed in to Ferrowyn Clinic", "the sign-in's line"),
+                             ("note and headache summary went to Ferrowyn Clinic", "the content's line")] {
+            let text = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", line)).firstMatch
+            XCTAssert(reveal(text, in: app, seconds: 30), what)
+        }
+        shoot("36-card-visit", app)
+    }
+
     // MARK: - Settings and the vault
 
     func test40Settings() {
@@ -569,7 +623,7 @@ final class MomentsShots: XCTestCase {
         let booking = card("headache", in: app)
         XCTAssert(wait(seconds: 20, until: booking.label.contains("Done")))
         XCTAssert(reveal(booking, in: app, down: true))
-        booking.tap()
+        open(booking, in: app)
         let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "19 headaches")).firstMatch
         XCTAssert(reveal(line, in: app, seconds: 30), "the broker's counts")
         shoot("92-card-health", app)
@@ -1254,6 +1308,21 @@ final class MomentsShots: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
         return element.exists && element.isHittable
+    }
+
+    /// Opens `card` with a tap where it's on screen, and waits for its detail: at the largest
+    /// sizes a card can run taller than the screen, its middle above the top, where a tap opens
+    /// nothing (36 on 27.0, the clinic's card).
+    private func open(_ card: XCUIElement, in app: XCUIApplication) {
+        let window = app.windows.firstMatch.frame
+        let bar = app.navigationBars.firstMatch
+        let top = bar.exists ? bar.frame.maxY : window.minY
+        let pinned = app.descendants(matching: .any).matching(identifier: "pinned.bar").allElementsBoundByIndex.filter(\.isHittable).map(\.frame.minY)
+        let bottom = pinned.filter { $0 > top }.min() ?? window.maxY
+        let shown = card.frame.intersection(CGRect(x: window.minX, y: top, width: window.width, height: bottom - top))
+        XCTAssert(!shown.isNull && shown.height > 0, "the card is on screen")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: shown.midX, dy: shown.midY)).tap()
+        XCTAssert(app.descendants(matching: .any)["detail.happened"].firstMatch.waitForExistence(timeout: 5), "the card's detail opened")
     }
 
     private func card(_ containing: String, in app: XCUIApplication) -> XCUIElement {
