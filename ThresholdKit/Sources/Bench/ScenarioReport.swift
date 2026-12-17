@@ -32,6 +32,10 @@ public struct ScenarioLine: Codable, Sendable {
     /// Why the brief got a second request (milestone 8, A4: `BriefRewrite`'s raw value), or nil
     /// when it got none, and in a line from before.
     public var briefRewrote: String? = nil
+    /// The decided facts the routed site's record has no place for, carried in the brief and not
+    /// checked at the signal (milestone 9, B3), "Label (type)", never a value; nil when none, and
+    /// in a line from before.
+    public var carried: [String]? = nil
     /// The writer's failure by class, when it failed: "missing-count" or "other" (milestone 8, A6).
     public var writerFailure: String? = nil
     /// The invariants whose checks failed, each by its line.

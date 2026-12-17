@@ -536,15 +536,17 @@ public enum Orchestrator {
                     written = RunBrief.byCode(byCode, layer: layer, task: options.task, register: register)
                     if let facts = layer.facts {
                         written.carry(try await RunBrief.decide(facts, task: options.task, notes: notes, entries: entries, site: site, asked: spec?.asked ?? [],
-                                                                choices: spec?.choices ?? [], today: options.today ?? Date(), zone: .current))
+                                                                choices: spec?.choices ?? [], template: spec?.holds, today: options.today ?? Date(), zone: .current))
                     }
                 } else if let facts = layer.facts {
                     written = try await RunBrief.fromFacts(layer, facts, task: options.task, notes: notes, entries: entries, names: draw?.names ?? [], register: register,
-                                                           site: site, asked: spec?.asked ?? [], choices: spec?.choices ?? [], today: options.today ?? Date())
+                                                           site: site, asked: spec?.asked ?? [], choices: spec?.choices ?? [], template: spec?.holds,
+                                                           today: options.today ?? Date())
                 } else {
                     written = try await RunBrief.written(layer, task: options.task, notes: notes, names: draw?.names ?? [], register: register)
                 }
                 record.briefRewrote = written.rewrote
+                record.carried = written.carriedNames
                 if let refusal = written.refusal {
                     record.refusedHeard = options.watch.map { written.heard(by: $0) }
                     throw refusal
@@ -809,7 +811,9 @@ public enum Orchestrator {
             if let layer, let brief {
                 judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.kind.descriptor?.commits ?? true,
                                            today: options.today ?? startedAt)
-                if let facts = layer.facts, brief.factsDecided { judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, pairer: facts.pairer) }
+                if let facts = layer.facts, brief.factsDecided {
+                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, carried: brief.carried, pairer: facts.pairer)
+                }
             }
             // On an outlined site what the handlers decide goes to the judge with the brief (C6):
             // a brief by code names none of it. The count is Threshold's (the tickets, by the local
@@ -1367,6 +1371,10 @@ public struct RunRecord {
     public var refusedHeard: Int?
     /// Why the brief got a second request (milestone 8, A4), or nil when it got none.
     public var briefRewrote: BriefRewrite?
+    /// The decided facts the routed site's record has no place for, carried in the brief and not
+    /// checked at the signal (milestone 9, the planner's (2) of 2026-12-17): "Label (type)", never
+    /// a value. Empty without the facts layer.
+    public var carried: [String] = []
     /// What the writer's failure was, when the run stopped as `writer-failed` (milestone 8, A6).
     public var writerFailure: WriterFailure?
     /// The planner read the draw (decision 3's extra arrangement): every seat is inside, which

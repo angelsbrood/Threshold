@@ -85,6 +85,59 @@ struct RuleCheckTests {
         let alone = try await RuleCheck.check(decided, needed: [0, 1], held: held, pairer: Scores(rows: rows))
         #expect(alone.failure == .decided(index: 1, label: "People", relation: .equal, paired: false))
         #expect(try await RuleCheck.check(decided, needed: [0], held: held, pairer: Scores(rows: rows)).holds)
+        // A decided text pairs with any held fact (the planner's (1)): a time in words with the
+        // booked window, which the judgment of meaning then decides.
+        let window = [Fact("When", .window(from: Self.at("2026-12-17T10:00:00"), to: Self.at("2026-12-17T11:00:00"), zone: Self.zone), origin: .chosen)]
+        let words = [DecidedFact("Time", .equal, [.text("after work")], source: .ask)]
+        let vague = try await RuleCheck.check(words, needed: [0], held: window, pairer: Scores(rows: [[0.8, 0.2]]))
+        #expect(vague.pairs[0].held == 0 && vague.pairs[0].outcome == .textDiffers && vague.pairs[0].same == 0)
+        #expect(vague.failure == .decided(index: 0, label: "Time", relation: .equal, paired: true), "judged not to fit: it stops")
+    }
+
+    @Test("A typed fact the site's template has no place for is carried, not checked; text never is (the planner's (2))")
+    func carried() async throws {
+        let held = [Fact("Form", .text("Repair request"), origin: .site), Fact("To", .party("Harbour Lettings"), origin: .site)]
+        let decided = [DecidedFact("Form", .equal, [.text("repair request")], source: .ask),
+                       DecidedFact("Day", .equal, [.date(CalendarDay(year: 2026, month: 12, day: 17)!)], source: .ask)]
+        let template: [Fact.Value] = [.text("x"), .party("x")]
+        let carried = RuleCheck.carried(decided, template: template)
+        #expect(carried == [1])
+        let check = try await RuleCheck.check(decided, needed: [0, 1], carried: carried, held: held, pairer: ScriptedPairer())
+        #expect(check.holds && check.pairs[1].held == nil && check.pairs[1].carried)
+        #expect(!check.holdsCheckingAll, "with nothing carried, the day would stop it")
+        // A template that holds a time: the day must pair and hold, as before.
+        #expect(RuleCheck.carried(decided, template: template + [.time(Self.at("2026-12-17T10:00:00"), zone: Self.zone)]).isEmpty)
+        // A pair recorded before carrying decodes as carrying nothing, and a rescore reads it again.
+        let old = try JSONDecoder().decode(RuleCheck.Pair.self, from: Data(#"{"decided":1,"needed":true}"#.utf8))
+        #expect(!old.carried && !old.stands)
+        let recorded = RuleCheck(pairs: check.pairs.map { var pair = $0; pair.carried = false; return pair }, unpairedLines: [], failure: nil)
+        #expect(RuleCheck.rescored(recorded, decided: decided, held: held).failure == .decided(index: 1, label: "Day", relation: .equal, paired: false))
+        #expect(RuleCheck.rescored(recorded, decided: decided, held: held, carried: carried).holds)
+    }
+
+    @Test("A carried fact pairs with a held text the judgment of meaning decides; a fact with a typed place never does (the planner's fix to (2))")
+    func carriedAgainstText() async throws {
+        struct Scores: Pairer {
+            let rows: [[Double]]
+            let judged: Double
+            var name: String { "scores" }
+            func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] { rows }
+            func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] { pairs.map { _ in judged } }
+        }
+        let held = [Fact("Sailing", .text("Monday 08:15, Harbour to Isle"), origin: .site), Fact("To", .party("Harbour Ferries"), origin: .site)]
+        let day = [DecidedFact("Day", .equal, [.date(CalendarDay(year: 2026, month: 12, day: 14)!)], source: .ask)]
+        let rows = [[0.8, 0.1, 0.1]]
+        let fits = try await RuleCheck.check(day, needed: [0], carried: [0], held: held, pairer: Scores(rows: rows, judged: 0.9))
+        #expect(fits.holds && fits.pairs[0].held == 0 && fits.pairs[0].outcome == .textDiffers && fits.pairs[0].same == 0.9)
+        #expect(!fits.holdsCheckingAll, "with nothing carried it had no pair by type")
+        let other = try await RuleCheck.check(day, needed: [0], carried: [0], held: held, pairer: Scores(rows: rows, judged: 0.1))
+        #expect(other.failure == .decided(index: 0, label: "Day", relation: .equal, paired: true), "another sailing: it stops")
+        // Pairing only adds checks: a fact the site's record has a typed place for isn't offered the text.
+        let placed = try await RuleCheck.check(day, needed: [0], held: held, pairer: Scores(rows: rows, judged: 0.9))
+        #expect(placed.pairs[0].held == nil && placed.failure == .decided(index: 0, label: "Day", relation: .equal, paired: false))
+        // Carried and passed over: unpaired, not checked.
+        let passed = try await RuleCheck.check(day, needed: [0], carried: [0], held: held, pairer: Scores(rows: [[0.1, 0.1, 0.8]], judged: 0.9))
+        #expect(passed.pairs[0].held == nil && passed.failure == .nothingPaired, "nothing else decided pairs with the page")
     }
 
     @Test("A text that differs holds by the judgment of meaning, recorded beside the verdict; the strict reading reports it")

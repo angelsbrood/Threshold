@@ -313,6 +313,15 @@ struct RunBriefTests {
         #expect(one.choices == [SiteChoice(label: "Group", options: ["Minnows", "Dolphins"])])
         one.commitment = [KitFactSpec("Item", from: "line.name", origin: .chosen, group: .line)]
         #expect(one.choices.isEmpty)
+        // What its record can hold, one value of each type its template takes (the planner's (2)).
+        #expect(Set(spec.holds.map(\.type)) == [.text, .option, .date, .count, .money])
+        #expect(Set(one.holds.map(\.type)) == [.text])
+        let day = DecidedFact("Day", .equal, [.date(CalendarDay(year: 2026, month: 12, day: 17)!)], source: .ask)
+        let hookUp = DecidedFact("Hook-up", .equal, [.yesNo(true)], source: .ask)
+        let issue = DecidedFact("Issue", .equal, [.text("a dripping tap")], source: .ask)
+        #expect(RuleCheck.carried([day, hookUp, issue], template: spec.holds) == [1], "a yes or no the record has no place for; a day it has")
+        #expect(RuleCheck.carried([day, hookUp, issue], template: one.holds) == [0, 1], "text is never carried")
+        #expect(RuleCheck.carried([day, hookUp, issue], template: nil).isEmpty, "with no template, everything is checked")
     }
 
     @Test("Orchestrator: a brief that can't be written stops the run before any shop or room starts, and nothing reaches the provider")

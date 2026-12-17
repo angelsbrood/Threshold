@@ -48,6 +48,10 @@ struct RunBrief {
     /// rule pairs at the signal (B3), and which of them the brief carries. Empty otherwise.
     var decided: [DecidedFact] = []
     var needed: Set<Int> = []
+    /// Of the decided facts, the typed ones the routed site's record has no place for: carried in
+    /// the brief, checked at the signal only against a held text they pair with (`RuleCheck.carried`,
+    /// the planner's (2) of 2026-12-17, and its fix).
+    var carried: Set<Int> = []
     /// Of the facts written, how many grounding dropped and how many couldn't be typed: counts.
     var factsDropped = 0
     var factsUnplaced = 0
@@ -134,10 +138,13 @@ struct RunBrief {
         var dropped: Int
         var unplaced: Int
         var chosen: [SiteChoices.Chosen]
+        var carried: Set<Int> = []
     }
 
+    /// `template`: the values the routed site's record can hold (`KitSpec.holds`), for what's
+    /// carried, and unpaired at the signal not checked; nil when no template is known, so everything is checked.
     static func decide(_ facts: FactsLayer, task: String, notes: [String], entries: [UUID], site: String?, asked: [String], choices: [SiteChoice],
-                       today: Date, zone: TimeZone) async throws -> Decided {
+                       template: [Fact.Value]? = nil, today: Date, zone: TimeZone) async throws -> Decided {
         let calendar = Grounding.calendar(in: zone)
         let written = try await facts.decided.decide(ask: task, notes: notes, today: today, site: site, calendar: calendar)
         let grounded = Grounding.ground(written.facts, ask: task, notes: notes, today: today, calendar: calendar)
@@ -146,7 +153,7 @@ struct RunBrief {
         let decided = typed.decided + picked.facts
         let needs = try await facts.needs.needs(decided, site: site, entered: asked)
         return Decided(action: written.action, facts: decided, needs: needs, dropped: grounded.dropped.count, unplaced: typed.unplaced.count + picked.unplaced,
-                       chosen: picked.chosen)
+                       chosen: picked.chosen, carried: RuleCheck.carried(decided, template: template))
     }
 
     /// The decided facts, for the rule at the signal, whatever wrote the brief.
@@ -156,17 +163,25 @@ struct RunBrief {
         factsDropped = decided.dropped
         factsUnplaced = decided.unplaced
         chosen = decided.chosen
+        carried = decided.carried
         factsDecided = true
+    }
+
+    /// What's carried, by label and type ("Day (date)"), for the run's record:
+    /// labels and types, never a value.
+    var carriedNames: [String] {
+        carried.sorted().map { "\(decided[$0].label) (\(Set(decided[$0].values.map(\.key)).sorted().joined(separator: "+")))" }
     }
 
     /// The brief from what may cross (milestone 9, B2): the decided facts (`decide`); the brief
     /// rendered by code from the action, `site` and the needed facts. The run's check reads it as
     /// any brief.
     static func fromFacts(_ layer: LocalLayer, _ facts: FactsLayer, task: String, notes: [String], entries: [UUID], names: [String],
-                          register: Register, site: String?, asked: [String] = [], choices: [SiteChoice] = [], today: Date,
+                          register: Register, site: String?, asked: [String] = [], choices: [SiteChoice] = [], template: [Fact.Value]? = nil, today: Date,
                           zone: TimeZone = .current) async throws -> RunBrief {
         let started = ContinuousClock.now
-        let decided = try await decide(facts, task: task, notes: notes, entries: entries, site: site, asked: asked, choices: choices, today: today, zone: zone)
+        let decided = try await decide(facts, task: task, notes: notes, entries: entries, site: site, asked: asked, choices: choices, template: template,
+                                       today: today, zone: zone)
         let brief = FactBrief.brief(action: Grounding.action(decided.action, ask: task), site: site, facts: decided.facts, needs: decided.needs,
                                     ending: register.checks.closing)
         var made = RunBrief(brief: brief, mode: layer.mode, writer: facts.name, took: started.duration(to: .now), task: task, notes: notes.count, names: names,
@@ -261,7 +276,9 @@ struct RunBrief {
             run.note("     " + (fromFacts ? "from what may cross (milestone 9, B2)" : "the brief by code; the decided facts for the rule (milestone 9, B1)")
                      + ": \(decided.count) decided fact\(decided.count == 1 ? "" : "s") grounded and typed, \(needed.count) " + (fromFacts ? "carried" : "needed")
                      + "; \(factsDropped) dropped by grounding, \(factsUnplaced) that couldn't be typed or placed; the judge of needs read the facts, not the task"
-                     + (chosen.isEmpty ? "" : "; of the site's \(chosen.count) choice\(chosen.count == 1 ? "" : "s"), the person's words picked \(picked) among its own options"))
+                     + (chosen.isEmpty ? "" : "; of the site's \(chosen.count) choice\(chosen.count == 1 ? "" : "s"), the person's words picked \(picked) among its own options")
+                     + (carried.isEmpty ? "" : "; \(carried.count) the site's record has no place for, carried, at the signal checked only against a text it pairs with, by type: "
+                        + carried.sorted().map { Set(decided[$0].values.map(\.key)).sorted().joined(separator: "+") }.joined(separator: ", ")))
         }
         if let rewrote { run.note("     the check refused the first brief (\(rewrote.rawValue)), so the writer was asked once more, with why and the words it must not hold (milestone 8, A4); this is the second") }
         if unshown { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
@@ -383,6 +400,63 @@ extension KitSpec {
             }
         }
         return choices
+    }
+
+    /// The values its record can hold (milestone 9, B3; the planner's (2) of 2026-12-17): one for
+    /// each type its template's facts take, as the kit's record makes them (`KitRecordFacts`), at
+    /// a stand-in size, in the site's currency and with the units and zones its items hold. Read
+    /// by type alone (`RuleCheck.carried`): a typed decided fact none of them compares with has no
+    /// place in the record. A new site's template is its own data: no code names a label.
+    public var holds: [Fact.Value] {
+        let money = Fact.Value.money(Money(minorUnits: 0, currency: currency))
+        let instant = Date(timeIntervalSince1970: 0)
+        func words(_ held: KitFactSpec.Held?) -> Fact.Value {
+            switch held ?? .text {
+            case .text: .text("x")
+            case .party: .party("x")
+            case .reference: .reference("x")
+            case .option: .option("x")
+            }
+        }
+        func answer(_ question: KitQuestion) -> Fact.Value {
+            switch question.style {
+            case .money: money
+            case .count: .count(0)
+            case .choice: .option(question.choices?.first ?? "x")
+            case .text: .text("x")
+            }
+        }
+        func resolved(_ value: KitValue) -> Fact.Value {
+            switch value {
+            case .held(let held): held
+            case .calendar: .time(instant, zone: "UTC")
+            }
+        }
+        var values: [Fact.Value] = []
+        for entry in commitment {
+            guard let source = entry.from else {
+                values.append(words(entry.held))
+                continue
+            }
+            switch source {
+            case "line.count": values.append(.count(0))
+            case "line.price", "lines.total", "service.price", "item.price": values.append(money)
+            case "time": values.append(.window(from: instant, to: instant.addingTimeInterval(3600), zone: "UTC"))
+            case "answers": values += questions.map(answer)
+            case "line.option":
+                values += items.compactMap(\.option).flatMap { option in option.held.map { $0.map(resolved) } ?? [.option(option.values.first ?? "x")] }
+            default:
+                if source.hasPrefix("item.fact:") {
+                    let key = String(source.dropFirst("item.fact:".count))
+                    values += items.compactMap { $0.fact(key) }.map { resolved($0.value) }
+                } else if source.hasPrefix("answer:"), let question = questions.first(where: { $0.id == source.dropFirst("answer:".count) }) {
+                    values.append(answer(question))
+                } else {
+                    values.append(words(entry.held))
+                }
+            }
+        }
+        return values
     }
 
     static func asked(_ commitment: [KitFactSpec]) -> [String] {

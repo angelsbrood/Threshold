@@ -82,9 +82,12 @@ public struct OMLXPairer: Pairer {
 }
 
 extension Spec {
-    /// Clef's instructions for the pairing (milestone 9, B3).
+    /// Clef's instructions for the pairing (milestone 9, B3). A fact in words pairs with the site's
+    /// fact that answers it, whatever that fact's type (the planner's (1), 2026-12-17), and a typed
+    /// fact with a site's fact in words that gives it (the fix to (2)): the judgment of meaning
+    /// then decides whether it fits. Which pairs the rule takes is code's (`RuleCheck`).
     public static let pairing = """
-        A person decided some things about a task on a website; the site now holds what it is about to commit to. For each decided fact, choose the one fact the site holds that is about the same thing, whatever its words: the same item, the same day or time, the same amount, the same recipient, the same answer. Choose none when the site holds nothing about it. Choose by what each fact is about, not by whether its value agrees: a check later compares the values.
+        A person decided some things about a task on a website; the site now holds what it is about to commit to. For each decided fact, choose the one fact the site holds that is about the same thing, whatever its words: the same item, the same day or time, the same amount, the same recipient, the same answer. A decided fact in words that says what the person wants, why, or when is about the site's fact that answers it: the service or item chosen for it, the time booked for it. A decided day, time, count or amount is about a site's fact in words that gives one for the same thing among other words. Choose none when the site holds nothing about it. Choose by what each fact is about, not by whether its value agrees: a check later compares the values.
         """
 
     public enum PairingQuestion {

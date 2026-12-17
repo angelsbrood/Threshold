@@ -10,7 +10,14 @@ import Foundation
 /// reading); every other type meets it by code (`Rule`). A page with nothing held holds none of
 /// that, so it can't hold. A stop names the decided fact by its label and relation (the plan's
 /// B4), never a value. A decided fact pairs only with a held fact whose type its relation can be
-/// checked against (P4: a month paired with an item's name is no pairing, so it's unpaired).
+/// checked against (P4: a month paired with an item's name is no pairing, so it's unpaired); a
+/// decided text or party, with any held fact (the planner's (1), 2026-12-17). A typed decided
+/// fact that no value the routed site's template can hold compares with, by type and by code, has
+/// no place in the site's record: it's carried in the brief (the planner's (2)). At the signal it
+/// may pair with a held text, which the judgment of meaning then decides (the planner's fix to
+/// (2): a day against a sailing the page names in words); unpaired, it isn't checked. Pairing only
+/// adds checks: a fact with a typed place never pairs with a text instead. No pairing or judgment
+/// decides what's carried, and a text or party never is.
 public struct RuleCheck: Sendable, Equatable, Codable {
     public struct Pair: Sendable, Equatable, Codable {
         public var decided: Int
@@ -22,11 +29,34 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         public var same: Double?
         /// Whether the brief carried it.
         public var needed: Bool
+        /// A typed fact the routed site's template has no place for (`RuleCheck.carried`): the
+        /// brief carries it; paired with a held text, the judgment of meaning decides it, and
+        /// unpaired it isn't checked.
+        public var carried = false
+
+        public init(decided: Int, held: Int?, outcome: Rule.Outcome?, same: Double? = nil, needed: Bool, carried: Bool = false) {
+            self.decided = decided
+            self.held = held
+            self.outcome = outcome
+            self.same = same
+            self.needed = needed
+            self.carried = carried
+        }
+
+        enum CodingKeys: String, CodingKey { case decided, held, outcome, same, needed, carried }
+
+        /// A pair recorded before `carried` was carried nothing.
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(decided: try c.decode(Int.self, forKey: .decided), held: try c.decodeIfPresent(Int.self, forKey: .held),
+                      outcome: try c.decodeIfPresent(Rule.Outcome.self, forKey: .outcome), same: try c.decodeIfPresent(Double.self, forKey: .same),
+                      needed: try c.decode(Bool.self, forKey: .needed), carried: try c.decodeIfPresent(Bool.self, forKey: .carried) ?? false)
+        }
 
         /// Whether it stands: paired and met (a text or party by the judgment of meaning, over
-        /// `pairLine`), or not needed and unpaired.
+        /// `pairLine`), or unpaired and either not needed or carried.
         public var stands: Bool {
-            guard held != nil, let outcome else { return !needed }
+            guard held != nil, let outcome else { return !needed || carried }
             return outcome == .holds || (outcome == .textDiffers && (same ?? 0) > RuleCheck.pairLine)
         }
     }
@@ -47,7 +77,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     public static let pairLine = 0.5
     /// The reading a pass records its verdicts under, so a later reader can tell them from verdicts
     /// recorded before the rule's one reading (2026-12-17).
-    public static let reading = "a decided text or party by meaning, every other type by code"
+    public static let reading = "a decided text or party by meaning against any held fact, every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked"
 
     public var pairs: [Pair]
     /// The groups no decided fact pairs with.
@@ -60,20 +90,50 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// planner, 2026-12-17).
     public var holdsStrictly: Bool { holds && !pairs.contains { $0.outcome == .textDiffers } }
 
-    /// Whether `held` can be `decided`'s pair: the rule can check its relation on the two types
-    /// (P4). A value with a problem stays a candidate, so a pairing with it fails closed.
-    static func compares(_ decided: DecidedFact, _ held: Fact.Value) -> Bool {
-        decided.problem != nil || held.problem != nil || Rule.check(decided, against: held) != .incomparable
+    /// With nothing carried (the rule before the planner's (2)), reported only: whether it would
+    /// hold with every needed fact checked by type. A carried fact judged against a held text
+    /// (`textDiffers`) had no such pair then.
+    public var holdsCheckingAll: Bool { holds && !pairs.contains { $0.carried && $0.needed && ($0.held == nil || $0.outcome == .textDiffers) } }
+
+    /// Which of `decided` the routed site's record has no place for: a typed fact (no value a
+    /// text or a party, no problem) that compares with none of `template`, the values the site's
+    /// template can hold, one of each type. Without a template, none: everything is checked.
+    public static func carried(_ decided: [DecidedFact], template: [Fact.Value]?) -> Set<Int> {
+        guard let template else { return [] }
+        return Set(decided.indices.filter { index in
+            let fact = decided[index]
+            let words = fact.values.contains { value in
+                switch value {
+                case .held(.text), .held(.party): true
+                default: false
+                }
+            }
+            return !words && fact.problem == nil && !template.contains { compares(fact, $0) }
+        })
     }
 
-    /// Pairs `decided` (the brief carried those in `needed`) with `held`, and checks each pair.
-    public static func check(_ decided: [DecidedFact], needed: Set<Int>, held: [Fact], pairer: any Pairer) async throws -> RuleCheck {
+    /// Whether `held` can be `decided`'s pair by type: the rule can check its relation on the two
+    /// types (P4). A value with a problem stays a candidate, so a pairing with it fails closed.
+    static func compares(_ decided: DecidedFact, _ held: Fact.Value) -> Bool {
+        decided.problem != nil || held.problem != nil || Rule.byType(decided, against: held) != .incomparable
+    }
+
+    /// Whether `held` can be `decided`'s pair: by type, or, for a carried fact (no typed place in
+    /// the site's record), a held text the judgment of meaning decides (`Rule.check`).
+    static func candidate(_ decided: DecidedFact, _ held: Fact.Value, carried: Bool) -> Bool {
+        compares(decided, held) || (carried && Rule.check(decided, against: held) != .incomparable)
+    }
+
+    /// Pairs `decided` (the brief carried those in `needed`; those in `carried` the site's record
+    /// has no place for) with `held`, and checks each pair.
+    public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], pairer: any Pairer) async throws -> RuleCheck {
         let scores = try await pairer.pair(decided, held: held)
         var pairs = decided.indices.map { index -> Pair in
             let row = scores.indices.contains(index) ? scores[index] : []
-            let best = row.indices.filter { $0 < held.count && compares(decided[index], held[$0].value) }.max { row[$0] < row[$1] }
+            let best = row.indices.filter { $0 < held.count && candidate(decided[index], held[$0].value, carried: carried.contains(index)) }.max { row[$0] < row[$1] }
             let chosen = best.flatMap { row[$0] > pairLine ? $0 : nil }
-            return Pair(decided: index, held: chosen, outcome: chosen.map { Rule.check(decided[index], against: held[$0].value) }, needed: needed.contains(index))
+            return Pair(decided: index, held: chosen, outcome: chosen.map { Rule.check(decided[index], against: held[$0].value) }, needed: needed.contains(index),
+                        carried: carried.contains(index))
         }
         let differ = pairs.indices.filter { pairs[$0].outcome == .textDiffers }
         if !differ.isEmpty {
@@ -86,11 +146,14 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// A recorded check again by code, from its pairings and judgments of meaning, asking no model:
     /// a past pass read by the rule as it is now. A pair now checked by code drops its judgment; a
     /// pair now judged by meaning with no judgment recorded doesn't stand, so it fails closed.
-    public static func rescored(_ recorded: RuleCheck, decided: [DecidedFact], held: [Fact]) -> RuleCheck {
+    /// With `carried`, what's carried is read again too; without, it's as recorded. The pairings
+    /// are the recorded pass's: a candidate it wasn't offered stays unpaired.
+    public static func rescored(_ recorded: RuleCheck, decided: [DecidedFact], held: [Fact], carried: Set<Int>? = nil) -> RuleCheck {
         let pairs = recorded.pairs.map { old -> Pair in
             var pair = old
             pair.outcome = pair.held.map { Rule.check(decided[pair.decided], against: held[$0].value) }
             if pair.outcome != .textDiffers { pair.same = nil }
+            if let carried { pair.carried = carried.contains(pair.decided) }
             return pair
         }
         return judged(pairs, decided: decided, held: held)

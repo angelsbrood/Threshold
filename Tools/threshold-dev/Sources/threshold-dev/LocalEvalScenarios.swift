@@ -542,6 +542,7 @@ final class ScenariosEval: EvalReport {
             line.readsDraw = record.readsDraw ? true : nil
             line.refusedHeard = record.refusedHeard
             line.briefRewrote = record.briefRewrote?.rawValue
+            line.carried = record.carried.isEmpty ? nil : record.carried
             line.writerFailure = record.writerFailure?.rawValue
             line.invariantsFailed = RunsEval.invariants(record.report.joined(separator: "\n")).filter { !$0.failed.isEmpty }.map(\.line)
             line.passed = record.passed

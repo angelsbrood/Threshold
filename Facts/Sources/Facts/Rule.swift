@@ -3,10 +3,14 @@ import Foundation
 /// The rule's code half (milestone 9, B3): a decided fact against the one fact the site holds
 /// that the pairing gave it, by the relation on the typed values, for a run's stop (B4) and the
 /// kit's expected facts alike (`KitExpected`), so the two can't disagree. Text is equal after
-/// case, accents and spacing are folded. A decided text or party that differs after that is
-/// judged by meaning: the pairing judges whether the page's value fits what the person said, and
-/// the run records that judgment beside the verdict (the person's choice, 2026-12-17). Every other
-/// type is checked here by code, a decided option or reference included. A day or a time of day
+/// case, accents and spacing are folded. A decided text or party that differs after that, or is
+/// held as another type (a booked window, a count), is judged by meaning: the pairing judges
+/// whether the page's value fits what the person said, and the run records that judgment beside
+/// the verdict (the person's choice, 2026-12-17; the planner's (1): text pairs with any fact the
+/// page holds). Every other type is checked here by code, a decided option or reference included;
+/// one the code can't compare with a held text (a day, against a sailing the page names in words)
+/// is judged by meaning there too, when the pairing offers it that text (`RuleCheck`: only a fact
+/// the site's record has no typed place for, the planner's fix to (2)). A day or a time of day
 /// decided against a time held reads it in the held fact's own zone, and a held window stands as
 /// its start. Nothing here is per kind or per site: the comparisons are the types'.
 public enum Rule {
@@ -15,15 +19,27 @@ public enum Rule {
         case holds
         /// It doesn't, by code.
         case fails
-        /// A decided text or party whose words differ from the held value's after folding: the
-        /// pairing's judgment of meaning decides (`RuleCheck`), recorded beside the verdict.
+        /// A decided text or party whose words differ from the held value's after folding, or a
+        /// held value that isn't words; or a decided value of another type held as a text the
+        /// code can't compare it with: the pairing's judgment of meaning decides (`RuleCheck`),
+        /// recorded beside the verdict.
         case textDiffers
         /// The types can't be compared (a count against a date): fails closed.
         case incomparable
     }
 
-    /// `decided` against the held value `held`.
+    /// `decided` against the held value `held`: by the types (`byType`), and a decided value the
+    /// code can't compare with a held text, by meaning.
     public static func check(_ decided: DecidedFact, against held: Fact.Value) -> Outcome {
+        let outcome = byType(decided, against: held)
+        guard outcome == .incomparable, decided.problem == nil, held.problem == nil, case .text = held else { return outcome }
+        return .textDiffers
+    }
+
+    /// `decided` against `held` by the two types alone, a typed decided value against a held text
+    /// left incomparable: what a fact can pair with by type, and what a site's record has a place
+    /// for (`RuleCheck.carried`).
+    public static func byType(_ decided: DecidedFact, against held: Fact.Value) -> Outcome {
         guard decided.problem == nil, held.problem == nil else { return .incomparable }
         switch decided.relation {
         case .equal:
@@ -55,15 +71,18 @@ public enum Rule {
         }
     }
 
-    /// Words equal after folding case, accents and spacing. Words that differ after that are for
-    /// the judgment of meaning when the decided value is a text or a party; a decided option or
-    /// reference that differs fails by code. Not words at all: incomparable.
+    /// Words equal after folding case, accents and spacing. A decided text or party is for the
+    /// judgment of meaning against any held value whose words differ after that or that isn't
+    /// words; a decided option or reference that differs fails by code, and against a value that
+    /// isn't words is incomparable. A decided value that isn't words: incomparable.
     static func text(_ decided: DecidedFact.Value, _ held: Fact.Value) -> Outcome {
-        guard case .held(let value) = decided, let a = value.words, let b = held.words else { return .incomparable }
-        if folded(a) == folded(b) { return .holds }
+        guard case .held(let value) = decided, let a = value.words else { return .incomparable }
         switch value {
-        case .text, .party: return .textDiffers
-        default: return .fails
+        case .text, .party:
+            return held.words.map { folded(a) == folded($0) } == true ? .holds : .textDiffers
+        default:
+            guard let b = held.words else { return .incomparable }
+            return folded(a) == folded(b) ? .holds : .fails
         }
     }
 

@@ -52,7 +52,16 @@ struct RuleTests {
         #expect(Self.check(.equal, [Self.day(17)], Self.time("2026-12-18T00:30:00")) == .fails)
         #expect(Self.check(.equal, [.party("Juno  Marsh")], .party("juno marsh")) == .holds)
         #expect(Self.check(.equal, [.party("Juno")], .party("Juno Marsh")) == .textDiffers, "the pairing's text judgment decides")
-        #expect(Self.check(.equal, [.text("walnut desk")], .count(1)) == .incomparable)
+        #expect(Self.check(.equal, [.text("walnut desk")], .count(1)) == .textDiffers, "a decided text is judged by meaning against any held value")
+        #expect(Self.check(.equal, [.text("after work")], .window(from: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600), zone: "UTC")) == .textDiffers)
+        #expect(Self.check(.equal, [.option("Large")], .count(1)) == .incomparable, "an option against a value that isn't words: by code, none")
+        #expect(Self.check(.equal, [.option("Large")], .text("Small")) == .fails, "an option against a text: by code")
+        // A typed value the code can't compare with a held text is judged by meaning there, when the
+        // pairing offers it that text (the planner's fix to (2)); by type alone it has no place.
+        let sailing = Fact.Value.text("Monday 08:15, Harbour to Isle")
+        #expect(Self.check(.equal, [Self.day(14)], sailing) == .textDiffers)
+        #expect(Rule.byType(DecidedFact("x", .equal, [Self.day(14)], source: .ask), against: sailing) == .incomparable)
+        #expect(Self.check(.equal, [Self.day(14)], .party("Harbour Ferries")) == .incomparable, "a held text only")
         #expect(Self.check(.equal, [.yesNo(true)], .yesNo(false)) == .fails)
     }
 
@@ -83,6 +92,7 @@ struct RuleTests {
         #expect(check(.within, [nine, eleven], Self.time("2026-12-19T10:00:00")) == .holds)
         #expect(check(.within, [nine, eleven], Self.time("2026-12-19T11:30:00")) == .fails)
         #expect(check(.equal, [four], .count(16)) == .incomparable, "a time of day against anything but a time")
+        #expect(check(.atLeast, [four], .text("Late afternoon")) == .textDiffers, "or a held text, by meaning")
     }
 
     @Test("One of: any value that holds; none, fails; a text off by more than folding goes to the judgment of meaning, an option doesn't")

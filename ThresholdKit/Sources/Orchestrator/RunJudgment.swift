@@ -426,7 +426,7 @@ final class RunJudgment {
             // what was decided. The judge's standing doesn't decide it. A pairing that fails is no
             // judgment: the run stops.
             do {
-                let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, held: signal?.commitment.facts ?? [], pairer: rule!.pairer)
+                let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: signal?.commitment.facts ?? [], pairer: rule!.pairer)
                 ruled = check
                 decision = check.holds ? .goOn
                     : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: check.failure.flatMap(RunRule.named)))
@@ -451,7 +451,9 @@ final class RunJudgment {
         }
         if let ruled {
             run.note("     the rule at the signal: \(ruled.pairs.count) decided, \(ruled.pairs.filter { $0.held != nil }.count) paired with one of the commitment's \(signal?.commitment.facts.count ?? 0) facts, "
-                     + "\(ruled.pairs.filter { $0.outcome == .holds }.count) met; " + (ruled.failure.map(RunRule.said) ?? "it holds"))
+                     + "\(ruled.pairs.filter { $0.outcome == .holds }.count) met"
+                     + (ruled.pairs.contains(where: \.carried) ? ", \(ruled.pairs.filter { $0.carried && $0.held == nil }.count) carried and not checked" : "") + "; "
+                     + (ruled.failure.map(RunRule.said) ?? "it holds"))
         } else {
             run.note("     the order's count at the signal: \(orderCount.map(String.init) ?? "none listed"); the brief's: \(count.map(String.init) ?? "none")"
                      + (decided.map { "; Threshold's on the page, by the local layer from the ask, checked in the brief's place: \($0)" } ?? ""))
@@ -645,10 +647,11 @@ final class RunJudgment {
 }
 
 /// What the rule at the signal needs (milestone 9, B3): the decided facts, which of them the brief
-/// carried, and the pairer.
+/// carried, which of those the site's record has no place for, and the pairer.
 struct RunRule {
     var decided: [DecidedFact]
     var needed: Set<Int>
+    var carried: Set<Int> = []
     var pairer: any Pairer
 
     /// Why it didn't hold, in the report's words: a label and a relation (the plan's B4), never a

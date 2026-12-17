@@ -135,7 +135,7 @@ final class RejudgeEval: EvalReport {
             let (ruleHeader, ruleLines) = try ResultsLog<RuleEval.Line>.read(rule)
             guard ruleHeader.configuration.kind == "rule" else { throw ValidationError("--rule: \(rule.lastPathComponent) holds \(ruleHeader.configuration.kind), not rule") }
             guard ruleHeader.configuration.options["reading"] == RuleCheck.reading else {
-                throw ValidationError("--rule: \(rule.lastPathComponent) recorded the rule before its one reading; read it again with `local eval rule --rescore`")
+                throw ValidationError("--rule: \(rule.lastPathComponent) recorded the rule under another reading than the current one; read it again with `local eval rule --rescore`")
             }
             for line in ruleLines { if let check = line.written?.check { held[line.id] = (check.holds, check.holdsStrictly) } }
             settings["rule"] = rule.lastPathComponent

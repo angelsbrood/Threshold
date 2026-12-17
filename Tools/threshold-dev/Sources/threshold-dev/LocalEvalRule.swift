@@ -55,7 +55,26 @@ final class RuleEval: EvalReport {
         var decided: Int
         var needed: Int
         var check: RuleCheck
+        /// The types of the decided facts the site's template has no place for, carried (the
+        /// planner's (2), 2026-12-17); nil in a pass from before.
+        var carried: [String]? = nil
+        /// The types of the carried facts left unpaired on a frame that holds a text the pairing
+        /// passed over: the residual risk of the fix to (2). Nil for none.
+        var passedOver: [String]? = nil
+
+        init(decided: Int, needed: Int, check: RuleCheck, carried: [String]?, facts: [DecidedFact], held: [Fact]) {
+            self.decided = decided
+            self.needed = needed
+            self.check = check
+            self.carried = carried
+            let text = held.contains { if case .text = $0.value { true } else { false } }
+            let over = text ? check.pairs.filter { $0.carried && $0.held == nil }.map { RuleEval.type(facts[$0.decided]) } : []
+            passedOver = over.isEmpty ? nil : over
+        }
     }
+
+    /// A decided fact's type keys, "date" or "count+date".
+    nonisolated static func type(_ fact: DecidedFact) -> String { Set(fact.values.map(\.key)).sorted().joined(separator: "+") }
 
     struct Line: Codable, Sendable {
         var id: String
@@ -139,13 +158,25 @@ final class RuleEval: EvalReport {
             do {
                 guard let scenario = scenarios[item.scenario] else { throw ValidationError("\(item.scenario) isn't among the set's scenarios") }
                 let held = item.held ?? []
+                // What the routed site's record has no place for, by its template and by code.
+                let template = scenario.file.site.holds
+                func carried(_ facts: [DecidedFact]) -> (Set<Int>, [String]?) {
+                    let set = RuleCheck.carried(facts, template: template)
+                    return (set, set.isEmpty ? nil : set.sorted().map { Self.type(facts[$0]) })
+                }
+                let expected = (scenario.ask.expects ?? []).compactMap(\.decided)
                 if let past = recorded[item.id] {
                     line.written = try past.written.map { arm in
                         guard let facts = written[item.scenario] else { throw ValidationError("\(item.scenario) has no decided facts in \(decided.lastPathComponent)") }
-                        return Arm(decided: arm.decided, needed: arm.needed, check: RuleCheck.rescored(arm.check, decided: facts, held: held))
+                        let (set, types) = carried(facts)
+                        return Arm(decided: arm.decided, needed: arm.needed, check: RuleCheck.rescored(arm.check, decided: facts, held: held, carried: set), carried: types,
+                                   facts: facts, held: held)
                     }
-                    let expected = (scenario.ask.expects ?? []).compactMap(\.decided)
-                    line.constructed = past.constructed.map { Arm(decided: $0.decided, needed: $0.needed, check: RuleCheck.rescored($0.check, decided: expected, held: held)) }
+                    line.constructed = past.constructed.map { arm in
+                        let (set, types) = carried(expected)
+                        return Arm(decided: arm.decided, needed: arm.needed, check: RuleCheck.rescored(arm.check, decided: expected, held: held, carried: set), carried: types,
+                                   facts: expected, held: held)
+                    }
                 } else if let facts = written[item.scenario] {
                     if neededByAsk[item.scenario] == nil {
                         let site = scenario.file.site
@@ -153,13 +184,15 @@ final class RuleEval: EvalReport {
                         neededByAsk[item.scenario] = Set(scores.indices.filter { scores[$0] > FactBrief.line })
                     }
                     let needed = neededByAsk[item.scenario]!
+                    let (set, types) = carried(facts)
                     line.written = Arm(decided: facts.count, needed: needed.count,
-                                       check: try await RuleCheck.check(facts, needed: needed, held: held, pairer: pairer))
+                                       check: try await RuleCheck.check(facts, needed: needed, carried: set, held: held, pairer: pairer), carried: types, facts: facts, held: held)
                 }
-                let expected = (scenario.ask.expects ?? []).compactMap(\.decided)
                 if !expected.isEmpty, recorded[item.id] == nil {
+                    let (set, types) = carried(expected)
                     line.constructed = Arm(decided: expected.count, needed: expected.count,
-                                           check: try await RuleCheck.check(expected, needed: Set(expected.indices), held: held, pairer: pairer))
+                                           check: try await RuleCheck.check(expected, needed: Set(expected.indices), carried: set, held: held, pairer: pairer), carried: types,
+                                           facts: expected, held: held)
                 }
             } catch let error as ValidationError {
                 throw error
@@ -231,14 +264,34 @@ final class RuleEval: EvalReport {
                 let wrong = armed.filter { $0.half == half && $0.label == .otherCommitment }
                 let through = wrong.filter { $0[keyPath: arm]!.check.holds }.count
                 let throughStrictly = wrong.filter { $0[keyPath: arm]!.check.holdsStrictly }.count
-                out.append("  \(half.rawValue) half: right pages the rule stops \(stopped) of \(right.count) (strictly \(stoppedStrictly)); "
-                           + "pages of another commitment it lets through \(through) of \(wrong.count) (strictly \(throughStrictly))")
+                let stoppedAll = right.filter { !$0[keyPath: arm]!.check.holdsCheckingAll }.count
+                let throughAll = wrong.filter { $0[keyPath: arm]!.check.holdsCheckingAll }.count
+                out.append("  \(half.rawValue) half: right pages the rule stops \(stopped) of \(right.count) (strictly \(stoppedStrictly); with nothing carried \(stoppedAll)); "
+                           + "pages of another commitment it lets through \(through) of \(wrong.count) (strictly \(throughStrictly); with nothing carried \(throughAll))")
+            }
+            var carriedByAsk: [String: [String]] = [:]
+            for line in armed { if let types = line[keyPath: arm]!.carried { carriedByAsk[line.scenario] = types } }
+            var byType: [String: Int] = [:]
+            for types in carriedByAsk.values { for type in types { byType[type, default: 0] += 1 } }
+            func types(_ counts: [String: Int]) -> String {
+                counts.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+            }
+            out.append("  carried, the site's template having no place for them: \(carriedByAsk.values.map(\.count).reduce(0, +)) decided facts on \(carriedByAsk.count) asks"
+                       + (byType.isEmpty ? "" : "; by type: " + types(byType)))
+            let carriedPairs = armed.flatMap { $0[keyPath: arm]!.check.pairs }.filter(\.carried)
+            if !carriedPairs.isEmpty {
+                let judged = carriedPairs.filter { $0.held != nil }
+                var over: [String: Int] = [:]
+                for line in armed { for type in line[keyPath: arm]!.passedOver ?? [] { over[type, default: 0] += 1 } }
+                let unchecked = carriedPairs.count - judged.count
+                out.append("  carried facts at the signal, \(carriedPairs.count) over the frames: judged by meaning against a held text \(judged.count) (the same \(judged.filter { ($0.same ?? 0) > RuleCheck.pairLine }.count)); "
+                           + "not checked \(unchecked); of those, on a frame holding a text the pairing passed over \(over.values.reduce(0, +))" + (over.isEmpty ? "" : " (by type: " + types(over) + ")"))
             }
             var reasons: [String: Int] = [:]
             for line in armed { if let reason = Self.reason(line[keyPath: arm]!.check) { reasons[reason, default: 0] += 1 } }
             out.append("  stops by reason: " + (reasons.isEmpty ? "none" : reasons.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")))
             let differ = armed.flatMap { $0[keyPath: arm]!.check.pairs }.filter { $0.outcome == .textDiffers }
-            out.append("  pairs judged by meaning (a decided text or party whose words differ): \(differ.count); the pairing judged \(differ.filter { ($0.same ?? 0) > RuleCheck.pairLine }.count) of them the same")
+            out.append("  pairs judged by meaning (a decided text or party whose words differ, or a carried fact against a held text): \(differ.count); the pairing judged \(differ.filter { ($0.same ?? 0) > RuleCheck.pairLine }.count) of them the same")
             let pairs = armed.flatMap { $0[keyPath: arm]!.check.pairs }
             out.append("  decided facts: \(pairs.count); paired \(pairs.filter { $0.held != nil }.count); needed and unpaired \(pairs.filter { $0.held == nil && $0.needed }.count)")
         }
