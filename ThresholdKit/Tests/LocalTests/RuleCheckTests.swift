@@ -163,6 +163,30 @@ struct RuleCheckTests {
         #expect(small.pairs[0].outcome == .fails && small.pairs[0].same == nil && !small.holds)
     }
 
+    @Test("The judgment of meaning reads each held value with what the site says of it; the prompt carries it after the value")
+    func about() async throws {
+        final class Reading: Pairer, @unchecked Sendable {
+            var about: [[String]] = []
+            var name: String { "reading" }
+            func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] { try await ScriptedPairer().pair(decided, held: held) }
+            func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] { pairs.map { _ in 0.1 } }
+            func same(_ pairs: [(decided: DecidedFact, held: Fact)], about: [[String]]) async throws -> [Double] {
+                self.about = about
+                return pairs.map { _ in 0.9 }
+            }
+        }
+        let decided = [DecidedFact("Where", .equal, [.text("by the lake")], source: .ask)]
+        let held = [Fact("Service", .text("Retreat night"), origin: .chosen), Fact("Where", .party("Stillwater Retreat"), origin: .site)]
+        let says = [[], ["Yoga and rest by the lake.", "Where: By the lake"]]
+        let reading = Reading()
+        let check = try await RuleCheck.check(decided, needed: [0], held: held, about: says, pairer: reading)
+        #expect(check.holds && reading.about == [["Yoga and rest by the lake.", "Where: By the lake"]], "only the paired held fact's")
+        let prompt = Spec.samePrompt([(decided[0], held[1])], ids: ["p01"], about: [says[1]])
+        #expect(prompt == "p01 decided Where: by the lake; the site holds Where: Stillwater Retreat (the site says of it: Yoga and rest by the lake.; Where: By the lake)")
+        #expect(Spec.samePrompt([(decided[0], held[1])], ids: ["p01"]) == "p01 decided Where: by the lake; the site holds Where: Stillwater Retreat")
+        #expect(Spec.same.contains(Spec.sameParty))
+    }
+
     @Test("A recorded check read again by code: the same verdict, a judgment kept only where meaning decides")
     func rescored() async throws {
         struct Judging: Pairer {

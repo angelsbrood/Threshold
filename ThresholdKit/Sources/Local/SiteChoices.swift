@@ -13,36 +13,82 @@ public struct SiteChoice: Sendable, Equatable, Codable {
     public var options: [String]
     /// The value the site's record holds for each option, in the options' order.
     public var values: [Fact.Value]
+    /// The site's own facts about the options, from its record: what an item holds of its sizes
+    /// ("Feeds: Small 1, Medium 2, Large 4"). Read with the ask, they decide an option the ask
+    /// names by what it needs, not by the option's words (the planner, 2026-12-17).
+    public var facts: [SiteFact]
+
+    /// A site fact about the options: its label, what it's about (an item's name), and its words.
+    public struct SiteFact: Sendable, Equatable, Codable {
+        public var label: String
+        public var of: String
+        public var words: String
+
+        public init(label: String, of: String, words: String) {
+            self.label = label
+            self.of = of
+            self.words = words
+        }
+
+        /// As the chooser reads it: "Weekly veg box, Feeds: Small 1, Medium 2, Large 4".
+        public var line: String { (of.isEmpty ? "" : of + ", ") + label + ": " + words }
+    }
 
     /// `values`, when the record holds an option as something other than its words; else each
     /// option's words as an option.
-    public init(label: String, options: [String], values: [Fact.Value]? = nil) {
+    public init(label: String, options: [String], values: [Fact.Value]? = nil, facts: [SiteFact] = []) {
         self.label = label
         self.options = options
         self.values = values ?? options.map(Fact.Value.option)
+        self.facts = facts
     }
 }
 
 /// B1's choices: for each choice the routed site offers that no decided fact already names by one
 /// of its options' words, the option the person's words pick, by `OptionChooser`'s scored choice
 /// among the site's options plus none (the planner, 2026-12-17: one component with C3's outlined
-/// runs). The ask is read first; when it picks none, each note in turn, so a fact a note decides
-/// keeps that note's entry as its source. A pick is one of the site's options by construction, kept
-/// as an `=` decided fact with its record's value, and its scores are recorded beside it. None
-/// leaves the choice undecided: on an outlined site C3's choice path asks the person.
+/// runs). One call reads the ask, the notes the draw sent and the site's own facts about the
+/// options together, and the pick names what it follows from: the ask, a note (its vault entry is
+/// the decided fact's source) or a site fact (the source is the ask, read with the site's fact,
+/// whose label is recorded). A pick that names no source is none (the planner's one call, after
+/// P5: the ask's silence picked an option that says no need). Code checks that a pick is one of the
+/// site's options and that a note it names was sent; it's kept as an `=` decided fact with its
+/// record's value, its scores recorded beside it. None leaves the choice undecided: on an outlined
+/// site C3's choice path asks the person.
 public enum SiteChoices {
-    /// One choice as it was decided: by which words, the option picked, and the scores of the
-    /// last request. Indexes and scores only, never an option's words.
+    /// One choice as it was decided: by which words, the option picked, and the scores. Indexes,
+    /// labels and scores only, never an option's words.
     public struct Chosen: Sendable, Equatable, Codable {
         public var label: String
-        /// The note whose words picked it (by index in the notes), nil for the ask's own words or
-        /// for none.
+        /// The note the pick follows from (by index in the notes), nil for another source or for
+        /// none.
         public var note: Int?
         /// The option picked, by index, or nil for none.
         public var picked: Int?
         public var scores: OptionChoice
-        /// The requests it took: the ask's, then one for each note read.
+        /// The requests it took: one in the one call (before it, the ask's and one for each note read).
         public var requests: Int
+        /// The site fact the pick follows from, by its label; nil for another source or for none.
+        public var fact: String? = nil
+        /// Each source's probability, the ask's, each note's and each site fact's, and nothing
+        /// given's; nil in a pass from before the one call.
+        public var sources: [Double]? = nil
+        public var unsourced: Double? = nil
+
+        /// For a none, why it goes down the choice path: "tie" when the likeliest option is above
+        /// none but short of a pick (the options split), else "silence" (nothing given says which,
+        /// or the pick names no source). Nil for a pick.
+        public var path: String? {
+            guard picked == nil else { return nil }
+            guard let best = scores.options.max(), best > scores.none, best < OptionChoice.least else { return "silence" }
+            return "tie"
+        }
+
+        /// The pick's source by kind: "ask", "note" or "site fact"; nil for none.
+        public var from: String? {
+            guard picked != nil else { return nil }
+            return note != nil ? "note" : fact != nil ? "site fact" : "ask"
+        }
     }
 
     public struct Decided: Sendable, Equatable {
@@ -70,18 +116,18 @@ public enum SiteChoices {
                               chooser: any OptionChooser) async throws -> Decided {
         var made = Decided()
         for choice in choices where !choice.options.isEmpty && choice.options.count == choice.values.count && !named(choice, by: decided) {
-            var scores = try await chooser.choose(ask: ask, question: choice.label, options: choice.options)
-            var chosen = Chosen(label: choice.label, note: nil, picked: scores.picked, scores: scores, requests: 1)
-            if chosen.picked == nil {
-                for (index, note) in notes.enumerated() {
-                    scores = try await chooser.choose(ask: ask + "\n" + note, question: choice.label, options: choice.options)
-                    chosen.requests += 1
-                    chosen.scores = scores
-                    if let picked = scores.picked {
-                        chosen.picked = picked
-                        chosen.note = index
-                        break
-                    }
+            let request = OptionRequest(ask: ask, question: choice.label, options: choice.options, notes: notes, facts: choice.facts.map(\.line))
+            let answer = try await chooser.choose(request)
+            var chosen = Chosen(label: choice.label, note: nil, picked: nil, scores: answer.scores, requests: 1, sources: answer.sources,
+                                unsourced: answer.unsourced)
+            // Code checks the pick: one of the site's options, from a source that was given.
+            if let picked = answer.picked, choice.options.indices.contains(picked), let named = answer.source,
+               answer.sources.count == 1 + notes.count + choice.facts.count {
+                chosen.picked = picked
+                if named > notes.count {
+                    chosen.fact = choice.facts[named - 1 - notes.count].label
+                } else if named > 0 {
+                    chosen.note = named - 1
                 }
             }
             made.chosen.append(chosen)

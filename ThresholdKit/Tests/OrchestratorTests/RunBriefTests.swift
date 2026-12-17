@@ -294,19 +294,38 @@ struct RunBriefTests {
         #expect(KitSpec.asked([]).isEmpty)
     }
 
-    @Test("The choices a site's record says the person makes among its own options (B1): a form's fixed answers, the items' options by label; never a typed answer or an option held as another type")
+    @Test("The choices a site's record says the person makes among its own options (B1): a form's fixed answers, the items' options by label, with the items' facts; never a typed answer or an option held as another type")
     func choices() {
         let questions = [KitQuestion(id: "group", label: "Swim group", style: .choice, choices: ["Minnows", "Dolphins"]),
                          KitQuestion(id: "age", label: "Age", style: .count), KitQuestion(id: "notes", label: "Anything else", style: .text)]
-        let items = [KitItem(id: "a", name: "Vitamin D", summary: "", option: KitOption(label: "Size", values: ["60 capsules", "120 capsules"])),
+        var vitamin = KitItem(id: "a", name: "Vitamin D", summary: "", option: KitOption(label: "Size", values: ["60 capsules", "120 capsules"]))
+        vitamin.facts = [KitItemFact(key: "lasts", label: "Lasts", value: .held(.text("60 capsules 2 months, 120 capsules 4 months"))),
+                         KitItemFact(key: "next", label: "Next delivery", value: .calendar(day: 2, time: "09:00"))]
+        let items = [vitamin,
                      KitItem(id: "b", name: "Zinc", summary: "", option: KitOption(label: "Size", values: ["120 capsules", "240 capsules"])),
                      KitItem(id: "c", name: "Kale", summary: "", option: KitOption(label: "Arrives", values: ["Thursday"], held: [.held(.date(CalendarDay(year: 2026, month: 12, day: 17)!))]))]
         let commitment = [KitFactSpec("Item", from: "line.name", origin: .chosen, group: .line), KitFactSpec(nil, from: "line.option", origin: .chosen, group: .line),
                           KitFactSpec(nil, from: "answers", origin: .entered), KitFactSpec("Fee", from: "line.price", origin: .site, group: .line)]
         let spec = KitSpec(host: "choices.test", name: "Choices", tagline: "", description: "", items: items, pages: [.items, .questions(questions)],
                            commitment: commitment, fields: [])
-        #expect(spec.choices == [SiteChoice(label: "Size", options: ["60 capsules", "120 capsules", "240 capsules"]),
+        // An item's option comes with the facts its page states in words, a calendar time left out.
+        let lasts = SiteChoice.SiteFact(label: "Lasts", of: "Vitamin D", words: "60 capsules 2 months, 120 capsules 4 months")
+        #expect(spec.choices == [SiteChoice(label: "Size", options: ["60 capsules", "120 capsules", "240 capsules"], facts: [lasts]),
                                  SiteChoice(label: "Swim group", options: ["Minnows", "Dolphins"])])
+        #expect(spec.choices[0].facts.map(\.line) == ["Vitamin D, Lasts: 60 capsules 2 months, 120 capsules 4 months"])
+        // What the record says of a held value its template takes from an item's name; nothing for another.
+        var placed = spec
+        placed.items[0].address = "1 Reed Shore"
+        let held = [Fact("Item", .text("vitamin d"), origin: .chosen, group: 1), Fact("Fee", .money(Money(minorUnits: 900, currency: "USD")), origin: .site, group: 1),
+                    Fact("Item", .text("Fish oil"), origin: .chosen, group: 2)]
+        #expect(placed.about(held) == [["Address: 1 Reed Shore", "Lasts: 60 capsules 2 months, 120 capsules 4 months"], [], []], "an empty summary and a calendar time left out")
+        // The site's party: its name, tagline and description.
+        placed.party = "Choicewell"
+        placed.tagline = "Vitamins by post"
+        placed.description = "Vitamins and minerals, delivered monthly."
+        placed.commitment.append(KitFactSpec("To", from: "site.party", origin: .site))
+        #expect(placed.about([Fact("To", .party("choicewell"), origin: .site), Fact("To", .party("Elsewhere"), origin: .site)])
+                == [["Choices", "Vitamins by post", "Vitamins and minerals, delivered monthly."], []])
         #expect(spec.choices[0].values == [.option("60 capsules"), .option("120 capsules"), .option("240 capsules")])
         var one = spec
         one.commitment = [KitFactSpec("Group", from: "answer:group", origin: .entered), KitFactSpec("Age", from: "answer:age", origin: .entered)]

@@ -377,15 +377,25 @@ extension KitSpec {
     /// The choices its record says the person makes among its own options (milestone 9, B1): each
     /// question with fixed answers whose answers it records, and each option its lines record, by
     /// label, with the value the record holds for each. An option the record holds as another
-    /// type (a day for "Thursday") is left out: the ask names it by value, which code grounds. A
-    /// new site's template is its own data: no code names a label.
+    /// type (a day for "Thursday") is left out: the ask names it by value, which code grounds. An
+    /// item's option comes with the facts the item's page states, which the chooser reads with
+    /// the ask ("Feeds: Small 1, Medium 2, Large 4"; the planner, 2026-12-17). A new site's
+    /// template is its own data: no code names a label.
     public var choices: [SiteChoice] {
         var choices: [SiteChoice] = []
-        func add(_ label: String, _ options: [String]) {
+        func add(_ label: String, _ options: [String], facts: [SiteChoice.SiteFact] = []) {
             if let index = choices.firstIndex(where: { $0.label == label }) {
-                choices[index] = SiteChoice(label: label, options: choices[index].options + options.filter { !choices[index].options.contains($0) })
+                choices[index] = SiteChoice(label: label, options: choices[index].options + options.filter { !choices[index].options.contains($0) },
+                                            facts: choices[index].facts + facts.filter { !choices[index].facts.contains($0) })
             } else if !options.isEmpty {
-                choices.append(SiteChoice(label: label, options: options))
+                choices.append(SiteChoice(label: label, options: options, facts: facts))
+            }
+        }
+        // An item's facts as words; a time on the site's calendar isn't one, until the site starts.
+        func facts(_ item: KitItem) -> [SiteChoice.SiteFact] {
+            (item.facts ?? []).compactMap { fact in
+                guard case .held(let value) = fact.value else { return nil }
+                return SiteChoice.SiteFact(label: fact.label, of: item.name, words: value.shown)
             }
         }
         for entry in commitment where [.entered, .chosen].contains(entry.origin) {
@@ -396,10 +406,33 @@ extension KitSpec {
                       question.style == .choice, let label = entry.label {
                 add(label, question.choices ?? [])
             } else if source == "line.option" {
-                for item in items { if let option = item.option, option.held == nil { add(entry.label ?? option.label, option.values) } }
+                for item in items { if let option = item.option, option.held == nil { add(entry.label ?? option.label, option.values, facts: facts(item)) } }
             }
         }
         return choices
+    }
+
+    /// What its record says of each of `held`, in order (milestone 9, B3; the planner, 2026-12-17,
+    /// after P5's Where stops): for a fact its template takes from an item's name (`item.name`,
+    /// `line.name`), that item's summary, address and the facts its page states in words; from the
+    /// site's party (`site.party`), the site's name, tagline and description; nothing for any
+    /// other. The judgment of meaning reads them beside the held value, so a place or a party named
+    /// at the signal is read with what the site says of it. A new site's template is its own data:
+    /// no code names a label.
+    public func about(_ held: [Fact]) -> [[String]] {
+        held.map { fact in
+            guard let words = fact.value.words else { return [] }
+            func from(_ sources: Set<String>) -> Bool { commitment.contains { $0.label == fact.label && sources.contains($0.from ?? "") } }
+            if from(["site.party"]), let party, Rule.folded(party) == Rule.folded(words) {
+                return [name == party ? nil : name, tagline, description].compactMap { $0?.isEmpty == false ? $0 : nil }
+            }
+            guard from(["item.name", "line.name"]), let item = items.first(where: { Rule.folded($0.name) == Rule.folded(words) }) else { return [] }
+            let stated = (item.facts ?? []).compactMap { stated -> String? in
+                guard case .held(let value) = stated.value else { return nil }
+                return stated.label + ": " + value.shown
+            }
+            return [item.summary, item.address.map { "Address: " + $0 }].compactMap { $0?.isEmpty == false ? $0 : nil } + stated
+        }
     }
 
     /// The values its record can hold (milestone 9, B3; the planner's (2) of 2026-12-17): one for

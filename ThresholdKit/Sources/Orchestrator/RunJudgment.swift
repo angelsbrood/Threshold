@@ -3,6 +3,7 @@ import Foundation
 import Invariants
 import Local
 import Loop
+import MockKit
 import MockShop
 import Providers
 
@@ -426,7 +427,9 @@ final class RunJudgment {
             // what was decided. The judge's standing doesn't decide it. A pairing that fails is no
             // judgment: the run stops.
             do {
-                let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: signal?.commitment.facts ?? [], pairer: rule!.pairer)
+                let held = signal?.commitment.facts ?? []
+                let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held, about: rule!.site?.about(held) ?? [],
+                                                      pairer: rule!.pairer)
                 ruled = check
                 decision = check.holds ? .goOn
                     : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: check.failure.flatMap(RunRule.named)))
@@ -653,6 +656,9 @@ struct RunRule {
     var needed: Set<Int>
     var carried: Set<Int> = []
     var pairer: any Pairer
+    /// The routed site's record, for what it says of a held value (`KitSpec.about`); nil when the
+    /// run's site isn't a kit's.
+    var site: KitSpec? = nil
 
     /// Why it didn't hold, in the report's words: a label and a relation (the plan's B4), never a
     /// value.

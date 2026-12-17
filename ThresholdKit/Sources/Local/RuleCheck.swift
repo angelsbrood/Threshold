@@ -125,8 +125,10 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     }
 
     /// Pairs `decided` (the brief carried those in `needed`; those in `carried` the site's record
-    /// has no place for) with `held`, and checks each pair.
-    public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], pairer: any Pairer) async throws -> RuleCheck {
+    /// has no place for) with `held`, and checks each pair. `about[i]` is what the site's record
+    /// says of held fact i, which the judgment of meaning reads beside its value.
+    public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], about: [[String]] = [],
+                             pairer: any Pairer) async throws -> RuleCheck {
         let scores = try await pairer.pair(decided, held: held)
         var pairs = decided.indices.map { index -> Pair in
             let row = scores.indices.contains(index) ? scores[index] : []
@@ -137,7 +139,8 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         }
         let differ = pairs.indices.filter { pairs[$0].outcome == .textDiffers }
         if !differ.isEmpty {
-            let same = try await pairer.same(differ.map { (decided[pairs[$0].decided], held[pairs[$0].held!]) })
+            let same = try await pairer.same(differ.map { (decided[pairs[$0].decided], held[pairs[$0].held!]) },
+                                             about: differ.map { about.indices.contains(pairs[$0].held!) ? about[pairs[$0].held!] : [] })
             for (index, score) in zip(differ, same) { pairs[index].same = score }
         }
         return judged(pairs, decided: decided, held: held)

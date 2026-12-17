@@ -186,12 +186,14 @@ final class RuleEval: EvalReport {
                     let needed = neededByAsk[item.scenario]!
                     let (set, types) = carried(facts)
                     line.written = Arm(decided: facts.count, needed: needed.count,
-                                       check: try await RuleCheck.check(facts, needed: needed, carried: set, held: held, pairer: pairer), carried: types, facts: facts, held: held)
+                                       check: try await RuleCheck.check(facts, needed: needed, carried: set, held: held, about: scenario.file.site.about(held), pairer: pairer),
+                                       carried: types, facts: facts, held: held)
                 }
                 if !expected.isEmpty, recorded[item.id] == nil {
                     let (set, types) = carried(expected)
                     line.constructed = Arm(decided: expected.count, needed: expected.count,
-                                           check: try await RuleCheck.check(expected, needed: Set(expected.indices), carried: set, held: held, pairer: pairer), carried: types,
+                                           check: try await RuleCheck.check(expected, needed: Set(expected.indices), carried: set, held: held,
+                                                                            about: scenario.file.site.about(held), pairer: pairer), carried: types,
                                            facts: expected, held: held)
                 }
             } catch let error as ValidationError {

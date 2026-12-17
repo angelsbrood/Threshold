@@ -812,7 +812,7 @@ public enum Orchestrator {
                 judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.kind.descriptor?.commits ?? true,
                                            today: options.today ?? startedAt)
                 if let facts = layer.facts, brief.factsDecided {
-                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, carried: brief.carried, pairer: facts.pairer)
+                    judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, carried: brief.carried, pairer: facts.pairer, site: endpoint.kit?.spec)
                 }
             }
             // On an outlined site what the handlers decide goes to the judge with the brief (C6):

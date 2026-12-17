@@ -27,8 +27,9 @@ extension LocalCommand.Eval {
                 value is in an entry the draw didn't send. The facts stay in results.jsonl; the report gives counts alone. \
                 --held-back measures on the asks the tuning sample (P3's 60, the default sample) leaves out. Then each of \
                 the site's choices that no kept fact names by one of its options is picked among the site's own options plus \
-                none, from the ask and then each note (`SiteChoices`, Clef's scored choice with --local omlx; the stand-in \
-                picks the option sharing the most of the ask's words). --rescore grounds and scores a past pass's written \
+                none, from the ask, the notes and the site's facts about its options read in one call, the pick naming its \
+                source (`SiteChoices`, Clef's scored choice with --local omlx; the stand-in picks the option sharing the most \
+                of the ask's words, then of each note's). --rescore grounds and scores a past pass's written \
                 facts again with today's code, asking the writer nothing; with --local omlx Clef still picks the choices. \
                 Never the sealed split.
                 """
@@ -270,10 +271,11 @@ final class DecidedEval: EvalReport {
             "Dropped facts whose value is in an entry the draw didn't send: \(done.map(\.fromUnsent).reduce(0, +)).",
             "As A1's DecidedFact: \(done.map(\.decided.count).reduce(0, +)) of \(kept) kept facts; \(done.map(\.unplaced.count).reduce(0, +)) couldn't be typed (a note with no entry behind it, or a value A1 refuses); a time of day with no single day is a decided clock time.",
             "Action: written in \(done.filter { $0.action?.isEmpty == false }.count) of \(done.count) asks, kept (the ask's words, at most five) in \(done.filter { $0.actionKept != nil }.count).",
-            "Choices (the site's own options, B1): \(chosen.count) asked on \(done.filter { $0.chosen?.isEmpty == false }.count) asks; picked "
-                + "\(chosen.filter { $0.picked != nil && $0.note == nil }.count) from the ask, \(chosen.filter { $0.note != nil }.count) from a note, "
-                + "none \(chosen.filter { $0.picked == nil }.count); \(done.map { $0.choicesUnplaced ?? 0 }.reduce(0, +)) dropped with no entry; "
-                + "\(chosen.map(\.requests).reduce(0, +)) requests.",
+            "Choices (the site's own options, B1; one call): \(chosen.count) asked on \(done.filter { $0.chosen?.isEmpty == false }.count) asks; picked "
+                + "\(chosen.filter { $0.from == "ask" }.count) from the ask, \(chosen.filter { $0.from == "note" }.count) from a note, "
+                + "\(chosen.filter { $0.from == "site fact" }.count) from a site fact; none \(chosen.filter { $0.picked == nil }.count) "
+                + "(silence \(chosen.filter { $0.path == "silence" }.count), tie \(chosen.filter { $0.path == "tie" }.count)); "
+                + "\(done.map { $0.choicesUnplaced ?? 0 }.reduce(0, +)) dropped with no entry; \(chosen.map(\.requests).reduce(0, +)) requests.",
             "Presence (in words, not compared): \(done.filter { $0.score.presence > 0 && $0.score.presentInWords }.count) of \(done.filter { $0.score.presence > 0 }.count) asks with as many facts in words as presence labels.",
             seconds.isEmpty ? "Seconds an ask: none." : String(format: "Seconds an ask: median %.1f, max %.1f.", seconds[seconds.count / 2], seconds.last ?? 0),
         ]

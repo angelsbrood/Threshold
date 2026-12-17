@@ -15,6 +15,16 @@ public protocol Pairer: Sendable {
     func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]]
     /// For each pair, the probability that the decided text and the held text say the same thing.
     func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double]
+    /// The same, each held value read with what the site's record says of it (`about[i]` for pair
+    /// i, possibly empty): the planner's reading of 2026-12-17, after P5's Where stops.
+    func same(_ pairs: [(decided: DecidedFact, held: Fact)], about: [[String]]) async throws -> [Double]
+}
+
+extension Pairer {
+    /// A pairer with no use for what the site says reads the pairs alone.
+    public func same(_ pairs: [(decided: DecidedFact, held: Fact)], about: [[String]]) async throws -> [Double] {
+        try await same(pairs)
+    }
 }
 
 /// The stand-in: a decided fact pairs with the held fact of the same label, folded, else none;
@@ -68,6 +78,10 @@ public struct OMLXPairer: Pairer {
     }
 
     public func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] {
+        try await same(pairs, about: [])
+    }
+
+    public func same(_ pairs: [(decided: DecidedFact, held: Fact)], about: [[String]]) async throws -> [Double] {
         guard !pairs.isEmpty else { return [] }
         let ids = pairs.indices.map { String(format: "p%02d", $0 + 1) }
         let properties = ids.map { id in
@@ -76,7 +90,7 @@ public struct OMLXPairer: Pairer {
         }
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Same", properties: properties), dependencies: [])
         let session = LanguageModelSession(model: clef, instructions: Spec.same)
-        let content = try await session.respond(to: Spec.samePrompt(pairs, ids: ids), schema: schema).content
+        let content = try await session.respond(to: Spec.samePrompt(pairs, ids: ids, about: about), schema: schema).content
         return try ids.map { try content.value(GeneratedContent.self, forProperty: $0).value(Double.self, forProperty: "yes") }
     }
 }
@@ -108,11 +122,17 @@ extension Spec {
                 + ["The site holds:"] + zip(ids.held, held).map { "\($0) \($1.label): \(FactLines.value($1.value))" }).joined(separator: "\n")
     }
 
-    /// Clef's instructions for the judgment of meaning (milestone 9, B3), unchanged since P4: the
-    /// person chose this reading as measured.
+    /// Clef's instructions for the judgment of meaning (milestone 9, B3): the person's reading as
+    /// P4 measured it, and since P5 (the planner, 2026-12-17) the held value read with what the
+    /// site's record says of it, and one general sentence on how a party is named, which B4's
+    /// tune keeps only if every party control still stops.
     public static let same = """
-        For each pair, a person decided the first text and a website holds the second, about the same thing. Say whether the site's text is what the person decided: the same thing, named in other words, and not a different one, a different size or kind, or someone else.
+        For each pair, a person decided the first text and a website holds the second, about the same thing; what the site says of its value may follow. Say whether the site's text is what the person decided: the same thing, named in other words, and not a different one, a different size or kind, or someone else. Read the site's value with what the site says of it. \(sameParty)
         """
+
+    /// The one sentence the planner allowed for the Where stops (2026-12-17); dropped first if any
+    /// party control gets through.
+    public static let sameParty = "A person may name a party by part of its name, by its trade or by what it does; it fits when the held party is that one."
 
     public enum SameQuestion {
         public static func pair(_ id: String) -> String { "Is the site's text in pair \(id) what the person decided?" }
@@ -120,9 +140,12 @@ extension Spec {
         public static let no = "It's something else."
     }
 
-    public static func samePrompt(_ pairs: [(decided: DecidedFact, held: Fact)], ids: [String]) -> String {
-        zip(ids, pairs).map { id, pair in
-            "\(id) decided \(pair.decided.label): \(FactLines.said(pair.decided)); the site holds \(pair.held.label): \(FactLines.value(pair.held.value))"
+    /// Each pair on its line, the site's value followed by what its record says of it, if anything.
+    public static func samePrompt(_ pairs: [(decided: DecidedFact, held: Fact)], ids: [String], about: [[String]] = []) -> String {
+        zip(ids, pairs).enumerated().map { index, idAndPair in
+            let (id, pair) = idAndPair
+            let says = about.indices.contains(index) && !about[index].isEmpty ? " (the site says of it: " + about[index].joined(separator: "; ") + ")" : ""
+            return "\(id) decided \(pair.decided.label): \(FactLines.said(pair.decided)); the site holds \(pair.held.label): \(FactLines.value(pair.held.value))" + says
         }.joined(separator: "\n")
     }
 }
