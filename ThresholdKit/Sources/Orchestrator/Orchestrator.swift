@@ -812,7 +812,7 @@ public enum Orchestrator {
                         room: room, frames: frames, requests: requests, sealedAt: gate.sealedAt, stoppedAt: stoppedAt, stop: stop, endpoint: checkout.firedBy,
                         endpointLogs: options.ground.families.values.map(\.logName).sorted(),
                         handoff: handoff.flatMap { try? HandoffLog.read($0.log.url) }, approvals: handoff?.approvals ?? [],
-                        asked: handoff?.asked ?? [], releaseKey: authorizer.releaseKey,
+                        asked: RunInvariants.asked(handoff: handoff?.asked, authorizer: authorizer), releaseKey: authorizer.releaseKey,
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink, linkLog: options.linkLog,
                         brief: brief, judgment: judgment, draw: draw, route: route, agents: agents, edges: edges, screen: runScreen,

@@ -1,7 +1,9 @@
+import CryptoKit
 import Fields
 import Foundation
 import Handoff
 import Household
+import Invariants
 import MockKit
 @testable import Orchestrator
 import Outlined
@@ -42,5 +44,37 @@ struct RunSignInTests {
 
     @Test func noSignInWithoutAnEntryOrAnAccount() {
         #expect(RunSignIn.make(authorizer: StubAuthorizer(), compartment: nil, origin: Self.origin, kit: nil) == nil)
+    }
+
+    /// An authorizer holding the asks it sent, as the phone's does.
+    final class Holding: Authorizer {
+        let asked: [Authorization.Asked]
+        init(_ asked: [Authorization.Asked]) { self.asked = asked }
+        func choose(_ choice: ReleaseChoice) throws {}
+        var answerable: Set<AutofillField> { [] }
+        func authorize(_ request: AuthorizationRequest) async throws -> Release { throw AuthorizationError.unchosen }
+        var releaseKey: Data? { nil }
+    }
+
+    @Test("A run the judge stopped before its handoff still reads the sign-in's ask, from the authorizer, for row 8")
+    func theSignInsAskWithoutAHandoff() throws {
+        let key = P256.Signing.PrivateKey(), request = UUID(), nonce = Data(repeating: 3, count: 32), entry = UUID()
+        let commitment = Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic"))])
+        let fields: [AutofillField] = [.currentPassword, .username], at = Date(timeIntervalSince1970: 1_800_000_000)
+        let asked = Authorization.Asked(request: request, nonce: nonce, endpoint: Self.origin, fields: fields, profile: entry, fromDefault: [], commitment: commitment)
+        let message = ReleaseProof.message(request: request, profile: entry, nonce: nonce, endpoint: Self.origin, fields: fields, fromDefault: [],
+                                           commitment: commitment, approvedAt: at)
+        let approval = Authorization(endpoint: Self.origin, fields: fields, profile: entry, commitment: commitment, approvedAt: at, method: .faceID,
+                                     proof: Authorization.Proof(request: request, nonce: nonce, signature: try key.signature(for: message).derRepresentation))
+        let authorizer = Holding([asked])
+        let read = RunInvariants.asked(handoff: nil, authorizer: authorizer)
+        #expect(read == [asked])
+        #expect(RunInvariants.asked(handoff: [], authorizer: authorizer).isEmpty, "a handoff's own asks, as before")
+        let releaseKey = key.publicKey.x963Representation
+        #expect(Checks.signInsAuthorized([approval], asked: read, releaseKey: releaseKey, origin: Self.origin, filled: 1).passed)
+        // The control: with no handoff's asks and nothing else, as in the rehearsal's clinic run
+        // the judge stopped at the signal (C7), row 8 finds no ask.
+        #expect(Checks.signInsAuthorized([approval], asked: [], releaseKey: releaseKey, origin: Self.origin, filled: 1).violations
+            == ["sign-in 1 answers no ask the Mac sent"])
     }
 }

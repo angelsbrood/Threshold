@@ -172,6 +172,14 @@ public final class RunInvariants {
         var showtimes: [ChoiceOption] = []
     }
 
+    /// The asks the run sent the phone: the handoff's, or, when the run stopped before its
+    /// handoff began (the judge at the signal), the authorizer's, which hold the sign-in's
+    /// (milestone 8, C3) for row 8 to check it against.
+    @MainActor
+    static func asked(handoff: [Authorization.Asked]?, authorizer: any Authorizer) -> [Authorization.Asked] {
+        handoff ?? authorizer.asked
+    }
+
     /// The profiles row 15 reads from the asks: each release's delivery profile. A sign-in's ask
     /// (milestone 8, C3) names its sign-in entry, not a profile; row 8 checks it.
     static func profilesAsked(_ asked: [Authorization.Asked]) -> [UUID] {
