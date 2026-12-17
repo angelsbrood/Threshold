@@ -306,7 +306,7 @@ final class ScenariosEval: EvalReport {
              + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
 
         // Under form-asks, each run's draw reads its site from Threshold's own book, by host.
-        let siteBook = local == .omlx && layerModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet) : nil
+        let siteBook = local == .omlx && layerModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
         let pass = Pass(out: out, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery, plannerEffort: plannerEffort, budget: budget, maxSteps: maxSteps,
                         room: room, setup: setup, ground: ground, screenCatalog: screenCatalog, outline: outline, siteBook: siteBook)
         var cut = 0, recorded = 0, finished = 0

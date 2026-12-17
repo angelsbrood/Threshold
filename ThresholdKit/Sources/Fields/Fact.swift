@@ -623,6 +623,25 @@ public enum Strict {
         return container
     }
 
+    /// Why a decode failed, in one line with the key's path: "site.items[2].name is missing",
+    /// "site.colour: an unknown key…". Never a value: a decoding error names keys and types.
+    public static func why(_ error: any Error) -> String {
+        guard let error = error as? DecodingError else { return "\(error)" }
+        let context: DecodingError.Context
+        switch error {
+        case .keyNotFound(let key, let found):
+            return "\(path(found.codingPath + [key])) is missing"
+        case .typeMismatch(_, let found), .valueNotFound(_, let found), .dataCorrupted(let found):
+            context = found
+        @unknown default:
+            return "\(error)"
+        }
+        let at = path(context.codingPath)
+        // The underlying error is left out: a parser's can quote the data.
+        let what = context.debugDescription
+        return at.isEmpty || what.contains(at) ? what : "\(at): \(what)"
+    }
+
     /// "facts[2].money.currency".
     public static func path(_ keys: [any CodingKey]) -> String {
         keys.reduce(into: "") { path, key in

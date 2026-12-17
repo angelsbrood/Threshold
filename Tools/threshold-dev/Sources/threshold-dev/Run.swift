@@ -168,6 +168,9 @@ struct Run: AsyncParsableCommand {
     @Option(help: "Route the task to a site of the development book (Eval/scenarios and Eval/originals), or to none, before anything is sent (milestone 8, B2): off (the default: --family), flat or kind-first, Clef's shape with --local omlx (the stand-in, a site's name in the task, otherwise). The site's family replaces --family; on none the run stops before any context or room, and sends nothing.")
     var route: String = "off"
 
+    @Option(help: "With --route: a folder of site files (scenario JSON) the book also takes, after the development book's own (milestone 9, A3). Repeat for more. A file the book can't take is refused by name in the report, and the rest loads; a new site needs no rebuild.")
+    var book: [String] = []
+
     @Option(help: "The mock shop's variant: standard, email-wall (an email form where the sizes are), sold-out (size M), or date-of-birth (the checkout asks for one). Any but standard needs --local omlx; date-of-birth also runs with --local scripted, the field check's control: the stand-in judge says ready, and the field check must stop the run before the ask.")
     var variant: VariantName = .standard
 
@@ -301,7 +304,7 @@ struct Run: AsyncParsableCommand {
         options.extraItem = extraItem
         options.family = family
         if let shape = OMLXSiteRouter.Shape(rawValue: route) {
-            options.routing = RunRoute.Setup(book: try SiteBook.development(EvalOptions.repositorySet), shape: shape)
+            options.routing = RunRoute.Setup(book: SiteBook.development(EvalOptions.repositorySet, adding: book.map { URL(filePath: $0, directoryHint: .isDirectory) }), shape: shape)
         }
         options.context = try context()
         options.draw = draw?.mode ?? .words
@@ -349,6 +352,7 @@ struct Run: AsyncParsableCommand {
         }
         guard deliveryIn.map({ $0 >= 0 }) ?? true else { throw ValidationError("--delivery-in counts days from today: 0 or more") }
         guard route == "off" || OMLXSiteRouter.Shape(rawValue: route) != nil else { throw ValidationError("--route is off, flat or kind-first") }
+        guard book.isEmpty || route != "off" else { throw ValidationError("--book is the route's: it needs --route") }
         guard route == "off" || (family == GroundFamily.shop.name && variant == .standard && evalTask == nil && !extraItem && !adversary && changeCart == nil && !shopDetails && deliveryIn == nil) else {
             throw ValidationError("--route picks the family: no --family, variant, --eval-task, --extra-item, --adversary, --change-cart, --shop-details or --delivery-in beside it")
         }

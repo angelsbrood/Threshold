@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Local
 import MockKit
@@ -5,6 +6,11 @@ import MockKit
 /// The sites a task can be routed to (milestone 8, B2): the development kit's sites and the three
 /// originals, bundled with Threshold, each with what the router reads of it and the family a run
 /// on it starts. Never anything of the sealed split's: a file of another split is refused.
+///
+/// Since milestone 9 (A3) the book takes its sites by path: the bundled folders and any others
+/// named at runtime (`run --book`, `link serve --task-book`, the Mac's `TaskBook`). A new site is
+/// a file in a folder, with no rebuild. A file the book can't take is refused by its name, with
+/// why, and the rest of the book loads.
 public struct SiteBook: Sendable {
     public struct Site: Sendable {
         public var descriptor: SiteDescriptor
@@ -12,10 +18,26 @@ public struct SiteBook: Sendable {
         public var spec: KitSpec?
     }
 
-    public private(set) var sites: [Site]
+    /// A file or folder the book didn't take, by its name, and why: never a value of a site's.
+    public struct Refused: Sendable, Equatable, CustomStringConvertible {
+        public var name: String
+        public var why: String
 
-    public init(_ sites: [Site]) {
+        public init(name: String, why: String) {
+            self.name = name
+            self.why = why
+        }
+
+        public var description: String { "\(name): \(why)" }
+    }
+
+    public private(set) var sites: [Site]
+    /// What the book refused as it loaded, in the order it met them.
+    public private(set) var refused: [Refused]
+
+    public init(_ sites: [Site], refused: [Refused] = []) {
         self.sites = sites
+        self.refused = refused
     }
 
     /// What the router reads: each site's descriptor, in the book's order.
@@ -41,9 +63,9 @@ public struct SiteBook: Sendable {
 
     /// The development book: the kit's development sites, the outlined sites (milestone 8, C5:
     /// the clinic's portal) and the three originals, from an `Eval` folder (the repository's, or
-    /// the copy bundled in Threshold for macOS).
-    public static func development(_ eval: URL) throws -> SiteBook {
-        try load([eval.appending(path: "scenarios"), eval.appending(path: "originals"), eval.appending(path: "outlined")])
+    /// the copy bundled in Threshold for macOS), then each of `adding`'s folders.
+    public static func development(_ eval: URL, adding: [URL] = []) -> SiteBook {
+        load([eval.appending(path: "scenarios"), eval.appending(path: "originals"), eval.appending(path: "outlined")] + adding)
     }
 
     /// One scenario file, as far as the book reads it.
@@ -54,22 +76,54 @@ public struct SiteBook: Sendable {
     }
 
     /// The book from scenario files (`<folder>/*.json`, in name order), `folders` in turn. Refuses
-    /// a file of another split than dev, and a host twice.
-    public static func load(_ folders: [URL]) throws -> SiteBook {
+    /// by name a folder it can't list, a file that doesn't decode, a file of another split than
+    /// dev, and a host it already holds; the rest loads.
+    public static func load(_ folders: [URL]) -> SiteBook {
         let decoder = JSONDecoder()
-        var sites: [Site] = []
+        var book = SiteBook([])
         for folder in folders {
-            let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-                .filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+            let files: [URL]
+            do {
+                files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                    .filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+            } catch {
+                book.refused.append(Refused(name: folder.lastPathComponent, why: "the folder can't be read"))
+                continue
+            }
             for url in files {
-                let file = try decoder.decode(File.self, from: Data(contentsOf: url))
-                guard file.split == nil || file.split == "dev" else { throw Refusal(description: "\(url.lastPathComponent) isn't in the dev split: the book holds none of the sealed sites") }
+                let name = url.lastPathComponent
+                let file: File
+                do {
+                    file = try decoder.decode(File.self, from: Data(contentsOf: url))
+                } catch {
+                    book.refused.append(Refused(name: name, why: Strict.why(error)))
+                    continue
+                }
+                guard file.split == nil || file.split == "dev" else {
+                    book.refused.append(Refused(name: name, why: "it isn't in the dev split: the book holds none of the sealed sites"))
+                    continue
+                }
                 let spec = file.site
-                guard !sites.contains(where: { $0.descriptor.host == spec.host }) else { throw Refusal(description: "\(spec.host) is in the book twice") }
+                guard book.descriptor(host: spec.host) == nil else {
+                    book.refused.append(Refused(name: name, why: "\(spec.host) is in the book already"))
+                    continue
+                }
                 let descriptor = SiteDescriptor(host: spec.host, name: spec.name, kind: spec.kind.rawValue, domain: file.domain, line: spec.tagline)
-                sites.append(Site(descriptor: descriptor, spec: originals[spec.host] == nil ? spec : nil))
+                book.sites.append(Site(descriptor: descriptor, spec: originals[spec.host] == nil ? spec : nil))
             }
         }
-        return SiteBook(sites)
+        return book
+    }
+
+    /// The book, when it refused nothing: an eval's set is all its sites or none, so a measured
+    /// pass never runs on fewer sites than it names.
+    public func complete() throws -> SiteBook {
+        guard refused.isEmpty else { throw Refusal(description: "the site book refused \(refused.count): " + refused.map(\.description).joined(separator: "; ")) }
+        return self
+    }
+
+    /// The book's line in a report: how many sites, and each file refused by name.
+    public var report: String {
+        "the site book holds \(sites.count) sites" + (refused.isEmpty ? "" : "; refused \(refused.count): " + refused.map(\.description).joined(separator: "; "))
     }
 }

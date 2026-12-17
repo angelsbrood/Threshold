@@ -112,6 +112,8 @@ struct LinkCommand: AsyncParsableCommand {
         @Option(help: "With --tasks: what L stands for, omlx (the default) or scripted (the stand-ins).") var taskLocal: String = LocalLayer.Mode.omlx.rawValue
         @Option(help: "With --tasks: route each task to a site of the development book (Eval/scenarios and Eval/originals), or none (milestone 8, B2): off (the shop, the default), flat or kind-first, Clef's shape on oMLX.")
         var taskRoute: String = "off"
+        @Option(help: "With --task-route: a folder of site files (scenario JSON) the book also takes, after the development book's own (milestone 9, A3). Repeat for more; a file the book can't take is refused by name in the run's report.")
+        var taskBook: [String] = []
 
         func run() async throws {
             guard test else { throw ValidationError("only --test is served here; Threshold for macOS serves the real link") }
@@ -135,7 +137,10 @@ struct LinkCommand: AsyncParsableCommand {
             guard taskRoute == "off" || (tasks && OMLXSiteRouter.Shape(rawValue: taskRoute) != nil) else {
                 throw ValidationError("--task-route is off, flat or kind-first, with --tasks")
             }
-            let routing = try OMLXSiteRouter.Shape(rawValue: taskRoute).map { RunRoute.Setup(book: try SiteBook.development(EvalOptions.repositorySet), shape: $0) }
+            guard taskBook.isEmpty || taskRoute != "off" else { throw ValidationError("--task-book is the route's: it needs --task-route") }
+            let routing = OMLXSiteRouter.Shape(rawValue: taskRoute).map {
+                RunRoute.Setup(book: SiteBook.development(EvalOptions.repositorySet, adding: taskBook.map { URL(filePath: $0, directoryHint: .isDirectory) }), shape: $0)
+            }
             let grant = grant ? GrantOnce.Setup(control: control, provider: grantProvider, local: grantLocal, claudeMilestoneCap: claudeMilestoneCap, source: source) : nil
             let out = URL(filePath: out, directoryHint: .isDirectory)
             let port = port

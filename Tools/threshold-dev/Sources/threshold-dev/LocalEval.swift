@@ -1392,7 +1392,7 @@ final class DrawsEval: EvalReport {
         if let (key, wire) = try omlx() {
             // Under form-asks, each register's drawer knows its site as Threshold's own book
             // describes it: milestone 5's and 6's asks are the three originals'.
-            let book = omlxModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet) : nil
+            let book = omlxModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
             let originals: [Commitment.Kind: String] = [.order: GroundFamily.shop.host, .booking: GroundFamily.booking.host, .message: GroundFamily.messages.host]
             let sites = registers.map { register in (register, originals[register.kind].flatMap { book?.descriptor(host: $0) }) }
             for (register, site) in sites { drawers[register.kind] = OMLXDrawer(models: omlxModels, key: key, wire: wire, register: register, site: site) }

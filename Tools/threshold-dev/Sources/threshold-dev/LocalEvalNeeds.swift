@@ -172,7 +172,7 @@ final class NeedsEval: EvalReport {
         var siteDrawer: ((Register, String) -> any Drawer)?
         if let (key, wire) = try omlx() {
             if fixes.draw.contains(.formAsks) {
-                let book = try SiteBook.load([scenarios]), models = omlxModels
+                let book = try SiteBook.load([scenarios]).complete(), models = omlxModels
                 siteDrawer = { register, host in OMLXDrawer(models: models, key: key, wire: wire, register: register, site: book.descriptor(host: host)) }
             }
             for register in registers {

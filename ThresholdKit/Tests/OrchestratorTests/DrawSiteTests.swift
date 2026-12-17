@@ -89,7 +89,7 @@ struct DrawSiteTests {
             }
             try JSONSerialization.data(withJSONObject: json).write(to: folder.appending(path: url.lastPathComponent))
         }
-        return (try SiteBook.load([folder]), files.count)
+        return (try SiteBook.load([folder]).complete(), files.count)
     }
 
     @Test("The oracle: under form-asks the draw reads the site's descriptor from Threshold's own book and nothing else of the site's file; its line in the request is the book's entry byte for byte, and the entry is the file's own name, kind, domain and line; a token planted in its items, its form's questions, its variants, its fields, its expectation, its needs, its labels or its context never reaches the request, and one in its line does (milestone 8, A3)")

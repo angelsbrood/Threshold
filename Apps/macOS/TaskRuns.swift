@@ -60,6 +60,14 @@ enum TaskRuns {
     ///     defaults write moon.Threshold.mac TaskRoute -string off
     static let routeKey = "TaskRoute"
 
+    /// A folder of site files the route's book also takes, beside the book bundled in the app
+    /// (milestone 9, A3): read at each task's turn, so a site added there is routed to with no
+    /// rebuild. A file the book can't take is refused by its name in the run's report, and the
+    /// rest loads. Unset: the bundled book alone.
+    ///
+    ///     defaults write moon.Threshold.mac TaskBook -string ~/Threshold-sites
+    static let bookKey = "TaskBook"
+
     /// The Mac's switch for the iPhone's tasks' step limit (milestone 8, C7): unset, the
     /// leader's; else a whole number from 1 to the leader's. With Claude in a seat it's also the
     /// task's Claude budget, so a sitting's Claude tasks stay inside the person's cap.
@@ -106,11 +114,12 @@ enum TaskRuns {
         return try LocalKey.appGroup(group)
     }
 
-    /// The site book bundled in the app: its development sites, the outlined sites (milestone 8,
-    /// C5) and the three originals, read once.
-    private static let book = Result { () throws -> SiteBook in
+    /// The site book: the one bundled in the app (its development sites, the outlined sites of
+    /// milestone 8, C5, and the three originals), then `TaskBook`'s folder, read fresh.
+    private static func book() throws -> SiteBook {
         guard let resources = Bundle.main.resourceURL else { throw Refusal(description: "the app has no resources") }
-        return try SiteBook.load([resources.appending(path: "scenarios"), resources.appending(path: "originals"), resources.appending(path: "outlined")])
+        let added = defaults.string(forKey: bookKey).map { URL(filePath: ($0 as NSString).expandingTildeInPath, directoryHint: .isDirectory) }
+        return SiteBook.load([resources.appending(path: "scenarios"), resources.appending(path: "originals"), resources.appending(path: "outlined")] + (added.map { [$0] } ?? []))
     }
 
     /// The route from the switch, read fresh: nil when it's off. A value it doesn't take is
@@ -119,7 +128,7 @@ enum TaskRuns {
         let value = defaults.string(forKey: routeKey) ?? OMLXSiteRouter.Shape.flat.rawValue
         if value == "off" { return nil }
         guard let shape = OMLXSiteRouter.Shape(rawValue: value) else { throw Refusal(description: "TaskRoute is off, flat or kind-first, not \(value)") }
-        return RunRoute.Setup(book: try book.get(), shape: shape)
+        return RunRoute.Setup(book: try book(), shape: shape)
     }
 
     /// The phone task's runner, logging to `log`.

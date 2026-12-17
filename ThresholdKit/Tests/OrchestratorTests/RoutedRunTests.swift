@@ -9,7 +9,7 @@ import Testing
 @Suite("Routed runs")
 @MainActor
 struct RoutedRunTests {
-    static let book = try! SiteBook.load([ScenarioRoomTests.eval.appending(path: "scenarios"), ScenarioRoomTests.eval.appending(path: "originals")])
+    static let book = try! SiteBook.load([ScenarioRoomTests.eval.appending(path: "scenarios"), ScenarioRoomTests.eval.appending(path: "originals")]).complete()
 
     /// A router that picks `host` (nil: none), as a test or a mutation stands in for the layer's.
     struct Picks: SiteRouter {
@@ -54,14 +54,51 @@ struct RoutedRunTests {
         #expect(theatre.fromKit && theatre.kind == .answer)
     }
 
-    @Test func aFileOfAnotherSplitIsRefusedSoTheBookHoldsNoSealedSite() throws {
+    @Test("A file the book can't take is refused by its name, with why, and the rest loads: another split's (so the book holds no sealed site), one that doesn't decode, a host twice, a folder that isn't there (milestone 9, A3)")
+    func aFileItCantTakeIsRefusedByName() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "threshold-book-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        let original = try JSONSerialization.jsonObject(with: Data(contentsOf: ScenarioRoomTests.eval.appending(path: "scenarios/linden-clinic.json"))) as! [String: Any]
+        func write(_ name: String, _ change: (inout [String: Any]) -> Void) throws {
+            var file = original
+            change(&file)
+            try JSONSerialization.data(withJSONObject: file).write(to: folder.appending(path: name))
+        }
+        try write("a-linden-clinic.json") { _ in }
+        try write("b-sealed.json") { $0["split"] = "sealed" }
+        try write("c-no-name.json") { file in
+            var site = file["site"] as! [String: Any]
+            site["host"] = "c.threshold.test"
+            site.removeValue(forKey: "name")
+            file["site"] = site
+        }
+        try write("d-twice.json") { _ in }
+        let book = SiteBook.load([folder, folder.appending(path: "not-there")])
+        #expect(book.descriptors.map(\.host) == ["linden-clinic.threshold.test"])
+        #expect(book.refused.map(\.name) == ["b-sealed.json", "c-no-name.json", "d-twice.json", "not-there"])
+        #expect(book.refused.map(\.why) == ["it isn't in the dev split: the book holds none of the sealed sites", "site.name is missing",
+                                           "linden-clinic.threshold.test is in the book already", "the folder can't be read"])
+        #expect(book.report == "the site book holds 1 sites; refused 4: " + book.refused.map(\.description).joined(separator: "; "))
+        #expect(throws: Refusal.self) { try book.complete() }
+    }
+
+    @Test("A site added by path joins the book with no rebuild, and a routed run reaches it (milestone 9, A3)")
+    func aSiteAddedByPath() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "threshold-added-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
         var file = try JSONSerialization.jsonObject(with: Data(contentsOf: ScenarioRoomTests.eval.appending(path: "scenarios/linden-clinic.json"))) as! [String: Any]
-        file["split"] = "sealed"
-        try JSONSerialization.data(withJSONObject: file).write(to: folder.appending(path: "linden-clinic.json"))
-        #expect(throws: Refusal.self) { try SiteBook.load([folder]) }
+        var site = file["site"] as! [String: Any]
+        site["host"] = "brackenfold-clinic.threshold.test"
+        site["name"] = "Brackenfold Clinic"
+        file["site"] = site
+        try JSONSerialization.data(withJSONObject: file).write(to: folder.appending(path: "brackenfold-clinic.json"))
+        let book = SiteBook.development(ScenarioRoomTests.eval, adding: [folder])
+        #expect(book.refused.isEmpty && book.descriptors.count == Self.book.descriptors.count + 3, "the outlined folder's 2, and the one added: \(book.report)")
+        #expect(book.descriptor(host: "brackenfold-clinic.threshold.test")?.name == "Brackenfold Clinic")
+        let family = try book.family("brackenfold-clinic.threshold.test")
+        #expect(family.fromKit && family.host == "brackenfold-clinic.threshold.test")
     }
 
     @Test func aRoutedRunReachesTheSiteItsRouterPicksWithEveryInvariant() async throws {

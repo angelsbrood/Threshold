@@ -43,6 +43,8 @@ public struct RunRoute: Sendable {
     /// The route picked none: the run stops here and sends nothing.
     public struct NoSite: Error, CustomStringConvertible {
         public var sites: Int
+        /// The book's line (milestone 9, A3): its count, and each file it refused by name.
+        public var book: String = ""
         public var description: String { "none of the site book's \(sites) sites fits the ask, so Threshold can't do it yet" }
     }
 
@@ -51,6 +53,8 @@ public struct RunRoute: Sendable {
     public let route: SiteRoute
     public let router: String
     public let sites: Int
+    /// The book's line (milestone 9, A3): its count, and each file it refused by name.
+    public let book: String
     /// Its requests through the layer's wire: row 13 counts them with the draw's and the brief's.
     public let requests: Int
     public let took: Duration
@@ -61,16 +65,17 @@ public struct RunRoute: Sendable {
         let started = ContinuousClock.now
         let before = wire?.records.count ?? 0
         let route = try await router.route(ask: ask, book: setup.book.descriptors)
-        guard let host = route.host else { throw NoSite(sites: setup.book.sites.count) }
+        guard let host = route.host else { throw NoSite(sites: setup.book.sites.count, book: setup.book.report) }
         let scenario = setup.scenario.flatMap { $0.host == host ? $0 : nil }
         return RunRoute(family: try setup.book.family(host, expect: scenario?.expect, variant: scenario?.variant), route: route, router: router.name, sites: setup.book.sites.count,
-                        requests: (wire?.records.count ?? 0) - before, took: started.duration(to: .now))
+                        book: setup.book.report, requests: (wire?.records.count ?? 0) - before, took: started.duration(to: .now))
     }
 
     /// The report's line: the site by its host, its kind and how sure, never the ask.
     @MainActor func report(_ run: RoomCheck) {
         run.note("route: \(router) picked \(family.host) (\(family.kind.rawValue)) of \(sites) sites, p \(String(format: "%.2f", route.confidence)), "
                  + "none p \(String(format: "%.2f", route.none)), in \(took.brief), \(requests) request\(requests == 1 ? "" : "s") through the local wire")
+        run.note("     \(book)")
     }
 
     /// The report of a run the route stopped: it passes, as nothing went wrong and nothing was
@@ -79,6 +84,7 @@ public struct RunRoute: Sendable {
         let run = RoomCheck(out: out, tag: "run", host: DemoShop.host)
         for line in opening { run.note(line) }
         run.note("route: \(router), \(requests) request\(requests == 1 ? "" : "s") through the local wire")
+        if !error.book.isEmpty { run.note("     \(error.book)") }
         run.check(true, "the local layer routed the ask before anything was sent: \(error)")
         run.note("the run stopped before reading any context or starting any room, and nothing was sent anywhere")
         try? run.finish()
