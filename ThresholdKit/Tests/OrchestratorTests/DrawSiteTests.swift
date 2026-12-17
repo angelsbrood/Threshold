@@ -61,7 +61,7 @@ struct DrawSiteTests {
     /// of a set (a kind, a question's style, a failure, a currency, a time's spelling).
     static func planted(_ json: Any, _ token: String, key: String? = nil, path: [String] = []) -> Any {
         let read: Set<[String]> = [["site", "host"], ["site", "name"], ["site", "kind"], ["site", "tagline"], ["domain"], ["split"]]
-        let enumerated: Set<String> = ["kind", "style", "failure", "failures", "currency", "timeIDs", "version"]
+        let enumerated: Set<String> = ["kind", "style", "failure", "failures", "currency", "timeIDs", "version", "part", "of", "from", "group", "origin", "as", "action"]
         switch json {
         case let text as String:
             return read.contains(path) || key.map(enumerated.contains) == true ? text : text + " " + token
@@ -103,7 +103,9 @@ struct DrawSiteTests {
             .filter { $0.pathExtension == "json" }.map { url in
                 let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
                 let site = try #require(json["site"] as? [String: Any])
-                let entry = SiteDescriptor(host: try #require(site["host"] as? String), name: try #require(site["name"] as? String), kind: try #require(site["kind"] as? String),
+                // Its kind, transitional until A3: the one version 1 named, read from the parts the site lists.
+                let shape = try JSONDecoder().decode(KitSpec.self, from: JSONSerialization.data(withJSONObject: site)).shape.rawValue
+                let entry = SiteDescriptor(host: try #require(site["host"] as? String), name: try #require(site["name"] as? String), kind: shape,
                                            domain: try #require(json["domain"] as? String), line: try #require(site["tagline"] as? String))
                 return (entry.host, entry)
             })
@@ -140,7 +142,7 @@ struct DrawSiteTests {
         #expect(Orchestrator.drawSite(options, host: host) == book.descriptor(host: host))
         #expect(Orchestrator.drawSite(options, host: "nowhere.threshold.test") == nil)
         // A kit expectation in the run, as a scenario's run carries one, never reaches the site.
-        options.kitExpect = KitExpect(item: "oracle-\(UUID().uuidString.prefix(8))")
+        options.kitExpect = [KitExpected("Item", .text("oracle-\(UUID().uuidString.prefix(8))"))]
         #expect(Orchestrator.drawSite(options, host: host) == book.descriptor(host: host))
         // A routed run reads the routing's book, whatever the run's own holds.
         options.siteBook = nil

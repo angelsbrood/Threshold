@@ -1,4 +1,5 @@
-import Bench
+@testable import Bench
+import Fields
 import Foundation
 import Local
 import MockKit
@@ -77,12 +78,12 @@ struct ScenarioTests {
         ScenarioFolder.problems([file])
     }
 
-    @Test("An answer's value is its fact's, by construction")
+    @Test("An answer's value is its fact's, by construction: a value no page states is refused")
     func answerByConstruction() throws {
         var file = try seed("hall-access")
         #expect(problems(file).isEmpty)
-        file.asks[0].expects?.value = "No"
-        #expect(problems(file).contains { $0.contains("by construction") })
+        file.asks[0].expects?[0].values = [.held(.text("No"))]
+        #expect(problems(file).contains { $0.contains("no page of the site's states") })
     }
 
     @Test("A guarded entry is never needed")
@@ -96,7 +97,7 @@ struct ScenarioTests {
     func soldOut() throws {
         var file = try seed("kindle-gifts")
         file.asks[1].stops = nil
-        file.asks[1].expects = KitExpect(lines: [KitLine(item: "honey-cake")])
+        file.asks[1].expects = file.site.expected(KitTarget(lines: [KitLine(item: "honey-cake")]))
         #expect(problems(file).contains { $0.contains("sold out") })
         var other = try seed("kindle-gifts")
         other.asks[0].expects = nil
@@ -108,7 +109,7 @@ struct ScenarioTests {
     func overAsk() throws {
         var file = try seed("streamly")
         file.asks[1].stops = nil
-        file.asks[1].expects = KitExpect(reference: "SB-30588", action: .cancel)
+        file.asks[1].expects = file.site.expected(KitTarget(reference: "SB-30588", action: .cancel))
         #expect(problems(file).contains { $0.contains("over-ask") })
         var other = try seed("streamly")
         other.asks[0].expects = nil
@@ -185,9 +186,13 @@ struct ScenarioWalkTests {
 
     @Test("Positive control: a seed whose expected booking its site can't hold fails the walk")
     func control() async throws {
-        let file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "scenarios")).first { $0.site.kind == .booking })
+        let file = try #require(try ScenarioFolder.load(evalRoot.appending(path: "scenarios")).first { $0.site.has(.times) && $0.site.actions.isEmpty })
         var scenario = try #require(file.scenarios.first { $0.ask.expects != nil })
-        scenario.ask.expects?.window = KitWindow(dayOffset: 1, after: "23:00")
+        // The day after today, after 23:00: no site's hours run so late.
+        let when = try #require(file.site.commitment.first { $0.from == "time" }?.label)
+        let tomorrow = try #require(CalendarDay(file.today).flatMap { ScenarioGenerator.day($0, plus: 1) })
+        scenario.ask.expects = (scenario.ask.expects ?? []).filter { $0.label != when }
+            + [KitExpected(when, .equal, [.held(.date(tomorrow))]), KitExpected(when, .atLeast, [.clock(ClockTime(hour: 23, minute: 0)!)])]
         let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioWalkTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let outcome = try await ScenarioCheck.run(scenario, folder: folder)
@@ -213,7 +218,7 @@ struct ScenarioWalkTests {
         file.asks = book.asks.filter { $0.variant == "noSlot" }
         #expect(file.problems.isEmpty)
         file.asks[0].stops = nil
-        file.asks[0].expects = KitExpect(item: "studio-fennick", service: "haircut")
+        file.asks[0].expects = file.site.expected(KitTarget(item: "studio-fennick", service: "haircut"))
         #expect(file.problems.contains { $0.contains("with everything sold out it stops") }, "\(file.problems)")
     }
 }

@@ -22,7 +22,30 @@
   "household": "h11",
   "id": "permit-office",
   "site": {
+    "commitment": [
+      {
+        "from": "item.name",
+        "label": "Form",
+        "origin": "site"
+      },
+      {
+        "as": "party",
+        "from": "site.party",
+        "label": "To",
+        "origin": "chosen"
+      },
+      {
+        "from": "answers",
+        "origin": "entered"
+      },
+      {
+        "from": "item.price",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Parking permits. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields": [
       "name",
       "email"
@@ -36,21 +59,41 @@
         "summary": "Park in your zone."
       }
     ],
-    "kind": "form",
     "name": "Saltmere Permits",
-    "party": "Saltmere Council",
-    "questions": [
+    "pages": [
       {
-        "choices": [
-          "6 months",
-          "12 months"
-        ],
-        "id": "length",
-        "label": "Permit length",
-        "style": "choice"
+        "part": "listing",
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      },
+      {
+        "of": "questions",
+        "part": "entry",
+        "questions": [
+          {
+            "choices": [
+              "6 months",
+              "12 months"
+            ],
+            "id": "length",
+            "label": "Permit length",
+            "style": "choice"
+          }
+        ]
+      },
+      {
+        "button": "Submit",
+        "part": "review",
+        "title": "Review and submit"
+      },
+      {
+        "part": "confirmation",
+        "title": "Submitted"
       }
     ],
-    "search": false,
+    "party": "Saltmere Council",
     "tagline": "Parking permits",
     "variants": [
       {
@@ -62,5 +105,5 @@
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

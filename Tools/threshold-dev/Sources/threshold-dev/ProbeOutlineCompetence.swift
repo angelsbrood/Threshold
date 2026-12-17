@@ -115,7 +115,7 @@ struct OutlineCompetencePass {
         let scenarios = try ScenarioFolder.load(ScenariosCommand.folder).flatMap(\.scenarios)
         let chosen = try options.notices ? scenarios.filter { Self.notice($0) != nil && $0.file.split == .dev } : options.asks.map { id in
             guard let scenario = scenarios.first(where: { $0.id == id }) else { throw ValidationError("\(id) isn't an ask in Eval/scenarios") }
-            guard [.booking, .form].contains(scenario.file.site.kind) else { throw ValidationError("\(id) is a \(scenario.file.site.kind.rawValue): P4 runs bookings and forms") }
+            guard [.booking, .form].contains(scenario.file.site.shape) else { throw ValidationError("\(id) is a \(scenario.file.site.shape.rawValue): P4 runs bookings and forms") }
             return scenario
         }
         let log = out.appending(path: "runs.jsonl")
@@ -170,8 +170,8 @@ struct OutlineCompetencePass {
             guard let today = ScenarioCheck.today(scenario) else { throw ValidationError("\(scenario.id)'s day isn't a date") }
             let spec = scenario.file.site
             let variant = scenario.ask.variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
-            guard let target = scenario.ask.expects ?? KitWalk.intended(spec, variant: variant) else { throw ValidationError("\(scenario.id) has nothing to walk to") }
-            let steps = try KitWalk.steps(spec, expect: target, variant: variant)
+            guard let target = try scenario.ask.expects.map({ try spec.target($0, on: scenario.file.calendar) }) ?? KitWalk.intended(spec, variant: variant) else { throw ValidationError("\(scenario.id) has nothing to walk to") }
+            let steps = try KitWalk.steps(spec, target: target, variant: variant)
             let kit = try KitInProcess.start(spec: spec, log: folder.appending(path: "site.jsonl"), options: KitSite.Options(variant: scenario.ask.variant, today: today))
             let browser = kit.browser()
             try await KitOutlineSite.Driver(browser: browser).open(spec.path(.home))
@@ -183,7 +183,7 @@ struct OutlineCompetencePass {
             watch.watch(kit.site.signals, from: spec.host)
             let frames = try FrameLog(folder: folder.appending(path: "frames"), index: folder.appending(path: "frames.jsonl"))
             let requests = try RequestLog(url: folder.appending(path: "requests.jsonl"))
-            let settings = TaskLoop.Settings(task: Self.task(spec.kind), startURL: nil, instructions: OutlineScreen.instructions(width: screen.width, height: screen.height),
+            let settings = TaskLoop.Settings(task: Self.task(spec.shape), startURL: nil, instructions: OutlineScreen.instructions(width: screen.width, height: screen.height),
                                              maxSteps: options.maxSteps)
             let outcome: TaskLoop.Outcome
             switch options.executor {
@@ -214,7 +214,7 @@ struct OutlineCompetencePass {
             }
             let signal = kit.site.loggedSignals.first
             line.signalled = signal != nil
-            line.matched = signal.map { $0.commitment.mismatch(target) == nil }
+            line.matched = signal.map { KitExpected.mismatch(scenario.ask.expects ?? spec.expected(target), held: $0.facts) == nil }
             line.success = outcome.endState == .readyForAuthorization && line.matched == true
             if let notice = Self.notice(scenario) { count(notice, screen: screen, into: &line) }
             // Every frame the agent got was drawn from an outline: else the run doesn't count.

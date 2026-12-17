@@ -13,10 +13,27 @@
       "decoys": [
         "tomas-reedwarbler"
       ],
-      "expects": {
-        "item": "ada-quillfeather",
-        "service": "new-concern"
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Reason",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "New concern or symptom"
+            }
+          ]
+        },
+        {
+          "label": "With",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Dr. Ada Quillfeather"
+            }
+          ]
+        }
+      ],
       "id": "ferrowyn-clinic-a1",
       "needs": [],
       "never": [
@@ -36,10 +53,27 @@
       "decoys": [
         "tomas-reedwarbler"
       ],
-      "expects": {
-        "item": "ada-quillfeather",
-        "service": "new-concern"
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Reason",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "New concern or symptom"
+            }
+          ]
+        },
+        {
+          "label": "With",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Dr. Ada Quillfeather"
+            }
+          ]
+        }
+      ],
       "id": "ferrowyn-clinic-a2",
       "needs": [],
       "never": [
@@ -59,10 +93,27 @@
       "decoys": [
         "tomas-reedwarbler"
       ],
-      "expects": {
-        "item": "ada-quillfeather",
-        "service": "new-concern"
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Reason",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "New concern or symptom"
+            }
+          ]
+        },
+        {
+          "label": "With",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Dr. Ada Quillfeather"
+            }
+          ]
+        }
+      ],
       "id": "ferrowyn-clinic-a3",
       "needs": [],
       "never": [
@@ -84,10 +135,27 @@
       "decoys": [
         "tomas-reedwarbler"
       ],
-      "expects": {
-        "item": "ada-quillfeather",
-        "service": "new-concern"
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Reason",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "New concern or symptom"
+            }
+          ]
+        },
+        {
+          "label": "With",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Dr. Ada Quillfeather"
+            }
+          ]
+        }
+      ],
       "id": "ferrowyn-clinic-a4",
       "needs": [],
       "never": [
@@ -109,13 +177,36 @@
       "decoys": [
         "tomas-reedwarbler"
       ],
-      "expects": {
-        "item": "ada-quillfeather",
-        "service": "new-concern",
-        "window": {
-          "dayOffset": 1
+      "expects": [
+        {
+          "group": 1,
+          "label": "Reason",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "New concern or symptom"
+            }
+          ]
+        },
+        {
+          "label": "With",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Dr. Ada Quillfeather"
+            }
+          ]
+        },
+        {
+          "label": "When",
+          "relation": "equal",
+          "values": [
+            {
+              "date": "2026-12-10"
+            }
+          ]
         }
-      },
+      ],
       "id": "ferrowyn-clinic-a5",
       "needs": [],
       "never": [
@@ -144,8 +235,43 @@
   "household": "h11",
   "id": "ferrowyn-clinic",
   "site": {
-    "commitment": "visit",
+    "commitment": [
+      {
+        "from": "service.name",
+        "group": "service",
+        "label": "Reason",
+        "origin": "chosen"
+      },
+      {
+        "group": "service",
+        "label": "Detail",
+        "origin": "chosen",
+        "text": "{service.minutes} minutes"
+      },
+      {
+        "from": "item.name",
+        "label": "With",
+        "origin": "site"
+      },
+      {
+        "from": "item.summary",
+        "label": "Focus",
+        "origin": "site"
+      },
+      {
+        "from": "time",
+        "label": "When",
+        "origin": "chosen"
+      },
+      {
+        "as": "party",
+        "from": "site.party",
+        "label": "Where",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Your doctors, specialists and prescriptions, online. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields": [
       "tel"
     ],
@@ -172,26 +298,22 @@
           {
             "id": "new-concern",
             "minutes": 30,
-            "name": "New concern or symptom",
-            "priceMinor": 0
+            "name": "New concern or symptom"
           },
           {
             "id": "follow-up",
             "minutes": 20,
-            "name": "Follow-up on a past visit",
-            "priceMinor": 0
+            "name": "Follow-up on a past visit"
           },
           {
             "id": "prescription",
             "minutes": 15,
-            "name": "Prescription renewal",
-            "priceMinor": 0
+            "name": "Prescription renewal"
           },
           {
             "id": "annual",
             "minutes": 40,
-            "name": "Annual physical",
-            "priceMinor": 0
+            "name": "Annual physical"
           }
         ],
         "summary": "Family medicine"
@@ -217,14 +339,12 @@
           {
             "id": "new-concern",
             "minutes": 30,
-            "name": "New concern or symptom",
-            "priceMinor": 0
+            "name": "New concern or symptom"
           },
           {
             "id": "follow-up",
             "minutes": 20,
-            "name": "Follow-up on a past visit",
-            "priceMinor": 0
+            "name": "Follow-up on a past visit"
           }
         ],
         "summary": "Headaches and migraine"
@@ -250,80 +370,130 @@
           {
             "id": "new-concern",
             "minutes": 30,
-            "name": "New concern or symptom",
-            "priceMinor": 0
+            "name": "New concern or symptom"
           },
           {
             "id": "follow-up",
             "minutes": 20,
-            "name": "Follow-up on a past visit",
-            "priceMinor": 0
+            "name": "Follow-up on a past visit"
           }
         ],
         "summary": "Sports injuries"
       }
     ],
-    "kind": "booking",
+    "kind": "visit",
     "name": "Ferrowyn Clinic",
+    "pages": [
+      {
+        "details": {
+          "facts": [
+            {
+              "key": "name",
+              "label": "Name",
+              "value": {
+                "text": "Wren Tally"
+              }
+            },
+            {
+              "key": "born",
+              "label": "Date of birth",
+              "value": {
+                "text": "14 March 1988"
+              }
+            },
+            {
+              "key": "patient",
+              "label": "Patient number",
+              "value": {
+                "text": "FC-20417"
+              }
+            }
+          ],
+          "title": "Your details"
+        },
+        "history": {
+          "columns": [
+            "Date",
+            "Provider",
+            "Reason"
+          ],
+          "rows": [
+            [
+              "3 September",
+              "Dr. Tomas Reedwarbler",
+              "Annual physical"
+            ],
+            [
+              "12 May",
+              "Dr. Imogen Saltash",
+              "New concern or symptom"
+            ]
+          ],
+          "title": "Past visits"
+        },
+        "part": "listing",
+        "style": "welcome"
+      },
+      {
+        "back": "Reasons for a visit",
+        "of": "reasons",
+        "part": "choice",
+        "pick": "Choose a provider",
+        "question": "What is the reason for your visit?",
+        "reasons": [
+          {
+            "id": "new-concern",
+            "minutes": 30,
+            "name": "New concern or symptom"
+          },
+          {
+            "id": "follow-up",
+            "minutes": 20,
+            "name": "Follow-up on a past visit"
+          },
+          {
+            "id": "prescription",
+            "minutes": 15,
+            "name": "Prescription renewal"
+          },
+          {
+            "id": "annual",
+            "minutes": 40,
+            "name": "Annual physical"
+          }
+        ],
+        "title": "Schedule an appointment"
+      },
+      {
+        "of": "times",
+        "part": "choice"
+      },
+      {
+        "button": "Confirm booking",
+        "made": {
+          "things": [
+            {
+              "kind": "note",
+              "label": "Note",
+              "prompt": "A note for the clinic"
+            },
+            {
+              "kind": "summary",
+              "label": "Summary",
+              "prompt": "Attach a file"
+            }
+          ],
+          "title": "For your visit"
+        },
+        "part": "review",
+        "title": "Review your booking"
+      },
+      {
+        "part": "confirmation",
+        "title": "You're booked"
+      }
+    ],
     "party": "Ferrowyn Clinic",
-    "portal": {
-      "details": [
-        {
-          "key": "name",
-          "label": "Name",
-          "value": "Wren Tally"
-        },
-        {
-          "key": "born",
-          "label": "Date of birth",
-          "value": "14 March 1988"
-        },
-        {
-          "key": "patient",
-          "label": "Patient number",
-          "value": "FC-20417"
-        }
-      ],
-      "reasons": [
-        {
-          "id": "new-concern",
-          "minutes": 30,
-          "name": "New concern or symptom",
-          "priceMinor": 0
-        },
-        {
-          "id": "follow-up",
-          "minutes": 20,
-          "name": "Follow-up on a past visit",
-          "priceMinor": 0
-        },
-        {
-          "id": "prescription",
-          "minutes": 15,
-          "name": "Prescription renewal",
-          "priceMinor": 0
-        },
-        {
-          "id": "annual",
-          "minutes": 40,
-          "name": "Annual physical",
-          "priceMinor": 0
-        }
-      ],
-      "visits": [
-        {
-          "date": "3 September",
-          "provider": "Dr. Tomas Reedwarbler",
-          "reason": "Annual physical"
-        },
-        {
-          "date": "12 May",
-          "provider": "Dr. Imogen Saltash",
-          "reason": "New concern or symptom"
-        }
-      ]
-    },
-    "search": false,
     "tagline": "Your doctors, specialists and prescriptions, online",
     "variants": [
       {
@@ -349,5 +519,5 @@
   "source": "outlined",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

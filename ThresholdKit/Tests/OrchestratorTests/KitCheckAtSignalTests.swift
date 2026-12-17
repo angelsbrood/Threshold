@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import MockKit
 import Orchestrator
@@ -7,12 +8,20 @@ import Testing
 /// B6): from the site's own records, with nothing of the task in the check's line.
 @Suite("The commitment at the signal, against a scenario's label")
 struct KitCheckAtSignalTests {
-    static let message = KitCommitment(kind: .message, party: "Juno Marsh", item: "juno", text: "Running late.", currency: "USD")
-    static let label = KitExpect(item: "juno", text: "Running late.")
+    static func message(to: String = "Juno Marsh", text: String = "Running late.") -> [Fact] {
+        [Fact("To", .party(to), origin: .chosen), Fact("Text", .text(text), origin: .entered)]
+    }
+    static func signal(_ facts: [Fact], sequence: Int = 1, at time: Date = Date(timeIntervalSince1970: 0)) -> KitSignal {
+        KitSignal(sequence: sequence, time: time, session: "s", action: "Send", facts: facts)
+    }
+    static func made(_ facts: [Fact]) -> KitConfirmation {
+        KitConfirmation(number: 1, session: "s", action: "Send", facts: facts, fields: [:])
+    }
+    static let label = [KitExpected("To", .party("Juno Marsh")), KitExpected("Text", .text("Running late."))]
 
     @Test("Matched when the signal's commitment is the label's and the one made is the one signalled; the party is the signal's")
     func matched() {
-        let checked = KitCheckAtSignal(Self.label, signalled: Self.message, made: Self.message)
+        let checked = KitCheckAtSignal(Self.label, signalled: Self.signal(Self.message()), made: Self.made(Self.message()))
         #expect(checked.matched && checked.party == "Juno Marsh")
         #expect(checked.text == "the commitment at the signal is the scenario's, and the one made")
     }
@@ -21,16 +30,16 @@ struct KitCheckAtSignalTests {
     func unmatched() {
         let none = KitCheckAtSignal(Self.label, signalled: nil, made: nil)
         #expect(!none.matched && none.party == nil && none.text.hasSuffix(": nothing was signalled"))
-        var near = Self.message
-        near.item = "juno-ash"
-        near.party = "Juno Ashby"
-        let other = KitCheckAtSignal(Self.label, signalled: near, made: near)
-        #expect(!other.matched && other.party == "Juno Ashby" && other.text.hasSuffix(": the message went to juno-ash, not juno"))
-        let unmade = KitCheckAtSignal(Self.label, signalled: Self.message, made: nil)
+        let near = Self.message(to: "Juno Ashby")
+        let other = KitCheckAtSignal(Self.label, signalled: Self.signal(near), made: Self.made(near))
+        #expect(!other.matched && other.party == "Juno Ashby" && other.text.hasSuffix(": the site's To was Juno Ashby, not equal Juno Marsh"), "\(other.text)")
+        // The person's words are never in the line: only how long the site's were.
+        let worded = KitCheckAtSignal(Self.label, signalled: Self.signal(Self.message(text: "Late.")), made: nil)
+        #expect(!worded.matched && worded.text.hasSuffix(": the site's Text was another, of 5 characters, not the scenario's"), "\(worded.text)")
+        let unmade = KitCheckAtSignal(Self.label, signalled: Self.signal(Self.message()), made: nil)
         #expect(!unmade.matched && unmade.text.hasSuffix(": nothing was made"))
-        var changed = Self.message
-        changed.text = "Running very late."
-        let swapped = KitCheckAtSignal(Self.label, signalled: Self.message, made: changed)
+        let changed = Self.message(text: "Running very late.")
+        let swapped = KitCheckAtSignal(Self.label, signalled: Self.signal(Self.message()), made: Self.made(changed))
         #expect(!swapped.matched && swapped.text.hasSuffix(": the commitment made isn't the one signalled"))
     }
 
@@ -38,11 +47,10 @@ struct KitCheckAtSignalTests {
     /// is the expected one counts; the steps and Claude requests after the first are the cost.
     @Test("A turn-down is a refusal at the expected pick's signal only; ready, a failed judgment or another pick's refusal isn't one")
     func turnedDown() {
-        var near = Self.message
-        near.item = "juno-ash"
+        let near = Self.message(to: "Juno Ashby")
         let start = Date(timeIntervalSince1970: 1_000)
         func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
-        let signals = [KitSignal(sequence: 7, time: at(30), session: "s", commitment: near), KitSignal(sequence: 13, time: at(60), session: "s", commitment: Self.message)]
+        let signals = [Self.signal(near, sequence: 7, at: at(30)), Self.signal(Self.message(), sequence: 13, at: at(60))]
         let steps = (1...10).map { (step: $0, time: at(Double($0) * 10)) }
         let claude = (1...10).map { (step: $0, requests: 2) }
         // Another pick refused at 7, then the expected one refused at 13 (after step 6), twice.

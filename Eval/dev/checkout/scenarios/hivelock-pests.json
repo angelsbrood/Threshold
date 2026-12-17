@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "floors" : "2",
-          "where" : "Loft"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Mouse control"
+            }
+          ]
         },
-        "item" : "mouse-control"
-      },
+        {
+          "label" : "Where have you seen them?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Loft"
+            }
+          ]
+        },
+        {
+          "label" : "Floors in your home",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "2"
+            }
+          ]
+        }
+      ],
       "id" : "hivelock-pests-a1",
       "needs" : [
         "mice"
@@ -45,7 +67,30 @@
   "household" : "h11",
   "id" : "hivelock-pests",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Mice, rats and wasps sorted. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email",
@@ -65,28 +110,48 @@
         "summary" : "We treat wasp nests and remove them safely."
       }
     ],
-    "kind" : "form",
     "name" : "Hivelock Pest Control",
-    "party" : "Hivelock Pest Control",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Kitchen",
-          "Loft",
-          "Garage",
-          "Under the floor"
-        ],
-        "id" : "where",
-        "label" : "Where have you seen them?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "id" : "floors",
-        "label" : "Floors in your home",
-        "style" : "count"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Kitchen",
+              "Loft",
+              "Garage",
+              "Under the floor"
+            ],
+            "id" : "where",
+            "label" : "Where have you seen them?",
+            "style" : "choice"
+          },
+          {
+            "id" : "floors",
+            "label" : "Floors in your home",
+            "style" : "count"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Hivelock Pest Control",
     "tagline" : "Mice, rats and wasps sorted",
     "variants" : [
 
@@ -95,5 +160,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

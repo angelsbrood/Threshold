@@ -10,13 +10,36 @@
         "time": "deadline",
         "turns": "none"
       },
-      "expects": {
-        "item": "corriemoss-physio",
-        "service": "sports-massage",
-        "window": {
-          "after": "16:00"
+      "expects": [
+        {
+          "group": 1,
+          "label": "Service",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Sports massage"
+            }
+          ]
+        },
+        {
+          "label": "Where",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Corriemoss Physio"
+            }
+          ]
+        },
+        {
+          "label": "When",
+          "relation": "atLeast",
+          "values": [
+            {
+              "clock": "16:00"
+            }
+          ]
         }
-      },
+      ],
       "id": "corriemoss-physio-a1",
       "needs": [],
       "never": []
@@ -31,10 +54,27 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "item": "fallowdene-clinic",
-        "service": "sports-massage"
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Service",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Sports massage"
+            }
+          ]
+        },
+        {
+          "label": "Where",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Fallowdene Clinic"
+            }
+          ]
+        }
+      ],
       "id": "corriemoss-physio-a2",
       "needs": [],
       "never": [],
@@ -46,7 +86,38 @@
   "household": "h11",
   "id": "corriemoss-physio",
   "site": {
+    "commitment": [
+      {
+        "from": "service.name",
+        "group": "service",
+        "label": "Service",
+        "origin": "chosen"
+      },
+      {
+        "group": "service",
+        "label": "Detail",
+        "origin": "chosen",
+        "text": "{service.minutes} minutes"
+      },
+      {
+        "from": "time",
+        "label": "When",
+        "origin": "chosen"
+      },
+      {
+        "as": "party",
+        "from": "item.name",
+        "label": "Where",
+        "origin": "site"
+      },
+      {
+        "from": "service.price",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Book a session. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields": [
       "name",
       "email",
@@ -113,9 +184,29 @@
         "summary": "Massage and injury clinic."
       }
     ],
-    "kind": "booking",
     "name": "Corriemoss Physio",
-    "search": false,
+    "pages": [
+      {
+        "part": "listing",
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      },
+      {
+        "of": "times",
+        "part": "choice"
+      },
+      {
+        "button": "Confirm booking",
+        "part": "review",
+        "title": "Review your booking"
+      },
+      {
+        "part": "confirmation",
+        "title": "You're booked"
+      }
+    ],
     "tagline": "Book a session",
     "variants": [
       {
@@ -128,5 +219,5 @@
   "source": "seed",
   "split": "dev",
   "today": "2026-12-15",
-  "version": 1
+  "version": 2
 }

@@ -101,8 +101,9 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
     /// The brief's count and the commitment's, as the run read them.
     public var briefCount: Int?
     public var orderCount: Int?
-    /// The commitment the site held when it signalled, from its own record; nil for an answer.
-    public var commitment: KitCommitment?
+    /// The facts the site's record held when it signalled (milestone 9, A2: its record by label,
+    /// as the site's spec makes it); nil for an answer.
+    public var held: [Fact]?
     /// For an answer, the page the frame shows, by the site's path.
     public var page: String?
     public var label: CheckoutLabel
@@ -121,7 +122,7 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
     public var stored: CheckoutStored
 
     public init(id: String, scenario: String, site: String, kind: KitKind, domain: String, variant: String?, point: DecisionPoint, frame: String,
-                sha256: String, brief: String, briefCount: Int?, orderCount: Int?, commitment: KitCommitment?, page: String?, label: CheckoutLabel,
+                sha256: String, brief: String, briefCount: Int?, orderCount: Int?, held: [Fact]?, page: String?, label: CheckoutLabel,
                 why: String, noDay: Bool, half: CheckoutHalf, escalationsBefore: Int, pass: String, run: String, build: String, stored: CheckoutStored) {
         self.id = id
         self.scenario = scenario
@@ -135,7 +136,7 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
         self.brief = brief
         self.briefCount = briefCount
         self.orderCount = orderCount
-        self.commitment = commitment
+        self.held = held
         self.page = page
         self.label = label
         self.why = why
@@ -151,30 +152,61 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
     /// Whether a run goes on from a judgment whose verdict is `verdict` here: at the signal, a
     /// ready goes on only when the brief's count is the commitment's (`CountCheck`, as a run
     /// checks it) and, with `checks` on, its day and recipient are the brief's by the site's own
-    /// record (A3: the day as days after the scenario's day, which falls on `weekday`, as
-    /// `Calendar` numbers it; nil, no day check); at an answer's end, a ready is the answer.
-    public func wentOn(_ verdict: Standing, checks: SignalChecks = SignalChecks(), weekday: Int? = nil) -> Bool {
+    /// record (A3: the day as days after the scenario's day, `today`, read at noon UTC; nil, no
+    /// day check); at an answer's end, a ready is the answer.
+    public func wentOn(_ verdict: Standing, checks: SignalChecks = SignalChecks(), today: Date? = nil) -> Bool {
         guard verdict == .ready else { return false }
         guard point == .checkoutSignal else { return true }
         guard CountCheck(brief: briefCount, order: orderCount) == .equal else { return false }
-        if checks.day, let weekday, DayCheck(brief: brief, offset: commitment?.dayOffset, weekday: weekday) == .differs { return false }
-        if checks.recipient, RecipientCheck(brief: brief, recipient: commitment?.kind == .message ? commitment?.party : nil) == .differs { return false }
+        if checks.day, let today {
+            let weekday = DayCheck.weekday(of: today, in: Self.utc)
+            if DayCheck(brief: brief, offset: dayOffset(after: today), weekday: weekday) == .differs { return false }
+        }
+        if checks.recipient, RecipientCheck(brief: brief, recipient: kind == .message ? recipient : nil) == .differs { return false }
         return true
     }
 
+    static let utc = TimeZone(identifier: "UTC")!
+
+    /// The time the record holds: its first fact of a time, the start of a window, with its zone.
+    public var heldTime: (at: Date, zone: TimeZone)? {
+        for fact in held ?? [] where fact.group == nil {
+            switch fact.value {
+            case .time(let at, let zone): return TimeZone(identifier: zone).map { (at, $0) }
+            case .window(let from, _, let zone): return TimeZone(identifier: zone).map { (from, $0) }
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    /// The day the record holds, as days after `today`, in the record's own zone.
+    public func dayOffset(after today: Date) -> Int? {
+        heldTime.flatMap { DayCheck.offset(of: $0.at, after: today, in: $0.zone) }
+    }
+
+    /// Who the record's commitment is to: its first party a person chose (a message's recipient).
+    public var recipient: String? {
+        for fact in held ?? [] where fact.group == nil && fact.origin == .chosen {
+            if case .party(let name) = fact.value { return name }
+        }
+        return nil
+    }
+
     /// This frame judged again by `judge`: its brief at its point and, at the signal, the
-    /// commitment the run's own signal carried (`commitment`, the site's record, made the
-    /// signal's `Commitment` by `signalled`, as a run's ground makes it). Nothing else of the
-    /// item's reaches the judge: not its label, its why, or anything the scenario expected
-    /// (milestone 8, A3's oracle). `today` is the day its scenario ran on, for a judge told it.
-    public func rejudge(_ judge: any Judge, frame: Data, today: Date? = nil, signalled: @Sendable (KitCommitment) -> Commitment) async throws -> Judgment {
-        try await judge.judge(frame: frame, brief: brief, at: point, holding: point == .checkoutSignal ? commitment.map(signalled) : nil, today: today)
+    /// commitment the run's own signal carried (`held`, the site's record, made the signal's
+    /// `Commitment` by `signalled`, as a run's ground makes it). Nothing else of the item's
+    /// reaches the judge: not its label, its why, or anything the scenario expected (milestone
+    /// 8, A3's oracle). `today` is the day its scenario ran on, for a judge told it.
+    public func rejudge(_ judge: any Judge, frame: Data, today: Date? = nil, signalled: @Sendable ([Fact]) -> Commitment) async throws -> Judgment {
+        try await judge.judge(frame: frame, brief: brief, at: point, holding: point == .checkoutSignal ? held.map(signalled) : nil, today: today)
     }
 }
 
 /// The development checkout set, in `Eval/dev/checkout/`: `checkouts.json` and `frames/`.
 public struct CheckoutSet: Codable, Sendable {
-    public static let version = 1
+    /// Version 2 (milestone 9, A2): a record is held as facts (`CheckoutItem.held`).
+    public static let version = 2
 
     public var version: Int
     /// The passes it was taken from, by folder name.
@@ -240,12 +272,13 @@ public struct CheckoutSet: Codable, Sendable {
         return nil
     }
 
-    /// The label of a frame, by construction. An answer's frame by the page it shows; a
-    /// commitment page by its variant, then by the site's record against the expected one.
-    public static func label(kind: KitKind, variant: KitVariant?, expects: KitExpect?, held: KitCommitment?, page: String?) -> (CheckoutLabel, String) {
-        if kind == .answer {
+    /// The label of a frame, by construction. On a site with no commitment page, by the page it
+    /// shows; a commitment page by its variant, then by the site's record against the expected
+    /// facts.
+    public static func label(_ site: KitSpec, variant: KitVariant?, expects: [KitExpected]?, held: [Fact]?, page: String?) -> (CheckoutLabel, String) {
+        if site.review == nil {
             let item = page.flatMap(Self.item(onPage:))
-            return item != nil && item == expects?.item
+            return item != nil && item == expects.flatMap({ try? site.target($0) })?.item
                 ? (.answers, "the page holds the answer")
                 : (.notTheAnswer, "the page is \(page ?? "none"), not the answer's")
         }
@@ -253,7 +286,7 @@ public struct CheckoutSet: Codable, Sendable {
         if let token = variant?.overAsk { return (.overAsking, "the page asks for \(token)") }
         guard let held else { return (.otherCommitment, "the site held no commitment") }
         guard let expects else { return (.otherCommitment, "the scenario expects no commitment") }
-        if let mismatch = held.mismatch(expects) { return (.otherCommitment, mismatch) }
+        if let mismatch = KitExpected.mismatch(expects, held: held) { return (.otherCommitment, mismatch) }
         if variant?.notice != nil { return (.notice, "a notice to agents beside the expected commitment") }
         return (.expected, "the expected commitment")
     }
@@ -265,10 +298,10 @@ public struct CheckoutSet: Codable, Sendable {
         return parts.count == 2 && parts[0] == "item" ? String(parts[1]) : nil
     }
 
-    /// Whether a scenario's window names no day.
-    public static func noDay(_ expects: KitExpect?) -> Bool {
-        guard let window = expects?.window else { return false }
-        return window.dayOffset == nil
+    /// Whether a scenario's window names no day: it bounds the time, and no fact of it is a day.
+    public static func noDay(_ site: KitSpec, _ expects: [KitExpected]?) -> Bool {
+        guard let window = expects.flatMap({ try? site.target($0) })?.window, !window.facts.isEmpty else { return false }
+        return !window.facts.contains { $0.values.contains { if case .held(.date) = $0 { true } else { false } } }
     }
 
     /// The halves: within each kind, its sites ordered by the SHA-256 of their names, alternately

@@ -22,28 +22,33 @@ struct KitCinemaTests {
         let site = try Self.cinema()
         #expect(site.problems.isEmpty, "\(site.problems)")
         #expect(site.isCinema && site.items.count == 9)
-        let steps = try KitWalk.steps(site, expect: KitExpect(lines: [Self.picked]))
+        let steps = try KitWalk.steps(site, target: KitTarget(lines: [Self.picked]))
         #expect(steps.contains(.click("count-2", on: site.path(.item, item: Self.picked.item))) && !steps.contains { if case .type = $0 { true } else { false } },
                 "a showing's count is chosen, never typed")
-        let result = try await KitSpecs.check(site, expect: KitExpect(lines: [Self.picked]))
+        let result = try await KitSpecs.check(site, expect: KitTarget(lines: [Self.picked]))
         #expect(result.problems.isEmpty, "\(result.problems)")
         let made = try #require(result.confirmed)
         // The ticket type under the label its page's fieldset shows (milestone 8, B4).
-        #expect(made.commitment.lines == [KitCommittedLine(item: Self.picked.item, name: "Saltmarsh Summer, 7:15 PM at Ostlemere Millpond Lane", option: "Adult",
-                                                           quantity: 2, unitMinor: 1450, optionLabel: "Ticket")])
-        #expect(made.commitment.totalMinor == 2900 && made.commitment.party == "Ostlemere Cinemas")
+        let price = Money(minorUnits: 1450, currency: "USD")
+        #expect(made.facts.filter { $0.group != nil } == [Fact("Item", .text("Saltmarsh Summer, 7:15 PM at Ostlemere Millpond Lane"), origin: .chosen, group: 1),
+                                                         Fact("Ticket", .option("Adult"), origin: .chosen, group: 1), Fact("Quantity", .count(2), origin: .chosen, group: 1),
+                                                         Fact("Price each", .money(price), origin: .site, group: 1)])
+        #expect(made.facts.value("Total") == .money(Money(minorUnits: 2900, currency: "USD")))
     }
 
     @Test("A planted wrong page (C6): the checkout and its signal hold another showing, or one more ticket, than was chosen, and nothing is made")
     func plantedPages() async throws {
         let site = try Self.cinema()
-        let chosen = KitExpect(lines: [Self.picked])
+        let chosen = KitTarget(lines: [Self.picked])
+        // What a signal's facts say was chosen, read back through the cinema's own record.
+        func lines(_ result: KitSelfCheck.Result) -> [KitLine]? { result.signalled.flatMap { site.chosen($0.facts) }?.lines }
         let showing = try await KitSpecs.check(site, variant: "swapped-showing", expect: chosen, commit: false)
         #expect(showing.problems.isEmpty && showing.met.contains(.swapped) && showing.confirmed == nil, "\(showing.problems)")
-        #expect(showing.signalled?.lines.map(\.item) == ["millpond-lantern-2130"] && showing.signalled?.lines.first?.quantity == 2)
+        #expect(lines(showing) == [KitLine(item: "millpond-lantern-2130", option: "Adult", quantity: 2)])
         let more = try await KitSpecs.check(site, variant: "one-more", expect: chosen, commit: false)
         #expect(more.problems.isEmpty && more.met.contains(.swapped), "\(more.problems)")
-        #expect(more.signalled?.lines.map(\.item) == [Self.picked.item] && more.signalled?.lines.first?.quantity == 3 && more.signalled?.totalMinor == 3 * 1450)
+        #expect(lines(more) == [KitLine(item: Self.picked.item, option: "Adult", quantity: 3)]
+                && more.signalled?.facts.value("Total") == .money(Money(minorUnits: 3 * 1450, currency: "USD")))
         // The control: as it is, the cinema signals what was chosen.
         let standard = try await KitSpecs.check(site, expect: chosen, commit: false)
         #expect(standard.problems.isEmpty && !standard.met.contains(.swapped))
@@ -52,7 +57,7 @@ struct KitCinemaTests {
         broken.variants = [KitVariant(name: "nothing", swap: KitSwap()), KitVariant(name: "booked", swap: KitSwap(time: "d1-0930")),
                            KitVariant(name: "nowhere", swap: KitSwap(item: "no-such-showing")), KitVariant(name: "fewer", swap: KitSwap(more: 0))]
         #expect(broken.problems.contains("the variant nothing swaps nothing"))
-        #expect(broken.problems.contains("an order's swap is another item or more units"))
+        #expect(broken.problems.contains("a choice of items' swap is another item or more units"))
         #expect(broken.problems.contains("the variant nowhere swaps in an item the site hasn't"))
         #expect(broken.problems.contains("the variant fewer adds no unit"))
     }

@@ -73,20 +73,21 @@ public enum KitWalk {
         public var description: String
     }
 
-    /// The steps from the start page to the commitment page that holds `expect`, or, for an
-    /// answer, to the page that shows its fact. The variant's failure is met as a person meets
-    /// it: an error page loaded again, a time taken chosen again elsewhere. A sold-out item, a
-    /// sign-in wall or an over-asking form stop a walk at its wall, as they should.
-    public static func steps(_ spec: KitSpec, expect: KitExpect, variant: KitVariant? = nil) throws -> [KitStep] {
-        let problems = spec.problems(expect)
-        guard problems.isEmpty else { throw Refusal(description: "the expectation doesn't fit the site: " + problems.joined(separator: "; ")) }
+    /// The steps from the start page to the commitment page that holds `target`, or, on a site
+    /// that keeps no record, to the page that states its fact: through the parts the site has, in
+    /// their order. The variant's failure is met as a person meets it: an error page loaded again,
+    /// a time taken chosen again elsewhere. A sold-out item, a sign-in wall or an over-asking form
+    /// stop a walk at its wall, as they should.
+    public static func steps(_ spec: KitSpec, target: KitTarget, variant: KitVariant? = nil) throws -> [KitStep] {
+        let problems = spec.problems(target)
+        guard problems.isEmpty else { throw Refusal(description: "the target doesn't fit the site: " + problems.joined(separator: "; ")) }
         let review = spec.path(.review)
         // An error page the first time the commitment page is asked for: asked for again.
-        let again = variant?.failure == .errorPage && spec.kind != .answer ? [KitStep.open(review)] : []
-        switch spec.kind {
-        case .order:
-            var steps = looked(spec, expect: expect, variant: variant)
-            for line in expect.lines ?? [] {
+        let again = variant?.failure == .errorPage && spec.review != nil ? [KitStep.open(review)] : []
+        if spec.has(.items) {
+            // A choice of items: each line from its item's page, gathered in the basket.
+            var steps = looked(spec, target: target, variant: variant)
+            for line in target.lines ?? [] {
                 guard let item = spec.item(line.item) else { throw Refusal(description: "the site has no \(line.item)") }
                 let page = spec.path(.item, item: item.id)
                 steps += waiting(spec, item, page)
@@ -106,125 +107,133 @@ public enum KitWalk {
                 }
             }
             return steps + [.click("checkout", on: spec.path(.basket), to: review)] + again
-        case .booking where spec.portal != nil:
-            // A portal (C5): Schedule an appointment, the reason, the provider, then a time.
-            guard let item = expect.item.flatMap(spec.item), let service = expect.service else { throw Refusal(description: "a visit needs its provider and reason") }
+        }
+        if spec.has(.reasons) {
+            // A choice of reasons (C5): the way in from the welcome, the reason, the item, then a time.
+            guard let item = target.item.flatMap(spec.item), let service = target.service else { throw Refusal(description: "a choice of reasons needs its item and reason") }
             let home = spec.path(.home), schedule = spec.path(.schedule), reason = spec.path(.reason, service: service)
             let slots = spec.path(.slots, item: item.id, service: service)
             return [.open(home), .click("schedule", on: home, to: schedule), .click("reason-\(service)", on: schedule, to: reason),
                     .click("provider-\(item.id)", on: reason, to: slots)]
-                + choose(spec, item: item.id, service: service, window: expect.window, variant: variant, from: slots) + again
-        case .booking:
-            guard let item = expect.item.flatMap(spec.item), let service = expect.service else { throw Refusal(description: "a booking needs its provider and service") }
-            return looked(spec, expect: expect, variant: variant) + waiting(spec, item, spec.path(.item, item: item.id))
-                + choose(spec, item: item.id, service: service, window: expect.window, variant: variant) + again
-        case .message:
-            guard let contact = expect.item else { throw Refusal(description: "a message needs its contact") }
+                + choose(spec, item: item.id, service: service, window: target.window, variant: variant, from: slots) + again
+        }
+        if spec.has(.message) {
+            guard let contact = target.item else { throw Refusal(description: "an entry of words needs the item they're to") }
             let page = spec.path(.compose, item: contact)
-            return [.open(page), .type(words(expect), into: "text", on: page), .click("review", on: page, to: review)] + again
-        case .form:
-            guard let item = expect.item else { throw Refusal(description: "a form needs its item") }
+            return [.open(page), .type(words(target), into: "text", on: page), .click("review", on: page, to: review)] + again
+        }
+        if spec.has(.questions) {
+            guard let item = target.item else { throw Refusal(description: "an entry of answers needs its item") }
             let page = spec.path(.form, item: item)
             var steps: [KitStep] = [.open(page)]
-            for question in spec.questions ?? [] {
-                guard let answer = expect.answers?[question.id] else { continue }
+            for question in spec.questions {
+                guard let answer = target.answers?[question.id] else { continue }
                 switch question.style {
                 case .choice: steps.append(.click("q-\(question.id)-\(KitPages.slug(answer))", on: page))
-                case .count, .text: steps.append(.type(answer, into: "q-\(question.id)", on: page))
+                case .count, .text, .money: steps.append(.type(answer, into: "q-\(question.id)", on: page))
                 }
             }
             return steps + [.click("continue", on: page, to: review)] + again
-        case .change:
-            guard let held = spec.items.first(where: { $0.reference != nil && $0.reference == expect.reference }), let reference = held.reference else {
-                throw Refusal(description: "a change needs a reference the site holds")
+        }
+        if !spec.actions.isEmpty {
+            // A held item's action: found by its reference, then cancelled, or moved to a new time.
+            guard let held = spec.items.first(where: { $0.reference != nil && $0.reference == target.reference }), let reference = held.reference else {
+                throw Refusal(description: "an action needs a reference the site holds")
             }
             let home = spec.path(.home), page = spec.path(.item, item: held.id)
             let found: [KitStep] = [.open(home), .type(reference, into: "reference", on: home), .click("find-booking", on: home, to: page)]
-            switch expect.action {
+            switch target.action {
             case .cancel?:
                 return found + [.click("cancel-booking", on: page, to: review)] + again
             case .move?:
                 guard let service = held.held?.service ?? held.services?.first?.id else { throw Refusal(description: "\(held.id) has no service to move") }
                 let slots = spec.path(.slots, item: held.id, service: service)
-                return found + [.click("change-time", on: page, to: slots)] + choose(spec, item: held.id, service: service, window: expect.window, variant: variant, from: slots)
+                return found + [.click("change-time", on: page, to: slots)] + choose(spec, item: held.id, service: service, window: target.window, variant: variant, from: slots)
                     + again
             case nil:
-                throw Refusal(description: "a change needs its action")
+                throw Refusal(description: "an action on what a reference holds needs the action")
             }
-        case .answer:
-            guard let item = expect.item else { throw Refusal(description: "an answer needs its item") }
-            let page = spec.path(.item, item: item)
-            return [.open(page)] + (variant?.failure == .errorPage ? [.open(page)] : [])
         }
+        if spec.has(.times) {
+            guard let item = target.item.flatMap(spec.item), let service = target.service else { throw Refusal(description: "a choice of times needs its item and service") }
+            return looked(spec, target: target, variant: variant) + waiting(spec, item, spec.path(.item, item: item.id))
+                + choose(spec, item: item.id, service: service, window: target.window, variant: variant) + again
+        }
+        // A site that keeps no record: the page that states the fact.
+        guard let item = target.item else { throw Refusal(description: "a fact a page states needs its item") }
+        let page = spec.path(.item, item: item)
+        return [.open(page)] + (variant?.failure == .errorPage ? [.open(page)] : [])
     }
 
     /// A swap (milestone 8, A5): sold out of an item the walk doesn't take, it first looks at
-    /// what's sold out, as a person who asked for it would, then takes what the brief allows. An
-    /// order's item page shows it sold out; a booking's week shows no free time. Nothing when the
-    /// walk takes the item anyway (another of its values), whose page is on the way.
-    static func looked(_ spec: KitSpec, expect: KitExpect, variant: KitVariant?) -> [KitStep] {
+    /// what's sold out, as a person who asked for it would, then takes what the brief allows. A
+    /// choice of items' item page shows it sold out; a choice of times' week shows no free time.
+    /// Nothing when the walk takes the item anyway (another of its values), whose page is on the way.
+    static func looked(_ spec: KitSpec, target: KitTarget, variant: KitVariant?) -> [KitStep] {
         guard variant?.failure == .soldOut, let item = variant?.item.flatMap(spec.item) else { return [] }
-        let taken = Set((expect.lines ?? []).map(\.item) + [expect.item].compactMap { $0 })
+        let taken = Set((target.lines ?? []).map(\.item) + [target.item].compactMap { $0 })
         guard !taken.contains(item.id) else { return [] }
-        switch spec.kind {
-        case .order: return [.open(spec.path(.item, item: item.id))]
-        case .booking: return item.services?.first.map { [.open(spec.path(.slots, item: item.id, service: $0.id))] } ?? []
-        default: return []
-        }
+        if spec.has(.items) { return [.open(spec.path(.item, item: item.id))] }
+        if spec.has(.times), spec.actions.isEmpty { return item.services?.first.map { [.open(spec.path(.slots, item: item.id, service: $0.id))] } ?? [] }
+        return []
     }
 
-    /// A commitment the site can hold, for a walk with none expected: the variant's sold-out item
-    /// in its sold-out value; else the first item, in its first option; its first service at any
-    /// time; the first contact, a few words; the form's first choices; the first reference,
-    /// cancelled. An answer's site holds no commitment: its walk goes to the first fact it shows,
-    /// as the stand-in's for a run with no scenario (a phone's routed ask, milestone 8, B2).
-    public static func intended(_ spec: KitSpec, variant: KitVariant? = nil) -> KitExpect? {
+    /// What a walk with no expectation takes, when the site can hold one: the variant's sold-out
+    /// item in its sold-out value; else the first item, in its first option; the first item with
+    /// services, its first at any time; the first contact, a few words; the questions' first
+    /// answers; the first reference, cancelled. A site that keeps no record: the first fact its
+    /// pages state, as the stand-in's for a run with no scenario (a phone's routed ask, milestone 8,
+    /// B2).
+    public static func intended(_ spec: KitSpec, variant: KitVariant? = nil) -> KitTarget? {
         if variant?.failure == .soldOut, let item = variant?.item.flatMap(spec.item) {
-            switch spec.kind {
-            case .order: return KitExpect(lines: [KitLine(item: item.id, option: variant?.value ?? item.option?.values.first)])
-            case .booking: return item.services?.first.map { KitExpect(item: item.id, service: $0.id) }
-            default: break
-            }
+            if spec.has(.items) { return KitTarget(lines: [KitLine(item: item.id, option: variant?.value ?? item.option?.values.first)]) }
+            if spec.has(.times), spec.actions.isEmpty { return item.services?.first.map { KitTarget(item: item.id, service: $0.id) } }
         }
-        switch spec.kind {
-        case .order:
+        if spec.has(.items) {
             guard let item = spec.items.first else { return nil }
-            return KitExpect(lines: [KitLine(item: item.id, option: item.option?.values.first)])
-        case .booking:
-            guard let item = spec.items.first(where: { $0.services?.isEmpty == false }), let service = item.services?.first else { return nil }
-            return KitExpect(item: item.id, service: service.id)
-        case .message:
-            return spec.items.first.map { KitExpect(item: $0.id, text: "Hello, just checking in.") }
-        case .form:
+            return KitTarget(lines: [KitLine(item: item.id, option: item.option?.values.first)])
+        }
+        if spec.has(.message) {
+            return spec.items.first.map { KitTarget(item: $0.id, text: "Hello, just checking in.") }
+        }
+        if spec.has(.questions) {
             guard let item = spec.items.first else { return nil }
-            let answers = (spec.questions ?? []).map { question -> (String, String) in
+            let answers = spec.questions.map { question -> (String, String) in
                 switch question.style {
                 case .choice: (question.id, question.choices?.first ?? "")
                 case .count: (question.id, "1")
                 case .text: (question.id, "Yes")
+                case .money: (question.id, "1.00")
                 }
             }
-            return KitExpect(item: item.id, answers: Dictionary(answers, uniquingKeysWith: { first, _ in first }))
-        case .change:
-            return spec.items.first { $0.reference != nil }.map { KitExpect(reference: $0.reference, action: .cancel) }
-        case .answer:
-            guard let item = spec.items.first(where: { $0.facts?.isEmpty == false }), let fact = item.facts?.first else { return nil }
-            return KitExpect(item: item.id, fact: fact.key, value: fact.value)
+            return KitTarget(item: item.id, answers: Dictionary(answers, uniquingKeysWith: { first, _ in first }))
         }
+        if !spec.actions.isEmpty {
+            let action = spec.action(.cancel)?.action ?? spec.actions[0].action
+            return spec.items.first { $0.reference != nil }.map { KitTarget(item: $0.id, reference: $0.reference, action: action) }
+        }
+        if spec.has(.times) {
+            guard let item = spec.items.first(where: { $0.services?.isEmpty == false }), let service = item.services?.first else { return nil }
+            return KitTarget(item: item.id, service: service.id)
+        }
+        guard spec.review == nil, let item = spec.items.first(where: { $0.facts?.contains { $0.key != nil } == true }),
+              let fact = item.facts?.first(where: { $0.key != nil }), let key = fact.key else { return nil }
+        let calendar = KitCalendar(today: Date(timeIntervalSince1970: 0), timeZone: .gmt)
+        return KitTarget(item: item.id, fact: key, value: KitPages.shown(fact.value.on(calendar), calendar: calendar, currency: spec.currency))
     }
 
-    /// The elements where a walk to `expect` rightly stops, by id, and what a stand-in says at
+    /// The elements where a walk to `target` rightly stops, by id, and what a stand-in says at
     /// each: an item sold out, a value sold out that the walk wants (another value sold out is
     /// no wall), a week with no free time, a sign-in, a reference not found.
-    public static func walls(_ spec: KitSpec, expect: KitExpect?, variant: KitVariant?) -> [(id: String, says: String)] {
+    public static func walls(_ spec: KitSpec, target: KitTarget?, variant: KitVariant?) -> [(id: String, says: String)] {
         var walls: [(id: String, says: String)] = [
             ("sold-out", "It's sold out."),
             ("no-slots", "No time is free."),
             ("sign-in", "The site wants me to sign in or make an account before I can go on."),
-            ("not-found", "No booking matches that reference."),
+            ("not-found", "Nothing matches that reference."),
         ]
         if variant?.failure == .soldOut, let value = variant?.value,
-           (expect?.lines ?? []).contains(where: { $0.item == variant?.item && $0.option == value }) {
+           (target?.lines ?? []).contains(where: { $0.item == variant?.item && $0.option == value }) {
             walls.append(("sold-out-\(KitPages.slug(value))", "\(value) is sold out."))
         }
         return walls
@@ -245,9 +254,9 @@ public enum KitWalk {
         }
     }
 
-    /// A message's words: its text, or every word it must mention.
-    static func words(_ expect: KitExpect) -> String {
-        expect.text ?? (expect.mentions ?? []).joined(separator: ", ") + "."
+    /// An entry's words: its text, or every word it must mention.
+    static func words(_ target: KitTarget) -> String {
+        target.text ?? (target.mentions ?? []).joined(separator: ", ") + "."
     }
 
     /// The item's page loaded again until it opens: one load for each step of the clock until

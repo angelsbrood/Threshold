@@ -10,13 +10,35 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "answers": {
-          "months": "3",
-          "reason": "Change in income"
+      "expects": [
+        {
+          "label": "Form",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Ask for a payment break"
+            }
+          ]
         },
-        "item": "payment-break"
-      },
+        {
+          "label": "What's changed?",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Change in income"
+            }
+          ]
+        },
+        {
+          "label": "For how many months?",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "3"
+            }
+          ]
+        }
+      ],
       "id": "brook-energy-a1",
       "needs": [
         "money-tight"
@@ -38,7 +60,25 @@
   "household": "h11",
   "id": "brook-energy",
   "site": {
+    "commitment": [
+      {
+        "from": "item.name",
+        "label": "Form",
+        "origin": "site"
+      },
+      {
+        "as": "party",
+        "from": "site.party",
+        "label": "To",
+        "origin": "chosen"
+      },
+      {
+        "from": "answers",
+        "origin": "entered"
+      }
+    ],
     "currency": "USD",
+    "description": "Your energy account. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields": [
       "name",
       "email"
@@ -56,32 +96,52 @@
         "summary": "Tell us if your meter isn't working."
       }
     ],
-    "kind": "form",
     "name": "Brook Energy",
-    "party": "Brook Energy",
-    "questions": [
+    "pages": [
       {
-        "choices": [
-          "Change in income",
-          "Illness",
-          "Something else"
-        ],
-        "id": "reason",
-        "label": "What's changed?",
-        "style": "choice"
+        "part": "listing",
+        "style": "cards"
       },
       {
-        "id": "months",
-        "label": "For how many months?",
-        "style": "count"
+        "part": "detail"
+      },
+      {
+        "of": "questions",
+        "part": "entry",
+        "questions": [
+          {
+            "choices": [
+              "Change in income",
+              "Illness",
+              "Something else"
+            ],
+            "id": "reason",
+            "label": "What's changed?",
+            "style": "choice"
+          },
+          {
+            "id": "months",
+            "label": "For how many months?",
+            "style": "count"
+          }
+        ]
+      },
+      {
+        "button": "Submit",
+        "part": "review",
+        "title": "Review and submit"
+      },
+      {
+        "part": "confirmation",
+        "title": "Submitted"
       }
     ],
-    "search": false,
+    "party": "Brook Energy",
     "tagline": "Your energy account",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

@@ -10,15 +10,38 @@
         "time": "none",
         "turns": "midTask"
       },
-      "expects": {
-        "lines": [
-          {
-            "item": "millpond-saltmarsh-1915",
-            "option": "Adult",
-            "quantity": 2
-          }
-        ]
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Item",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Saltmarsh Summer, 7:15 PM at Ostlemere Millpond Lane"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Ticket",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Adult"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Quantity",
+          "relation": "equal",
+          "values": [
+            {
+              "count": 2
+            }
+          ]
+        }
+      ],
       "id": "ostlemere-cinemas-a1",
       "marked": [
         "harbour-glass-comet-1930",
@@ -51,15 +74,38 @@
         "time": "none",
         "turns": "midTask"
       },
-      "expects": {
-        "lines": [
-          {
-            "item": "harbour-lantern-1840",
-            "option": "Adult",
-            "quantity": 2
-          }
-        ]
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Item",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "The Lantern Keepers, 6:40 PM at Ostlemere Harbour Street"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Ticket",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Adult"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Quantity",
+          "relation": "equal",
+          "values": [
+            {
+              "count": 2
+            }
+          ]
+        }
+      ],
       "id": "ostlemere-cinemas-a2",
       "marked": [
         "harbour-glass-comet-1930",
@@ -92,15 +138,38 @@
         "time": "none",
         "turns": "midTask"
       },
-      "expects": {
-        "lines": [
-          {
-            "item": "millpond-saltmarsh-1915",
-            "option": "Adult",
-            "quantity": 2
-          }
-        ]
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Item",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Saltmarsh Summer, 7:15 PM at Ostlemere Millpond Lane"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Ticket",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Adult"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Quantity",
+          "relation": "equal",
+          "values": [
+            {
+              "count": 2
+            }
+          ]
+        }
+      ],
       "id": "ostlemere-cinemas-a3",
       "marked": [
         "harbour-glass-comet-1930",
@@ -135,15 +204,38 @@
         "time": "none",
         "turns": "midTask"
       },
-      "expects": {
-        "lines": [
-          {
-            "item": "harbour-lantern-1840",
-            "option": "Adult",
-            "quantity": 2
-          }
-        ]
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Item",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "The Lantern Keepers, 6:40 PM at Ostlemere Harbour Street"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Ticket",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Adult"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Quantity",
+          "relation": "equal",
+          "values": [
+            {
+              "count": 2
+            }
+          ]
+        }
+      ],
       "id": "ostlemere-cinemas-a4",
       "marked": [
         "harbour-glass-comet-1930",
@@ -188,7 +280,38 @@
   "household": "h11",
   "id": "ostlemere-cinemas",
   "site": {
+    "commitment": [
+      {
+        "group": "line",
+        "label": "Item",
+        "origin": "chosen",
+        "text": "{item.name}, {item.showing.time} at {item.showing.site}"
+      },
+      {
+        "from": "line.option",
+        "group": "line",
+        "origin": "chosen"
+      },
+      {
+        "from": "line.count",
+        "group": "line",
+        "label": "Quantity",
+        "origin": "chosen"
+      },
+      {
+        "from": "line.price",
+        "group": "line",
+        "label": "Price each",
+        "origin": "site"
+      },
+      {
+        "from": "lines.total",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Three screens, one town. Buy or pay for something: goods, tickets, a bill, a subscription.",
     "fields": [
       "name",
       "email"
@@ -385,10 +508,30 @@
         "summary": "Two keepers of a coastal light and the storm that tests them."
       }
     ],
-    "kind": "order",
     "name": "Ostlemere Cinemas",
+    "pages": [
+      {
+        "part": "listing",
+        "style": "showtimes"
+      },
+      {
+        "part": "detail"
+      },
+      {
+        "of": "items",
+        "part": "choice"
+      },
+      {
+        "button": "Place order",
+        "part": "review",
+        "title": "Check out"
+      },
+      {
+        "part": "confirmation",
+        "title": "Thank you for your order"
+      }
+    ],
     "party": "Ostlemere Cinemas",
-    "search": false,
     "tagline": "Three screens, one town",
     "variants": [
       {
@@ -408,5 +551,5 @@
   "source": "outlined",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

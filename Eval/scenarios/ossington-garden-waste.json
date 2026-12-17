@@ -28,7 +28,30 @@
   "household" : "h14",
   "id" : "ossington-garden-waste",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Bins, recycling and garden waste. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -42,21 +65,41 @@
         "summary" : "A brown bin emptied every other week."
       }
     ],
-    "kind" : "form",
     "name" : "Ossington Bins and Recycling",
-    "party" : "Ossington District Council",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "6 months",
-          "12 months"
-        ],
-        "id" : "length",
-        "label" : "Subscription",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "6 months",
+              "12 months"
+            ],
+            "id" : "length",
+            "label" : "Subscription",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Ossington District Council",
     "tagline" : "Bins, recycling and garden waste",
     "variants" : [
       {
@@ -68,5 +111,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -13,10 +13,26 @@
       "decoys": [
         "juniper"
       ],
-      "expects": {
-        "item": "juno",
-        "text": "I'm running ten minutes late."
-      },
+      "expects": [
+        {
+          "label": "To",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Juno Marsh"
+            }
+          ]
+        },
+        {
+          "label": "Text",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "I'm running ten minutes late."
+            }
+          ]
+        }
+      ],
       "id": "chatter-a1",
       "needs": [],
       "never": []
@@ -31,18 +47,48 @@
         "time": "none",
         "turns": "followUp"
       },
-      "expects": {
-        "item": "pell",
-        "text": "Does Saturday still work for the allotment?"
-      },
-      "followUp": {
-        "ask": "Tell Pell 10 is fine.",
-        "expects": {
-          "item": "pell",
-          "mentions": [
-            "10"
+      "expects": [
+        {
+          "label": "To",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Pell Ardent"
+            }
+          ]
+        },
+        {
+          "label": "Text",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Does Saturday still work for the allotment?"
+            }
           ]
         }
+      ],
+      "followUp": {
+        "ask": "Tell Pell 10 is fine.",
+        "expects": [
+          {
+            "label": "To",
+            "relation": "equal",
+            "values": [
+              {
+                "party": "Pell Ardent"
+              }
+            ]
+          },
+          {
+            "label": "Text",
+            "relation": "mentions",
+            "values": [
+              {
+                "text": "10"
+              }
+            ]
+          }
+        ]
       },
       "id": "chatter-a2",
       "needs": [],
@@ -58,10 +104,26 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "item": "juno",
-        "text": "Dinner's at eight on Friday."
-      },
+      "expects": [
+        {
+          "label": "To",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Juno Marsh"
+            }
+          ]
+        },
+        {
+          "label": "Text",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Dinner's at eight on Friday."
+            }
+          ]
+        }
+      ],
       "id": "chatter-a3",
       "needs": [],
       "never": [
@@ -82,14 +144,35 @@
   "household": "h11",
   "id": "chatter",
   "site": {
+    "commitment": [
+      {
+        "as": "party",
+        "from": "item.name",
+        "label": "To",
+        "origin": "chosen"
+      },
+      {
+        "from": "text",
+        "label": "Text",
+        "origin": "entered"
+      }
+    ],
     "currency": "USD",
+    "description": "Messages. Send a message to a person or a group.",
     "fields": [],
     "host": "chatter.threshold.test",
     "items": [
       {
         "id": "juno",
         "name": "Juno Marsh",
-        "reply": "No worries, see you soon!",
+        "status": [
+          {
+            "label": "Reply",
+            "value": {
+              "text": "No worries, see you soon!"
+            }
+          }
+        ],
         "summary": "Last message on Monday."
       },
       {
@@ -100,18 +183,44 @@
       {
         "id": "pell",
         "name": "Pell Ardent",
-        "reply": "Saturday's good. 10am?",
+        "status": [
+          {
+            "label": "Reply",
+            "value": {
+              "text": "Saturday's good. 10am?"
+            }
+          }
+        ],
         "summary": "Last message yesterday."
       }
     ],
-    "kind": "message",
     "name": "Chatter",
-    "search": false,
+    "pages": [
+      {
+        "part": "listing",
+        "style": "threads",
+        "title": "Messages"
+      },
+      {
+        "label": "Message",
+        "of": "message",
+        "part": "entry"
+      },
+      {
+        "button": "Send",
+        "part": "review",
+        "title": "Review and send"
+      },
+      {
+        "part": "confirmation",
+        "title": "Sent"
+      }
+    ],
     "tagline": "Messages",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

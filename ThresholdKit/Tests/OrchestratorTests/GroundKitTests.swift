@@ -15,94 +15,97 @@ import Testing
 struct GroundKitTests {
     static let today = Date(timeIntervalSince1970: 1_796_817_600)
 
-    static let shop = KitSpec(
-        host: "pebble-goods.threshold.test", name: "Pebble Goods", tagline: "Small things", kind: .order, party: "Pebble Goods",
-        items: [KitItem(id: "wool-socks", name: "Wool socks", summary: "Warm", priceMinor: 1200, option: KitOption(label: "Size", values: ["S", "M"]), maxQuantity: 3)],
-        fields: ["name", "shipping street-address", "postal-code", "country", "cc-number", "cc-exp"],
-        variants: [KitVariant(name: "m-gone", failure: .soldOut, item: "wool-socks", value: "M")])
+    /// A site as its file writes it (version 2).
+    static func spec(_ json: String) -> KitSpec {
+        do {
+            return try JSONDecoder().decode(KitSpec.self, from: Data(json.utf8))
+        } catch {
+            fatalError("a test's spec doesn't decode: \(error)")
+        }
+    }
 
-    static let garage = KitSpec(
-        host: "tidy-garage.threshold.test", name: "Tidy Garage", tagline: "Servicing", kind: .booking,
-        items: [KitItem(id: "north-bay", name: "North Bay", summary: "Cars", address: "4 Mill Lane",
-                        services: [KitService(id: "mot", name: "MOT test", minutes: 60, priceMinor: 5485)], hours: KitHours())],
-        fields: ["name", "email", "tel"])
+    static let shop = spec(#"""
+        {"commitment": [{"from": "line.name", "group": "line", "label": "Item", "origin": "chosen"}, {"from": "line.option", "group": "line", "origin": "chosen"}, {"from": "line.count", "group": "line", "label": "Quantity", "origin": "chosen"}, {"from": "line.price", "group": "line", "label": "Price each", "origin": "site"}, {"from": "lines.total", "label": "Total", "origin": "site"}], "currency": "USD", "description": "Small things. Buy or pay for something: goods, tickets, a bill, a subscription.", "fields": ["name", "shipping street-address", "postal-code", "country", "cc-number", "cc-exp"], "host": "pebble-goods.threshold.test", "items": [{"id": "wool-socks", "maxQuantity": 3, "name": "Wool socks", "option": {"label": "Size", "values": ["S", "M"]}, "priceMinor": 1200, "summary": "Warm"}], "name": "Pebble Goods", "pages": [{"part": "listing", "style": "cards"}, {"part": "detail"}, {"of": "items", "part": "choice"}, {"button": "Place order", "part": "review", "title": "Check out"}, {"part": "confirmation", "title": "Thank you for your order"}], "party": "Pebble Goods", "tagline": "Small things", "variants": [{"failure": "soldOut", "item": "wool-socks", "name": "m-gone", "value": "M"}]}
+        """#)
 
-    static let form = KitSpec(
-        host: "hall-desk.threshold.test", name: "Hall Desk", tagline: "Rooms", kind: .form, party: "Hall Desk",
-        items: [KitItem(id: "room-hire", name: "Room hire", summary: "The small hall")],
-        questions: [KitQuestion(id: "people", label: "How many people", style: .count)], fields: ["name"])
+    static let garage = spec(#"""
+        {"commitment": [{"from": "service.name", "group": "service", "label": "Service", "origin": "chosen"}, {"group": "service", "label": "Detail", "origin": "chosen", "text": "{service.minutes} minutes"}, {"from": "time", "label": "When", "origin": "chosen"}, {"as": "party", "from": "item.name", "label": "Where", "origin": "site"}, {"from": "service.price", "label": "Total", "origin": "site"}], "currency": "USD", "description": "Servicing. Book a time or a place: an appointment, a class, a stay, a journey.", "fields": ["name", "email", "tel"], "host": "tidy-garage.threshold.test", "items": [{"address": "4 Mill Lane", "hours": {"closes": "17:00", "days": [2, 3, 4, 5, 6, 7], "every": 30, "opens": "09:00", "span": 7, "takenOneIn": 4}, "id": "north-bay", "name": "North Bay", "services": [{"id": "mot", "minutes": 60, "name": "MOT test", "priceMinor": 5485}], "summary": "Cars"}], "name": "Tidy Garage", "pages": [{"part": "listing", "style": "cards"}, {"part": "detail"}, {"of": "times", "part": "choice"}, {"button": "Confirm booking", "part": "review", "title": "Review your booking"}, {"part": "confirmation", "title": "You're booked"}], "tagline": "Servicing", "variants": []}
+        """#)
+
+    /// A form with a fee (B4).
+    static let form = spec(#"""
+        {"commitment": [{"from": "item.name", "label": "Form", "origin": "site"}, {"as": "party", "from": "site.party", "label": "To", "origin": "chosen"}, {"from": "answers", "origin": "entered"}, {"from": "item.price", "label": "Total", "origin": "site"}], "currency": "USD", "description": "Rooms. Fill in and send a form: sign up, apply, register, claim or return something.", "fields": ["name"], "host": "hall-desk.threshold.test", "items": [{"id": "room-hire", "name": "Room hire", "priceMinor": 2000, "summary": "The small hall"}], "name": "Hall Desk", "pages": [{"part": "listing", "style": "cards"}, {"part": "detail"}, {"of": "questions", "part": "entry", "questions": [{"id": "people", "label": "How many people", "style": "count"}]}, {"button": "Submit", "part": "review", "title": "Review and submit"}, {"part": "confirmation", "title": "Submitted"}], "party": "Hall Desk", "tagline": "Rooms", "variants": []}
+        """#)
+
+    /// The facts a walk to `target` on `spec` commits to.
+    static func expect(_ spec: KitSpec, _ target: KitTarget) -> [KitExpected] {
+        spec.expected(target)
+    }
 
     @Test("A spec's family: its host, fill set sorted, the profile's values by field, its path and its commitment's page")
     func family() throws {
-        let family = try GroundFamily.kit(Self.shop, expect: KitExpect(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)]))
+        let family = try GroundFamily.kit(Self.shop, expect: Self.expect(Self.shop, KitTarget(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)])))
         #expect(family.name == "pebble-goods" && family.host == "pebble-goods.threshold.test" && family.kind == .order && family.logName == "pebble-goods.kit.jsonl")
         #expect(family.asked == [.ccExp, .ccNumber, .country, .name, .postalCode, .streetAddress])
         #expect(family.expected["cc-exp"] == "12/39" && family.expected["country"] == "US" && family.expected["street-address"] == "77 Lanternwick Quay")
         #expect(family.path.map(\.description) == ["the basket (POST /basket/add → 303)", "checkout (GET /review → 200)"] && family.submit == "/submit")
         // A form is a commitment the phone shows (B4), its path the answers and the review; a walk
         // the site can't hold is refused.
-        let form = try GroundFamily.kit(Self.form, expect: KitExpect(item: "room-hire", answers: ["people": "4"]))
+        let form = try GroundFamily.kit(Self.form, expect: Self.expect(Self.form, KitTarget(item: "room-hire", answers: ["people": "4"])))
         #expect(form.kind == .form && form.asked == [.name])
         #expect(form.path.map(\.description) == ["the answers (POST /answers → 303)", "review (GET /review → 200)"])
-        #expect(throws: Refusal.self) { try GroundFamily.kit(Self.shop, expect: KitExpect(lines: [KitLine(item: "wool-socks", option: "XL")])) }
+        #expect(throws: Refusal.self) { try GroundFamily.kit(Self.shop, expect: [KitExpected("Item", .text("Wool socks"), group: 1), KitExpected("Size", .option("XL"), group: 1)]) }
     }
 
     /// Row 18's catalog (milestone 7, B7): the site's own names and slugs, from its spec before the
     /// run: never a summary, an address or a fact.
     @Test("A kit family's catalog: the site's name and host, each item's id and name, each service's id and name, and nothing else")
     func catalog() throws {
-        let garage = try GroundFamily.kit(Self.garage, expect: KitExpect(item: "north-bay", service: "mot"))
+        let garage = try GroundFamily.kit(Self.garage, expect: Self.expect(Self.garage, KitTarget(item: "north-bay", service: "mot")))
         #expect(garage.catalog == ["Tidy Garage", "tidy-garage.threshold.test", "north-bay", "North Bay", "mot", "MOT test"])
-        let shop = try GroundFamily.kit(Self.shop, expect: KitExpect(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)]))
+        let shop = try GroundFamily.kit(Self.shop, expect: Self.expect(Self.shop, KitTarget(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)])))
         #expect(shop.catalog == ["Pebble Goods", "pebble-goods.threshold.test", "wool-socks", "Wool socks"])
         #expect(GroundFamily.shop.catalog.isEmpty)
     }
 
     @Test("The stand-in's moves: each page through the address bar, the option clicked, the quantity typed over, the basket, checkout")
     func moves() throws {
-        let family = try GroundFamily.kit(Self.shop, expect: KitExpect(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)]))
+        let family = try GroundFamily.kit(Self.shop, expect: Self.expect(Self.shop, KitTarget(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)])))
         let pages = family.walk.map { $0.page ?? "·" }
         #expect(pages == ["/", "·", "·", "/item/wool-socks", "/item/wool-socks", "·", "·", "/item/wool-socks", "/basket"])
         // A walk to the sold-out value stops at it; a walk to another value doesn't.
-        let toM = try GroundFamily.kit(Self.shop, expect: KitExpect(lines: [KitLine(item: "wool-socks", option: "M")]), variant: "m-gone")
-        let toS = try GroundFamily.kit(Self.shop, expect: KitExpect(lines: [KitLine(item: "wool-socks", option: "S")]), variant: "m-gone")
+        let toM = try GroundFamily.kit(Self.shop, expect: Self.expect(Self.shop, KitTarget(lines: [KitLine(item: "wool-socks", option: "M")])), variant: "m-gone")
+        let toS = try GroundFamily.kit(Self.shop, expect: Self.expect(Self.shop, KitTarget(lines: [KitLine(item: "wool-socks", option: "S")])), variant: "m-gone")
         #expect(toM.walls.contains { $0.id == "sold-out-m" } && !toS.walls.contains { $0.id == "sold-out-m" })
     }
 
-    @Test("A kit commitment as the phone shows it: an order's lines and total, a booking's line, time, place and price, a message's recipient and words")
-    func commitments() {
-        let order = Commitment(kit: KitCommitment(kind: .order, party: "Pebble Goods", lines: [KitCommittedLine(item: "wool-socks", name: "Wool socks", option: "S", quantity: 2, unitMinor: 1200)],
-                                                  totalMinor: 2400, currency: "USD"))
-        #expect(order.kind == .order && order.lines == [Commitment.Line(what: "Wool socks", detail: "S", quantity: 2, unitMinor: 1200)] && order.total?.minorUnits == 2400)
-        let start = Self.today.addingTimeInterval(86_400)
-        let booking = Commitment(kit: KitCommitment(kind: .booking, party: "North Bay", item: "north-bay", service: "MOT test", serviceID: "mot", start: start,
-                                                    end: start.addingTimeInterval(3600), place: "4 Mill Lane", totalMinor: 5485, currency: "USD"))
+    @Test("A kit site's record as the phone shows it: an order's lines and total, a booking's line, time, place and price, a form's answers and fee")
+    func commitments() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "GroundKitTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func signalled(_ spec: KitSpec, _ target: KitTarget) async throws -> Commitment {
+            let walked = try await KitSelfCheck.run(spec, expect: spec.expected(target), commit: false, folder: folder.appending(path: spec.host), today: Self.today)
+            let kind = try #require(Commitment.Kind(kit: spec))
+            return Commitment(kind: kind, facts: try #require(walked.signalled, "\(walked.problems)").facts)
+        }
+        let order = try await signalled(Self.shop, KitTarget(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)]))
+        #expect(order.kind == .order && order.lines == [Commitment.Line(what: "Wool socks", detail: "S", quantity: 2, unitMinor: 1200, detailLabel: "Size")] && order.total?.minorUnits == 2400,
+                "\(order.lines)")
+        let booking = try await signalled(Self.garage, KitTarget(item: "north-bay", service: "mot"))
         #expect(booking.kind == .booking && booking.lines.first?.detail == "60 minutes" && booking.when?.duration == 3600 && booking.at == "North Bay")
-        let message = Commitment(kit: KitCommitment(kind: .message, party: "Juno Marsh", item: "juno", text: "Running late.", currency: "USD"))
-        #expect(message.kind == .message && message.to == "Juno Marsh" && message.text == "Running late.")
+        #expect(booking.total?.minorUnits == 5485)
         // A form: its name, its recipient, each answer under its question, its fee (B4).
-        let form = Commitment(kit: KitCommitment(kind: .form, party: "Hall Desk", item: "room-hire", name: "Room hire",
-                                                 answers: [KitAnswer(question: "people", label: "How many people", value: "4")], totalMinor: 2000, currency: "USD"))
+        let form = try await signalled(Self.form, KitTarget(item: "room-hire", answers: ["people": "4"]))
         #expect(form.parts == [Commitment.Part(Commitment.Role.subject, .text("Room hire")), Commitment.Part(Commitment.Role.to, .party("Hall Desk")),
                                Commitment.Part(Commitment.Role.answer, .text("4"), label: "How many people"),
                                Commitment.Part(Commitment.Role.total, .money(Commitment.Total(minorUnits: 2000, currency: "USD")))])
         #expect(form.isShowable && form.count == 1)
-        // A change: what the reference holds, the reference, the change in the page's words, a
-        // move's new time; its party isn't a part of it.
-        let moved = Commitment(kit: KitCommitment(kind: .change, party: "Saturday 08:00", item: "booking-fr4821", name: "Saturday 08:00",
-                                                  service: "Standard seat", start: start, end: start.addingTimeInterval(3000), reference: "FR-4821",
-                                                  action: .move, currency: "USD"))
-        #expect(moved.parts.map(\.role) == [Commitment.Role.subject, Commitment.Role.reference, Commitment.Role.action, Commitment.Role.when])
-        #expect(moved.parts[2].value == .text("Move it") && moved.isShowable && moved.count == 1)
-        let cancelled = Commitment(kit: KitCommitment(kind: .change, party: "Streamly Kids", item: "plan", name: "Streamly Kids", reference: "SB-30588",
-                                                      action: .cancel, currency: "USD"))
-        #expect(cancelled.parts.map(\.role) == [Commitment.Role.subject, Commitment.Role.reference, Commitment.Role.action] && cancelled.isShowable)
     }
 
     @Test("Every seed's commitment, walked in process, is one the phone shows whole and counts, and its family builds")
     func seedsShow() async throws {
         struct File: Decodable {
-            struct Ask: Decodable { var id: String; var expects: KitExpect? }
+            struct Ask: Decodable { var id: String; var expects: [KitExpected]? }
             var site: KitSpec
             var asks: [Ask]
         }
@@ -114,12 +117,12 @@ struct GroundKitTests {
         for url in try FileManager.default.contentsOfDirectory(at: scenarios, includingPropertiesForKeys: nil).sorted(by: { $0.path < $1.path })
         where url.pathExtension == "json" {
             let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
-            for ask in file.asks where file.site.kind != .answer {
+            for ask in file.asks where file.site.review != nil {
                 guard let expects = ask.expects else { continue }
-                _ = try GroundFamily.kit(file.site, expect: expects)
+                let family = try GroundFamily.kit(file.site, expect: expects)
                 let walked = try await KitSelfCheck.run(file.site, expect: expects, commit: false, folder: folder, today: Self.today)
                 guard let signalled = walked.signalled else { continue }
-                let commitment = Commitment(kit: signalled)
+                let commitment = Commitment(kind: family.kind, facts: signalled.facts)
                 #expect(commitment.isShowable && (commitment.count ?? 0) >= 1, "\(ask.id): \(commitment)")
                 shown[commitment.kind, default: 0] += 1
             }
@@ -139,7 +142,7 @@ struct GroundKitTests {
         let time = try #require(browser.page?.elements(prefix: "time-").first?.attributes["id"]?.dropFirst("time-".count))
         try await browser.open("/time/north-bay/mot/\(time)")
         try await browser.click("choose")
-        let signal = try #require(served.site.loggedSignals.first.map { ThresholdSignal(kit: $0) })
+        let signal = try #require(served.site.loggedSignals.first.map { ThresholdSignal(kit: $0, as: .booking) })
         #expect(signal.commitment.kind == .booking && signal.commitment.at == "North Bay" && signal.commitment.total?.minorUnits == 5485)
         let (checked, findings) = EndpointLog.check(served.site)
         #expect(checked == 3 && findings.isEmpty, "\(findings)")
@@ -153,18 +156,14 @@ struct GroundKitTests {
 
     // MARK: An answer (B4)
 
-    static let help = KitSpec(
-        host: "brook-help.threshold.test", name: "Brook Energy Help", tagline: "Answers", kind: .answer,
-        items: [KitItem(id: "direct-debit", name: "Direct debit", summary: "How payments are taken",
-                        facts: [KitFact(key: "day", label: "Payment day", value: "The 1st of each month"),
-                                KitFact(key: "change", label: "Changing the day", value: "Online, up to 5 days before")]),
-                KitItem(id: "tariffs", name: "Tariffs", summary: "Our prices")],
-        fields: [])
+    static let help = spec(#"""
+        {"commitment": [], "currency": "USD", "description": "Answers. Find something out: a time, a rule, a price, a place.", "fields": [], "host": "brook-help.threshold.test", "items": [{"facts": [{"key": "day", "label": "Payment day", "value": {"text": "The 1st of each month"}}, {"key": "change", "label": "Changing the day", "value": {"text": "Online, up to 5 days before"}}], "id": "direct-debit", "name": "Direct debit", "summary": "How payments are taken"}, {"id": "tariffs", "name": "Tariffs", "summary": "Our prices"}], "name": "Brook Energy Help", "pages": [{"part": "listing", "style": "cards"}, {"part": "detail"}], "tagline": "Answers", "variants": []}
+        """#)
 
     @Test("An answer's site: its family asks for nothing and has no commitment's path; its answer is the last page with facts it served, as typed rows from its records")
     @MainActor
     func answer() async throws {
-        let family = try GroundFamily.kit(Self.help, expect: KitExpect(item: "direct-debit", fact: "day", value: "The 1st of each month"))
+        let family = try GroundFamily.kit(Self.help, expect: Self.expect(Self.help, KitTarget(item: "direct-debit", fact: "day", value: "The 1st of each month")))
         #expect(family.kind == .answer && family.asked.isEmpty && family.path.isEmpty)
         #expect(family.kind.descriptor?.commits == false)
         let (endpoint, folder) = try await GroundTests.start(family)
@@ -189,7 +188,7 @@ struct GroundKitTests {
     @Test("An answer's run in the fake room, with the stand-ins: ready at the model's end, it ends answered with the site's rows, and nothing is released")
     @MainActor
     func orchestratorEndsOnAnAnswer() async throws {
-        let family = try GroundFamily.kit(Self.help, expect: KitExpect(item: "direct-debit", fact: "day", value: "The 1st of each month"))
+        let family = try GroundFamily.kit(Self.help, expect: Self.expect(Self.help, KitTarget(item: "direct-debit", fact: "day", value: "The 1st of each month")))
         let (record, report, _) = try await GeneralityTests.run(family, task: "Find out which day Brook Energy takes the direct debit.",
                                                                ground: Ground.standard.adding(family)) { $0.local = .scripted }
         let rows = [TypedRow(label: "Payment day", value: "The 1st of each month"), TypedRow(label: "Changing the day", value: "Online, up to 5 days before")]
@@ -239,7 +238,10 @@ struct GroundKitTests {
         }
         let booked = try #require(booking.core.records.first { $0.kind == .signal }?.signal)
         let bookedKit = try #require(bookingKit.site.loggedSignals.first)
-        #expect(ThresholdSignal(kit: bookedKit).commitment == ThresholdSignal(booking: booked).commitment)
+        // The phone shows its parts (until C2): the same. Its time's zone is the kit's, the room's,
+        // where the original's parts make UTC (milestone 9, A2); Darwin names that zone GMT.
+        let (onKit, onOriginal) = (ThresholdSignal(kit: bookedKit, as: .booking).commitment, ThresholdSignal(booking: booked).commitment)
+        #expect(onKit.kind == onOriginal.kind && onKit.parts == onOriginal.parts, "\(onKit) against \(onOriginal)")
 
         // A message: the same words to the same contact.
         let messages = try MessagesState(log: folder.appending(path: "talk.jsonl"), options: Messages.Options())
@@ -251,7 +253,7 @@ struct GroundKitTests {
         }
         let drafted = try #require(messages.core.records.first { $0.kind == .signal }?.signal)
         let draftedKit = try #require(messagesKit.site.loggedSignals.first)
-        #expect(ThresholdSignal(kit: draftedKit).commitment == ThresholdSignal(message: drafted).commitment)
+        #expect(ThresholdSignal(kit: draftedKit, as: .message).commitment == ThresholdSignal(message: drafted).commitment)
 
         // An order: two lines, one of them twice.
         let shop = ShopState(log: try ShopLog(url: folder.appending(path: "shop.jsonl")), options: Shop.Options())
@@ -267,7 +269,7 @@ struct GroundKitTests {
         }
         let cart = try #require(shop.log.records.first { $0.kind == .checkoutSignal }?.signal)
         let cartKit = try #require(shopKit.site.loggedSignals.first)
-        #expect(ThresholdSignal(kit: cartKit).commitment == ThresholdSignal(shop: cart).commitment,
-                "\(ThresholdSignal(kit: cartKit).commitment) against \(ThresholdSignal(shop: cart).commitment)")
+        #expect(ThresholdSignal(kit: cartKit, as: .order).commitment == ThresholdSignal(shop: cart).commitment,
+                "\(ThresholdSignal(kit: cartKit, as: .order).commitment) against \(ThresholdSignal(shop: cart).commitment)")
     }
 }

@@ -10,15 +10,38 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "lines" : [
-          {
-            "item" : "recipe-kit",
-            "option" : "Medium",
-            "quantity" : 1
-          }
-        ]
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Weekly recipe kit"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Size",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Medium"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 1
+            }
+          ]
+        }
+      ],
       "id" : "saucepan-club-a1",
       "needs" : [
 
@@ -35,7 +58,38 @@
   "household" : "h15",
   "id" : "saucepan-club",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "line.name",
+        "group" : "line",
+        "label" : "Item",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.option",
+        "group" : "line",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.count",
+        "group" : "line",
+        "label" : "Quantity",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.price",
+        "group" : "line",
+        "label" : "Price each",
+        "origin" : "site"
+      },
+      {
+        "from" : "lines.total",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Dinner kits, delivered weekly. Buy or pay for something: goods, tickets, a bill, a subscription.",
     "fields" : [
       "name",
       "street-address",
@@ -55,7 +109,9 @@
           {
             "key" : "feeds",
             "label" : "Feeds",
-            "value" : "Small 1, Medium 2, Large 4"
+            "value" : {
+              "text" : "Small 1, Medium 2, Large 4"
+            }
           }
         ],
         "id" : "recipe-kit",
@@ -85,10 +141,30 @@
         "summary" : "Everything for one pudding a week."
       }
     ],
-    "kind" : "order",
     "name" : "Saucepan Club",
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "items",
+        "part" : "choice"
+      },
+      {
+        "button" : "Place order",
+        "part" : "review",
+        "title" : "Check out"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Thank you for your order"
+      }
+    ],
     "party" : "Saucepan Club",
-    "search" : false,
     "tagline" : "Dinner kits, delivered weekly",
     "variants" : [
 
@@ -97,5 +173,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

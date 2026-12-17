@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "sundays",
-        "item" : "oxley-green",
-        "value" : "Every two hours, direct"
-      },
+      "expects" : [
+        {
+          "label" : "Sundays",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Every two hours, direct"
+            }
+          ]
+        }
+      ],
       "id" : "brackenholt-hospital-travel-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h13",
   "id" : "brackenholt-hospital-travel",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Shuttle buses for patients and visitors. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "sundays",
             "label" : "Sundays",
-            "value" : "Every two hours, direct"
+            "value" : {
+              "text" : "Every two hours, direct"
+            }
           },
           {
             "key" : "first",
             "label" : "First shuttle",
-            "value" : "07:30"
+            "value" : {
+              "text" : "07:30"
+            }
           }
         ],
         "id" : "oxley-green",
@@ -59,12 +73,16 @@
           {
             "key" : "sundays",
             "label" : "Sundays",
-            "value" : "No service"
+            "value" : {
+              "text" : "No service"
+            }
           },
           {
             "key" : "first",
             "label" : "First shuttle",
-            "value" : "08:10"
+            "value" : {
+              "text" : "08:10"
+            }
           }
         ],
         "id" : "dunsby",
@@ -72,9 +90,17 @@
         "summary" : "Via Oxley Green."
       }
     ],
-    "kind" : "answer",
     "name" : "Brackenholt Hospital Travel",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Shuttle buses for patients and visitors",
     "variants" : [
 
@@ -83,5 +109,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

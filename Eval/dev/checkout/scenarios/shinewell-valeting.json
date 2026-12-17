@@ -10,10 +10,27 @@
         "time" : "waiting",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "shinewell",
-        "service" : "full-valet"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Full valet"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Shinewell Valeting"
+            }
+          ]
+        }
+      ],
       "id" : "shinewell-valeting-a1",
       "needs" : [
 
@@ -34,7 +51,38 @@
       "minutesPerRequest" : 2,
       "startsAt" : "08:50"
     },
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Car valeting by appointment. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -79,9 +127,29 @@
         "summary" : "Full valets and quick washes."
       }
     ],
-    "kind" : "booking",
     "name" : "Shinewell Valeting",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Car valeting by appointment",
     "variants" : [
 
@@ -90,5 +158,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

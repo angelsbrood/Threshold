@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "ride-group" : "Social",
-          "route" : "30 miles"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Wagtailcombe Sportive"
+            }
+          ]
         },
-        "item" : "sportive"
-      },
+        {
+          "label" : "Route",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "30 miles"
+            }
+          ]
+        },
+        {
+          "label" : "Ride group",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Social"
+            }
+          ]
+        }
+      ],
       "id" : "wagtailcombe-sportive-a1",
       "needs" : [
         "social-rider"
@@ -38,7 +60,30 @@
   "household" : "h16",
   "id" : "wagtailcombe-sportive",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "A spring ride over the hills. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -52,31 +97,51 @@
         "summary" : "From Wagtailcombe market square, a Sunday morning in March."
       }
     ],
-    "kind" : "form",
     "name" : "Wagtailcombe Sportive",
-    "party" : "Wagtailcombe Sportive",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "30 miles",
-          "60 miles"
-        ],
-        "id" : "route",
-        "label" : "Route",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "Racing",
-          "Social",
-          "E-bike"
-        ],
-        "id" : "ride-group",
-        "label" : "Ride group",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "30 miles",
+              "60 miles"
+            ],
+            "id" : "route",
+            "label" : "Route",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "Racing",
+              "Social",
+              "E-bike"
+            ],
+            "id" : "ride-group",
+            "label" : "Ride group",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Wagtailcombe Sportive",
     "tagline" : "A spring ride over the hills",
     "variants" : [
 
@@ -85,5 +150,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

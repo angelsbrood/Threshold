@@ -10,14 +10,45 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "main-rink",
-        "service" : "public-skate",
-        "window" : {
-          "before" : "12:00",
-          "dayOffset" : 3
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Public skate"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Main rink"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "11:59"
+            }
+          ]
         }
-      },
+      ],
       "id" : "kelpie-rink-a1",
       "needs" : [
 
@@ -36,14 +67,45 @@
         "time" : "deadline",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "main-rink",
-        "service" : "public-skate",
-        "window" : {
-          "before" : "09:10",
-          "dayOffset" : 1
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Public skate"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Main rink"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-10"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "09:09"
+            }
+          ]
         }
-      },
+      ],
       "id" : "kelpie-rink-a2",
       "needs" : [
 
@@ -81,7 +143,38 @@
   "household" : "h16",
   "id" : "kelpie-rink",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Skating every day. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -156,9 +249,29 @@
         "summary" : "Quieter sessions on the practice rink, every two hours."
       }
     ],
-    "kind" : "booking",
     "name" : "Kelpie Ice Rinks",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Skating every day",
     "variants" : [
       {
@@ -174,5 +287,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

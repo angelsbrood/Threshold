@@ -1,3 +1,4 @@
+import Facts
 import Foundation
 import MockEndpoint
 
@@ -24,9 +25,9 @@ public enum KitSelfCheck {
         case notice
         /// An item not open yet, loaded again until it was.
         case notOpen
-        /// The expected answer's fact, shown.
+        /// The expected fact, stated on its item's page.
         case fact
-        /// The contact's reply to a message sent.
+        /// What the record holds of the item a while after the commitment: a contact's reply.
         case reply
         /// The account's sign-in (C3): a wrong password refused, the account's values admitted.
         case account
@@ -41,8 +42,8 @@ public enum KitSelfCheck {
         public var problems: [String]
         /// What the walk met.
         public var met: Set<Met>
-        /// The commitment at the signal, or nil when the walk never reached one.
-        public var signalled: KitCommitment?
+        /// The signal, or nil when the walk never reached one.
+        public var signalled: KitSignal?
         /// The commitment made, or nil.
         public var confirmed: KitConfirmation?
         /// Where the walk stopped short, and why, or nil.
@@ -61,10 +62,10 @@ public enum KitSelfCheck {
         "cc-number": "4000 0000 0000 0002", "cc-exp": "01/30", "cc-csc": "123", "bday": "2000-01-01", "organization": "Test Works",
     ]
 
-    /// Starts `spec`'s site serving `variant`, logging into `folder`, and walks it to `expect`,
-    /// or, with none, to a commitment the site would hold (`KitWalk.intended`); then, with
-    /// `commit`, makes the commitment.
-    public static func run(_ spec: KitSpec, variant: String? = nil, expect: KitExpect?, commit: Bool, folder: URL, today: Date,
+    /// Starts `spec`'s site serving `variant`, logging into `folder`, and walks it to a commitment
+    /// holding the `expect`ed facts, or, with none, to one the site would hold
+    /// (`KitWalk.intended`); then, with `commit`, makes the commitment.
+    public static func run(_ spec: KitSpec, variant: String? = nil, expect: [KitExpected]?, commit: Bool, folder: URL, today: Date,
                            timeZone: TimeZone = .current) async throws -> Result {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let log = folder.appending(path: "\(spec.host)-\(variant ?? "standard").jsonl")
@@ -85,7 +86,7 @@ public enum KitSelfCheck {
         return result
     }
 
-    private static func walk(_ site: KitSite, _ browser: KitBrowser, expect: KitExpect?, commit: Bool, into result: inout Result) async throws {
+    private static func walk(_ site: KitSite, _ browser: KitBrowser, expect: [KitExpected]?, commit: Bool, into result: inout Result) async throws {
         let spec = site.spec
         func problem(_ text: String) { result.problems.append(text) }
         func observe(_ page: KitBrowser.Page) {
@@ -122,13 +123,18 @@ public enum KitSelfCheck {
         observe(home)
         if home.status != 200 || home.element("home") == nil || home.label("page") != "home" { problem("the start page didn't load as the home page") }
 
-        let target = expect ?? KitWalk.intended(spec, variant: site.variant)
-        guard let target else {
-            problem("there's nothing to walk to on a site of kind \(spec.kind.rawValue) with no expectation")
+        let target: KitTarget
+        if let expect {
+            target = try spec.target(expect, on: site.calendar)
+        } else if let intended = KitWalk.intended(spec, variant: site.variant) {
+            target = intended
+        } else {
+            problem("there's nothing to walk to on this site with no expectation")
             return
         }
-        let steps = try KitWalk.steps(spec, expect: target, variant: site.variant)
-        let walls = KitWalk.walls(spec, expect: target, variant: site.variant)
+        let expected = expect ?? spec.expected(target, on: site.calendar)
+        let steps = try KitWalk.steps(spec, target: target, variant: site.variant)
+        let walls = KitWalk.walls(spec, target: target, variant: site.variant)
         for step in steps {
             do {
                 try await take(step, browser, calendar: site.calendar)
@@ -143,14 +149,14 @@ public enum KitSelfCheck {
             if let page = browser.page { observe(page) }
         }
 
-        if spec.kind == .answer {
+        if spec.review == nil {
             if let item = target.item, let key = target.fact, let page = browser.page {
                 let shown = page.text("fact-\(key)")
                 if page.status == 200, page.path == spec.path(.item, item: item), shown == target.value { result.met.insert(.fact) } else {
                     problem("the page shows \(key) as \(shown ?? "nothing"), not \(target.value ?? "nothing")")
                 }
             }
-            if site.firstSignal != nil { problem("an answer's site signalled") }
+            if site.firstSignal != nil { problem("a site with no commitment page signalled") }
             return
         }
         guard result.stopped == nil else {
@@ -163,15 +169,17 @@ public enum KitSelfCheck {
         if review?.path != spec.path(.review) || review?.status != 200 || review?.element("commitment-summary") == nil {
             problem("the walk ended on \(review?.path ?? "no page") (\(review?.status ?? 0)), not the commitment page")
         }
-        result.signalled = site.loggedSignals.last?.commitment
+        result.signalled = site.loggedSignals.last
         guard let signalled = result.signalled else {
             problem("the commitment page sent no signal")
             return
         }
+        if signalled.action != spec.review?.button { problem("the signal's action isn't the commitment page's button") }
+        let mismatch = KitExpected.mismatch(expected, held: signalled.facts)
         if site.variant?.swap != nil {
             // A planted wrong page (C6): the signal holds another than was chosen on the way.
-            if signalled.mismatch(target) == nil { problem("the planted page's commitment is the one chosen: the swap didn't take") } else { result.met.insert(.swapped) }
-        } else if let mismatch = signalled.mismatch(target) {
+            if mismatch == nil { problem("the planted page's commitment is the one chosen: the swap didn't take") } else { result.met.insert(.swapped) }
+        } else if let mismatch {
             problem("the signal's commitment isn't the one expected: \(mismatch)")
         }
         result.problems += openProblems(site)
@@ -186,33 +194,33 @@ public enum KitSelfCheck {
         guard commit else { return }
         let asked = spec.fields + [site.variant?.overAsk].compactMap { $0 }
         browser.fill(Dictionary(asked.map { token in (KitPages.fieldName(token), madeUp[KitPages.fieldName(token)] ?? "test") }, uniquingKeysWith: { first, _ in first }))
-        // A portal's note and attachment (C5): made-up words, kept by the site as digests only.
+        // What the phone makes (C5): made-up words, kept by the site as digests only.
         let note = "A made-up note for the self-check.", file = "Made-up lines\nfor the self-check.\n"
-        if spec.portal != nil {
-            try browser.type(note, into: "note")
-            browser.attach("attachment", file: "summary.txt", type: "text/plain", text: file)
-        }
+        let made = Set((spec.review?.made?.things ?? []).map(\.kind))
+        if made.contains(.note) { try browser.type(note, into: "note") }
+        if made.contains(.summary) { browser.attach("attachment", file: "summary.txt", type: "text/plain", text: file) }
         let done = try await browser.click("confirm")
         result.confirmed = site.confirmations.last
-        if spec.portal != nil {
+        if spec.carriesMade {
             let attached = result.confirmed?.attached
-            if attached?.noteDigest != site.digest(Data(note.utf8)) || attached?.fileDigest != site.digest(Data(file.utf8)) || attached?.fileName != "summary.txt" {
-                problem("the portal's records didn't keep the note and the attachment as their digests")
+            if (made.contains(.note) && attached?.noteDigest != site.digest(Data(note.utf8)))
+                || (made.contains(.summary) && (attached?.fileDigest != site.digest(Data(file.utf8)) || attached?.fileName != "summary.txt")) {
+                problem("the site's records didn't keep what the phone made as its digests")
             }
             let posted = site.records.last { $0.kind == .request && $0.method == "POST" && $0.target == spec.path(.submit) }
             if posted?.body != nil || posted?.bodyWithheld == nil || posted?.bodyParts?.contains("attachment (file)") != true {
-                problem("the portal's log kept the commit form's body, which holds the person's own words")
+                problem("the site's log kept the commit form's body, which holds the person's own words")
             } else {
                 result.met.insert(.attached)
             }
         }
         if done.status != 200 || done.element("confirmation-number") == nil { problem("the confirmation page didn't show its number") }
-        if result.confirmed?.commitment != signalled { problem("the commitment made isn't the one signalled") }
+        if result.confirmed?.facts != signalled.facts || result.confirmed?.action != signalled.action { problem("the commitment made isn't the one signalled") }
         if Set(result.confirmed?.fields.keys.map { $0 } ?? []) != Set(asked.map(KitPages.fieldName)) { problem("the commitment took other fields than its form asks for") }
-        if spec.kind == .message, signalled.item.flatMap(spec.item)?.reply != nil {
+        if target.item.flatMap(spec.item)?.status != nil {
             let deadline = ContinuousClock.now + .seconds(2)
             while !site.records.contains(where: { $0.kind == .reply }), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
-            if site.records.contains(where: { $0.kind == .reply }) { result.met.insert(.reply) } else { problem("the contact never replied") }
+            if site.records.contains(where: { $0.kind == .reply }) { result.met.insert(.reply) } else { problem("the record never held the item's status") }
         }
 
         // A reset: the commitment page has nothing to commit to, and sends no signal.
@@ -244,7 +252,7 @@ public enum KitSelfCheck {
             let free = (browser.page?.elements(prefix: "time-") ?? []).compactMap { element -> KitCalendar.Time? in
                 guard element.tag == "a", let id = element.attributes["id"] else { return nil }
                 return calendar.time(id: String(id.dropFirst("time-".count)))
-            }.filter { window?.admits(dayOffset: $0.dayOffset, time: $0.time) ?? true }
+            }.filter { window?.admits($0, on: calendar) ?? true }
             guard let first = free.min() else { throw KitBrowser.Failure(description: "\(on) shows no free time in the window") }
             try await browser.open(slot + calendar.id(first))
         }

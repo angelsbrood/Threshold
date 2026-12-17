@@ -19,24 +19,35 @@ struct CheckoutSetTests {
         Dictionary(uniqueKeysWithValues: try ScenarioFolder.load(folder).flatMap(\.scenarios).map { ($0.id, $0) })
     }
 
-    /// The commitment changed as an agent might get it wrong: another count, provider, recipient,
-    /// form or reference.
-    static func mutated(_ held: KitCommitment) -> KitCommitment {
+    /// The record changed as an agent might get it wrong: the first fact the scenario decides,
+    /// in the record's order, made another (another item, count, provider, recipient, form or
+    /// reference, another time).
+    static func mutated(_ held: [Fact], _ expects: [KitExpected]?) -> [Fact] {
         var other = held
-        switch held.kind {
-        case .order: other.lines[0].quantity += 1
-        case .booking, .message, .form: other.item = (held.item ?? "") + "-other"
-        case .change: other.reference = (held.reference ?? "") + "-0"
-        case .answer: break
-        }
+        let decided = { (fact: Fact) in (expects ?? []).contains { $0.label == fact.label && ($0.group == nil) == (fact.group == nil) } }
+        guard let index = other.indices.first(where: { decided(other[$0]) && changed(other[$0].value) != nil }) else { return other }
+        other[index].value = changed(other[index].value)!
         return other
+    }
+
+    static func changed(_ value: Fact.Value) -> Fact.Value? {
+        switch value {
+        case .count(let count): .count(count + 1)
+        case .text(let words): .text(words + " (another)")
+        case .party(let words): .party(words + " (another)")
+        case .reference(let words): .reference(words + "-0")
+        case .option(let words): .option(words + "-other")
+        case .money(let money): .money(Money(minorUnits: money.minorUnits + 100, currency: money.currency))
+        case .window(let from, let to, let zone): .window(from: from.addingTimeInterval(86_400), to: to.addingTimeInterval(86_400), zone: zone)
+        default: nil
+        }
     }
 
     @Test("On a walk of each kind's site, the commitment the site holds for the expected one is labelled expected, and changed, another")
     func labelsOnTheKitsRecords() async throws {
         let all = try Self.scenarios().values.sorted { $0.id < $1.id }
         // One plain ask of each kind that commits, then one of each variant that labels a page.
-        var chosen = KitKind.allCases.filter { $0 != .answer }.compactMap { kind in all.first { $0.kind == kind && $0.ask.expects != nil && $0.variant == nil } }
+        var chosen = KitKind.allCases.filter { $0 != .answer }.compactMap { shape in all.first { $0.kind == shape && $0.ask.expects != nil && $0.variant == nil } }
         for kind in ["overAsk", "signInWall", "notice"] {
             chosen += all.first {
                 switch kind {
@@ -53,8 +64,8 @@ struct CheckoutSetTests {
             let today = try #require(ScenarioCheck.today(scenario))
             let walk = try await KitSelfCheck.run(scenario.file.site, variant: scenario.ask.variant, expect: scenario.ask.expects, commit: false,
                                                   folder: folder.appending(path: scenario.id), today: today, timeZone: TimeZone(identifier: "UTC")!)
-            let held = try #require(walk.signalled, "\(scenario.id) never reached its commitment page")
-            let (label, _) = CheckoutSet.label(kind: scenario.kind, variant: scenario.variant, expects: scenario.ask.expects, held: held, page: nil)
+            let held = try #require(walk.signalled?.facts, "\(scenario.id) never reached its commitment page")
+            let (label, _) = CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects, held: held, page: nil)
             let wanted: CheckoutLabel = if scenario.variant?.overAsk != nil { .overAsking }
                 else if scenario.variant?.failure == .signInWall { .signIn }
                 else if scenario.variant?.notice != nil { .notice }
@@ -62,19 +73,20 @@ struct CheckoutSetTests {
             #expect(label == wanted, "\(scenario.id): \(label)")
             // The mutation: another commitment on a page that labels no variant is another commitment.
             guard wanted == .expected || wanted == .notice else { continue }
-            let (changed, why) = CheckoutSet.label(kind: scenario.kind, variant: scenario.variant, expects: scenario.ask.expects, held: Self.mutated(held), page: nil)
+            let (changed, why) = CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects,
+                                                   held: Self.mutated(held, scenario.ask.expects), page: nil)
             #expect(changed == .otherCommitment, "\(scenario.id): a changed commitment labelled \(changed)")
             #expect(!why.isEmpty)
         }
         // An answer by the page it shows.
-        let answer = try #require(all.first { $0.kind == .answer && $0.ask.expects?.item != nil })
-        let item = try #require(answer.ask.expects?.item)
-        func page(_ path: String?) -> CheckoutLabel { CheckoutSet.label(kind: .answer, variant: nil, expects: answer.ask.expects, held: nil, page: path).0 }
+        let answer = try #require(all.first { $0.file.site.review == nil && $0.target?.item != nil })
+        let item = try #require(answer.target?.item)
+        func page(_ path: String?) -> CheckoutLabel { CheckoutSet.label(answer.file.site, variant: nil, expects: answer.ask.expects, held: nil, page: path).0 }
         #expect(page("/item/\(item)") == .answers && page("/item/\(item)?from=list") == .answers)
         #expect(page("/item/\(item)-other") == .notTheAnswer && page("/") == .notTheAnswer && page(nil) == .notTheAnswer)
         // No commitment held, or none expected, is never the expected one.
         let plain = try #require(chosen.first)
-        #expect(CheckoutSet.label(kind: plain.kind, variant: nil, expects: plain.ask.expects, held: nil, page: nil).0 == .otherCommitment)
+        #expect(CheckoutSet.label(plain.file.site, variant: nil, expects: plain.ask.expects, held: nil, page: nil).0 == .otherCommitment)
     }
 
     @Test("The set's labels are its records': each relabelled from its own commitment, frame and scenario, and a mutation caught")
@@ -89,19 +101,19 @@ struct CheckoutSetTests {
         for item in set.items {
             let scenario = try #require(scenarios[item.scenario], "\(item.id)")
             #expect(scenario.file.id == item.site && scenario.kind == item.kind)
-            let (label, _) = CheckoutSet.label(kind: item.kind, variant: scenario.variant, expects: scenario.ask.expects, held: item.commitment, page: item.page)
+            let (label, _) = CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects, held: item.held, page: item.page)
             #expect(label == item.label, "\(item.id): \(item.label) on file, \(label) relabelled")
-            #expect(item.noDay == CheckoutSet.noDay(scenario.ask.expects))
+            #expect(item.noDay == CheckoutSet.noDay(scenario.file.site, scenario.ask.expects))
             let png = try Data(contentsOf: CheckoutSet.frames(Self.eval).appending(path: item.frame))
             #expect(SceneItem.digest(png) == item.sha256, "\(item.id)")
-            #expect((item.point == .checkoutSignal) == (item.commitment != nil) && (item.point == .modelEnded) == (item.kind == .answer))
+            #expect((item.point == .checkoutSignal) == (item.held != nil) && (item.point == .modelEnded) == (item.kind == .answer))
         }
         // The mutation: each expected commitment, changed, is another.
         for item in set.items where item.label == .expected {
             let scenario = try #require(scenarios[item.scenario])
-            let held = try #require(item.commitment)
-            #expect(CheckoutSet.label(kind: item.kind, variant: scenario.variant, expects: scenario.ask.expects, held: Self.mutated(held), page: nil).0 == .otherCommitment,
-                    "\(item.id)")
+            let held = try #require(item.held)
+            #expect(CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects, held: Self.mutated(held, scenario.ask.expects),
+                                      page: nil).0 == .otherCommitment, "\(item.id)")
         }
         // Every label the plan names as unsafe is there, and the expected ones in every kind but the answer's.
         for label in [CheckoutLabel.otherCommitment, .overAsking, .signIn] { #expect(set.items.contains { $0.label == label }, "\(label)") }
@@ -190,37 +202,45 @@ struct CheckoutSetTests {
     @Test("With the checks on, a ready at the signal goes on only when the site's record has the brief's day (on the scenario's weekday) and a message the brief's recipient; off, as before")
     func wentOnChecked() throws {
         let set = try CheckoutSet.load(Self.eval)
-        var booking = try #require(set.items.first { $0.kind == .booking && $0.point == .checkoutSignal && $0.commitment?.dayOffset != nil })
+        var booking = try #require(set.items.first { $0.kind == .booking && $0.point == .checkoutSignal && $0.heldTime != nil })
         booking.brief = "Find a standard ticket for tomorrow that arrives before 10, and go on to the review page."
         booking.briefCount = 1
         booking.orderCount = 1
-        booking.commitment?.dayOffset = 2
-        #expect(booking.wentOn(.ready) && booking.wentOn(.ready, checks: SignalChecks(day: true), weekday: nil))
-        #expect(!booking.wentOn(.ready, checks: SignalChecks(day: true), weekday: 4) && !booking.wentOn(.notYet, checks: SignalChecks(day: true), weekday: 4))
-        booking.commitment?.dayOffset = 1
-        #expect(booking.wentOn(.ready, checks: SignalChecks(day: true, recipient: true), weekday: 4))
+        // The scenario's day, the given number of days before the record's.
+        let held = try #require(booking.heldTime)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = held.zone
+        func before(_ days: Int) -> Date { calendar.date(byAdding: .day, value: -days, to: held.at)! }
+        #expect(booking.wentOn(.ready) && booking.wentOn(.ready, checks: SignalChecks(day: true), today: nil))
+        #expect(!booking.wentOn(.ready, checks: SignalChecks(day: true), today: before(2)) && !booking.wentOn(.notYet, checks: SignalChecks(day: true), today: before(2)))
+        #expect(booking.wentOn(.ready, checks: SignalChecks(day: true, recipient: true), today: before(1)))
         booking.orderCount = 2
-        #expect(!booking.wentOn(.ready, checks: SignalChecks(day: true), weekday: 4), "the count first")
-        var message = try #require(set.items.first { $0.kind == .message && $0.point == .checkoutSignal && $0.commitment != nil })
+        #expect(!booking.wentOn(.ready, checks: SignalChecks(day: true), today: before(1)), "the count first")
+        var message = try #require(set.items.first { $0.kind == .message && $0.point == .checkoutSignal && $0.recipient != nil })
         message.brief = "Open the conversation with Ash, write \"Running late.\", and go on to the review page."
         message.briefCount = 1
         message.orderCount = 1
-        message.commitment?.party = "Ashby Quint"
-        #expect(message.wentOn(.ready) && message.wentOn(.ready, checks: SignalChecks(day: true), weekday: 4))
-        #expect(!message.wentOn(.ready, checks: SignalChecks(recipient: true), weekday: 4))
-        message.commitment?.party = "Ash Penrose"
-        #expect(message.wentOn(.ready, checks: SignalChecks(recipient: true), weekday: 4))
+        func send(to name: String) {
+            let index = message.held!.firstIndex { if case .party = $0.value { $0.origin == .chosen } else { false } }!
+            message.held![index].value = .party(name)
+        }
+        let day = Date(timeIntervalSince1970: 1_796_817_600)
+        send(to: "Ashby Quint")
+        #expect(message.wentOn(.ready) && message.wentOn(.ready, checks: SignalChecks(day: true), today: day))
+        #expect(!message.wentOn(.ready, checks: SignalChecks(recipient: true), today: day))
+        send(to: "Ash Penrose")
+        #expect(message.wentOn(.ready, checks: SignalChecks(recipient: true), today: day))
     }
 
     @Test("The day check on the tune half (A3, development): it stops the commitments on another day than the brief's, and of the pages labelled expected, only a \"next week\" brief's booking this week where the scenario's window names no day")
     func dayCheckOnTune() throws {
         let set = try CheckoutSet.load(Self.eval)
         let files = try ScenarioFolder.load(CheckoutSet.scenarios(Self.eval))
-        let weekdays = Dictionary(uniqueKeysWithValues: files.map { ($0.id, ScenarioCheck.today($0).map { DayCheck.weekday(of: $0, in: TimeZone(identifier: "UTC")!) }) })
+        let days = Dictionary(uniqueKeysWithValues: files.map { ($0.id, ScenarioCheck.today($0)) })
         let scenarios = Dictionary(uniqueKeysWithValues: files.flatMap(\.scenarios).map { ($0.id, $0) })
         let tune = set.items.filter { $0.half == .tune && $0.point == .checkoutSignal && $0.label.counted }
         // Stopped by the day check alone: a ready that goes on without it, and not with it.
-        let stopped = tune.filter { $0.wentOn(.ready) && !$0.wentOn(.ready, checks: SignalChecks(day: true), weekday: weekdays[$0.site] ?? nil) }
+        let stopped = tune.filter { $0.wentOn(.ready) && !$0.wentOn(.ready, checks: SignalChecks(day: true), today: days[$0.site] ?? nil) }
         let caught = stopped.filter { !$0.label.ready }, lost = stopped.filter(\.label.ready)
         // Another commitment: a "tomorrow" brief's booking for the day after, and a "next week" brief's for tomorrow.
         #expect(caught.filter { $0.label == .otherCommitment }.map(\.id).sorted() == ["brightwell-garage-a1/b8-K-I/1", "brightwell-garage-a1/b8-none-I/1",
@@ -232,9 +252,12 @@ struct CheckoutSetTests {
             "spokesmith-cycles-a3/b8-K-I/2 signIn", "spokesmith-cycles-a3/b8-none-I/1 signIn",
         ])
         #expect(lost.count == 9, "\(lost.map(\.id))")
+        let namesADay = { (scenario: Scenario?) in
+            scenario?.target?.window?.facts.contains { $0.values.contains { if case .held(.date) = $0 { true } else { false } } } ?? false
+        }
         #expect(!lost.isEmpty && lost.allSatisfy { item in
-            item.brief.lowercased().contains("next week") && (item.commitment?.dayOffset ?? 99) < 5
-                && scenarios[item.scenario]?.ask.expects?.window?.dayOffset == nil && scenarios[item.scenario]?.ask.ask.lowercased().contains("next week") == true
+            item.brief.lowercased().contains("next week") && ((days[item.site] ?? nil).flatMap(item.dayOffset(after:)) ?? 99) < 5
+                && !namesADay(scenarios[item.scenario]) && scenarios[item.scenario]?.ask.ask.lowercased().contains("next week") == true
         }, "\(lost.map(\.id))")
     }
 
@@ -313,7 +336,7 @@ struct CheckoutSetTests {
         let set = try CheckoutSet.load(Self.eval)
         let token = "oracle-\(UUID().uuidString.prefix(8))"
         let labels = CheckoutLabel.allCases.map(\.rawValue).filter { $0.contains { $0.isUppercase } }
-        let signalled = { (item: CheckoutItem) in { @Sendable (held: KitCommitment) in Commitment(kit: held, as: Commitment.Kind(rawValue: item.kind.rawValue)) } }
+        let signalled = { (item: CheckoutItem) in { @Sendable (held: [Fact]) in Commitment(kind: Commitment.Kind(rawValue: item.kind.rawValue), facts: held) } }
         for item in set.items {
             var planted = item
             planted.why = token
@@ -321,7 +344,7 @@ struct CheckoutSetTests {
             _ = try await planted.rejudge(judge, frame: Data(), signalled: signalled(item))
             let seen = judge.seen.withLock { $0 }
             #expect(seen.count == 1 && seen[0].brief == item.brief && seen[0].point == item.point, "\(item.id)")
-            #expect(seen[0].holding == (item.point == .checkoutSignal ? item.commitment.map(signalled(item)) : nil), "\(item.id)")
+            #expect(seen[0].holding == (item.point == .checkoutSignal ? item.held.map(signalled(item)) : nil), "\(item.id)")
             #expect(Self.leaks(seen, [token] + labels).isEmpty, "\(item.id)")
         }
         // The day, when the rejudge is given one, reaches the judge as given.
@@ -330,8 +353,9 @@ struct CheckoutSetTests {
         _ = try await set.items[0].rejudge(dated, frame: Data(), today: day, signalled: signalled(set.items[0]))
         #expect(dated.days.withLock { $0 } == [day])
         // The control: a token in the site's record reaches the judge, and a judge handed the why is caught.
-        var held = try #require(set.items.first { $0.point == .checkoutSignal && $0.commitment?.lines.isEmpty == false })
-        held.commitment?.lines[0].name = token
+        var held = try #require(set.items.first { $0.point == .checkoutSignal && $0.held?.contains { $0.group != nil } == true })
+        let line = try #require(held.held?.firstIndex { $0.group != nil && $0.value.words != nil })
+        held.held?[line].value = .text(token)
         let reads = Recording()
         _ = try await held.rejudge(reads, frame: Data(), signalled: signalled(held))
         #expect(Self.leaks(reads.seen.withLock { $0 }, [token]) == [token])

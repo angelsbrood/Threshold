@@ -610,6 +610,18 @@ public struct AnyKey: CodingKey {
     public init?(intValue: Int) { nil }
 }
 
+extension KeyedDecodingContainer where K == AnyKey {
+    /// The value at `key`.
+    public func get<T: Decodable>(_ key: String) throws -> T {
+        try decode(T.self, forKey: AnyKey(key))
+    }
+
+    /// The value at `key`, or nil when it's absent.
+    public func maybe<T: Decodable>(_ key: String) throws -> T? {
+        try decodeIfPresent(T.self, forKey: AnyKey(key))
+    }
+}
+
 /// Decoding that refuses a key it doesn't know (milestone 9: unknown keys are refused, at every
 /// level, with the key's path in the error). Every dialect 5 object that carries facts decodes
 /// through it: in Fields, on the link and in the kit's site files.

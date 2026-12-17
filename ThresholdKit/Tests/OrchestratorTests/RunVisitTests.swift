@@ -14,10 +14,8 @@ struct RunVisitTests {
     static let day = Date(timeIntervalSince1970: 1_796_860_800)   // 2026-12-10, midnight UTC
 
     static func made(note: String?, file: String?, start: Date) -> KitConfirmation {
-        var commitment = KitCommitment(kind: .booking, currency: "USD")
-        commitment.start = start
-        commitment.end = start.addingTimeInterval(1800)
-        var confirmation = KitConfirmation(number: 1, session: "s", commitment: commitment, fields: [:])
+        let when = Fact("When", .window(from: start, to: start.addingTimeInterval(1800), zone: "UTC"), origin: .chosen)
+        var confirmation = KitConfirmation(number: 1, session: "s", action: "Confirm booking", facts: [when], fields: [:])
         confirmation.attached = KitAttached(noteBytes: 10, noteDigest: note, fileName: "headache-summary.txt", fileType: "text/plain", fileBytes: 20, fileDigest: file)
         return confirmation
     }

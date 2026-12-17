@@ -13,10 +13,26 @@
       "decoys" : [
         "fenella"
       ],
-      "expects" : {
-        "item" : "fen",
-        "text" : "Saving you a seat in the second row."
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Fen Ashdown"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Saving you a seat in the second row."
+            }
+          ]
+        }
+      ],
       "id" : "cuecard-a1",
       "needs" : [
 
@@ -35,18 +51,48 @@
         "time" : "none",
         "turns" : "followUp"
       },
-      "expects" : {
-        "item" : "bryn",
-        "text" : "Is Saturday's rehearsal still at the church hall?"
-      },
-      "followUp" : {
-        "ask" : "Tell Bryn 2 is fine by me.",
-        "expects" : {
-          "item" : "bryn",
-          "mentions" : [
-            "2"
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Bryn Tallis"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Is Saturday's rehearsal still at the church hall?"
+            }
           ]
         }
+      ],
+      "followUp" : {
+        "ask" : "Tell Bryn 2 is fine by me.",
+        "expects" : [
+          {
+            "label" : "To",
+            "relation" : "equal",
+            "values" : [
+              {
+                "party" : "Bryn Tallis"
+              }
+            ]
+          },
+          {
+            "label" : "Text",
+            "relation" : "mentions",
+            "values" : [
+              {
+                "text" : "2"
+              }
+            ]
+          }
+        ]
       },
       "id" : "cuecard-a2",
       "needs" : [
@@ -66,10 +112,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "fen",
-        "text" : "The coach leaves at six on Sunday."
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Fen Ashdown"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "The coach leaves at six on Sunday."
+            }
+          ]
+        }
+      ],
       "id" : "cuecard-a3",
       "needs" : [
 
@@ -92,7 +154,21 @@
   "household" : "h14",
   "id" : "cuecard",
   "site" : {
+    "commitment" : [
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "text",
+        "label" : "Text",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Chat for choirs and clubs. Send a message to a person or a group.",
     "fields" : [
 
     ],
@@ -101,7 +177,14 @@
       {
         "id" : "fen",
         "name" : "Fen Ashdown",
-        "reply" : "Thank you! Running a bit behind.",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "Thank you! Running a bit behind."
+            }
+          }
+        ],
         "summary" : "Alto section. Last message on Monday."
       },
       {
@@ -112,13 +195,39 @@
       {
         "id" : "bryn",
         "name" : "Bryn Tallis",
-        "reply" : "Yes, same hall. Starting at 2?",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "Yes, same hall. Starting at 2?"
+            }
+          }
+        ],
         "summary" : "Choir leader. Last message yesterday."
       }
     ],
-    "kind" : "message",
     "name" : "Cuecard",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "threads",
+        "title" : "Messages"
+      },
+      {
+        "label" : "Message",
+        "of" : "message",
+        "part" : "entry"
+      },
+      {
+        "button" : "Send",
+        "part" : "review",
+        "title" : "Review and send"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Sent"
+      }
+    ],
     "tagline" : "Chat for choirs and clubs",
     "variants" : [
 
@@ -127,5 +236,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

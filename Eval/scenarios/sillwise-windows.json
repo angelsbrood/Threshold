@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "floors" : "3",
-          "house" : "Semi-detached"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Window cleaning"
+            }
+          ]
         },
-        "item" : "window-cleaning"
-      },
+        {
+          "label" : "Your home",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Semi-detached"
+            }
+          ]
+        },
+        {
+          "label" : "Floors",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "3"
+            }
+          ]
+        }
+      ],
       "id" : "sillwise-windows-a1",
       "needs" : [
         "our-house"
@@ -65,7 +87,30 @@
   "household" : "h24",
   "id" : "sillwise-windows",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Streak-free windows, inside and out. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email",
@@ -85,28 +130,48 @@
         "summary" : "We wash and treat conservatory roofs."
       }
     ],
-    "kind" : "form",
     "name" : "Sillwise Window Cleaning",
-    "party" : "Sillwise Window Cleaning",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Flat",
-          "Semi-detached",
-          "Terraced",
-          "Detached"
-        ],
-        "id" : "house",
-        "label" : "Your home",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "id" : "floors",
-        "label" : "Floors",
-        "style" : "count"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Flat",
+              "Semi-detached",
+              "Terraced",
+              "Detached"
+            ],
+            "id" : "house",
+            "label" : "Your home",
+            "style" : "choice"
+          },
+          {
+            "id" : "floors",
+            "label" : "Floors",
+            "style" : "count"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Sillwise Window Cleaning",
     "tagline" : "Streak-free windows, inside and out",
     "variants" : [
       {
@@ -118,5 +183,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

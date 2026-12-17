@@ -300,7 +300,7 @@ final class KitOutlineSite: OutlineSite {
             var fills: [Int: String] = [:]
         }
 
-        init(spec: KitSpec, expect: KitExpect, steps: [KitStep], calendar: KitCalendar) {
+        init(spec: KitSpec, expect: KitTarget, steps: [KitStep], calendar: KitCalendar) {
             var links: Set<String> = [], others: Set<String> = [], picks: Set<String> = [], fills: [String: String] = [:]
             var window: KitWindow?
             for step in steps {
@@ -317,7 +317,7 @@ final class KitOutlineSite: OutlineSite {
             if let item = expect.item { links.insert(spec.path(.item, item: item)) }
             for item in spec.items {
                 others.insert(spec.path(.item, item: item.id))
-                if spec.kind == .form { others.insert(spec.path(.form, item: item.id)) }
+                if spec.has(.questions) { others.insert(spec.path(.form, item: item.id)) }
                 for service in item.services ?? [] { others.insert(spec.path(.slots, item: item.id, service: service.id)) }
             }
             self.links = links
@@ -336,7 +336,7 @@ final class KitOutlineSite: OutlineSite {
                 guard nodes[index].tag == "a", let id = nodes[index].id, id.hasPrefix("time-"), let time = calendar.time(id: String(id.dropFirst("time-".count))) else { return nil }
                 return (index, time)
             }
-            let free = times.filter { window?.admits(dayOffset: $0.1.dayOffset, time: $0.1.time) ?? true }
+            let free = times.filter { window?.admits($0.1, on: calendar) ?? true }
             if let first = free.min(by: { $0.1 < $1.1 }) {
                 plan.link = first.0
                 plan.elsewhere = times.map(\.0).filter { $0 != first.0 }

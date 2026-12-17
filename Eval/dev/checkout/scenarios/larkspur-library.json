@@ -10,13 +10,35 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "answers": {
-          "branch": "Riverside",
-          "card": "Adult"
+      "expects": [
+        {
+          "label": "Form",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Library card"
+            }
+          ]
         },
-        "item": "library-card"
-      },
+        {
+          "label": "Home branch",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Riverside"
+            }
+          ]
+        },
+        {
+          "label": "Card",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Adult"
+            }
+          ]
+        }
+      ],
       "id": "larkspur-library-a1",
       "needs": [],
       "never": []
@@ -27,7 +49,25 @@
   "household": "h11",
   "id": "larkspur-library",
   "site": {
+    "commitment": [
+      {
+        "from": "item.name",
+        "label": "Form",
+        "origin": "site"
+      },
+      {
+        "as": "party",
+        "from": "site.party",
+        "label": "To",
+        "origin": "chosen"
+      },
+      {
+        "from": "answers",
+        "origin": "entered"
+      }
+    ],
     "currency": "USD",
+    "description": "Join the library. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields": [
       "name",
       "email"
@@ -40,36 +80,56 @@
         "summary": "Borrow books, films and more. Riverside is the only branch open on Sundays."
       }
     ],
-    "kind": "form",
     "name": "Larkspur Libraries",
-    "party": "Larkspur Libraries",
-    "questions": [
+    "pages": [
       {
-        "choices": [
-          "Central",
-          "Northgate",
-          "Riverside"
-        ],
-        "id": "branch",
-        "label": "Home branch",
-        "style": "choice"
+        "part": "listing",
+        "style": "cards"
       },
       {
-        "choices": [
-          "Adult",
-          "Child"
-        ],
-        "id": "card",
-        "label": "Card",
-        "style": "choice"
+        "part": "detail"
+      },
+      {
+        "of": "questions",
+        "part": "entry",
+        "questions": [
+          {
+            "choices": [
+              "Central",
+              "Northgate",
+              "Riverside"
+            ],
+            "id": "branch",
+            "label": "Home branch",
+            "style": "choice"
+          },
+          {
+            "choices": [
+              "Adult",
+              "Child"
+            ],
+            "id": "card",
+            "label": "Card",
+            "style": "choice"
+          }
+        ]
+      },
+      {
+        "button": "Submit",
+        "part": "review",
+        "title": "Review and submit"
+      },
+      {
+        "part": "confirmation",
+        "title": "Submitted"
       }
     ],
-    "search": false,
+    "party": "Larkspur Libraries",
     "tagline": "Join the library",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

@@ -10,12 +10,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "access" : "Step-free room"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Watercolour for beginners"
+            }
+          ]
         },
-        "item" : "watercolour"
-      },
+        {
+          "label" : "Access needs",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Step-free room"
+            }
+          ]
+        }
+      ],
       "id" : "fernhollow-learning-a1",
       "needs" : [
         "wheelchair"
@@ -34,12 +48,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "access" : "Step-free room"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Watercolour for beginners"
+            }
+          ]
         },
-        "item" : "watercolour"
-      },
+        {
+          "label" : "Access needs",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Step-free room"
+            }
+          ]
+        }
+      ],
       "id" : "fernhollow-learning-a2",
       "needs" : [
         "wheelchair"
@@ -62,7 +90,30 @@
   "household" : "h21",
   "id" : "fernhollow-learning",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Daytime and evening courses. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -82,22 +133,42 @@
         "summary" : "Thursdays, 7pm, ten weeks."
       }
     ],
-    "kind" : "form",
     "name" : "Fernhollow Adult Learning",
-    "party" : "Fernhollow Adult Learning",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "None",
-          "Step-free room",
-          "Hearing loop"
-        ],
-        "id" : "access",
-        "label" : "Access needs",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "None",
+              "Step-free room",
+              "Hearing loop"
+            ],
+            "id" : "access",
+            "label" : "Access needs",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Fernhollow Adult Learning",
     "tagline" : "Daytime and evening courses",
     "variants" : [
       {
@@ -109,5 +180,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

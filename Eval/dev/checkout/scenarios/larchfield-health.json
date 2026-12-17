@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "ground-floor",
-        "item" : "getting-in",
-        "value" : "Yes, every consulting room"
-      },
+      "expects" : [
+        {
+          "label" : "Ground-floor rooms",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Yes, every consulting room"
+            }
+          ]
+        }
+      ],
       "id" : "larchfield-health-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h15",
   "id" : "larchfield-health",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Your visit to the health centre. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "ground-floor",
             "label" : "Ground-floor rooms",
-            "value" : "Yes, every consulting room"
+            "value" : {
+              "text" : "Yes, every consulting room"
+            }
           },
           {
             "key" : "loop",
             "label" : "Hearing loop",
-            "value" : "At reception"
+            "value" : {
+              "text" : "At reception"
+            }
           }
         ],
         "id" : "getting-in",
@@ -59,7 +73,9 @@
           {
             "key" : "spaces",
             "label" : "Spaces",
-            "value" : "30, with 4 wider bays by the door"
+            "value" : {
+              "text" : "30, with 4 wider bays by the door"
+            }
           }
         ],
         "id" : "parking",
@@ -67,9 +83,17 @@
         "summary" : "Free parking for patients."
       }
     ],
-    "kind" : "answer",
     "name" : "Larchfield Health Centre",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Your visit to the health centre",
     "variants" : [
 
@@ -78,5 +102,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

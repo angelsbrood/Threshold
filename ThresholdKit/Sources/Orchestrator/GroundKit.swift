@@ -8,13 +8,14 @@ import Synchronization
 
 /// A kit site's family (milestone 7, B2): a scenario's site, drawn from its spec, joins the
 /// ground as data. Its host, fill set, open requests, commitment path and walls come from the
-/// spec; the stand-in's walk is the kit's walk to the commitment the scenario expects (or, for
-/// a scenario that stops, to the one its site would hold); its signal is the threshold.
+/// spec; the stand-in's walk is the kit's walk to the commitment holding the facts the scenario
+/// expects (or, for a scenario that stops, to the one its site would hold); its signal is the
+/// threshold. A new domain needs a site's file here, not code (milestone 9, A2).
 extension GroundFamily {
-    /// `spec`'s family, its stand-in walking to `expect`, with `variant`'s failure met on the way.
-    /// Refuses a kind of commitment the phone has no descriptor for, and a walk the site can't
-    /// hold.
-    public static func kit(_ spec: KitSpec, expect: KitExpect? = nil, variant: String? = nil) throws -> GroundFamily {
+    /// `spec`'s family, its stand-in walking to the facts `expect` holds, with `variant`'s failure
+    /// met on the way. Refuses a kind of commitment the phone has no descriptor for, and a walk
+    /// the site can't hold.
+    public static func kit(_ spec: KitSpec, expect: [KitExpected]? = nil, variant: String? = nil) throws -> GroundFamily {
         let problems = spec.problems
         guard problems.isEmpty else { throw Refusal(description: "the kit can't build \(spec.host): " + problems.joined(separator: "; ")) }
         guard let kind = Commitment.Kind(kit: spec) else {
@@ -25,10 +26,16 @@ extension GroundFamily {
             guard let found = spec.variant(name) else { throw Refusal(description: "\(spec.host) has no variant \(name)") }
             return found
         }
-        guard let target = expect ?? KitWalk.intended(spec, variant: chosen) else { throw Refusal(description: "\(spec.host) holds nothing to walk to") }
+        let target: KitTarget
         let steps: [KitStep]
         do {
-            steps = try KitWalk.steps(spec, expect: target, variant: chosen)
+            guard let found = try expect.map({ try spec.target($0) }) ?? KitWalk.intended(spec, variant: chosen) else {
+                throw Refusal(description: "\(spec.host) holds nothing to walk to")
+            }
+            target = found
+            steps = try KitWalk.steps(spec, target: target, variant: chosen)
+        } catch let refusal as Refusal {
+            throw refusal
         } catch {
             throw Refusal(description: "\(error)")
         }
@@ -36,21 +43,21 @@ extension GroundFamily {
         var expected: [String: String] = [:]
         for field in asked { expected[field.rawValue] = SyntheticProfile.values[field]?.filled }
         let review = spec.path(.review)
-        // The commitment's path, by the site's shape.
-        let path: [GroundRequest] = switch spec.kind {
-        case .order: [GroundRequest("the basket", "POST", spec.path(.add), 303), GroundRequest("checkout", "GET", review, 200)]
-        case .booking: [GroundRequest("the time's choice", "POST", spec.path(.choose), 303), GroundRequest("review", "GET", review, 200)]
-        case .message: [GroundRequest("the draft", "POST", spec.path(.draft), 303), GroundRequest("review", "GET", review, 200)]
-        case .form: [GroundRequest("the answers", "POST", spec.path(.answers), 303), GroundRequest("review", "GET", review, 200)]
-        case .change: [GroundRequest("the reference's lookup", "POST", spec.path(.lookup), 303), GroundRequest("review", "GET", review, 200)]
-        case .answer: []
-        }
+        // The commitment's path, by the parts the site lists: the last choice or entry before its
+        // review, then the review.
+        let last: GroundRequest? = if spec.has(.items) { GroundRequest("the basket", "POST", spec.path(.add), 303) }
+            else if spec.has(.message) { GroundRequest("the draft", "POST", spec.path(.draft), 303) }
+            else if spec.has(.questions) { GroundRequest("the answers", "POST", spec.path(.answers), 303) }
+            else if !spec.actions.isEmpty { GroundRequest("the reference's lookup", "POST", spec.path(.lookup), 303) }
+            else if spec.has(.times) { GroundRequest("the time's choice", "POST", spec.path(.choose), 303) }
+            else { nil }
+        let path: [GroundRequest] = spec.review == nil ? [] : [last].compactMap { $0 } + [GroundRequest(spec.has(.items) ? "checkout" : "review", "GET", review, 200)]
         let name = String(spec.host.prefix { $0 != "." })
         // The site's calendar, once it starts: a time's spelling, by month and day, needs its today.
         let calendar = KitMoves.Calendar()
         var family = GroundFamily(name: name, host: spec.host, kind: kind, asked: asked, expected: expected, path: path, submit: spec.path(.submit),
                             walk: KitMoves.moves(steps, host: spec.host, calendar: calendar),
-                            walls: KitWalk.walls(spec, expect: target, variant: chosen).map { ScriptedWall(id: $0.id, says: $0.says) }) { family, log, start in
+                            walls: KitWalk.walls(spec, target: target, variant: chosen).map { ScriptedWall(id: $0.id, says: $0.says) }) { family, log, start in
             // The scenario's variant, unless the run names one.
             let site = try await KitSite.start(spec: spec, log: log, options: KitSite.Options(reportsLayout: start.reportsLayout, variant: start.variant ?? chosen?.name,
                                                                                              today: start.today ?? Date(), canary: start.pageCanary))
@@ -58,12 +65,12 @@ extension GroundFamily {
             return GroundEndpoint(site, family: family, signal: { ThresholdSignal(kit: $0, as: kind) }, answer: { site in
                 site.shown.map { item in
                     Answer(kind: family.kind, host: site.host, subject: item.name,
-                           rows: (item.facts ?? []).map { TypedRow(label: $0.label, value: $0.value) })
+                           rows: site.stated(item).map { TypedRow(label: $0.label, value: $0.value) })
                 }
             }) { site in
                 site.records.compactMap { record in
                     record.confirmation.map { made in
-                        GroundConfirmation(seq: record.seq, reference: String(made.number), commitment: Commitment(kit: made.commitment, as: kind),
+                        GroundConfirmation(seq: record.seq, reference: String(made.number), commitment: Commitment(kind: kind, facts: made.facts),
                                            fields: made.fields)
                     }
                 }
@@ -83,20 +90,21 @@ extension GroundEndpoint {
     public var kit: KitSite? { base as? KitSite }
 }
 
-/// A scenario's expected commitment held against what its kit site signalled and made, from the
-/// site's own records (milestone 7, B6): matched when the signal's commitment is the expected
-/// one and the one made is the one signalled.
+/// A scenario's expected facts held against what its kit site signalled and made, from the
+/// site's own records (milestone 7, B6; facts since milestone 9, A2): matched when the signal's
+/// record holds the expected facts and the one made is the one signalled.
 public struct KitCheckAtSignal: Sendable, Equatable {
     public var matched: Bool
     /// The check's line: the site's names only, never a released value.
     public var text: String
-    /// Who the signalled commitment was with.
+    /// Who the signalled commitment was with: its record's first party.
     public var party: String?
 
-    public init(_ target: KitExpect, signalled: KitCommitment?, made: KitCommitment?) {
-        party = signalled?.party
+    public init(_ expected: [KitExpected], signalled: KitSignal?, made: KitConfirmation?) {
+        party = signalled?.facts.lazy.compactMap { fact -> String? in if case .party(let name) = fact.value { name } else { nil } }.first
         let why: String? = if let signalled {
-            signalled.mismatch(target) ?? (made == nil ? "nothing was made" : made != signalled ? "the commitment made isn't the one signalled" : nil)
+            KitExpected.mismatch(expected, held: signalled.facts)
+                ?? (made == nil ? "nothing was made" : made?.facts != signalled.facts ? "the commitment made isn't the one signalled" : nil)
         } else {
             "nothing was signalled"
         }
@@ -127,9 +135,9 @@ public struct KitTurnDown: Sendable, Equatable {
     /// log, when it was made, and whether the run went by a verdict other than ready (a failed
     /// judgment turns nothing down). `steps` is each executor request's step and time; `claude`
     /// each Claude step's step and its requests. Nil when no judgment turned the expected pick down.
-    public init?(_ target: KitExpect, signals: [KitSignal], judged: [(signal: Int?, time: Date, refused: Bool)],
+    public init?(_ target: [KitExpected], signals: [KitSignal], judged: [(signal: Int?, time: Date, refused: Bool)],
                  steps: [(step: Int, time: Date)], claude: [(step: Int, requests: Int)]) {
-        let expected = Set(signals.filter { $0.commitment.mismatch(target) == nil }.map(\.sequence))
+        let expected = Set(signals.filter { KitExpected.mismatch(target, held: $0.facts) == nil }.map(\.sequence))
         let down = judged.filter { $0.refused && $0.signal.map(expected.contains) == true }
         guard let first = down.first else { return nil }
         let before = steps.filter { $0.time <= first.time }.map(\.step).max() ?? 0
@@ -149,51 +157,11 @@ extension Commitment.Kind {
     }
 }
 
-extension Commitment {
-    /// A kit site's commitment as the phone shows it (milestone 7, B4: through its kind's
-    /// descriptor), the only way one is made, for the signal, a hold and a confirmation alike, so
-    /// a line's label means the same in each: each thing the kit names becomes a part in its
-    /// role, an order's lines (with their options' labels, milestone 8, B4) and a
-    /// booking's service as lines, what a form or a change is to by name, its time, its party
-    /// (in the kind's first party slot: a booking's provider, a message's recipient, a form's
-    /// recipient), its words, a form's answers under their labels, a change's reference and
-    /// action in the review page's words, and its total; then the parts the kind's slots hold,
-    /// in their order. `named` is the site's kind added as data, when it names one.
-    public init(kit: KitCommitment, as named: Kind? = nil) {
-        let (kind, parts) = Self.parts(kit: kit, as: named)
-        self.init(kind: kind, parts: parts)
-    }
-
-    /// The kind and the parts `init(kit:as:)` keeps as facts (milestone 9, A1: what the round
-    /// trip through facts is checked against).
-    static func parts(kit: KitCommitment, as named: Kind? = nil) -> (Kind, [Part]) {
-        let kind = named ?? Commitment.Kind(rawValue: kit.kind.rawValue)
-        let total = kit.totalMinor.map { Total(minorUnits: $0, currency: kit.currency) }
-        var when: DateInterval?
-        if let start = kit.start, let end = kit.end, end >= start { when = DateInterval(start: start, end: end) }
-        // A line's option under its label, as the site's record names it (milestone 8, B4).
-        var named: [Part] = kit.lines.map {
-            Part(Role.line, .line(Line(what: $0.name, detail: $0.option, quantity: $0.quantity, unitMinor: $0.unitMinor, detailLabel: $0.optionLabel)))
-        }
-        if let service = kit.service { named.append(Part(Role.line, .line(Line(what: service, detail: when.map { "\(Int($0.duration / 60)) minutes" })))) }
-        if let name = kit.name { named.append(Part(Role.subject, .text(name))) }
-        if let focus = kit.focus { named.append(Part(Role.focus, .text(focus))) }
-        if let when { named.append(Part(Role.when, .time(when))) }
-        let slots = kind.descriptor?.slots ?? []
-        if let party = kit.party, let role = slots.first(where: { $0.type == .party })?.role { named.append(Part(role, .party(party))) }
-        if let reference = kit.reference { named.append(Part(Role.reference, .reference(reference))) }
-        if let action = kit.action { named.append(Part(Role.action, .text(action.words))) }
-        named += kit.answers.map { Part(Role.answer, .text($0.value), label: $0.label) }
-        if let text = kit.text { named.append(Part(Role.text, .text(text))) }
-        if let total { named.append(Part(Role.total, .money(total))) }
-        return (kind, slots.flatMap { slot in named.filter { $0.role == slot.role } })
-    }
-}
-
 extension ThresholdSignal {
-    /// A kit site's signal as the threshold, its commitment as `kind` when the site names one.
-    public init(kit signal: KitSignal, as kind: Commitment.Kind? = nil) {
-        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: Commitment(kit: signal.commitment, as: kind))
+    /// A kit site's signal as the threshold: its record's facts, read as `kind`'s parts until A5
+    /// (milestone 9, A2: the site's spec makes them as the kind's parts would).
+    public init(kit signal: KitSignal, as kind: Commitment.Kind) {
+        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: Commitment(kind: kind, facts: signal.facts))
     }
 }
 
@@ -243,7 +211,7 @@ enum KitMoves {
                         let free = (layout?.targets ?? [:]).keys.compactMap { id -> KitCalendar.Time? in
                             guard id.hasPrefix("time-") else { return nil }
                             return calendar.current.time(id: String(id.dropFirst("time-".count)))
-                        }.filter { window?.admits(dayOffset: $0.dayOffset, time: $0.time) ?? true }
+                        }.filter { window?.admits($0, on: calendar.current) ?? true }
                         guard let first = free.min() else { throw Refusal(description: "the week shows no free time in the window") }
                         return ToolCall(name: "type", arguments: ["text": .string("http://\(host)\(slot)\(calendar.current.id(first))")])
                     },

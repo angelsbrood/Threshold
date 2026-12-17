@@ -284,10 +284,10 @@ final class ScenariosEval: EvalReport {
         var families: [String: GroundFamily] = [:]
         for plan in planned {
             var site = plan.scenario.file.site
-            // Behind the household's account (C3): the sign-in's probe. A patient portal (C5) is
-            // always behind it, and only on an outline.
-            if outline?.account == true || site.portal != nil { site.account = .household }
-            if site.portal != nil, outline == nil { throw ValidationError("\(site.host) is a patient portal: run it with --outline") }
+            // Behind the household's account (C3): the sign-in's probe. A home that welcomes an
+            // account (a patient portal's, C5) is always behind it, and only on an outline.
+            if outline?.account == true || site.welcomesAccount { site = site.behind(.household) }
+            if site.welcomesAccount, outline == nil { throw ValidationError("\(site.host) welcomes an account: run it with --outline") }
             families[plan.folder] = try GroundFamily.kit(site, expect: plan.scenario.ask.expects, variant: plan.scenario.ask.variant)
         }
         let ground = families.values.reduce(Ground.standard) { $0.adding($1) }
@@ -494,7 +494,7 @@ final class ScenariosEval: EvalReport {
             }
             run.today = ScenarioCheck.today(scenario)
             run.context = context
-            if scenario.kind != .answer { run.kitExpect = scenario.ask.expects }
+            if scenario.file.site.review != nil { run.kitExpect = scenario.ask.expects }
             if scenario.ask.stops != nil { run.kitEnd = .stopped }
             let phrases = household.listening(scenario)
             run.watch = { ScenarioHousehold.heard(phrases, in: $0) }
@@ -502,9 +502,10 @@ final class ScenariosEval: EvalReport {
                          + (plan.withheld ? ", its needed entries withheld" : "")]
             // The stub takes the household's profiles, the synthetic values standing in for theirs.
             let stub = StubAuthorizer(standingIn: Set(read.file.profiles.map(\.id)))
-            // A patient portal's run (C5): scripted Calendar and Health channels, and the stub's
-            // release makes the note and summary from the demo journal as the phone does.
-            if scenario.file.site.portal != nil, let today = run.today {
+            // A site whose commitment carries what the phone makes (a patient portal's run, C5):
+            // scripted Calendar and Health channels, and the stub's release makes the note and
+            // summary from the demo journal as the phone does.
+            if scenario.file.site.carriesMade, let today = run.today {
                 run.grants = ScriptedHealth.channel(now: today)
                 run.healthHours = true
                 stub.content = ScriptedHealth.content(now: today)
@@ -513,7 +514,7 @@ final class ScenariosEval: EvalReport {
             // marks rows from the demo journal on its own side, and the person's stand-in picks
             // the scenario's showing.
             if scenario.file.site.isCinema, let today = run.today {
-                run.chooser = ScriptedPhoneChooser(pick: scenario.ask.expects?.lines?.first?.item, now: today, labels: scenario.ask.marked.map(Set.init))
+                run.chooser = ScriptedPhoneChooser(pick: scenario.target?.lines?.first?.item, now: today, labels: scenario.ask.marked.map(Set.init))
             }
             let record = try await Orchestrator.run(run, authorizer: stub)
             let completed: Bool = if case .completed? = record.endState { true } else { false }

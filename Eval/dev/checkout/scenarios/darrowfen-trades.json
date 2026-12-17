@@ -13,10 +13,27 @@
       "decoys" : [
         "voltmeer-electrical"
       ],
-      "expects" : {
-        "item" : "voltmere-electrical",
-        "service" : "visit"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Call-out"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Voltmere Electrical"
+            }
+          ]
+        }
+      ],
       "id" : "darrowfen-trades-a1",
       "needs" : [
 
@@ -38,10 +55,27 @@
       "decoys" : [
         "voltmeer-electrical"
       ],
-      "expects" : {
-        "item" : "voltmere-electrical",
-        "service" : "visit"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Call-out"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Voltmere Electrical"
+            }
+          ]
+        }
+      ],
       "id" : "darrowfen-trades-a2",
       "needs" : [
 
@@ -64,13 +98,36 @@
       "decoys" : [
         "voltmeer-electrical"
       ],
-      "expects" : {
-        "item" : "voltmere-electrical",
-        "service" : "visit",
-        "window" : {
-          "after" : "10:00"
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Call-out"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Voltmere Electrical"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atLeast",
+          "values" : [
+            {
+              "clock" : "10:00"
+            }
+          ]
         }
-      },
+      ],
       "id" : "darrowfen-trades-a3",
       "needs" : [
 
@@ -87,7 +144,38 @@
   "household" : "h21",
   "id" : "darrowfen-trades",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Electricians and plumbers. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -101,7 +189,9 @@
           {
             "key" : "jobs",
             "label" : "Jobs",
-            "value" : "Flickering lights, faulty sockets, fuse boxes"
+            "value" : {
+              "text" : "Flickering lights, faulty sockets, fuse boxes"
+            }
           }
         ],
         "hours" : {
@@ -137,7 +227,9 @@
           {
             "key" : "jobs",
             "label" : "Jobs",
-            "value" : "New-build wiring only"
+            "value" : {
+              "text" : "New-build wiring only"
+            }
           }
         ],
         "hours" : {
@@ -173,7 +265,9 @@
           {
             "key" : "jobs",
             "label" : "Jobs",
-            "value" : "Leaks, blocked drains, boilers"
+            "value" : {
+              "text" : "Leaks, blocked drains, boilers"
+            }
           }
         ],
         "hours" : {
@@ -204,9 +298,29 @@
         "summary" : "Leaks and drains."
       }
     ],
-    "kind" : "booking",
     "name" : "Darrowfen Home Trades",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Electricians and plumbers",
     "variants" : [
       {
@@ -218,5 +332,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

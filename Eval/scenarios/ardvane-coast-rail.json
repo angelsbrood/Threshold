@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "months" : "2",
-          "reason" : "Off sick"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Freeze a season ticket"
+            }
+          ]
         },
-        "item" : "freeze-ticket"
-      },
+        {
+          "label" : "Why are you freezing it?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Off sick"
+            }
+          ]
+        },
+        {
+          "label" : "For how many months?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "2"
+            }
+          ]
+        }
+      ],
       "id" : "ardvane-coast-rail-a1",
       "needs" : [
         "signed-off"
@@ -38,7 +60,25 @@
   "household" : "h13",
   "id" : "ardvane-coast-rail",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Season tickets and travelcards. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -56,27 +96,47 @@
         "summary" : "Get money back when your train runs late."
       }
     ],
-    "kind" : "form",
     "name" : "Ardvane Coast Rail",
-    "party" : "Ardvane Coast Rail",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Off sick",
-          "Working from home",
-          "Something else"
-        ],
-        "id" : "reason",
-        "label" : "Why are you freezing it?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "id" : "months",
-        "label" : "For how many months?",
-        "style" : "count"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Off sick",
+              "Working from home",
+              "Something else"
+            ],
+            "id" : "reason",
+            "label" : "Why are you freezing it?",
+            "style" : "choice"
+          },
+          {
+            "id" : "months",
+            "label" : "For how many months?",
+            "style" : "count"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Ardvane Coast Rail",
     "tagline" : "Season tickets and travelcards",
     "variants" : [
 
@@ -85,5 +145,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

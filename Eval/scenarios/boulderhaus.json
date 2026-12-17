@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "sign-up",
-        "item" : "monthly-membership",
-        "value" : "$20, one-off"
-      },
+      "expects" : [
+        {
+          "label" : "Sign-up fee",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "$20, one-off"
+            }
+          ]
+        }
+      ],
       "id" : "boulderhaus-a1",
       "needs" : [
 
@@ -32,7 +38,11 @@
   "household" : "h13",
   "id" : "boulderhaus",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Bouldering walls in three towns. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -43,12 +53,16 @@
           {
             "key" : "sign-up",
             "label" : "Sign-up fee",
-            "value" : "$20, one-off"
+            "value" : {
+              "text" : "$20, one-off"
+            }
           },
           {
             "key" : "price",
             "label" : "Price",
-            "value" : "$52 a month"
+            "value" : {
+              "text" : "$52 a month"
+            }
           }
         ],
         "id" : "monthly-membership",
@@ -60,7 +74,9 @@
           {
             "key" : "sign-up",
             "label" : "Sign-up fee",
-            "value" : "$20, one-off"
+            "value" : {
+              "text" : "$20, one-off"
+            }
           }
         ],
         "id" : "ten-visit",
@@ -68,9 +84,17 @@
         "summary" : "Ten climbs, to use within a year."
       }
     ],
-    "kind" : "answer",
     "name" : "Boulderhaus Climbing",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Bouldering walls in three towns",
     "variants" : [
       {
@@ -82,5 +106,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

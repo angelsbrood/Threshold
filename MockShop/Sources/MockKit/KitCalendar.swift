@@ -124,6 +124,19 @@ public struct KitCalendar: Sendable {
         return format.string(from: day(offset))
     }
 
+    /// An instant as the site's pages state it: "Thursday 10 December, 10:00", in its zone.
+    public func named(_ at: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_GB")
+        format.timeZone = calendar.timeZone
+        format.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.timeZone = calendar.timeZone
+        clock.dateFormat = "HH:mm"
+        return format.string(from: at) + ", " + clock.string(from: at)
+    }
+
     /// Every time `hours` offers for a service of `minutes`, open or taken, in order: each one
     /// starting before closing, or where the hours say so, ending by it.
     public func times(_ hours: KitHours, minutes: Int) -> [Time] {

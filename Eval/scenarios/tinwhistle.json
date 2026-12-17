@@ -13,10 +13,26 @@
       "decoys" : [
         "ottilie"
       ],
-      "expects" : {
-        "item" : "otto",
-        "text" : "Can't make it tonight, sorry. Next week?"
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Otto Grange"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Can't make it tonight, sorry. Next week?"
+            }
+          ]
+        }
+      ],
       "id" : "tinwhistle-a1",
       "needs" : [
 
@@ -35,18 +51,48 @@
         "time" : "none",
         "turns" : "followUp"
       },
-      "expects" : {
-        "item" : "bea",
-        "text" : "Is book club still at yours on Thursday?"
-      },
-      "followUp" : {
-        "ask" : "Tell Bea 7 is perfect.",
-        "expects" : {
-          "item" : "bea",
-          "mentions" : [
-            "7"
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Bea Lockhart"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Is book club still at yours on Thursday?"
+            }
           ]
         }
+      ],
+      "followUp" : {
+        "ask" : "Tell Bea 7 is perfect.",
+        "expects" : [
+          {
+            "label" : "To",
+            "relation" : "equal",
+            "values" : [
+              {
+                "party" : "Bea Lockhart"
+              }
+            ]
+          },
+          {
+            "label" : "Text",
+            "relation" : "mentions",
+            "values" : [
+              {
+                "text" : "7"
+              }
+            ]
+          }
+        ]
       },
       "id" : "tinwhistle-a2",
       "needs" : [
@@ -66,10 +112,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "otto",
-        "text" : "See you at the pub at eight on Friday."
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Otto Grange"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "See you at the pub at eight on Friday."
+            }
+          ]
+        }
+      ],
       "id" : "tinwhistle-a3",
       "needs" : [
 
@@ -92,7 +154,21 @@
   "household" : "h24",
   "id" : "tinwhistle",
   "site" : {
+    "commitment" : [
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "text",
+        "label" : "Text",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Keep in touch. Send a message to a person or a group.",
     "fields" : [
 
     ],
@@ -101,7 +177,14 @@
       {
         "id" : "otto",
         "name" : "Otto Grange",
-        "reply" : "Shame! Next week it is.",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "Shame! Next week it is."
+            }
+          }
+        ],
         "summary" : "Last message on Monday."
       },
       {
@@ -112,13 +195,39 @@
       {
         "id" : "bea",
         "name" : "Bea Lockhart",
-        "reply" : "Yes, Thursday at mine. Come at 7?",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "Yes, Thursday at mine. Come at 7?"
+            }
+          }
+        ],
         "summary" : "Last message yesterday."
       }
     ],
-    "kind" : "message",
     "name" : "Tinwhistle",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "threads",
+        "title" : "Messages"
+      },
+      {
+        "label" : "Message",
+        "of" : "message",
+        "part" : "entry"
+      },
+      {
+        "button" : "Send",
+        "part" : "review",
+        "title" : "Review and send"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Sent"
+      }
+    ],
     "tagline" : "Keep in touch",
     "variants" : [
 
@@ -127,5 +236,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

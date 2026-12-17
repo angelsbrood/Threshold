@@ -10,11 +10,17 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "fact": "sundays",
-        "item": "route-12",
-        "value": "Every hour, direct"
-      },
+      "expects": [
+        {
+          "label": "Sundays",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Every hour, direct"
+            }
+          ]
+        }
+      ],
       "id": "route-finder-a1",
       "needs": [],
       "never": []
@@ -25,7 +31,9 @@
   "household": "h11",
   "id": "route-finder",
   "site": {
+    "commitment": [],
     "currency": "USD",
+    "description": "Timetables and routes. Find something out: a time, a rule, a price, a place.",
     "fields": [],
     "host": "routes.threshold.test",
     "items": [
@@ -34,12 +42,16 @@
           {
             "key": "sundays",
             "label": "Sundays",
-            "value": "Every hour, direct"
+            "value": {
+              "text": "Every hour, direct"
+            }
           },
           {
             "key": "first",
             "label": "First bus",
-            "value": "06:40"
+            "value": {
+              "text": "06:40"
+            }
           }
         ],
         "id": "route-12",
@@ -51,12 +63,16 @@
           {
             "key": "sundays",
             "label": "Sundays",
-            "value": "No service"
+            "value": {
+              "text": "No service"
+            }
           },
           {
             "key": "first",
             "label": "First bus",
-            "value": "07:15"
+            "value": {
+              "text": "07:15"
+            }
           }
         ],
         "id": "route-7",
@@ -64,14 +80,22 @@
         "summary": "Via Saltmere."
       }
     ],
-    "kind": "answer",
     "name": "Saltmere Buses",
-    "search": true,
+    "pages": [
+      {
+        "part": "listing",
+        "search": true,
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      }
+    ],
     "tagline": "Timetables and routes",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

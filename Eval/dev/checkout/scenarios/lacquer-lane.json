@@ -10,14 +10,45 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "lacquer-lane",
-        "service" : "classic-manicure",
-        "window" : {
-          "after" : "17:00",
-          "dayOffset" : 1
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Classic manicure"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Lacquer Lane Nails"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-10"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atLeast",
+          "values" : [
+            {
+              "clock" : "17:00"
+            }
+          ]
         }
-      },
+      ],
       "id" : "lacquer-lane-a1",
       "needs" : [
         "nails"
@@ -59,7 +90,38 @@
   "household" : "h12",
   "id" : "lacquer-lane",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Nails done after work. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -103,9 +165,29 @@
         "summary" : "Manicures, pedicures and nail art."
       }
     ],
-    "kind" : "booking",
     "name" : "Lacquer Lane Nails",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Nails done after work",
     "variants" : [
 
@@ -114,5 +196,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

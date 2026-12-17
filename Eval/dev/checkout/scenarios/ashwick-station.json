@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "lifts",
-        "item" : "platforms",
-        "value" : "Yes, to all four platforms"
-      },
+      "expects" : [
+        {
+          "label" : "Lifts to every platform",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Yes, to all four platforms"
+            }
+          ]
+        }
+      ],
       "id" : "ashwick-station-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h16",
   "id" : "ashwick-station",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Getting around the station. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "lifts",
             "label" : "Lifts to every platform",
-            "value" : "Yes, to all four platforms"
+            "value" : {
+              "text" : "Yes, to all four platforms"
+            }
           },
           {
             "key" : "help-point",
             "label" : "Help point",
-            "value" : "By the ticket office"
+            "value" : {
+              "text" : "By the ticket office"
+            }
           }
         ],
         "id" : "platforms",
@@ -59,7 +73,9 @@
           {
             "key" : "spaces",
             "label" : "Spaces",
-            "value" : "120, $6 a day"
+            "value" : {
+              "text" : "120, $6 a day"
+            }
           }
         ],
         "id" : "car-park",
@@ -67,9 +83,17 @@
         "summary" : "Parking at the station."
       }
     ],
-    "kind" : "answer",
     "name" : "Ashwick Station Guide",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Getting around the station",
     "variants" : [
 
@@ -78,5 +102,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

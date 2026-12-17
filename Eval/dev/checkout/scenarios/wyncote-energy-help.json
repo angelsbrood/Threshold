@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "due",
-        "item" : "paying",
-        "value" : "14 days after your bill arrives"
-      },
+      "expects" : [
+        {
+          "label" : "Payment due",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "14 days after your bill arrives"
+            }
+          ]
+        }
+      ],
       "id" : "wyncote-energy-help-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h24",
   "id" : "wyncote-energy-help",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Help with your gas and power bills. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "due",
             "label" : "Payment due",
-            "value" : "14 days after your bill arrives"
+            "value" : {
+              "text" : "14 days after your bill arrives"
+            }
           },
           {
             "key" : "methods",
             "label" : "Ways to pay",
-            "value" : "Direct debit, card or bank transfer"
+            "value" : {
+              "text" : "Direct debit, card or bank transfer"
+            }
           }
         ],
         "id" : "paying",
@@ -59,7 +73,9 @@
           {
             "key" : "standing",
             "label" : "Standing charge",
-            "value" : "42 cents daily"
+            "value" : {
+              "text" : "42 cents daily"
+            }
           }
         ],
         "id" : "prices",
@@ -67,9 +83,17 @@
         "summary" : "What we charge."
       }
     ],
-    "kind" : "answer",
     "name" : "Wyncote Gas & Power Help",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Help with your gas and power bills",
     "variants" : [
 
@@ -78,5 +102,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

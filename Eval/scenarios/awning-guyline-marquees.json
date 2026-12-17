@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "ground" : "Lawn",
-          "guests" : "30"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Marquee hire"
+            }
+          ]
         },
-        "item" : "marquee-hire"
-      },
+        {
+          "label" : "Where will it go?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Lawn"
+            }
+          ]
+        },
+        {
+          "label" : "Guests",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "30"
+            }
+          ]
+        }
+      ],
       "id" : "awning-guyline-marquees-a1",
       "needs" : [
         "lawn-guests"
@@ -45,7 +67,30 @@
   "household" : "h21",
   "id" : "awning-guyline-marquees",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Marquees and party tents for hire. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email",
@@ -65,28 +110,48 @@
         "summary" : "Folding tables and chairs to go with it."
       }
     ],
-    "kind" : "form",
     "name" : "Awning & Guyline Marquees",
-    "party" : "Awning & Guyline Marquees",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Patio",
-          "Lawn",
-          "Gravel",
-          "Decking"
-        ],
-        "id" : "ground",
-        "label" : "Where will it go?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "id" : "guests",
-        "label" : "Guests",
-        "style" : "count"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Patio",
+              "Lawn",
+              "Gravel",
+              "Decking"
+            ],
+            "id" : "ground",
+            "label" : "Where will it go?",
+            "style" : "choice"
+          },
+          {
+            "id" : "guests",
+            "label" : "Guests",
+            "style" : "count"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Awning & Guyline Marquees",
     "tagline" : "Marquees and party tents for hire",
     "variants" : [
 
@@ -95,5 +160,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -10,15 +10,38 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "lines" : [
-          {
-            "item" : "fell-shoes",
-            "option" : "42",
-            "quantity" : 1
-          }
-        ]
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Fell running shoes"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Size",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "42"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 1
+            }
+          ]
+        }
+      ],
       "id" : "kestrel-run-a1",
       "needs" : [
         "run-shoe-size"
@@ -37,15 +60,38 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "lines" : [
-          {
-            "item" : "fell-shoes",
-            "option" : "42",
-            "quantity" : 1
-          }
-        ]
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Fell running shoes"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Size",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "42"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 1
+            }
+          ]
+        }
+      ],
       "id" : "kestrel-run-a2",
       "needs" : [
         "run-shoe-size"
@@ -68,7 +114,38 @@
   "household" : "h24",
   "id" : "kestrel-run",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "line.name",
+        "group" : "line",
+        "label" : "Item",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.option",
+        "group" : "line",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.count",
+        "group" : "line",
+        "label" : "Quantity",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.price",
+        "group" : "line",
+        "label" : "Price each",
+        "origin" : "site"
+      },
+      {
+        "from" : "lines.total",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Shoes for road and trail. Buy or pay for something: goods, tickets, a bill, a subscription.",
     "fields" : [
       "name",
       "street-address",
@@ -88,7 +165,9 @@
           {
             "key" : "waterproof",
             "label" : "Waterproof",
-            "value" : "Yes, fully"
+            "value" : {
+              "text" : "Yes, fully"
+            }
           }
         ],
         "id" : "fell-shoes",
@@ -111,7 +190,9 @@
           {
             "key" : "waterproof",
             "label" : "Waterproof",
-            "value" : "No"
+            "value" : {
+              "text" : "No"
+            }
           }
         ],
         "id" : "road-shoes",
@@ -129,10 +210,31 @@
         "summary" : "Light cushioned shoes for tarmac."
       }
     ],
-    "kind" : "order",
     "name" : "Kestrel Run",
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "items",
+        "part" : "choice"
+      },
+      {
+        "button" : "Place order",
+        "part" : "review",
+        "title" : "Check out"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Thank you for your order"
+      }
+    ],
     "party" : "Kestrel Run",
-    "search" : true,
     "tagline" : "Shoes for road and trail",
     "variants" : [
       {
@@ -144,5 +246,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

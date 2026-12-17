@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "saturday",
-        "item" : "opening-hours",
-        "value" : "9am to 1pm"
-      },
+      "expects" : [
+        {
+          "label" : "Saturdays",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "9am to 1pm"
+            }
+          ]
+        }
+      ],
       "id" : "marsh-lane-pharmacy-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h21",
   "id" : "marsh-lane-pharmacy",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Prescriptions, advice and opening times. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "saturday",
             "label" : "Saturdays",
-            "value" : "9am to 1pm"
+            "value" : {
+              "text" : "9am to 1pm"
+            }
           },
           {
             "key" : "sunday",
             "label" : "Sundays",
-            "value" : "Closed"
+            "value" : {
+              "text" : "Closed"
+            }
           }
         ],
         "id" : "opening-hours",
@@ -59,7 +73,9 @@
           {
             "key" : "ready",
             "label" : "Ready to collect",
-            "value" : "Within two working days"
+            "value" : {
+              "text" : "Within two working days"
+            }
           }
         ],
         "id" : "repeat-prescriptions",
@@ -67,9 +83,17 @@
         "summary" : "Ordering your regular medicines."
       }
     ],
-    "kind" : "answer",
     "name" : "Marsh Lane Pharmacy",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Prescriptions, advice and opening times",
     "variants" : [
 
@@ -78,5 +102,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

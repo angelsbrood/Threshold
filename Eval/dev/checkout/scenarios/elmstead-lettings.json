@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "months" : "1",
-          "reason" : "Drop in income"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Ask for a rent break"
+            }
+          ]
         },
-        "item" : "rent-break"
-      },
+        {
+          "label" : "What's changed?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Drop in income"
+            }
+          ]
+        },
+        {
+          "label" : "For how many months?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "1"
+            }
+          ]
+        }
+      ],
       "id" : "elmstead-lettings-a1",
       "needs" : [
         "redundancy"
@@ -38,7 +60,25 @@
   "household" : "h16",
   "id" : "elmstead-lettings",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Homes to rent around Elmstead. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -56,27 +96,47 @@
         "summary" : "Tell us about something broken in your home."
       }
     ],
-    "kind" : "form",
     "name" : "Elmstead Lettings",
-    "party" : "Elmstead Lettings",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Drop in income",
-          "Ill health",
-          "Another reason"
-        ],
-        "id" : "reason",
-        "label" : "What's changed?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "id" : "months",
-        "label" : "For how many months?",
-        "style" : "count"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Drop in income",
+              "Ill health",
+              "Another reason"
+            ],
+            "id" : "reason",
+            "label" : "What's changed?",
+            "style" : "choice"
+          },
+          {
+            "id" : "months",
+            "label" : "For how many months?",
+            "style" : "count"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Elmstead Lettings",
     "tagline" : "Homes to rent around Elmstead",
     "variants" : [
 
@@ -85,5 +145,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

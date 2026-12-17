@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "collection-day",
-        "item" : "garden-waste",
-        "value" : "Every other Monday"
-      },
+      "expects" : [
+        {
+          "label" : "Collection day",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Every other Monday"
+            }
+          ]
+        }
+      ],
       "id" : "thornwick-bins-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h13",
   "id" : "thornwick-bins",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Bins, recycling and the tip. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "collection-day",
             "label" : "Collection day",
-            "value" : "Every other Monday"
+            "value" : {
+              "text" : "Every other Monday"
+            }
           },
           {
             "key" : "missed",
             "label" : "Missed bin",
-            "value" : "Report it within two working days"
+            "value" : {
+              "text" : "Report it within two working days"
+            }
           }
         ],
         "id" : "garden-waste",
@@ -59,7 +73,9 @@
           {
             "key" : "opening",
             "label" : "Opening hours",
-            "value" : "8am to 6pm, every day"
+            "value" : {
+              "text" : "8am to 6pm, every day"
+            }
           }
         ],
         "id" : "recycling-centre",
@@ -67,9 +83,17 @@
         "summary" : "Opening times for the tip."
       }
     ],
-    "kind" : "answer",
     "name" : "Thornwick Council Bins",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Bins, recycling and the tip",
     "variants" : [
 
@@ -78,5 +102,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

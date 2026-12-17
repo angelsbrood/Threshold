@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "payment-date",
-        "item" : "monthly-payments",
-        "value" : "The 15th of each month"
-      },
+      "expects" : [
+        {
+          "label" : "Payment date",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "The 15th of each month"
+            }
+          ]
+        }
+      ],
       "id" : "fernmoor-water-help-a1",
       "needs" : [
 
@@ -33,11 +39,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "payment-date",
-        "item" : "monthly-payments",
-        "value" : "The 15th of each month"
-      },
+      "expects" : [
+        {
+          "label" : "Payment date",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "The 15th of each month"
+            }
+          ]
+        }
+      ],
       "id" : "fernmoor-water-help-a2",
       "needs" : [
 
@@ -55,7 +67,11 @@
   "household" : "h14",
   "id" : "fernmoor-water-help",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Help with your water account. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -66,12 +82,16 @@
           {
             "key" : "payment-date",
             "label" : "Payment date",
-            "value" : "The 15th of each month"
+            "value" : {
+              "text" : "The 15th of each month"
+            }
           },
           {
             "key" : "moving",
             "label" : "Moving the date",
-            "value" : "Call us at least 10 days ahead"
+            "value" : {
+              "text" : "Call us at least 10 days ahead"
+            }
           }
         ],
         "id" : "monthly-payments",
@@ -83,7 +103,9 @@
           {
             "key" : "meter-fitting",
             "label" : "Meter fitting",
-            "value" : "Free, within six weeks"
+            "value" : {
+              "text" : "Free, within six weeks"
+            }
           }
         ],
         "id" : "water-meters",
@@ -91,9 +113,17 @@
         "summary" : "Fitting and reading a meter."
       }
     ],
-    "kind" : "answer",
     "name" : "Fernmoor Water Help",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Help with your water account",
     "variants" : [
       {
@@ -105,5 +135,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

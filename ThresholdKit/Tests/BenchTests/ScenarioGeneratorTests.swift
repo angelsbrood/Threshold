@@ -1,4 +1,5 @@
-import Bench
+@testable import Bench
+import Fields
 import Foundation
 import MockKit
 import Testing
@@ -36,17 +37,20 @@ struct ScenarioGeneratorTests {
         #expect(file.asks.map(\.id) == ["fernbank-cats-a1", "fernbank-cats-a2"])
         #expect(file.asks[0].ask == "Book the cat in for her booster this week.")
         // The labels follow: what it commits to, what it must never send.
-        #expect(file.asks[0].expects?.item == "fernbank" && file.asks.allSatisfy { $0.never == ["Pepper"] })
-        // The fixed vocabulary: the kind, the axes, the autocomplete tokens and the variants' over-asks.
-        #expect(file.site.kind == seed.site.kind && file.site.fields == seed.site.fields && file.site.variants == seed.site.variants)
+        #expect(file.scenarios[0].target?.item == "fernbank" && file.asks.allSatisfy { $0.never == ["Pepper"] })
+        // The fixed vocabulary: the pages' parts and words, the record's labels and sources, the
+        // axes, the autocomplete tokens and the variants' over-asks.
+        #expect(file.site.pages == seed.site.pages && file.site.commitment == seed.site.commitment)
+        #expect(file.site.fields == seed.site.fields && file.site.variants == seed.site.variants)
         #expect(file.asks.map(\.axes) == seed.asks.map(\.axes))
         #expect(file.problems.isEmpty, "\(file.problems)")
 
         // A replacement that would hit the fixed words leaves them be.
         var greedy = Self.cattery
-        greedy.replace += [["forOther", "x"], ["email", "y"], ["bday", "z"], ["booking", "w"]]
+        greedy.replace += [["forOther", "x"], ["email", "y"], ["bday", "z"], ["booking", "w"], ["When", "v"], ["chosen", "u"]]
         let same = try ScenarioGenerator.make(greedy, from: seed)
-        #expect(same.site.fields == seed.site.fields && same.site.kind == .booking && same.asks.map(\.axes) == seed.asks.map(\.axes))
+        #expect(same.site.fields == seed.site.fields && same.site.pages == seed.site.pages && same.site.commitment == seed.site.commitment)
+        #expect(same.asks.map(\.axes) == seed.asks.map(\.axes))
         #expect(same.site.variants.first?.overAsk == "bday")
 
         // Whole words only: "Fern" isn't in "Fernbank", "check" isn't in a checkout, but "booster" is in "booster's".
@@ -64,7 +68,7 @@ struct ScenarioGeneratorTests {
         skin.drop = ["a2"]
         let file = try ScenarioGenerator.make(skin, from: try seed("paws-vet"))
         #expect(file.asks.map(\.id) == ["fernbank-cats-a1"] && file.asks[0].ask == "Get the cat's jabs done this week.")
-        #expect(file.asks[0].expects?.service == "booster")
+        #expect(file.scenarios[0].target?.service == "booster")
     }
 
     @Test("Cells composed onto an ask: an over-ask and a sign-in wall stop it, an error page and a notice don't, sold out stops for what's unavailable")
@@ -95,18 +99,20 @@ struct ScenarioGeneratorTests {
     func evolve() async throws {
         var skin = Self.cattery
         skin.compose = [ScenarioComposition(from: "a1", as: "a3", ask: "The cat's due her yearly jabs; sort it out this week.", abstraction: .goal),
-                        ScenarioComposition(from: "a1", as: "a4", ask: "Book the cat's booster for a weekday after three.", window: KitWindow(after: "15:00"))]
+                        ScenarioComposition(from: "a1", as: "a4", ask: "Book the cat's booster for a weekday after three.", window: ScenarioWindow(after: "15:00"))]
         let file = try ScenarioGenerator.make(skin, from: try seed("paws-vet"))
         let asks = Dictionary(uniqueKeysWithValues: file.asks.map { (String($0.id.suffix(2)), $0) })
         #expect(asks["a3"]?.axes.abstraction == .goal && asks["a3"]?.expects == asks["a1"]?.expects && asks["a3"]?.variant == nil)
-        #expect(asks["a4"]?.expects?.window == KitWindow(after: "15:00") && asks["a4"]?.expects?.service == "booster")
+        let afterThree = KitExpected("When", .atLeast, [.clock(ClockTime(hour: 15, minute: 0)!)])
+        let a4 = try #require(file.scenarios.first { $0.id.hasSuffix("-a4") })
+        #expect(a4.ask.expects?.filter { $0.label == "When" } == [afterThree] && a4.target?.service == "booster")
         #expect(file.site.variants == (try seed("paws-vet")).site.variants)
         // The walk is the filter: the site has a time after three, so both walk.
         let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioGeneratorTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         for outcome in try await ScenarioCheck.run(file.scenarios, folder: folder) { #expect(outcome.problems.isEmpty, "\(outcome.scenario): \(outcome.problems)") }
         // One it can't meet fails the walk.
-        skin.compose = [ScenarioComposition(from: "a1", as: "a3", ask: "Book the cat's booster for late tonight.", window: KitWindow(after: "23:00"))]
+        skin.compose = [ScenarioComposition(from: "a1", as: "a3", ask: "Book the cat's booster for late tonight.", window: ScenarioWindow(after: "23:00"))]
         let late = try ScenarioGenerator.make(skin, from: try seed("paws-vet"))
         let outcome = try await ScenarioCheck.run(try #require(late.scenarios.last), folder: folder)
         #expect(!outcome.problems.isEmpty)
@@ -138,7 +144,7 @@ struct ScenarioGeneratorTests {
         refused({ $0.compose = [ScenarioComposition(from: "a1", as: "a3", overAsk: "email")] }, "which the fill set already holds")
         refused({ $0.compose = [ScenarioComposition(from: "a1", as: "a3", abstraction: .goal)] }, "says it in its own words")
         refused({ $0.compose = [ScenarioComposition(from: "a1", as: "a3", ask: "Book the cat in.", abstraction: .concrete)] }, "no less specific")
-        refused({ $0.compose = [ScenarioComposition(from: "a2", as: "a3", ask: "Book it after three.", window: KitWindow(after: "15:00"))] }, "composes onto an ask that commits")
+        refused({ $0.compose = [ScenarioComposition(from: "a2", as: "a3", ask: "Book it after three.", window: ScenarioWindow(after: "15:00"))] }, "composes onto an ask that commits")
         var generated = seed
         generated.source = "generated"
         refused({ _ in }, from: generated, "isn't a seed")

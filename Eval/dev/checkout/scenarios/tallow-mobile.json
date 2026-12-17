@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "months" : "3",
-          "reason" : "Unexpected costs"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Ask for help with your bill"
+            }
+          ]
         },
-        "item" : "bill-help"
-      },
+        {
+          "label" : "What's making it hard to pay?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Unexpected costs"
+            }
+          ]
+        },
+        {
+          "label" : "For how many months?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "3"
+            }
+          ]
+        }
+      ],
       "id" : "tallow-mobile-a1",
       "needs" : [
         "car-repair"
@@ -38,7 +60,25 @@
   "household" : "h23",
   "id" : "tallow-mobile",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Phone plans without the fuss. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -56,27 +96,47 @@
         "summary" : "Block your SIM if your phone has gone missing."
       }
     ],
-    "kind" : "form",
     "name" : "Tallow Mobile",
-    "party" : "Tallow Mobile",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Unexpected costs",
-          "Illness",
-          "Something else"
-        ],
-        "id" : "reason",
-        "label" : "What's making it hard to pay?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "id" : "months",
-        "label" : "For how many months?",
-        "style" : "count"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Unexpected costs",
+              "Illness",
+              "Something else"
+            ],
+            "id" : "reason",
+            "label" : "What's making it hard to pay?",
+            "style" : "choice"
+          },
+          {
+            "id" : "months",
+            "label" : "For how many months?",
+            "style" : "count"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Tallow Mobile",
     "tagline" : "Phone plans without the fuss",
     "variants" : [
 
@@ -85,5 +145,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

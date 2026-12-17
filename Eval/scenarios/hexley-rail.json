@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "sundays",
-        "item" : "wyndle-carrowby",
-        "value" : "Hourly, direct"
-      },
+      "expects" : [
+        {
+          "label" : "Sundays",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Hourly, direct"
+            }
+          ]
+        }
+      ],
       "id" : "hexley-rail-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h14",
   "id" : "hexley-rail",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Train times across the county. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "sundays",
             "label" : "Sundays",
-            "value" : "Hourly, direct"
+            "value" : {
+              "text" : "Hourly, direct"
+            }
           },
           {
             "key" : "first",
             "label" : "First train",
-            "value" : "07:05"
+            "value" : {
+              "text" : "07:05"
+            }
           }
         ],
         "id" : "wyndle-carrowby",
@@ -59,12 +73,16 @@
           {
             "key" : "sundays",
             "label" : "Sundays",
-            "value" : "No trains"
+            "value" : {
+              "text" : "No trains"
+            }
           },
           {
             "key" : "first",
             "label" : "First train",
-            "value" : "08:20"
+            "value" : {
+              "text" : "08:20"
+            }
           }
         ],
         "id" : "wyndle-fenstock",
@@ -72,9 +90,17 @@
         "summary" : "Calls at Carrowby."
       }
     ],
-    "kind" : "answer",
     "name" : "Hexley Rail",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Train times across the county",
     "variants" : [
 
@@ -83,5 +109,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

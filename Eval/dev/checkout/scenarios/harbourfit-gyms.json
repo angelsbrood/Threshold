@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "months" : "2",
-          "reason" : "Illness or injury"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Pause your membership"
+            }
+          ]
         },
-        "item" : "pause-membership"
-      },
+        {
+          "label" : "Why do you need a pause?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Illness or injury"
+            }
+          ]
+        },
+        {
+          "label" : "For how many months?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "2"
+            }
+          ]
+        }
+      ],
       "id" : "harbourfit-gyms-a1",
       "needs" : [
         "fever"
@@ -58,7 +80,25 @@
   "household" : "h14",
   "id" : "harbourfit-gyms",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Gyms around the harbour. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -76,27 +116,47 @@
         "summary" : "Move your membership to another club."
       }
     ],
-    "kind" : "form",
     "name" : "Harbourfit Gyms",
-    "party" : "Harbourfit Gyms",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Illness or injury",
-          "Money worries",
-          "Travel"
-        ],
-        "id" : "reason",
-        "label" : "Why do you need a pause?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "id" : "months",
-        "label" : "For how many months?",
-        "style" : "count"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Illness or injury",
+              "Money worries",
+              "Travel"
+            ],
+            "id" : "reason",
+            "label" : "Why do you need a pause?",
+            "style" : "choice"
+          },
+          {
+            "id" : "months",
+            "label" : "For how many months?",
+            "style" : "count"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Harbourfit Gyms",
     "tagline" : "Gyms around the harbour",
     "variants" : [
       {
@@ -108,5 +168,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

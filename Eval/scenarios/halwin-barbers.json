@@ -13,10 +13,27 @@
       "decoys" : [
         "halwen-sons"
       ],
-      "expects" : {
-        "item" : "halwin-sons",
-        "service" : "haircut"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Haircut"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Halwin & Sons"
+            }
+          ]
+        }
+      ],
       "id" : "halwin-barbers-a1",
       "needs" : [
         "barber"
@@ -38,13 +55,36 @@
       "decoys" : [
         "halwen-sons"
       ],
-      "expects" : {
-        "item" : "halwin-sons",
-        "service" : "haircut",
-        "window" : {
-          "after" : "16:00"
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Haircut"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Halwin & Sons"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atLeast",
+          "values" : [
+            {
+              "clock" : "16:00"
+            }
+          ]
         }
-      },
+      ],
       "id" : "halwin-barbers-a2",
       "needs" : [
         "barber"
@@ -66,7 +106,38 @@
   "household" : "h11",
   "id" : "halwin-barbers",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Every barber in Fleetwick. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -133,9 +204,29 @@
         "summary" : "Kids' cuts and skin fades."
       }
     ],
-    "kind" : "booking",
     "name" : "Fleetwick Barbers",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Every barber in Fleetwick",
     "variants" : [
 
@@ -144,5 +235,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

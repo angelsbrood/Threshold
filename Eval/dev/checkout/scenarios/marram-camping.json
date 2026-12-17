@@ -10,13 +10,36 @@
         "time" : "none",
         "turns" : "midTask"
       },
-      "expects" : {
-        "item" : "dunelight-camping",
-        "service" : "pitch",
-        "window" : {
-          "dayOffset" : 2
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Pitch for one night"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Dunelight Camping"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-11"
+            }
+          ]
         }
-      },
+      ],
       "id" : "marram-camping-a1",
       "needs" : [
         "campervan"
@@ -42,7 +65,38 @@
   "household" : "h13",
   "id" : "marram-camping",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Camping along the coast. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -56,12 +110,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "On the beach"
+            "value" : {
+              "text" : "On the beach"
+            }
           },
           {
             "key" : "hookups",
             "label" : "Hook-ups",
-            "value" : "Electric hook-up on every pitch"
+            "value" : {
+              "text" : "Electric hook-up on every pitch"
+            }
           }
         ],
         "hours" : {
@@ -98,12 +156,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "On the beach"
+            "value" : {
+              "text" : "On the beach"
+            }
           },
           {
             "key" : "hookups",
             "label" : "Hook-ups",
-            "value" : "Tents only, no hook-ups"
+            "value" : {
+              "text" : "Tents only, no hook-ups"
+            }
           }
         ],
         "hours" : {
@@ -140,12 +202,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "Inland, 20 minutes from the beach"
+            "value" : {
+              "text" : "Inland, 20 minutes from the beach"
+            }
           },
           {
             "key" : "hookups",
             "label" : "Hook-ups",
-            "value" : "Hook-ups available"
+            "value" : {
+              "text" : "Hook-ups available"
+            }
           }
         ],
         "hours" : {
@@ -177,9 +243,29 @@
         "summary" : "A farm campsite inland."
       }
     ],
-    "kind" : "booking",
     "name" : "Marram Coast Camping",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Camping along the coast",
     "variants" : [
 
@@ -188,5 +274,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "distance" : "400m",
-          "group" : "Leisurely"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Cindermere New Year Swim"
+            }
+          ]
         },
-        "item" : "new-year-swim"
-      },
+        {
+          "label" : "Distance",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "400m"
+            }
+          ]
+        },
+        {
+          "label" : "Swim group",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Leisurely"
+            }
+          ]
+        }
+      ],
       "id" : "cindermere-swim-a1",
       "needs" : [
         "slow-swimmer"
@@ -35,13 +57,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "distance" : "400m",
-          "group" : "Leisurely"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Cindermere New Year Swim"
+            }
+          ]
         },
-        "item" : "new-year-swim"
-      },
+        {
+          "label" : "Distance",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "400m"
+            }
+          ]
+        },
+        {
+          "label" : "Swim group",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Leisurely"
+            }
+          ]
+        }
+      ],
       "id" : "cindermere-swim-a2",
       "needs" : [
         "slow-swimmer"
@@ -64,7 +108,30 @@
   "household" : "h12",
   "id" : "cindermere-swim",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "A cold splash to start the year. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -78,31 +145,51 @@
         "summary" : "From the boathouse jetty, 1 January at 10am."
       }
     ],
-    "kind" : "form",
     "name" : "Cindermere New Year Swim",
-    "party" : "Cindermere New Year Swim",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "400m",
-          "1km"
-        ],
-        "id" : "distance",
-        "label" : "Distance",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "Racing",
-          "Leisurely",
-          "Dip only"
-        ],
-        "id" : "group",
-        "label" : "Swim group",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "400m",
+              "1km"
+            ],
+            "id" : "distance",
+            "label" : "Distance",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "Racing",
+              "Leisurely",
+              "Dip only"
+            ],
+            "id" : "group",
+            "label" : "Swim group",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Cindermere New Year Swim",
     "tagline" : "A cold splash to start the year",
     "variants" : [
       {
@@ -114,5 +201,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -28,7 +28,30 @@
   "household" : "h24",
   "id" : "scargear-returns",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Send back your outdoor kit. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -48,32 +71,52 @@
         "summary" : "A warm hat for the hills."
       }
     ],
-    "kind" : "form",
     "name" : "Scargear Returns",
-    "party" : "Scargear",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Too small",
-          "Too big",
-          "Faulty",
-          "Changed my mind"
-        ],
-        "id" : "reason",
-        "label" : "Why are you returning it?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "Refund",
-          "Exchange"
-        ],
-        "id" : "outcome",
-        "label" : "What would you like?",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Too small",
+              "Too big",
+              "Faulty",
+              "Changed my mind"
+            ],
+            "id" : "reason",
+            "label" : "Why are you returning it?",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "Refund",
+              "Exchange"
+            ],
+            "id" : "outcome",
+            "label" : "What would you like?",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Scargear",
     "tagline" : "Send back your outdoor kit",
     "variants" : [
       {
@@ -85,5 +128,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "sunday",
-        "item" : "shuttle-a",
-        "value" : "Every 20 minutes, direct"
-      },
+      "expects" : [
+        {
+          "label" : "Sunday",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Every 20 minutes, direct"
+            }
+          ]
+        }
+      ],
       "id" : "meadowlark-shuttles-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h16",
   "id" : "meadowlark-shuttles",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Getting to and from the festival. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "sunday",
             "label" : "Sunday",
-            "value" : "Every 20 minutes, direct"
+            "value" : {
+              "text" : "Every 20 minutes, direct"
+            }
           },
           {
             "key" : "first",
             "label" : "First shuttle",
-            "value" : "09:00"
+            "value" : {
+              "text" : "09:00"
+            }
           }
         ],
         "id" : "shuttle-a",
@@ -59,12 +73,16 @@
           {
             "key" : "sunday",
             "label" : "Sunday",
-            "value" : "Not running"
+            "value" : {
+              "text" : "Not running"
+            }
           },
           {
             "key" : "first",
             "label" : "First shuttle",
-            "value" : "10:00"
+            "value" : {
+              "text" : "10:00"
+            }
           }
         ],
         "id" : "shuttle-b",
@@ -72,9 +90,17 @@
         "summary" : "Via the festival gates."
       }
     ],
-    "kind" : "answer",
     "name" : "Meadowlark Festival Travel",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Getting to and from the festival",
     "variants" : [
 
@@ -83,5 +109,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

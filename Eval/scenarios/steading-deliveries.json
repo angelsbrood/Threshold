@@ -10,14 +10,44 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "action" : "move",
-        "reference" : "HD-6619",
-        "window" : {
-          "after" : "12:00",
-          "dayOffset" : 2
+      "expects" : [
+        {
+          "label" : "Reference",
+          "relation" : "equal",
+          "values" : [
+            {
+              "reference" : "HD-6619"
+            }
+          ]
+        },
+        {
+          "label" : "Change",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Move it"
+            }
+          ]
+        },
+        {
+          "label" : "New time",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-11"
+            }
+          ]
+        },
+        {
+          "label" : "New time",
+          "relation" : "atLeast",
+          "values" : [
+            {
+              "clock" : "12:00"
+            }
+          ]
         }
-      },
+      ],
       "id" : "steading-deliveries-a1",
       "needs" : [
 
@@ -54,7 +84,31 @@
   "household" : "h23",
   "id" : "steading-deliveries",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Booking",
+        "origin" : "site"
+      },
+      {
+        "as" : "reference",
+        "from" : "reference",
+        "label" : "Reference",
+        "origin" : "site"
+      },
+      {
+        "from" : "action",
+        "label" : "Change",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "time",
+        "label" : "New time",
+        "origin" : "chosen"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Manage your delivery. Change or cancel something already booked, ordered or held.",
     "fields" : [
       "email"
     ],
@@ -131,9 +185,47 @@
         "summary" : "A wardrobe, delivered and assembled."
       }
     ],
-    "kind" : "change",
     "name" : "Steading Furniture",
-    "search" : false,
+    "pages" : [
+      {
+        "lookup" : {
+          "button" : "Find booking",
+          "heading" : "Find your booking",
+          "missing" : "No booking found"
+        },
+        "part" : "listing",
+        "style" : "lookup",
+        "title" : "Manage a booking"
+      },
+      {
+        "actions" : [
+          {
+            "action" : "cancel",
+            "button" : "Cancel this booking",
+            "words" : "Cancel it"
+          },
+          {
+            "action" : "move",
+            "button" : "Change the time",
+            "words" : "Move it"
+          }
+        ],
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm change",
+        "part" : "review",
+        "title" : "Review your change"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Your change is confirmed"
+      }
+    ],
     "tagline" : "Manage your delivery",
     "variants" : [
       {
@@ -145,5 +237,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

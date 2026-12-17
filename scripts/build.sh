@@ -250,7 +250,8 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # The scenario's labels: the rows the seeded journal's trigger check marks, and the row picked.
     cinema=$repo/Eval/outlined/ostlemere-cinemas.json
     marks=$(python3 -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["asks"][0]["marked"]))' "$cinema")
-    picked=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["asks"][0]["expects"]["lines"][0]["item"])' "$cinema")
+    # The showing its expected facts choose, read through the cinema's own record.
+    picked=$("$bin" scenarios target "$cinema" --ask 0 | python3 -c 'import json,sys; print(json.load(sys.stdin)["lines"][0]["item"])')
     coproc "$bin" link serve --test --enroll $serving --out "$material" 2>"$material/server.txt"
     server=$!
     trap 'kill -INT $server 2>/dev/null; wait $server 2>/dev/null' EXIT

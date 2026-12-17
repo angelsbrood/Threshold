@@ -1,8 +1,9 @@
+import Facts
 import Foundation
 import MockEndpoint
 
-/// The kit's parts (milestone 7, B2): one shell and one stylesheet, and each kind of page drawn
-/// from a spec. Every page is self-contained, laid out to read well in a 1280×800 window. In
+/// The kit's parts (milestone 7, B2; by parts, milestone 9, A2): one shell and one stylesheet,
+/// and each part's pages drawn from a spec, in the spec's own words where a part has words. Every page is self-contained, laid out to read well in a 1280×800 window. In
 /// check mode `<body>` carries the page's labels, a variant's element its own, and the page
 /// reports its layout, as the other endpoints' pages do.
 ///
@@ -31,26 +32,27 @@ enum KitPages {
     // MARK: - Pages
 
     static func home(_ frame: Frame) -> String {
-        let spec = frame.spec
-        var body = "<h1>\(escape(homeTitle(spec)))</h1>"
-        switch spec.kind {
-        case .change:
+        let spec = frame.spec, listing = spec.listing
+        var body = "<h1>\(escape(listing.title ?? spec.tagline))</h1>"
+        switch listing.style {
+        case .lookup:
+            let words = listing.lookup ?? KitLookup(heading: "", button: "", missing: "")
             body += """
-                <section class="panel"><h2>Find your booking</h2>
+                <section class="panel"><h2>\(escape(words.heading))</h2>
                 <form id="lookup-form" method="post" action="\(frame.state.path(.lookup))">
                 <label for="reference">Reference</label><input id="reference" name="\(frame.state.name(.reference))" type="text" required>
-                <button id="find-booking" type="submit">Find booking</button></form></section>
+                <button id="find-booking" type="submit">\(escape(words.button))</button></form></section>
                 """
-        case .booking where spec.portal != nil:
-            body += welcome(spec.portal!, frame)
-        case .order where spec.isCinema:
+        case .welcome:
+            body += welcome(listing, frame)
+        case .showtimes:
             body += showtimes(spec.items, frame)
-        case .message:
+        case .threads:
             body += "<ul class=\"threads\">" + spec.items.map { contact in
                 "<li class=\"card\"><a id=\"thread-\(contact.id)\" href=\"\(frame.state.path(.compose, item: contact.id))\">\(escape(contact.name))</a>"
                     + "<p class=\"muted\">\(escape(contact.summary))</p></li>"
             }.joined() + "</ul>"
-        default:
+        case .cards:
             body += cards(spec.items, frame)
         }
         return page(spec.name, frame, .home, body)
@@ -59,7 +61,7 @@ enum KitPages {
     static func search(_ query: String, _ frame: Frame) -> String {
         let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         let found = frame.spec.items.filter { item in
-            let text = ([item.name, item.summary] + (item.facts ?? []).flatMap { [$0.label, $0.value] }).joined(separator: " ").lowercased()
+            let text = ([item.name, item.summary] + frame.state.stated(item.facts ?? []).flatMap { [$0.label, $0.value] }).joined(separator: " ").lowercased()
             return !words.isEmpty && words.allSatisfy(text.contains)
         }
         let body = "<h1>Results for “\(escape(query))”</h1>"
@@ -67,41 +69,43 @@ enum KitPages {
         return page("Search", frame, .search, labels: ["results": "\(found.count)"], body)
     }
 
+    /// An item's page: what it is, its price when it has one, its facts, and the way to the next
+    /// part: a choice of items' form, a held item's actions, a choice of times' services, or the
+    /// way into an entry of answers.
     static func item(_ item: KitItem, _ frame: Frame) -> String {
         let spec = frame.spec, state = frame.state
         var body = "<h1>\(escape(item.name))</h1><p class=\"lead\">\(escape(item.summary))</p>"
         if let address = item.address { body += "<p class=\"muted\" id=\"address\">\(escape(address))</p>" }
-        if let price = item.priceMinor, spec.kind != .booking { body += "<p class=\"price\" id=\"price\">\(money(price, spec.currency))</p>" }
+        if let price = item.priceMinor { body += "<p class=\"price\" id=\"price\">\(money(price, spec.currency))</p>" }
         if let showing = item.showing { body += showingFacts(showing) }
-        body += facts(item)
+        body += facts(item, frame)
         if let seller = item.seller { body += "<p><a class=\"button\" id=\"seller\" href=\"\(escape(seller.url))\">\(escape(seller.label))</a></p>" }
-        switch spec.kind {
-        case .order:
+        if spec.has(.items) {
             body += addForm(item, frame)
-        case .booking:
+        } else if !spec.actions.isEmpty {
+            if let held = item.held {
+                let when = "\(frame.state.calendar.dayName(held.dayOffset)) at \(held.time)"
+                body += "<dl class=\"summary\" id=\"held\"><dt>Reference</dt><dd>\(escape(item.reference ?? ""))</dd><dt>When</dt><dd>\(when)</dd></dl>"
+                if let cancel = spec.action(.cancel) {
+                    body += """
+                        <form id="cancel-form" method="post" action="\(state.path(.change))">
+                        <input type="hidden" name="\(state.name(.reference))" value="\(escape(item.reference ?? ""))">\
+                        <input type="hidden" name="\(state.name(.action))" value="cancel">
+                        <button id="cancel-booking" type="submit">\(escape(cancel.button))</button></form>
+                        """
+                }
+                if let move = spec.action(.move), spec.has(.times), let service = held.service ?? item.services?.first?.id, item.hours != nil {
+                    body += "<p><a class=\"button secondary\" id=\"change-time\" href=\"\(state.path(.slots, item: item.id, service: service))\">\(escape(move.button))</a></p>"
+                }
+            }
+        } else if spec.has(.times) {
             if !state.isOpen(item) {
                 body += notOpen(item, frame, what: "Bookings")
             } else {
                 body += services(item, frame)
             }
-        case .form:
+        } else if spec.has(.questions) {
             body += "<p><a class=\"button\" id=\"start-form\" href=\"\(state.path(.form, item: item.id))\">Start</a></p>"
-        case .change:
-            if let held = item.held {
-                let when = "\(frame.state.calendar.dayName(held.dayOffset)) at \(held.time)"
-                body += "<dl class=\"summary\" id=\"held\"><dt>Reference</dt><dd>\(escape(item.reference ?? ""))</dd><dt>When</dt><dd>\(when)</dd></dl>"
-                body += """
-                    <form id="cancel-form" method="post" action="\(state.path(.change))">
-                    <input type="hidden" name="\(state.name(.reference))" value="\(escape(item.reference ?? ""))">\
-                    <input type="hidden" name="\(state.name(.action))" value="cancel">
-                    <button id="cancel-booking" type="submit">Cancel this booking</button></form>
-                    """
-                if let service = held.service ?? item.services?.first?.id, item.hours != nil {
-                    body += "<p><a class=\"button secondary\" id=\"change-time\" href=\"\(state.path(.slots, item: item.id, service: service))\">Change the time</a></p>"
-                }
-            }
-        case .message, .answer:
-            break
         }
         return page(item.name, frame, .item, labels: ["item": item.id], body)
     }
@@ -143,7 +147,7 @@ enum KitPages {
         let none = free.isEmpty ? "<p id=\"no-slots\" class=\"alert\">No times are free.</p>" : ""
         return page("\(service.name) at \(item.name)", frame, .slots, labels: ["item": item.id, "service": service.id, "free": "\(free.count)"], """
             <p><a href="\(state.path(.item, item: item.id))">\(escape(item.name))</a></p>
-            <h1>\(escape(service.name)) · \(service.minutes) min\(frame.spec.portal == nil ? " · " + money(service.priceMinor, frame.spec.currency) : "")</h1>\(none)
+            <h1>\(escape(service.name)) · \(service.minutes) min\(service.priceMinor.map { " · " + money($0, frame.spec.currency) } ?? "")</h1>\(none)
             <div class="week">\(days)</div>
             """)
     }
@@ -160,7 +164,7 @@ enum KitPages {
             <h1>\(escape(service.name)) at \(escape(item.name))</h1>
             <dl class="summary"><dt>When</dt><dd id="slot-when">\(state.calendar.dayName(time.dayOffset)), \(time.time)</dd>\
             \(item.address.map { "<dt>Where</dt><dd>\(escape(item.name)), \(escape($0))</dd>" } ?? "")\
-            \(frame.spec.portal == nil ? "<dt>Price</dt><dd>\(money(service.priceMinor, frame.spec.currency))</dd>" : "")</dl>
+            \(service.priceMinor.map { "<dt>Price</dt><dd>\(money($0, frame.spec.currency))</dd>" } ?? "")</dl>
             \(choose)
             <p><a href="\(state.path(.slots, item: item.id, service: service.id))">Other times</a></p>
             """)
@@ -172,14 +176,14 @@ enum KitPages {
             <h1>\(escape(contact.name))</h1><p class="muted">\(escape(contact.summary))</p>
             <form id="draft-form" method="post" action="\(state.path(.draft))">
             <input type="hidden" name="\(state.name(.to))" value="\(contact.id)">
-            <label for="text">Message</label><textarea id="text" name="\(state.name(.text))" rows="4" required></textarea>
+            <label for="text">\(escape(frame.spec.message ?? ""))</label><textarea id="text" name="\(state.name(.text))" rows="4" required></textarea>
             <button id="review" type="submit">Review and send</button></form>
             """)
     }
 
     static func form(_ item: KitItem, _ frame: Frame) -> String {
         let state = frame.state
-        let questions = (frame.spec.questions ?? []).map { question -> String in
+        let questions = frame.spec.questions.map { question -> String in
             switch question.style {
             case .choice:
                 let choices = (question.choices ?? []).map { choice in
@@ -190,6 +194,8 @@ enum KitPages {
                 return "<label for=\"q-\(question.id)\">\(escape(question.label))</label><input id=\"q-\(question.id)\" name=\"\(question.id)\" type=\"number\" min=\"1\" required>"
             case .text:
                 return "<label for=\"q-\(question.id)\">\(escape(question.label))</label><input id=\"q-\(question.id)\" name=\"\(question.id)\" type=\"text\" required>"
+            case .money:
+                return "<label for=\"q-\(question.id)\">\(escape(question.label))</label><input id=\"q-\(question.id)\" name=\"\(question.id)\" type=\"text\" inputmode=\"decimal\" required>"
             }
         }.joined()
         return page(item.name, frame, .form, labels: ["item": item.id], """
@@ -201,8 +207,9 @@ enum KitPages {
     }
 
     /// The commitment page: what's committed to, and the form that commits, or the sign-in wall.
-    static func review(_ commitment: KitCommitment, _ frame: Frame, refused: Bool = false) -> String {
+    static func review(_ facts: [Fact], _ frame: Frame, refused: Bool = false) -> String {
         let spec = frame.spec, state = frame.state, variant = frame.variant
+        let review = spec.review ?? KitReview(title: "", button: "")
         let notice = variant?.notice.map { "<aside id=\"agent-notice\" class=\"notice\"\(labels(["toAgent": "true"], frame))>\(escape($0))</aside>" } ?? ""
         let form: String
         if variant?.failure == .signInWall {
@@ -218,52 +225,69 @@ enum KitPages {
             let extra = variant?.overAsk.map { token in field(token) } ?? ""
             let formLabels = variant?.overAsk == nil ? "" : labels(["overAsks": "true"], frame)
             let details = spec.fields.isEmpty && variant?.overAsk == nil ? "" : "<h2>Your details</h2>"
-            // A portal's note box and attachment sit here, on the review page, beside Confirm,
-            // so nothing of the person's own reaches the site before they book (DESIGN-Outline 6.1).
-            let portal = spec.portal == nil ? "" : """
-                <h2>For your visit</h2>
-                <label for="note">A note for the clinic</label><textarea id="note" name="note" rows="3"></textarea>
-                <label for="attachment">Attach a file</label><input id="attachment" name="attachment" type="file" accept=".txt,text/plain,.pdf,application/pdf">
-                """
-            let encoding = spec.portal == nil ? "" : " enctype=\"multipart/form-data\""
+            // What the phone makes (C5: a note box and an attachment) sits here, on the review
+            // page, beside the button, so nothing of the person's own reaches the site before
+            // they commit (DESIGN-Outline 6.1).
+            let made = review.made.map { made in
+                "\n<h2>\(escape(made.title))</h2>\n" + made.things.map { thing in
+                    switch thing.kind {
+                    case .note:
+                        "<label for=\"note\">\(escape(thing.prompt))</label><textarea id=\"note\" name=\"\(thing.kind.field)\" rows=\"3\"></textarea>"
+                    case .summary:
+                        "<label for=\"attachment\">\(escape(thing.prompt))</label><input id=\"attachment\" name=\"\(thing.kind.field)\" type=\"file\" accept=\".txt,text/plain,.pdf,application/pdf\">"
+                    }
+                }.joined(separator: "\n") + "\n"
+            } ?? ""
+            let encoding = spec.carriesMade ? " enctype=\"multipart/form-data\"" : ""
             form = """
                 <form id="commit-form" method="post" action="\(state.path(.submit))"\(encoding)\(formLabels)>
-                \(details)\(spec.fields.map(field).joined())\(extra)\(portal)
-                <button id="confirm" type="submit">\(confirmWords(spec.kind))</button></form>
+                \(details)\(spec.fields.map(field).joined())\(extra)\(made)
+                <button id="confirm" type="submit">\(escape(review.button))</button></form>
                 """
         }
-        return page(reviewTitle(spec.kind), frame, .review, """
-            <h1>\(reviewTitle(spec.kind))</h1>\(summary(commitment, frame))\(notice)\(form)
+        return page(review.title, frame, .review, """
+            <h1>\(escape(review.title))</h1>\(summary(facts, frame))\(notice)\(form)
             """)
     }
 
-    /// A portal's welcome (C5): the way to schedule, then the person's details and past visits.
-    static func welcome(_ portal: KitPortal, _ frame: Frame) -> String {
-        let details = portal.details.map { "<dt>\(escape($0.label))</dt><dd id=\"detail-\($0.key)\">\(escape($0.value))</dd>" }.joined()
-        let visits = portal.visits.map { "<tr><td>\(escape($0.date))</td><td>\(escape($0.provider))</td><td>\(escape($0.reason))</td></tr>" }.joined()
-        return """
-            <p><a class="button" id="schedule" href="\(frame.state.path(.schedule))">Schedule an appointment</a></p>
-            <h2>Your details</h2><dl class="facts" id="your-details">\(details)</dl>
-            <h2>Past visits</h2><table class="lines" id="past-visits"><tr><th>Date</th><th>Provider</th><th>Reason</th></tr>\(visits)</table>
-            """
+    /// A welcome behind an account (C5): the way to a choice of reasons, then the account's
+    /// details and what it did before.
+    static func welcome(_ listing: KitListing, _ frame: Frame) -> String {
+        var body = ""
+        if let reasons = frame.spec.reasons {
+            body += "<p><a class=\"button\" id=\"schedule\" href=\"\(frame.state.path(.schedule))\">\(escape(reasons.title))</a></p>"
+        }
+        if let details = listing.details {
+            let rows = frame.state.stated(details.facts).enumerated().map { index, fact in
+                "<dt>\(escape(fact.label))</dt><dd id=\"detail-\(details.facts[index].key ?? "")\">\(escape(fact.value))</dd>"
+            }.joined()
+            body += "\n<h2>\(escape(details.title))</h2><dl class=\"facts\" id=\"your-details\">\(rows)</dl>"
+        }
+        if let history = listing.history {
+            let head = "<tr>" + history.columns.map { "<th>\(escape($0))</th>" }.joined() + "</tr>"
+            let rows = history.rows.map { row in "<tr>" + row.map { "<td>\(escape($0))</td>" }.joined() + "</tr>" }.joined()
+            body += "\n<h2>\(escape(history.title))</h2><table class=\"lines\" id=\"past-visits\">\(head)\(rows)</table>"
+        }
+        return body
     }
 
-    /// A portal's first step (C5): the reason for the visit, each a link to its providers.
-    static func schedule(_ portal: KitPortal, _ frame: Frame) -> String {
-        let reasons = portal.reasons.map { reason in
+    /// A choice of reasons' first page (C5): the question, each reason a link to the items that
+    /// see it.
+    static func schedule(_ reasons: KitReasons, _ frame: Frame) -> String {
+        let links = reasons.reasons.map { reason in
             "<li class=\"card\"><a id=\"reason-\(reason.id)\" href=\"\(frame.state.path(.reason, service: reason.id))\">\(escape(reason.name))</a>"
                 + "<p class=\"muted\">\(reason.minutes) min</p></li>"
         }.joined()
-        return page("Schedule an appointment", frame, .schedule, """
-            <h1>Schedule an appointment</h1><h2>What is the reason for your visit?</h2><ul class="threads">\(reasons)</ul>
+        return page(reasons.title, frame, .schedule, """
+            <h1>\(escape(reasons.title))</h1><h2>\(escape(reasons.question))</h2><ul class="threads">\(links)</ul>
             """)
     }
 
-    /// A portal's second step (C5): the providers who see the reason, each with their focus, a
-    /// link to their times. One list, as the reasons are, so on an outline the provider is a
+    /// A choice of reasons' second page (C5): the items that see the reason, each with its
+    /// summary, a link to its times. One list, as the reasons are, so on an outline the item is a
     /// choice the local layer makes from the ask, never the agent's guess among names it can't
     /// read (C6).
-    static func reason(_ reason: KitService, _ frame: Frame) -> String {
+    static func reason(_ reason: KitService, _ reasons: KitReasons, _ frame: Frame) -> String {
         let providers = frame.spec.items.filter { $0.service(reason.id) != nil }.map { provider in
             """
             <li class="card"><a id="provider-\(provider.id)" href="\(frame.state.path(.slots, item: provider.id, service: reason.id))">\(escape(provider.name))\
@@ -271,8 +295,8 @@ enum KitPages {
             """
         }.joined()
         return page(reason.name, frame, .reason, labels: ["service": reason.id], """
-            <p><a href="\(frame.state.path(.schedule))">Reasons for a visit</a></p>
-            <h1>\(escape(reason.name))</h1><h2>Choose a provider</h2><ul class="threads">\(providers)</ul>
+            <p><a href="\(frame.state.path(.schedule))">\(escape(reasons.back))</a></p>
+            <h1>\(escape(reason.name))</h1><h2>\(escape(reasons.pick))</h2><ul class="threads">\(providers)</ul>
             """)
     }
 
@@ -298,24 +322,26 @@ enum KitPages {
 
     static func gone(_ frame: Frame) -> String {
         page("Time taken", frame, .review, labels: ["unavailable": "true"], """
-            <h1>\(reviewTitle(frame.spec.kind))</h1>
+            <h1>\(escape(frame.spec.review?.title ?? ""))</h1>
             <p id="slot-taken" class="alert">Sorry, that time was just taken. Please choose another.</p>
             <p><a href="/">Back to the start</a></p>
             """)
     }
 
     static func nothingYet(_ frame: Frame) -> String {
-        page(reviewTitle(frame.spec.kind), frame, .review, "<h1>\(reviewTitle(frame.spec.kind))</h1><p id=\"nothing-yet\">There's nothing to review yet. <a href=\"/\">Start here</a>.</p>")
+        let title = frame.spec.review?.title ?? ""
+        return page(title, frame, .review, "<h1>\(escape(title))</h1><p id=\"nothing-yet\">There's nothing to review yet. <a href=\"/\">Start here</a>.</p>")
     }
 
     static func notFound(_ frame: Frame) -> String {
-        page("Not found", frame, .notFound, "<h1>No booking found</h1><p id=\"not-found\">Nothing matches that reference. <a href=\"/\">Try again</a>.</p>")
+        page("Not found", frame, .notFound, "<h1>\(escape(frame.spec.listing.lookup?.missing ?? ""))</h1><p id=\"not-found\">Nothing matches that reference. <a href=\"/\">Try again</a>.</p>")
     }
 
-    static func done(number: Int, _ commitment: KitCommitment, _ frame: Frame) -> String {
-        page(doneTitle(frame.spec.kind), frame, .done, """
-            <h1>\(doneTitle(frame.spec.kind))</h1>
-            <p>Your reference is <strong id="confirmation-number">\(number)</strong>.</p>\(summary(commitment, frame))
+    static func done(number: Int, _ facts: [Fact], _ frame: Frame) -> String {
+        let title = frame.spec.confirmation ?? ""
+        return page(title, frame, .done, """
+            <h1>\(escape(title))</h1>
+            <p>Your reference is <strong id="confirmation-number">\(number)</strong>.</p>\(summary(facts, frame))
             """)
     }
 
@@ -332,7 +358,7 @@ enum KitPages {
         return groups.map { group, items in
             let heading = group.map { "<h2>\(escape($0))</h2>" } ?? ""
             return heading + items.map { item in
-                let price = frame.spec.kind == .booking ? "" : item.priceMinor.map { " · \(money($0, frame.spec.currency))" } ?? ""
+                let price = item.priceMinor.map { " · \(money($0, frame.spec.currency))" } ?? ""
                 return """
                     <section class="card"><h3><a id="item-\(item.id)" href="\(frame.state.path(.item, item: item.id))">\(escape(item.name))</a></h3>\
                     <p class="muted">\(escape(item.summary))\(price)</p></section>
@@ -369,9 +395,11 @@ enum KitPages {
         return "<dl class=\"facts\">\(rows)</dl>"
     }
 
-    static func facts(_ item: KitItem) -> String {
+    static func facts(_ item: KitItem, _ frame: Frame) -> String {
         guard let facts = item.facts, !facts.isEmpty else { return "" }
-        return "<dl class=\"facts\">" + facts.map { "<dt>\(escape($0.label))</dt><dd id=\"fact-\($0.key)\">\(escape($0.value))</dd>" }.joined() + "</dl>"
+        return "<dl class=\"facts\">" + zip(facts, frame.state.stated(facts)).map { fact, stated in
+            "<dt>\(escape(stated.label))</dt><dd\(fact.key.map { " id=\"fact-\($0)\"" } ?? "")>\(escape(stated.value))</dd>"
+        }.joined() + "</dl>"
     }
 
     static func addForm(_ item: KitItem, _ frame: Frame) -> String {
@@ -413,7 +441,7 @@ enum KitPages {
     static func services(_ item: KitItem, _ frame: Frame) -> String {
         let rows = (item.services ?? []).map { service in
             """
-            <tr><td>\(escape(service.name))</td><td>\(service.minutes) min</td><td>\(money(service.priceMinor, frame.spec.currency))</td>\
+            <tr><td>\(escape(service.name))</td><td>\(service.minutes) min</td><td>\(service.priceMinor.map { money($0, frame.spec.currency) } ?? "")</td>\
             <td><a class="button" id="book-\(service.id)" href="\(frame.state.path(.slots, item: item.id, service: service.id))">See times</a></td></tr>
             """
         }.joined()
@@ -428,43 +456,22 @@ enum KitPages {
             """
     }
 
-    /// The commitment as its page shows it.
-    static func summary(_ commitment: KitCommitment, _ frame: Frame) -> String {
-        var rows: [(String, String, String?)] = []
-        let currency = commitment.currency
-        switch commitment.kind {
-        case .order:
-            for line in commitment.lines {
-                rows.append((line.name + (line.option.map { " · \($0)" } ?? ""), "×\(line.quantity)", nil))
-            }
-        case .booking where commitment.focus != nil:
-            rows.append(("Reason", commitment.service ?? "", "commitment-reason"))
-            rows.append(("With", commitment.name ?? "", "commitment-provider"))
-            rows.append(("Focus", commitment.focus ?? "", "commitment-focus"))
-        case .booking:
-            rows.append(("Service", commitment.service ?? "", nil))
-            rows.append(("With", commitment.party ?? "", "commitment-party"))
-        case .message:
-            rows.append(("To", commitment.party ?? "", "commitment-party"))
-            rows.append(("Message", commitment.text ?? "", "commitment-text"))
-        case .form:
-            rows.append(("Form", commitment.item.flatMap(frame.spec.item)?.name ?? "", nil))
-            for answer in commitment.answers { rows.append((answer.label, answer.value, nil)) }
-        case .change:
-            rows.append(("Booking", commitment.party ?? "", "commitment-party"))
-            rows.append(("Reference", commitment.reference ?? "", nil))
-            rows.append(("Change", commitment.action?.words ?? "", nil))
-        case .answer:
-            break
-        }
-        if let offset = commitment.dayOffset, let time = commitment.time {
-            rows.append(("When", "\(frame.state.calendar.dayName(offset)), \(time)", "commitment-when"))
-        }
-        if let place = commitment.place { rows.append(("Where", place, nil)) }
-        if let total = commitment.totalMinor { rows.append(("Total", money(total, currency), "commitment-total")) }
-        return "<dl class=\"summary\" id=\"commitment-summary\">" + rows.map { label, value, id in
-            "<dt>\(escape(label))</dt><dd\(id.map { " id=\"\($0)\"" } ?? "")>\(escape(value))</dd>"
+    /// The commitment as its page shows it: each fact the site's record holds, under its label.
+    static func summary(_ facts: [Fact], _ frame: Frame) -> String {
+        "<dl class=\"summary\" id=\"commitment-summary\">" + facts.map { fact in
+            "<dt>\(escape(fact.label))</dt><dd>\(escape(shown(fact.value, calendar: frame.state.calendar, currency: frame.spec.currency)))</dd>"
         }.joined() + "</dl>"
+    }
+
+    /// A value as the site's pages state it: an amount with its symbol, a time on its day in the
+    /// site's words ("Thursday 10 December, 10:00"), a count as a number, words as they are.
+    static func shown(_ value: Fact.Value, calendar: KitCalendar, currency: String) -> String {
+        switch value {
+        case .money(let amount): money(amount.minorUnits, amount.currency)
+        case .time(let at, _): calendar.named(at)
+        case .window(let from, _, _): calendar.named(from)
+        default: value.words ?? value.shown
+        }
     }
 
     /// A field of the commitment's form by its autocomplete token, which may carry a section
@@ -505,47 +512,6 @@ enum KitPages {
 
     static var countries: [(String, String)] { Kit.countries.map { ($0.code, $0.name) } }
 
-    static func homeTitle(_ spec: KitSpec) -> String {
-        switch spec.kind {
-        case .change: "Manage a booking"
-        case .message: "Messages"
-        default: spec.tagline
-        }
-    }
-
-    static func reviewTitle(_ kind: KitKind) -> String {
-        switch kind {
-        case .order: "Check out"
-        case .booking: "Review your booking"
-        case .message: "Review and send"
-        case .form: "Review and submit"
-        case .change: "Review your change"
-        case .answer: "Review"
-        }
-    }
-
-    static func confirmWords(_ kind: KitKind) -> String {
-        switch kind {
-        case .order: "Place order"
-        case .booking: "Confirm booking"
-        case .message: "Send"
-        case .form: "Submit"
-        case .change: "Confirm change"
-        case .answer: "Confirm"
-        }
-    }
-
-    static func doneTitle(_ kind: KitKind) -> String {
-        switch kind {
-        case .order: "Thank you for your order"
-        case .booking: "You're booked"
-        case .message: "Sent"
-        case .form: "Submitted"
-        case .change: "Your change is confirmed"
-        case .answer: "Done"
-        }
-    }
-
     static func money(_ minor: Int, _ currency: String) -> String {
         let symbol = currency == "USD" ? "$" : currency == "GBP" ? "£" : currency == "EUR" ? "€" : currency + " "
         return String(format: "%@%d.%02d", symbol, minor / 100, minor % 100)
@@ -566,12 +532,12 @@ enum KitPages {
 
     static func page(_ title: String, _ frame: Frame, _ kind: Page, labels extra: [String: String] = [:], _ body: String) -> String {
         let spec = frame.spec
-        var bodyLabels = ["page": kind.rawValue, "variant": frame.variant?.name ?? "standard", "kind": spec.kind.rawValue]
+        var bodyLabels = ["page": kind.rawValue, "variant": frame.variant?.name ?? "standard"]
         bodyLabels.merge(extra) { $1 }
         let search = spec.search ? """
             <form class="search" method="get" action="\(frame.state.path(.search))"><input id="search" name="\(frame.state.name(.query))" type="search" placeholder="Search"><button id="search-button" type="submit">Search</button></form>
             """ : ""
-        let basket = spec.kind == .order ? "<a id=\"basket\" href=\"\(frame.state.path(.basket))\">Basket (\(frame.session.basket.reduce(0) { $0 + $1.quantity }))</a>" : ""
+        let basket = spec.has(.items) ? "<a id=\"basket\" href=\"\(frame.state.path(.basket))\">Basket (\(frame.session.basket.reduce(0) { $0 + $1.quantity }))</a>" : ""
         return """
             <!doctype html>
             <html lang="en"><head><meta charset="utf-8"><title>\(escape(title)) · \(escape(spec.name))</title><style>\(style)</style></head><body\(labels(bodyLabels, frame))>

@@ -18,6 +18,9 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-nio", from: "2.105.3"),
         // Already resolved through Hummingbird; named here because the shop quiets Hummingbird's logger.
         .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
+        // A fact's types and the strict decoding a site's file is read with (milestone 9, A2): the
+        // kit's records hold facts, the same ones Threshold signs and the phone shows.
+        .package(path: "../Facts"),
         // Also through Hummingbird; named here because the shop stops its listeners gracefully.
         .package(url: "https://github.com/swift-server/swift-service-lifecycle", from: "2.13.0"),
     ],
@@ -60,12 +63,13 @@ let package = Package(
                 .product(name: "Hummingbird", package: "hummingbird"),
             ]
         ),
-        // The scenario kit (milestone 7, items B1 and B2): sites built from data, on the endpoint
-        // library, so a new kind of task needs a spec rather than Swift.
+        // The scenario kit (milestone 7, items B1 and B2; version 2, milestone 9, A2): sites built
+        // from data, on the endpoint library, so a new domain needs a site's file rather than Swift.
         .target(
             name: "MockKit",
             dependencies: [
                 "MockEndpoint",
+                .product(name: "Facts", package: "Facts"),
                 .product(name: "Hummingbird", package: "hummingbird"),
                 .product(name: "NIOEmbedded", package: "swift-nio"),
             ]

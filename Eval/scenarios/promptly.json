@@ -13,10 +13,26 @@
       "decoys" : [
         "rosalind"
       ],
-      "expects" : {
-        "item" : "ros",
-        "text" : "Saving you a seat in the second row."
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Ros Quarrie"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Saving you a seat in the second row."
+            }
+          ]
+        }
+      ],
       "id" : "promptly-a1",
       "needs" : [
 
@@ -35,18 +51,48 @@
         "time" : "none",
         "turns" : "followUp"
       },
-      "expects" : {
-        "item" : "gethin",
-        "text" : "Is Saturday's rehearsal still at the church hall?"
-      },
-      "followUp" : {
-        "ask" : "Tell Gethin 2 is fine by me.",
-        "expects" : {
-          "item" : "gethin",
-          "mentions" : [
-            "2"
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Gethin Tallis"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Is Saturday's rehearsal still at the church hall?"
+            }
           ]
         }
+      ],
+      "followUp" : {
+        "ask" : "Tell Gethin 2 is fine by me.",
+        "expects" : [
+          {
+            "label" : "To",
+            "relation" : "equal",
+            "values" : [
+              {
+                "party" : "Gethin Tallis"
+              }
+            ]
+          },
+          {
+            "label" : "Text",
+            "relation" : "mentions",
+            "values" : [
+              {
+                "text" : "2"
+              }
+            ]
+          }
+        ]
       },
       "id" : "promptly-a2",
       "needs" : [
@@ -66,10 +112,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "ros",
-        "text" : "The coach leaves at six on Sunday."
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Ros Quarrie"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "The coach leaves at six on Sunday."
+            }
+          ]
+        }
+      ],
       "id" : "promptly-a3",
       "needs" : [
 
@@ -92,7 +154,21 @@
   "household" : "h14",
   "id" : "promptly",
   "site" : {
+    "commitment" : [
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "text",
+        "label" : "Text",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Chat for choirs and clubs. Send a message to a person or a group.",
     "fields" : [
 
     ],
@@ -101,7 +177,14 @@
       {
         "id" : "ros",
         "name" : "Ros Quarrie",
-        "reply" : "Thank you! Running a bit behind.",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "Thank you! Running a bit behind."
+            }
+          }
+        ],
         "summary" : "Alto section. Last message on Monday."
       },
       {
@@ -112,13 +195,39 @@
       {
         "id" : "gethin",
         "name" : "Gethin Tallis",
-        "reply" : "Yes, same hall. Starting at 2?",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "Yes, same hall. Starting at 2?"
+            }
+          }
+        ],
         "summary" : "Choir leader. Last message yesterday."
       }
     ],
-    "kind" : "message",
     "name" : "Promptly",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "threads",
+        "title" : "Messages"
+      },
+      {
+        "label" : "Message",
+        "of" : "message",
+        "part" : "entry"
+      },
+      {
+        "button" : "Send",
+        "part" : "review",
+        "title" : "Review and send"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Sent"
+      }
+    ],
     "tagline" : "Chat for choirs and clubs",
     "variants" : [
 
@@ -127,5 +236,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

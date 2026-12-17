@@ -13,12 +13,26 @@
       "decoys" : [
         "penhallow-road"
       ],
-      "expects" : {
-        "item" : "penhallow-cousins",
-        "mentions" : [
-          "landed"
-        ]
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Penhallow cousins"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "mentions",
+          "values" : [
+            {
+              "text" : "landed"
+            }
+          ]
+        }
+      ],
       "id" : "folk-and-kin-a1",
       "needs" : [
 
@@ -35,7 +49,21 @@
   "household" : "h12",
   "id" : "folk-and-kin",
   "site" : {
+    "commitment" : [
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "text",
+        "label" : "Text",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Family group chats. Send a message to a person or a group.",
     "fields" : [
 
     ],
@@ -52,9 +80,28 @@
         "summary" : "30 members."
       }
     ],
-    "kind" : "message",
     "name" : "Folk & Kin",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "threads",
+        "title" : "Messages"
+      },
+      {
+        "label" : "Message",
+        "of" : "message",
+        "part" : "entry"
+      },
+      {
+        "button" : "Send",
+        "part" : "review",
+        "title" : "Review and send"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Sent"
+      }
+    ],
     "tagline" : "Family group chats",
     "variants" : [
 
@@ -63,5 +110,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

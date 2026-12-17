@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "patient" : "Adult",
-          "surgery" : "Hythe Road"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Register as a patient"
+            }
+          ]
         },
-        "item" : "register"
-      },
+        {
+          "label" : "Your usual surgery",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Hythe Road"
+            }
+          ]
+        },
+        {
+          "label" : "Patient",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Adult"
+            }
+          ]
+        }
+      ],
       "id" : "orchard-green-practice-a1",
       "needs" : [
 
@@ -53,7 +75,25 @@
   "household" : "h12",
   "id" : "orchard-green-practice",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Your local doctors' surgeries. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -66,31 +106,51 @@
         "summary" : "Join the practice. Hythe Road is the only surgery open on Saturdays."
       }
     ],
-    "kind" : "form",
     "name" : "Orchard Green Practice",
-    "party" : "Orchard Green Practice",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "High Street",
-          "Kiln Lane",
-          "Hythe Road"
-        ],
-        "id" : "surgery",
-        "label" : "Your usual surgery",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "Adult",
-          "Child under 16"
-        ],
-        "id" : "patient",
-        "label" : "Patient",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "High Street",
+              "Kiln Lane",
+              "Hythe Road"
+            ],
+            "id" : "surgery",
+            "label" : "Your usual surgery",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "Adult",
+              "Child under 16"
+            ],
+            "id" : "patient",
+            "label" : "Patient",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Orchard Green Practice",
     "tagline" : "Your local doctors' surgeries",
     "variants" : [
       {
@@ -102,5 +162,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

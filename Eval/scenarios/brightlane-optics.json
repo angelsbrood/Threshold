@@ -13,10 +13,27 @@
       "decoys": [
         "brightline-optics"
       ],
-      "expects": {
-        "item": "brightlane-optics",
-        "service": "eye-test"
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Service",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Eye test"
+            }
+          ]
+        },
+        {
+          "label": "Where",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Brightlane Optics"
+            }
+          ]
+        }
+      ],
       "id": "brightlane-optics-a1",
       "needs": [
         "optician"
@@ -36,7 +53,38 @@
   "household": "h11",
   "id": "brightlane-optics",
   "site": {
+    "commitment": [
+      {
+        "from": "service.name",
+        "group": "service",
+        "label": "Service",
+        "origin": "chosen"
+      },
+      {
+        "group": "service",
+        "label": "Detail",
+        "origin": "chosen",
+        "text": "{service.minutes} minutes"
+      },
+      {
+        "from": "time",
+        "label": "When",
+        "origin": "chosen"
+      },
+      {
+        "as": "party",
+        "from": "item.name",
+        "label": "Where",
+        "origin": "site"
+      },
+      {
+        "from": "service.price",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Eye tests near you. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields": [
       "name",
       "email",
@@ -103,14 +151,34 @@
         "summary": "Contact lens fittings."
       }
     ],
-    "kind": "booking",
     "name": "Saltmere Opticians",
-    "search": false,
+    "pages": [
+      {
+        "part": "listing",
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      },
+      {
+        "of": "times",
+        "part": "choice"
+      },
+      {
+        "button": "Confirm booking",
+        "part": "review",
+        "title": "Review your booking"
+      },
+      {
+        "part": "confirmation",
+        "title": "You're booked"
+      }
+    ],
     "tagline": "Eye tests near you",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

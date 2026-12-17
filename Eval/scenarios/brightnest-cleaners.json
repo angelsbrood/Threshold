@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "bedrooms" : "2",
-          "house" : "Flat"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Weekly clean"
+            }
+          ]
         },
-        "item" : "weekly-clean"
-      },
+        {
+          "label" : "Your home",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Flat"
+            }
+          ]
+        },
+        {
+          "label" : "Bedrooms",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "2"
+            }
+          ]
+        }
+      ],
       "id" : "brightnest-cleaners-a1",
       "needs" : [
         "our-flat"
@@ -45,7 +67,30 @@
   "household" : "h13",
   "id" : "brightnest-cleaners",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Home cleaning, weekly or fortnightly. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email",
@@ -65,28 +110,48 @@
         "summary" : "A one-off deep clean of your oven."
       }
     ],
-    "kind" : "form",
     "name" : "Brightnest Cleaners",
-    "party" : "Brightnest Cleaners",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Studio",
-          "Flat",
-          "House",
-          "Bungalow"
-        ],
-        "id" : "house",
-        "label" : "Your home",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "id" : "bedrooms",
-        "label" : "Bedrooms",
-        "style" : "count"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Studio",
+              "Flat",
+              "House",
+              "Bungalow"
+            ],
+            "id" : "house",
+            "label" : "Your home",
+            "style" : "choice"
+          },
+          {
+            "id" : "bedrooms",
+            "label" : "Bedrooms",
+            "style" : "count"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Brightnest Cleaners",
     "tagline" : "Home cleaning, weekly or fortnightly",
     "variants" : [
 
@@ -95,5 +160,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

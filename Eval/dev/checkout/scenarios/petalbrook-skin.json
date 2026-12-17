@@ -10,14 +10,45 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "petalbrook",
-        "service" : "calming-facial",
-        "window" : {
-          "after" : "17:00",
-          "dayOffset" : 1
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Calming facial"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Petalbrook Skin Studio"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-10"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atLeast",
+          "values" : [
+            {
+              "clock" : "17:00"
+            }
+          ]
         }
-      },
+      ],
       "id" : "petalbrook-skin-a1",
       "needs" : [
         "skin"
@@ -56,14 +87,45 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "petalbrook",
-        "service" : "calming-facial",
-        "window" : {
-          "after" : "17:00",
-          "dayOffset" : 1
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Calming facial"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Petalbrook Skin Studio"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-10"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atLeast",
+          "values" : [
+            {
+              "clock" : "17:00"
+            }
+          ]
         }
-      },
+      ],
       "id" : "petalbrook-skin-a3",
       "needs" : [
         "skin"
@@ -86,7 +148,38 @@
   "household" : "h14",
   "id" : "petalbrook-skin",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Skin care after hours. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -130,9 +223,29 @@
         "summary" : "Facials and skin treatments."
       }
     ],
-    "kind" : "booking",
     "name" : "Petalbrook Skin Studio",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Skin care after hours",
     "variants" : [
       {
@@ -144,5 +257,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "branch" : "Eastbrook",
-          "type" : "Adult"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Library membership"
+            }
+          ]
         },
-        "item" : "membership"
-      },
+        {
+          "label" : "Your local branch",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Eastbrook"
+            }
+          ]
+        },
+        {
+          "label" : "Membership type",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Adult"
+            }
+          ]
+        }
+      ],
       "id" : "wexmoor-libraries-a1",
       "needs" : [
 
@@ -53,7 +75,25 @@
   "household" : "h23",
   "id" : "wexmoor-libraries",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Books, films and quiet places to work. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -66,31 +106,51 @@
         "summary" : "Borrow from any branch. Only Eastbrook stays open late on Thursdays."
       }
     ],
-    "kind" : "form",
     "name" : "Wexmoor Libraries",
-    "party" : "Wexmoor Libraries",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Town Hall",
-          "Millgate",
-          "Eastbrook"
-        ],
-        "id" : "branch",
-        "label" : "Your local branch",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "Adult",
-          "Under 16"
-        ],
-        "id" : "type",
-        "label" : "Membership type",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Town Hall",
+              "Millgate",
+              "Eastbrook"
+            ],
+            "id" : "branch",
+            "label" : "Your local branch",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "Adult",
+              "Under 16"
+            ],
+            "id" : "type",
+            "label" : "Membership type",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Wexmoor Libraries",
     "tagline" : "Books, films and quiet places to work",
     "variants" : [
       {
@@ -102,5 +162,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

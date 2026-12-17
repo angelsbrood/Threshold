@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "hearing-loop",
-        "item" : "accessibility",
-        "value" : "Yes, in the stalls and the circle"
-      },
+      "expects" : [
+        {
+          "label" : "Hearing loop",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Yes, in the stalls and the circle"
+            }
+          ]
+        }
+      ],
       "id" : "gantry-theatre-a1",
       "needs" : [
 
@@ -33,11 +39,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "hearing-loop",
-        "item" : "accessibility",
-        "value" : "Yes, in the stalls and the circle"
-      },
+      "expects" : [
+        {
+          "label" : "Hearing loop",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Yes, in the stalls and the circle"
+            }
+          ]
+        }
+      ],
       "id" : "gantry-theatre-a2",
       "needs" : [
 
@@ -55,7 +67,11 @@
   "household" : "h12",
   "id" : "gantry-theatre",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Shows, tickets and visiting. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -66,12 +82,16 @@
           {
             "key" : "hearing-loop",
             "label" : "Hearing loop",
-            "value" : "Yes, in the stalls and the circle"
+            "value" : {
+              "text" : "Yes, in the stalls and the circle"
+            }
           },
           {
             "key" : "wheelchair-spaces",
             "label" : "Wheelchair spaces",
-            "value" : "Four, all in the stalls"
+            "value" : {
+              "text" : "Four, all in the stalls"
+            }
           }
         ],
         "id" : "accessibility",
@@ -83,7 +103,9 @@
           {
             "key" : "bar-opens",
             "label" : "Bar opens",
-            "value" : "An hour before curtain up"
+            "value" : {
+              "text" : "An hour before curtain up"
+            }
           }
         ],
         "id" : "bar",
@@ -91,9 +113,17 @@
         "summary" : "Eating and drinking before the show."
       }
     ],
-    "kind" : "answer",
     "name" : "The Gantry Theatre",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Shows, tickets and visiting",
     "variants" : [
       {
@@ -105,5 +135,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

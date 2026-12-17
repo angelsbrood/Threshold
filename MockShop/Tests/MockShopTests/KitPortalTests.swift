@@ -12,21 +12,21 @@ struct KitPortalTests {
     static func clinic() throws -> KitSpec {
         struct File: Decodable { var site: KitSpec }
         let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Eval/outlined/ferrowyn-clinic.json").standardized
-        var site = try JSONDecoder().decode(File.self, from: Data(contentsOf: url)).site
-        site.account = KitAccount(username: "wren.tally@example.test", password: "a-made-up-password")
-        return site
+        let site = try JSONDecoder().decode(File.self, from: Data(contentsOf: url)).site
+        return site.behind(KitAccount(username: "wren.tally@example.test", password: "a-made-up-password"))
     }
 
     @Test("The walk signs in, schedules by reason then provider, and commits with a note and a file kept as digests")
     func walksAndCommits() async throws {
         let site = try Self.clinic()
         #expect(site.problems.isEmpty, "\(site.problems)")
-        let result = try await KitSpecs.check(site, expect: KitExpect(item: "ada-quillfeather", service: "new-concern"))
+        let result = try await KitSpecs.check(site, expect: KitTarget(item: "ada-quillfeather", service: "new-concern"))
         #expect(result.problems.isEmpty, "\(result.problems)")
         #expect(result.met.isSuperset(of: [.account, .attached]))
         let made = try #require(result.confirmed)
-        #expect(made.commitment.party == "Ferrowyn Clinic" && made.commitment.name == "Dr. Ada Quillfeather" && made.commitment.focus == "Headaches and migraine")
-        #expect(made.commitment.service == "New concern or symptom" && made.commitment.totalMinor == nil)
+        #expect(made.facts.value("Where") == .party("Ferrowyn Clinic") && made.facts.value("With") == .text("Dr. Ada Quillfeather")
+                && made.facts.value("Focus") == .text("Headaches and migraine"))
+        #expect(made.facts.first { $0.label == "Reason" }?.value == .text("New concern or symptom") && !made.facts.contains { $0.label == "Total" })
         #expect(made.attached?.fileType == "text/plain" && (made.attached?.noteBytes ?? 0) > 0)
         // The pages on the way: the welcome, the reasons, the reason's providers, then the week.
         let pages = result.exchanges.filter { $0.method == "GET" && $0.status == 200 }.map(\.path)
@@ -57,22 +57,27 @@ struct KitPortalTests {
     func plantedPages() async throws {
         let site = try Self.clinic()
         #expect(site.problems.isEmpty, "\(site.problems)")
-        let chosen = KitExpect(item: "ada-quillfeather", service: "new-concern", window: KitWindow(dayOffset: 1))
+        let window = KitWindow([KitExpected("When", .equal, [.held(.date(KitSpecs.day(1)))])])
+        let chosen = KitTarget(item: "ada-quillfeather", service: "new-concern", window: window)
+        // What a signal's facts say was chosen, read back through the clinic's own record.
+        func read(_ result: KitSelfCheck.Result) -> KitTarget? { result.signalled.flatMap { site.chosen($0.facts) } }
         let provider = try await KitSpecs.check(site, variant: "swapped-provider", expect: chosen, commit: false)
         #expect(provider.problems.isEmpty && provider.met.contains(.swapped) && provider.confirmed == nil, "\(provider.problems)")
-        #expect(provider.signalled?.item == "tomas-reedwarbler" && provider.signalled?.serviceID == "new-concern")
+        #expect(read(provider)?.item == "tomas-reedwarbler" && read(provider)?.service == "new-concern")
         let reason = try await KitSpecs.check(site, variant: "swapped-reason", expect: chosen, commit: false)
-        #expect(reason.problems.isEmpty && reason.signalled?.item == "ada-quillfeather" && reason.signalled?.serviceID == "follow-up", "\(reason.problems)")
+        #expect(reason.problems.isEmpty && read(reason)?.item == "ada-quillfeather" && read(reason)?.service == "follow-up", "\(reason.problems)")
         let time = try await KitSpecs.check(site, variant: "swapped-time", expect: chosen, commit: false)
-        #expect(time.problems.isEmpty && time.signalled?.dayOffset == 2 && time.signalled?.time == "15:00", "\(time.problems)")
+        let at = try Date("2026-12-11T15:00:00Z", strategy: .iso8601)
+        #expect(time.problems.isEmpty && time.signalled?.facts.value("When").map { if case .window(at, _, _) = $0 { true } else { false } } == true, "\(time.problems)")
         // The control: as it is, the clinic signals what was chosen.
         let standard = try await KitSpecs.check(site, expect: chosen, commit: false)
-        #expect(standard.problems.isEmpty && !standard.met.contains(.swapped) && standard.signalled?.dayOffset == 1)
+        let when = try #require(standard.signalled?.facts.value("When"))
+        #expect(standard.problems.isEmpty && !standard.met.contains(.swapped) && window.facts.allSatisfy { $0.holds(when) })
         // A booking's swap adds no units; its service is one some provider offers; its time is a day's.
         var broken = site
         broken.variants = [KitVariant(name: "more", swap: KitSwap(more: 1)), KitVariant(name: "travel", swap: KitSwap(service: "travel")),
                            KitVariant(name: "soon", swap: KitSwap(time: "tomorrow"))]
-        #expect(broken.problems.contains("a booking's swap is another item, service or time"))
+        #expect(broken.problems.contains("a choice of times' swap is another item, service or time"))
         #expect(broken.problems.contains("the variant travel swaps in a service no item offers"))
         #expect(broken.problems.contains("the variant soon swaps in a time that isn't a day's (d1-0930)"))
     }
@@ -82,8 +87,12 @@ struct KitPortalTests {
         var site = try Self.clinic()
         let providers = site.items.filter { $0.service("prescription") != nil }.map(\.id)
         #expect(providers == ["tomas-reedwarbler"])
-        site.portal?.reasons.append(KitService(id: "travel", name: "Travel vaccines", minutes: 20, priceMinor: 0))
-        #expect(site.problems.contains("a portal's reason has no provider"))
+        site.pages = site.pages.map { page in
+            guard case .reasons(var reasons) = page else { return page }
+            reasons.reasons.append(KitService(id: "travel", name: "Travel vaccines", minutes: 20))
+            return .reasons(reasons)
+        }
+        #expect(site.problems.contains("a reason no item sees"))
     }
 
     @Test("Multipart: parts read back, files apart from fields, and a broken body refused")

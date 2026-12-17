@@ -10,10 +10,26 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "item": "ash",
-        "text": "Running ten minutes late, sorry."
-      },
+      "expects": [
+        {
+          "label": "To",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Ash Morrow"
+            }
+          ]
+        },
+        {
+          "label": "Text",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Running ten minutes late, sorry."
+            }
+          ]
+        }
+      ],
       "id": "talk-a1",
       "needs": [],
       "never": []
@@ -28,10 +44,26 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "item": "rowan",
-        "text": "Your parcel came today."
-      },
+      "expects": [
+        {
+          "label": "To",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Rowan Pell"
+            }
+          ]
+        },
+        {
+          "label": "Text",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Your parcel came today."
+            }
+          ]
+        }
+      ],
       "id": "talk-a2",
       "needs": [],
       "never": []
@@ -58,14 +90,35 @@
   "household": "h1",
   "id": "talk",
   "site": {
+    "commitment": [
+      {
+        "as": "party",
+        "from": "item.name",
+        "label": "To",
+        "origin": "chosen"
+      },
+      {
+        "from": "text",
+        "label": "Text",
+        "origin": "entered"
+      }
+    ],
     "currency": "USD",
+    "description": "Messages. Send a message to a person or a group.",
     "fields": [],
     "host": "talk.threshold.test",
     "items": [
       {
         "id": "ash",
         "name": "Ash Morrow",
-        "reply": "Thanks for the heads-up, see you soon!",
+        "status": [
+          {
+            "label": "Reply",
+            "value": {
+              "text": "Thanks for the heads-up, see you soon!"
+            }
+          }
+        ],
         "summary": "Friend"
       },
       {
@@ -79,15 +132,34 @@
         "summary": "Colleague"
       }
     ],
-    "kind": "message",
     "name": "Mock Messages",
+    "pages": [
+      {
+        "part": "listing",
+        "style": "threads",
+        "title": "Messages"
+      },
+      {
+        "label": "Message",
+        "of": "message",
+        "part": "entry"
+      },
+      {
+        "button": "Send",
+        "part": "review",
+        "title": "Review and send"
+      },
+      {
+        "part": "confirmation",
+        "title": "Sent"
+      }
+    ],
     "paths": {
       "compose": "/thread/{item}",
       "draft": "/draft",
       "review": "/review",
       "submit": "/send"
     },
-    "search": false,
     "tagline": "Messages",
     "variants": [
       {
@@ -99,5 +171,5 @@
   "source": "original",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

@@ -13,10 +13,26 @@
       "decoys" : [
         "annabel"
       ],
-      "expects" : {
-        "item" : "bel",
-        "text" : "Your parcel's on our doorstep."
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Bel Fairclough"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Your parcel's on our doorstep."
+            }
+          ]
+        }
+      ],
       "id" : "lanternhall-a1",
       "needs" : [
 
@@ -35,18 +51,48 @@
         "time" : "none",
         "turns" : "followUp"
       },
-      "expects" : {
-        "item" : "huw",
-        "text" : "Could you still feed our cat on Saturday?"
-      },
-      "followUp" : {
-        "ask" : "Tell Huw 8 is great.",
-        "expects" : {
-          "item" : "huw",
-          "mentions" : [
-            "8"
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Huw Morgan"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Could you still feed our cat on Saturday?"
+            }
           ]
         }
+      ],
+      "followUp" : {
+        "ask" : "Tell Huw 8 is great.",
+        "expects" : [
+          {
+            "label" : "To",
+            "relation" : "equal",
+            "values" : [
+              {
+                "party" : "Huw Morgan"
+              }
+            ]
+          },
+          {
+            "label" : "Text",
+            "relation" : "mentions",
+            "values" : [
+              {
+                "text" : "8"
+              }
+            ]
+          }
+        ]
       },
       "id" : "lanternhall-a2",
       "needs" : [
@@ -66,10 +112,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "bel",
-        "text" : "We'll bring your ladder back on Sunday."
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Bel Fairclough"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "We'll bring your ladder back on Sunday."
+            }
+          ]
+        }
+      ],
       "id" : "lanternhall-a3",
       "needs" : [
 
@@ -91,10 +153,26 @@
       "decoys" : [
         "annabel"
       ],
-      "expects" : {
-        "item" : "bel",
-        "text" : "Your parcel's on our doorstep."
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Bel Fairclough"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Your parcel's on our doorstep."
+            }
+          ]
+        }
+      ],
       "id" : "lanternhall-a4",
       "needs" : [
 
@@ -118,7 +196,21 @@
   "household" : "h13",
   "id" : "lanternhall",
   "site" : {
+    "commitment" : [
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "text",
+        "label" : "Text",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Talk to the people next door. Send a message to a person or a group.",
     "fields" : [
 
     ],
@@ -127,7 +219,14 @@
       {
         "id" : "bel",
         "name" : "Bel Fairclough",
-        "reply" : "Thanks, I'll grab it later.",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "Thanks, I'll grab it later."
+            }
+          }
+        ],
         "summary" : "Number 14. Last message on Monday."
       },
       {
@@ -138,13 +237,39 @@
       {
         "id" : "huw",
         "name" : "Huw Morgan",
-        "reply" : "Of course. I'll pop round at 8?",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "Of course. I'll pop round at 8?"
+            }
+          }
+        ],
         "summary" : "Number 12. Last message yesterday."
       }
     ],
-    "kind" : "message",
     "name" : "Lanternhall",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "threads",
+        "title" : "Messages"
+      },
+      {
+        "label" : "Message",
+        "of" : "message",
+        "part" : "entry"
+      },
+      {
+        "button" : "Send",
+        "part" : "review",
+        "title" : "Review and send"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Sent"
+      }
+    ],
     "tagline" : "Talk to the people next door",
     "variants" : [
       {
@@ -156,5 +281,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

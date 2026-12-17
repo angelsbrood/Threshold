@@ -10,13 +10,35 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "answers": {
-          "house": "Terrace",
-          "storeys": "2"
+      "expects": [
+        {
+          "label": "Form",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Gutter cleaning"
+            }
+          ]
         },
-        "item": "gutter-cleaning"
-      },
+        {
+          "label": "Your home",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Terrace"
+            }
+          ]
+        },
+        {
+          "label": "Storeys",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "2"
+            }
+          ]
+        }
+      ],
       "id": "gutterline-a1",
       "needs": [
         "terrace"
@@ -45,7 +67,30 @@
   "household": "h11",
   "id": "gutterline",
   "site": {
+    "commitment": [
+      {
+        "from": "item.name",
+        "label": "Form",
+        "origin": "site"
+      },
+      {
+        "as": "party",
+        "from": "site.party",
+        "label": "To",
+        "origin": "chosen"
+      },
+      {
+        "from": "answers",
+        "origin": "entered"
+      },
+      {
+        "from": "item.price",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Gutters cleaned and fixed. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields": [
       "name",
       "email",
@@ -65,33 +110,53 @@
         "summary": "We fix leaks and loose brackets."
       }
     ],
-    "kind": "form",
     "name": "Gutterline",
-    "party": "Gutterline",
-    "questions": [
+    "pages": [
       {
-        "choices": [
-          "Flat",
-          "Terrace",
-          "Semi-detached",
-          "Detached"
-        ],
-        "id": "house",
-        "label": "Your home",
-        "style": "choice"
+        "part": "listing",
+        "style": "cards"
       },
       {
-        "id": "storeys",
-        "label": "Storeys",
-        "style": "count"
+        "part": "detail"
+      },
+      {
+        "of": "questions",
+        "part": "entry",
+        "questions": [
+          {
+            "choices": [
+              "Flat",
+              "Terrace",
+              "Semi-detached",
+              "Detached"
+            ],
+            "id": "house",
+            "label": "Your home",
+            "style": "choice"
+          },
+          {
+            "id": "storeys",
+            "label": "Storeys",
+            "style": "count"
+          }
+        ]
+      },
+      {
+        "button": "Submit",
+        "part": "review",
+        "title": "Review and submit"
+      },
+      {
+        "part": "confirmation",
+        "title": "Submitted"
       }
     ],
-    "search": false,
+    "party": "Gutterline",
     "tagline": "Gutters cleaned and fixed",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

@@ -283,16 +283,26 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
     }
 
     /// Its parts, in the order the endpoint gave them: the facts read through the kind
-    /// (`CommitmentParts`, transitional); setting them rewrites the facts.
+    /// (`CommitmentParts`, transitional); setting them rewrites the facts, a time in the zone the
+    /// facts already hold (a site's record's, milestone 9, A2), since a part's time has none.
     public var parts: [Part] {
         get { CommitmentParts.parts(facts, kind: kind) }
-        set { facts = CommitmentParts.facts(newValue, kind: kind) }
+        set { facts = CommitmentParts.facts(newValue, kind: kind, zone: CommitmentParts.zone(of: facts)) }
     }
 
     /// A kind path's commitment: its parts kept as facts, and what its kind has the phone make.
     public init(kind: Kind, parts: [Part]) {
         self.kind = kind
         facts = CommitmentParts.facts(parts, kind: kind)
+        made = CommitmentParts.made(kind)
+    }
+
+    /// A kind path's commitment from a site's record of facts, which the site's spec makes as the
+    /// kind's parts would (milestone 9, A2: the kit's), and what its kind has the phone make.
+    /// Transitional, as the kind is.
+    public init(kind: Kind, facts: [Fact]) {
+        self.kind = kind
+        self.facts = facts
         made = CommitmentParts.made(kind)
     }
 

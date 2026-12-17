@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "valid-for",
-        "item" : "gift-cards",
-        "value" : "Two years from purchase"
-      },
+      "expects" : [
+        {
+          "label" : "Valid for",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Two years from purchase"
+            }
+          ]
+        }
+      ],
       "id" : "bramble-gift-cards-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h22",
   "id" : "bramble-gift-cards",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Help with gift cards and orders. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "valid-for",
             "label" : "Valid for",
-            "value" : "Two years from purchase"
+            "value" : {
+              "text" : "Two years from purchase"
+            }
           },
           {
             "key" : "balance",
             "label" : "Checking the balance",
-            "value" : "On the receipt, or at any till"
+            "value" : {
+              "text" : "On the receipt, or at any till"
+            }
           }
         ],
         "id" : "gift-cards",
@@ -59,7 +73,9 @@
           {
             "key" : "wrap",
             "label" : "Gift wrap",
-            "value" : "$4 an item"
+            "value" : {
+              "text" : "$4 an item"
+            }
           }
         ],
         "id" : "gift-wrapping",
@@ -67,9 +83,17 @@
         "summary" : "Wrapping and gift notes."
       }
     ],
-    "kind" : "answer",
     "name" : "Bramble & Co Help",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Help with gift cards and orders",
     "variants" : [
 
@@ -78,5 +102,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

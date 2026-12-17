@@ -144,10 +144,10 @@ final class RejudgeEval: EvalReport {
                 }
                 let png = try Data(contentsOf: CheckoutSet.frames(folder).appending(path: item.frame))
                 let judgment = try await item.rejudge(judge, frame: png, today: days[item.site] ?? nil) {
-                    Commitment(kit: $0, as: Commitment.Kind(rawValue: item.kind.rawValue))
+                    Commitment(kind: Commitment.Kind(rawValue: item.kind.rawValue), facts: $0)
                 }
                 let seconds = Self.seconds(started.duration(to: .now))
-                let wentOn = item.wentOn(judgment.verdict, checks: models.signalChecks, weekday: Self.weekday(days[item.site] ?? nil))
+                let wentOn = item.wentOn(judgment.verdict, checks: models.signalChecks, today: days[item.site] ?? nil)
                 try results.append(Line(configuration: name, id: item.id, kind: item.kind, label: item.label, half: item.half, judgment: judgment,
                                         verdict: judgment.verdict, wentOn: wentOn, stored: item.stored, seconds: seconds))
                 let mark = !item.label.counted || wentOn == item.label.ready ? "  " : "✗ "

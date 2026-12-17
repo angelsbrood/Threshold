@@ -49,15 +49,15 @@ public struct SiteBook: Sendable {
     /// The originals by host: their own families, not the kit's re-expressions of them.
     static let originals: [String: GroundFamily] = Dictionary(uniqueKeysWithValues: [GroundFamily.shop, .booking, .messages].map { ($0.host, $0) })
 
-    /// The family a run on `host` starts: an original's own, or the kit site's, walking to
-    /// `expect` in `variant` when an eval's scenario gives them.
-    public func family(_ host: String, expect: KitExpect? = nil, variant: String? = nil) throws -> GroundFamily {
+    /// The family a run on `host` starts: an original's own, or the kit site's, walking to the
+    /// facts `expect` holds in `variant` when an eval's scenario gives them.
+    public func family(_ host: String, expect: [KitExpected]? = nil, variant: String? = nil) throws -> GroundFamily {
         guard let site = sites.first(where: { $0.descriptor.host == host }) else { throw Refusal(description: "the site book has no \(host)") }
         if let original = Self.originals[host] { return original }
         guard var spec = site.spec else { throw Refusal(description: "\(host) has no spec") }
-        // A patient portal (C5) is behind the synthetic household's account, which the phone's
-        // sign-ins compartment holds.
-        if spec.portal != nil, spec.account == nil { spec.account = .household }
+        // A home that welcomes an account (a patient portal's, C5) is behind the synthetic
+        // household's account, which the phone's sign-ins compartment holds.
+        if spec.welcomesAccount, spec.account == nil { spec = spec.behind(.household) }
         return try .kit(spec, expect: expect, variant: variant)
     }
 
@@ -108,7 +108,7 @@ public struct SiteBook: Sendable {
                     book.refused.append(Refused(name: name, why: "\(spec.host) is in the book already"))
                     continue
                 }
-                let descriptor = SiteDescriptor(host: spec.host, name: spec.name, kind: spec.kind.rawValue, domain: file.domain, line: spec.tagline)
+                let descriptor = SiteDescriptor(host: spec.host, name: spec.name, kind: spec.shape.rawValue, domain: file.domain, line: spec.tagline)
                 book.sites.append(Site(descriptor: descriptor, spec: originals[spec.host] == nil ? spec : nil))
             }
         }

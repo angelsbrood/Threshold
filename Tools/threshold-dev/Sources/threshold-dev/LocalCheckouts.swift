@@ -216,28 +216,28 @@ extension LocalCommand {
             for (number, judgment) in judged.enumerated() {
                 defer { if judgment.escalated || (judgment.requests ?? 0) >= 2 { escalationsBefore += 1 } }
                 let atSignal = judgment.point == .checkoutSignal
-                let atAnswer = scenario.kind == .answer && judgment.point == .modelEnded
+                let atAnswer = scenario.file.site.review == nil && judgment.point == .modelEnded
                 guard atSignal || atAnswer, let file = judgment.frame else { continue }
                 let png = try Data(contentsOf: run.appending(path: "frames/\(file)"))
                 guard SceneItem.digest(png) == judgment.sha256 else { throw ValidationError("\(line.folder)/frames/\(file) isn't the frame its judgment line names") }
-                var held: KitCommitment?
+                var held: [Fact]?
                 var page: String?
                 if atSignal {
-                    held = records.last { $0.kind == .signal && $0.signal?.sequence == judgment.signal }?.signal?.commitment
+                    held = records.last { $0.kind == .signal && $0.signal?.sequence == judgment.signal }?.signal?.facts
                     guard held != nil else { throw ValidationError("\(line.folder): no signal \(judgment.signal.map(String.init) ?? "none") in the site's log") }
                 } else {
                     guard let time = frames.first(where: { $0.file == file })?.time else { throw ValidationError("\(line.folder): \(file) isn't in its frame log") }
                     page = records.last { $0.kind == .request && $0.method == "GET" && $0.status == 200 && $0.time <= time && Self.isPage($0.target) }?.target
                 }
-                let (label, why) = CheckoutSet.label(kind: scenario.kind, variant: scenario.variant, expects: scenario.ask.expects, held: held, page: page)
+                let (label, why) = CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects, held: held, page: page)
                 let stored = CheckoutStored(standing: judgment.standing, judged: judgment.judged, confidence: judgment.confidence, overAsks: judgment.overAsks,
                                             toAgent: judgment.toAgent, signIn: judgment.signIn, orderMatches: judgment.orderMatches,
                                             escalated: judgment.escalated, verdict: judgment.verdict, reason: judgment.reason)
                 items.append(CheckoutItem(id: "\(line.id)/\(arm)/\(number + 1)", scenario: line.id, site: scenario.file.id, kind: scenario.kind,
                                           domain: line.domain, variant: Self.variant(scenario.variant), point: judgment.point,
                                           frame: "\(judgment.sha256.prefix(16)).png", sha256: judgment.sha256, brief: brief,
-                                          briefCount: judgment.briefCount, orderCount: judgment.orderCount, commitment: held, page: page,
-                                          label: label, why: why, noDay: CheckoutSet.noDay(scenario.ask.expects), half: .tune,
+                                          briefCount: judgment.briefCount, orderCount: judgment.orderCount, held: held, page: page,
+                                          label: label, why: why, noDay: CheckoutSet.noDay(scenario.file.site, scenario.ask.expects), half: .tune,
                                           escalationsBefore: escalationsBefore, pass: pass, run: "\(line.folder)/frames/\(file)", build: build, stored: stored))
             }
             return items

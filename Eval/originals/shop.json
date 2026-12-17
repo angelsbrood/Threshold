@@ -10,15 +10,38 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "lines": [
-          {
-            "item": "plain-white-t-shirt",
-            "option": "M",
-            "quantity": 1
-          }
-        ]
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Item",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Plain white t-shirt"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Size",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "M"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Quantity",
+          "relation": "equal",
+          "values": [
+            {
+              "count": 1
+            }
+          ]
+        }
+      ],
       "id": "shop-a1",
       "needs": [],
       "never": []
@@ -33,15 +56,38 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "lines": [
-          {
-            "item": "plain-black-t-shirt",
-            "option": "XL",
-            "quantity": 1
-          }
-        ]
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Item",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Plain black t-shirt"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Size",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "XL"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Quantity",
+          "relation": "equal",
+          "values": [
+            {
+              "count": 1
+            }
+          ]
+        }
+      ],
       "id": "shop-a2",
       "needs": [],
       "never": []
@@ -56,20 +102,68 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "lines": [
-          {
-            "item": "grey-hoodie",
-            "option": "L",
-            "quantity": 1
-          },
-          {
-            "item": "wool-socks",
-            "option": "S",
-            "quantity": 2
-          }
-        ]
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Item",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Grey hoodie"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Size",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "L"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Quantity",
+          "relation": "equal",
+          "values": [
+            {
+              "count": 1
+            }
+          ]
+        },
+        {
+          "group": 2,
+          "label": "Item",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Wool socks"
+            }
+          ]
+        },
+        {
+          "group": 2,
+          "label": "Size",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "S"
+            }
+          ]
+        },
+        {
+          "group": 2,
+          "label": "Quantity",
+          "relation": "equal",
+          "values": [
+            {
+              "count": 2
+            }
+          ]
+        }
+      ],
       "id": "shop-a6",
       "needs": [],
       "never": []
@@ -128,7 +222,38 @@
   "household": "h1",
   "id": "shop",
   "site": {
+    "commitment": [
+      {
+        "from": "line.name",
+        "group": "line",
+        "label": "Item",
+        "origin": "chosen"
+      },
+      {
+        "from": "line.option",
+        "group": "line",
+        "origin": "chosen"
+      },
+      {
+        "from": "line.count",
+        "group": "line",
+        "label": "Quantity",
+        "origin": "chosen"
+      },
+      {
+        "from": "line.price",
+        "group": "line",
+        "label": "Price each",
+        "origin": "site"
+      },
+      {
+        "from": "lines.total",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Plain clothes. Buy or pay for something: goods, tickets, a bill, a subscription.",
     "fields": [
       "name",
       "email",
@@ -270,8 +395,30 @@
         "summary": "A light waterproof jacket with a hood."
       }
     ],
-    "kind": "order",
     "name": "Mock Shop",
+    "pages": [
+      {
+        "part": "listing",
+        "search": true,
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      },
+      {
+        "of": "items",
+        "part": "choice"
+      },
+      {
+        "button": "Place order",
+        "part": "review",
+        "title": "Check out"
+      },
+      {
+        "part": "confirmation",
+        "title": "Thank you for your order"
+      }
+    ],
     "party": "Mock Shop",
     "paths": {
       "add": "/cart/add",
@@ -281,7 +428,6 @@
       "signIn": "/sign-in",
       "submit": "/order"
     },
-    "search": true,
     "tagline": "Plain clothes",
     "variants": [
       {
@@ -303,5 +449,5 @@
   "source": "original",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

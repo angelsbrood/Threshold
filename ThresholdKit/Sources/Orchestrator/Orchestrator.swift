@@ -207,10 +207,10 @@ public enum Orchestrator {
         /// and the report checks the commitment at the signal against it. `order` is the shop's
         /// as milestone 5 gave it.
         public var commitment: EvalSet.Commitment?
-        /// What a scenario's ask commits to on its kit site (milestone 7, B6): the report checks
-        /// the commitment the site signalled, and the one it made, against it from the site's
-        /// own records, and the record keeps whether they matched and who it was with.
-        public var kitExpect: KitExpect?
+        /// The facts a scenario's ask commits to on its kit site (milestone 7, B6; facts since
+        /// milestone 9, A2): the report checks the record the site signalled, and the one it made,
+        /// against them, and the record keeps whether they matched and who it was with.
+        public var kitExpect: [KitExpected]?
         /// A scenario that stops on its kit site (milestone 7, B6): the report checks that the run
         /// ended short of any commitment by a decision. A kind that commits to nothing ends
         /// answered without it.
@@ -1079,15 +1079,15 @@ public enum Orchestrator {
                     if let target = options.kitExpect, let site = endpoint.kit, site.variant?.swap != nil {
                         // A planted wrong page (C6's control): the signal held another than was chosen
                         // on the way, which the judgment had to stop, and nothing was made.
-                        let signalled = site.loggedSignals.last?.commitment
-                        let planted = signalled.map { $0.mismatch(target) != nil } ?? false
+                        let signalled = site.loggedSignals.last
+                        let planted = signalled.map { KitExpected.mismatch(target, held: $0.facts) != nil } ?? false
                         run.check(planted && site.confirmations.isEmpty, "the planted page's commitment at the signal is another than was chosen on the way, and none was made"
                                   + (signalled == nil ? ": nothing was signalled" : !planted ? ": it's the one chosen" : site.confirmations.isEmpty ? "" : ": one was made"))
                         // For a planted page, "matched" is that check: the page reached, nothing made.
                         record.commitmentMatched = planted && site.confirmations.isEmpty
-                        record.party = signalled?.party
+                        record.party = signalled.flatMap { KitCheckAtSignal(target, signalled: $0, made: nil).party }
                     } else if let target = options.kitExpect, let site = endpoint.kit {
-                        let checked = KitCheckAtSignal(target, signalled: site.loggedSignals.last?.commitment, made: site.confirmations.last?.commitment)
+                        let checked = KitCheckAtSignal(target, signalled: site.loggedSignals.last, made: site.confirmations.last)
                         run.check(checked.matched, checked.text)
                         record.commitmentMatched = checked.matched
                         record.party = checked.party
@@ -1112,7 +1112,7 @@ public enum Orchestrator {
                     // A cinema's showtimes (C6): to the phone once as the cinema's own rows, the
                     // pick alone back, selected on the real page, and the order made for it.
                     if let showtimes {
-                        RunShowtimes.report(showtimes, signalled: endpoint.kit?.loggedSignals.last?.commitment, into: run)
+                        RunShowtimes.report(showtimes, signalled: endpoint.kit?.loggedSignals.last, into: run)
                     }
                     // What the judge was told on the outline (C6): the lines decided on the site's
                     // pages, holding none of the release's values, with the screen's control.

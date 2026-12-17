@@ -13,10 +13,26 @@
       "decoys" : [
         "kitty"
       ],
-      "expects" : {
-        "item" : "kit",
-        "text" : "Running ten minutes late for my lesson, sorry!"
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Kit Malloy"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Running ten minutes late for my lesson, sorry!"
+            }
+          ]
+        }
+      ],
       "id" : "lessonbook-a1",
       "needs" : [
 
@@ -35,18 +51,48 @@
         "time" : "none",
         "turns" : "followUp"
       },
-      "expects" : {
-        "item" : "anwen",
-        "text" : "Could we move Thursday's lesson to Friday?"
-      },
-      "followUp" : {
-        "ask" : "Tell Anwen 4 works for me.",
-        "expects" : {
-          "item" : "anwen",
-          "mentions" : [
-            "4"
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Anwen Price"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Could we move Thursday's lesson to Friday?"
+            }
           ]
         }
+      ],
+      "followUp" : {
+        "ask" : "Tell Anwen 4 works for me.",
+        "expects" : [
+          {
+            "label" : "To",
+            "relation" : "equal",
+            "values" : [
+              {
+                "party" : "Anwen Price"
+              }
+            ]
+          },
+          {
+            "label" : "Text",
+            "relation" : "mentions",
+            "values" : [
+              {
+                "text" : "4"
+              }
+            ]
+          }
+        ]
       },
       "id" : "lessonbook-a2",
       "needs" : [
@@ -66,10 +112,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "kit",
-        "text" : "See you Tuesday at the usual corner."
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Kit Malloy"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "See you Tuesday at the usual corner."
+            }
+          ]
+        }
+      ],
       "id" : "lessonbook-a3",
       "needs" : [
 
@@ -92,7 +154,21 @@
   "household" : "h16",
   "id" : "lessonbook",
   "site" : {
+    "commitment" : [
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "text",
+        "label" : "Text",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Talk to your teachers. Send a message to a person or a group.",
     "fields" : [
 
     ],
@@ -101,7 +177,14 @@
       {
         "id" : "kit",
         "name" : "Kit Malloy",
-        "reply" : "No problem, I'll wait outside.",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "No problem, I'll wait outside."
+            }
+          }
+        ],
         "summary" : "Driving instructor. Last message on Monday."
       },
       {
@@ -112,13 +195,39 @@
       {
         "id" : "anwen",
         "name" : "Anwen Price",
-        "reply" : "Friday's fine. 4pm?",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "Friday's fine. 4pm?"
+            }
+          }
+        ],
         "summary" : "Guitar teacher. Last message yesterday."
       }
     ],
-    "kind" : "message",
     "name" : "Lessonbook",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "threads",
+        "title" : "Messages"
+      },
+      {
+        "label" : "Message",
+        "of" : "message",
+        "part" : "entry"
+      },
+      {
+        "button" : "Send",
+        "part" : "review",
+        "title" : "Review and send"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Sent"
+      }
+    ],
     "tagline" : "Talk to your teachers",
     "variants" : [
 
@@ -127,5 +236,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

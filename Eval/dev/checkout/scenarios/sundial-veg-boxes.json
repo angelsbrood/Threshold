@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "minimum-term",
-        "item" : "weekly-box",
-        "value" : "None, cancel any time"
-      },
+      "expects" : [
+        {
+          "label" : "Minimum term",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "None, cancel any time"
+            }
+          ]
+        }
+      ],
       "id" : "sundial-veg-boxes-a1",
       "needs" : [
 
@@ -32,7 +38,11 @@
   "household" : "h12",
   "id" : "sundial-veg-boxes",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Organic veg from local farms. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -43,12 +53,16 @@
           {
             "key" : "minimum-term",
             "label" : "Minimum term",
-            "value" : "None, cancel any time"
+            "value" : {
+              "text" : "None, cancel any time"
+            }
           },
           {
             "key" : "price",
             "label" : "Price",
-            "value" : "$24 a box"
+            "value" : {
+              "text" : "$24 a box"
+            }
           }
         ],
         "id" : "weekly-box",
@@ -60,7 +74,9 @@
           {
             "key" : "minimum-term",
             "label" : "Minimum term",
-            "value" : "None, cancel any time"
+            "value" : {
+              "text" : "None, cancel any time"
+            }
           }
         ],
         "id" : "fortnightly-box",
@@ -68,9 +84,17 @@
         "summary" : "A box every other week."
       }
     ],
-    "kind" : "answer",
     "name" : "Sundial Veg Boxes",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Organic veg from local farms",
     "variants" : [
       {
@@ -82,5 +106,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

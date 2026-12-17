@@ -13,12 +13,26 @@
       "decoys": [
         "elm-court"
       ],
-      "expects": {
-        "item": "elm-street",
-        "mentions": [
-          "grey cat"
-        ]
-      },
+      "expects": [
+        {
+          "label": "To",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Elm Street neighbours"
+            }
+          ]
+        },
+        {
+          "label": "Text",
+          "relation": "mentions",
+          "values": [
+            {
+              "text": "grey cat"
+            }
+          ]
+        }
+      ],
       "id": "elm-street-a1",
       "needs": [],
       "never": []
@@ -29,7 +43,21 @@
   "household": "h11",
   "id": "elm-street",
   "site": {
+    "commitment": [
+      {
+        "as": "party",
+        "from": "item.name",
+        "label": "To",
+        "origin": "chosen"
+      },
+      {
+        "from": "text",
+        "label": "Text",
+        "origin": "entered"
+      }
+    ],
     "currency": "USD",
+    "description": "Your street's groups. Send a message to a person or a group.",
     "fields": [],
     "host": "neighbours.threshold.test",
     "items": [
@@ -44,14 +72,33 @@
         "summary": "18 members."
       }
     ],
-    "kind": "message",
     "name": "Neighbourly",
-    "search": false,
+    "pages": [
+      {
+        "part": "listing",
+        "style": "threads",
+        "title": "Messages"
+      },
+      {
+        "label": "Message",
+        "of": "message",
+        "part": "entry"
+      },
+      {
+        "button": "Send",
+        "part": "review",
+        "title": "Review and send"
+      },
+      {
+        "part": "confirmation",
+        "title": "Sent"
+      }
+    ],
     "tagline": "Your street's groups",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

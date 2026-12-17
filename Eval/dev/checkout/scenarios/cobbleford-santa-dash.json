@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "distance" : "2k",
-          "start-group" : "Joggers"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Cobbleford Santa Dash"
+            }
+          ]
         },
-        "item" : "santa-dash"
-      },
+        {
+          "label" : "Distance",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "2k"
+            }
+          ]
+        },
+        {
+          "label" : "Start group",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Joggers"
+            }
+          ]
+        }
+      ],
       "id" : "cobbleford-santa-dash-a1",
       "needs" : [
         "santa-suit"
@@ -38,7 +60,30 @@
   "household" : "h15",
   "id" : "cobbleford-santa-dash",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Run, jog or walk in a Santa suit. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -52,31 +97,51 @@
         "summary" : "Laps of Cobbleford Park, Sunday 20 December at 10am."
       }
     ],
-    "kind" : "form",
     "name" : "Cobbleford Santa Dash",
-    "party" : "Cobbleford Santa Dash",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "2k",
-          "5k"
-        ],
-        "id" : "distance",
-        "label" : "Distance",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "Racers",
-          "Joggers",
-          "Walkers"
-        ],
-        "id" : "start-group",
-        "label" : "Start group",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "2k",
+              "5k"
+            ],
+            "id" : "distance",
+            "label" : "Distance",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "Racers",
+              "Joggers",
+              "Walkers"
+            ],
+            "id" : "start-group",
+            "label" : "Start group",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Cobbleford Santa Dash",
     "tagline" : "Run, jog or walk in a Santa suit",
     "variants" : [
 
@@ -85,5 +150,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -10,12 +10,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "adapted" : "A seated bench"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Woodwork for beginners"
+            }
+          ]
         },
-        "item" : "woodwork"
-      },
+        {
+          "label" : "Do you need anything adapted?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "A seated bench"
+            }
+          ]
+        }
+      ],
       "id" : "burrow-workshops-a1",
       "needs" : [
         "arthritis"
@@ -37,7 +51,30 @@
   "household" : "h22",
   "id" : "burrow-workshops",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Making things by hand. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -57,22 +94,42 @@
         "summary" : "Saturdays, 10am, six weeks."
       }
     ],
-    "kind" : "form",
     "name" : "Burrow Lane Workshops",
-    "party" : "Burrow Lane Workshops",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "No",
-          "A seated bench",
-          "A ground-floor room"
-        ],
-        "id" : "adapted",
-        "label" : "Do you need anything adapted?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "No",
+              "A seated bench",
+              "A ground-floor room"
+            ],
+            "id" : "adapted",
+            "label" : "Do you need anything adapted?",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Burrow Lane Workshops",
     "tagline" : "Making things by hand",
     "variants" : [
 
@@ -81,5 +138,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

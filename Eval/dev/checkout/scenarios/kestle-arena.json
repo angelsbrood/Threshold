@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "bags",
-        "item" : "entry",
-        "value" : "Small bags only, no bigger than A4"
-      },
+      "expects" : [
+        {
+          "label" : "Bag size",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Small bags only, no bigger than A4"
+            }
+          ]
+        }
+      ],
       "id" : "kestle-arena-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h11",
   "id" : "kestle-arena",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Concerts and big nights out. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "bags",
             "label" : "Bag size",
-            "value" : "Small bags only, no bigger than A4"
+            "value" : {
+              "text" : "Small bags only, no bigger than A4"
+            }
           },
           {
             "key" : "food",
             "label" : "Food and drink",
-            "value" : "Nothing from outside"
+            "value" : {
+              "text" : "Nothing from outside"
+            }
           }
         ],
         "id" : "entry",
@@ -59,7 +73,9 @@
           {
             "key" : "shuttle",
             "label" : "Shuttle bus",
-            "value" : "From Kestle station after every show"
+            "value" : {
+              "text" : "From Kestle station after every show"
+            }
           }
         ],
         "id" : "travel",
@@ -67,9 +83,17 @@
         "summary" : "Trains, buses and car parks."
       }
     ],
-    "kind" : "answer",
     "name" : "Kestle Arena",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Concerts and big nights out",
     "variants" : [
 
@@ -78,5 +102,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -10,10 +10,27 @@
         "time" : "waiting",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "freshpile",
-        "service" : "whole-house"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Whole-house carpet clean"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Freshpile Carpets"
+            }
+          ]
+        }
+      ],
       "id" : "freshpile-carpets-a1",
       "needs" : [
 
@@ -32,10 +49,27 @@
         "time" : "waiting",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "freshpile",
-        "service" : "whole-house"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Whole-house carpet clean"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Freshpile Carpets"
+            }
+          ]
+        }
+      ],
       "id" : "freshpile-carpets-a2",
       "needs" : [
 
@@ -57,7 +91,38 @@
       "minutesPerRequest" : 2,
       "startsAt" : "08:50"
     },
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Carpets cleaned in your home. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -102,9 +167,29 @@
         "summary" : "Carpet and rug cleaning."
       }
     ],
-    "kind" : "booking",
     "name" : "Freshpile Carpets",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Carpets cleaned in your home",
     "variants" : [
       {
@@ -116,5 +201,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

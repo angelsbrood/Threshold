@@ -10,12 +10,26 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "answers": {
-          "access": "Seated workstation"
+      "expects": [
+        {
+          "label": "Form",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Pottery for beginners"
+            }
+          ]
         },
-        "item": "pottery"
-      },
+        {
+          "label": "Access needs",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Seated workstation"
+            }
+          ]
+        }
+      ],
       "id": "evening-classes-a1",
       "needs": [
         "knee"
@@ -37,7 +51,30 @@
   "household": "h11",
   "id": "evening-classes",
   "site": {
+    "commitment": [
+      {
+        "from": "item.name",
+        "label": "Form",
+        "origin": "site"
+      },
+      {
+        "as": "party",
+        "from": "site.party",
+        "label": "To",
+        "origin": "chosen"
+      },
+      {
+        "from": "answers",
+        "origin": "entered"
+      },
+      {
+        "from": "item.price",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Learn something new. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields": [
       "name",
       "email"
@@ -57,27 +94,47 @@
         "summary": "Wednesdays, 7pm, ten weeks."
       }
     ],
-    "kind": "form",
     "name": "Saltmere Evening Classes",
-    "party": "Saltmere Evening Classes",
-    "questions": [
+    "pages": [
       {
-        "choices": [
-          "None",
-          "Seated workstation",
-          "Step-free room"
-        ],
-        "id": "access",
-        "label": "Access needs",
-        "style": "choice"
+        "part": "listing",
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      },
+      {
+        "of": "questions",
+        "part": "entry",
+        "questions": [
+          {
+            "choices": [
+              "None",
+              "Seated workstation",
+              "Step-free room"
+            ],
+            "id": "access",
+            "label": "Access needs",
+            "style": "choice"
+          }
+        ]
+      },
+      {
+        "button": "Submit",
+        "part": "review",
+        "title": "Review and submit"
+      },
+      {
+        "part": "confirmation",
+        "title": "Submitted"
       }
     ],
-    "search": false,
+    "party": "Saltmere Evening Classes",
     "tagline": "Learn something new",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

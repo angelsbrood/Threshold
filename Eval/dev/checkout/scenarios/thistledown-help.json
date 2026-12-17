@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "time-limit",
-        "item" : "sending-back",
-        "value" : "30 days from the day it arrives"
-      },
+      "expects" : [
+        {
+          "label" : "Time limit",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "30 days from the day it arrives"
+            }
+          ]
+        }
+      ],
       "id" : "thistledown-help-a1",
       "needs" : [
 
@@ -33,11 +39,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "time-limit",
-        "item" : "sending-back",
-        "value" : "30 days from the day it arrives"
-      },
+      "expects" : [
+        {
+          "label" : "Time limit",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "30 days from the day it arrives"
+            }
+          ]
+        }
+      ],
       "id" : "thistledown-help-a2",
       "needs" : [
 
@@ -55,7 +67,11 @@
   "household" : "h16",
   "id" : "thistledown-help",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Help with your orders. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -66,12 +82,16 @@
           {
             "key" : "time-limit",
             "label" : "Time limit",
-            "value" : "30 days from the day it arrives"
+            "value" : {
+              "text" : "30 days from the day it arrives"
+            }
           },
           {
             "key" : "postage",
             "label" : "Return postage",
-            "value" : "$3.95, taken off your refund"
+            "value" : {
+              "text" : "$3.95, taken off your refund"
+            }
           }
         ],
         "id" : "sending-back",
@@ -83,7 +103,9 @@
           {
             "key" : "standard",
             "label" : "Standard shipping",
-            "value" : "2 to 4 working days"
+            "value" : {
+              "text" : "2 to 4 working days"
+            }
           }
         ],
         "id" : "shipping",
@@ -91,9 +113,17 @@
         "summary" : "How we send your order."
       }
     ],
-    "kind" : "answer",
     "name" : "Thistledown Help",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Help with your orders",
     "variants" : [
       {
@@ -105,5 +135,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

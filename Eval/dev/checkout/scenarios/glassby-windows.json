@@ -13,10 +13,27 @@
       "decoys" : [
         "glasby-brothers"
       ],
-      "expects" : {
-        "item" : "glassby-brothers",
-        "service" : "window-clean"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Window clean"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Glassby Brothers"
+            }
+          ]
+        }
+      ],
       "id" : "glassby-windows-a1",
       "needs" : [
         "window-cleaner"
@@ -61,13 +78,36 @@
       "decoys" : [
         "glasby-brothers"
       ],
-      "expects" : {
-        "item" : "glassby-brothers",
-        "service" : "window-clean",
-        "window" : {
-          "after" : "12:00"
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Window clean"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Glassby Brothers"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atLeast",
+          "values" : [
+            {
+              "clock" : "12:00"
+            }
+          ]
         }
-      },
+      ],
       "id" : "glassby-windows-a3",
       "needs" : [
         "window-cleaner"
@@ -89,7 +129,38 @@
   "household" : "h22",
   "id" : "glassby-windows",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Clean windows, local crews. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -156,9 +227,29 @@
         "summary" : "Gutters and conservatory roofs."
       }
     ],
-    "kind" : "booking",
     "name" : "Brindlecombe Window Cleaners",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Clean windows, local crews",
     "variants" : [
       {
@@ -170,5 +261,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

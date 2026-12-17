@@ -25,12 +25,23 @@ enum CommitmentParts {
     static let detail = "Detail"
     static let quantity = "Quantity"
     static let priceEach = "Price each"
-    /// A part's time has no zone (A1).
+    /// A part's time has no zone (A1): a commitment made of parts holds its times in UTC.
     static let zone = "UTC"
+
+    /// The zone `facts` hold their times in: their first time's, else UTC.
+    static func zone(of facts: [Fact]) -> String {
+        for fact in facts {
+            switch fact.value {
+            case .time(_, let zone), .window(_, _, let zone): return zone
+            default: continue
+            }
+        }
+        return Self.zone
+    }
 
     // MARK: - Parts to facts
 
-    static func facts(_ parts: [Commitment.Part], kind: Commitment.Kind) -> [Fact] {
+    static func facts(_ parts: [Commitment.Part], kind: Commitment.Kind, zone: String = Self.zone) -> [Fact] {
         let descriptor = kind.descriptor
         let currency = parts.lazy.compactMap { part -> String? in
             guard part.role == Commitment.Role.total, case .money(let total) = part.value else { return nil }

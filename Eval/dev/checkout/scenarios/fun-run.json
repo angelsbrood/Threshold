@@ -10,13 +10,35 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "answers": {
-          "distance": "5k",
-          "wave": "Steady"
+      "expects": [
+        {
+          "label": "Form",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Tidewell Fun Run"
+            }
+          ]
         },
-        "item": "tidewell-run"
-      },
+        {
+          "label": "Distance",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "5k"
+            }
+          ]
+        },
+        {
+          "label": "Start wave",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Steady"
+            }
+          ]
+        }
+      ],
       "id": "fun-run-a1",
       "needs": [
         "steady-runner"
@@ -36,7 +58,30 @@
   "household": "h11",
   "id": "fun-run",
   "site": {
+    "commitment": [
+      {
+        "from": "item.name",
+        "label": "Form",
+        "origin": "site"
+      },
+      {
+        "as": "party",
+        "from": "site.party",
+        "label": "To",
+        "origin": "chosen"
+      },
+      {
+        "from": "answers",
+        "origin": "entered"
+      },
+      {
+        "from": "item.price",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Saturday's 5k and 10k. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields": [
       "name",
       "email"
@@ -50,36 +95,56 @@
         "summary": "Along the river path, Saturday at 9am."
       }
     ],
-    "kind": "form",
     "name": "Tidewell Fun Run",
-    "party": "Tidewell Fun Run",
-    "questions": [
+    "pages": [
       {
-        "choices": [
-          "5k",
-          "10k"
-        ],
-        "id": "distance",
-        "label": "Distance",
-        "style": "choice"
+        "part": "listing",
+        "style": "cards"
       },
       {
-        "choices": [
-          "Fast",
-          "Steady",
-          "Walk"
-        ],
-        "id": "wave",
-        "label": "Start wave",
-        "style": "choice"
+        "part": "detail"
+      },
+      {
+        "of": "questions",
+        "part": "entry",
+        "questions": [
+          {
+            "choices": [
+              "5k",
+              "10k"
+            ],
+            "id": "distance",
+            "label": "Distance",
+            "style": "choice"
+          },
+          {
+            "choices": [
+              "Fast",
+              "Steady",
+              "Walk"
+            ],
+            "id": "wave",
+            "label": "Start wave",
+            "style": "choice"
+          }
+        ]
+      },
+      {
+        "button": "Submit",
+        "part": "review",
+        "title": "Review and submit"
+      },
+      {
+        "part": "confirmation",
+        "title": "Submitted"
       }
     ],
-    "search": false,
+    "party": "Tidewell Fun Run",
     "tagline": "Saturday's 5k and 10k",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

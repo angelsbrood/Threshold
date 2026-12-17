@@ -10,15 +10,38 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "lines" : [
-          {
-            "item" : "late-show",
-            "option" : "Adult",
-            "quantity" : 2
-          }
-        ]
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Saturday late show"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Ticket",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Adult"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 2
+            }
+          ]
+        }
+      ],
       "id" : "quayside-pictures-a1",
       "needs" : [
 
@@ -37,15 +60,38 @@
         "time" : "waiting",
         "turns" : "none"
       },
-      "expects" : {
-        "lines" : [
-          {
-            "item" : "midnight-premiere",
-            "option" : "Adult",
-            "quantity" : 1
-          }
-        ]
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Midnight premiere"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Ticket",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Adult"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 1
+            }
+          ]
+        }
+      ],
       "id" : "quayside-pictures-a2",
       "needs" : [
 
@@ -84,15 +130,38 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "lines" : [
-          {
-            "item" : "late-show",
-            "option" : "Adult",
-            "quantity" : 2
-          }
-        ]
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Saturday late show"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Ticket",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Adult"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 2
+            }
+          ]
+        }
+      ],
       "id" : "quayside-pictures-a4",
       "needs" : [
 
@@ -113,7 +182,38 @@
       "minutesPerRequest" : 2,
       "startsAt" : "09:50"
     },
+    "commitment" : [
+      {
+        "from" : "line.name",
+        "group" : "line",
+        "label" : "Item",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.option",
+        "group" : "line",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.count",
+        "group" : "line",
+        "label" : "Quantity",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.price",
+        "group" : "line",
+        "label" : "Price each",
+        "origin" : "site"
+      },
+      {
+        "from" : "lines.total",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Films by the harbour. Buy or pay for something: goods, tickets, a bill, a subscription.",
     "fields" : [
       "name",
       "street-address",
@@ -171,10 +271,30 @@
         "summary" : "An animated film for all ages, 1pm."
       }
     ],
-    "kind" : "order",
     "name" : "Quayside Pictures",
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "items",
+        "part" : "choice"
+      },
+      {
+        "button" : "Place order",
+        "part" : "review",
+        "title" : "Check out"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Thank you for your order"
+      }
+    ],
     "party" : "Quayside Pictures",
-    "search" : false,
     "tagline" : "Films by the harbour",
     "variants" : [
       {
@@ -187,5 +307,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

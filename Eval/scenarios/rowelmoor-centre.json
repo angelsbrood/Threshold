@@ -10,12 +10,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "access" : "Hearing loop"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Thursday lunch club"
+            }
+          ]
         },
-        "item" : "lunch-club"
-      },
+        {
+          "label" : "Access needs",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Hearing loop"
+            }
+          ]
+        }
+      ],
       "id" : "rowelmoor-centre-a1",
       "needs" : [
         "deaf"
@@ -37,7 +51,30 @@
   "household" : "h13",
   "id" : "rowelmoor-centre",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Clubs and company for older neighbours. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -57,22 +94,42 @@
         "summary" : "Mondays, 11am, ten weeks."
       }
     ],
-    "kind" : "form",
     "name" : "Rowelmoor Community Centre",
-    "party" : "Rowelmoor Community Centre",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "None",
-          "Hearing loop",
-          "Step-free entrance"
-        ],
-        "id" : "access",
-        "label" : "Access needs",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "None",
+              "Hearing loop",
+              "Step-free entrance"
+            ],
+            "id" : "access",
+            "label" : "Access needs",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Rowelmoor Community Centre",
     "tagline" : "Clubs and company for older neighbours",
     "variants" : [
 
@@ -81,5 +138,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

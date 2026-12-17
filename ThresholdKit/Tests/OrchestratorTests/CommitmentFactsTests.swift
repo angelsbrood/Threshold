@@ -4,15 +4,16 @@ import MockKit
 @testable import Orchestrator
 import Testing
 
-/// A kind path's commitment kept as facts (milestone 9, A1): every development site, walked in
-/// process to its signal, gives a commitment whose facts read back as exactly the parts the kit
-/// path made, so the parts' readers (the old sheet, the count, the mismatch) see what they saw.
+/// A kind path's commitment kept as facts (milestone 9, A1; the kit's own record from A2): every
+/// development site, walked in process to its signal, gives a commitment whose facts read back
+/// through the parts its kind's readers take (the old sheet, the count, the mismatch) as the same
+/// facts, through its JSON as the same commitment, and sign the same bytes either way.
 @Suite("Commitments kept as facts")
 struct CommitmentFactsTests {
     struct File: Decodable {
         struct Ask: Decodable {
             var id: String
-            var expects: KitExpect?
+            var expects: [KitExpected]?
         }
         var site: KitSpec
         var asks: [Ask]
@@ -25,9 +26,9 @@ struct CommitmentFactsTests {
         var facts = 0
     }
 
-    /// Each development site's asks walked to their signals, `check` given each commitment
-    /// with the kind and parts the kit path made.
-    static func walk(_ check: (Commitment, Commitment.Kind, [Commitment.Part]) throws -> Void) async throws -> Walked {
+    /// Each development site's asks walked to their signals, `check` given each commitment as
+    /// its site's record holds it, under the kind the phone shows it as.
+    static func walk(_ check: (Commitment) throws -> Void) async throws -> Walked {
         let eval = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appending(path: "Eval")
         let folder = FileManager.default.temporaryDirectory.appending(path: "CommitmentFactsTests-\(UUID().uuidString)")
@@ -41,10 +42,9 @@ struct CommitmentFactsTests {
                     guard let expects = ask.expects else { continue }
                     let run = try await KitSelfCheck.run(file.site, expect: expects, commit: false, folder: folder, today: GroundKitTests.today)
                     guard let signalled = run.signalled else { continue }
-                    let named = file.site.commitment.map { Commitment.Kind(rawValue: $0) }
-                    let (kind, parts) = Commitment.parts(kit: signalled, as: named)
-                    let commitment = Commitment(kit: signalled, as: named)
-                    try check(commitment, kind, parts)
+                    let kind = try #require(Commitment.Kind(kit: file.site), "\(file.site.host)")
+                    let commitment = Commitment(kind: kind, facts: signalled.facts)
+                    try check(commitment)
                     walked.sites.insert(file.site.host)
                     walked.commitments += 1
                     walked.kinds[kind, default: 0] += 1
@@ -62,11 +62,9 @@ struct CommitmentFactsTests {
                              approvedAt: Date(timeIntervalSince1970: 1_800_000_000))
     }
 
-    @Test("Every development site's signalled commitment, kept as facts, reads back as the kit path's parts, and through its JSON as the same commitment, signing the same bytes")
+    @Test("Every development site's signalled record, as a commitment, reads back through its parts and its JSON as the same, signing the same bytes")
     func everySiteReadsBack() async throws {
-        let walked = try await Self.walk { commitment, kind, parts in
-            #expect(commitment.kind == kind)
-            #expect(commitment.parts == parts, "\(commitment)")
+        let walked = try await Self.walk { commitment in
             // Its facts are well formed, and setting the parts it reads gives the same facts.
             #expect(commitment.facts.allSatisfy { $0.problem == nil }, "\(commitment.facts)")
             var again = commitment
@@ -74,9 +72,10 @@ struct CommitmentFactsTests {
             #expect(again.facts == commitment.facts)
             let decoded = try JSONDecoder().decode(Commitment.self, from: JSONEncoder().encode(commitment))
             #expect(decoded == commitment)
-            // The same signed bytes, through its JSON and rebuilt from its parts (milestone 9, A1).
+            // The same signed bytes, through its JSON and with its parts set again (milestone 9,
+            // A1; from A2 a site's record holds its times in the site's zone, which parts keep).
             let bytes = Self.signed(commitment)
-            #expect(Self.signed(decoded) == bytes && Self.signed(Commitment(kind: kind, parts: parts)) == bytes)
+            #expect(Self.signed(decoded) == bytes && Self.signed(again) == bytes)
         }
         // Of the 187 sites, 25 answer (no commitment) and 10 have only asks that end with none:
         // the other 152, and every ask of theirs that ends at a commitment.

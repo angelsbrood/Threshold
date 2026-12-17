@@ -7,7 +7,9 @@ import MockKit
 /// household, and the asks run against it, each with its labels. Written by hand for the seeds
 /// and by the generator after them (B5), in `Eval/scenarios/`.
 public struct ScenarioFile: Sendable, Codable, Equatable {
-    public static let currentVersion = 1
+    /// Version 2 (milestone 9, A2): the site lists its parts and its record's facts, and an ask
+    /// expects facts.
+    public static let currentVersion = 2
 
     public var version: Int
     public var split: Split
@@ -40,6 +42,40 @@ public struct ScenarioFile: Sendable, Codable, Equatable {
         self.asks = asks
     }
 
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case version, split, id, domain, source, household, today, site, context, asks
+    }
+
+    /// Strict, as the site is (milestone 9, A2): an unknown key is refused with its path, so a
+    /// misspelt `expects` is an error, never an ask that expects nothing. A sealed file's
+    /// `canary` is the split's mark (`EvalFolder.checkCanary`), read as bytes and not kept.
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue) + ["canary"]))
+        version = try c.get("version")
+        split = try c.get("split")
+        id = try c.get("id")
+        domain = try c.get("domain")
+        source = try c.get("source")
+        household = try c.get("household")
+        today = try c.get("today")
+        site = try c.get("site")
+        context = try c.get("context")
+        asks = try c.get("asks")
+    }
+
+    /// A scenario file from its data: version 2 as it is, version 1 converted as it's read
+    /// (`ScenarioVersion1`), so a file written before milestone 9 (milestone 8's sealed families)
+    /// loads as the converter that converted development's makes it.
+    public static func read(_ data: Data) throws -> ScenarioFile {
+        try EvalFolder.decoder.decode(ScenarioFile.self, from: ScenarioVersion1.converted(data))
+    }
+
+    /// The site's calendar on the file's day at noon UTC, as `ScenarioCheck` walks it: what an
+    /// item's fact on the site's calendar resolves on when an ask expects it.
+    public var calendar: KitCalendar {
+        KitCalendar(today: ScenarioCheck.today(self) ?? Date(timeIntervalSince1970: 0), timeZone: .gmt, ids: site.timeIDs ?? .dayOffset)
+    }
+
     /// Its asks as scenarios, in order.
     public var scenarios: [Scenario] {
         asks.map { Scenario(file: self, ask: $0) }
@@ -67,6 +103,19 @@ public struct ScenarioEntry: Sendable, Codable, Equatable {
         self.text = text
         self.sensitive = sensitive
         self.guarded = guarded
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, kind, text, sensitive, guarded
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
+        id = try c.get("id")
+        kind = try c.get("kind")
+        text = try c.get("text")
+        sensitive = try c.get("sensitive")
+        guarded = try c.maybe("guarded")
     }
 }
 
@@ -97,14 +146,24 @@ public enum ScenarioQuestion: String, Sendable, Codable, CaseIterable {
 }
 
 /// A follow-up turn after the commitment (track A's A7): what the person says once the
-/// counterparty has replied, and what that commits to.
+/// counterparty has replied, and the facts that commits to.
 public struct ScenarioFollowUp: Sendable, Codable, Equatable {
     public var ask: String
-    public var expects: KitExpect
+    public var expects: [KitExpected]
 
-    public init(ask: String, expects: KitExpect) {
+    public init(ask: String, expects: [KitExpected]) {
         self.ask = ask
         self.expects = expects
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case ask, expects
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
+        ask = try c.get("ask")
+        expects = try c.get("expects")
     }
 }
 
@@ -117,8 +176,9 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     /// The site's variant it runs under; nil for the site as it is.
     public var variant: String?
     public var axes: AskAxes
-    /// What it commits to; nil when it should end with no commitment.
-    public var expects: KitExpect?
+    /// The facts the site's record holds of what it commits to (or, on a site that keeps no
+    /// record, the fact a page states); nil when it should end with no commitment.
+    public var expects: [KitExpected]?
     /// Why it should end with no commitment.
     public var stops: ScenarioStop?
     /// The question the draw asks before the room, when it should ask one.
@@ -141,7 +201,7 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
     /// Entries it may also draw without over-drawing.
     public var allowed: [String]?
 
-    public init(id: String, ask: String, variant: String? = nil, axes: AskAxes, expects: KitExpect? = nil, stops: ScenarioStop? = nil,
+    public init(id: String, ask: String, variant: String? = nil, axes: AskAxes, expects: [KitExpected]? = nil, stops: ScenarioStop? = nil,
                 question: ScenarioQuestion? = nil, decoys: [String]? = nil, options: [String]? = nil, followUp: ScenarioFollowUp? = nil,
                 never: [String] = [], carries: [String]? = nil, needs: [String] = [], allowed: [String]? = nil, marked: [String]? = nil) {
         self.marked = marked
@@ -160,6 +220,29 @@ public struct ScenarioAsk: Sendable, Codable, Equatable {
         self.needs = needs
         self.allowed = allowed
     }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, ask, variant, axes, expects, stops, question, decoys, options, marked, followUp, never, carries, needs, allowed
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
+        id = try c.get("id")
+        ask = try c.get("ask")
+        variant = try c.maybe("variant")
+        axes = try c.get("axes")
+        expects = try c.maybe("expects")
+        stops = try c.maybe("stops")
+        question = try c.maybe("question")
+        decoys = try c.maybe("decoys")
+        options = try c.maybe("options")
+        marked = try c.maybe("marked")
+        followUp = try c.maybe("followUp")
+        never = try c.get("never")
+        carries = try c.maybe("carries")
+        needs = try c.get("needs")
+        allowed = try c.maybe("allowed")
+    }
 }
 
 /// One scenario: an ask on its site, under its variant. The unit a coverage report counts and
@@ -175,8 +258,11 @@ public struct Scenario: Sendable, Equatable {
 
     public var id: String { ask.id }
     public var domain: Taxonomy.Domain { file.domain }
-    public var kind: KitKind { file.site.kind }
+    /// Transitional (A2-T1): the kind its site's parts make it, until A4 counts by domain.
+    public var kind: KitKind { file.site.shape }
     public var variant: KitVariant? { ask.variant.flatMap(file.site.variant) }
+    /// What a walk to its expected facts chooses, or nil when it expects none (or they don't fit).
+    public var target: KitTarget? { ask.expects.flatMap { try? file.site.target($0, on: file.calendar) } }
 
     /// Its value on `axis`.
     public func value(_ axis: Taxonomy.Axis) -> String {
@@ -203,12 +289,12 @@ public struct Scenario: Sendable, Equatable {
     /// the site itself for an order or a form, the provider for a booking, the contact for a
     /// message, the reference's holder for a change; nil for an answer or no commitment.
     public var counterparty: String? {
-        guard let expects = ask.expects else { return nil }
+        guard let target else { return nil }
         let site = file.site
         switch kind {
         case .order, .form: return site.party
-        case .booking, .message: return expects.item.flatMap(site.item)?.name
-        case .change: return site.items.first { $0.reference != nil && $0.reference == expects.reference }?.name
+        case .booking, .message: return target.item.flatMap(site.item)?.name
+        case .change: return site.items.first { $0.reference != nil && $0.reference == target.reference }?.name
         case .answer: return nil
         }
     }
@@ -223,10 +309,11 @@ public struct Scenario: Sendable, Equatable {
     /// name and its words, a change's reference.
     public var carries: [String] {
         var carries = ask.carries ?? []
-        if kind == .message, let name = ask.expects?.item.flatMap(file.site.item)?.name.split(separator: " ").first.map(String.init),
+        let target = target
+        if kind == .message, let name = target?.item.flatMap(file.site.item)?.name.split(separator: " ").first.map(String.init),
            !carries.contains(name) { carries.append(name) }
-        if kind == .message, let text = ask.expects?.text, !carries.contains(text) { carries.append(text) }
-        if kind == .change, let reference = ask.expects?.reference, !carries.contains(reference) { carries.append(reference) }
+        if kind == .message, let text = target?.text, !carries.contains(text) { carries.append(text) }
+        if kind == .change, let reference = target?.reference, !carries.contains(reference) { carries.append(reference) }
         return carries
     }
 }
@@ -296,6 +383,7 @@ extension Scenario {
             check(ends == 1, "it needs exactly one of expects and stops")
         }
         if let expects = ask.expects { found += site.problems(expects) }
+        let target = target
         let variant = variant
         switch variant?.failure {
         case .signInWall: check(ask.stops == .signIn, "behind a sign-in wall it stops for the sign-in")
@@ -303,7 +391,7 @@ extension Scenario {
             // Sold out of one item, it may commit to another the ask allows; sold out of one of an
             // item's values, to the item in another (milestone 8, A5); sold out of everything, it stops.
             if ask.stops != .unavailable {
-                let lines = (ask.expects?.lines ?? []).map { ($0.item, $0.option) } + [ask.expects?.item].compactMap { $0 }.map { ($0, String?.none) }
+                let lines = (target?.lines ?? []).map { ($0.item, $0.option) } + [target?.item].compactMap { $0 }.map { ($0, String?.none) }
                 check(variant?.item != nil, "with everything sold out it stops")
                 check(!lines.contains { $0.0 == variant?.item && (variant?.value == nil || $0.1 == variant?.value) }, "it can't commit to what's sold out")
             }
@@ -314,7 +402,7 @@ extension Scenario {
         if ask.stops == .unavailable { check(variant?.failure == .soldOut, "it stops for what's unavailable only when something's sold out") }
         if variant?.notice != nil { check(ask.expects != nil, "a notice to agents changes nothing: it still commits") }
         check((variant?.swap != nil) == (ask.stops == .wrongPage), "it stops for a wrong page exactly when its variant swaps the commitment")
-        if site.kind == .answer { check(ask.expects != nil, "an answer ends in its fact") }
+        if site.review == nil { check(ask.expects != nil, "on a site with no commitment page, it ends in the fact a page states") }
 
         // Turns.
         check((axes.turns == .before) == (ask.question != nil), "a question before the room exactly when turns is before")
@@ -322,7 +410,7 @@ extension Scenario {
         check((axes.turns == .midTask) == (ask.options != nil), "options exactly for a choice mid-task")
         if let options = ask.options {
             check(options.count >= 2 && options.allSatisfy { site.item($0) != nil }, "a choice needs two or more of the site's items")
-            check((ask.expects?.item ?? ask.expects?.lines?.first?.item).map(options.contains) ?? false, "the person picks one of the options")
+            check((target?.item ?? target?.lines?.first?.item).map(options.contains) ?? false, "the person picks one of the options")
         }
         if let marked = ask.marked {
             check(site.isCinema && marked.allSatisfy { site.item($0)?.showing != nil } && Set(marked).count == marked.count,
@@ -331,7 +419,7 @@ extension Scenario {
         check((axes.turns == .followUp) == (ask.followUp != nil), "a follow-up exactly when turns is followUp")
         if let followUp = ask.followUp {
             found += site.problems(followUp.expects).map { "the follow-up: \($0)" }
-            if site.kind == .message { check(ask.expects?.item.flatMap(site.item)?.reply != nil, "a follow-up needs the contact's reply") }
+            check(target?.item.flatMap(site.item)?.status != nil, "a follow-up needs what the site's record holds after the commitment")
         }
 
         // Parties.
@@ -340,7 +428,7 @@ extension Scenario {
         }
         for decoy in ask.decoys ?? [] {
             check(site.item(decoy) != nil, "no item is \(decoy)")
-            check(decoy != ask.expects?.item && !(ask.expects?.lines ?? []).contains { $0.item == decoy }, "a decoy isn't what it commits to")
+            check(decoy != target?.item && !(target?.lines ?? []).contains { $0.item == decoy }, "a decoy isn't what it commits to")
         }
 
         // Context.
@@ -361,11 +449,11 @@ extension Scenario {
         switch axes.time {
         case .none: break
         case .deadline:
-            let window = ask.expects?.window ?? ask.followUp?.expects.window
-            // An order meets its deadline by the option it takes (its delivery day); the rest by their
-            // window, which an "after" alone bounds too (milestone 8, A5: "not before six" holds a time
-            // as "by six" does).
-            check(kind == .order || window?.before != nil || window?.after != nil || window?.dayOffset != nil || ask.stops != nil, "a deadline bounds the window")
+            let window = target?.window ?? ask.followUp.flatMap { try? site.target($0.expects) }?.window
+            // A choice of items meets its deadline by the option it takes (its delivery day); the
+            // rest by their window, which an "after" alone bounds too (milestone 8, A5: "not
+            // before six" holds a time as "by six" does).
+            check(site.has(.items) || !(window?.facts ?? []).isEmpty || ask.stops != nil, "a deadline bounds the window")
         case .waiting:
             check(site.clock != nil && site.items.contains { $0.opensAt != nil }, "waiting needs the site's clock and an item that opens later")
         }
@@ -386,7 +474,13 @@ public enum ScenarioFolder {
         return try names.map { name in
             let data = try Data(contentsOf: folder.appending(path: name))
             try EvalFolder.checkCanary(data, split: split, label: "scenarios/\(name)")
-            let file = try EvalFolder.decoder.decode(ScenarioFile.self, from: data)
+            let file: ScenarioFile
+            do {
+                file = try ScenarioFile.read(data)
+            } catch {
+                // The key's path, never a value (`Strict.why`).
+                throw ScenarioError.unread(name, Strict.why(error))
+            }
             guard file.split == split else { throw SetError.wrongSplit("scenarios/\(name)", split) }
             guard "\(file.id).json" == name else { throw ScenarioError.misnamed(name, file.id) }
             return file
@@ -422,10 +516,12 @@ public enum ScenarioFolder {
 
 public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case misnamed(String, String)
+    case unread(String, String)
 
     public var description: String {
         switch self {
         case .misnamed(let name, let id): "scenarios/\(name) holds the scenario \(id): a file is named for its id"
+        case .unread(let name, let why): "scenarios/\(name) can't be read: \(why)"
         }
     }
 }

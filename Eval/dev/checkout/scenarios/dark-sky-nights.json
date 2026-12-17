@@ -10,13 +10,36 @@
         "time" : "none",
         "turns" : "midTask"
       },
-      "expects" : {
-        "item" : "nightjar-observatory",
-        "service" : "star-night",
-        "window" : {
-          "dayOffset" : 2
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Stargazing night with a bunk"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Nightjar Observatory"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-11"
+            }
+          ]
         }
-      },
+      ],
       "id" : "dark-sky-nights-a1",
       "needs" : [
         "no-car"
@@ -39,13 +62,36 @@
         "time" : "none",
         "turns" : "midTask"
       },
-      "expects" : {
-        "item" : "nightjar-observatory",
-        "service" : "star-night",
-        "window" : {
-          "dayOffset" : 2
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Stargazing night with a bunk"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Nightjar Observatory"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-11"
+            }
+          ]
         }
-      },
+      ],
       "id" : "dark-sky-nights-a2",
       "needs" : [
         "no-car"
@@ -72,7 +118,38 @@
   "household" : "h14",
   "id" : "dark-sky-nights",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Stargazing breaks. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -86,12 +163,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "Up on the moor"
+            "value" : {
+              "text" : "Up on the moor"
+            }
           },
           {
             "key" : "transport",
             "label" : "Getting there",
-            "value" : "Free shuttle from the station"
+            "value" : {
+              "text" : "Free shuttle from the station"
+            }
           }
         ],
         "hours" : {
@@ -128,12 +209,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "Up on the moor"
+            "value" : {
+              "text" : "Up on the moor"
+            }
           },
           {
             "key" : "transport",
             "label" : "Getting there",
-            "value" : "Car access only"
+            "value" : {
+              "text" : "Car access only"
+            }
           }
         ],
         "hours" : {
@@ -170,12 +255,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "In the valley, 20 minutes from the moor"
+            "value" : {
+              "text" : "In the valley, 20 minutes from the moor"
+            }
           },
           {
             "key" : "transport",
             "label" : "Getting there",
-            "value" : "Shuttle from the station"
+            "value" : {
+              "text" : "Shuttle from the station"
+            }
           }
         ],
         "hours" : {
@@ -207,9 +296,29 @@
         "summary" : "Planetarium shows and a hostel."
       }
     ],
-    "kind" : "booking",
     "name" : "Dark Sky Nights",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Stargazing breaks",
     "variants" : [
       {
@@ -221,5 +330,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

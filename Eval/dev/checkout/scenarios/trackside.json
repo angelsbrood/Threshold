@@ -13,12 +13,26 @@
       "decoys" : [
         "wendle-swimmers"
       ],
-      "expects" : {
-        "item" : "wendle-striders",
-        "mentions" : [
-          "long run"
-        ]
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Wendle Striders"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "mentions",
+          "values" : [
+            {
+              "text" : "long run"
+            }
+          ]
+        }
+      ],
       "id" : "trackside-a1",
       "needs" : [
 
@@ -35,7 +49,21 @@
   "household" : "h22",
   "id" : "trackside",
   "site" : {
+    "commitment" : [
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "text",
+        "label" : "Text",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Chat for your clubs. Send a message to a person or a group.",
     "fields" : [
 
     ],
@@ -52,9 +80,28 @@
         "summary" : "23 swimmers."
       }
     ],
-    "kind" : "message",
     "name" : "Trackside",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "threads",
+        "title" : "Messages"
+      },
+      {
+        "label" : "Message",
+        "of" : "message",
+        "part" : "entry"
+      },
+      {
+        "button" : "Send",
+        "part" : "review",
+        "title" : "Review and send"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Sent"
+      }
+    ],
     "tagline" : "Chat for your clubs",
     "variants" : [
 
@@ -63,5 +110,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

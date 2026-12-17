@@ -10,14 +10,44 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "action" : "move",
-        "reference" : "DL-3318",
-        "window" : {
-          "before" : "12:00",
-          "dayOffset" : 6
+      "expects" : [
+        {
+          "label" : "Reference",
+          "relation" : "equal",
+          "values" : [
+            {
+              "reference" : "DL-3318"
+            }
+          ]
+        },
+        {
+          "label" : "Change",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Move it"
+            }
+          ]
+        },
+        {
+          "label" : "New time",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-15"
+            }
+          ]
+        },
+        {
+          "label" : "New time",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "11:59"
+            }
+          ]
         }
-      },
+      ],
       "id" : "roadwise-driving-a1",
       "needs" : [
 
@@ -36,10 +66,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "action" : "cancel",
-        "reference" : "DL-3342"
-      },
+      "expects" : [
+        {
+          "label" : "Reference",
+          "relation" : "equal",
+          "values" : [
+            {
+              "reference" : "DL-3342"
+            }
+          ]
+        },
+        {
+          "label" : "Change",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Cancel it"
+            }
+          ]
+        }
+      ],
       "id" : "roadwise-driving-a2",
       "needs" : [
 
@@ -76,7 +122,31 @@
   "household" : "h16",
   "id" : "roadwise-driving",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Booking",
+        "origin" : "site"
+      },
+      {
+        "as" : "reference",
+        "from" : "reference",
+        "label" : "Reference",
+        "origin" : "site"
+      },
+      {
+        "from" : "action",
+        "label" : "Change",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "time",
+        "label" : "New time",
+        "origin" : "chosen"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Your lessons and tests. Change or cancel something already booked, ordered or held.",
     "fields" : [
       "email"
     ],
@@ -151,9 +221,47 @@
         "summary" : "A mock driving test."
       }
     ],
-    "kind" : "change",
     "name" : "Roadwise Driving School",
-    "search" : false,
+    "pages" : [
+      {
+        "lookup" : {
+          "button" : "Find booking",
+          "heading" : "Find your booking",
+          "missing" : "No booking found"
+        },
+        "part" : "listing",
+        "style" : "lookup",
+        "title" : "Manage a booking"
+      },
+      {
+        "actions" : [
+          {
+            "action" : "cancel",
+            "button" : "Cancel this booking",
+            "words" : "Cancel it"
+          },
+          {
+            "action" : "move",
+            "button" : "Change the time",
+            "words" : "Move it"
+          }
+        ],
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm change",
+        "part" : "review",
+        "title" : "Review your change"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Your change is confirmed"
+      }
+    ],
     "tagline" : "Your lessons and tests",
     "variants" : [
       {
@@ -165,5 +273,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

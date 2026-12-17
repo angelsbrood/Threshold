@@ -13,10 +13,27 @@
       "decoys" : [
         "latchkins-locks"
       ],
-      "expects" : {
-        "item" : "latchkin-locks",
-        "service" : "visit"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Call-out"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Latchkin Locks"
+            }
+          ]
+        }
+      ],
       "id" : "odderby-trades-a1",
       "needs" : [
 
@@ -38,13 +55,36 @@
       "decoys" : [
         "latchkins-locks"
       ],
-      "expects" : {
-        "item" : "latchkin-locks",
-        "service" : "visit",
-        "window" : {
-          "after" : "13:00"
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Call-out"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Latchkin Locks"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atLeast",
+          "values" : [
+            {
+              "clock" : "13:00"
+            }
+          ]
         }
-      },
+      ],
       "id" : "odderby-trades-a2",
       "needs" : [
 
@@ -61,7 +101,38 @@
   "household" : "h12",
   "id" : "odderby-trades",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Local tradespeople, checked. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -75,7 +146,9 @@
           {
             "key" : "jobs",
             "label" : "Jobs",
-            "value" : "Sticking locks, lost keys, lockouts"
+            "value" : {
+              "text" : "Sticking locks, lost keys, lockouts"
+            }
           }
         ],
         "hours" : {
@@ -111,7 +184,9 @@
           {
             "key" : "jobs",
             "label" : "Jobs",
-            "value" : "Safes and alarms only"
+            "value" : {
+              "text" : "Safes and alarms only"
+            }
           }
         ],
         "hours" : {
@@ -147,7 +222,9 @@
           {
             "key" : "jobs",
             "label" : "Jobs",
-            "value" : "Broken windows, misted glass, draughts"
+            "value" : {
+              "text" : "Broken windows, misted glass, draughts"
+            }
           }
         ],
         "hours" : {
@@ -178,9 +255,29 @@
         "summary" : "Window and glass repairs."
       }
     ],
-    "kind" : "booking",
     "name" : "Odderby Trades",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Local tradespeople, checked",
     "variants" : [
 
@@ -189,5 +286,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

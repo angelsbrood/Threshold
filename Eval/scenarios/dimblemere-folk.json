@@ -10,13 +10,36 @@
         "time" : "none",
         "turns" : "midTask"
       },
-      "expects" : {
-        "item" : "cowslip-field",
-        "service" : "tent-pitch",
-        "window" : {
-          "dayOffset" : 2
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Tent pitch, one night"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Cowslip Field"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-11"
+            }
+          ]
         }
-      },
+      ],
       "id" : "dimblemere-folk-a1",
       "needs" : [
         "light-sleeper"
@@ -42,7 +65,38 @@
   "household" : "h16",
   "id" : "dimblemere-folk",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Festival camping. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -56,12 +110,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "Next to the arena"
+            "value" : {
+              "text" : "Next to the arena"
+            }
           },
           {
             "key" : "noise",
             "label" : "Noise",
-            "value" : "Quiet camping, no music after 11"
+            "value" : {
+              "text" : "Quiet camping, no music after 11"
+            }
           }
         ],
         "hours" : {
@@ -98,12 +156,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "Next to the arena"
+            "value" : {
+              "text" : "Next to the arena"
+            }
           },
           {
             "key" : "noise",
             "label" : "Noise",
-            "value" : "Late-night music until 3"
+            "value" : {
+              "text" : "Late-night music until 3"
+            }
           }
         ],
         "hours" : {
@@ -140,12 +202,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "By the car park, 20 minutes from the arena"
+            "value" : {
+              "text" : "By the car park, 20 minutes from the arena"
+            }
           },
           {
             "key" : "noise",
             "label" : "Noise",
-            "value" : "Quiet"
+            "value" : {
+              "text" : "Quiet"
+            }
           }
         ],
         "hours" : {
@@ -177,9 +243,29 @@
         "summary" : "Overflow camping by the car park."
       }
     ],
-    "kind" : "booking",
     "name" : "Dimblemere Folk Festival",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Festival camping",
     "variants" : [
 
@@ -188,5 +274,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

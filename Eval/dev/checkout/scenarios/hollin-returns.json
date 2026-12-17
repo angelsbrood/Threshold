@@ -10,11 +10,17 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "fact": "window",
-        "item": "returns",
-        "value": "60 days from delivery"
-      },
+      "expects": [
+        {
+          "label": "Return window",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "60 days from delivery"
+            }
+          ]
+        }
+      ],
       "id": "hollin-returns-a1",
       "needs": [],
       "never": []
@@ -25,7 +31,9 @@
   "household": "h11",
   "id": "hollin-returns",
   "site": {
+    "commitment": [],
     "currency": "USD",
+    "description": "Questions about your order. Find something out: a time, a rule, a price, a place.",
     "fields": [],
     "host": "hollin-help.threshold.test",
     "items": [
@@ -34,12 +42,16 @@
           {
             "key": "window",
             "label": "Return window",
-            "value": "60 days from delivery"
+            "value": {
+              "text": "60 days from delivery"
+            }
           },
           {
             "key": "cost",
             "label": "Cost",
-            "value": "Free"
+            "value": {
+              "text": "Free"
+            }
           }
         ],
         "id": "returns",
@@ -51,7 +63,9 @@
           {
             "key": "standard",
             "label": "Standard delivery",
-            "value": "3 to 5 working days"
+            "value": {
+              "text": "3 to 5 working days"
+            }
           }
         ],
         "id": "delivery",
@@ -59,14 +73,22 @@
         "summary": "How we deliver."
       }
     ],
-    "kind": "answer",
     "name": "Hollin & Wren Help",
-    "search": true,
+    "pages": [
+      {
+        "part": "listing",
+        "search": true,
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      }
+    ],
     "tagline": "Questions about your order",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

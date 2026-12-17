@@ -13,10 +13,27 @@
       "decoys": [
         "fixwel-plumbing"
       ],
-      "expects": {
-        "item": "fixwell-plumbing",
-        "service": "visit"
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Service",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Call-out visit"
+            }
+          ]
+        },
+        {
+          "label": "Where",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Fixwell Plumbing"
+            }
+          ]
+        }
+      ],
       "id": "fixit-home-a1",
       "needs": [],
       "never": []
@@ -27,7 +44,38 @@
   "household": "h11",
   "id": "fixit-home",
   "site": {
+    "commitment": [
+      {
+        "from": "service.name",
+        "group": "service",
+        "label": "Service",
+        "origin": "chosen"
+      },
+      {
+        "group": "service",
+        "label": "Detail",
+        "origin": "chosen",
+        "text": "{service.minutes} minutes"
+      },
+      {
+        "from": "time",
+        "label": "When",
+        "origin": "chosen"
+      },
+      {
+        "as": "party",
+        "from": "item.name",
+        "label": "Where",
+        "origin": "site"
+      },
+      {
+        "from": "service.price",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Trades near you. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields": [
       "name",
       "email",
@@ -41,7 +89,9 @@
           {
             "key": "jobs",
             "label": "Jobs",
-            "value": "Dripping taps, leaks, boilers"
+            "value": {
+              "text": "Dripping taps, leaks, boilers"
+            }
           }
         ],
         "hours": {
@@ -77,7 +127,9 @@
           {
             "key": "jobs",
             "label": "Jobs",
-            "value": "New bathrooms only"
+            "value": {
+              "text": "New bathrooms only"
+            }
           }
         ],
         "hours": {
@@ -113,7 +165,9 @@
           {
             "key": "jobs",
             "label": "Jobs",
-            "value": "Sockets, lighting, fuse boxes"
+            "value": {
+              "text": "Sockets, lighting, fuse boxes"
+            }
           }
         ],
         "hours": {
@@ -144,14 +198,34 @@
         "summary": "Sockets and lighting."
       }
     ],
-    "kind": "booking",
     "name": "Fixit Home Services",
-    "search": false,
+    "pages": [
+      {
+        "part": "listing",
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      },
+      {
+        "of": "times",
+        "part": "choice"
+      },
+      {
+        "button": "Confirm booking",
+        "part": "review",
+        "title": "Review your booking"
+      },
+      {
+        "part": "confirmation",
+        "title": "You're booked"
+      }
+    ],
     "tagline": "Trades near you",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

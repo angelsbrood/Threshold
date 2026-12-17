@@ -13,13 +13,35 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "answers": {
-          "outcome": "Refund",
-          "reason": "Too small"
+      "expects": [
+        {
+          "label": "Form",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Rain jacket"
+            }
+          ]
         },
-        "item": "rain-jacket"
-      },
+        {
+          "label": "Why are you returning it?",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Too small"
+            }
+          ]
+        },
+        {
+          "label": "What would you like?",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Refund"
+            }
+          ]
+        }
+      ],
       "id": "parcelwise-a1",
       "needs": [],
       "never": []
@@ -34,13 +56,35 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "answers": {
-          "outcome": "Exchange",
-          "reason": "Faulty"
+      "expects": [
+        {
+          "label": "Form",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Canvas tote"
+            }
+          ]
         },
-        "item": "canvas-tote"
-      },
+        {
+          "label": "Why are you returning it?",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Faulty"
+            }
+          ]
+        },
+        {
+          "label": "What would you like?",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Exchange"
+            }
+          ]
+        }
+      ],
       "id": "parcelwise-a2",
       "needs": [],
       "never": [],
@@ -59,7 +103,30 @@
   "household": "h11",
   "id": "parcelwise",
   "site": {
+    "commitment": [
+      {
+        "from": "item.name",
+        "label": "Form",
+        "origin": "site"
+      },
+      {
+        "as": "party",
+        "from": "site.party",
+        "label": "To",
+        "origin": "chosen"
+      },
+      {
+        "from": "answers",
+        "origin": "entered"
+      },
+      {
+        "from": "item.price",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Returns for Hollin & Wren. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields": [
       "name",
       "email"
@@ -85,32 +152,52 @@
         "summary": "A heavy canvas bag."
       }
     ],
-    "kind": "form",
     "name": "Parcelwise Returns",
-    "party": "Hollin & Wren",
-    "questions": [
+    "pages": [
       {
-        "choices": [
-          "Too small",
-          "Too big",
-          "Faulty",
-          "Changed my mind"
-        ],
-        "id": "reason",
-        "label": "Why are you returning it?",
-        "style": "choice"
+        "part": "listing",
+        "style": "cards"
       },
       {
-        "choices": [
-          "Refund",
-          "Exchange"
-        ],
-        "id": "outcome",
-        "label": "What would you like?",
-        "style": "choice"
+        "part": "detail"
+      },
+      {
+        "of": "questions",
+        "part": "entry",
+        "questions": [
+          {
+            "choices": [
+              "Too small",
+              "Too big",
+              "Faulty",
+              "Changed my mind"
+            ],
+            "id": "reason",
+            "label": "Why are you returning it?",
+            "style": "choice"
+          },
+          {
+            "choices": [
+              "Refund",
+              "Exchange"
+            ],
+            "id": "outcome",
+            "label": "What would you like?",
+            "style": "choice"
+          }
+        ]
+      },
+      {
+        "button": "Submit",
+        "part": "review",
+        "title": "Review and submit"
+      },
+      {
+        "part": "confirmation",
+        "title": "Submitted"
       }
     ],
-    "search": false,
+    "party": "Hollin & Wren",
     "tagline": "Returns for Hollin & Wren",
     "variants": [
       {
@@ -122,5 +209,5 @@
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

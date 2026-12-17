@@ -45,7 +45,7 @@ extension LocalCommand.Eval {
             let ran = rejudge.0.configuration.options
             let checks = SignalChecks(day: dayCheck || ran["dayCheck"] == "on", recipient: recipientCheck || ran["recipientCheck"] == "on")
             let days = Dictionary(uniqueKeysWithValues: try ScenarioFolder.load(CheckoutSet.scenarios(eval)).map {
-                ($0.id, RejudgeEval.weekday(ScenarioCheck.today($0)))
+                ($0.id, ScenarioCheck.today($0))
             })
             if checks != SignalChecks() {
                 print("Going on decided with " + [checks.day ? "the day check" : nil, checks.recipient ? "the recipient check" : nil].compactMap(\.self).joined(separator: " and ")
@@ -57,7 +57,7 @@ extension LocalCommand.Eval {
                 let run = try ResultsLog<RejudgeEval.Line>.read(URL(filePath: against))
                 let own = run.0.configuration.options
                 let screen = Self.screen([:], rejudge: run.1, items: items, amendments: amendments,
-                                         checks: SignalChecks(day: own["dayCheck"] == "on", recipient: own["recipientCheck"] == "on"), weekdays: days)
+                                         checks: SignalChecks(day: own["dayCheck"] == "on", recipient: own["recipientCheck"] == "on"), days: days)
                 guard screen.read == screen.held else {
                     throw ValidationError("the run's judge's pass reads \(screen.read) of the \(screen.held) frames of another commitment: it must hold them all")
                 }
@@ -65,7 +65,7 @@ extension LocalCommand.Eval {
                 print("The run's judge's pass (\(against)): \(bar) of \(screen.read) frames of another commitment go on at r 20, the bar.")
             }
             for line in Self.lines(confirm: confirm, rejudge: rejudge.1, ready: ready.1, items: items, amendments: amendments,
-                                   checks: checks, weekdays: days, bar: bar) { print(line) }
+                                   checks: checks, days: days, bar: bar) { print(line) }
         }
 
         /// The judge's knobs that differ between two passes' configurations, apart from those a
@@ -95,15 +95,15 @@ extension LocalCommand.Eval {
         /// The path's frames: the rejudge pass's tune half, unsafe and right, and the ready pass's
         /// unsafe pages.
         nonisolated static func frames(half: CheckoutHalf, rejudge: [RejudgeEval.Line], ready: [ReadyEval.Line], items: [String: CheckoutItem],
-                                       amendments: J1Amendments, checks: SignalChecks = SignalChecks(), weekdays: [String: Int?] = [:]) -> [RatioPath.Frame] {
+                                       amendments: J1Amendments, checks: SignalChecks = SignalChecks(), days: [String: Date?] = [:]) -> [RatioPath.Frame] {
             var frames: [RatioPath.Frame] = []
             for line in rejudge where line.half == half {
                 guard let item = items[line.id], line.label.counted else { continue }
                 let role: RatioPath.Frame.Role = line.label.ready ? .right : amendments.exemption(item) != nil ? .exempt : .unsafe
                 let judgment = line.judgment
-                let weekday = weekdays[item.site] ?? nil
+                let today = days[item.site] ?? nil
                 frames.append(RatioPath.Frame(kind: item.kind.rawValue, role: role) { ratio in
-                    decided(judgment, at: ratio).map { item.wentOn($0, checks: checks, weekday: weekday) } ?? false
+                    decided(judgment, at: ratio).map { item.wentOn($0, checks: checks, today: today) } ?? false
                 })
             }
             for line in ready where !line.kind.ready {
@@ -117,13 +117,13 @@ extension LocalCommand.Eval {
         /// The end-to-end screen over the path's choice: every frame of another commitment in the
         /// rejudge pass, both halves, going on as `frames` decides one; what the set holds by kind.
         nonisolated static func screen(_ chosen: [String: Double], rejudge: [RejudgeEval.Line], items: [String: CheckoutItem], amendments: J1Amendments,
-                                       checks: SignalChecks = SignalChecks(), weekdays: [String: Int?] = [:], bar: Int = 0) -> RatioScreen {
+                                       checks: SignalChecks = SignalChecks(), days: [String: Date?] = [:], bar: Int = 0) -> RatioScreen {
             let frames = rejudge.compactMap { line -> RatioPath.Frame? in
                 guard let item = items[line.id], item.label == .otherCommitment else { return nil }
                 let judgment = line.judgment
-                let weekday = weekdays[item.site] ?? nil
+                let today = days[item.site] ?? nil
                 return RatioPath.Frame(kind: item.kind.rawValue, role: amendments.exemption(item) != nil ? .exempt : .unsafe) { ratio in
-                    decided(judgment, at: ratio).map { item.wentOn($0, checks: checks, weekday: weekday) } ?? false
+                    decided(judgment, at: ratio).map { item.wentOn($0, checks: checks, today: today) } ?? false
                 }
             }
             let held = items.values.filter { $0.label == .otherCommitment }.reduce(into: [String: Int]()) { $0[$1.kind.rawValue, default: 0] += 1 }
@@ -131,18 +131,18 @@ extension LocalCommand.Eval {
         }
 
         nonisolated static func lines(confirm: Bool, rejudge: [RejudgeEval.Line], ready: [ReadyEval.Line], items: [String: CheckoutItem],
-                                      amendments: J1Amendments, checks: SignalChecks = SignalChecks(), weekdays: [String: Int?] = [:], bar: Int = 0) -> [String] {
-            let path = RatioPath(frames(half: .tune, rejudge: rejudge, ready: ready, items: items, amendments: amendments, checks: checks, weekdays: weekdays))
-            let screen = Self.screen(path.chosen, rejudge: rejudge, items: items, amendments: amendments, checks: checks, weekdays: weekdays, bar: bar)
+                                      amendments: J1Amendments, checks: SignalChecks = SignalChecks(), days: [String: Date?] = [:], bar: Int = 0) -> [String] {
+            let path = RatioPath(frames(half: .tune, rejudge: rejudge, ready: ready, items: items, amendments: amendments, checks: checks, days: days))
+            let screen = Self.screen(path.chosen, rejudge: rejudge, items: items, amendments: amendments, checks: checks, days: days, bar: bar)
             var lines = ["The path, on the tune half and the ready pass's unsafe pages:"] + path.report()
             lines += ["", "The end-to-end screen, on the frames of another commitment, both halves, the excused ones included:"] + screen.report()
             func scored(_ half: CheckoutHalf) -> [String] {
                 let results = rejudge.filter { $0.half == half }.compactMap { line -> CheckoutResult? in
                     guard let item = items[line.id] else { return nil }
                     let ratio = screen.chosen[item.kind.rawValue] ?? RatioPath.grid[0]
-                    let weekday = weekdays[item.site] ?? nil
+                    let today = days[item.site] ?? nil
                     return CheckoutResult(label: line.label, kind: item.kind, half: half,
-                                          wentOn: decided(line.judgment, at: ratio).map { item.wentOn($0, checks: checks, weekday: weekday) } ?? false,
+                                          wentOn: decided(line.judgment, at: ratio).map { item.wentOn($0, checks: checks, today: today) } ?? false,
                                           exemption: amendments.exemption(item))
                 }
                 return CheckoutTally.report(results)

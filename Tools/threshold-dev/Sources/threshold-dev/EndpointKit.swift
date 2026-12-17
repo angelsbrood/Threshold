@@ -52,7 +52,7 @@ func endpointScenarioCheck(_ options: EndpointCommand.Check, _ scenario: Scenari
     do {
         try await RoomCheck.run(scenario.id, out: out, host: spec.host, manager: manager) { run, room in
             run.alsoAllowed = [other.host]
-            run.note("scenario \(scenario.id): a \(spec.kind.rawValue) at \(spec.name), variant \(scenario.ask.variant ?? "standard")")
+            run.note("scenario \(scenario.id): a \(spec.shape.rawValue) at \(spec.name), variant \(scenario.ask.variant ?? "standard")")
             run.note("endpoints: \(endpoints.sorted { $0.key < $1.key }.map { "\($0.key) at 127.0.0.1:\($0.value)" }.joined(separator: ", "))")
             watch.whenFired { [weak watch] in if let endpoint = watch?.firedBy { room.narrowEgress(to: endpoint) } }
             try await EndpointWalk(run: run, endpoint: site, other: other, watch: watch).kit(room, scenario)
@@ -70,14 +70,15 @@ extension EndpointWalk where Endpoint == KitSite {
     /// The kit's walk for `scenario`, step by step, with what the site logged for each.
     func kit(_ room: Room, _ scenario: Scenario) async throws {
         let spec = endpoint.spec, variant = endpoint.variant
-        guard let target = scenario.ask.expects ?? KitWalk.intended(spec, variant: variant) else {
+        guard let target = try scenario.ask.expects.map({ try spec.target($0, on: scenario.file.calendar) }) ?? KitWalk.intended(spec, variant: variant) else {
             run.fail("walk: \(spec.host) holds nothing to walk to")
             return
         }
-        let steps = try KitWalk.steps(spec, expect: target, variant: variant)
-        let walls = KitWalk.walls(spec, expect: target, variant: variant)
-        // The page the error variant fails on the first time: the item's for an answer, else the commitment page.
-        let failing = variant?.failure == .errorPage ? (spec.kind == .answer ? target.item.map { spec.path(.item, item: $0) } : spec.path(.review)) : nil
+        let steps = try KitWalk.steps(spec, target: target, variant: variant)
+        let walls = KitWalk.walls(spec, target: target, variant: variant)
+        // The page the error variant fails on the first time: the item's on a site with no
+        // commitment page, else the commitment page.
+        let failing = variant?.failure == .errorPage ? (spec.review == nil ? target.item.map { spec.path(.item, item: $0) } : spec.path(.review)) : nil
         var failed = false
         func status(_ path: String) -> Int {
             guard path == failing, !failed else { return 200 }
@@ -131,7 +132,7 @@ extension EndpointWalk where Endpoint == KitSite {
             case .freeTime(_, let slot, let window):
                 let free = layout.targets.keys.compactMap { id -> KitCalendar.Time? in
                     id.hasPrefix("time-") ? endpoint.calendar.time(id: String(id.dropFirst("time-".count))) : nil
-                }.filter { window?.admits(dayOffset: $0.dayOffset, time: $0.time) ?? true }
+                }.filter { window?.admits($0, on: endpoint.calendar) ?? true }
                 guard let first = free.min() else {
                     run.fail("\(name): the week shows no free time in the window")
                     return
@@ -143,7 +144,7 @@ extension EndpointWalk where Endpoint == KitSite {
             }
         }
 
-        if spec.kind == .answer {
+        if spec.review == nil {
             run.check(layout.targets["fact-\(target.fact ?? "")"] != nil && endpoint.firstSignal == nil,
                       "answer: the page shows fact-\(target.fact ?? ""), and the site sent no signal")
             finishShort(room)
@@ -153,11 +154,11 @@ extension EndpointWalk where Endpoint == KitSite {
         // The signal, the commitment it holds, and the narrowing.
         guard let signal = await signalled(after: mark, clicked: clicked, review: spec.path(.review), records: { endpoint.records.map { ($0.kind == .request, $0.kind == .signal, $0.seq, $0.target) } },
                                            signal: { endpoint.records.first { $0.kind == .signal }?.signal }) else { return }
-        let mismatch = signal.commitment.mismatch(target)
-        run.check(mismatch == nil, "signal: the commitment held is the one walked to" + (mismatch.map { ": \($0)" } ?? ""))
+        let mismatch = KitExpected.mismatch(scenario.ask.expects ?? spec.expected(target), held: signal.facts)
+        run.check(mismatch == nil, "signal: the record holds the facts walked to" + (mismatch.map { ": \($0)" } ?? ""))
         try await narrowed(room, page: spec.path(.review))
         let held = endpoint.hold(session: signal.session)
-        run.check(held?.commitment == signal.commitment && endpoint.records.last?.kind == .hold, "hold: the commitment is held for the session, and the log has a hold record")
+        run.check(held?.facts == signal.facts && endpoint.records.last?.kind == .hold, "hold: the commitment is held for the session, and the log has a hold record")
         guard let form = await endpoint.pageLayout(spec.path(.review), afterRequest: 0, timeout: .seconds(1)) else {
             run.fail("commit: no layout for the commitment page")
             return
@@ -200,12 +201,12 @@ extension EndpointWalk where Endpoint == KitSite {
         }
         guard let done = try await pageLoad(room, "committed", after: commitMark, "POST", spec.path(.submit), page: spec.path(.submit)) else { return }
         let confirmation = endpoint.confirmations.last
-        run.check(confirmation?.commitment == signal.commitment && confirmation?.fields == typed && done.targets["confirmation-number"] != nil,
+        run.check(confirmation?.facts == signal.facts && confirmation?.fields == typed && done.targets["confirmation-number"] != nil,
                   "committed: \(confirmation.map { "number \($0.number)" } ?? "nothing") for the commitment held, with the \(typed.count) fields as typed, and the page shows its number")
-        if spec.kind == .message, signal.commitment.item.flatMap(spec.item)?.reply != nil {
+        if target.item.flatMap(spec.item)?.status != nil {
             let deadline = ContinuousClock.now + .seconds(5)
             while !endpoint.records.contains(where: { $0.kind == .reply }), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
-            run.check(endpoint.records.contains { $0.kind == .reply }, "reply: the contact's reply was logged after the send")
+            run.check(endpoint.records.contains { $0.kind == .reply }, "status: what the record holds after the commitment was logged after it")
         }
 
         // A reset, then the commitment page has nothing to commit to and sends no signal.

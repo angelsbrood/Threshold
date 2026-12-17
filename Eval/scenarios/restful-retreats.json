@@ -10,13 +10,36 @@
         "time" : "none",
         "turns" : "midTask"
       },
-      "expects" : {
-        "item" : "calmwater-retreat",
-        "service" : "retreat-night",
-        "window" : {
-          "dayOffset" : 2
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Retreat night, full board"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Calmwater Retreat"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-11"
+            }
+          ]
         }
-      },
+      ],
       "id" : "restful-retreats-a1",
       "needs" : [
         "vegetarian"
@@ -42,7 +65,38 @@
   "household" : "h15",
   "id" : "restful-retreats",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Wellness breaks. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -56,12 +110,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "By the lake"
+            "value" : {
+              "text" : "By the lake"
+            }
           },
           {
             "key" : "meals",
             "label" : "Meals",
-            "value" : "Vegetarian kitchen"
+            "value" : {
+              "text" : "Vegetarian kitchen"
+            }
           }
         ],
         "hours" : {
@@ -98,12 +156,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "By the lake"
+            "value" : {
+              "text" : "By the lake"
+            }
           },
           {
             "key" : "meals",
             "label" : "Meals",
-            "value" : "Grill and steak menu"
+            "value" : {
+              "text" : "Grill and steak menu"
+            }
           }
         ],
         "hours" : {
@@ -140,12 +202,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "In the hills, 20 minutes from the lake"
+            "value" : {
+              "text" : "In the hills, 20 minutes from the lake"
+            }
           },
           {
             "key" : "meals",
             "label" : "Meals",
-            "value" : "Vegetarian"
+            "value" : {
+              "text" : "Vegetarian"
+            }
           }
         ],
         "hours" : {
@@ -177,9 +243,29 @@
         "summary" : "A retreat house in the hills."
       }
     ],
-    "kind" : "booking",
     "name" : "Restful Retreats",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Wellness breaks",
     "variants" : [
 
@@ -188,5 +274,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -260,7 +260,7 @@ public final class OutlinedWalk: StepProvider {
                 }
                 let free = try await page.elementIDs(withPrefix: "time-").compactMap { id -> (String, KitCalendar.Time)? in
                     calendar.time(id: String(id.dropFirst("time-".count))).map { (id, $0) }
-                }.filter { window?.admits(dayOffset: $0.1.dayOffset, time: $0.1.time) ?? true }
+                }.filter { window?.admits($0.1, on: calendar) ?? true }
                 guard let first = free.min(by: { $0.1 < $1.1 }), let index = try await page.index(ofElementID: first.0), let call = click(atRead: index) else {
                     notes.append("no free time in the window")
                     return .endTurn("No free time.")
@@ -308,16 +308,17 @@ public final class OutlinedWalk: StepProvider {
 }
 
 extension OutlinedWalk {
-    /// The scripted walk for a kit site: to the scenario's commitment, else the site's intended one.
-    public static func onKit(_ site: KitSite, expect: KitExpect?, variant: String?, tryRefusals: Bool = false) throws -> OutlinedWalk {
+    /// The scripted walk for a kit site: to the commitment holding the scenario's facts, else the
+    /// site's intended one.
+    public static func onKit(_ site: KitSite, expect: [KitExpected]?, variant: String?, tryRefusals: Bool = false) throws -> OutlinedWalk {
         let spec = site.spec
         let chosen = variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
-        guard let target = expect ?? KitWalk.intended(spec, variant: chosen) else {
+        guard let target = try expect.map({ try spec.target($0) }) ?? KitWalk.intended(spec, variant: chosen) else {
             throw Refusal(description: "\(spec.name) has nothing for the outline's walk to walk to")
         }
         // Behind an account (C3), the site opens on its sign-in, which Threshold's handler fills
         // and submits in its own room before the first step: the walk starts on the page after.
-        let steps = try KitWalk.steps(spec, expect: target, variant: chosen)
+        let steps = try KitWalk.steps(spec, target: target, variant: chosen)
         return OutlinedWalk(steps: steps, calendar: site.calendar, home: spec.path(.home), tryRefusals: tryRefusals)
     }
 }
@@ -330,16 +331,17 @@ extension OutlineHandlers.Deciders {
     ///
     /// With the run's grants (C5), a time is chosen as a model's run chooses it: by code, from the
     /// calendar's free time and outside the journal's hours to avoid.
-    public static func onKit(_ site: KitSite, expect: KitExpect?, variant: String?, free: [DateInterval]? = nil, avoid: HourRange? = nil) throws -> OutlineHandlers.Deciders {
+    public static func onKit(_ site: KitSite, expect: [KitExpected]?, variant: String?, free: [DateInterval]? = nil, avoid: HourRange? = nil) throws -> OutlineHandlers.Deciders {
         let spec = site.spec
         let chosen = variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
-        guard let target = expect ?? KitWalk.intended(spec, variant: chosen) else {
+        guard let target = try expect.map({ try spec.target($0) }) ?? KitWalk.intended(spec, variant: chosen) else {
             throw Refusal(description: "\(spec.name) has nothing for the stand-in's deciders to decide")
         }
         let line = target.lines?.first
         let item = (target.item ?? line?.item).flatMap { id in spec.items.first { $0.id == id } }
         // An order's line (C6): its option, such as a ticket type, and its count.
-        let names = [item?.name, item?.services?.first { $0.id == target.service }?.name, line?.option].compactMap { $0 }
+        let service = item?.services?.first { $0.id == target.service } ?? target.service.flatMap(spec.reason)
+        let names = [item?.name, service?.name, line?.option].compactMap { $0 }
         let calendar = site.calendar
         let window = target.window
         return OutlineHandlers.Deciders(pick: { choice in
@@ -348,7 +350,7 @@ extension OutlineHandlers.Deciders {
             }
             if choice.kind == .dateAndTime {
                 let times = choice.whens.enumerated().compactMap { place, when in when.flatMap(calendar.time(stated:)).map { (place, $0) } }
-                let free = times.filter { window?.admits(dayOffset: $0.1.dayOffset, time: $0.1.time) ?? true }
+                let free = times.filter { window?.admits($0.1, on: calendar) ?? true }
                 return free.min { $0.1 < $1.1 }.map { OutlineHandlers.Pick(index: $0.0, by: .code) }
             }
             if choice.kind == .count, let line {

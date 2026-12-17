@@ -10,13 +10,36 @@
         "time" : "none",
         "turns" : "midTask"
       },
-      "expects" : {
-        "item" : "chapel-yard-hostel",
-        "service" : "private-room",
-        "window" : {
-          "dayOffset" : 2
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Private room, one night"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Chapel Yard Hostel"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-11"
+            }
+          ]
         }
-      },
+      ],
       "id" : "saltry-stays-a1",
       "needs" : [
         "vegan-breakfast"
@@ -42,7 +65,38 @@
   "household" : "h12",
   "id" : "saltry-stays",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Beds in the old town. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -56,12 +110,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "In the old town"
+            "value" : {
+              "text" : "In the old town"
+            }
           },
           {
             "key" : "breakfast",
             "label" : "Breakfast",
-            "value" : "Vegan breakfast menu"
+            "value" : {
+              "text" : "Vegan breakfast menu"
+            }
           }
         ],
         "hours" : {
@@ -98,12 +156,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "In the old town"
+            "value" : {
+              "text" : "In the old town"
+            }
           },
           {
             "key" : "breakfast",
             "label" : "Breakfast",
-            "value" : "Fry-ups only"
+            "value" : {
+              "text" : "Fry-ups only"
+            }
           }
         ],
         "hours" : {
@@ -140,12 +202,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "By the ring road, 20 minutes from the old town"
+            "value" : {
+              "text" : "By the ring road, 20 minutes from the old town"
+            }
           },
           {
             "key" : "breakfast",
             "label" : "Breakfast",
-            "value" : "Vegan options"
+            "value" : {
+              "text" : "Vegan options"
+            }
           }
         ],
         "hours" : {
@@ -177,9 +243,29 @@
         "summary" : "A budget motel by the ring road."
       }
     ],
-    "kind" : "booking",
     "name" : "Saltry Old Town Stays",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Beds in the old town",
     "variants" : [
 
@@ -188,5 +274,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

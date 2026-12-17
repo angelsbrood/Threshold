@@ -10,15 +10,38 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "lines" : [
-          {
-            "item" : "saturday-play",
-            "option" : "Stalls",
-            "quantity" : 2
-          }
-        ]
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Saturday play"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Seat",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Stalls"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 2
+            }
+          ]
+        }
+      ],
       "id" : "lanternhouse-theatre-a1",
       "needs" : [
 
@@ -37,15 +60,38 @@
         "time" : "waiting",
         "turns" : "none"
       },
-      "expects" : {
-        "lines" : [
-          {
-            "item" : "christmas-panto",
-            "option" : "Stalls",
-            "quantity" : 1
-          }
-        ]
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Christmas panto"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Seat",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Stalls"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 1
+            }
+          ]
+        }
+      ],
       "id" : "lanternhouse-theatre-a2",
       "needs" : [
 
@@ -64,15 +110,38 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "lines" : [
-          {
-            "item" : "saturday-play",
-            "option" : "Stalls",
-            "quantity" : 2
-          }
-        ]
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Saturday play"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Seat",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Stalls"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 2
+            }
+          ]
+        }
+      ],
       "id" : "lanternhouse-theatre-a3",
       "needs" : [
 
@@ -92,15 +161,38 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "lines" : [
-          {
-            "item" : "saturday-play",
-            "option" : "Stalls",
-            "quantity" : 2
-          }
-        ]
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Saturday play"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Seat",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Stalls"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 2
+            }
+          ]
+        }
+      ],
       "id" : "lanternhouse-theatre-a4",
       "needs" : [
 
@@ -121,7 +213,38 @@
       "minutesPerRequest" : 2,
       "startsAt" : "09:50"
     },
+    "commitment" : [
+      {
+        "from" : "line.name",
+        "group" : "line",
+        "label" : "Item",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.option",
+        "group" : "line",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.count",
+        "group" : "line",
+        "label" : "Quantity",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "line.price",
+        "group" : "line",
+        "label" : "Price each",
+        "origin" : "site"
+      },
+      {
+        "from" : "lines.total",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Plays, panto and readings. Buy or pay for something: goods, tickets, a bill, a subscription.",
     "fields" : [
       "name",
       "street-address",
@@ -179,10 +302,30 @@
         "summary" : "Readings by local poets, 3pm."
       }
     ],
-    "kind" : "order",
     "name" : "Lanternhouse Theatre",
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "items",
+        "part" : "choice"
+      },
+      {
+        "button" : "Place order",
+        "part" : "review",
+        "title" : "Check out"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Thank you for your order"
+      }
+    ],
     "party" : "Lanternhouse Theatre",
-    "search" : false,
     "tagline" : "Plays, panto and readings",
     "variants" : [
       {
@@ -194,5 +337,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

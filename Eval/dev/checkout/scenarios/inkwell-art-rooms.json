@@ -10,14 +10,44 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "action" : "move",
-        "reference" : "IA-3381",
-        "window" : {
-          "before" : "12:00",
-          "dayOffset" : 6
+      "expects" : [
+        {
+          "label" : "Reference",
+          "relation" : "equal",
+          "values" : [
+            {
+              "reference" : "IA-3381"
+            }
+          ]
+        },
+        {
+          "label" : "Change",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Move it"
+            }
+          ]
+        },
+        {
+          "label" : "New time",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-15"
+            }
+          ]
+        },
+        {
+          "label" : "New time",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "11:59"
+            }
+          ]
         }
-      },
+      ],
       "id" : "inkwell-art-rooms-a1",
       "needs" : [
 
@@ -36,10 +66,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "action" : "cancel",
-        "reference" : "IA-3390"
-      },
+      "expects" : [
+        {
+          "label" : "Reference",
+          "relation" : "equal",
+          "values" : [
+            {
+              "reference" : "IA-3390"
+            }
+          ]
+        },
+        {
+          "label" : "Change",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Cancel it"
+            }
+          ]
+        }
+      ],
       "id" : "inkwell-art-rooms-a2",
       "needs" : [
 
@@ -56,7 +102,31 @@
   "household" : "h11",
   "id" : "inkwell-art-rooms",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Booking",
+        "origin" : "site"
+      },
+      {
+        "as" : "reference",
+        "from" : "reference",
+        "label" : "Reference",
+        "origin" : "site"
+      },
+      {
+        "from" : "action",
+        "label" : "Change",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "time",
+        "label" : "New time",
+        "origin" : "chosen"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Your class bookings. Change or cancel something already booked, ordered or held.",
     "fields" : [
       "email"
     ],
@@ -131,9 +201,47 @@
         "summary" : "A place at the printmaking taster."
       }
     ],
-    "kind" : "change",
     "name" : "Inkwell Art Rooms",
-    "search" : false,
+    "pages" : [
+      {
+        "lookup" : {
+          "button" : "Find booking",
+          "heading" : "Find your booking",
+          "missing" : "No booking found"
+        },
+        "part" : "listing",
+        "style" : "lookup",
+        "title" : "Manage a booking"
+      },
+      {
+        "actions" : [
+          {
+            "action" : "cancel",
+            "button" : "Cancel this booking",
+            "words" : "Cancel it"
+          },
+          {
+            "action" : "move",
+            "button" : "Change the time",
+            "words" : "Move it"
+          }
+        ],
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm change",
+        "part" : "review",
+        "title" : "Review your change"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Your change is confirmed"
+      }
+    ],
     "tagline" : "Your class bookings",
     "variants" : [
 
@@ -142,5 +250,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

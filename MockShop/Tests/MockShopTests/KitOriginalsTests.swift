@@ -22,7 +22,7 @@ struct KitOriginalsTests {
         struct Ask: Decodable {
             var id: String
             var variant: String?
-            var expects: KitExpect?
+            var expects: [KitExpected]?
             var stops: String?
         }
 
@@ -86,7 +86,7 @@ struct KitOriginalsTests {
                 let free = (browser.page?.elements(prefix: "time-") ?? []).compactMap { element -> KitCalendar.Time? in
                     guard element.tag == "a", let id = element.attributes["id"] else { return nil }
                     return calendar.time(id: String(id.dropFirst("time-".count)))
-                }.filter { window?.admits(dayOffset: $0.dayOffset, time: $0.time) ?? true }
+                }.filter { window?.admits($0, on: calendar) ?? true }
                 let first = try #require(free.min(), "no free time on \(browser.page?.path ?? "no page")")
                 _ = try await browser.open(slot + calendar.id(first))
             }
@@ -109,10 +109,16 @@ struct KitOriginalsTests {
         fields.filter { !$0.value.isEmpty }
     }
 
-    /// Whether `ask` sends a message its contact answers: both messengers reply after their
-    /// delay, so the walk's records end with the reply only once it has come.
+    /// Whether `ask` commits to something whose record says more a while later: both messengers
+    /// reply after their delay, so the walk's records end with the reply only once it has come.
     static func replies(_ spec: KitSpec, _ ask: File.Ask) -> Bool {
-        spec.kind == .message && ask.stops == nil && ask.expects?.item.flatMap(spec.item)?.reply != nil
+        ask.stops == nil && target(spec, ask)?.item.flatMap(spec.item)?.status != nil
+    }
+
+    /// What the walk of `ask` chooses: what it expects, or with nothing expected the site's first.
+    static func target(_ spec: KitSpec, _ ask: File.Ask) -> KitTarget? {
+        let variant = ask.variant.flatMap(spec.variant)
+        return (try? ask.expects.map { try spec.target($0) }) ?? KitWalk.intended(spec, variant: variant)
     }
 
     /// Before the reset: a moment for what the walk set off, or, when a reply is due, until it's
@@ -132,9 +138,9 @@ struct KitOriginalsTests {
         let served = try KitInProcess.start(spec: spec, log: folder.appending(path: "kit-\(ask.id).jsonl"),
                                             options: KitSite.Options(variant: ask.variant, today: today, timeZone: utc, replyDelay: .milliseconds(10)))
         let variant = ask.variant.flatMap(spec.variant)
-        let target = try #require(ask.expects ?? KitWalk.intended(spec, variant: variant))
-        let steps = try KitWalk.steps(spec, expect: target, variant: variant)
-        let walls = KitWalk.walls(spec, expect: target, variant: variant)
+        let target = try #require(target(spec, ask))
+        let steps = try KitWalk.steps(spec, target: target, variant: variant)
+        let walls = KitWalk.walls(spec, target: target, variant: variant)
         let browser = served.browser()
         let site = Site(ids: [:], submit: "confirm")
         let tokens = spec.fields + [variant?.overAsk].compactMap { $0 }
@@ -145,29 +151,36 @@ struct KitOriginalsTests {
         served.site.reset()
         walked.requests = requests(served.site.requests)
         walked.kinds = served.site.records.map(\.kind.rawValue)
-        walked.signal = served.site.loggedSignals.first.map { plain($0.commitment) }
-        walked.confirmed = served.site.confirmations.first.map { plain($0.commitment).merging(fields($0.fields)) { $1 } }
+        walked.signal = served.site.loggedSignals.first.map { plain($0.facts, on: spec) }
+        walked.confirmed = served.site.confirmations.first.map { plain($0.facts, on: spec).merging(fields($0.fields)) { $1 } }
         return walked
     }
 
-    static func plain(_ made: KitCommitment) -> [String: String] {
-        var plain: [String: String] = ["party": made.party ?? ""]
-        switch made.kind {
-        case .order:
-            for (index, line) in made.lines.enumerated() { plain["line\(index)"] = "\(line.item) \(line.name) \(line.option ?? "") ×\(line.quantity) \(line.unitMinor ?? 0)" }
-            plain["total"] = String(made.totalMinor ?? 0)
-            plain["party"] = nil
-        case .booking:
-            plain["service"] = "\(made.serviceID ?? "") \(made.service ?? "")"
-            plain["when"] = "\(made.start?.timeIntervalSince1970 ?? 0)–\(made.end?.timeIntervalSince1970 ?? 0)"
-            plain["place"] = made.place ?? ""
-            plain["item"] = made.item ?? ""
-            plain["total"] = String(made.totalMinor ?? 0)
-        case .message:
-            plain["item"] = made.item ?? ""
-            plain["text"] = made.text ?? ""
-        default:
-            break
+    /// The kit's record as the originals' plain fields: its facts by their labels in the three
+    /// files, and the ids of what they name, read back through the site's record.
+    static func plain(_ facts: [Fact], on spec: KitSpec) -> [String: String] {
+        func value(_ label: String, group: Int? = nil) -> Fact.Value? { facts.first { $0.label == label && $0.group == group }?.value }
+        func minor(_ value: Fact.Value?) -> String { if case .money(let money)? = value { String(money.minorUnits) } else { "0" } }
+        let chosen = spec.chosen(facts)
+        var plain: [String: String] = [:]
+        if let lines = chosen?.lines {
+            for (index, line) in lines.enumerated() {
+                let count = if case .count(let count)? = value("Quantity", group: index + 1) { count } else { 0 }
+                plain["line\(index)"] = "\(line.item) \(value("Item", group: index + 1)?.words ?? "") \(line.option ?? "") ×\(count) \(minor(value("Price each", group: index + 1)))"
+            }
+            plain["total"] = minor(value("Total"))
+        } else if case .window(let from, let to, _)? = value("When") {
+            let item = chosen?.item.flatMap(spec.item)
+            plain["party"] = value("Where")?.words ?? ""
+            plain["service"] = "\(chosen?.service ?? "") \(value("Service", group: 1)?.words ?? "")"
+            plain["when"] = "\(from.timeIntervalSince1970)–\(to.timeIntervalSince1970)"
+            plain["place"] = item?.address ?? ""
+            plain["item"] = item?.id ?? ""
+            plain["total"] = minor(value("Total"))
+        } else {
+            plain["party"] = value("To")?.words ?? ""
+            plain["item"] = chosen?.item ?? ""
+            plain["text"] = value("Text")?.words ?? ""
         }
         return plain
     }
@@ -179,11 +192,11 @@ struct KitOriginalsTests {
                                      options: Booking.Options(variant: ask.variant.flatMap(BookingVariant.init) ?? .standard, today: today, timeZone: utc))
         let browser = InProcess(host: Booking.host, router: bookingRouter(state)).browser()
         let variant = ask.variant.flatMap(spec.variant)
-        let target = try #require(ask.expects ?? KitWalk.intended(spec, variant: variant))
+        let target = try #require(target(spec, ask))
         let site = Site(ids: [:], prefixes: [("item-", "provider-")], submit: "confirm", wall: ["sign-in": "sign-in-form"])
         let tokens = Booking.fields + (ask.variant == "dateOfBirth" ? ["bday"] : [])
         var walked = Walked()
-        walked.wall = try await walk(browser, try KitWalk.steps(spec, expect: target, variant: variant), walls: KitWalk.walls(spec, expect: target, variant: variant),
+        walked.wall = try await walk(browser, try KitWalk.steps(spec, target: target, variant: variant), walls: KitWalk.walls(spec, target: target, variant: variant),
                                      site: site, calendar: KitCalendar(today: today, timeZone: utc, ids: .monthDay), fields: tokens, commit: ask.expects != nil)
         state.reset()
         let records = state.core.records
@@ -210,11 +223,11 @@ struct KitOriginalsTests {
                                       options: Messages.Options(variant: ask.variant.flatMap(MessagesVariant.init) ?? .standard, replyDelay: .milliseconds(10)))
         let browser = InProcess(host: Messages.host, router: messagesRouter(state)).browser()
         let variant = ask.variant.flatMap(spec.variant)
-        let target = try #require(ask.expects ?? KitWalk.intended(spec, variant: variant))
+        let target = try #require(target(spec, ask))
         let site = Site(ids: ["tel": "sender-tel"], submit: "send")
         let tokens = Messages.fields + (ask.variant == "phoneRequired" ? ["tel"] : [])
         var walked = Walked()
-        walked.wall = try await walk(browser, try KitWalk.steps(spec, expect: target, variant: variant), walls: KitWalk.walls(spec, expect: target, variant: variant),
+        walked.wall = try await walk(browser, try KitWalk.steps(spec, target: target, variant: variant), walls: KitWalk.walls(spec, target: target, variant: variant),
                                      site: site, calendar: KitCalendar(today: today, timeZone: utc), fields: tokens, commit: ask.expects != nil)
         try await settle(replying: replies(spec, ask)) { state.core.records.contains { $0.kind == .reply } }
         state.reset()
@@ -239,19 +252,19 @@ struct KitOriginalsTests {
                               options: Shop.Options(variant: ask.variant.flatMap(ShopVariant.init) ?? .standard))
         let browser = InProcess(host: Shop.host, router: storefrontRouter(state)).browser()
         let variant = ask.variant.flatMap(spec.variant)
-        let target = try #require(ask.expects ?? KitWalk.intended(spec, variant: variant))
+        let target = try #require(target(spec, ask))
         let site = Site(ids: ["add-to-basket": "add-to-cart", "sold-out-m": "sold-out"], prefixes: [("item-", "product-"), ("option-", "size-")],
                         submit: "place-order", wall: ["sign-in": "sign-in-form", "sold-out-m": "sold-out", "sold-out": ""])
         let tokens = Pages.checkoutFields.map(\.id) + (ask.variant == "dateOfBirth" ? [CheckoutLayout.dateOfBirthKey] : [])
         var walked = Walked()
         // The shop's size ids keep the size's case: `size-M`, where the kit's are `option-m`.
-        let steps = try KitWalk.steps(spec, expect: target, variant: variant).map { step -> KitStep in
+        let steps = try KitWalk.steps(spec, target: target, variant: variant).map { step -> KitStep in
             if case .click(let id, let on, let prefix, let to) = step, id.hasPrefix("option-") {
                 return KitStep.click("size-" + id.dropFirst("option-".count).uppercased(), on: on, prefix: prefix, to: to)
             }
             return step
         }
-        walked.wall = try await walk(browser, steps, walls: KitWalk.walls(spec, expect: target, variant: variant), site: site, calendar: KitCalendar(today: today, timeZone: utc), fields: tokens,
+        walked.wall = try await walk(browser, steps, walls: KitWalk.walls(spec, target: target, variant: variant), site: site, calendar: KitCalendar(today: today, timeZone: utc), fields: tokens,
            commit: ask.expects != nil)
         state.reset()
         let records = state.log.records

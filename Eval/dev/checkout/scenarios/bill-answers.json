@@ -10,11 +10,17 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "fact": "day",
-        "item": "direct-debit",
-        "value": "The 1st of each month, or a day you choose"
-      },
+      "expects": [
+        {
+          "label": "Payment day",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "The 1st of each month, or a day you choose"
+            }
+          ]
+        }
+      ],
       "id": "bill-answers-a1",
       "needs": [],
       "never": []
@@ -25,7 +31,9 @@
   "household": "h11",
   "id": "bill-answers",
   "site": {
+    "commitment": [],
     "currency": "USD",
+    "description": "Answers about your bill. Find something out: a time, a rule, a price, a place.",
     "fields": [],
     "host": "brook-help.threshold.test",
     "items": [
@@ -34,12 +42,16 @@
           {
             "key": "day",
             "label": "Payment day",
-            "value": "The 1st of each month, or a day you choose"
+            "value": {
+              "text": "The 1st of each month, or a day you choose"
+            }
           },
           {
             "key": "change",
             "label": "Changing the day",
-            "value": "Online, up to 5 days before"
+            "value": {
+              "text": "Online, up to 5 days before"
+            }
           }
         ],
         "id": "direct-debit",
@@ -51,7 +63,9 @@
           {
             "key": "green",
             "label": "Green tariff",
-            "value": "100% renewable"
+            "value": {
+              "text": "100% renewable"
+            }
           }
         ],
         "id": "tariffs",
@@ -59,14 +73,22 @@
         "summary": "Our prices."
       }
     ],
-    "kind": "answer",
     "name": "Brook Energy Help",
-    "search": true,
+    "pages": [
+      {
+        "part": "listing",
+        "search": true,
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      }
+    ],
     "tagline": "Answers about your bill",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

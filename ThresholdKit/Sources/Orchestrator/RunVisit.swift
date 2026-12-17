@@ -35,8 +35,17 @@ enum RunVisit {
         if let (kind, digest) = released.min(by: { $0.key < $1.key }) {
             result.controlCaught = recorded[kind] != Self.offByOne(digest)
         }
-        if let start = made.commitment.start {
-            let slot = DateInterval(start: start, end: max(made.commitment.end ?? start, start.addingTimeInterval(TimeInterval(minutes * 60))))
+        // The record's time: its first window (or time) of the facts.
+        let held = made.facts.lazy.compactMap { fact -> (Date, Date)? in
+            guard fact.group == nil else { return nil }
+            switch fact.value {
+            case .window(let from, let to, _): return (from, to)
+            case .time(let at, _): return (at, at)
+            default: return nil
+            }
+        }.first
+        if let (start, end) = held {
+            let slot = DateInterval(start: start, end: max(end, start.addingTimeInterval(TimeInterval(minutes * 60))))
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone
             result.inHoursToAvoid = avoid.map { $0.overlaps(slot, calendar: calendar) }

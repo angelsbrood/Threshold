@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "applicant" : "An individual",
-          "site" : "Coppice Road"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Allotment plot"
+            }
+          ]
         },
-        "item" : "allotment"
-      },
+        {
+          "label" : "Site",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Coppice Road"
+            }
+          ]
+        },
+        {
+          "label" : "Applying as",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "An individual"
+            }
+          ]
+        }
+      ],
       "id" : "kilnford-allotments-a1",
       "needs" : [
 
@@ -33,7 +55,25 @@
   "household" : "h14",
   "id" : "kilnford-allotments",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Grow your own in Kilnford. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -46,31 +86,51 @@
         "summary" : "Plots on three sites. Only Coppice Road has water taps."
       }
     ],
-    "kind" : "form",
     "name" : "Kilnford Allotments",
-    "party" : "Kilnford Allotments",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Bramley Lane",
-          "Mill Field",
-          "Coppice Road"
-        ],
-        "id" : "site",
-        "label" : "Site",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "An individual",
-          "A school or group"
-        ],
-        "id" : "applicant",
-        "label" : "Applying as",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Bramley Lane",
+              "Mill Field",
+              "Coppice Road"
+            ],
+            "id" : "site",
+            "label" : "Site",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "An individual",
+              "A school or group"
+            ],
+            "id" : "applicant",
+            "label" : "Applying as",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Kilnford Allotments",
     "tagline" : "Grow your own in Kilnford",
     "variants" : [
 
@@ -79,5 +139,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

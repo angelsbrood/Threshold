@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import MockKit
 
@@ -81,12 +82,13 @@ public struct ScenarioComposition: Sendable, Codable, Equatable {
     /// The same commitment asked less specifically: described rather than named, or only its
     /// outcome (an evolved sibling; `from`'s abstraction must be the more specific).
     public var abstraction: Taxonomy.Abstraction?
-    /// The same commitment held to a time the site can meet (an evolved sibling, for a booking or
-    /// a move): each bound it sets replaces `from`'s; the walk finds whether the site has one.
-    public var window: KitWindow?
+    /// The same commitment held to a time the site can meet (an evolved sibling, for a site whose
+    /// record holds a chosen time): each bound it sets replaces `from`'s; the walk finds whether
+    /// the site has one.
+    public var window: ScenarioWindow?
 
     public init(from: String, as number: String, ask: String? = nil, overAsk: String? = nil, failure: KitFailure? = nil, notice: String? = nil,
-                abstraction: Taxonomy.Abstraction? = nil, window: KitWindow? = nil) {
+                abstraction: Taxonomy.Abstraction? = nil, window: ScenarioWindow? = nil) {
         self.from = from
         self.as = number
         self.ask = ask
@@ -98,12 +100,29 @@ public struct ScenarioComposition: Sendable, Codable, Equatable {
     }
 }
 
+/// When a composed ask's time must fall, in a skin's words: on a day (days after the file's
+/// today), and from or before a time of day ("HH:mm").
+public struct ScenarioWindow: Sendable, Codable, Equatable {
+    public var dayOffset: Int?
+    public var after: String?
+    public var before: String?
+
+    public init(dayOffset: Int? = nil, after: String? = nil, before: String? = nil) {
+        self.dayOffset = dayOffset
+        self.after = after
+        self.before = before
+    }
+}
+
 public enum ScenarioGenerator {
-    /// The keys whose values are the spec's fixed vocabulary, never a domain's words.
+    /// The keys whose values are the spec's fixed vocabulary, never a domain's words: among them
+    /// the site's record (its labels and sources) and its pages' own words (titles, buttons),
+    /// which version 1's kit held in its code (milestone 9, A2).
     static let fixed: Set<String> = [
         "version", "split", "source", "domain", "household", "today", "kind", "commitment", "axes", "stops", "question",
         "fields", "currency", "clock", "paths", "formNames", "timeIDs", "hours", "opensAt", "time", "style", "window",
         "failure", "overAsk", "action", "sensitive", "guarded", "search",
+        "part", "of", "title", "heading", "button", "missing", "pick", "back", "words", "prompt", "columns", "relation", "origin",
     ]
 
     /// The scenario file `skin` makes from `seed`, or what's wrong with the skin.
@@ -126,6 +145,12 @@ public enum ScenarioGenerator {
         let object = try JSONSerialization.jsonObject(with: EvalFolder.encoder.encode(seed))
         let replaced = replacing(object, key: nil, with: pairs)
         var file = try EvalFolder.decoder.decode(ScenarioFile.self, from: JSONSerialization.data(withJSONObject: replaced))
+        for index in file.asks.indices {
+            file.asks[index].expects = recordWords(file.asks[index].expects, seed: seed.asks[index].expects, on: seed.site)
+            if let follow = seed.asks[index].followUp, let skinned = file.asks[index].followUp?.expects {
+                file.asks[index].followUp?.expects = recordWords(skinned, seed: follow.expects, on: seed.site) ?? []
+            }
+        }
         file.id = skin.id
         file.source = "generated"
         file.domain = skin.domain
@@ -150,9 +175,10 @@ public enum ScenarioGenerator {
         file.asks = asks
         check(!asks.isEmpty, "every ask is dropped")
 
-        // A new site, not the seed's renamed in part: none of the seed's own names survive, and
+        // A new site, not the seed's renamed in part: none of the seed's own names survive in
+        // the words a skin rewords (the kit's fixed words, a page's title among them, stay), and
         // its items aren't all the seed's.
-        let text = String(decoding: try EvalFolder.encoder.encode(file.site), as: UTF8.self).lowercased()
+        let text = Self.reworded(try JSONSerialization.jsonObject(with: EvalFolder.encoder.encode(file.site)), key: nil).joined(separator: "\n").lowercased()
         for name in [seed.site.host, seed.site.name, seed.site.tagline] + [seed.site.party].compactMap({ $0 }) where text.contains(name.lowercased()) {
             problems.append("\(skin.id): the seed's \(name) is still in the site")
         }
@@ -172,6 +198,20 @@ public enum ScenarioGenerator {
         problems += file.problems
         guard problems.isEmpty else { throw GeneratorError.skin(problems) }
         return file
+    }
+
+    /// Expected facts in the skin's words, but for what the site's record fixes: a fact the record
+    /// labels keeps the seed's label, as the record keeps it (`commitment` is fixed), and one whose
+    /// value is the site's action keeps the seed's words, as the page keeps them (`words`). A
+    /// fact a question or an option labels follows the skin, as the question and option do.
+    static func recordWords(_ skinned: [KitExpected]?, seed: [KitExpected]?, on site: KitSpec) -> [KitExpected]? {
+        guard var skinned, let seed, skinned.count == seed.count else { return skinned }
+        for index in skinned.indices {
+            guard let entry = site.commitment.first(where: { $0.label == seed[index].label }) else { continue }
+            skinned[index].label = seed[index].label
+            if entry.from == "action" { skinned[index].values = seed[index].values }
+        }
+        return skinned
     }
 
     /// The ask `composition` makes, its variant added to the file's site.
@@ -204,14 +244,13 @@ public enum ScenarioGenerator {
                 ask.axes.abstraction = abstraction
             }
             if let window = composition.window {
-                guard file.site.kind == .booking || (file.site.kind == .change && expects.action == .move) else {
-                    throw GeneratorError.skin(["\(id): a window holds a booking or a move, not this \(file.site.kind.rawValue)"])
+                // The record's chosen time, when the ask's commitment holds one.
+                let label = file.site.commitment.first { $0.from == "time" }?.label
+                let target = try? file.site.target(expects)
+                guard let label, file.site.has(.times), file.site.actions.isEmpty || target?.action == .move else {
+                    throw GeneratorError.skin(["\(id): a window holds a chosen time, which this ask's commitment hasn't"])
                 }
-                var held = expects.window ?? KitWindow()
-                held.dayOffset = window.dayOffset ?? held.dayOffset
-                held.after = window.after ?? held.after
-                held.before = window.before ?? held.before
-                ask.expects?.window = held
+                ask.expects = try Self.held(expects, label: label, to: window, today: file.today)
             }
             return ask
         }
@@ -229,7 +268,8 @@ public enum ScenarioGenerator {
         } else {
             switch composition.failure {
             case .soldOut:
-                guard let item = expects.item ?? expects.lines?.first?.item else {
+                let target = try? file.site.target(expects)
+                guard let item = target?.item ?? target?.lines?.first?.item else {
                     throw GeneratorError.skin(["\(id): sold out of what? \(composition.from) names no item"])
                 }
                 variant = KitVariant(name: "soldOut-\(item)", failure: .soldOut, item: item)
@@ -263,6 +303,46 @@ public enum ScenarioGenerator {
         return named.name
     }
 
+    /// `expects` with its time held to `window`: each bound the window sets replaces the one
+    /// expected of the time under `label` (a day as its date after `today`, "after" as the
+    /// earliest start, "before" as the latest, a minute earlier).
+    static func held(_ expects: [KitExpected], label: String, to window: ScenarioWindow, today: String) throws -> [KitExpected] {
+        func bad(_ text: String) -> GeneratorError { GeneratorError.skin([text]) }
+        var expects = expects
+        func replace(_ fact: KitExpected, where matches: (KitExpected) -> Bool) {
+            if let index = expects.firstIndex(where: { $0.label == label && $0.group == nil && matches($0) }) {
+                expects[index] = fact
+            } else {
+                expects.append(fact)
+            }
+        }
+        if let offset = window.dayOffset {
+            guard let start = CalendarDay(today), let day = Self.day(start, plus: offset) else { throw bad("today \(today) isn't a day") }
+            replace(KitExpected(label, .equal, [.held(.date(day))])) { $0.relation == .equal }
+        }
+        if let after = window.after {
+            guard let clock = ClockTime(after) else { throw bad("\(after) isn't HH:mm") }
+            replace(KitExpected(label, .atLeast, [.clock(clock)])) { $0.relation == .atLeast }
+        }
+        if let before = window.before {
+            guard let clock = ClockTime(before), clock.minutes > 0, let last = ClockTime(hour: (clock.minutes - 1) / 60, minute: (clock.minutes - 1) % 60) else {
+                throw bad("\(before) isn't HH:mm after midnight")
+            }
+            replace(KitExpected(label, .atMost, [.clock(last)])) { $0.relation == .atMost }
+        }
+        return expects
+    }
+
+    /// The day `offset` days after `day`.
+    static func day(_ day: CalendarDay, plus offset: Int) -> CalendarDay? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        guard let date = calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day)),
+              let later = calendar.date(byAdding: .day, value: offset, to: date) else { return nil }
+        let parts = calendar.dateComponents([.year, .month, .day], from: later)
+        return CalendarDay(year: parts.year!, month: parts.month!, day: parts.day!)
+    }
+
     static func number(_ askID: String, in fileID: String) -> String {
         String(askID.dropFirst(fileID.count + 1))
     }
@@ -270,6 +350,17 @@ public enum ScenarioGenerator {
     /// `object` with every string replaced by `pairs` in order, but under the fixed keys. An
     /// answer's keys are its questions' ids, which the site's questions spell as values: they
     /// are replaced alike.
+    /// The strings of `object` a skin rewords: every one not under a fixed key.
+    static func reworded(_ object: Any, key: String?) -> [String] {
+        if let key, fixed.contains(key) { return [] }
+        switch object {
+        case let text as String: return [text]
+        case let array as [Any]: return array.flatMap { reworded($0, key: key) }
+        case let dictionary as [String: Any]: return dictionary.flatMap { reworded($0.value, key: $0.key) }
+        default: return []
+        }
+    }
+
     static func replacing(_ object: Any, key: String?, with pairs: [(String, String)]) -> Any {
         if let key, fixed.contains(key) { return object }
         switch object {

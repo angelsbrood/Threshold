@@ -10,14 +10,44 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "action": "move",
-        "reference": "CD-2093",
-        "window": {
-          "before": "12:00",
-          "dayOffset": 6
+      "expects": [
+        {
+          "label": "Reference",
+          "relation": "equal",
+          "values": [
+            {
+              "reference": "CD-2093"
+            }
+          ]
+        },
+        {
+          "label": "Change",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Move it"
+            }
+          ]
+        },
+        {
+          "label": "New time",
+          "relation": "equal",
+          "values": [
+            {
+              "date": "2026-12-15"
+            }
+          ]
+        },
+        {
+          "label": "New time",
+          "relation": "atMost",
+          "values": [
+            {
+              "clock": "11:59"
+            }
+          ]
         }
-      },
+      ],
       "id": "civic-desk-a1",
       "needs": [],
       "never": []
@@ -32,10 +62,26 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "action": "cancel",
-        "reference": "CD-2117"
-      },
+      "expects": [
+        {
+          "label": "Reference",
+          "relation": "equal",
+          "values": [
+            {
+              "reference": "CD-2117"
+            }
+          ]
+        },
+        {
+          "label": "Change",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Cancel it"
+            }
+          ]
+        }
+      ],
       "id": "civic-desk-a2",
       "needs": [],
       "never": []
@@ -46,7 +92,31 @@
   "household": "h11",
   "id": "civic-desk",
   "site": {
+    "commitment": [
+      {
+        "from": "item.name",
+        "label": "Booking",
+        "origin": "site"
+      },
+      {
+        "as": "reference",
+        "from": "reference",
+        "label": "Reference",
+        "origin": "site"
+      },
+      {
+        "from": "action",
+        "label": "Change",
+        "origin": "chosen"
+      },
+      {
+        "from": "time",
+        "label": "New time",
+        "origin": "chosen"
+      }
+    ],
     "currency": "USD",
+    "description": "Council appointments. Change or cancel something already booked, ordered or held.",
     "fields": [
       "email"
     ],
@@ -121,14 +191,52 @@
         "summary": "A blue badge appointment."
       }
     ],
-    "kind": "change",
     "name": "Saltmere Civic Desk",
-    "search": false,
+    "pages": [
+      {
+        "lookup": {
+          "button": "Find booking",
+          "heading": "Find your booking",
+          "missing": "No booking found"
+        },
+        "part": "listing",
+        "style": "lookup",
+        "title": "Manage a booking"
+      },
+      {
+        "actions": [
+          {
+            "action": "cancel",
+            "button": "Cancel this booking",
+            "words": "Cancel it"
+          },
+          {
+            "action": "move",
+            "button": "Change the time",
+            "words": "Move it"
+          }
+        ],
+        "part": "detail"
+      },
+      {
+        "of": "times",
+        "part": "choice"
+      },
+      {
+        "button": "Confirm change",
+        "part": "review",
+        "title": "Review your change"
+      },
+      {
+        "part": "confirmation",
+        "title": "Your change is confirmed"
+      }
+    ],
     "tagline": "Council appointments",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

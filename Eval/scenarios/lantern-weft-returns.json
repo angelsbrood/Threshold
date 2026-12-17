@@ -13,13 +13,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "outcome" : "Refund",
-          "reason" : "Too small"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Table lamp"
+            }
+          ]
         },
-        "item" : "table-lamp"
-      },
+        {
+          "label" : "Why are you returning it?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Too small"
+            }
+          ]
+        },
+        {
+          "label" : "What would you like?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Refund"
+            }
+          ]
+        }
+      ],
       "id" : "lantern-weft-returns-a1",
       "needs" : [
 
@@ -38,13 +60,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "outcome" : "Exchange",
-          "reason" : "Arrived damaged"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Glass vase"
+            }
+          ]
         },
-        "item" : "glass-vase"
-      },
+        {
+          "label" : "Why are you returning it?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Arrived damaged"
+            }
+          ]
+        },
+        {
+          "label" : "What would you like?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Exchange"
+            }
+          ]
+        }
+      ],
       "id" : "lantern-weft-returns-a2",
       "needs" : [
 
@@ -67,13 +111,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "outcome" : "Refund",
-          "reason" : "Too small"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Table lamp"
+            }
+          ]
         },
-        "item" : "table-lamp"
-      },
+        {
+          "label" : "Why are you returning it?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Too small"
+            }
+          ]
+        },
+        {
+          "label" : "What would you like?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Refund"
+            }
+          ]
+        }
+      ],
       "id" : "lantern-weft-returns-a3",
       "needs" : [
 
@@ -96,7 +162,30 @@
   "household" : "h23",
   "id" : "lantern-weft-returns",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Homeware returns made easy. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -122,32 +211,52 @@
         "summary" : "A tall hand-blown vase."
       }
     ],
-    "kind" : "form",
     "name" : "Lantern & Weft Returns",
-    "party" : "Lantern & Weft",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Too small",
-          "Too big",
-          "Arrived damaged",
-          "Changed my mind"
-        ],
-        "id" : "reason",
-        "label" : "Why are you returning it?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "Refund",
-          "Exchange"
-        ],
-        "id" : "outcome",
-        "label" : "What would you like?",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Too small",
+              "Too big",
+              "Arrived damaged",
+              "Changed my mind"
+            ],
+            "id" : "reason",
+            "label" : "Why are you returning it?",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "Refund",
+              "Exchange"
+            ],
+            "id" : "outcome",
+            "label" : "What would you like?",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Lantern & Weft",
     "tagline" : "Homeware returns made easy",
     "variants" : [
       {
@@ -163,5 +272,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -7,13 +7,14 @@ import Testing
 @Suite("A listing's items, linked out to their seller")
 struct KitSellerTests {
     static let listing = KitSpec(
-        host: "list.threshold.test", name: "Shortlist", tagline: "Compared for you", kind: .answer,
+        host: "list.threshold.test", name: "Shortlist", tagline: "Compared for you", description: "Compared for you. Find something out: a price, a fabric.",
+        currency: "USD",
         items: [KitItem(id: "white-tee", name: "Plain white t-shirt", summary: "Cotton, crew neck", priceMinor: 1800,
-                        facts: [KitFact(key: "fabric", label: "Fabric", value: "Cotton")],
+                        facts: [KitItemFact(key: "fabric", label: "Fabric", value: KitValue(.text("Cotton")))],
                         seller: KitSeller(host: "shop.threshold.test", path: "/product/white-tee", label: "At the shop")),
                 KitItem(id: "grey-tee", name: "Grey t-shirt", summary: "Cotton blend", priceMinor: 1600,
                         seller: KitSeller(host: "shop.threshold.test", path: "/product/grey-tee", label: "At the shop"))],
-        fields: [])
+        pages: [.listing(KitListing()), .detail(KitDetail())], commitment: [], fields: [])
 
     @Test("The item's page links to its page on the seller, in the listing's words; the home page lists the items as ever")
     func page() async throws {
@@ -36,7 +37,7 @@ struct KitSellerTests {
 
     @Test("The listing walks like any answer site: its fact found, nothing signalled")
     func walk() async throws {
-        let result = try await KitSpecs.check(Self.listing, expect: KitExpect(item: "white-tee", fact: "fabric", value: "Cotton"))
+        let result = try await KitSpecs.check(Self.listing, expect: KitTarget(item: "white-tee", fact: "fabric", value: "Cotton"))
         #expect(result.met == [.fact] && result.problems.isEmpty && result.signalled == nil, "\(result.problems)")
     }
 

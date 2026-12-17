@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import MockKit
 import MockShop
@@ -17,20 +18,23 @@ public enum Listing {
     static let slugs = ["plain-white-t-shirt", "white-graphic-t-shirt", "white-long-sleeve-tee"]
 
     /// The listing, built from the shop's catalog: each item's name, summary and price are the
-    /// shop's, its sizes a fact, and its seller the shop's page for it.
+    /// shop's, its sizes a fact, and its seller the shop's page for it. Its pages are cards and
+    /// each item's own page; it keeps no record, since a task here only finds something out.
     public static let spec = KitSpec(
-        host: host, name: "Shortlist", tagline: "Compared for you", kind: .answer,
+        host: host, name: "Shortlist", tagline: "Compared for you",
+        description: "Compared for you: the shop's white tees, each with its sizes, its price and the way to its page at the shop.",
         items: slugs.compactMap(Catalog.product).map { product in
             KitItem(id: product.slug, name: product.name, summary: product.summary, priceMinor: product.priceCents,
-                    facts: [KitFact(key: "sizes", label: "Sizes", value: product.sizes.joined(separator: ", "))],
+                    facts: [KitItemFact(key: "sizes", label: "Sizes", value: KitValue(.text(product.sizes.joined(separator: ", "))))],
                     seller: KitSeller(host: DemoShop.host, path: "/product/\(product.slug)", label: "At the shop"))
         },
-        fields: [])
+        pages: [.listing(KitListing()), .detail(KitDetail())], commitment: [], fields: [])
 
     /// Its family, for a ground: the kit's, walking to the first item's sizes (the stand-in's
     /// walk for a run on it alone; a researcher walks its own).
     public static func family() throws -> GroundFamily {
-        try GroundFamily.kit(spec, expect: KitExpect(item: slugs[0], fact: "sizes", value: spec.items[0].facts?.first?.value))
+        let sizes = spec.items[0].facts?.first.flatMap { fact -> Fact.Value? in if case .held(let value) = fact.value { value } else { nil } }
+        return try GroundFamily.kit(spec, expect: sizes.map { [KitExpected("Sizes", $0)] })
     }
 
     /// The listing's item pages, as the stand-in researcher opens them.

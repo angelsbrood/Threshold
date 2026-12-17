@@ -10,13 +10,36 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "ingleglow",
-        "service" : "boiler-check",
-        "window" : {
-          "before" : "09:00"
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Annual boiler check"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Ingleglow Heating"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "08:59"
+            }
+          ]
         }
-      },
+      ],
       "id" : "ingleglow-heating-a1",
       "needs" : [
         "early-access"
@@ -35,13 +58,36 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "ingleglow",
-        "service" : "gas-safety",
-        "window" : {
-          "dayOffset" : 5
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Gas safety check"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Ingleglow Heating"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            }
+          ]
         }
-      },
+      ],
       "id" : "ingleglow-heating-a2",
       "needs" : [
 
@@ -64,7 +110,38 @@
   "household" : "h16",
   "id" : "ingleglow-heating",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Heating engineers. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -108,9 +185,29 @@
         "summary" : "Boiler checks, gas safety and repairs."
       }
     ],
-    "kind" : "booking",
     "name" : "Ingleglow Heating",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Heating engineers",
     "variants" : [
       {
@@ -122,5 +219,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

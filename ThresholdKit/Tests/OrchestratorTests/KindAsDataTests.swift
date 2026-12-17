@@ -100,14 +100,22 @@ struct KindAsDataTests {
     }
     """#
 
-    /// The charity's site: an order's shape, its commitment a donation.
-    static let site = KitSpec(
-        host: "harbour-shelter.threshold.test", name: "Harbour Shelter", tagline: "Meals and beds, all year", kind: .order, commitment: "donation",
-        party: "Harbour Shelter",
-        items: [KitItem(id: "gift", name: "A gift", summary: "Twenty a month feeds one guest", priceMinor: 2000,
-                        option: KitOption(label: "How often", values: ["Monthly", "Once"]))],
-        fields: ["name", "email"])
-    static let expect = KitExpect(lines: [KitLine(item: "gift", option: "Monthly")])
+    /// The charity's site: a choice of items, its record a gift to the charity, its commitment a
+    /// donation.
+    static let site = try! JSONDecoder().decode(KitSpec.self, from: Data(#"""
+        {"host": "harbour-shelter.threshold.test", "name": "Harbour Shelter", "tagline": "Meals and beds, all year",
+         "description": "Meals and beds, all year. Give to the shelter, once or every month.", "party": "Harbour Shelter", "currency": "USD", "kind": "donation",
+         "items": [{"id": "gift", "name": "A gift", "summary": "Twenty a month feeds one guest", "priceMinor": 2000,
+                    "option": {"label": "How often", "values": ["Monthly", "Once"]}}],
+         "pages": [{"part": "listing", "style": "cards"}, {"part": "detail"}, {"part": "choice", "of": "items"},
+                   {"part": "review", "title": "Check out", "button": "Give"}, {"part": "confirmation", "title": "Thank you for your gift"}],
+         "commitment": [{"label": "Item", "from": "line.name", "group": "line", "origin": "chosen"}, {"from": "line.option", "group": "line", "origin": "chosen"},
+                        {"label": "Quantity", "from": "line.count", "group": "line", "origin": "chosen"},
+                        {"label": "Price each", "from": "line.price", "group": "line", "origin": "site"},
+                        {"label": "To", "from": "site.party", "as": "party", "origin": "site"}, {"label": "Total", "from": "lines.total", "origin": "site"}],
+         "fields": ["name", "email"], "variants": []}
+        """#.utf8))
+    static let expect = site.expected(KitTarget(lines: [KitLine(item: "gift", option: "Monthly")]))
     static let today = Date(timeIntervalSince1970: 1_796_947_200)
 
     struct Missing: Error {}
@@ -128,7 +136,7 @@ struct KindAsDataTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let walked = try await KitSelfCheck.run(site, expect: expect, commit: false, folder: folder, today: today)
         guard let signalled = walked.signalled else { throw Missing() }
-        return Commitment(kit: signalled, as: kind)
+        return Commitment(kind: kind, facts: signalled.facts)
     }
 
     @Test("Its descriptor and register are data: the build ships neither, and once registered the local layer speaks its words")

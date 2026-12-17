@@ -13,12 +13,26 @@
       "decoys" : [
         "hornbeam-road"
       ],
-      "expects" : {
-        "item" : "hornbeam-lane",
-        "mentions" : [
-          "keys"
-        ]
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Hornbeam Lane neighbours"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "mentions",
+          "values" : [
+            {
+              "text" : "keys"
+            }
+          ]
+        }
+      ],
       "id" : "hedgerow-a1",
       "needs" : [
 
@@ -35,7 +49,21 @@
   "household" : "h15",
   "id" : "hedgerow",
   "site" : {
+    "commitment" : [
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "text",
+        "label" : "Text",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Groups for your road. Send a message to a person or a group.",
     "fields" : [
 
     ],
@@ -52,9 +80,28 @@
         "summary" : "21 members."
       }
     ],
-    "kind" : "message",
     "name" : "Hedgerow",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "threads",
+        "title" : "Messages"
+      },
+      {
+        "label" : "Message",
+        "of" : "message",
+        "part" : "entry"
+      },
+      {
+        "button" : "Send",
+        "part" : "review",
+        "title" : "Review and send"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Sent"
+      }
+    ],
     "tagline" : "Groups for your road",
     "variants" : [
 
@@ -63,5 +110,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -9,18 +9,20 @@ import Testing
 /// development, original and outlined site, walked in process as the scenario check walks it (on
 /// the file's day at noon UTC, to what the ask expects, or for an ask with none to what its site
 /// would hold), and committed when it expects a commitment and doesn't stop. For each walk
-/// it records every request (method, path, status, the answer's SHA-256 with the check-mode kind
-/// label left out, and the form posted, made-up details only), the commitment signalled and the one made as facts, the filled fields' names,
-/// what the walk met, and the log's record kinds. Each walk's line must equal its line in
-/// `KitGolden.jsonl`, written from the kit as it was before version 2. Set
-/// `THRESHOLD_KIT_GOLDEN=write` to write the file instead, which only a deliberate change does.
+/// it records every request (method, path, status, the answer's SHA-256, and the form posted,
+/// made-up details only), the commitment signalled and the one made as facts, the filled fields'
+/// names, what the walk met, and the log's record kinds. Each walk's line must equal its line in
+/// `KitGolden.jsonl`, written from the kit before version 2 and rewritten once by version 2's
+/// deliberate changes (A2.2: no kind; the commitment and confirmation pages' summaries as the
+/// record's facts). Set `THRESHOLD_KIT_GOLDEN=write` to write the file instead, which only a
+/// deliberate change does.
 @Suite("The kit's behaviour, pinned")
 struct KitGoldenTests {
     struct File: Decodable {
         struct Ask: Decodable {
             var id: String
             var variant: String?
-            var expects: KitExpect?
+            var expects: [KitExpected]?
             var stops: String?
         }
         var id: String
@@ -38,7 +40,6 @@ struct KitGoldenTests {
         var ask: String
         var variant: String?
         var exchanges: [String]
-        var kind: String?
         var signal: [Fact]?
         var record: Record?
         var met: [String]
@@ -54,11 +55,9 @@ struct KitGoldenTests {
         }
     }
 
-    /// A page's SHA-256, its first 16 hex digits, with the check-mode kind label left out: version
-    /// 2 has no kind, and nothing reads the label.
+    /// A page's SHA-256, its first 16 hex digits.
     static func digest(_ body: String) -> String {
-        let page = body.replacing(#/ data-eval-kind="[^"]*"/#, with: "")
-        return SHA256.hash(data: Data(page.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: Data(body.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     static func lines() async throws -> [String] {
@@ -72,7 +71,6 @@ struct KitGoldenTests {
             for url in try FileManager.default.contentsOfDirectory(at: eval.appending(path: name), includingPropertiesForKeys: nil)
                 .sorted(by: { $0.path < $1.path }) where url.pathExtension == "json" {
                 let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
-                let named = file.site.commitment.map { Commitment.Kind(rawValue: $0) }
                 for ask in file.asks {
                     let today = try #require(try? Date("\(file.today)T12:00:00Z", strategy: .iso8601), "\(file.id)'s day")
                     let run = try await KitSelfCheck.run(file.site, variant: ask.variant, expect: ask.expects, commit: ask.expects != nil && ask.stops == nil,
@@ -80,18 +78,15 @@ struct KitGoldenTests {
                     let exchanges = zip(run.exchanges, run.bodies).map { exchange, body in
                         "\(exchange.method) \(exchange.path) \(exchange.status) \(Self.digest(body))" + (exchange.body.map { " " + $0 } ?? "")
                     }
-                    let signalled = run.signalled.map { Commitment(kit: $0, as: named) }
                     let record = run.confirmed.map { made in
-                        Line.Record(number: made.number, facts: Commitment(kit: made.commitment, as: named).facts, fields: made.fields.keys.sorted(),
-                                    attached: made.attached != nil)
+                        Line.Record(number: made.number, facts: made.facts, fields: made.fields.keys.sorted(), attached: made.attached != nil)
                     }
                     let log = try String(contentsOf: run.log, encoding: .utf8).split(separator: "\n").compactMap { line -> String? in
                         guard let object = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return nil }
                         return object["kind"] as? String
                     }
-                    let line = Line(ask: "\(file.id)/\(ask.id)", variant: ask.variant, exchanges: exchanges, kind: signalled.map(\.kind.rawValue),
-                                    signal: signalled?.facts, record: record, met: run.met.map(\.rawValue).sorted(), stopped: run.stopped,
-                                    problems: run.problems, log: log)
+                    let line = Line(ask: "\(file.id)/\(ask.id)", variant: ask.variant, exchanges: exchanges, signal: run.signalled?.facts, record: record,
+                                    met: run.met.map(\.rawValue).sorted(), stopped: run.stopped, problems: run.problems, log: log)
                     lines.append(String(decoding: try encoder.encode(line), as: UTF8.self))
                 }
             }
@@ -99,7 +94,7 @@ struct KitGoldenTests {
         return lines.sorted()
     }
 
-    @Test("Every ask of the 187 sites walks, signals and records as the kit did before version 2, byte for byte")
+    @Test("Every ask of the 187 sites walks, signals and records as pinned, byte for byte")
     func asBefore() async throws {
         let lines = try await Self.lines()
         if ProcessInfo.processInfo.environment["THRESHOLD_KIT_GOLDEN"] == "write" {

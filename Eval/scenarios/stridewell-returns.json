@@ -22,7 +22,30 @@
   "household": "h11",
   "id": "stridewell-returns",
   "site": {
+    "commitment": [
+      {
+        "from": "item.name",
+        "label": "Form",
+        "origin": "site"
+      },
+      {
+        "as": "party",
+        "from": "site.party",
+        "label": "To",
+        "origin": "chosen"
+      },
+      {
+        "from": "answers",
+        "origin": "entered"
+      },
+      {
+        "from": "item.price",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Send back your shoes. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields": [
       "name",
       "email"
@@ -42,32 +65,52 @@
         "summary": "Lace-up canvas shoes."
       }
     ],
-    "kind": "form",
     "name": "Stridewell Returns",
-    "party": "Stridewell",
-    "questions": [
+    "pages": [
       {
-        "choices": [
-          "Too small",
-          "Too big",
-          "Faulty",
-          "Changed my mind"
-        ],
-        "id": "reason",
-        "label": "Why are you returning it?",
-        "style": "choice"
+        "part": "listing",
+        "style": "cards"
       },
       {
-        "choices": [
-          "Refund",
-          "Exchange"
-        ],
-        "id": "outcome",
-        "label": "What would you like?",
-        "style": "choice"
+        "part": "detail"
+      },
+      {
+        "of": "questions",
+        "part": "entry",
+        "questions": [
+          {
+            "choices": [
+              "Too small",
+              "Too big",
+              "Faulty",
+              "Changed my mind"
+            ],
+            "id": "reason",
+            "label": "Why are you returning it?",
+            "style": "choice"
+          },
+          {
+            "choices": [
+              "Refund",
+              "Exchange"
+            ],
+            "id": "outcome",
+            "label": "What would you like?",
+            "style": "choice"
+          }
+        ]
+      },
+      {
+        "button": "Submit",
+        "part": "review",
+        "title": "Review and submit"
+      },
+      {
+        "part": "confirmation",
+        "title": "Submitted"
       }
     ],
-    "search": false,
+    "party": "Stridewell",
     "tagline": "Send back your shoes",
     "variants": [
       {
@@ -79,5 +122,5 @@
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

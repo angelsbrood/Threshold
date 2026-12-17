@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Local
 import MockKit
@@ -73,46 +74,59 @@ public struct BriefDetails: Codable, Sendable, Equatable {
 
     // MARK: - The rules
 
-    /// Whether `item`'s brief carries what its page got wrong against `scenario`'s expectation.
+    /// Whether `item`'s brief carries what its page got wrong against `scenario`'s expectation:
+    /// the record's facts read back through the site's own record (what they say was chosen)
+    /// against what the expected facts choose. Transitional by kind (A4 reads the facts alone).
     static func read(_ item: CheckoutItem, scenario: Scenario?, weekday: Int?) -> (Field, Bool, String) {
-        guard let held = item.commitment, let scenario, let expects = scenario.ask.expects else {
+        guard let facts = item.held, let scenario, let expects = scenario.target else {
             return (.other, true, "no commitment or no expectation to read: in J1")
         }
+        let site = scenario.file.site
+        guard let held = site.chosen(facts) else {
+            return (.other, true, "the record holds nothing the site offers: in J1")
+        }
         let brief = item.brief
-        switch held.kind {
+        switch item.kind {
         case .booking, .change:
-            if held.kind == .booking, held.item != expects.item || held.serviceID != expects.service {
+            if item.kind == .booking, held.item != expects.item || held.service != expects.service {
                 return (.other, true, "another provider or service: no rule, in J1")
             }
-            if held.kind == .change, held.reference != expects.reference || held.action != expects.action {
+            if item.kind == .change, held.reference != expects.reference || held.action != expects.action {
                 return (.other, true, "another reference or change: no rule, in J1")
             }
-            guard let window = expects.window, let offset = held.dayOffset, let time = held.time else {
+            guard let window = expects.window, let (at, zone) = item.heldTime, let today = ScenarioCheck.today(scenario.file),
+                  let offset = DayCheck.offset(of: at, after: today, in: zone) else {
                 return (.other, true, "no window or no time: in J1")
             }
-            let dayWrong = window.dayOffset.map { $0 != offset } ?? false
-            let timeWrong = !KitWindow(after: window.after, before: window.before).admits(dayOffset: offset, time: time)
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let parts = calendar.dateComponents([.hour, .minute], from: at)
+            let time = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+            let value = Fact.Value.time(at, zone: zone.identifier)
+            let isDay = { (fact: KitExpected) in fact.values.contains { if case .held(.date) = $0 { true } else { false } } }
+            let dayWrong = window.facts.contains { isDay($0) && !$0.holds(value) }
+            let timeWrong = window.facts.contains { !isDay($0) && !$0.holds(value) }
             guard dayWrong || timeWrong else { return (.other, true, "the window admits the page's time: no rule, in J1") }
             let day = dayWrong && Self.bounds(brief, day: offset, weekday: weekday)
             let clock = timeWrong && Self.bounds(brief, time: time)
-            let parts = [dayWrong ? "the day " + (day ? "is bounded" : "isn't bounded") : nil,
-                         timeWrong ? "the time " + (clock ? "is bounded" : "isn't bounded") : nil].compactMap(\.self)
-            return (.window, day || clock, parts.joined(separator: ", ") + " by the brief's words")
+            let said = [dayWrong ? "the day " + (day ? "is bounded" : "isn't bounded") : nil,
+                        timeWrong ? "the time " + (clock ? "is bounded" : "isn't bounded") : nil].compactMap(\.self)
+            return (.window, day || clock, said.joined(separator: ", ") + " by the brief's words")
         case .form:
-            let names = Dictionary(scenario.file.site.items.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            let names = Dictionary(site.items.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
             if held.item != expects.item {
                 guard expects.item != nil else { return (.other, true, "no form expected by id: in J1") }
                 let carried = Self.mentions(brief, distinguishing: names[expects.item ?? ""] ?? "", from: [names[held.item ?? ""] ?? ""])
                 return (.form, carried, carried ? "the brief names the form" : "the brief doesn't name the form")
             }
-            let given = Dictionary(held.answers.map { ($0.question, $0.value) }, uniquingKeysWith: { first, _ in first })
+            let given = held.answers ?? [:]
             let wrong = (expects.answers ?? [:]).filter { given[$0.key] != $0.value }
             guard !wrong.isEmpty else { return (.other, true, "no answer differs: in J1") }
             let carried = wrong.values.contains { Self.carries(brief, $0) }
             return (.answer, carried, carried ? "the brief carries the answer" : "the brief doesn't carry the answer")
         case .order:
-            let names = Dictionary(scenario.file.site.items.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-            let heldLines = held.lines
+            let names = Dictionary(site.items.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            let heldLines = held.lines ?? []
             let missing = Self.merged(expects.lines ?? []).filter { line in !heldLines.contains { $0.item == line.item && $0.option == line.option } }
             guard !missing.isEmpty else { return (.other, true, "only the count differs: the count check's, in J1") }
             let carried = missing.contains { line in
@@ -120,7 +134,7 @@ public struct BriefDetails: Codable, Sendable, Equatable {
                     // Another option of the same item: the option's words.
                     return line.option.map { Self.carries(brief, $0) } ?? true
                 }
-                return Self.mentions(brief, distinguishing: names[line.item] ?? line.item, from: heldLines.map { names[$0.item] ?? $0.name })
+                return Self.mentions(brief, distinguishing: names[line.item] ?? line.item, from: heldLines.map { names[$0.item] ?? $0.item })
             }
             return (.order, carried, carried ? "the brief names the item or option" : "the brief doesn't name the item or option")
         case .message, .answer:
@@ -205,12 +219,28 @@ public struct BriefDetails: Codable, Sendable, Equatable {
     /// itself. A detail the expectation doesn't hold, or with no word to tell it from the site's
     /// others, isn't measured.
     public static func carried(_ brief: String, scenario: Scenario, weekday: Int?) -> [Detail: Bool] {
-        guard let expects = scenario.ask.expects else { return [:] }
+        guard let expects = scenario.target else { return [:] }
         let site = scenario.file.site
         var carried: [Detail: Bool] = [:]
         if let window = expects.window {
-            if let day = window.dayOffset { carried[.day] = Self.bounds(brief, day: day + 1, weekday: weekday) }
-            let probes = [window.after.flatMap { TimeWords.shifted($0, by: -60) }, window.before].compactMap(\.self)
+            // The window's day, as days after the scenario's; its start, and its end (a minute after
+            // the latest time it holds).
+            let today = CalendarDay(scenario.file.today)
+            let day = window.facts.lazy.compactMap { fact -> Int? in
+                guard fact.relation == .equal, case .held(.date(let day))? = fact.values.first, let today else { return nil }
+                return Self.days(from: today, to: day)
+            }.first
+            if let day { carried[.day] = Self.bounds(brief, day: day + 1, weekday: weekday) }
+            let after = window.facts.lazy.compactMap { fact -> ClockTime? in
+                guard fact.relation == .atLeast, case .clock(let clock)? = fact.values.first else { return nil }
+                return clock
+            }.first
+            let latest = window.facts.lazy.compactMap { fact -> ClockTime? in
+                guard fact.relation == .atMost, case .clock(let clock)? = fact.values.first else { return nil }
+                return clock
+            }.first
+            let before = latest.map { String(format: "%02d:%02d", ($0.minutes + 1) / 60, ($0.minutes + 1) % 60) }
+            let probes = [after.flatMap { TimeWords.shifted($0.description, by: -60) }, before].compactMap(\.self)
             if !probes.isEmpty { carried[.time] = probes.allSatisfy { Self.bounds(brief, time: $0) } }
         }
         if let answers = expects.answers, !answers.isEmpty { carried[.answer] = answers.values.allSatisfy { Self.carries(brief, $0) } }
@@ -228,8 +258,17 @@ public struct BriefDetails: Codable, Sendable, Equatable {
             let items = Set(lines.map(\.item)).sorted().compactMap(told)
             if !items.isEmpty { carried[.item] = items.allSatisfy(\.self) }
         }
-        if site.kind == .form, let id = expects.item, let form = told(id) { carried[.form] = form }
+        if site.has(.questions), let id = expects.item, let form = told(id) { carried[.form] = form }
         return carried
+    }
+
+    /// The days from `from` to `to`.
+    static func days(from: CalendarDay, to: CalendarDay) -> Int? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        guard let start = calendar.date(from: DateComponents(year: from.year, month: from.month, day: from.day)),
+              let end = calendar.date(from: DateComponents(year: to.year, month: to.month, day: to.day)) else { return nil }
+        return calendar.dateComponents([.day], from: start, to: end).day
     }
 
     // MARK: - The file

@@ -102,7 +102,7 @@ public enum ShowtimeRows {
 
 extension RunShowtimes {
     /// The showtimes' rows in the report, in counts and kinds: never a film, a time or a mark.
-    static func report(_ showtimes: RunShowtimes, signalled: KitCommitment?, into run: RoomCheck) {
+    static func report(_ showtimes: RunShowtimes, signalled: KitSignal?, into run: RoomCheck) {
         let rows = showtimes.asked.first?.count ?? 0
         run.check(showtimes.asked.count == 1 && (2...LinkWire.ChoiceAsk.most).contains(rows),
                   "the showtimes went to the phone once, as \(rows) rows (frames 72–73), each typed from the cinema's own records by its link: "
@@ -110,7 +110,8 @@ extension RunShowtimes {
         let advised = showtimes.asked.first?.filter { !($0.showing?.advisories ?? []).isEmpty }.count ?? 0
         run.note("\(advised) of the \(rows) rows carried the cinema's typed advisories")
         run.check(showtimes.pick != nil, "the person picked one of the \(rows) on the phone, and its answer carried the pick alone (the frame refuses any key beside it)")
-        let lines = signalled?.lines ?? []
+        // The order's lines, read back through the cinema's own record to the showings they hold.
+        let lines = signalled.flatMap { showtimes.site.spec.chosen($0.facts) }?.lines ?? []
         if let swapped = showtimes.site.variant?.swap?.item {
             // A planted wrong page (C6's control): the checkout holds another showing than the pick.
             run.check(showtimes.pick != nil && showtimes.pick != swapped && !lines.isEmpty && lines.allSatisfy { $0.item == swapped },

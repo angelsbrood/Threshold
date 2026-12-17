@@ -10,13 +10,36 @@
         "time": "none",
         "turns": "midTask"
       },
-      "expects": {
-        "item": "tidewater-inn",
-        "service": "double",
-        "window": {
-          "dayOffset": 2
+      "expects": [
+        {
+          "group": 1,
+          "label": "Service",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Double room, one night"
+            }
+          ]
+        },
+        {
+          "label": "Where",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Tidewater Inn"
+            }
+          ]
+        },
+        {
+          "label": "When",
+          "relation": "equal",
+          "values": [
+            {
+              "date": "2026-12-11"
+            }
+          ]
         }
-      },
+      ],
       "id": "harbour-stays-a1",
       "needs": [
         "light-sleeper"
@@ -40,7 +63,38 @@
   "household": "h11",
   "id": "harbour-stays",
   "site": {
+    "commitment": [
+      {
+        "from": "service.name",
+        "group": "service",
+        "label": "Service",
+        "origin": "chosen"
+      },
+      {
+        "group": "service",
+        "label": "Detail",
+        "origin": "chosen",
+        "text": "{service.minutes} minutes"
+      },
+      {
+        "from": "time",
+        "label": "When",
+        "origin": "chosen"
+      },
+      {
+        "as": "party",
+        "from": "item.name",
+        "label": "Where",
+        "origin": "site"
+      },
+      {
+        "from": "service.price",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Rooms by the sea. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields": [
       "name",
       "email",
@@ -54,12 +108,16 @@
           {
             "key": "where",
             "label": "Where",
-            "value": "On the harbour"
+            "value": {
+              "text": "On the harbour"
+            }
           },
           {
             "key": "noise",
             "label": "Noise",
-            "value": "Quiet rooms at the back"
+            "value": {
+              "text": "Quiet rooms at the back"
+            }
           }
         ],
         "hours": {
@@ -96,12 +154,16 @@
           {
             "key": "where",
             "label": "Where",
-            "value": "On the harbour"
+            "value": {
+              "text": "On the harbour"
+            }
           },
           {
             "key": "noise",
             "label": "Noise",
-            "value": "Lively until late"
+            "value": {
+              "text": "Lively until late"
+            }
           }
         ],
         "hours": {
@@ -138,12 +200,16 @@
           {
             "key": "where",
             "label": "Where",
-            "value": "By the station, 20 minutes from the harbour"
+            "value": {
+              "text": "By the station, 20 minutes from the harbour"
+            }
           },
           {
             "key": "noise",
             "label": "Noise",
-            "value": "Quiet"
+            "value": {
+              "text": "Quiet"
+            }
           }
         ],
         "hours": {
@@ -175,14 +241,34 @@
         "summary": "A budget hotel by the station."
       }
     ],
-    "kind": "booking",
     "name": "Harbour Stays",
-    "search": false,
+    "pages": [
+      {
+        "part": "listing",
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      },
+      {
+        "of": "times",
+        "part": "choice"
+      },
+      {
+        "button": "Confirm booking",
+        "part": "review",
+        "title": "Review your booking"
+      },
+      {
+        "part": "confirmation",
+        "title": "You're booked"
+      }
+    ],
     "tagline": "Rooms by the sea",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

@@ -168,6 +168,20 @@ public struct AskAxes: Sendable, Codable, Equatable {
         self.finding = finding
         self.time = time
     }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case parties, turns, abstraction, sensitivity, finding, time
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
+        parties = try c.get("parties")
+        turns = try c.get("turns")
+        abstraction = try c.get("abstraction")
+        sensitivity = try c.get("sensitivity")
+        finding = try c.get("finding")
+        time = try c.get("time")
+    }
 }
 
 /// A coverage report: how many scenarios fill each cell of an axis value by a domain. The kind

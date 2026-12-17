@@ -13,13 +13,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "outcome" : "Refund",
-          "reason" : "Sailing cancelled"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Monday 08:15, Tarnmouth to Sorrel"
+            }
+          ]
         },
-        "item" : "monday-0815"
-      },
+        {
+          "label" : "What went wrong?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Sailing cancelled"
+            }
+          ]
+        },
+        {
+          "label" : "What would you like?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Refund"
+            }
+          ]
+        }
+      ],
       "id" : "skerry-ferries-claims-a1",
       "needs" : [
 
@@ -38,13 +60,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "outcome" : "Travel voucher",
-          "reason" : "Delayed over an hour"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Friday 07:30, Tarnmouth to Sorrel"
+            }
+          ]
         },
-        "item" : "friday-0730"
-      },
+        {
+          "label" : "What went wrong?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Delayed over an hour"
+            }
+          ]
+        },
+        {
+          "label" : "What would you like?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Travel voucher"
+            }
+          ]
+        }
+      ],
       "id" : "skerry-ferries-claims-a2",
       "needs" : [
 
@@ -67,7 +111,30 @@
   "household" : "h14",
   "id" : "skerry-ferries-claims",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Claims for cancelled and late sailings. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -93,32 +160,52 @@
         "summary" : "Foot passenger."
       }
     ],
-    "kind" : "form",
     "name" : "Skerry Ferries Claims",
-    "party" : "Skerry Ferries",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Sailing cancelled",
-          "Missed connection",
-          "Delayed over an hour",
-          "Changed my plans"
-        ],
-        "id" : "reason",
-        "label" : "What went wrong?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "Refund",
-          "Travel voucher"
-        ],
-        "id" : "outcome",
-        "label" : "What would you like?",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Sailing cancelled",
+              "Missed connection",
+              "Delayed over an hour",
+              "Changed my plans"
+            ],
+            "id" : "reason",
+            "label" : "What went wrong?",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "Refund",
+              "Travel voucher"
+            ],
+            "id" : "outcome",
+            "label" : "What would you like?",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Skerry Ferries",
     "tagline" : "Claims for cancelled and late sailings",
     "variants" : [
       {
@@ -130,5 +217,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "hold",
-        "item" : "baggage",
-        "value" : "One 23kg bag included"
-      },
+      "expects" : [
+        {
+          "label" : "Hold luggage",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "One 23kg bag included"
+            }
+          ]
+        }
+      ],
       "id" : "skylark-air-help-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h23",
   "id" : "skylark-air-help",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Help before you fly. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "hold",
             "label" : "Hold luggage",
-            "value" : "One 23kg bag included"
+            "value" : {
+              "text" : "One 23kg bag included"
+            }
           },
           {
             "key" : "cabin",
             "label" : "Cabin bag",
-            "value" : "One small bag under the seat"
+            "value" : {
+              "text" : "One small bag under the seat"
+            }
           }
         ],
         "id" : "baggage",
@@ -59,7 +73,9 @@
           {
             "key" : "online",
             "label" : "Online check-in",
-            "value" : "Opens 24 hours before you fly"
+            "value" : {
+              "text" : "Opens 24 hours before you fly"
+            }
           }
         ],
         "id" : "check-in",
@@ -67,9 +83,17 @@
         "summary" : "Checking in for your flight."
       }
     ],
-    "kind" : "answer",
     "name" : "Skylark Air Help",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Help before you fly",
     "variants" : [
 
@@ -78,5 +102,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

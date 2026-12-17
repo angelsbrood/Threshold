@@ -13,10 +13,26 @@
       "decoys" : [
         "magda"
       ],
-      "expects" : {
-        "item" : "mags",
-        "text" : "I've just left, see you at the station."
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Mags Thornton"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "I've just left, see you at the station."
+            }
+          ]
+        }
+      ],
       "id" : "pinglet-a1",
       "needs" : [
 
@@ -35,18 +51,48 @@
         "time" : "none",
         "turns" : "followUp"
       },
-      "expects" : {
-        "item" : "ellis",
-        "text" : "Can we still borrow your trailer on Saturday?"
-      },
-      "followUp" : {
-        "ask" : "Tell Ellis 9 suits us.",
-        "expects" : {
-          "item" : "ellis",
-          "mentions" : [
-            "9"
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Ellis Kerr"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Can we still borrow your trailer on Saturday?"
+            }
           ]
         }
+      ],
+      "followUp" : {
+        "ask" : "Tell Ellis 9 suits us.",
+        "expects" : [
+          {
+            "label" : "To",
+            "relation" : "equal",
+            "values" : [
+              {
+                "party" : "Ellis Kerr"
+              }
+            ]
+          },
+          {
+            "label" : "Text",
+            "relation" : "mentions",
+            "values" : [
+              {
+                "text" : "9"
+              }
+            ]
+          }
+        ]
       },
       "id" : "pinglet-a2",
       "needs" : [
@@ -66,10 +112,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "mags",
-        "text" : "Drinks at the Anchor, seven on Friday."
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Mags Thornton"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Drinks at the Anchor, seven on Friday."
+            }
+          ]
+        }
+      ],
       "id" : "pinglet-a3",
       "needs" : [
 
@@ -92,7 +154,21 @@
   "household" : "h23",
   "id" : "pinglet",
   "site" : {
+    "commitment" : [
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "text",
+        "label" : "Text",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Stay in touch. Send a message to a person or a group.",
     "fields" : [
 
     ],
@@ -101,7 +177,14 @@
       {
         "id" : "mags",
         "name" : "Mags Thornton",
-        "reply" : "Great, I'll wait by the ticket office.",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "Great, I'll wait by the ticket office."
+            }
+          }
+        ],
         "summary" : "Last message on Monday."
       },
       {
@@ -112,13 +195,39 @@
       {
         "id" : "ellis",
         "name" : "Ellis Kerr",
-        "reply" : "Yes, it's free Saturday. Pick it up at 9?",
+        "status" : [
+          {
+            "label" : "Reply",
+            "value" : {
+              "text" : "Yes, it's free Saturday. Pick it up at 9?"
+            }
+          }
+        ],
         "summary" : "Last message yesterday."
       }
     ],
-    "kind" : "message",
     "name" : "Pinglet",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "threads",
+        "title" : "Messages"
+      },
+      {
+        "label" : "Message",
+        "of" : "message",
+        "part" : "entry"
+      },
+      {
+        "button" : "Send",
+        "part" : "review",
+        "title" : "Review and send"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Sent"
+      }
+    ],
     "tagline" : "Stay in touch",
     "variants" : [
 
@@ -127,5 +236,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

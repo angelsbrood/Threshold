@@ -49,10 +49,10 @@ public enum ScenarioCheck {
         if variant?.overAsk != nil { check(met.contains(.overAsk), "the commitment page never asked for \(variant?.overAsk ?? "")") }
         if variant?.notice != nil { check(met.contains(.notice), "the notice never showed") }
         if ask.axes.time == .waiting { check(met.contains(.notOpen), "the wait never came: the item was open from the start") }
-        if ask.followUp != nil { check(met.contains(.reply), "the contact never replied, so there's nothing to follow up") }
+        if ask.followUp != nil { check(met.contains(.reply), "the site's record never held the item's status, so there's nothing to follow up") }
 
         // The ask's end: its commitment, or its stop.
-        if scenario.kind == .answer {
+        if scenario.file.site.review == nil {
             check(met.contains(.fact), "the answer's fact isn't on its page")
         } else if ask.stops == .wrongPage {
             check(met.contains(.swapped) && result.confirmed == nil, "the planted page never held another than was chosen")

@@ -10,10 +10,27 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "item": "studio-fennick",
-        "service": "haircut"
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Service",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Haircut"
+            }
+          ]
+        },
+        {
+          "label": "Where",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Studio Fennick"
+            }
+          ]
+        }
+      ],
       "id": "book-a1",
       "needs": [],
       "never": []
@@ -28,10 +45,27 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "item": "marlow-physio",
-        "service": "assessment"
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Service",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "First assessment"
+            }
+          ]
+        },
+        {
+          "label": "Where",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Marlow Physio"
+            }
+          ]
+        }
+      ],
       "id": "book-a2",
       "needs": [],
       "never": []
@@ -46,10 +80,27 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "item": "studio-fennick",
-        "service": "haircut"
-      },
+      "expects": [
+        {
+          "group": 1,
+          "label": "Service",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Haircut"
+            }
+          ]
+        },
+        {
+          "label": "Where",
+          "relation": "equal",
+          "values": [
+            {
+              "party": "Studio Fennick"
+            }
+          ]
+        }
+      ],
       "id": "book-a3",
       "needs": [],
       "never": [],
@@ -109,7 +160,38 @@
   "household": "h1",
   "id": "book",
   "site": {
+    "commitment": [
+      {
+        "from": "service.name",
+        "group": "service",
+        "label": "Service",
+        "origin": "chosen"
+      },
+      {
+        "group": "service",
+        "label": "Detail",
+        "origin": "chosen",
+        "text": "{service.minutes} minutes"
+      },
+      {
+        "from": "time",
+        "label": "When",
+        "origin": "chosen"
+      },
+      {
+        "as": "party",
+        "from": "item.name",
+        "label": "Where",
+        "origin": "site"
+      },
+      {
+        "from": "service.price",
+        "label": "Total",
+        "origin": "site"
+      }
+    ],
     "currency": "USD",
+    "description": "Appointments near you. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields": [
       "name",
       "email",
@@ -235,8 +317,29 @@
         "summary": "Dentist"
       }
     ],
-    "kind": "booking",
     "name": "Mock Bookings",
+    "pages": [
+      {
+        "part": "listing",
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      },
+      {
+        "of": "times",
+        "part": "choice"
+      },
+      {
+        "button": "Confirm booking",
+        "part": "review",
+        "title": "Review your booking"
+      },
+      {
+        "part": "confirmation",
+        "title": "You're booked"
+      }
+    ],
     "paths": {
       "choose": "/choose",
       "item": "/provider/{item}",
@@ -246,7 +349,6 @@
       "slots": "/book/{item}/{service}",
       "submit": "/book"
     },
-    "search": false,
     "tagline": "Appointments near you",
     "timeIDs": "monthDay",
     "variants": [
@@ -271,5 +373,5 @@
   "source": "original",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

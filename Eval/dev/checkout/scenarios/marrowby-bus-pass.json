@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "collect" : "Harbour Office",
-          "pass" : "Adult"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Photo bus pass"
+            }
+          ]
         },
-        "item" : "bus-pass"
-      },
+        {
+          "label" : "Collect from",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Harbour Office"
+            }
+          ]
+        },
+        {
+          "label" : "Pass",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Adult"
+            }
+          ]
+        }
+      ],
       "id" : "marrowby-bus-pass-a1",
       "needs" : [
 
@@ -33,7 +55,25 @@
   "household" : "h11",
   "id" : "marrowby-bus-pass",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Buses and passes around Marrowby. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -46,31 +86,51 @@
         "summary" : "Apply here, then collect your pass in person. Only the Harbour Office opens on Saturdays."
       }
     ],
-    "kind" : "form",
     "name" : "Marrowby Transport",
-    "party" : "Marrowby Transport",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Bus Station",
-          "Market Square",
-          "Harbour Office"
-        ],
-        "id" : "collect",
-        "label" : "Collect from",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "Adult",
-          "Under 18"
-        ],
-        "id" : "pass",
-        "label" : "Pass",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Bus Station",
+              "Market Square",
+              "Harbour Office"
+            ],
+            "id" : "collect",
+            "label" : "Collect from",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "Adult",
+              "Under 18"
+            ],
+            "id" : "pass",
+            "label" : "Pass",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Marrowby Transport",
     "tagline" : "Buses and passes around Marrowby",
     "variants" : [
 
@@ -79,5 +139,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

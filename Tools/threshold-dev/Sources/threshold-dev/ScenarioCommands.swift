@@ -10,7 +10,7 @@ struct ScenariosCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "scenarios",
         abstract: "The scenario files: check their labels, and report the taxonomy's coverage by domain.",
-        subcommands: [Generate.self, Check.self, Coverage.self]
+        subcommands: [Generate.self, Check.self, Coverage.self, Target.self, Convert.self]
     )
 
     static var folder: URL { Repository.root.appending(path: "Eval/scenarios") }
@@ -140,6 +140,84 @@ struct ScenariosCommand: AsyncParsableCommand {
             let met = Dictionary(grouping: outcomes.flatMap(\.met), by: { $0 }).mapValues(\.count)
             let summary = KitSelfCheck.Met.allCases.compactMap { kind in met[kind].map { "\(kind.rawValue) \($0)" } }.joined(separator: ", ")
             print("\(files.count) scenario files, \(asks) asks, \(households) households: no problems; every ask walked on its own site in \(started.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) (met: \(summary))")
+        }
+    }
+
+    struct Target: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Print what a walk to an ask's expected facts chooses on its own site, as JSON.",
+            discussion: """
+                The facts are read through the site's own record, as a run's walk reads them: the item, the lines, the service, \
+                the time's window, the words, the answers, the reference and the action. For a script that needs an id an \
+                ask's facts choose (build.sh's showtimes round: the showing picked). Nothing is walked or served.
+                """
+        )
+
+        @Argument(help: "The scenario file.")
+        var file: String
+        @Option(help: "The ask, by its id or by its place in the file from 0.")
+        var ask = "0"
+
+        func run() throws {
+            let scenario = try ScenarioFile.read(Data(contentsOf: URL(filePath: file)))
+            guard let chosen = scenario.asks.first(where: { $0.id == ask }) ?? Int(ask).flatMap({ scenario.asks.indices.contains($0) ? scenario.asks[$0] : nil }) else {
+                throw ValidationError("\(file) has no ask \(ask)")
+            }
+            guard let expects = chosen.expects else { throw ValidationError("\(chosen.id) expects no facts") }
+            let target = try scenario.site.target(expects)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            print(String(decoding: try encoder.encode(target), as: UTF8.self))
+        }
+    }
+
+    struct Convert: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Rewrite scenario files from the kit's first format to its second (milestone 9, A2), or the checkout set's records.",
+            discussion: """
+                Each file at version 1 is rewritten at version 2, as `ScenarioVersion1` converts it (the converter every load \
+                runs on a version 1 file in memory); a file at version 2 is left alone. Prints counts and refusals by key, never \
+                a value. With --checkouts, rewrites Eval/dev/checkout/checkouts.json instead: each stored record as the facts its \
+                converted site's record holds, its window checked against the day and time version 1 stored beside it, in --zone.
+                """
+        )
+
+        @Argument(help: "The scenario files.")
+        var files: [String] = []
+        @Flag(help: "Convert the checkout set's records, from its own scenario copies (converted first).")
+        var checkouts = false
+        @Option(help: "With --checkouts: the zone the passes' sites ran in, by its identifier.")
+        var zone: String?
+
+        func run() throws {
+            if checkouts {
+                guard let zone else { throw ValidationError("--checkouts needs --zone") }
+                let eval = EvalFolder(Repository.root.appending(path: "Eval"))
+                let sites = Dictionary(uniqueKeysWithValues: try ScenarioFolder.load(CheckoutSet.scenarios(eval)).map { ($0.id, $0) })
+                let set = try ScenarioVersion1.checkouts(Data(contentsOf: CheckoutSet.file(eval)), sites: sites, zone: zone)
+                try set.write(eval)
+                print("the checkout set at version \(set.version): \(set.items.count) items, \(set.items.filter { $0.held != nil }.count) records as facts")
+                return
+            }
+            var converted = 0, kept = 0, refused: [String] = []
+            for path in files {
+                let url = URL(filePath: path)
+                let data = try Data(contentsOf: url)
+                guard (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["version"] as? Int == 1 else {
+                    kept += 1
+                    continue
+                }
+                do {
+                    let file = try ScenarioFile.read(data)
+                    try (EvalFolder.encoder.encode(file) + Data("\n".utf8)).write(to: url, options: .atomic)
+                    converted += 1
+                } catch {
+                    refused.append("\(url.lastPathComponent): \(Strict.why(error))")
+                }
+            }
+            print("converted \(converted), already at version 2 \(kept), refused \(refused.count)")
+            for line in refused { print("  \(line)") }
+            if !refused.isEmpty { throw ExitCode.failure }
         }
     }
 

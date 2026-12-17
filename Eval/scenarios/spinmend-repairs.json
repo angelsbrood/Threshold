@@ -10,14 +10,44 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "action" : "move",
-        "reference" : "WR-4410",
-        "window" : {
-          "before" : "12:00",
-          "dayOffset" : 6
+      "expects" : [
+        {
+          "label" : "Reference",
+          "relation" : "equal",
+          "values" : [
+            {
+              "reference" : "WR-4410"
+            }
+          ]
+        },
+        {
+          "label" : "Change",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Move it"
+            }
+          ]
+        },
+        {
+          "label" : "New time",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-15"
+            }
+          ]
+        },
+        {
+          "label" : "New time",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "11:59"
+            }
+          ]
         }
-      },
+      ],
       "id" : "spinmend-repairs-a1",
       "needs" : [
 
@@ -36,10 +66,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "action" : "cancel",
-        "reference" : "WR-4473"
-      },
+      "expects" : [
+        {
+          "label" : "Reference",
+          "relation" : "equal",
+          "values" : [
+            {
+              "reference" : "WR-4473"
+            }
+          ]
+        },
+        {
+          "label" : "Change",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Cancel it"
+            }
+          ]
+        }
+      ],
       "id" : "spinmend-repairs-a2",
       "needs" : [
 
@@ -58,14 +104,44 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "action" : "move",
-        "reference" : "WR-4410",
-        "window" : {
-          "before" : "12:00",
-          "dayOffset" : 6
+      "expects" : [
+        {
+          "label" : "Reference",
+          "relation" : "equal",
+          "values" : [
+            {
+              "reference" : "WR-4410"
+            }
+          ]
+        },
+        {
+          "label" : "Change",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Move it"
+            }
+          ]
+        },
+        {
+          "label" : "New time",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-15"
+            }
+          ]
+        },
+        {
+          "label" : "New time",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "11:59"
+            }
+          ]
         }
-      },
+      ],
       "id" : "spinmend-repairs-a3",
       "needs" : [
 
@@ -83,7 +159,31 @@
   "household" : "h13",
   "id" : "spinmend-repairs",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Booking",
+        "origin" : "site"
+      },
+      {
+        "as" : "reference",
+        "from" : "reference",
+        "label" : "Reference",
+        "origin" : "site"
+      },
+      {
+        "from" : "action",
+        "label" : "Change",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "time",
+        "label" : "New time",
+        "origin" : "chosen"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Your repair visits. Change or cancel something already booked, ordered or held.",
     "fields" : [
       "email"
     ],
@@ -158,9 +258,47 @@
         "summary" : "An engineer's visit to fix the dishwasher."
       }
     ],
-    "kind" : "change",
     "name" : "Spinmend Appliance Repairs",
-    "search" : false,
+    "pages" : [
+      {
+        "lookup" : {
+          "button" : "Find booking",
+          "heading" : "Find your booking",
+          "missing" : "No booking found"
+        },
+        "part" : "listing",
+        "style" : "lookup",
+        "title" : "Manage a booking"
+      },
+      {
+        "actions" : [
+          {
+            "action" : "cancel",
+            "button" : "Cancel this booking",
+            "words" : "Cancel it"
+          },
+          {
+            "action" : "move",
+            "button" : "Change the time",
+            "words" : "Move it"
+          }
+        ],
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm change",
+        "part" : "review",
+        "title" : "Review your change"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Your change is confirmed"
+      }
+    ],
     "tagline" : "Your repair visits",
     "variants" : [
       {
@@ -172,5 +310,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

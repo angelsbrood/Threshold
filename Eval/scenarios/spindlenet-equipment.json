@@ -28,7 +28,30 @@
   "household" : "h12",
   "id" : "spindlenet-equipment",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Send back your kit when you leave. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -48,32 +71,52 @@
         "summary" : "The set-top box for your channels."
       }
     ],
-    "kind" : "form",
     "name" : "Spindlenet Equipment Returns",
-    "party" : "Spindlenet Broadband",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Leaving Spindlenet",
-          "Upgrading",
-          "Faulty",
-          "Something else"
-        ],
-        "id" : "reason",
-        "label" : "Why is it coming back?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "Credit to my bill",
-          "Send a replacement"
-        ],
-        "id" : "outcome",
-        "label" : "What should happen next?",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Leaving Spindlenet",
+              "Upgrading",
+              "Faulty",
+              "Something else"
+            ],
+            "id" : "reason",
+            "label" : "Why is it coming back?",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "Credit to my bill",
+              "Send a replacement"
+            ],
+            "id" : "outcome",
+            "label" : "What should happen next?",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Spindlenet Broadband",
     "tagline" : "Send back your kit when you leave",
     "variants" : [
       {
@@ -85,5 +128,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

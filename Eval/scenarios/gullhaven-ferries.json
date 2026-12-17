@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "sundays",
-        "item" : "gullhaven-brenna",
-        "value" : "Two sailings, direct"
-      },
+      "expects" : [
+        {
+          "label" : "Sundays",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Two sailings, direct"
+            }
+          ]
+        }
+      ],
       "id" : "gullhaven-ferries-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h22",
   "id" : "gullhaven-ferries",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Sailings and timetables. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "sundays",
             "label" : "Sundays",
-            "value" : "Two sailings, direct"
+            "value" : {
+              "text" : "Two sailings, direct"
+            }
           },
           {
             "key" : "first",
             "label" : "First sailing",
-            "value" : "08:00"
+            "value" : {
+              "text" : "08:00"
+            }
           }
         ],
         "id" : "gullhaven-brenna",
@@ -59,12 +73,16 @@
           {
             "key" : "sundays",
             "label" : "Sundays",
-            "value" : "No service"
+            "value" : {
+              "text" : "No service"
+            }
           },
           {
             "key" : "first",
             "label" : "First sailing",
-            "value" : "09:30"
+            "value" : {
+              "text" : "09:30"
+            }
           }
         ],
         "id" : "gullhaven-holm",
@@ -72,9 +90,17 @@
         "summary" : "Via Isle of Brenna."
       }
     ],
-    "kind" : "answer",
     "name" : "Gullhaven Ferries",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Sailings and timetables",
     "variants" : [
 
@@ -83,5 +109,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

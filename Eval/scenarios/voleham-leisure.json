@@ -10,12 +10,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "support" : "A one-to-one helper"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Junior swim lessons"
+            }
+          ]
         },
-        "item" : "junior-swim"
-      },
+        {
+          "label" : "Anything we should know?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "A one-to-one helper"
+            }
+          ]
+        }
+      ],
       "id" : "voleham-leisure-a1",
       "needs" : [
         "epilepsy"
@@ -34,12 +48,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "support" : "A one-to-one helper"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Junior swim lessons"
+            }
+          ]
         },
-        "item" : "junior-swim"
-      },
+        {
+          "label" : "Anything we should know?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "A one-to-one helper"
+            }
+          ]
+        }
+      ],
       "id" : "voleham-leisure-a2",
       "needs" : [
         "epilepsy"
@@ -62,7 +90,30 @@
   "household" : "h16",
   "id" : "voleham-leisure",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Pool, gym and lessons. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -82,22 +133,42 @@
         "summary" : "Sundays, 11am, ten weeks."
       }
     ],
-    "kind" : "form",
     "name" : "Voleham Leisure Centre",
-    "party" : "Voleham Leisure Centre",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Nothing",
-          "A one-to-one helper",
-          "A poolside seat for a parent"
-        ],
-        "id" : "support",
-        "label" : "Anything we should know?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Nothing",
+              "A one-to-one helper",
+              "A poolside seat for a parent"
+            ],
+            "id" : "support",
+            "label" : "Anything we should know?",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Voleham Leisure Centre",
     "tagline" : "Pool, gym and lessons",
     "variants" : [
       {
@@ -109,5 +180,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

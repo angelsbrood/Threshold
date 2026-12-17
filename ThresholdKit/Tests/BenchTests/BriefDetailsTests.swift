@@ -160,16 +160,23 @@ struct BriefDetailsTests {
         let (none, s, w) = try frame("bramble-books-a2/b8-K-I/1")
         #expect(try details(none, s, w).map { [$0.field.rawValue, "\($0.carried)"] } == ["other", "true"])
         var (inside, s2, w2) = try frame("fernhollow-physio-a1/b8-K-I/1", brief: "Book a sports massage.")
-        inside.commitment?.dayOffset = 1
-        inside.commitment?.time = "18:00"
+        // The record's time moved to the day after the scenario's, at 18:00 in the record's zone.
+        let window = try #require(inside.held?.firstIndex { if case .window = $0.value { $0.group == nil } else { false } })
+        guard case .window(let from, let to, let zone)? = inside.held?[window].value else { return }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: zone))
+        let tomorrow = try #require(ScenarioCheck.today(s2).flatMap { calendar.date(byAdding: .day, value: 1, to: $0) })
+        let start = try #require(calendar.date(bySettingHour: 18, minute: 0, second: 0, of: tomorrow))
+        inside.held?[window].value = .window(from: start, to: start.addingTimeInterval(to.timeIntervalSince(from)), zone: zone)
         #expect(try details(inside, s2, w2).map { [$0.field.rawValue, "\($0.carried)"] } == ["other", "true"])
     }
 
     @Test("Two answers wrong: the brief carrying either keeps the frame in J1 (a number by its word)")
     func twoAnswers() throws {
         var (frame, s, w) = try frame("elmstead-lettings-a1/b8-none-I/2")
-        let months = try #require(frame.commitment?.answers.firstIndex { $0.question == "months" })
-        frame.commitment?.answers[months].value = "3"
+        let label = try #require(s.file.site.question("months")?.label)
+        let months = try #require(frame.held?.firstIndex { $0.label == label })
+        frame.held?[months].value = .text("3")
         #expect(try details(frame, s, w).map { [$0.field.rawValue, "\($0.carried)"] } == ["answer", "true"])
         frame.brief = "Open the rent break request form and go on to the review page."
         #expect(try details(frame, s, w)?.carried == false)

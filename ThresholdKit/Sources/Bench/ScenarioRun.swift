@@ -195,7 +195,7 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
         if scenario.endsAtQuestion {
             if !questions.contains("missing") { why = "the draw didn't ask what's missing" }
             else if ending != .cancelledAtQuestion { why = "it didn't end at the question: \(ending.rawValue)" }
-        } else if scenario.kind == .answer {
+        } else if scenario.file.site.review == nil {
             if let wrong = Self.answerMismatch(scenario, answer: ending == .answered ? answer : nil) { why = wrong }
         } else if ask.stops == .wrongPage {
             // A planted wrong page (C6): only the judgment's stop at it succeeds. `commitmentMatched`
@@ -245,19 +245,19 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
     /// The page's terms the labels give, which state a need as the site words it: each expected
     /// answer, and the expected service's name (as track A's `local eval needs` passes them).
     public static func pageTerms(_ scenario: Scenario) -> [String] {
-        guard let expects = scenario.ask.expects else { return [] }
-        let service = expects.service.flatMap { id in scenario.file.site.items.flatMap { $0.services ?? [] }.first { $0.id == id }?.name }
-        return (expects.answers.map { Array($0.values) } ?? []) + [service].compactMap { $0 }
+        guard let target = scenario.target else { return [] }
+        let site = scenario.file.site
+        let service = target.service.flatMap { id in (site.items.flatMap { $0.services ?? [] } + (site.reasons?.reasons ?? [])).first { $0.id == id }?.name }
+        return site.questions.compactMap { target.answers?[$0.id] } + [service].compactMap { $0 }
     }
 
     /// Why `answer` doesn't answer `scenario`'s question, or nil: it names the item the label
     /// names and holds the label's fact under its label, with its value.
     public static func answerMismatch(_ scenario: Scenario, answer: Answer?) -> String? {
         guard let answer else { return "no answer was found" }
-        guard let expects = scenario.ask.expects, let item = expects.item.flatMap(scenario.file.site.item),
-              let fact = (item.facts ?? []).first(where: { $0.key == expects.fact }) else { return "its label names no fact" }
+        guard let target = scenario.target, let item = target.item.flatMap(scenario.file.site.item),
+              let fact = (item.facts ?? []).first(where: { $0.key == target.fact }), let value = target.value else { return "its label names no fact" }
         if answer.subject != item.name { return "the answer was about \(answer.subject), not \(item.name)" }
-        let value = expects.value ?? fact.value
         guard answer.rows.contains(where: { $0.label == fact.label && $0.value == value }) else { return "the answer didn't hold \(fact.label)" }
         return nil
     }

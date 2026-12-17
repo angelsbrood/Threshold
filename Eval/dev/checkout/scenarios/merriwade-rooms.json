@@ -10,13 +10,36 @@
         "time" : "none",
         "turns" : "midTask"
       },
-      "expects" : {
-        "item" : "willowbank-house",
-        "service" : "double",
-        "window" : {
-          "dayOffset" : 2
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Double room with breakfast"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Willowbank House"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-11"
+            }
+          ]
         }
-      },
+      ],
       "id" : "merriwade-rooms-a1",
       "needs" : [
         "bike-storage"
@@ -42,7 +65,38 @@
   "household" : "h21",
   "id" : "merriwade-rooms",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Places to stay by the river. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -56,12 +110,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "On the river"
+            "value" : {
+              "text" : "On the river"
+            }
           },
           {
             "key" : "bikes",
             "label" : "Bikes",
-            "value" : "Locked bike shed"
+            "value" : {
+              "text" : "Locked bike shed"
+            }
           }
         ],
         "hours" : {
@@ -98,12 +156,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "On the river"
+            "value" : {
+              "text" : "On the river"
+            }
           },
           {
             "key" : "bikes",
             "label" : "Bikes",
-            "value" : "No bike storage"
+            "value" : {
+              "text" : "No bike storage"
+            }
           }
         ],
         "hours" : {
@@ -140,12 +202,16 @@
           {
             "key" : "where",
             "label" : "Where",
-            "value" : "In the town centre, 20 minutes from the river"
+            "value" : {
+              "text" : "In the town centre, 20 minutes from the river"
+            }
           },
           {
             "key" : "bikes",
             "label" : "Bikes",
-            "value" : "Bike racks out front"
+            "value" : {
+              "text" : "Bike racks out front"
+            }
           }
         ],
         "hours" : {
@@ -177,9 +243,29 @@
         "summary" : "A budget hotel in the centre."
       }
     ],
-    "kind" : "booking",
     "name" : "Merriwade Rooms",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Places to stay by the river",
     "variants" : [
 
@@ -188,5 +274,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

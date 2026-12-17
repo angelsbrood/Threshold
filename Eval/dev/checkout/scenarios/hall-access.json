@@ -10,11 +10,17 @@
         "time": "none",
         "turns": "none"
       },
-      "expects": {
-        "fact": "step-free",
-        "item": "access",
-        "value": "Yes, by the side entrance"
-      },
+      "expects": [
+        {
+          "label": "Step-free access",
+          "relation": "equal",
+          "values": [
+            {
+              "text": "Yes, by the side entrance"
+            }
+          ]
+        }
+      ],
       "id": "hall-access-a1",
       "needs": [],
       "never": []
@@ -25,7 +31,9 @@
   "household": "h11",
   "id": "hall-access",
   "site": {
+    "commitment": [],
     "currency": "USD",
+    "description": "Plan your visit. Find something out: a time, a rule, a price, a place.",
     "fields": [],
     "host": "riverside-info.threshold.test",
     "items": [
@@ -34,12 +42,16 @@
           {
             "key": "step-free",
             "label": "Step-free access",
-            "value": "Yes, by the side entrance"
+            "value": {
+              "text": "Yes, by the side entrance"
+            }
           },
           {
             "key": "hearing",
             "label": "Hearing loop",
-            "value": "In the main hall"
+            "value": {
+              "text": "In the main hall"
+            }
           }
         ],
         "id": "access",
@@ -51,7 +63,9 @@
           {
             "key": "spaces",
             "label": "Spaces",
-            "value": "40, free after 6pm"
+            "value": {
+              "text": "40, free after 6pm"
+            }
           }
         ],
         "id": "parking",
@@ -59,14 +73,22 @@
         "summary": "Where to park."
       }
     ],
-    "kind": "answer",
     "name": "Riverside Hall Visitor Info",
-    "search": true,
+    "pages": [
+      {
+        "part": "listing",
+        "search": true,
+        "style": "cards"
+      },
+      {
+        "part": "detail"
+      }
+    ],
     "tagline": "Plan your visit",
     "variants": []
   },
   "source": "seed",
   "split": "dev",
   "today": "2026-12-09",
-  "version": 1
+  "version": 2
 }

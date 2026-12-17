@@ -13,10 +13,27 @@
       "decoys" : [
         "munchgon"
       ],
-      "expects" : {
-        "item" : "munchgone",
-        "service" : "visit"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Home call-out"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Munchgone Pest Control"
+            }
+          ]
+        }
+      ],
       "id" : "vellummere-home-a1",
       "needs" : [
 
@@ -33,7 +50,38 @@
   "household" : "h16",
   "id" : "vellummere-home",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Help around the house. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -47,7 +95,9 @@
           {
             "key" : "jobs",
             "label" : "Jobs",
-            "value" : "Mice, rats, wasps' nests"
+            "value" : {
+              "text" : "Mice, rats, wasps' nests"
+            }
           }
         ],
         "hours" : {
@@ -83,7 +133,9 @@
           {
             "key" : "jobs",
             "label" : "Jobs",
-            "value" : "Restaurants and shops only"
+            "value" : {
+              "text" : "Restaurants and shops only"
+            }
           }
         ],
         "hours" : {
@@ -119,7 +171,9 @@
           {
             "key" : "jobs",
             "label" : "Jobs",
-            "value" : "Loft insulation, draught-proofing"
+            "value" : {
+              "text" : "Loft insulation, draught-proofing"
+            }
           }
         ],
         "hours" : {
@@ -150,9 +204,29 @@
         "summary" : "Lofts and draughts."
       }
     ],
-    "kind" : "booking",
     "name" : "Vellummere Home Services",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Help around the house",
     "variants" : [
 
@@ -161,5 +235,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

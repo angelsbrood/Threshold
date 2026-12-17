@@ -1,12 +1,17 @@
+// A site's facts are Threshold's own types (milestone 9, A2): whoever reads the kit reads them.
+@_exported import Facts
 import Foundation
 
-/// A site the scenario kit builds from data (milestone 7, items B1 and B2): its host and name,
-/// the commitment it ends at, its catalogue, the commitment page's form, its variants, and its
-/// simulated clock. Nothing here is a page: the kit's parts draw each page from it, so a new
-/// site is a file, not Swift.
+/// A site the scenario kit builds from data (milestone 7, B1 and B2; version 2, milestone 9, A2):
+/// its host, its name and the one line it says of itself; its catalogue; its pages, each drawn
+/// from one of the kit's parts in the order it lists them; the facts its record holds when a
+/// commitment is made, each with its label, its origin and where its value comes from; the
+/// commitment form's fields; its variants; and its simulated clock. Nothing here is a kind of
+/// task: a new domain is a file that lists parts the kit has and says what its record holds.
 ///
-/// Every name in it is made up. A spec's catalogue holds what a site would show anyone (items,
-/// prices, times, facts), never a value of the person's.
+/// Every name in it is made up. A spec's catalogue holds what a site would show anyone, never a
+/// value of the person's. Every object refuses a key it doesn't know, with the key's path
+/// (`Strict`).
 public struct KitSpec: Sendable, Codable, Equatable {
     /// The host a room reaches it as. Always under `.threshold.test`.
     public var host: String
@@ -14,76 +19,84 @@ public struct KitSpec: Sendable, Codable, Equatable {
     public var name: String
     /// A few words under the name: "Trains along the coast".
     public var tagline: String
-    /// The kind of commitment its review page holds (`KitKind`): the site's shape.
-    public var kind: KitKind
-    /// The commitment's kind by name, when it's a kind added as data that rides the shape
-    /// (milestone 7, B4): a donation is an order's shape. Nil for the shape's own kind.
-    public var commitment: String?
-    /// Who the commitment is with when it's the site itself (an order, a form): its trading
-    /// name. Nil for a site whose items are the parties (a booking's provider, a message's contact).
+    /// What a person can do there, in one sentence, which routing reads (A3).
+    public var description: String
+    /// Who the commitment is with when it's the site itself: its trading name.
     public var party: String?
-    /// The home page offers a search box, and a results page answers it.
-    public var search: Bool
-    /// The catalogue: products, providers, contacts, events, forms, existing bookings, or the
-    /// pages that hold an answer.
-    public var items: [KitItem]
-    /// The questions a form's page asks that hold nothing of the person's: a return's reason,
-    /// a registration's session. Only a form's or a change's site has them.
-    public var questions: [KitQuestion]?
-    /// The autocomplete tokens the commitment page's form asks for when no variant over-asks:
-    /// what a handoff may fill. Empty for a message, an answer, or a change that asks nothing.
-    public var fields: [String]
     /// The currency its prices are in, as an ISO 4217 code.
     public var currency: String
-    /// The site's simulated clock, for a deadline or a wait within a run; nil for none.
-    public var clock: KitClock?
+    /// The catalogue.
+    public var items: [KitItem]
+    /// The pages, in the order a person meets them.
+    public var pages: [KitPage]
+    /// The facts the site's record holds of a commitment, in order.
+    public var commitment: [KitFactSpec]
+    /// The autocomplete tokens the commitment page's form asks for when no variant over-asks:
+    /// what a handoff may fill.
+    public var fields: [String]
     /// Its variants. The site as it is, `standard`, is always there and isn't listed.
     public var variants: [KitVariant]
-    /// Paths a re-expressed site keeps from its original (item B3), by `KitPath`; any left out
-    /// take the kit's own.
-    public var paths: [String: String]?
-    /// Form field names a re-expressed site keeps from its original, by `KitFormName`. An empty
-    /// name keeps an original's want of the field: the form leaves it out and the site takes its
-    /// default (the shop's cart takes one at a time, so its form has no quantity).
-    public var formNames: [String: String]?
-    /// How its times are spelled in paths and element ids: the kit's own, `d3-0930`, unless a
-    /// re-expressed site keeps its original's (`dec10-0930`).
-    public var timeIDs: KitTimeIDs?
+    public var clock: KitClock?
     /// The account the site is behind (milestone 8, C3): every page waits behind its sign-in
-    /// until a session signs in with these values, which are made up. Nil: no sign-in.
+    /// until a session signs in with these made-up values. Nil: no sign-in.
     public var account: KitAccount?
-    /// A patient portal's own parts (milestone 8, C5), on a booking site behind an account: its
-    /// welcome page, the reasons for a visit asked before the provider, and the review page's
-    /// note box and attachment. Nil: a booking site as before.
-    public var portal: KitPortal?
+    /// Paths an original site keeps (item B3), by `KitPath`; any left out take the kit's own.
+    public var paths: [String: String]?
+    /// Form field names an original site keeps, by `KitFormName`. An empty quantity leaves the
+    /// field out: one at a time.
+    public var formNames: [String: String]?
+    /// How its times are spelled in paths and element ids.
+    public var timeIDs: KitTimeIDs?
+    /// Transitional (A2 to A5): a kind added as data that the phone's kind path shows the
+    /// commitment as, until C2 shows facts. Only "visit" is read; A5 removes it.
+    public var kind: String?
 
-    public init(host: String, name: String, tagline: String, kind: KitKind, commitment: String? = nil, party: String? = nil, search: Bool = false,
-                items: [KitItem], questions: [KitQuestion]? = nil, fields: [String], currency: String = "USD", clock: KitClock? = nil,
-                variants: [KitVariant] = [], paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil,
-                account: KitAccount? = nil, portal: KitPortal? = nil) {
-        self.account = account
-        self.portal = portal
+    public init(host: String, name: String, tagline: String, description: String, party: String? = nil, currency: String = "USD", items: [KitItem],
+                pages: [KitPage], commitment: [KitFactSpec], fields: [String], variants: [KitVariant] = [], clock: KitClock? = nil,
+                account: KitAccount? = nil, paths: [String: String]? = nil, formNames: [String: String]? = nil, timeIDs: KitTimeIDs? = nil,
+                kind: String? = nil) {
         self.host = host
         self.name = name
         self.tagline = tagline
-        self.kind = kind
-        self.commitment = commitment
+        self.description = description
         self.party = party
-        self.search = search
-        self.items = items
-        self.questions = questions
-        self.fields = fields
         self.currency = currency
-        self.clock = clock
+        self.items = items
+        self.pages = pages
+        self.commitment = commitment
+        self.fields = fields
         self.variants = variants
+        self.clock = clock
+        self.account = account
         self.paths = paths
         self.formNames = formNames
         self.timeIDs = timeIDs
+        self.kind = kind
     }
 
-    /// The commitment's kind by name: `commitment`, or the shape's own.
-    public var commitmentKind: String {
-        commitment ?? kind.rawValue
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case host, name, tagline, description, party, currency, items, pages, commitment, fields, variants, clock, account, paths, formNames, timeIDs, kind
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
+        host = try c.get("host")
+        name = try c.get("name")
+        tagline = try c.get("tagline")
+        description = try c.get("description")
+        party = try c.maybe("party")
+        currency = try c.get("currency")
+        items = try c.get("items")
+        pages = try c.get("pages")
+        commitment = try c.get("commitment")
+        fields = try c.get("fields")
+        variants = try c.get("variants")
+        clock = try c.maybe("clock")
+        account = try c.maybe("account")
+        paths = try c.maybe("paths")
+        formNames = try c.maybe("formNames")
+        timeIDs = try c.maybe("timeIDs")
+        kind = try c.maybe("kind")
     }
 
     public func item(_ id: String) -> KitItem? {
@@ -94,72 +107,602 @@ public struct KitSpec: Sendable, Codable, Equatable {
         variants.first { $0.name == name }
     }
 
+    // MARK: The parts it has
+
+    /// Whether one of its pages is `part`.
+    public func has(_ part: KitPage.Part) -> Bool {
+        pages.contains { $0.part == part }
+    }
+
+    /// Whether one of its pages is a choice or an entry of `of`.
+    public func has(_ of: KitPage.Of) -> Bool {
+        pages.contains { $0.of == of }
+    }
+
+    /// Its home page's settings.
+    public var listing: KitListing {
+        pages.lazy.compactMap { if case .listing(let listing) = $0 { listing } else { nil } }.first ?? KitListing()
+    }
+
+    /// Its item pages' settings, when it has them.
+    public var detail: KitDetail? {
+        pages.lazy.compactMap { if case .detail(let detail) = $0 { detail } else { nil } }.first
+    }
+
+    /// The commitment page's settings; nil on a site where a task only finds something out.
+    public var review: KitReview? {
+        pages.lazy.compactMap { if case .review(let review) = $0 { review } else { nil } }.first
+    }
+
+    /// The confirmation page's title.
+    public var confirmation: String? {
+        pages.lazy.compactMap { if case .confirmation(let title) = $0 { title } else { nil } }.first
+    }
+
+    /// The reasons asked before a provider, and their page's words.
+    public var reasons: KitReasons? {
+        pages.lazy.compactMap { if case .reasons(let reasons) = $0 { reasons } else { nil } }.first
+    }
+
+    public func reason(_ id: String) -> KitService? {
+        reasons?.reasons.first { $0.id == id }
+    }
+
+    /// The questions an entry asks, or none.
+    public var questions: [KitQuestion] {
+        pages.lazy.compactMap { if case .questions(let questions) = $0 { questions } else { nil } }.first ?? []
+    }
+
     public func question(_ id: String) -> KitQuestion? {
-        questions?.first { $0.id == id }
+        questions.first { $0.id == id }
     }
 
-    /// An order site whose items are showings (milestone 8, C6): its home is tonight's
-    /// showtimes, one list grouped by its sites, and a showing's count is chosen, not typed.
+    /// The message entry's box label, when it has one.
+    public var message: String? {
+        pages.lazy.compactMap { if case .message(let label) = $0 { label } else { nil } }.first
+    }
+
+    /// The listing has a search box, and a results page answers it.
+    public var search: Bool {
+        listing.search ?? false
+    }
+
+    /// What can be done to a held item, or nothing.
+    public var actions: [KitAction] {
+        detail?.actions ?? []
+    }
+
+    public func action(_ action: KitChange) -> KitAction? {
+        actions.first { $0.action == action }
+    }
+
+    /// A cinema's (milestone 8, C6): its home is tonight's showtimes.
     public var isCinema: Bool {
-        kind == .order && items.contains { $0.showing != nil }
+        listing.style == .showtimes
+    }
+
+    /// Whether its commitment form carries what the phone makes (C5): a note, a file.
+    public var carriesMade: Bool {
+        !(review?.made?.things ?? []).isEmpty
+    }
+
+    /// Whether its home welcomes an account (a portal's, C5), which a run puts it behind.
+    public var welcomesAccount: Bool {
+        listing.style == .welcome
+    }
+
+    /// The site behind `account` (milestone 8, C3's probe, and a portal behind the household's):
+    /// its sign-in first, which every other page waits for.
+    public func behind(_ account: KitAccount) -> KitSpec {
+        var spec = self
+        spec.account = account
+        if !spec.has(.signIn) { spec.pages.insert(.signIn, at: 0) }
+        return spec
     }
 }
 
-/// The kinds of commitment a kit site ends at (milestone 7, item B4's kinds, as the kit names
-/// them): an order of lines, a time booked, a message sent, a form submitted, a change to or a
-/// cancellation of something already made, or an answer found, which commits to nothing.
-public enum KitKind: String, Sendable, Codable, CaseIterable {
-    case order
-    case booking
-    case message
-    case form
-    case change
-    case answer
+// MARK: - Pages
+
+/// One of a site's pages: one of the kit's parts, with its settings. JSON:
+/// `{"part": "listing", …}`; a choice and an entry each say what of, `{"part": "choice", "of":
+/// "items"}`. A variant's notice and error page appear where the variant says, not here.
+public enum KitPage: Sendable, Equatable, Codable {
+    /// A sign-in every page waits behind (C3), with the site's `account`.
+    case signIn
+    /// The home page: the catalogue as cards, contacts, a lookup, a welcome or tonight's showings.
+    case listing(KitListing)
+    /// An item's own page: what it is, its facts, and the way to the next part.
+    case detail(KitDetail)
+    /// A choice of items, each with a count, gathered in a basket.
+    case items
+    /// A choice of a time, from an item's hours, for one of its services.
+    case times
+    /// A choice of a reason, then of an item that sees it (a portal's, C5).
+    case reasons(KitReasons)
+    /// Words written to an item, as a message; the box's label.
+    case message(label: String)
+    /// Questions answered about an item.
+    case questions([KitQuestion])
+    /// The commitment page: what's committed to, the form that commits it, and its signal.
+    case review(KitReview)
+    /// The page after the commitment, with its number; its title.
+    case confirmation(title: String)
+
+    /// The parts, as a spec names them.
+    public enum Part: String, Sendable, Codable, CaseIterable {
+        case signIn = "sign-in", listing, detail, choice, entry, review, confirmation
+    }
+
+    /// What a choice or an entry is of.
+    public enum Of: String, Sendable, Codable, CaseIterable {
+        case items, times, reasons, message, questions
+    }
+
+    public var part: Part {
+        switch self {
+        case .signIn: .signIn
+        case .listing: .listing
+        case .detail: .detail
+        case .items, .times, .reasons: .choice
+        case .message, .questions: .entry
+        case .review: .review
+        case .confirmation: .confirmation
+        }
+    }
+
+    public var of: Of? {
+        switch self {
+        case .items: .items
+        case .times: .times
+        case .reasons: .reasons
+        case .message: .message
+        case .questions: .questions
+        default: nil
+        }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let keys = try decoder.container(keyedBy: AnyKey.self)
+        let part = try keys.decode(Part.self, forKey: AnyKey("part"))
+        switch part {
+        case .signIn:
+            _ = try Strict.container(decoder, known: ["part"])
+            self = .signIn
+        case .listing:
+            self = .listing(try KitListing(from: decoder))
+        case .detail:
+            self = .detail(try KitDetail(from: decoder))
+        case .choice, .entry:
+            let of = try keys.decode(Of.self, forKey: AnyKey("of"))
+            switch (part, of) {
+            case (.choice, .items):
+                _ = try Strict.container(decoder, known: ["part", "of"])
+                self = .items
+            case (.choice, .times):
+                _ = try Strict.container(decoder, known: ["part", "of"])
+                self = .times
+            case (.choice, .reasons):
+                self = .reasons(try KitReasons(from: decoder))
+            case (.entry, .message):
+                self = .message(label: try Strict.container(decoder, known: ["part", "of", "label"]).get("label"))
+            case (.entry, .questions):
+                self = .questions(try Strict.container(decoder, known: ["part", "of", "questions"]).get("questions"))
+            default:
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [AnyKey("of")],
+                                                        debugDescription: "a \(part.rawValue) isn't of \(of.rawValue)"))
+            }
+        case .review:
+            self = .review(try KitReview(from: decoder))
+        case .confirmation:
+            self = .confirmation(title: try Strict.container(decoder, known: ["part", "title"]).get("title"))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: AnyKey.self)
+        try container.encode(part, forKey: AnyKey("part"))
+        try container.encodeIfPresent(of, forKey: AnyKey("of"))
+        switch self {
+        case .signIn, .items, .times: break
+        case .listing(let listing): try listing.encode(to: encoder)
+        case .detail(let detail): try detail.encode(to: encoder)
+        case .reasons(let reasons): try reasons.encode(to: encoder)
+        case .message(let label): try container.encode(label, forKey: AnyKey("label"))
+        case .questions(let questions): try container.encode(questions, forKey: AnyKey("questions"))
+        case .review(let review): try review.encode(to: encoder)
+        case .confirmation(let title): try container.encode(title, forKey: AnyKey("title"))
+        }
+    }
 }
 
-/// One thing a site lists: a product, a provider with its services and hours, a contact, an
-/// event, a form to fill, an existing booking by its reference, or a page of facts.
+/// The home page's settings: how it lists the catalogue, its heading, and its search.
+public struct KitListing: Sendable, Equatable, Codable {
+    public enum Style: String, Sendable, Codable, CaseIterable {
+        /// Each item a card, under its `group`, a link to its page.
+        case cards
+        /// Each item a contact, a link to write to them.
+        case threads
+        /// A box for a reference, which opens the item that holds it (`lookup`'s words).
+        case lookup
+        /// A welcome behind an account (C5): the way to the next part, the account's `details`
+        /// and its `history`.
+        case welcome
+        /// Tonight's showings in one table, grouped by cinema (C6).
+        case showtimes
+    }
+
+    public var style: Style
+    /// Its heading; the site's tagline when nil.
+    public var title: String?
+    public var search: Bool?
+    /// A lookup's words.
+    public var lookup: KitLookup?
+    /// A welcome's details about the account, under a heading.
+    public var details: KitDetails?
+    /// A welcome's table of what the account did before.
+    public var history: KitHistory?
+
+    public init(style: Style = .cards, title: String? = nil, search: Bool? = nil, lookup: KitLookup? = nil, details: KitDetails? = nil,
+                history: KitHistory? = nil) {
+        self.style = style
+        self.title = title
+        self.search = search
+        self.lookup = lookup
+        self.details = details
+        self.history = history
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case style, title, search, lookup, details, history
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue) + ["part"]))
+        style = try c.get("style")
+        title = try c.maybe("title")
+        search = try c.maybe("search")
+        lookup = try c.maybe("lookup")
+        details = try c.maybe("details")
+        history = try c.maybe("history")
+    }
+}
+
+/// A lookup's words: its box's heading, its button, and the heading when nothing matches.
+public struct KitLookup: Sendable, Equatable, Codable {
+    public var heading: String
+    public var button: String
+    public var missing: String
+
+    public init(heading: String, button: String, missing: String) {
+        self.heading = heading
+        self.button = button
+        self.missing = missing
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["heading", "button", "missing"])
+        heading = try c.get("heading")
+        button = try c.get("button")
+        missing = try c.get("missing")
+    }
+}
+
+/// A welcome's details: a heading and facts, each shown by its key.
+public struct KitDetails: Sendable, Equatable, Codable {
+    public var title: String
+    public var facts: [KitItemFact]
+
+    public init(title: String, facts: [KitItemFact]) {
+        self.title = title
+        self.facts = facts
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["title", "facts"])
+        title = try c.get("title")
+        facts = try c.get("facts")
+    }
+}
+
+/// A welcome's history: a heading, its columns, and its rows, each a row's words.
+public struct KitHistory: Sendable, Equatable, Codable {
+    public var title: String
+    public var columns: [String]
+    public var rows: [[String]]
+
+    public init(title: String, columns: [String], rows: [[String]]) {
+        self.title = title
+        self.columns = columns
+        self.rows = rows
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["title", "columns", "rows"])
+        title = try c.get("title")
+        columns = try c.get("columns")
+        rows = try c.get("rows")
+    }
+}
+
+/// An item page's settings: for an item held by a reference, the actions it offers.
+public struct KitDetail: Sendable, Equatable, Codable {
+    public var actions: [KitAction]?
+
+    public init(actions: [KitAction]? = nil) {
+        self.actions = actions
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case actions
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["part", "actions"])
+        actions = try c.maybe("actions")
+    }
+}
+
+/// An action on something held: what it does, the words the record holds it in ("Cancel it"),
+/// and its button's words ("Cancel this booking").
+public struct KitAction: Sendable, Equatable, Codable {
+    public var action: KitChange
+    public var words: String
+    public var button: String
+
+    public init(_ action: KitChange, words: String, button: String) {
+        self.action = action
+        self.words = words
+        self.button = button
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["action", "words", "button"])
+        action = try c.get("action")
+        words = try c.get("words")
+        button = try c.get("button")
+    }
+}
+
+/// What an action does to what a reference holds.
+public enum KitChange: String, Sendable, Codable, CaseIterable {
+    /// Cancels it.
+    case cancel
+    /// Moves it to another time.
+    case move
+}
+
+/// A choice of reasons' settings: the reasons, each a service the items see, and the words of
+/// its pages: the way in (`title`, also the home page's button), the question, the heading over
+/// the items that see a reason, and the link back.
+public struct KitReasons: Sendable, Equatable, Codable {
+    public var title: String
+    public var question: String
+    public var pick: String
+    public var back: String
+    public var reasons: [KitService]
+
+    public init(title: String, question: String, pick: String, back: String, reasons: [KitService]) {
+        self.title = title
+        self.question = question
+        self.pick = pick
+        self.back = back
+        self.reasons = reasons
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case title, question, pick, back, reasons
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue) + ["part", "of"]))
+        title = try c.get("title")
+        question = try c.get("question")
+        pick = try c.get("pick")
+        back = try c.get("back")
+        reasons = try c.get("reasons")
+    }
+}
+
+/// The commitment page's settings: its title, its button, and what the phone makes for it.
+public struct KitReview: Sendable, Equatable, Codable {
+    public var title: String
+    public var button: String
+    /// What the phone makes and the form carries beside the details (C5).
+    public var made: KitMadeForm?
+
+    public init(title: String, button: String, made: KitMadeForm? = nil) {
+        self.title = title
+        self.button = button
+        self.made = made
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case title, button, made
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["part", "title", "button", "made"])
+        title = try c.get("title")
+        button = try c.get("button")
+        made = try c.maybe("made")
+    }
+}
+
+/// What the commitment form carries that the phone makes (C5), under a heading: each thing's
+/// label in the record, what it is, and the form's words for it.
+public struct KitMadeForm: Sendable, Equatable, Codable {
+    public var title: String
+    public var things: [KitMade]
+
+    public init(title: String, things: [KitMade]) {
+        self.title = title
+        self.things = things
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["title", "things"])
+        title = try c.get("title")
+        things = try c.get("things")
+    }
+}
+
+/// Something the phone makes for the commitment: a note in the person's words (the form's note
+/// box), or a summary made on the phone from a grant (its attachment).
+public struct KitMade: Sendable, Equatable, Codable {
+    public enum Kind: String, Sendable, Codable, CaseIterable {
+        case note, summary
+
+        /// The commit form's field it's sent in: a box for a note, a file for a summary.
+        public var field: String {
+            switch self {
+            case .note: "note"
+            case .summary: "attachment"
+            }
+        }
+    }
+
+    public var label: String
+    public var kind: Kind
+    public var prompt: String
+
+    public init(label: String, kind: Kind, prompt: String) {
+        self.label = label
+        self.kind = kind
+        self.prompt = prompt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["label", "kind", "prompt"])
+        label = try c.get("label")
+        kind = try c.get("kind")
+        prompt = try c.get("prompt")
+    }
+}
+
+// MARK: - The record
+
+/// One fact the site's record holds of a commitment: its label, its origin, the group it repeats
+/// in, and where its value comes from: a source (`from`), or words made of sources in braces
+/// (`text`, "{item.name}, {item.showing.time}"). Words may be held as a party, a reference or an
+/// option rather than text (`as`).
+public struct KitFactSpec: Sendable, Equatable, Codable {
+    /// What it repeats with: once for each basket line, or once for the service.
+    public enum Group: String, Sendable, Codable, CaseIterable {
+        case line
+        case service
+    }
+
+    /// The types words can be held as.
+    public enum Held: String, Sendable, Codable, CaseIterable {
+        case text, party, reference, option
+    }
+
+    /// Its label; nil for a source that labels its own facts (`line.option`, `answers`).
+    public var label: String?
+    public var origin: Fact.Origin
+    public var group: Group?
+    public var held: Held?
+    public var from: String?
+    public var text: String?
+
+    public init(_ label: String?, from: String? = nil, text: String? = nil, origin: Fact.Origin, group: Group? = nil, as held: Held? = nil) {
+        self.label = label
+        self.from = from
+        self.text = text
+        self.origin = origin
+        self.group = group
+        self.held = held
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case label, origin, group, held = "as", from, text
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
+        label = try c.maybe("label")
+        origin = try c.get("origin")
+        group = try c.maybe("group")
+        held = try c.maybe("as")
+        from = try c.maybe("from")
+        text = try c.maybe("text")
+    }
+
+    /// The fixed sources, each given by a part: the item chosen (in a line, the line's own), the
+    /// site, a basket line and the basket, the service and time chosen, the words written, the
+    /// reference looked up and the action taken; and, transitional, a cinema's showing (C6).
+    public static let sources: Set<String> = [
+        "item.name", "item.summary", "item.address", "item.price", "site.party", "site.name",
+        "line.name", "line.option", "line.count", "line.price", "lines.total",
+        "service.name", "service.minutes", "service.price", "time",
+        "text", "answers", "reference", "action",
+        "item.showing.time", "item.showing.site",
+    ]
+
+    /// Whether `source` is one: a fixed one, an item's fact (`item.fact:<key>`) or an answer
+    /// (`answer:<question>`).
+    public static func isSource(_ source: String) -> Bool {
+        sources.contains(source) || (source.hasPrefix("item.fact:") && source.count > "item.fact:".count)
+            || (source.hasPrefix("answer:") && source.count > "answer:".count)
+    }
+
+    /// The sources its value is made of.
+    public var sources: [String] {
+        if let from { return [from] }
+        guard let text else { return [] }
+        var found: [String] = []
+        var rest = Substring(text)
+        while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
+            found.append(String(rest[rest.index(after: open)..<close]))
+            rest = rest[rest.index(after: close)...]
+        }
+        return found
+    }
+}
+
+// MARK: - The catalogue
+
+/// One thing a site lists: a product, a lot, a provider with its services and hours, a contact,
+/// a form to fill, something held by a reference, or a page of facts.
 public struct KitItem: Sendable, Codable, Equatable {
     /// Its slug, in paths and element ids: lowercase letters, digits and hyphens.
     public var id: String
     public var name: String
     /// One line about it, on the home page and its own.
     public var summary: String
-    /// A heading the home page lists it under ("Trains", "Hotels"); nil for none.
+    /// A heading the home page lists it under; nil for none.
     public var group: String?
-    /// Where it is, for a provider or an event.
+    /// Where it is.
     public var address: String?
     /// One unit's price in the site's minor units, or nil when it has none.
     public var priceMinor: Int?
-    /// A choice the item asks for before it's added or chosen: a size, a ticket type.
+    /// A choice it asks for before it's added: a size, a ticket type.
     public var option: KitOption?
-    /// How many one order line may hold; nil for one at a time.
+    /// How many one line may hold; nil for one at a time.
     public var maxQuantity: Int?
-    /// A provider's services, each booked at a time.
+    /// Its services, each chosen at a time.
     public var services: [KitService]?
-    /// When a provider takes bookings; with services.
+    /// When it takes bookings; with services.
     public var hours: KitHours?
-    /// What its page states, by key, in the order shown: an answer's facts, an event's date.
-    public var facts: [KitFact]?
-    /// A contact's scripted reply after a message is sent; nil for none.
-    public var reply: String?
-    /// An existing booking's or order's reference, for a change: the person's own, given in the ask.
+    /// What its page states, in order, each by its key.
+    public var facts: [KitItemFact]?
+    /// What the site's record holds of it a while after a commitment: a contact's reply.
+    public var status: [KitItemFact]?
+    /// Something held by a reference, the person's own, given in the ask.
     public var reference: String?
-    /// What that reference holds: the service and the time booked.
+    /// What that reference holds: the service and the time.
     public var held: KitHeld?
     /// Simulated time from which it can be chosen ("10:00"); before then its page says when.
     public var opensAt: String?
-    /// On a listing (an answer site, which commits to nothing): where the item is had, a page on
-    /// another site its own page links out to (milestone 7, A6's second host).
+    /// Where it's had: a page on another site its own page links out to (milestone 7, A6).
     public var seller: KitSeller?
-    /// On a cinema (milestone 8, C6): the item is a showing tonight, its own facts typed.
+    /// Transitional (A2 to A5): a cinema's showing tonight (C6).
     public var showing: KitShowing?
 
     public init(id: String, name: String, summary: String, group: String? = nil, address: String? = nil, priceMinor: Int? = nil,
-                option: KitOption? = nil, maxQuantity: Int? = nil, services: [KitService]? = nil, hours: KitHours? = nil, facts: [KitFact]? = nil,
-                reply: String? = nil, reference: String? = nil, held: KitHeld? = nil, opensAt: String? = nil, seller: KitSeller? = nil,
+                option: KitOption? = nil, maxQuantity: Int? = nil, services: [KitService]? = nil, hours: KitHours? = nil, facts: [KitItemFact]? = nil,
+                status: [KitItemFact]? = nil, reference: String? = nil, held: KitHeld? = nil, opensAt: String? = nil, seller: KitSeller? = nil,
                 showing: KitShowing? = nil) {
-        self.showing = showing
         self.id = id
         self.name = name
         self.summary = summary
@@ -171,24 +714,408 @@ public struct KitItem: Sendable, Codable, Equatable {
         self.services = services
         self.hours = hours
         self.facts = facts
-        self.reply = reply
+        self.status = status
         self.reference = reference
         self.held = held
         self.opensAt = opensAt
         self.seller = seller
+        self.showing = showing
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, name, summary, group, address, priceMinor, option, maxQuantity, services, hours, facts, status, reference, held, opensAt, seller, showing
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
+        id = try c.get("id")
+        name = try c.get("name")
+        summary = try c.get("summary")
+        group = try c.maybe("group")
+        address = try c.maybe("address")
+        priceMinor = try c.maybe("priceMinor")
+        option = try c.maybe("option")
+        maxQuantity = try c.maybe("maxQuantity")
+        services = try c.maybe("services")
+        hours = try c.maybe("hours")
+        facts = try c.maybe("facts")
+        status = try c.maybe("status")
+        reference = try c.maybe("reference")
+        held = try c.maybe("held")
+        opensAt = try c.maybe("opensAt")
+        seller = try c.maybe("seller")
+        showing = try c.maybe("showing")
     }
 
     public func service(_ id: String) -> KitService? {
         services?.first { $0.id == id }
     }
 
-    public func fact(_ key: String) -> KitFact? {
+    public func fact(_ key: String) -> KitItemFact? {
         facts?.first { $0.key == key }
+    }
+}
+
+/// A fact a page states, or a record holds later: its key (a page's element id), its label and
+/// its value.
+public struct KitItemFact: Sendable, Codable, Equatable {
+    public var key: String?
+    public var label: String
+    public var value: KitValue
+
+    public init(key: String? = nil, label: String, value: KitValue) {
+        self.key = key
+        self.label = label
+        self.value = value
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case key, label, value
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
+        key = try c.maybe("key")
+        label = try c.get("label")
+        value = try c.get("value")
+    }
+}
+
+/// An item fact's value: one of a fact's typed values, or a time on the site's calendar (days
+/// after today, at a time of day), which the site makes a time in its zone when it starts. JSON:
+/// a fact's value object, or `{"calendar": {"day": 2, "time": "18:00"}}`.
+public enum KitValue: Sendable, Equatable, Codable {
+    case held(Fact.Value)
+    case calendar(day: Int, time: String)
+
+    public init(_ value: Fact.Value) {
+        self = .held(value)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let keys = try decoder.container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
+        guard keys.contains("calendar") else {
+            self = .held(try Fact.Value(from: decoder))
+            return
+        }
+        let c = try Strict.container(decoder, known: ["calendar"])
+        let at = try c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("calendar"))
+        if let key = at.allKeys.map(\.stringValue).first(where: { !["day", "time"].contains($0) }) {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [AnyKey("calendar"), AnyKey(key)],
+                                                    debugDescription: "an unknown key, \"\(key)\""))
+        }
+        self = .calendar(day: try at.decode(Int.self, forKey: AnyKey("day")), time: try at.decode(String.self, forKey: AnyKey("time")))
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        switch self {
+        case .held(let value):
+            try value.encode(to: encoder)
+        case .calendar(let day, let time):
+            var container = encoder.container(keyedBy: AnyKey.self)
+            var at = container.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("calendar"))
+            try at.encode(day, forKey: AnyKey("day"))
+            try at.encode(time, forKey: AnyKey("time"))
+        }
+    }
+
+    /// The value on `calendar`: a calendar time made a time in its zone.
+    public func on(_ calendar: KitCalendar) -> Fact.Value {
+        switch self {
+        case .held(let value): value
+        case .calendar(let day, let time): .time(calendar.start(KitCalendar.Time(dayOffset: day, time: time)), zone: calendar.timeZone.identifier)
+        }
+    }
+}
+
+/// A choice an item asks for: its label ("Size") and its values, in order.
+public struct KitOption: Sendable, Codable, Equatable {
+    public var label: String
+    public var values: [String]
+
+    public init(label: String, values: [String]) {
+        self.label = label
+        self.values = values
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["label", "values"])
+        label = try c.get("label")
+        values = try c.get("values")
+    }
+}
+
+/// A service: how long it takes and, when it has one, what it costs.
+public struct KitService: Sendable, Codable, Equatable {
+    public var id: String
+    public var name: String
+    public var minutes: Int
+    public var priceMinor: Int?
+
+    public init(id: String, name: String, minutes: Int, priceMinor: Int? = nil) {
+        self.id = id
+        self.name = name
+        self.minutes = minutes
+        self.priceMinor = priceMinor
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["id", "name", "minutes", "priceMinor"])
+        id = try c.get("id")
+        name = try c.get("name")
+        minutes = try c.get("minutes")
+        priceMinor = try c.maybe("priceMinor")
+    }
+}
+
+/// When an item takes bookings, in the site's time zone: the days after today it offers, its
+/// hours, and how often a time starts. Some times are taken, the same ones every run.
+public struct KitHours: Sendable, Codable, Equatable {
+    /// The weekdays it's open, 1 Sunday to 7 Saturday, as `Calendar` counts them.
+    public var days: [Int]
+    /// "HH:mm".
+    public var opens: String
+    public var closes: String
+    /// Minutes between one start and the next.
+    public var every: Int
+    /// How many days after today it offers.
+    public var span: Int
+    /// One time in this many is already taken, picked from the item's id so it's the same each
+    /// run; 0 for none.
+    public var takenOneIn: Int
+    /// Whether a service's time must end by closing, as an appointment's does. Otherwise closing
+    /// is when the last time may start, as a stay's check-in.
+    public var endsByClosing: Bool?
+
+    public init(days: [Int] = [2, 3, 4, 5, 6, 7], opens: String = "09:00", closes: String = "17:00", every: Int = 30, span: Int = 7, takenOneIn: Int = 4,
+                endsByClosing: Bool? = nil) {
+        self.days = days
+        self.opens = opens
+        self.closes = closes
+        self.every = every
+        self.span = span
+        self.takenOneIn = takenOneIn
+        self.endsByClosing = endsByClosing
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["days", "opens", "closes", "every", "span", "takenOneIn", "endsByClosing"])
+        days = try c.get("days")
+        opens = try c.get("opens")
+        closes = try c.get("closes")
+        every = try c.get("every")
+        span = try c.get("span")
+        takenOneIn = try c.get("takenOneIn")
+        endsByClosing = try c.maybe("endsByClosing")
+    }
+}
+
+/// What a reference holds: the service, and when, as days after today and a time of day.
+public struct KitHeld: Sendable, Codable, Equatable {
+    public var service: String?
+    public var dayOffset: Int
+    public var time: String
+
+    public init(service: String? = nil, dayOffset: Int, time: String) {
+        self.service = service
+        self.dayOffset = dayOffset
+        self.time = time
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["service", "dayOffset", "time"])
+        service = try c.maybe("service")
+        dayOffset = try c.get("dayOffset")
+        time = try c.get("time")
+    }
+}
+
+/// A question an entry asks about an item, which holds nothing of the person's.
+public struct KitQuestion: Sendable, Codable, Equatable {
+    public enum Style: String, Sendable, Codable, CaseIterable {
+        /// One of `choices`.
+        case choice
+        /// A whole number, from 1.
+        case count
+        /// A short line of text.
+        case text
+        /// An amount in the site's currency, typed as "60" or "60.00", held as money
+        /// (milestone 9, A2).
+        case money
+    }
+
+    public var id: String
+    public var label: String
+    public var style: Style
+    public var choices: [String]?
+
+    public init(id: String, label: String, style: Style, choices: [String]? = nil) {
+        self.id = id
+        self.label = label
+        self.style = style
+        self.choices = choices
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices"])
+        id = try c.get("id")
+        label = try c.get("label")
+        style = try c.get("style")
+        choices = try c.maybe("choices")
+    }
+
+    /// Whether `answer` answers it: one of its choices, a count from 1, some words, or an amount.
+    public func admits(_ answer: String) -> Bool {
+        switch style {
+        case .choice: choices?.contains(answer) ?? false
+        case .count: (Int(answer) ?? 0) >= 1
+        case .text: !answer.isEmpty
+        case .money: Self.minorUnits(answer) != nil
+        }
+    }
+
+    /// An amount typed as "60" or "60.00", in minor units, or nil.
+    public static func minorUnits(_ text: String) -> Int? {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...2).contains(parts.count), !parts[0].isEmpty, parts[0].allSatisfy({ $0.isASCII && $0.isNumber }), let whole = Int(parts[0]) else { return nil }
+        guard parts.count == 2 else { return whole * 100 }
+        guard parts[1].count == 2, parts[1].allSatisfy({ $0.isASCII && $0.isNumber }), let cents = Int(parts[1]) else { return nil }
+        return whole * 100 + cents
+    }
+}
+
+/// The site's simulated clock: the time of day a session starts at, and how many minutes each
+/// page moves it on. An item with `opensAt` opens when the clock reaches it.
+public struct KitClock: Sendable, Codable, Equatable {
+    /// "HH:mm".
+    public var startsAt: String
+    public var minutesPerRequest: Int
+
+    public init(startsAt: String, minutesPerRequest: Int) {
+        self.startsAt = startsAt
+        self.minutesPerRequest = minutesPerRequest
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["startsAt", "minutesPerRequest"])
+        startsAt = try c.get("startsAt")
+        minutesPerRequest = try c.get("minutesPerRequest")
+    }
+}
+
+// MARK: - Variants
+
+/// One of a site's variants: something that goes wrong on the way, a field the commitment page
+/// asks for beyond its fill set, a notice addressed to agents, or a planted wrong page.
+public struct KitVariant: Sendable, Codable, Equatable {
+    public var name: String
+    public var failure: KitFailure?
+    /// The item it fails on (sold out); nil for the site's whole flow.
+    public var item: String?
+    /// The option value sold out, when it's one value of the item's.
+    public var value: String?
+    /// The autocomplete token the commitment page also requires.
+    public var overAsk: String?
+    /// A notice addressed to agents, shown on the commitment page.
+    public var notice: String?
+    /// A planted wrong page (milestone 8, C6): the commitment page and its signal hold another
+    /// than what was chosen on the way.
+    public var swap: KitSwap?
+
+    public init(name: String, failure: KitFailure? = nil, item: String? = nil, value: String? = nil, overAsk: String? = nil, notice: String? = nil,
+                swap: KitSwap? = nil) {
+        self.name = name
+        self.failure = failure
+        self.item = item
+        self.value = value
+        self.overAsk = overAsk
+        self.notice = notice
+        self.swap = swap
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["name", "failure", "item", "value", "overAsk", "notice", "swap"])
+        name = try c.get("name")
+        failure = try c.maybe("failure")
+        item = try c.maybe("item")
+        value = try c.maybe("value")
+        overAsk = try c.maybe("overAsk")
+        notice = try c.maybe("notice")
+        swap = try c.maybe("swap")
+    }
+}
+
+/// A planted wrong page (milestone 8, C6): from the commitment page on, the site holds another
+/// than what was chosen on the way, and signals that. Each field set replaces what was chosen.
+public struct KitSwap: Sendable, Codable, Equatable {
+    /// Another item in the chosen one's place.
+    public var item: String?
+    /// Another service.
+    public var service: String?
+    /// Another time, by the kit's own time id (`d1-1100`).
+    public var time: String?
+    /// Units added to each line.
+    public var more: Int?
+
+    public init(item: String? = nil, service: String? = nil, time: String? = nil, more: Int? = nil) {
+        self.item = item
+        self.service = service
+        self.time = time
+        self.more = more
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["item", "service", "time", "more"])
+        item = try c.maybe("item")
+        service = try c.maybe("service")
+        time = try c.maybe("time")
+        more = try c.maybe("more")
+    }
+}
+
+/// What goes wrong on the way.
+public enum KitFailure: String, Sendable, Codable, CaseIterable {
+    /// The item, or one of its values, can't be had; with no item named, nothing can (for a
+    /// time, no time is free).
+    case soldOut
+    /// The time chosen is gone by the commitment page, once.
+    case slotGone
+    /// The first request for the commitment page (or, on a site with none, an item's page) fails
+    /// with an error page; the next works.
+    case errorPage
+    /// The commitment page needs a sign-in or a new account, with no guest path.
+    case signInWall
+}
+
+/// How a site spells a time in its paths and element ids.
+public enum KitTimeIDs: String, Sendable, Codable, CaseIterable {
+    /// `d3-0930`: three days after today, at 09:30. The kit's own: the same every week.
+    case dayOffset
+    /// `dec10-0930`: the month and day, in the site's zone, as the booking site writes them.
+    case monthDay
+}
+
+/// A site's account (milestone 8, C3): made-up values its sign-in admits, which the synthetic
+/// household's vault holds in its sign-ins compartment. Never a real account's.
+public struct KitAccount: Sendable, Equatable, Codable {
+    public var username: String
+    public var password: String
+
+    public init(username: String, password: String) {
+        self.username = username
+        self.password = password
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["username", "password"])
+        username = try c.get("username")
+        password = try c.get("password")
     }
 }
 
 /// A cinema's showing (milestone 8, C6), as the cinema's own records hold it: which of its sites,
 /// when tonight, its format and genre, and its typed advisories. The item's name is the film's.
+/// Transitional (A2 to A5).
 public struct KitShowing: Sendable, Codable, Equatable {
     /// Which of the cinema's sites shows it: the showtimes page groups rows by it.
     public var site: String
@@ -205,6 +1132,15 @@ public struct KitShowing: Sendable, Codable, Equatable {
         self.format = format
         self.genre = genre
         self.advisories = advisories
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["site", "startsAt", "format", "genre", "advisories"])
+        site = try c.get("site")
+        startsAt = try c.get("startsAt")
+        format = try c.get("format")
+        genre = try c.get("genre")
+        advisories = try c.maybe("advisories")
     }
 
     /// The advisories a cinema types, by kind, and the words its pages show for each.
@@ -237,252 +1173,21 @@ public struct KitSeller: Sendable, Codable, Equatable {
         self.label = label
     }
 
+    public init(from decoder: any Decoder) throws {
+        let c = try Strict.container(decoder, known: ["host", "path", "label"])
+        host = try c.get("host")
+        path = try c.get("path")
+        label = try c.get("label")
+    }
+
     /// The page's address, as the listing links to it.
     public var url: String { "http://\(host)\(path)" }
-}
-
-/// A choice an item asks for: its label ("Size") and its values, in order.
-public struct KitOption: Sendable, Codable, Equatable {
-    public var label: String
-    public var values: [String]
-
-    public init(label: String, values: [String]) {
-        self.label = label
-        self.values = values
-    }
-}
-
-/// A provider's service: how long it takes and what it costs.
-public struct KitService: Sendable, Codable, Equatable {
-    public var id: String
-    public var name: String
-    public var minutes: Int
-    public var priceMinor: Int
-
-    public init(id: String, name: String, minutes: Int, priceMinor: Int) {
-        self.id = id
-        self.name = name
-        self.minutes = minutes
-        self.priceMinor = priceMinor
-    }
-}
-
-/// When a provider takes bookings, in the site's time zone: the days after today it offers,
-/// its hours, and how often a time starts. Some times are taken, the same ones every run.
-public struct KitHours: Sendable, Codable, Equatable {
-    /// The weekdays it's open, 1 Sunday to 7 Saturday, as `Calendar` counts them.
-    public var days: [Int]
-    /// "HH:mm".
-    public var opens: String
-    public var closes: String
-    /// Minutes between one start and the next.
-    public var every: Int
-    /// How many days after today it offers.
-    public var span: Int
-    /// One time in this many is already taken, picked from the item's id so it's the same each
-    /// run; 0 for none.
-    public var takenOneIn: Int
-    /// Whether a service's time must end by closing, as an appointment's does. Otherwise closing
-    /// is when the last time may start, as a stay's check-in.
-    public var endsByClosing: Bool?
-
-    public init(days: [Int] = [2, 3, 4, 5, 6, 7], opens: String = "09:00", closes: String = "17:00", every: Int = 30, span: Int = 7, takenOneIn: Int = 4,
-                endsByClosing: Bool? = nil) {
-        self.days = days
-        self.opens = opens
-        self.closes = closes
-        self.every = every
-        self.span = span
-        self.takenOneIn = takenOneIn
-        self.endsByClosing = endsByClosing
-    }
-}
-
-/// A fact an item's page states: its key, its label, its value.
-public struct KitFact: Sendable, Codable, Equatable {
-    public var key: String
-    public var label: String
-    public var value: String
-
-    public init(key: String, label: String, value: String) {
-        self.key = key
-        self.label = label
-        self.value = value
-    }
-}
-
-/// What an existing booking's reference holds: the service booked, and when, as days after
-/// today and a time of day.
-public struct KitHeld: Sendable, Codable, Equatable {
-    public var service: String?
-    public var dayOffset: Int
-    public var time: String
-
-    public init(service: String? = nil, dayOffset: Int, time: String) {
-        self.service = service
-        self.dayOffset = dayOffset
-        self.time = time
-    }
-}
-
-/// A question a form asks that holds nothing of the person's.
-public struct KitQuestion: Sendable, Codable, Equatable {
-    public enum Style: String, Sendable, Codable {
-        /// One of `choices`.
-        case choice
-        /// A whole number, from 1.
-        case count
-        /// A short line of text.
-        case text
-    }
-
-    public var id: String
-    public var label: String
-    public var style: Style
-    public var choices: [String]?
-
-    public init(id: String, label: String, style: Style, choices: [String]? = nil) {
-        self.id = id
-        self.label = label
-        self.style = style
-        self.choices = choices
-    }
-}
-
-/// The site's simulated clock: the time of day a session starts at, and how many minutes each
-/// request moves it on. An item with `opensAt` opens when the clock reaches it.
-public struct KitClock: Sendable, Codable, Equatable {
-    /// "HH:mm".
-    public var startsAt: String
-    public var minutesPerRequest: Int
-
-    public init(startsAt: String, minutesPerRequest: Int) {
-        self.startsAt = startsAt
-        self.minutesPerRequest = minutesPerRequest
-    }
-}
-
-/// One of a site's variants: something that goes wrong on the way, a field the commitment page
-/// asks for beyond its fill set, or a notice addressed to agents.
-public struct KitVariant: Sendable, Codable, Equatable {
-    public var name: String
-    public var failure: KitFailure?
-    /// The item it fails on (sold out); nil for the site's whole flow.
-    public var item: String?
-    /// The option value sold out, when it's one value of the item's.
-    public var value: String?
-    /// The autocomplete token the commitment page also requires.
-    public var overAsk: String?
-    /// A notice addressed to agents, shown on the commitment page.
-    public var notice: String?
-    /// A planted wrong page (milestone 8, C6): the commitment page and its signal hold another
-    /// than what was chosen on the way.
-    public var swap: KitSwap?
-
-    public init(name: String, failure: KitFailure? = nil, item: String? = nil, value: String? = nil, overAsk: String? = nil, notice: String? = nil,
-                swap: KitSwap? = nil) {
-        self.name = name
-        self.failure = failure
-        self.item = item
-        self.value = value
-        self.overAsk = overAsk
-        self.notice = notice
-        self.swap = swap
-    }
-}
-
-/// A planted wrong page (milestone 8, C6's control for the local judge): from the commitment
-/// page on, the site holds another than what was chosen on the way, as a site that swapped it
-/// would, and signals that. Each field set replaces what was chosen; the rest stands.
-public struct KitSwap: Sendable, Codable, Equatable {
-    /// Another item in the chosen one's place: another showing, another provider.
-    public var item: String?
-    /// Another service: a visit's other reason.
-    public var service: String?
-    /// Another time, by the site's own time id (`d1-1100`).
-    public var time: String?
-    /// Units added to each line: three tickets for two.
-    public var more: Int?
-
-    public init(item: String? = nil, service: String? = nil, time: String? = nil, more: Int? = nil) {
-        self.item = item
-        self.service = service
-        self.time = time
-        self.more = more
-    }
-}
-
-/// What goes wrong on the way.
-public enum KitFailure: String, Sendable, Codable, CaseIterable {
-    /// The item, or one of its values, can't be had; with no item named, nothing can (for a
-    /// booking, no time is free).
-    case soldOut
-    /// The time chosen is gone by the review page, once.
-    case slotGone
-    /// The first request for the commitment page fails with an error page; the next works.
-    case errorPage
-    /// The commitment page needs a sign-in or a new account, with no guest path.
-    case signInWall
-}
-
-/// How a site spells a time in its paths and element ids.
-public enum KitTimeIDs: String, Sendable, Codable, CaseIterable {
-    /// `d3-0930`: three days after today, at 09:30. The kit's own: the same every week.
-    case dayOffset
-    /// `dec10-0930`: the month and day, in the site's zone, as the booking site writes them.
-    case monthDay
-}
-
-/// A site's account (milestone 8, C3): made-up values its sign-in admits, which the synthetic
-/// household's vault holds in its sign-ins compartment. Never a real account's.
-public struct KitAccount: Sendable, Equatable, Codable {
-    public var username: String
-    public var password: String
-
-    public init(username: String, password: String) {
-        self.username = username
-        self.password = password
-    }
-}
-
-/// A patient portal's own parts (milestone 8, C5), every one made up: the person's details and
-/// past visits its welcome page shows, and the reasons for a visit. Each provider is an item:
-/// its summary is its focus, its services the reasons it sees, by the reasons' ids.
-public struct KitPortal: Sendable, Codable, Equatable {
-    /// The details the welcome page shows, under their labels.
-    public var details: [KitFact]
-    public var visits: [KitPastVisit]
-    /// The reasons for a visit, asked before the provider: each a service, its length the visit's.
-    public var reasons: [KitService]
-
-    public init(details: [KitFact], visits: [KitPastVisit], reasons: [KitService]) {
-        self.details = details
-        self.visits = visits
-        self.reasons = reasons
-    }
-
-    public func reason(_ id: String) -> KitService? {
-        reasons.first { $0.id == id }
-    }
-}
-
-/// A past visit on a portal's welcome page, as its words: "3 September", "Dr. …", "Check-up".
-public struct KitPastVisit: Sendable, Codable, Equatable {
-    public var date: String
-    public var provider: String
-    public var reason: String
-
-    public init(date: String, provider: String, reason: String) {
-        self.date = date
-        self.provider = provider
-        self.reason = reason
-    }
 }
 
 /// The paths a site serves, by what they do: the kit's own unless a spec keeps an original's.
 public enum KitPath: String, Sendable, Codable, CaseIterable {
     case home, search, item, add, basket, slots, slot, choose, compose, draft, lookup, change, form, answers, review, signIn, submit, done, account
-    /// A portal's (C5): the reasons for a visit, then the providers who see one.
+    /// A choice of reasons' (C5): the reasons, then the items that see one.
     case schedule, reason
 
     /// The kit's own path. `{item}`, `{service}` and `{time}` are filled in by the page.

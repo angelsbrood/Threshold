@@ -10,10 +10,27 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "lather-scissors",
-        "service" : "tidy"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Face and feet tidy"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Lather & Scissors"
+            }
+          ]
+        }
+      ],
       "id" : "lather-scissors-a1",
       "needs" : [
 
@@ -52,10 +69,27 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "lather-scissors",
-        "service" : "tidy"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Face and feet tidy"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Lather & Scissors"
+            }
+          ]
+        }
+      ],
       "id" : "lather-scissors-a3",
       "needs" : [
 
@@ -78,7 +112,38 @@
   "household" : "h15",
   "id" : "lather-scissors",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Baths, trims and tidy-ups. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -122,9 +187,29 @@
         "summary" : "A dog grooming parlour."
       }
     ],
-    "kind" : "booking",
     "name" : "Lather & Scissors Dog Grooming",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Baths, trims and tidy-ups",
     "variants" : [
       {
@@ -140,5 +225,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

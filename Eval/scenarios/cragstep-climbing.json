@@ -10,12 +10,26 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "support" : "Extra rest breaks"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Learn to climb"
+            }
+          ]
         },
-        "item" : "learn-to-climb"
-      },
+        {
+          "label" : "Anything we should know?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Extra rest breaks"
+            }
+          ]
+        }
+      ],
       "id" : "cragstep-climbing-a1",
       "needs" : [
         "asthma"
@@ -37,7 +51,30 @@
   "household" : "h24",
   "id" : "cragstep-climbing",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Indoor climbing for all levels. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -57,22 +94,42 @@
         "summary" : "Fridays, 7pm, ten weeks."
       }
     ],
-    "kind" : "form",
     "name" : "Cragstep Climbing Wall",
-    "party" : "Cragstep Climbing Wall",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Nothing",
-          "Extra rest breaks",
-          "Auto-belay walls only"
-        ],
-        "id" : "support",
-        "label" : "Anything we should know?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Nothing",
+              "Extra rest breaks",
+              "Auto-belay walls only"
+            ],
+            "id" : "support",
+            "label" : "Anything we should know?",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Cragstep Climbing Wall",
     "tagline" : "Indoor climbing for all levels",
     "variants" : [
 
@@ -81,5 +138,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

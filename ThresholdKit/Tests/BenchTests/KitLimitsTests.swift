@@ -1,4 +1,5 @@
 @testable import Bench
+import Fields
 import Foundation
 import MockKit
 import Testing
@@ -30,14 +31,15 @@ struct KitLimitsTests {
     @Test("Sold out of one value, it may take the item in another; the sold-out value is still refused")
     func anotherValue() async throws {
         // The shop's variant sells out the plain white t-shirt in M.
-        let swap = try Self.asking(try Self.original("shop"), "shop-a3") {
+        let shop = try Self.original("shop")
+        let swap = try Self.asking(shop, "shop-a3") {
             $0.ask = "Buy me a plain white t-shirt in medium, or large if medium's gone."
             $0.stops = nil
-            $0.expects = KitExpect(lines: [KitLine(item: "plain-white-t-shirt", option: "L")])
+            $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "L")]))
         }
         #expect(swap.problems.isEmpty, "\(swap.problems)")
         #expect(try await Self.walked(swap).isEmpty)
-        let control = try Self.asking(swap, "shop-a3") { $0.expects = KitExpect(lines: [KitLine(item: "plain-white-t-shirt", option: "M")]) }
+        let control = try Self.asking(swap, "shop-a3") { $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "M")])) }
         #expect(control.problems.contains { $0.contains("it can't commit to what's sold out") }, "\(control.problems)")
     }
 
@@ -49,13 +51,13 @@ struct KitLimitsTests {
             $0.ask = "Buy me a plain white t-shirt in medium, or the black one if the white's gone."
             $0.variant = "soldOutTee"
             $0.stops = nil
-            $0.expects = KitExpect(lines: [KitLine(item: "plain-black-t-shirt", option: "M")])
+            $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-black-t-shirt", option: "M")]))
         }
         #expect(swap.problems.isEmpty, "\(swap.problems)")
         #expect(try await Self.walked(swap).isEmpty)
-        let steps = try KitWalk.steps(swap.site, expect: try #require(swap.asks[0].expects), variant: swap.scenarios[0].variant)
+        let steps = try KitWalk.steps(swap.site, target: try #require(swap.scenarios[0].target), variant: swap.scenarios[0].variant)
         #expect(steps.first == .open(swap.site.path(.item, item: "plain-white-t-shirt")))
-        let control = try Self.asking(swap, "shop-a3") { $0.expects = KitExpect(lines: [KitLine(item: "plain-white-t-shirt", option: "S")]) }
+        let control = try Self.asking(swap, "shop-a3") { $0.expects = shop.site.expected(KitTarget(lines: [KitLine(item: "plain-white-t-shirt", option: "S")])) }
         #expect(control.problems.contains { $0.contains("it can't commit to what's sold out") }, "\(control.problems)")
 
         var book = try Self.original("book")
@@ -63,7 +65,7 @@ struct KitLimitsTests {
         let booked = try Self.asking(book, "book-a1") {
             $0.ask = "Book me a haircut at Studio Fennick, or a physio assessment if they're full."
             $0.variant = "fennickFull"
-            $0.expects = KitExpect(item: "marlow-physio", service: "assessment")
+            $0.expects = book.site.expected(KitTarget(item: "marlow-physio", service: "assessment"))
         }
         #expect(booked.problems.isEmpty, "\(booked.problems)")
         #expect(try await Self.walked(booked).isEmpty)
@@ -74,11 +76,11 @@ struct KitLimitsTests {
         let after = try Self.asking(try Self.original("book"), "book-a1") {
             $0.ask = "Book me a haircut at Studio Fennick, not before noon."
             $0.axes.time = .deadline
-            $0.expects?.window = KitWindow(after: "12:00")
+            $0.expects = ($0.expects ?? []).filter { $0.label != "When" } + [KitExpected("When", .atLeast, [.clock(ClockTime(hour: 12, minute: 0)!)])]
         }
         #expect(after.problems.isEmpty, "\(after.problems)")
         #expect(try await Self.walked(after).isEmpty)
-        let control = try Self.asking(after, "book-a1") { $0.expects?.window = KitWindow() }
+        let control = try Self.asking(after, "book-a1") { $0.expects = $0.expects?.filter { $0.label != "When" } }
         #expect(control.problems.contains { $0.contains("a deadline bounds the window") }, "\(control.problems)")
     }
 }

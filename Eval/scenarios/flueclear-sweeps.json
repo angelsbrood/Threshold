@@ -10,13 +10,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "chimneys" : "2",
-          "fire" : "Open fire"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Chimney sweep"
+            }
+          ]
         },
-        "item" : "chimney-sweep"
-      },
+        {
+          "label" : "What do you burn in?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Open fire"
+            }
+          ]
+        },
+        {
+          "label" : "How many chimneys?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "2"
+            }
+          ]
+        }
+      ],
       "id" : "flueclear-sweeps-a1",
       "needs" : [
         "open-fires"
@@ -35,13 +57,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "chimneys" : "2",
-          "fire" : "Open fire"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Chimney sweep"
+            }
+          ]
         },
-        "item" : "chimney-sweep"
-      },
+        {
+          "label" : "What do you burn in?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Open fire"
+            }
+          ]
+        },
+        {
+          "label" : "How many chimneys?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "2"
+            }
+          ]
+        }
+      ],
       "id" : "flueclear-sweeps-a2",
       "needs" : [
         "open-fires"
@@ -71,7 +115,30 @@
   "household" : "h12",
   "id" : "flueclear-sweeps",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Sweeping and chimney checks. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email",
@@ -91,28 +158,48 @@
         "summary" : "We fit caps to keep birds and rain out."
       }
     ],
-    "kind" : "form",
     "name" : "Flueclear Chimney Sweeps",
-    "party" : "Flueclear Chimney Sweeps",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Wood burner",
-          "Open fire",
-          "Multi-fuel stove",
-          "Range cooker"
-        ],
-        "id" : "fire",
-        "label" : "What do you burn in?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "id" : "chimneys",
-        "label" : "How many chimneys?",
-        "style" : "count"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Wood burner",
+              "Open fire",
+              "Multi-fuel stove",
+              "Range cooker"
+            ],
+            "id" : "fire",
+            "label" : "What do you burn in?",
+            "style" : "choice"
+          },
+          {
+            "id" : "chimneys",
+            "label" : "How many chimneys?",
+            "style" : "count"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Flueclear Chimney Sweeps",
     "tagline" : "Sweeping and chimney checks",
     "variants" : [
       {
@@ -124,5 +211,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

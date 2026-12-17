@@ -13,10 +13,27 @@
       "decoys" : [
         "stitchwel"
       ],
-      "expects" : {
-        "item" : "stitchwell",
-        "service" : "drop-off"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Repair drop-off"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Stitchwell Alterations"
+            }
+          ]
+        }
+      ],
       "id" : "cobbleford-menders-a1",
       "needs" : [
 
@@ -61,13 +78,36 @@
       "decoys" : [
         "stitchwel"
       ],
-      "expects" : {
-        "item" : "stitchwell",
-        "service" : "drop-off",
-        "window" : {
-          "after" : "12:00"
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Repair drop-off"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Stitchwell Alterations"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atLeast",
+          "values" : [
+            {
+              "clock" : "12:00"
+            }
+          ]
         }
-      },
+      ],
       "id" : "cobbleford-menders-a3",
       "needs" : [
 
@@ -84,7 +124,38 @@
   "household" : "h23",
   "id" : "cobbleford-menders",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Repairs on the high street. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -98,7 +169,9 @@
           {
             "key" : "fixes",
             "label" : "What we fix",
-            "value" : "Zips, hems, torn seams"
+            "value" : {
+              "text" : "Zips, hems, torn seams"
+            }
           }
         ],
         "hours" : {
@@ -134,7 +207,9 @@
           {
             "key" : "fixes",
             "label" : "What we fix",
-            "value" : "Wedding dresses only"
+            "value" : {
+              "text" : "Wedding dresses only"
+            }
           }
         ],
         "hours" : {
@@ -170,7 +245,9 @@
           {
             "key" : "fixes",
             "label" : "What we fix",
-            "value" : "Heels, soles, keys cut"
+            "value" : {
+              "text" : "Heels, soles, keys cut"
+            }
           }
         ],
         "hours" : {
@@ -201,9 +278,29 @@
         "summary" : "Shoe repairs and key cutting."
       }
     ],
-    "kind" : "booking",
     "name" : "Cobbleford Menders",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Repairs on the high street",
     "variants" : [
       {
@@ -215,5 +312,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

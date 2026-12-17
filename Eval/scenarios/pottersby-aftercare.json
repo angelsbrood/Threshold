@@ -13,13 +13,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "outcome" : "Repair",
-          "reason" : "Battery won't charge"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Cordless vacuum"
+            }
+          ]
         },
-        "item" : "cordless-vacuum"
-      },
+        {
+          "label" : "What's wrong with it?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Battery won't charge"
+            }
+          ]
+        },
+        {
+          "label" : "What would you like?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Repair"
+            }
+          ]
+        }
+      ],
       "id" : "pottersby-aftercare-a1",
       "needs" : [
 
@@ -38,13 +60,35 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "answers" : {
-          "outcome" : "Replacement",
-          "reason" : "Arrived broken"
+      "expects" : [
+        {
+          "label" : "Form",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Two-slice toaster"
+            }
+          ]
         },
-        "item" : "toaster"
-      },
+        {
+          "label" : "What's wrong with it?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Arrived broken"
+            }
+          ]
+        },
+        {
+          "label" : "What would you like?",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Replacement"
+            }
+          ]
+        }
+      ],
       "id" : "pottersby-aftercare-a2",
       "needs" : [
 
@@ -67,7 +111,30 @@
   "household" : "h16",
   "id" : "pottersby-aftercare",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "item.name",
+        "label" : "Form",
+        "origin" : "site"
+      },
+      {
+        "as" : "party",
+        "from" : "site.party",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "answers",
+        "origin" : "entered"
+      },
+      {
+        "from" : "item.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Repairs and replacements under warranty. Fill in and send a form: sign up, apply, register, claim or return something.",
     "fields" : [
       "name",
       "email"
@@ -93,32 +160,52 @@
         "summary" : "A brushed steel toaster."
       }
     ],
-    "kind" : "form",
     "name" : "Pottersby Aftercare",
-    "party" : "Pottersby Appliances",
-    "questions" : [
+    "pages" : [
       {
-        "choices" : [
-          "Battery won't charge",
-          "Making a noise",
-          "Arrived broken",
-          "Something else"
-        ],
-        "id" : "reason",
-        "label" : "What's wrong with it?",
-        "style" : "choice"
+        "part" : "listing",
+        "style" : "cards"
       },
       {
-        "choices" : [
-          "Repair",
-          "Replacement"
-        ],
-        "id" : "outcome",
-        "label" : "What would you like?",
-        "style" : "choice"
+        "part" : "detail"
+      },
+      {
+        "of" : "questions",
+        "part" : "entry",
+        "questions" : [
+          {
+            "choices" : [
+              "Battery won't charge",
+              "Making a noise",
+              "Arrived broken",
+              "Something else"
+            ],
+            "id" : "reason",
+            "label" : "What's wrong with it?",
+            "style" : "choice"
+          },
+          {
+            "choices" : [
+              "Repair",
+              "Replacement"
+            ],
+            "id" : "outcome",
+            "label" : "What would you like?",
+            "style" : "choice"
+          }
+        ]
+      },
+      {
+        "button" : "Submit",
+        "part" : "review",
+        "title" : "Review and submit"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Submitted"
       }
     ],
-    "search" : false,
+    "party" : "Pottersby Appliances",
     "tagline" : "Repairs and replacements under warranty",
     "variants" : [
       {
@@ -130,5 +217,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

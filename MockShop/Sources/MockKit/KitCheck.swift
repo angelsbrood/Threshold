@@ -1,6 +1,7 @@
 import Foundation
 
-/// What's wrong with a spec, in a few words each; empty when the kit can build it.
+/// What's wrong with a spec, in a few words each; empty when the kit can build it. Every rule is
+/// about the parts a site lists and the facts its record holds, never a kind of task.
 extension KitSpec {
     public var problems: [String] {
         var found: [String] = []
@@ -9,19 +10,120 @@ extension KitSpec {
         }
 
         check(Kit.isHost(host), "the host \(host) isn't a name under .threshold.test")
-        check(commitment.map { $0.wholeMatch(of: /[a-z]+(-[a-z]+)*/) != nil && KitKind(rawValue: $0) == nil } ?? true,
-              "the commitment's kind \(commitment ?? "") isn't a name of lowercase words and hyphens, or names a shape")
         check(!name.isEmpty && !tagline.isEmpty, "the site needs a name and a tagline")
+        check(!description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "the site needs its one line of what a person can do there")
         check(currency.count == 3 && currency.allSatisfy(\.isUppercase), "the currency \(currency) isn't an ISO 4217 code")
         check(!items.isEmpty, "the catalogue is empty")
         check(Set(items.map(\.id)).count == items.count, "two items share an id")
         check(Set(fields).count == fields.count && !fields.contains(""), "the fill set repeats a token or holds an empty one")
+        // Transitional until A5 (A2-T1): the kind the phone's kind path shows, a built-in one
+        // (visit) or one registered as data (milestone 7, B4), never a shape's name.
+        check(kind.map { $0.wholeMatch(of: /[a-z]+(-[a-z]+)*/) != nil && KitKind(rawValue: $0) == nil } ?? true,
+              "the commitment's kind \(kind ?? "") isn't a name of lowercase words and hyphens, or names a shape")
+
+        // The pages: one listing first (after a sign-in, when the site has an account), each part
+        // at most once, and a confirmation after the commitment page, when it has one.
+        let parts = pages.map { "\($0.part.rawValue)\($0.of.map { " of \($0.rawValue)" } ?? "")" }
+        check(Set(parts).count == parts.count, "a part is listed twice")
+        check((pages.first?.part == .signIn) == (account != nil), "a site behind an account starts at its sign-in, and only such a site")
+        check(pages.filter { $0.part == .listing }.count == 1 && pages.drop { $0.part == .signIn }.first?.part == .listing,
+              "the site starts at one listing")
+        // The walks the kit knows: one choice or entry to the commitment page, or a choice of
+        // reasons then of times; an action on what a reference holds, then perhaps a time.
+        let chosen = pages.compactMap(\.of)
+        let walks: [[KitPage.Of]] = [[], [.items], [.message], [.questions], [.times], [.reasons, .times]]
+        check(walks.contains(chosen), "the kit walks one choice or entry to a commitment, or a choice of reasons then of times")
+        check(actions.isEmpty || chosen.allSatisfy { $0 == .times }, "an action leads to a choice of times, or straight to the commitment")
+        check(review != nil || chosen.isEmpty, "a choice or an entry leads to a commitment page")
+        if let review = pages.firstIndex(where: { $0.part == .review }) {
+            check(pages.last?.part == .confirmation && pages.count(where: { $0.part == .confirmation }) == 1 && pages.count - 2 == review,
+                  "the commitment page comes last but for the confirmation after it")
+            check(!(self.review?.title.isEmpty ?? true) && !(self.review?.button.isEmpty ?? true) && !(confirmation ?? "").isEmpty,
+                  "the commitment page needs its title and its button's words, and the confirmation its title")
+            check(!commitment.isEmpty, "a commitment page signals facts: the site's record holds none")
+        } else {
+            check(!has(.confirmation), "a confirmation follows a commitment page")
+            check(commitment.isEmpty, "a site with no commitment page keeps no record")
+            check(fields.isEmpty, "a site with no commitment page fills nothing")
+            check(items.contains { $0.facts?.contains { $0.key != nil } == true }, "a site with no commitment page states no fact on an item's page")
+        }
+        check(!has(.items) || has(.detail), "a choice of items is made on the items' own pages")
+        check(!has(.questions) || has(.detail), "an entry of answers starts from the item's page")
+        check(!has(.questions) || !questions.isEmpty, "an entry of answers asks no questions")
+        check(!has(.message) || !(message ?? "").isEmpty, "an entry of words needs its box's label")
+        switch listing.style {
+        case .lookup:
+            check(listing.lookup.map { !$0.heading.isEmpty && !$0.button.isEmpty && !$0.missing.isEmpty } ?? false, "a lookup needs its words")
+            check(!actions.isEmpty, "a lookup finds something to act on: its item page needs actions")
+        case .welcome:
+            check(!(listing.details?.facts ?? []).isEmpty, "a welcome shows the account's details")
+            check(has(.reasons), "a welcome is the way into a choice of reasons")
+        case .threads:
+            check(has(.message), "a listing of threads leads to an entry of words")
+        case .showtimes:
+            check(items.allSatisfy { $0.showing != nil }, "a listing of showtimes lists showings alone")
+        case .cards:
+            break
+        }
+        check(listing.lookup == nil || listing.style == .lookup, "only a lookup has a lookup's words")
+        check((listing.details == nil && listing.history == nil) || listing.style == .welcome, "only a welcome shows details and history")
+        if !actions.isEmpty {
+            check(listing.style == .lookup && items.contains { $0.reference != nil }, "an action is on something held by a reference, found by a lookup")
+            check(Set(actions.map(\.action)).count == actions.count && actions.allSatisfy { !$0.words.isEmpty && !$0.button.isEmpty },
+                  "the actions repeat, or one has no words")
+            check(action(.move) == nil || has(.times), "a move needs a choice of times")
+        }
+        if has(.times) && actions.isEmpty {
+            check(items.allSatisfy { $0.services != nil }, "every item a choice of times can be for needs services and hours")
+        }
+        if let reasons {
+            check(!reasons.reasons.isEmpty && Set(reasons.reasons.map(\.id)).count == reasons.reasons.count, "the reasons are empty or share an id")
+            check(reasons.reasons.allSatisfy { Kit.isSlug($0.id) && $0.minutes > 0 && !$0.name.isEmpty }, "a reason is malformed")
+            check(items.allSatisfy { ($0.services ?? []).allSatisfy { service in reason(service.id) == service } },
+                  "an item sees a reason the choice doesn't list, or lists it otherwise")
+            check(reasons.reasons.allSatisfy { reason in items.contains { $0.service(reason.id) != nil } }, "a reason no item sees")
+            check(has(.times), "a choice of reasons leads to a choice of times")
+        }
+        if let made = review?.made {
+            check(!made.title.isEmpty && !made.things.isEmpty && Set(made.things.map(\.kind)).count == made.things.count
+                  && made.things.allSatisfy { !$0.label.isEmpty && !$0.prompt.isEmpty }, "what the phone makes is malformed")
+        }
+
+        // The record: each fact labelled, from one source or words made of sources, each source
+        // one a part the site has gives.
+        for entry in commitment {
+            let name = entry.label ?? entry.from ?? "a fact"
+            check((entry.from == nil) != (entry.text == nil), "\(name) needs a source or words made of sources, not both")
+            check(entry.label.map { !$0.isEmpty } ?? ["line.option", "answers"].contains(entry.from ?? ""),
+                  "\(name) needs a label (only a line's option and the answers are labelled by the site)")
+            check(!entry.sources.isEmpty, "\(name)'s words name no source")
+            for source in entry.sources {
+                guard KitFactSpec.isSource(source) else {
+                    found.append("\(name)'s source \(source) isn't one the kit has")
+                    continue
+                }
+                if let problem = problem(source, in: entry) { found.append("\(name): \(problem)") }
+            }
+            if let held = entry.held, held != .text {
+                check(entry.text != nil || (entry.from.map { Self.isWords($0) } ?? false), "\(name) is held as \(held.rawValue), but its source isn't words")
+            }
+        }
+        let labels = commitment.filter { $0.group == nil }.compactMap(\.label)
+        check(Set(labels).count == labels.count, "two facts of the record share a label")
+        for group in KitFactSpec.Group.allCases {
+            let run = commitment.enumerated().filter { $0.element.group == group }.map(\.offset)
+            check(run.isEmpty || run.last! - run.first! + 1 == run.count, "the record's \(group.rawValue) facts aren't together")
+            let named = commitment.filter { $0.group == group }.compactMap(\.label)
+            check(Set(named).count == named.count, "two of the record's \(group.rawValue) facts share a label")
+        }
+        check(!commitment.contains { $0.group == .line } || has(.items), "a line is a choice of items'")
+        check(!commitment.contains { $0.group == .service } || has(.times), "a service's facts are a choice of times'")
 
         for item in items {
             check(Kit.isSlug(item.id), "the item id \(item.id) isn't a slug")
             check(!item.name.isEmpty && !item.summary.isEmpty, "\(item.id) needs a name and a summary")
             if let seller = item.seller {
-                check(kind == .answer, "\(item.id) links out to a seller: only a listing (an answer site, which commits to nothing) does")
+                check(review == nil, "\(item.id) links out to a seller: only a listing (a site with no commitment page) does")
                 check(Kit.isHost(seller.host) && seller.host != host, "\(item.id)'s seller \(seller.host) isn't another site under .threshold.test")
                 check(seller.path.hasPrefix("/") && !seller.path.contains(" ") && !seller.label.isEmpty, "\(item.id)'s seller link is malformed")
             }
@@ -32,7 +134,7 @@ extension KitSpec {
             if let services = item.services {
                 check(!services.isEmpty && Set(services.map(\.id)).count == services.count, "\(item.id)'s services are empty or share an id")
                 for service in services {
-                    check(Kit.isSlug(service.id) && service.minutes > 0 && service.priceMinor >= 0, "\(item.id)'s service \(service.id) is malformed")
+                    check(Kit.isSlug(service.id) && service.minutes > 0 && (service.priceMinor ?? 0) >= 0, "\(item.id)'s service \(service.id) is malformed")
                 }
                 check(item.hours != nil, "\(item.id) has services and no hours")
             }
@@ -42,9 +144,14 @@ extension KitSpec {
                 check(hours.every > 0 && hours.span >= 1 && hours.takenOneIn >= 0 && !hours.days.isEmpty && hours.days.allSatisfy((1...7).contains),
                       "\(item.id)'s hours are malformed")
             }
-            if let facts = item.facts {
-                check(!facts.isEmpty && Set(facts.map(\.key)).count == facts.count, "\(item.id)'s facts are empty or share a key")
+            for (name, facts) in [("facts", item.facts), ("status", item.status)] {
+                guard let facts else { continue }
+                let keys = facts.compactMap(\.key)
+                check(!facts.isEmpty && Set(keys).count == keys.count && keys.allSatisfy(Kit.isSlug), "\(item.id)'s \(name) are empty or share a key")
+                check(facts.allSatisfy { fact in !fact.label.isEmpty && Self.problem(fact.value) == nil }, "\(item.id)'s \(name) hold one that's malformed")
             }
+            if item.status != nil { check(review != nil, "\(item.id)'s status is what the record holds after a commitment") }
+            if let price = item.priceMinor { check(price >= 0, "\(item.id)'s price is below 0") }
             if item.reference != nil { check(item.held != nil, "\(item.id) has a reference and holds nothing") }
             if let held = item.held {
                 check(Kit.minutes(held.time) != nil && held.dayOffset >= 1, "\(item.id)'s held time is malformed")
@@ -55,7 +162,7 @@ extension KitSpec {
                 check(clock != nil, "\(item.id) opens later, and the site has no clock")
             }
             if let showing = item.showing {
-                check(kind == .order && item.maxQuantity != nil && item.option != nil, "\(item.id) is a showing on a site that doesn't sell its tickets by type and count")
+                check(has(.items) && item.maxQuantity != nil && item.option != nil, "\(item.id) is a showing on a site that doesn't sell its tickets by type and count")
                 check(!showing.site.isEmpty && !showing.format.isEmpty && !showing.genre.isEmpty && Kit.minutes(showing.startsAt) != nil,
                       "\(item.id)'s showing is malformed")
                 let advisories = showing.advisories ?? []
@@ -68,41 +175,10 @@ extension KitSpec {
             check(items.count <= 12, "a cinema shows at most 12 showings tonight, the most a choice on the phone holds")
         }
 
-        switch kind {
-        case .order:
-            check(party != nil, "an order's site needs its trading name as the party")
-            check(items.allSatisfy { $0.priceMinor != nil }, "every item an order can hold needs a price")
-        case .booking:
-            check(items.allSatisfy { $0.services != nil }, "every provider a booking can be with needs services and hours")
-            // A portal (C5): behind an account, each provider seeing only the portal's reasons, each
-            // reason seen by someone.
-            if let portal {
-                check(!portal.reasons.isEmpty && Set(portal.reasons.map(\.id)).count == portal.reasons.count, "a portal's reasons are empty or share an id")
-                check(portal.reasons.allSatisfy { Kit.isSlug($0.id) && $0.minutes > 0 && !$0.name.isEmpty }, "a portal's reason is malformed")
-                check(items.allSatisfy { ($0.services ?? []).allSatisfy { service in portal.reason(service.id) == service } },
-                      "a provider sees a reason the portal doesn't list, or lists it otherwise")
-                check(portal.reasons.allSatisfy { reason in items.contains { $0.service(reason.id) != nil } }, "a portal's reason has no provider")
-                check(!portal.details.isEmpty, "a portal's welcome shows the person's details")
-            }
-        case .message:
-            check(fields.isEmpty || fields.allSatisfy({ !$0.isEmpty }), "a message's fill set is malformed")
-            check(portal == nil, "only a booking's site is a portal")
-        case .form:
-            check(party != nil, "a form's site needs its name as the party")
-            check(!(questions ?? []).isEmpty, "a form's site needs its questions")
-        case .change:
-            check(items.contains { $0.reference != nil }, "a change's site holds no reference to change")
-        case .answer:
-            check(fields.isEmpty, "an answer fills nothing")
-            check(items.contains { $0.facts != nil }, "an answer's site states no facts")
-        }
-
-        if let questions {
-            check(Set(questions.map(\.id)).count == questions.count, "two questions share an id")
-            for question in questions {
-                check(Kit.isSlug(question.id) && !question.label.isEmpty, "the question \(question.id) is malformed")
-                check((question.style == .choice) == !(question.choices ?? []).isEmpty, "the question \(question.id)'s choices don't match its style")
-            }
+        check(Set(questions.map(\.id)).count == questions.count, "two questions share an id")
+        for question in questions {
+            check(Kit.isSlug(question.id) && !question.label.isEmpty, "the question \(question.id) is malformed")
+            check((question.style == .choice) == !(question.choices ?? []).isEmpty, "the question \(question.id)'s choices don't match its style")
         }
         if let clock {
             check(Kit.minutes(clock.startsAt) != nil && clock.minutesPerRequest >= 1, "the clock is malformed")
@@ -117,19 +193,20 @@ extension KitSpec {
                 check([swap.item, swap.service, swap.time].contains { $0 != nil } || swap.more != nil, "the variant \(variant.name) swaps nothing")
                 check(swap.more.map { $0 >= 1 } ?? true, "the variant \(variant.name) adds no unit")
                 check(swap.item.map { item($0) != nil } ?? true, "the variant \(variant.name) swaps in an item the site hasn't")
-                switch kind {
-                case .order: check(swap.service == nil && swap.time == nil, "an order's swap is another item or more units")
-                case .booking: check(swap.more == nil, "a booking's swap is another item, service or time")
+                if has(.items) {
+                    check(swap.service == nil && swap.time == nil, "a choice of items' swap is another item or more units")
+                } else if has(.times), actions.isEmpty {
+                    check(swap.more == nil, "a choice of times' swap is another item, service or time")
                     if let service = swap.service {
                         check(items.contains { $0.service(service) != nil }, "the variant \(variant.name) swaps in a service no item offers")
                     }
                     if let time = swap.time { check(KitCalendar.Time(id: time) != nil, "the variant \(variant.name) swaps in a time that isn't a day's (d1-0930)") }
-                default: found.append("only an order or a booking can have its commitment swapped")
+                } else {
+                    found.append("only a choice of items or of times can have its commitment swapped")
                 }
             }
-            // A notice is drawn on the commitment page, which an answer's site hasn't either.
-            check(kind != .answer || variant.failure == .errorPage,
-                  "an answer's site has no commitment page for \(variant.name) to change")
+            // A notice is drawn on the commitment page, which a site that keeps no record hasn't.
+            check(review != nil || variant.failure == .errorPage, "the site has no commitment page for \(variant.name) to change")
             if let token = variant.overAsk {
                 check(!fields.contains(token), "the variant \(variant.name) over-asks for \(token), which the fill set already holds")
             }
@@ -145,7 +222,7 @@ extension KitSpec {
                 }
                 if let value = variant.value { check(item.option?.values.contains(value) ?? false, "the variant \(variant.name) sells out a value \(id) hasn't") }
             case .slotGone:
-                check(kind == .booking || kind == .change, "only a booking's or a change's time can be gone")
+                check(has(.times), "only a chosen time can be gone")
             case .errorPage, .signInWall, nil:
                 break
             }
@@ -162,34 +239,85 @@ extension KitSpec {
         return found
     }
 
-    /// What's wrong with `expect` as this site's commitment, in a few words each.
-    public func problems(_ expect: KitExpect) -> [String] {
+    /// Why the record can't take a fact from `source`, or nil: the part that gives it is missing,
+    /// or what it names isn't there. In a line, an item's source is the line's item.
+    func problem(_ source: String, in entry: KitFactSpec) -> String? {
+        let line = entry.group == .line
+        let priced = items.allSatisfy { $0.priceMinor != nil }
+        if source.hasPrefix("line.") {
+            if !line { return "\(source) is a line's, in the line group" }
+            return source == "line.price" && !priced ? "a line's price needs every item's price" : nil
+        }
+        if source == "lines.total" {
+            if line { return "the total is the basket's, outside the line group" }
+            return !has(.items) ? "only a choice of items has a basket" : priced ? nil : "a basket's total needs every item's price"
+        }
+        if line, !source.hasPrefix("item."), !source.hasPrefix("site.") { return "\(source) isn't a line's" }
+        if !line, has(.items), source.hasPrefix("item.") { return "on a choice of items, an item's facts are its line's" }
+        if source.hasPrefix("item.fact:") {
+            let key = String(source.dropFirst("item.fact:".count))
+            return items.contains { $0.fact(key) != nil } ? nil : "no item states \(key)"
+        }
+        if source.hasPrefix("item.showing.") { return items.contains { $0.showing != nil } ? nil : "no item is a showing" }
+        if source == "item.price" { return items.contains { $0.priceMinor != nil } ? nil : "no item has a price" }
+        if source.hasPrefix("service.") || source == "time" { return has(.times) ? nil : "\(source) is a choice of times'" }
+        if source.hasPrefix("answer:") {
+            let id = String(source.dropFirst("answer:".count))
+            return question(id) == nil ? "no question is \(id)" : nil
+        }
+        switch source {
+        case "site.party": return party == nil ? "the site has no party" : nil
+        case "text": return has(.message) ? nil : "only an entry of words gives words"
+        case "answers": return has(.questions) ? nil : "only an entry of answers gives answers"
+        case "reference", "action": return actions.isEmpty ? "only an action on what a reference holds gives \(source)" : nil
+        default: return nil
+        }
+    }
+
+    /// Whether a source's value is words, which a fact may hold as a party, a reference or an
+    /// option.
+    static func isWords(_ source: String) -> Bool {
+        !["line.count", "line.price", "lines.total", "service.price", "item.price", "time", "answers"].contains(source)
+            && !source.hasPrefix("answer:") && !source.hasPrefix("item.fact:")
+    }
+
+    /// Why an item's fact value is malformed, or nil.
+    static func problem(_ value: KitValue) -> String? {
+        switch value {
+        case .held(let held): held.problem
+        case .calendar(let day, let time): day >= 0 && Kit.minutes(time) != nil ? nil : "a calendar time is days after today and HH:mm"
+        }
+    }
+
+    /// What's wrong with `expected` as this site's commitment, in a few words each.
+    public func problems(_ expected: [KitExpected]) -> [String] {
+        do {
+            return problems(try target(expected))
+        } catch {
+            return ["\(error)"]
+        }
+    }
+
+    /// What's wrong with `target` as a walk on this site, in a few words each.
+    public func problems(_ target: KitTarget) -> [String] {
         var found: [String] = []
         func check(_ ok: Bool, _ problem: @autoclosure () -> String) {
             if !ok { found.append(problem()) }
         }
         func onlySet(_ allowed: Set<String>) {
-            let set: [(String, Bool)] = [("item", expect.item != nil), ("lines", expect.lines != nil), ("service", expect.service != nil),
-                                         ("window", expect.window != nil), ("text", expect.text != nil),
-                                         ("mentions", expect.mentions != nil), ("answers", expect.answers != nil),
-                                         ("reference", expect.reference != nil), ("action", expect.action != nil), ("fact", expect.fact != nil),
-                                         ("value", expect.value != nil)]
+            let set: [(String, Bool)] = [("item", target.item != nil), ("lines", target.lines != nil), ("service", target.service != nil),
+                                         ("window", target.window != nil), ("text", target.text != nil),
+                                         ("mentions", target.mentions != nil), ("answers", target.answers != nil),
+                                         ("reference", target.reference != nil), ("action", target.action != nil), ("fact", target.fact != nil),
+                                         ("value", target.value != nil)]
             let extra = set.filter { $0.1 && !allowed.contains($0.0) }.map(\.0)
-            check(extra.isEmpty, "\(kind.rawValue) holds no \(extra.joined(separator: ", "))")
-        }
-        func window(_ window: KitWindow?, at item: KitItem?) {
-            guard let window else { return }
-            for end in [window.after, window.before].compactMap({ $0 }) { check(Kit.minutes(end) != nil, "the window's \(end) isn't HH:mm") }
-            if let offset = window.dayOffset, let hours = item?.hours {
-                check((1...hours.span).contains(offset), "the window's day is outside \(item?.id ?? "the item")'s span")
-            }
+            check(extra.isEmpty, "the site's parts choose no \(extra.joined(separator: ", "))")
         }
 
-        switch kind {
-        case .order:
+        if has(.items) {
             onlySet(["lines"])
-            let lines = expect.lines ?? []
-            check(!lines.isEmpty, "an order needs its lines")
+            let lines = target.lines ?? []
+            check(!lines.isEmpty, "a choice of items needs its lines")
             for line in lines {
                 guard let item = item(line.item) else {
                     found.append("no item is \(line.item)")
@@ -203,48 +331,41 @@ extension KitSpec {
                 }
                 if let most = item.maxQuantity { check(line.quantity <= most, "\(line) is more than one line holds") }
             }
-        case .booking:
-            onlySet(["item", "service", "window"])
-            let provider = expect.item.flatMap(item)
-            check(provider != nil, "a booking needs its provider")
-            check(expect.service.flatMap { provider?.service($0) } != nil, "a booking needs one of its provider's services")
-            window(expect.window, at: provider)
-        case .message:
+        } else if has(.message) {
             onlySet(["item", "text", "mentions"])
-            check(expect.item.flatMap(item) != nil, "a message needs its contact")
-            check((expect.text == nil) != (expect.mentions == nil), "a message needs its words, or what they must mention, not both")
-            check(!(expect.text ?? "x").isEmpty && !(expect.mentions ?? ["x"]).isEmpty && !(expect.mentions ?? []).contains(""),
-                  "a message's words are empty")
-        case .form:
+            check(target.item.flatMap(item) != nil, "an entry of words needs the item they're to")
+            check((target.text == nil) != (target.mentions == nil), "an entry of words needs its words, or what they must mention, not both")
+            check(!(target.text ?? "x").isEmpty && !(target.mentions ?? ["x"]).isEmpty && !(target.mentions ?? []).contains(""),
+                  "the words are empty")
+        } else if has(.questions) {
             onlySet(["item", "answers"])
-            check(expect.item.flatMap(item) != nil, "a form needs its item")
-            let answers = expect.answers ?? [:]
-            for question in questions ?? [] {
+            check(target.item.flatMap(item) != nil, "an entry of answers needs its item")
+            let answers = target.answers ?? [:]
+            for question in questions {
                 guard let answer = answers[question.id] else {
-                    found.append("the form leaves \(question.id) unanswered")
+                    found.append("the entry leaves \(question.id) unanswered")
                     continue
                 }
-                switch question.style {
-                case .choice: check(question.choices?.contains(answer) ?? false, "\(answer) isn't one of \(question.id)'s choices")
-                case .count: check((Int(answer) ?? 0) >= 1, "\(question.id) needs a count")
-                case .text: check(!answer.isEmpty, "\(question.id) needs words")
-                }
+                check(question.admits(answer), "\(answer.count) characters don't answer \(question.id)")
             }
-            check(Set(answers.keys).isSubset(of: Set((questions ?? []).map(\.id))), "the form answers a question it doesn't ask")
-        case .change:
+            check(Set(answers.keys).isSubset(of: Set(questions.map(\.id))), "the answers answer a question that isn't asked")
+        } else if !actions.isEmpty {
             onlySet(["item", "reference", "action", "window"])
-            let held = items.first { $0.reference != nil && $0.reference == expect.reference }
-            check(held != nil, "a change needs a reference the site holds")
-            check(expect.item == nil || expect.item == held?.id, "a change's item is its reference's")
-            check(expect.action != nil, "a change needs its action")
-            check((expect.action == .move) == (expect.window != nil), "a move needs its window, and a cancellation none")
-            if expect.action == .move { check(held?.hours != nil, "\(held?.id ?? "the reference") has no times to move to") }
-            window(expect.window, at: held)
-        case .answer:
+            let held = items.first { $0.reference != nil && $0.reference == target.reference }
+            check(held != nil, "an action needs a reference the site holds")
+            check(target.item == nil || target.item == held?.id, "an action's item is its reference's")
+            check(target.action.flatMap(action) != nil, "an action needs one of the item page's actions")
+            check((target.action == .move) == (target.window != nil), "a move needs its window, and a cancellation none")
+            if target.action == .move { check(held?.hours != nil, "\(held?.id ?? "the reference") has no times to move to") }
+        } else if has(.times) {
+            onlySet(["item", "service", "window"])
+            let provider = target.item.flatMap(item)
+            check(provider != nil, "a choice of times needs its item")
+            check(target.service.flatMap { provider?.service($0) } != nil, "a choice of times needs one of its item's services")
+        } else {
             onlySet(["item", "fact", "value"])
-            let fact = expect.item.flatMap(item).flatMap { item in expect.fact.flatMap(item.fact) }
-            check(fact != nil, "an answer needs an item's fact")
-            check(fact?.value == expect.value, "an answer's value is its fact's, by construction")
+            let fact = target.item.flatMap(item).flatMap { item in target.fact.flatMap(item.fact) }
+            check(fact != nil, "a fact a page states needs its item and key")
         }
         return found
     }

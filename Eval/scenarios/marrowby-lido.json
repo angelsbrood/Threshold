@@ -10,14 +10,45 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "outdoor-lido",
-        "service" : "lane-swim",
-        "window" : {
-          "before" : "12:00",
-          "dayOffset" : 3
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Lane swim"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Outdoor lido"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "11:59"
+            }
+          ]
         }
-      },
+      ],
       "id" : "marrowby-lido-a1",
       "needs" : [
 
@@ -36,14 +67,45 @@
         "time" : "deadline",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "outdoor-lido",
-        "service" : "lane-swim",
-        "window" : {
-          "before" : "09:10",
-          "dayOffset" : 1
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Lane swim"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Outdoor lido"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-10"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "09:09"
+            }
+          ]
         }
-      },
+      ],
       "id" : "marrowby-lido-a2",
       "needs" : [
 
@@ -63,14 +125,45 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "outdoor-lido",
-        "service" : "lane-swim",
-        "window" : {
-          "before" : "12:00",
-          "dayOffset" : 3
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Lane swim"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Outdoor lido"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "11:59"
+            }
+          ]
         }
-      },
+      ],
       "id" : "marrowby-lido-a3",
       "needs" : [
 
@@ -87,7 +180,38 @@
   "household" : "h13",
   "id" : "marrowby-lido",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Members' swimming, booked by session. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -162,9 +286,29 @@
         "summary" : "Members' sessions in the learner pool, every two hours."
       }
     ],
-    "kind" : "booking",
     "name" : "Marrowby Lido Club",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Members' swimming, booked by session",
     "variants" : [
       {
@@ -176,5 +320,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

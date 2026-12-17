@@ -10,11 +10,17 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "fact" : "refund-time",
-        "item" : "refunds",
-        "value" : "Within 5 working days of getting it back"
-      },
+      "expects" : [
+        {
+          "label" : "Refund time",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Within 5 working days of getting it back"
+            }
+          ]
+        }
+      ],
       "id" : "pennyroyal-books-help-a1",
       "needs" : [
 
@@ -31,7 +37,11 @@
   "household" : "h14",
   "id" : "pennyroyal-books-help",
   "site" : {
+    "commitment" : [
+
+    ],
     "currency" : "USD",
+    "description" : "Help with your book orders. Find something out: a time, a rule, a price, a place.",
     "fields" : [
 
     ],
@@ -42,12 +52,16 @@
           {
             "key" : "refund-time",
             "label" : "Refund time",
-            "value" : "Within 5 working days of getting it back"
+            "value" : {
+              "text" : "Within 5 working days of getting it back"
+            }
           },
           {
             "key" : "postage",
             "label" : "Return postage",
-            "value" : "Free with the label in the box"
+            "value" : {
+              "text" : "Free with the label in the box"
+            }
           }
         ],
         "id" : "refunds",
@@ -59,7 +73,9 @@
           {
             "key" : "tracking",
             "label" : "Tracking",
-            "value" : "By email once it's posted"
+            "value" : {
+              "text" : "By email once it's posted"
+            }
           }
         ],
         "id" : "ordering",
@@ -67,9 +83,17 @@
         "summary" : "Placing and tracking orders."
       }
     ],
-    "kind" : "answer",
     "name" : "Pennyroyal Books Help",
-    "search" : true,
+    "pages" : [
+      {
+        "part" : "listing",
+        "search" : true,
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      }
+    ],
     "tagline" : "Help with your book orders",
     "variants" : [
 
@@ -78,5 +102,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

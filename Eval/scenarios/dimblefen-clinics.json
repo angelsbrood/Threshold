@@ -13,10 +13,27 @@
       "decoys" : [
         "purewel-hearing"
       ],
-      "expects" : {
-        "item" : "purewell-hearing",
-        "service" : "repair"
-      },
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Repair appointment"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Purewell Hearing"
+            }
+          ]
+        }
+      ],
       "id" : "dimblefen-clinics-a1",
       "needs" : [
 
@@ -33,7 +50,38 @@
   "household" : "h24",
   "id" : "dimblefen-clinics",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Clinics around Dimblefen. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -47,7 +95,9 @@
           {
             "key" : "services",
             "label" : "Services",
-            "value" : "Hearing aid repairs, wax removal"
+            "value" : {
+              "text" : "Hearing aid repairs, wax removal"
+            }
           }
         ],
         "hours" : {
@@ -83,7 +133,9 @@
           {
             "key" : "services",
             "label" : "Services",
-            "value" : "Hearing tests only"
+            "value" : {
+              "text" : "Hearing tests only"
+            }
           }
         ],
         "hours" : {
@@ -119,7 +171,9 @@
           {
             "key" : "services",
             "label" : "Services",
-            "value" : "Eye tests, glasses repairs"
+            "value" : {
+              "text" : "Eye tests, glasses repairs"
+            }
           }
         ],
         "hours" : {
@@ -150,9 +204,29 @@
         "summary" : "Eye tests and frames."
       }
     ],
-    "kind" : "booking",
     "name" : "Dimblefen Clinics",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Clinics around Dimblefen",
     "variants" : [
 
@@ -161,5 +235,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

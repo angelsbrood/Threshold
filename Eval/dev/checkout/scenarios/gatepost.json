@@ -13,12 +13,26 @@
       "decoys" : [
         "willow-close"
       ],
-      "expects" : {
-        "item" : "willow-class",
-        "mentions" : [
-          "costume"
-        ]
-      },
+      "expects" : [
+        {
+          "label" : "To",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Willow Class parents"
+            }
+          ]
+        },
+        {
+          "label" : "Text",
+          "relation" : "mentions",
+          "values" : [
+            {
+              "text" : "costume"
+            }
+          ]
+        }
+      ],
       "id" : "gatepost-a1",
       "needs" : [
 
@@ -58,7 +72,21 @@
   "household" : "h16",
   "id" : "gatepost",
   "site" : {
+    "commitment" : [
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "To",
+        "origin" : "chosen"
+      },
+      {
+        "from" : "text",
+        "label" : "Text",
+        "origin" : "entered"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Class groups for parents. Send a message to a person or a group.",
     "fields" : [
 
     ],
@@ -75,9 +103,28 @@
         "summary" : "15 members."
       }
     ],
-    "kind" : "message",
     "name" : "Gatepost",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "threads",
+        "title" : "Messages"
+      },
+      {
+        "label" : "Message",
+        "of" : "message",
+        "part" : "entry"
+      },
+      {
+        "button" : "Send",
+        "part" : "review",
+        "title" : "Review and send"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "Sent"
+      }
+    ],
     "tagline" : "Class groups for parents",
     "variants" : [
       {
@@ -89,5 +136,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

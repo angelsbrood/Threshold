@@ -10,14 +10,45 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "vardin-crossing",
-        "service" : "foot",
-        "window" : {
-          "before" : "12:00",
-          "dayOffset" : 3
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Foot passenger"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Vardin Isle crossing"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "11:59"
+            }
+          ]
         }
-      },
+      ],
       "id" : "vardin-ferries-a1",
       "needs" : [
 
@@ -36,14 +67,45 @@
         "time" : "deadline",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "vardin-crossing",
-        "service" : "foot",
-        "window" : {
-          "before" : "09:10",
-          "dayOffset" : 1
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Foot passenger"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Vardin Isle crossing"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-10"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "09:09"
+            }
+          ]
         }
-      },
+      ],
       "id" : "vardin-ferries-a2",
       "needs" : [
 
@@ -63,14 +125,45 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "vardin-crossing",
-        "service" : "foot",
-        "window" : {
-          "before" : "12:00",
-          "dayOffset" : 3
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Foot passenger"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Vardin Isle crossing"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "11:59"
+            }
+          ]
         }
-      },
+      ],
       "id" : "vardin-ferries-a3",
       "needs" : [
 
@@ -90,14 +183,45 @@
         "time" : "none",
         "turns" : "none"
       },
-      "expects" : {
-        "item" : "vardin-crossing",
-        "service" : "foot",
-        "window" : {
-          "before" : "12:00",
-          "dayOffset" : 3
+      "expects" : [
+        {
+          "group" : 1,
+          "label" : "Service",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Foot passenger"
+            }
+          ]
+        },
+        {
+          "label" : "Where",
+          "relation" : "equal",
+          "values" : [
+            {
+              "party" : "Vardin Isle crossing"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "atMost",
+          "values" : [
+            {
+              "clock" : "11:59"
+            }
+          ]
         }
-      },
+      ],
       "id" : "vardin-ferries-a4",
       "needs" : [
 
@@ -114,7 +238,38 @@
   "household" : "h15",
   "id" : "vardin-ferries",
   "site" : {
+    "commitment" : [
+      {
+        "from" : "service.name",
+        "group" : "service",
+        "label" : "Service",
+        "origin" : "chosen"
+      },
+      {
+        "group" : "service",
+        "label" : "Detail",
+        "origin" : "chosen",
+        "text" : "{service.minutes} minutes"
+      },
+      {
+        "from" : "time",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
+        "as" : "party",
+        "from" : "item.name",
+        "label" : "Where",
+        "origin" : "site"
+      },
+      {
+        "from" : "service.price",
+        "label" : "Total",
+        "origin" : "site"
+      }
+    ],
     "currency" : "USD",
+    "description" : "Ferries to the islands. Book a time or a place: an appointment, a class, a stay, a journey.",
     "fields" : [
       "name",
       "email",
@@ -189,9 +344,29 @@
         "summary" : "Ferries from Osierwick to Eyot Bay, every two hours."
       }
     ],
-    "kind" : "booking",
     "name" : "Vardin Ferries",
-    "search" : false,
+    "pages" : [
+      {
+        "part" : "listing",
+        "style" : "cards"
+      },
+      {
+        "part" : "detail"
+      },
+      {
+        "of" : "times",
+        "part" : "choice"
+      },
+      {
+        "button" : "Confirm booking",
+        "part" : "review",
+        "title" : "Review your booking"
+      },
+      {
+        "part" : "confirmation",
+        "title" : "You're booked"
+      }
+    ],
     "tagline" : "Ferries to the islands",
     "variants" : [
       {
@@ -207,5 +382,5 @@
   "source" : "generated",
   "split" : "dev",
   "today" : "2026-12-09",
-  "version" : 1
+  "version" : 2
 }

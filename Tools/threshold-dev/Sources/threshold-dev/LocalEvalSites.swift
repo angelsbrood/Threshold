@@ -1,6 +1,7 @@
 import ArgumentParser
 import Foundation
 import Local
+import MockKit
 import Orchestrator
 
 // MARK: - local eval sites (milestone 8, probe P1)
@@ -116,12 +117,6 @@ enum SiteProbe {
     }
 
     private struct File: Decodable {
-        struct Site: Decodable {
-            var host: String
-            var name: String
-            var kind: String
-            var tagline: String?
-        }
         struct Ask: Decodable {
             var id: String
             var ask: String
@@ -129,7 +124,7 @@ enum SiteProbe {
         }
         var split: String?
         var domain: String
-        var site: Site
+        var site: KitSpec
         var asks: [Ask]
     }
 
@@ -156,7 +151,8 @@ enum SiteProbe {
         for url in files {
             let file = try decoder.decode(File.self, from: Data(contentsOf: url))
             guard file.split == nil || file.split == "dev" else { throw ValidationError("\(url.lastPathComponent) isn't in the dev split") }
-            let site = SiteDescriptor(host: file.site.host, name: file.site.name, kind: file.site.kind, domain: file.domain, line: file.site.tagline ?? "")
+            // The kind its parts make it, until A3's flat routing reads the description alone.
+            let site = SiteDescriptor(host: file.site.host, name: file.site.name, kind: file.site.shape.rawValue, domain: file.domain, line: file.site.tagline)
             guard !book.contains(where: { $0.host == site.host }) else { throw ValidationError("\(site.host) is in the book twice") }
             book.append(site)
             for ask in file.asks where seen.insert("\(ask.ask)\u{1F}\(site.host)").inserted {

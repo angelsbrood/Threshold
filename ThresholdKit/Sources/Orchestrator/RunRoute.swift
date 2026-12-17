@@ -22,10 +22,10 @@ public struct RunRoute: Sendable {
 
         public struct Scenario: Sendable {
             public var host: String
-            public var expect: KitExpect?
+            public var expect: [KitExpected]?
             public var variant: String?
 
-            public init(host: String, expect: KitExpect?, variant: String?) {
+            public init(host: String, expect: [KitExpected]?, variant: String?) {
                 self.host = host
                 self.expect = expect
                 self.variant = variant

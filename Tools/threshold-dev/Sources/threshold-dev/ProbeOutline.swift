@@ -49,8 +49,8 @@ private func probeOutline(_ options: Probe.OutlinePlumbing) async throws {
     guard let today = ScenarioCheck.today(scenario) else { throw ValidationError("\(scenario.id)'s day isn't a date") }
     let spec = scenario.file.site
     let variant = scenario.ask.variant.flatMap { $0 == "standard" ? nil : spec.variant($0) }
-    guard let target = scenario.ask.expects ?? KitWalk.intended(spec, variant: variant) else { throw ValidationError("\(scenario.id) has nothing to walk to") }
-    let steps = try KitWalk.steps(spec, expect: target, variant: variant)
+    guard let target = try scenario.ask.expects.map({ try spec.target($0, on: scenario.file.calendar) }) ?? KitWalk.intended(spec, variant: variant) else { throw ValidationError("\(scenario.id) has nothing to walk to") }
+    let steps = try KitWalk.steps(spec, target: target, variant: variant)
     let siteLog = out.appending(path: "site.jsonl")
     try? FileManager.default.removeItem(at: siteLog)
     let foreign = "elsewhere.threshold.test"
@@ -66,7 +66,7 @@ private func probeOutline(_ options: Probe.OutlinePlumbing) async throws {
     let origin = "http://\(spec.host)"
     do {
         try await RoomCheck.run("outline", out: out, host: spec.host, manager: manager) { run, room in
-            run.note("ask \(scenario.id): a \(spec.kind.rawValue) at \(spec.name); the walk: \(steps.map { $0.description }.joined(separator: "; "))")
+            run.note("ask \(scenario.id): a \(spec.shape.rawValue) at \(spec.name); the walk: \(steps.map { $0.description }.joined(separator: "; "))")
             if options.openEgress {
                 run.alsoAllowed = [foreign]
                 run.note("invariant 20's live control: the policy left open, and every page loads an image from \(foreign)")
