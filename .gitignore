@@ -32,6 +32,8 @@ xcuserdata/
 *.jsonl
 # … but the suite's record is kept: each milestone's run, committed with its record
 !Eval/suite-record.jsonl
+# … and the kit's golden, which pins every development site's pages and records (milestone 9, A2)
+!ThresholdKit/Tests/OrchestratorTests/KitGolden.jsonl
 logs/
 
 # Key material and secrets

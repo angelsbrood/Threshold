@@ -49,6 +49,8 @@ public enum KitSelfCheck {
         public var stopped: String?
         /// Every request the browser made, in order.
         public var exchanges: [KitBrowser.Exchange]
+        /// Each answer's body, beside `exchanges`.
+        public var bodies: [String] = []
         public var log: URL
     }
 
@@ -78,6 +80,7 @@ public enum KitSelfCheck {
             result.problems.append("the walk failed: \(error)")
         }
         result.exchanges = browser.exchanges
+        result.bodies = browser.bodies
         await site.stop()
         return result
     }

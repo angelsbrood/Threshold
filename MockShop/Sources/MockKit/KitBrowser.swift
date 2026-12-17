@@ -85,6 +85,9 @@ public final class KitBrowser {
     public private(set) var page: Page?
     /// Every request made, in order.
     public private(set) var exchanges: [Exchange] = []
+    /// Each answer's body, beside `exchanges` (milestone 9, A2: what pins the kit's pages while
+    /// its engine changes).
+    public private(set) var bodies: [String] = []
     /// What's been typed or chosen on the page shown, by control name, and the names checked.
     private var values: [String: String] = [:]
     /// The files chosen for the page's file controls, by name (C5): a name, a type and text.
@@ -214,6 +217,7 @@ public final class KitBrowser {
             let answer = try await transport(method, path, headers, body)
             if let set = answer.headers["Set-Cookie"], let pair = set.split(separator: ";").first { cookie = String(pair) }
             exchanges.append(Exchange(method: method, path: path, body: body, status: answer.status))
+            bodies.append(answer.body)
             if [301, 302, 303].contains(answer.status), let location = answer.headers["Location"] {
                 (method, path, body) = ("GET", location, nil)
                 continue
