@@ -132,7 +132,7 @@ final class IteratorBox: @unchecked Sendable {
         let fixture = try await LinkFixture()
         let session = try await fixture.open()
         defer { session.close() }
-        #expect(session.ack == LinkWire.HelloAck(version: 4, cluster: fixture.hash, roads: LinkFixture.roads))
+        #expect(session.ack == LinkWire.HelloAck(version: 5, cluster: fixture.hash, roads: LinkFixture.roads))
         try await session.ping()
         try await session.ping()
 

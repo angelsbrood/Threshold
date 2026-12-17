@@ -153,8 +153,9 @@ struct CommitmentTests {
         #expect(priced.mismatch(shop([Self.tee, cheaper])) == "the shop's price for Cap was $10.00")
         #expect(priced.mismatch(shop([Self.tee, cap])) == "the shop's price for Cap was none")
         #expect(approved.mismatch(shop([Self.tee, dearer])) == "the shop's price for Cap was $11.00")
-        // An order approved without a total is matched on its lines alone.
-        #expect(Commitment.order([Self.tee, cap]).mismatch(shop([Self.tee, cap], Self.usd(9900))) == nil)
+        // An order approved without a total isn't the one held with a total: a fact on one side
+        // only is a difference (milestone 9, A1; every order a run makes has its total).
+        #expect(Commitment.order([Self.tee, cap]).mismatch(shop([Self.tee, cap], Self.usd(9900))) == "the site's Total was $99.00")
     }
 
     /// The same rule for a booking and a message: each part, changed alone, is caught, and a
@@ -181,24 +182,58 @@ struct CommitmentTests {
         #expect(Commitment.order([Self.tee]).mismatch(Self.note) == "the shop's was a message, not an order")
     }
 
-    /// Its JSON is its kind and its parts, each a role, a label when it has one, and one typed
-    /// value (milestone 7, B4); milestone 6 breadth's, the first kinds' fields, reads as the
-    /// same parts.
-    @Test func itsJSONHasItsKindAndPartsAndNoMore() throws {
+    /// Its JSON is its facts (milestone 9, A1, dialect 5): the kind while a kind path made it
+    /// (until A5), the site and its action when named, the facts, and what the phone makes when
+    /// there is something. Any other key is refused with its path, and a released value too.
+    /// Dialect 4's, its kind and parts (milestone 7, B4), and milestone 6 breadth's, its kind's
+    /// fields, read as the same facts.
+    @Test func itsJSONIsItsFacts() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let order = Commitment.order([Self.tee], total: Self.usd(1800))
         let json = String(decoding: try encoder.encode(order), as: UTF8.self)
-        #expect(json == #"{"kind":"order","parts":[{"line":{"detail":"M","quantity":1,"what":"Plain white t-shirt"},"role":"line"},{"money":{"currency":"USD","minorUnits":1800},"role":"total"}]}"#)
+        #expect(json == #"{"facts":[{"group":1,"label":"Item","origin":"chosen","text":"Plain white t-shirt"},{"group":1,"label":"Detail","origin":"chosen","text":"M"},{"count":1,"group":1,"label":"Quantity","origin":"chosen"},{"label":"Total","money":{"currency":"USD","minorUnits":1800},"origin":"site"}],"kind":"order"}"#)
         #expect(try JSONDecoder().decode(Commitment.self, from: Data(json.utf8)) == order)
         let message = String(decoding: try encoder.encode(Self.note), as: UTF8.self)
-        #expect(message == #"{"kind":"message","parts":[{"party":"Ash","role":"to"},{"role":"text","text":"Running ten minutes late."}]}"#)
+        #expect(message == #"{"facts":[{"label":"To","origin":"chosen","party":"Ash"},{"label":"Text","origin":"entered","text":"Running ten minutes late."}],"kind":"message"}"#)
         let labelled = Commitment(kind: .form, parts: [Commitment.Part("answer", .text("Too small"), label: "Reason")])
         #expect(String(decoding: try encoder.encode(labelled), as: UTF8.self)
-            == #"{"kind":"form","parts":[{"label":"Reason","role":"answer","text":"Too small"}]}"#)
+            == #"{"facts":[{"label":"Reason","origin":"entered","text":"Too small"}],"kind":"form"}"#)
         for commitment in [Self.haircut, Self.note, labelled] {
             #expect(try JSONDecoder().decode(Commitment.self, from: encoder.encode(commitment)) == commitment)
         }
+        // Dialect 4's JSON, its kind and parts, as a card kept on the phone holds it.
+        #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"order","parts":[{"line":{"detail":"M","quantity":1,"what":"Plain white t-shirt"},"role":"line"},{"money":{"currency":"USD","minorUnits":1800},"role":"total"}]}"#.utf8)) == order)
+        #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"message","parts":[{"party":"Ash","role":"to"},{"role":"text","text":"Running ten minutes late."}]}"#.utf8)) == Self.note)
+
+        // Facts alone, with labels no kind has: a site's record (A2).
+        let bid = Commitment(site: "Quillmoor Auctions", action: "Place bid", facts: [
+            Fact("Lot", .text("Walnut writing desk"), origin: .site),
+            Fact("Maximum bid", .money(Money(minorUnits: 6000, currency: "GBP")), origin: .chosen),
+            Fact("Bidding ends", .time(Date(timeIntervalSince1970: 1_797_613_200), zone: "Europe/London"), origin: .site),
+        ], made: [Commitment.Made("A note for the seller", .note)])
+        let bidJSON = String(decoding: try encoder.encode(bid), as: UTF8.self)
+        #expect(bidJSON == #"{"action":"Place bid","facts":[{"label":"Lot","origin":"site","text":"Walnut writing desk"},{"label":"Maximum bid","money":{"currency":"GBP","minorUnits":6000},"origin":"chosen"},{"label":"Bidding ends","origin":"site","time":{"at":"2026-12-18T17:00:00Z","zone":"Europe\/London"}}],"made":[{"label":"A note for the seller","made":"note"}],"site":"Quillmoor Auctions"}"#)
+        let read = try JSONDecoder().decode(Commitment.self, from: Data(bidJSON.utf8))
+        #expect(read == bid && read.kind == .factsOnly && !read.isShowable, "no kind: the old sheet can't show it, so the phone declines it until C2")
+        #expect(bid.description == "Lot: Walnut writing desk, Maximum bid: £60.00, Bidding ends: 2026-12-18 17:00 Europe/London")
+        // A key it doesn't know, at any level, is refused with its path; and a released value.
+        for (broken, path) in [
+            (#"{"facts":[],"seller":"Ash"}"#, "seller"),
+            (#"{"facts":[{"label":"Lot","origin":"site","text":"Desk","colour":"red"}]}"#, "facts[0].colour"),
+            (#"{"facts":[],"made":[{"label":"Note","made":"note","words":"x"}]}"#, "made[0].words"),
+        ] {
+            #expect(throws: DecodingError.self, "\(path)") { try JSONDecoder().decode(Commitment.self, from: Data(broken.utf8)) }
+            do {
+                _ = try JSONDecoder().decode(Commitment.self, from: Data(broken.utf8))
+            } catch let DecodingError.dataCorrupted(context) {
+                #expect(Strict.path(context.codingPath) == path)
+            }
+        }
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(Commitment.self, from: Data(#"{"facts":[{"label":"Card","origin":"released","text":"x"}]}"#.utf8))
+        }
+        #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"facts":[]}"#.utf8)) == Commitment(facts: []))
         // Milestone 6 breadth's JSON, as a card kept on the phone or a run's log holds it.
         #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"order","lines":[{"detail":"M","quantity":1,"what":"Plain white t-shirt"}],"total":{"currency":"USD","minorUnits":1800}}"#.utf8)) == order)
         #expect(try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"message","lines":[],"text":"Running ten minutes late.","to":"Ash"}"#.utf8)) == Self.note)
@@ -215,5 +250,44 @@ struct CommitmentTests {
         // never reviews it.
         let lease = try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"lease","parts":[{"party":"Ash","role":"to"}]}"#.utf8))
         #expect(lease.kind == "lease" && !lease.isShowable && lease.count == nil)
+    }
+
+    /// Two commitments of facts alone (milestone 9, A1) differ by the first fact either holds
+    /// that the other doesn't, named by its label; a typed text by its length, never its words.
+    @Test func factsAloneDifferByTheirFirstFact() {
+        let lot = Fact("Lot", .text("Walnut writing desk"), origin: .site)
+        let bid = Fact("Maximum bid", .money(Money(minorUnits: 6000, currency: "GBP")), origin: .chosen)
+        let note = Fact("Message to the seller", .text("Please hold it for me."), origin: .entered)
+        let mine = Commitment(site: "Quillmoor Auctions", facts: [lot, bid, note])
+        #expect(mine.mismatch(mine) == nil)
+        var raised = bid
+        raised.value = .money(Money(minorUnits: 9000, currency: "GBP"))
+        #expect(mine.mismatch(Commitment(facts: [lot, raised, note])) == "the site's Maximum bid was £90.00")
+        var other = note
+        other.value = .text("Hold it.")
+        #expect(mine.mismatch(Commitment(facts: [lot, bid, other])) == "the site's Message to the seller was another, of 8 characters")
+        #expect(mine.mismatch(Commitment(facts: [lot, bid])) == "the site's record has no Message to the seller")
+        #expect(mine.mismatch(Commitment(facts: [bid, lot, note])) == "the site's facts were in another order")
+        // Where a fact came from isn't what it says: the same label, group and value is the same.
+        var chosen = lot
+        chosen.origin = .chosen
+        #expect(mine.mismatch(Commitment(site: "Quillmoor Auctions", facts: [chosen, bid, note])) == nil)
+        var grouped = lot
+        grouped.group = 2
+        #expect(mine.mismatch(Commitment(facts: [grouped, bid, note])) == "the site's Lot was Walnut writing desk")
+    }
+
+    /// Every approved fact is held against the endpoint's, on a kind's path too (milestone 9, A1:
+    /// the planner's review of the audit): a fact on one side only is a difference, such as a
+    /// total the endpoint holds where none was approved.
+    @Test func aFactOnOneSideOnlyIsADifference() {
+        let line = Commitment.Line(what: "Plain white t-shirt", detail: "M", quantity: 1, unitMinor: 1800)
+        let approved = Commitment.order([line])
+        let held = Commitment.order([line], total: .init(minorUnits: 1800, currency: "USD"))
+        #expect(approved.mismatch(approved) == nil)
+        // Before, the lines matched and no total was approved, so nothing differed. A unit price
+        // is money only beside a total's currency, so the first fact to differ is the price.
+        #expect(approved.mismatch(held) == "the site's Price each was $18.00")
+        #expect(held.mismatch(approved) == "the shop's total was none")
     }
 }

@@ -74,6 +74,18 @@ struct VisitLedgerTests {
         #expect(words == ["New concern or symptom", "Dr. Ada Quillfeather", "Headaches and migraine", "10:00 AM", "Ferrowyn Clinic", "headache", "migraine", "nausea"])
     }
 
+    @Test("Any commitment's words are its facts' words and times, under labels no kind names (milestone 9, A1)")
+    func frameWordsOfAnyCommitment() {
+        let stay = Commitment(site: "Thistledown Kennels", facts: [
+            Fact("Run", .text("Garden run"), origin: .chosen),
+            Fact("Nights", .count(3), origin: .chosen),
+            Fact("Drop-off", .time(Date(timeIntervalSince1970: 1_800_000_000), zone: "UTC"), origin: .chosen),
+            Fact("Kennel", .party("Thistledown Kennels"), origin: .site),
+            Fact("Booking", .reference("TK-4471"), origin: .site),
+        ])
+        #expect(RunVisit.frameWords(stay, timeZone: Self.utc) == ["Garden run", "8:00 AM", "Thistledown Kennels", "TK-4471", "headache", "migraine", "nausea"])
+    }
+
     @Test("A frame showing any visit word is caught; outlines in listed words aren't; the control reads one")
     func framesShowing() {
         let words = RunVisit.frameWords(Self.visit, timeZone: Self.utc)

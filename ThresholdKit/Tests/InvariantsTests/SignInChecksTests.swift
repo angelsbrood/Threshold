@@ -41,9 +41,10 @@ struct SignInChecksTests {
         // A field beyond a sign-in's.
         let more = Self.approval(key, fields: [.email, .username])
         #expect(Checks.signInsAuthorized([more.approval], asked: [more.asked], releaseKey: pub, origin: Self.origin, filled: 1).violations.count == 1)
-        // Released as an order.
-        let order = Self.approval(key, commitment: .order([]))
-        #expect(Checks.signInsAuthorized([order.approval], asked: [order.asked], releaseKey: pub, origin: Self.origin, filled: 1).violations.count == 1)
+        // A username with no secret beside it isn't a sign-in's ask (milestone 9, A1: a sign-in
+        // is told by its fields, whatever commitment it shows; before, by its kind).
+        let noSecret = Self.approval(key, fields: [.username])
+        #expect(Checks.signInsAuthorized([noSecret.approval], asked: [noSecret.asked], releaseKey: pub, origin: Self.origin, filled: 1).violations.count == 1)
         // Signed by another key, or over other fields.
         #expect(!Checks.signInsAuthorized([good.approval], asked: [good.asked], releaseKey: P256.Signing.PrivateKey().publicKey.x963Representation,
                                           origin: Self.origin, filled: 1).violations.isEmpty)

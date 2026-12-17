@@ -226,6 +226,28 @@ struct FactTests {
         #expect(DecidedFact.Relation.allCases.map(\.symbol) == ["=", "≤", "≥", "within", "one of"])
     }
 
+    /// A time of day with no day is a decided value only (milestone 9, for track B): "after 4 on
+    /// any day next week" is a date window and a clock time, and no held fact has the type.
+    @Test func aDecidedTimeOfDay() throws {
+        let after = DecidedFact("Start time", .atLeast, values: [.clock(ClockTime(hour: 16, minute: 0)!)], source: .ask)
+        #expect(try Self.json(after) == #"{"label":"Start time","relation":"atLeast","source":"ask","values":[{"clock":"16:00"}]}"#)
+        #expect(try JSONDecoder().decode(DecidedFact.self, from: JSONEncoder().encode(after)) == after)
+        #expect(after.description == "Start time ≥ 16:00, from the ask")
+        #expect(ClockTime("09:05")?.minutes == 545 && ClockTime("23:59") != nil && ClockTime("00:00")! < ClockTime("00:01")!)
+        for text in ["24:00", "9:05", "09:60", "0905", "09:05:00", "٠٩:٠٥", ""] {
+            #expect(ClockTime(text) == nil, "\(text)")
+        }
+        for broken in [
+            #"{"label":"Start time","relation":"atLeast","source":"ask","values":[{"clock":"4pm"}]}"#,
+            #"{"label":"Start time","relation":"atLeast","source":"ask","values":[{"clock":"16:00","count":2}]}"#,
+            #"{"label":"Start time","relation":"atLeast","source":"ask","values":[{"hour":16}]}"#,
+        ] {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(DecidedFact.self, from: Data(broken.utf8)) }
+        }
+        // A held fact never takes one.
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(Fact.self, from: Data(#"{"label":"Start","origin":"site","clock":"16:00"}"#.utf8)) }
+    }
+
     /// Each relation takes the values it can check, and nothing else.
     @Test func eachRelationsValues() {
         let usd = { (minor: Int) in Fact.Value.money(Money(minorUnits: minor, currency: "USD")) }
@@ -238,6 +260,8 @@ struct FactTests {
             DecidedFact("Day", .within, [.date(CalendarDay("2026-12-17")!)], source: .ask),
             DecidedFact("Price", .within, [usd(1000), usd(2000)], source: .ask),
             DecidedFact("Size", .oneOf, [.option("M"), .option("L")], source: .ask),
+            DecidedFact("Start time", .atLeast, values: [.clock(ClockTime("16:00")!)], source: .ask),
+            DecidedFact("Start time", .within, values: [.clock(ClockTime("09:00")!), .clock(ClockTime("12:30")!)], source: .ask),
         ]
         for decided in wellFormed {
             #expect(decided.problem == nil, "\(decided)")
@@ -255,6 +279,8 @@ struct FactTests {
             DecidedFact("Size", .oneOf, [], source: .ask),
             DecidedFact("Size", .oneOf, [.option("M"), .text("L")], source: .ask),
             DecidedFact("Guests", .atLeast, [.count(-1)], source: .ask),
+            DecidedFact("Start time", .within, values: [.clock(ClockTime("09:00")!)], source: .ask),
+            DecidedFact("Start time", .within, values: [.clock(ClockTime("09:00")!), .held(.count(2))], source: .ask),
         ]
         for decided in malformed {
             #expect(decided.problem != nil, "\(decided)")

@@ -386,6 +386,26 @@ public struct Fact: Sendable, Hashable, Codable, CustomStringConvertible {
         !(origin == .entered && value.type == .text)
     }
 
+    /// The fact with its label and its words each cut to their first `bytes` UTF-8 bytes, at a
+    /// character, so a frame holding many stays under the link's cap.
+    public func cut(to bytes: Int) -> Fact {
+        func cut(_ text: String) -> String {
+            var cut = Substring(text)
+            while cut.utf8.count > bytes { cut = cut.dropLast() }
+            return String(cut)
+        }
+        var fact = self
+        fact.label = cut(label)
+        switch value {
+        case .text(let words): fact.value = .text(cut(words))
+        case .party(let words): fact.value = .party(cut(words))
+        case .reference(let words): fact.value = .reference(cut(words))
+        case .option(let words): fact.value = .option(cut(words))
+        default: break
+        }
+        return fact
+    }
+
     /// "Maximum bid: $60.00"; a text typed into the site as its length, "Message: 42 characters".
     public var description: String {
         isQuotable ? "\(label): \(value.shown)" : "\(label): \(value.words?.count ?? 0) characters"
@@ -581,19 +601,20 @@ struct WindowJSON: Codable {
 // MARK: - Strict keys, and the canonical form's pieces
 
 /// A key by its name, for objects whose keys are checked against a known set.
-struct AnyKey: CodingKey {
-    var stringValue: String
-    var intValue: Int? { nil }
+public struct AnyKey: CodingKey {
+    public var stringValue: String
+    public var intValue: Int? { nil }
 
-    init(_ name: String) { stringValue = name }
-    init(stringValue: String) { self.stringValue = stringValue }
-    init?(intValue: Int) { nil }
+    public init(_ name: String) { stringValue = name }
+    public init(stringValue: String) { self.stringValue = stringValue }
+    public init?(intValue: Int) { nil }
 }
 
 /// Decoding that refuses a key it doesn't know (milestone 9: unknown keys are refused, at every
-/// level, with the key's path in the error).
-enum Strict {
-    static func container(_ decoder: any Decoder, known: Set<String>) throws -> KeyedDecodingContainer<AnyKey> {
+/// level, with the key's path in the error). Every dialect 5 object that carries facts decodes
+/// through it, in Fields and on the link.
+public enum Strict {
+    public static func container(_ decoder: any Decoder, known: Set<String>) throws -> KeyedDecodingContainer<AnyKey> {
         let container = try decoder.container(keyedBy: AnyKey.self)
         if let unknown = container.allKeys.map(\.stringValue).sorted().first(where: { !known.contains($0) }) {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [AnyKey(unknown)],
@@ -603,7 +624,7 @@ enum Strict {
     }
 
     /// "facts[2].money.currency".
-    static func path(_ keys: [any CodingKey]) -> String {
+    public static func path(_ keys: [any CodingKey]) -> String {
         keys.reduce(into: "") { path, key in
             if let index = key.intValue {
                 path += "[\(index)]"

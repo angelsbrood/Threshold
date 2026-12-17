@@ -62,10 +62,11 @@ struct RunDraw {
         }
         let took = started.duration(to: .now)
         let requests = (layer?.wire?.records.dropFirst(before) ?? []).map { LocalBoundary.Request(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) }
-        // The task's kind goes with the question, so the phone words which profile to use by
-        // what the kind fills (milestone 8, B3).
+        // The fields the site will ask for go with the question, so the phone words which profile
+        // to use by what it'll give (milestone 8, B3; by fields since milestone 9, A1). Transitional
+        // until A3 routes from the ask: the register's kind's fill set.
         var asked = draw.question
-        asked.kind = register.kind.rawValue
+        asked.fields = (register.kind.descriptor?.fills ?? []).sorted()
         var answering: Duration?
         if !asked.isEmpty {
             let waited = ContinuousClock.now

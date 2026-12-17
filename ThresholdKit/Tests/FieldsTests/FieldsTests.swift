@@ -8,9 +8,10 @@ struct FieldsTests {
     @Test func aRequestListsEachFieldOnceAndNeverAValue() {
         let request = AuthorizationRequest(endpoint: "http://shop.threshold.test", fields: [.tel, .name, .tel, .email])
         #expect(request.fields == [.email, .name, .tel])
-        // The commitment is the endpoint's, never the vault's: what it is, when, where, to whom
-        // and a total. The person's own content by kind alone (milestone 8, C5), never its words.
-        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment", "content"])
+        // The commitment is the endpoint's, never the vault's: the site's facts. The person's own
+        // content by kind alone (milestone 8, C5), never its words: since milestone 9, A1, what
+        // the commitment makes, so a request holds nothing more.
+        #expect(Mirror(reflecting: request).children.map(\.label) == ["endpoint", "fields", "commitment"])
         #expect(request.commitment == nil && request.content.isEmpty)
     }
 

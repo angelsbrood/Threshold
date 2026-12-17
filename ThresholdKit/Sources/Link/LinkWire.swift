@@ -156,14 +156,16 @@ public enum LinkWire {
     /// TXT key: the dialects this Mac speaks, comma-separated.
     public static let txtDialectsKey = "v"
 
-    /// The JSON dialects this build speaks, in preference order. One: dialect 4, whose grants
-    /// may be for Health, the standing grant's uses, with their operation, answers and source
-    /// (milestone 8, C4). Dialect 3's ask carried a commitment as its kind's id and typed parts,
-    /// and its release signs `threshold-release/6` (milestone 7, B4); dialect 2's ask carried
-    /// the first kinds' fields and its release signed `/5`; dialect 1's carried an order and
-    /// signed `/4`. The phone and the Mac update together, so a build of either that speaks only
-    /// an older dialect is refused at `Hello` (`wire-version`) rather than at a frame it can't read.
-    public static let dialects: [UInt8] = [4]
+    /// The JSON dialects this build speaks, in preference order. One: dialect 5 (milestone 9, A1),
+    /// whose commitment is the site's facts and what the phone makes, signed by
+    /// `threshold-release/7`; whose card's answer and status are facts; whose draw question
+    /// carries the fields the site will ask for in place of a kind; and whose choice's options
+    /// are facts. Dialect 4's grants may be for Health (milestone 8, C4); dialect 3's ask carried
+    /// a commitment as its kind's id and typed parts, signed `/6` (milestone 7, B4); dialect 2's
+    /// carried the first kinds' fields and signed `/5`; dialect 1's carried an order and signed
+    /// `/4`. The phone and the Mac update together, so a build of either that speaks only an
+    /// older dialect is refused at `Hello` (`wire-version`) rather than at a frame it can't read.
+    public static let dialects: [UInt8] = [5]
 
     /// The most preferred of `supported` that the peer offered, or nil.
     public static func negotiate(offered: [UInt8], supported: [UInt8] = dialects) -> UInt8? {

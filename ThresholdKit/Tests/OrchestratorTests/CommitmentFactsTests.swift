@@ -55,7 +55,14 @@ struct CommitmentFactsTests {
         return walked
     }
 
-    @Test("Every development site's signalled commitment, kept as facts, reads back as the kit path's parts, and through its JSON as the same commitment")
+    /// `threshold-release/7`'s bytes for `commitment`, the rest of the ask fixed.
+    static func signed(_ commitment: Commitment) -> Data {
+        ReleaseProof.message(request: UUID(uuidString: "00112233-4455-6677-8899-AABBCCDDEEFF")!, profile: UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!,
+                             nonce: Data([1, 2, 3]), endpoint: "http://site.threshold.test", fields: [.name], fromDefault: [], commitment: commitment,
+                             approvedAt: Date(timeIntervalSince1970: 1_800_000_000))
+    }
+
+    @Test("Every development site's signalled commitment, kept as facts, reads back as the kit path's parts, and through its JSON as the same commitment, signing the same bytes")
     func everySiteReadsBack() async throws {
         let walked = try await Self.walk { commitment, kind, parts in
             #expect(commitment.kind == kind)
@@ -67,6 +74,9 @@ struct CommitmentFactsTests {
             #expect(again.facts == commitment.facts)
             let decoded = try JSONDecoder().decode(Commitment.self, from: JSONEncoder().encode(commitment))
             #expect(decoded == commitment)
+            // The same signed bytes, through its JSON and rebuilt from its parts (milestone 9, A1).
+            let bytes = Self.signed(commitment)
+            #expect(Self.signed(decoded) == bytes && Self.signed(Commitment(kind: kind, parts: parts)) == bytes)
         }
         // Of the 187 sites, 25 answer (no commitment) and 10 have only asks that end with none:
         // the other 152, and every ask of theirs that ends at a commitment.

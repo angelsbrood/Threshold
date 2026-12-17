@@ -113,6 +113,73 @@ struct FootprintTests {
         #expect(screened.footprint?.agents[0].brief == nil && screened.footprint?.agents[0].briefWithheld == true)
     }
 
+    @Test("The site's status after the commit and the stopped decided fact are facts (milestone 9, A1); a dialect-4 card's reply reads as one")
+    func statusAndStop() throws {
+        var footprint = Self.footprint()
+        let reference = Fact("Bid number", .reference("QA-88213"), origin: .site)
+        let state = Fact("Status", .option("Leading"), origin: .site)
+        footprint.status = [reference, state]
+        footprint.replied = Date(timeIntervalSince1970: 1_800_000_060.75)
+        #expect(footprint.status == [reference, state, Fact("Replied", .time(Date(timeIntervalSince1970: 1_800_000_060), zone: "UTC"), origin: .site)],
+                "a reply's time is a status fact, to the whole second")
+        footprint.stop = Footprint.Stop(label: "Maximum bid", relation: .atMost)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let json = String(decoding: try encoder.encode(footprint), as: UTF8.self)
+        #expect(json.contains(#""status":[{"label":"Bid number","origin":"site","reference":"QA-88213"},{"label":"Status","option":"Leading","origin":"site"},{"label":"Replied","origin":"site","time":{"at":"2027-01-15T08:01:00Z","zone":"UTC"}}]"#))
+        #expect(json.contains(#""stop":{"label":"Maximum bid","relation":"atMost"}"#) && !json.contains(#""replied""#))
+        let card = Self.card(footprint)
+        #expect(try JSONDecoder().decode(LinkWire.Card.self, from: try Self.body(card)) == card)
+        footprint.replied = nil
+        #expect(footprint.status == [reference, state])
+        footprint.status = nil
+        footprint.stop = nil
+        let plain = String(decoding: try encoder.encode(footprint), as: UTF8.self)
+        #expect(!plain.contains("status") && !plain.contains("stop"), "written only when there are some")
+        // A card kept from dialect 4: its reply's time reads as the status fact.
+        var kept = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(Self.footprint())) as? [String: Any])
+        kept["replied"] = Date(timeIntervalSince1970: 1_800_000_060).timeIntervalSinceReferenceDate
+        let read = try JSONDecoder().decode(Footprint.self, from: JSONSerialization.data(withJSONObject: kept))
+        #expect(read.replied == Date(timeIntervalSince1970: 1_800_000_060) && read.status?.count == 1)
+    }
+
+    @Test("A sign-in's release is told by its fields, whatever its commitment (milestone 9, A1)")
+    func signInsByFields() {
+        var footprint = Self.footprint()
+        let signIn = Footprint.Release(endpoint: "http://ferrowyn.threshold.test", profile: Self.one, fields: [.currentPassword, .username], fromDefault: [],
+                                       commitment: Commitment(site: "Ferrowyn Clinic", facts: []), approvedAt: Date(timeIntervalSince1970: 1_800_000_000),
+                                       faceID: true)
+        let code = Footprint.Release(endpoint: "http://ferrowyn.threshold.test", profile: Self.one, fields: [.oneTimeCode], fromDefault: [],
+                                     commitment: Commitment(site: "Ferrowyn Clinic", facts: []), approvedAt: Date(timeIntervalSince1970: 1_800_000_001),
+                                     faceID: true)
+        footprint.releases = [signIn, code] + footprint.releases
+        #expect(footprint.signIns == [signIn, code] && footprint.committed == Array(footprint.releases.suffix(1)))
+    }
+
+    @Test("An answer is the site's facts (milestone 9, A1): any other key or origin is refused, and a kept answer's rows read as texts")
+    func anAnswersFacts() throws {
+        let answer = Answer(host: "brook-help.threshold.test", subject: "Direct debit", facts: [
+            Fact("Payment day", .date(CalendarDay(year: 2027, month: 1, day: 1)!), origin: .site),
+            Fact("Amount", .money(Money(minorUnits: 4250, currency: "GBP")), origin: .site),
+        ])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let json = String(decoding: try encoder.encode(answer), as: UTF8.self)
+        #expect(json == #"{"facts":[{"date":"2027-01-01","label":"Payment day","origin":"site"},{"label":"Amount","money":{"currency":"GBP","minorUnits":4250},"origin":"site"}],"host":"brook-help.threshold.test","subject":"Direct debit"}"#)
+        #expect(try JSONDecoder().decode(Answer.self, from: Data(json.utf8)) == answer)
+        #expect(answer.rows == [TypedRow(label: "Payment day", value: "2027-01-01"), TypedRow(label: "Amount", value: "£42.50")])
+        #expect(answer.description == "Direct debit, 2 rows from brook-help.threshold.test")
+        for broken in [
+            #"{"facts":[],"host":"h","subject":"s","kind":"answer"}"#,
+            #"{"facts":[{"label":"Amount","origin":"chosen","text":"x"}],"host":"h","subject":"s"}"#,
+            #"{"facts":[{"label":"Amount","origin":"site","text":"x","rows":1}],"host":"h","subject":"s"}"#,
+        ] {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(Answer.self, from: Data(broken.utf8)) }
+        }
+        let kept = #"{"host":"brook-help.threshold.test","kind":"answer","rows":[{"label":"Payment day","value":"The 1st"}],"subject":"Direct debit"}"#
+        #expect(try JSONDecoder().decode(Answer.self, from: Data(kept.utf8)).facts == [Fact("Payment day", .text("The 1st"), origin: .site)])
+    }
+
     @Test("An answer rides on the footprint, written only when there is one; the largest, with the longest briefs, fits the frame cap")
     func anAnswerRides() throws {
         var footprint = Self.footprint()

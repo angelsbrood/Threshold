@@ -11,15 +11,17 @@ public struct AuthorizationRequest: Sendable, Equatable {
     /// only where no phone is asked (the stub's checks); the phone's authorizer refuses a
     /// request without a showable one.
     public let commitment: Commitment?
-    /// The person's own content the release also carries (milestone 8, C5): a note and the
-    /// journal's summary, which the phone makes. Sorted, without repeats; empty for most asks.
-    public let content: [ReleaseContentKind]
+    /// The person's own content the release also carries (milestone 8, C5): what the commitment
+    /// has the phone make (`Commitment.made`, milestone 9, A1), such as a note and the journal's
+    /// summary. Sorted, without repeats; empty for most asks.
+    public var content: [ReleaseContentKind] {
+        Set(commitment?.made.map(\.made) ?? []).sorted()
+    }
 
-    public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil, content: some Sequence<ReleaseContentKind> = []) {
+    public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil) {
         self.endpoint = endpoint
         self.fields = Set(fields).sorted()
         self.commitment = commitment
-        self.content = Set(content).sorted()
     }
 }
 

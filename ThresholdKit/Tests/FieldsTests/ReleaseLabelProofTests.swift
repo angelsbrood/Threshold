@@ -3,8 +3,10 @@ import Fields
 import Foundation
 import Testing
 
-/// Milestone 8, B4: the release signs a line's label, which the sheet shows, only when the line
-/// has one, so every release whose lines name none signs the same bytes as before.
+/// What `threshold-release/7` signs (milestone 9, A1), pinned by bytes worked out apart from this
+/// code: a short script that follows m9-dialect5.md sections 1 and 5 alone (in the track's
+/// notes), not the Swift. A line's label (milestone 8, B4) is now its detail fact's label, the
+/// detail an option the site names.
 struct ReleaseLabelProofTests {
     static let request = UUID(uuidString: "00112233-4455-6677-8899-AABBCCDDEEFF")!
     static let profile = UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!
@@ -17,32 +19,57 @@ struct ReleaseLabelProofTests {
                          total: Commitment.Total(minorUnits: 5400, currency: "USD"))
     }
 
-    static func message(_ commitment: Commitment) -> Data {
-        ReleaseProof.message(request: request, profile: profile, nonce: nonce, endpoint: "http://shop.threshold.test", fields: [.name], fromDefault: [],
+    static func message(_ commitment: Commitment, endpoint: String = "http://shop.threshold.test", fields: [AutofillField] = [.name],
+                        fromDefault: [AutofillField] = []) -> Data {
+        ReleaseProof.message(request: request, profile: profile, nonce: nonce, endpoint: endpoint, fields: fields, fromDefault: fromDefault,
                              commitment: commitment, approvedAt: approvedAt)
     }
 
-    /// An unlabelled order's message, pinned: its SHA-256 as the proof's documented bytes give it,
-    /// worked out apart from this code, before the label.
-    @Test func anUnlabelledOrderSignsThePinnedBytes() {
+    static func sha(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// An order made by its kind: each line's name, detail, quantity and price each as a group,
+    /// then the total.
+    @Test func anOrdersMessageIsThePinnedBytes() {
         let message = Self.message(Self.order(nil))
-        #expect(message.count == 257)
-        #expect(SHA256.hash(data: message).map { String(format: "%02x", $0) }.joined() == "775da02989b54a8d54961ceb187361748589eb5c223d64db60ea0e61b4bcc212")
+        #expect(message.count == 370)
+        #expect(Self.sha(message) == "6d143da4cec1a5c262967c8e6d10795e2144f0e664b13e5822c310c4925a63d3")
+        let labelled = Self.message(Self.order("Size"))
+        #expect(labelled.count == 368)
+        #expect(Self.sha(labelled) == "f93f67e575040bcb5277cc7daa65d10303ed8fc1c3df5530f30046741a8ce5ac")
     }
 
-    /// A labelled line adds a 1 and the label, length-prefixed, after its unit price, and nothing else.
-    @Test func aLabelFollowsItsLinesUnitPrice() {
+    /// A commitment of facts alone, with labels no kind has, a site, an action and something the
+    /// phone makes: the bytes the phone signs for a site the code has never seen.
+    @Test func aCommitmentOfFactsAloneIsThePinnedBytes() {
+        let bid = Commitment(site: "Quillmoor Auctions", action: "Place bid", facts: [
+            Fact("Lot", .text("Walnut writing desk"), origin: .site),
+            Fact("Maximum bid", .money(Money(minorUnits: 6000, currency: "GBP")), origin: .chosen),
+            Fact("Bidding ends", .time(Date(timeIntervalSince1970: 1_797_613_200), zone: "Europe/London"), origin: .site),
+        ], made: [Commitment.Made("A note for the seller", .note)])
+        let message = Self.message(bid, endpoint: "http://quillmoor.threshold.test", fields: [.name, .email], fromDefault: [.email])
+        #expect(message.count == 324)
+        #expect(Self.sha(message) == "6574aadd1667e4ceff42931d65dbc2d9c253ec0deeafa0aea17f772d707cc187")
+    }
+
+    /// A labelled line's detail is an option under the site's label, where an unlabelled one is a
+    /// text under "Detail": that fact's bytes differ, and nothing else.
+    @Test func aLabelIsItsDetailFactsLabel() {
         let without = Self.message(Self.order(nil)), with = Self.message(Self.order("Size"))
-        let added = Data([1, 0, 0, 0, 4]) + Data("Size".utf8)
-        // The first line ends where the second line's role starts.
-        let second = Data([0, 0, 0, 4]) + Data("line".utf8)
-        let firstLine = without.range(of: Data("Plain white t-shirt".utf8))!
-        let end = without.range(of: second, in: firstLine.upperBound..<without.endIndex)!.lowerBound
-        #expect(with == without.prefix(upTo: end) + added + without.suffix(from: end))
+        func detail(_ label: String, type: UInt8) -> Data {
+            var bytes = Data([0, 0, 0, UInt8(label.utf8.count)])
+            bytes.append(Data(label.utf8))
+            bytes.append(contentsOf: [1, 0, 0, 0, 1, 2, type, 0, 0, 0, 1])
+            bytes.append(Data("M".utf8))
+            return bytes
+        }
+        let plain = detail("Detail", type: 1), named = detail("Size", type: 13)
+        let at = without.range(of: plain)!
+        #expect(with == without.prefix(upTo: at.lowerBound) + named + without.suffix(from: at.upperBound))
     }
 
-    /// A release signed over the label verifies only with it: an older phone's approval, made
-    /// without the label, fails closed.
+    /// A release signed over the label verifies only with it.
     @Test func aSignatureOverTheLabelVerifiesOnlyWithIt() throws {
         let key = P256.Signing.PrivateKey()
         let signature = try key.signature(for: Self.message(Self.order("Size"))).derRepresentation

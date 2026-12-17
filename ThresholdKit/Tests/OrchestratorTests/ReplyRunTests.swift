@@ -1,4 +1,5 @@
 import Foundation
+import Fields
 import Local
 @testable import Orchestrator
 import Testing
@@ -23,7 +24,10 @@ struct ReplyRunTests {
         #expect(sent.endState == .completed(reference: "3001", kind: .message), "\(report)")
         #expect(GeneralityTests.failures(report).allSatisfy { failure in GeneralityTests.environment.contains { failure.hasPrefix($0) } }, "\(report)")
         let replied = try #require(sent.replied, "\(report)")
-        #expect(sent.footprint?.replied == replied && sent.footprint?.thread == nil, "the card carries the reply's time")
+        // To the whole second: the card's status fact (milestone 9, A1).
+        let second = Date(timeIntervalSince1970: replied.timeIntervalSince1970.rounded(.down))
+        #expect(sent.footprint?.replied == second && sent.footprint?.thread == nil, "the card carries the reply's time")
+        #expect(sent.footprint?.status == [Fact("Replied", .time(second, zone: "UTC"), origin: .site)])
         #expect(report.contains("the messenger recorded the counterparty's reply ") && report.contains("the card says that it came and when, never its words"))
         #expect(!report.contains("see you soon"), "the reply's words stay in the endpoint's log")
 

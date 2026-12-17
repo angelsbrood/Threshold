@@ -183,7 +183,7 @@ public final class RunInvariants {
     /// The profiles row 15 reads from the asks: each release's delivery profile. A sign-in's ask
     /// (milestone 8, C3) names its sign-in entry, not a profile; row 8 checks it.
     static func profilesAsked(_ asked: [Authorization.Asked]) -> [UUID] {
-        asked.filter { $0.commitment.kind != .signIn }.map(\.profile)
+        asked.filter { !AutofillField.isSignIn($0.fields) }.map(\.profile)
     }
 
     /// Every frame sent to any of the run's agents, by hash, in order.

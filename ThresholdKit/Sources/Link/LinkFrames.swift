@@ -163,12 +163,13 @@ extension LinkWire {
     /// each new session while it's open. It names the delivery profile they come from, and
     /// the fields the default profile fills (`ReleaseChoice`, milestone 5, item 2). The phone
     /// shows its own label for `profile`; `label` is for the notification. `commitment` is what
-    /// the release is for, as the endpoint's threshold signal named it: the sheet shows it by
-    /// kind before Face ID, and the release's signature covers it (2026-12-08; any commitment
-    /// since milestone 6 breadth, in dialect 2; as its kind's id and typed parts since
-    /// milestone 7, B4, in dialect 3). An ask without one doesn't decode, and the phone declines
-    /// one whose kind it holds no descriptor for, or whose parts that descriptor doesn't admit
-    /// (`Commitment.isShowable`), so it never reviews a commitment it can't show.
+    /// the release is for, as the endpoint's threshold signal named it: the sheet shows it before
+    /// Face ID, and the release's signature covers it (2026-12-08; any commitment since milestone
+    /// 6 breadth, in dialect 2; as its kind's id and typed parts since milestone 7, B4, in dialect
+    /// 3; as the site's facts, with what the phone makes, since milestone 9, A1, in dialect 5).
+    /// An ask without one doesn't decode, and the phone declines one it can't show
+    /// (`Commitment.isShowable`, until C2's sheet reads facts), so it never reviews a commitment
+    /// it can't show.
     public struct AuthorizationAsk: WireFrame, Equatable {
         public static let frameType = FrameType.authorizationAsk
         public var request: UUID
@@ -183,13 +184,16 @@ extension LinkWire {
         public var nonce: Data
         public var expires: Date
         /// The person's own content the phone makes and releases with the values (milestone 8,
-        /// C5): a note and their journal's summary. Nil for none, as every earlier ask; the
-        /// signature covers the kinds.
-        public var content: [ReleaseContentKind]?
+        /// C5), a note and their journal's summary: since dialect 5, what the commitment makes
+        /// (`Commitment.made`), which the signature covers. Nil for none. Transitional: the
+        /// phone's code reads it until C2.
+        public var content: [ReleaseContentKind]? {
+            let made = Set(commitment.made.map(\.made)).sorted()
+            return made.isEmpty ? nil : made
+        }
 
         public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], profile: UUID, label: String,
-                    fromDefault: [AutofillField], commitment: Commitment, nonce: Data, expires: Date, content: [ReleaseContentKind]? = nil) {
-            self.content = content?.isEmpty == true ? nil : content
+                    fromDefault: [AutofillField], commitment: Commitment, nonce: Data, expires: Date) {
             self.request = request
             self.task = task
             self.endpoint = endpoint

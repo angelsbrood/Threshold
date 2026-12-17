@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Household
 import Local
@@ -43,7 +44,7 @@ struct RunContradictionsTests {
     @Test("A booking asks which to keep: the first kept goes to the writer, the other stays, and the card's footprint says so")
     func keepsOne() async throws {
         let (draw, asked) = try await draw(register: .booking, contradictions: true, answers: ["contradictions:first"])
-        #expect(asked == [DrawQuestion(contradictions: [[Self.id(20), Self.id(21)]], kind: "booking")])
+        #expect(asked == [DrawQuestion(contradictions: [[Self.id(20), Self.id(21)]], fields: Array(AutofillField.contact))])
         #expect(draw.notes == ["[size] My shirt and jumper size is M in most brands.", "[preference] I only book appointments in the morning."])
         #expect(draw.footprint.brief == [Self.id(1), Self.id(20)])
     }

@@ -1,3 +1,4 @@
+import CryptoKit
 import Envelope
 import Fields
 import Foundation
@@ -66,13 +67,19 @@ struct LinkFramesTests {
         let ask = LinkWire.AuthorizationAsk(request: Self.one, task: Self.two, endpoint: "http://shop.threshold.test", fields: [.email, .name],
                                             profile: Self.three, label: "Studio", fromDefault: [.email], commitment: .shirt, nonce: Data([1, 2, 3]),
                                             expires: Date(timeIntervalSinceReferenceDate: 0))
+        // Dialect 5 (milestone 9, A1): the commitment is its facts, with its kind until A5.
         #expect(try Self.body(ask)
-            == #"{"commitment":{"kind":"order","parts":[{"line":{"detail":"M","quantity":1,"unitMinor":1800,"what":"Plain white t-shirt"},"role":"line"},{"money":{"currency":"USD","minorUnits":1800},"role":"total"}]},"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["email","name"],"fromDefault":["email"],"label":"Studio","nonce":"AQID","profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
+            == #"{"commitment":{"facts":[{"group":1,"label":"Item","origin":"chosen","text":"Plain white t-shirt"},{"group":1,"label":"Detail","origin":"chosen","text":"M"},{"count":1,"group":1,"label":"Quantity","origin":"chosen"},{"group":1,"label":"Price each","money":{"currency":"USD","minorUnits":1800},"origin":"site"},{"label":"Total","money":{"currency":"USD","minorUnits":1800},"origin":"site"}],"kind":"order"},"endpoint":"http:\/\/shop.threshold.test","expires":0,"fields":["email","name"],"fromDefault":["email"],"label":"Studio","nonce":"AQID","profile":"00000000-0000-0000-0000-000000000003","request":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002"}"#)
+        #expect(ask.content == nil, "an order makes nothing")
         // An older Mac's ask, without the commitment, doesn't decode: the phone then refuses the
         // frame. Dialect 1's ask, with an order, doesn't either (milestone 6 breadth). Dialect
-        // 2's commitment, its first kinds' fields, reads as the same parts (a card kept on the
-        // phone), though a dialect-2 peer is refused at `Hello`.
+        // 4's commitment, its kind and parts, and dialect 2's, its first kinds' fields, read as
+        // the same facts (a card kept on the phone), though a peer of either is refused at
+        // `Hello`.
         var older = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(ask)) as? [String: Any])
+        #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) == ask)
+        older["commitment"] = ["kind": "order", "parts": [["role": "line", "line": ["what": "Plain white t-shirt", "detail": "M", "quantity": 1, "unitMinor": 1800]],
+                                                          ["role": "total", "money": ["currency": "USD", "minorUnits": 1800]]]]
         #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)) == ask)
         older["commitment"] = ["kind": "order", "lines": [["what": "Plain white t-shirt", "detail": "M", "quantity": 1, "unitMinor": 1800]],
                                "total": ["currency": "USD", "minorUnits": 1800]]
@@ -93,6 +100,47 @@ struct LinkFramesTests {
         #expect(try Self.body(LinkWire.AuthorizationWithdrawn(request: Self.one, because: .taskEnded))
             == #"{"because":"task-ended","request":"00000000-0000-0000-0000-000000000001"}"#)
         #expect([LinkWire.WithdrawnBecause.expired, .cancelled].map(\.rawValue) == ["expired", "cancelled"])
+    }
+
+    /// Milestone 9, A1's proof: a commitment of facts alone, with labels no test has seen and
+    /// something the phone makes, passes the Mac's tripwire, crosses the wire, decodes on the
+    /// phone as it was sent, and the phone's `/7` signature over what it decoded verifies on the
+    /// Mac against what it asked; a fact changed on the way doesn't.
+    @Test func aCommitmentWithUnseenLabelsSignsSendsDecodesAndVerifies() throws {
+        let unseen = Commitment(site: "Thistledown Kennels", action: "Reserve a run", facts: [
+            Fact("Dog's name", .text("Pickle"), origin: .entered),
+            Fact("Run size", .option("Large"), origin: .chosen),
+            Fact("Nights", .count(3), origin: .chosen),
+            Fact("Arrival window", .window(from: Date(timeIntervalSince1970: 1_797_613_200), to: Date(timeIntervalSince1970: 1_797_620_400),
+                                           zone: "Europe/Dublin"), origin: .site),
+            Fact("Weight limit", .quantity(Decimal(string: "40.5")!, unit: "kg"), origin: .site),
+            Fact("Vaccinations current", .yesNo(true), origin: .entered),
+            Fact("Deposit", .money(Money(minorUnits: 4500, currency: "EUR")), origin: .site),
+        ], made: [Commitment.Made("Anything we should know?", .note)])
+        let ask = LinkWire.AuthorizationAsk(request: Self.one, task: Self.two, endpoint: "http://thistledown.threshold.test", fields: [.email, .name, .tel],
+                                            profile: Self.three, label: "Home", fromDefault: [], commitment: unseen, nonce: Data(repeating: 5, count: 32),
+                                            expires: Date(timeIntervalSinceReferenceDate: 60))
+        #expect(LinkTripwire.profile.admits(ask) && ask.content == [.note])
+        var reader = FrameReassembler<LinkWire.FrameType>()
+        let onThePhone = try #require(try reader.feed(FrameCodec.encode(ask)).first?.decode(LinkWire.AuthorizationAsk.self))
+        #expect(onThePhone == ask && onThePhone.commitment.kind == .factsOnly)
+
+        let key = P256.Signing.PrivateKey()
+        let approvedAt = ReleaseProof.truncated(Date(timeIntervalSince1970: 1_797_000_000.25))
+        func signed(_ commitment: Commitment) throws -> Data {
+            try key.signature(for: ReleaseProof.message(request: onThePhone.request, profile: onThePhone.profile, nonce: onThePhone.nonce,
+                                                        endpoint: onThePhone.endpoint, fields: onThePhone.fields, fromDefault: onThePhone.fromDefault,
+                                                        commitment: commitment, approvedAt: approvedAt)).derRepresentation
+        }
+        func verifies(_ signature: Data) -> Bool {
+            ReleaseProof.verify(signature: signature, releaseKey: key.publicKey.x963Representation, request: ask.request, profile: ask.profile,
+                                nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields, fromDefault: ask.fromDefault, commitment: ask.commitment,
+                                approvedAt: approvedAt)
+        }
+        #expect(try verifies(signed(onThePhone.commitment)))
+        var swapped = onThePhone.commitment
+        swapped.facts[2].value = .count(4)
+        #expect(try !verifies(signed(swapped)), "a fact changed on the way")
     }
 
     /// The context's frames (milestone 5, item 2): ids, entries and labels, never a value.
@@ -123,14 +171,18 @@ struct LinkFramesTests {
             == #"{"contradictions":[["00000000-0000-0000-0000-000000000003","00000000-0000-0000-0000-000000000004"]],"expires":300,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#)
         #expect(try Self.body(LinkWire.DrawAnswer(request: Self.one, answer: Household.DrawAnswer(kept: [Self.four])))
             == #"{"allowed":[],"kept":["00000000-0000-0000-0000-000000000004"],"request":"00000000-0000-0000-0000-000000000001"}"#)
-        // Milestone 8, B3: the task's kind, written only when the Mac knows it (the bytes above
-        // don't change), and read back; a frame without it, an older Mac's, reads as nil.
-        let booking = LinkWire.DrawQuestion(request: Self.one, task: Self.two, question: Household.DrawQuestion(profiles: [Self.three], kind: "booking"),
+        // Milestone 9, A1 (dialect 5; the task's kind since milestone 8, B3): the fields the
+        // routed site will ask for, sorted, and its name, each written only when the Mac knows it
+        // (the bytes above don't change), and read back; a frame without them reads as nil.
+        let booking = LinkWire.DrawQuestion(request: Self.one, task: Self.two,
+                                            question: Household.DrawQuestion(profiles: [Self.three], fields: [.tel, .name, .email], site: "Studio Fennick"),
                                             expires: Date(timeIntervalSinceReferenceDate: 300))
         #expect(try Self.body(booking)
-            == #"{"expires":300,"kind":"booking","profiles":["00000000-0000-0000-0000-000000000003"],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#)
-        #expect(try JSONDecoder().decode(LinkWire.DrawQuestion.self, from: JSONEncoder().encode(booking)).question.kind == "booking")
-        #expect(try JSONDecoder().decode(LinkWire.DrawQuestion.self, from: Data(#"{"expires":300,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#.utf8)).kind == nil)
+            == #"{"expires":300,"fields":["email","name","tel"],"profiles":["00000000-0000-0000-0000-000000000003"],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"site":"Studio Fennick","task":"00000000-0000-0000-0000-000000000002"}"#)
+        let read = try JSONDecoder().decode(LinkWire.DrawQuestion.self, from: JSONEncoder().encode(booking)).question
+        #expect(read.fields == [.email, .name, .tel] && read.site == "Studio Fennick" && read == booking.question)
+        let without = try JSONDecoder().decode(LinkWire.DrawQuestion.self, from: Data(#"{"expires":300,"profiles":[],"request":"00000000-0000-0000-0000-000000000001","sensitive":[],"task":"00000000-0000-0000-0000-000000000002"}"#.utf8))
+        #expect(without.fields == nil && without.site == nil)
         // Milestone 6's, written only when true.
         #expect(try Self.body(LinkWire.Card(id: Self.one, revision: 3, state: .working, draw: DrawLine(drawn: [], profile: nil, stayed: 13, wentOnWithout: true)))
             == #"{"draw":{"drawn":[],"heldBack":0,"stayed":13,"wentOnWithout":true},"id":"00000000-0000-0000-0000-000000000001","revision":3,"state":"working"}"#)

@@ -8,20 +8,91 @@ import Foundation
 /// relation's check is B3's.
 ///
 /// JSON: `{"label", "relation", "values": [value, …], "source"}`, each value an object with
-/// exactly one type's key, as a fact's; the source `"ask"` or `{"entry": id}`. Any other key is
-/// refused, at every level, as a fact's are.
+/// exactly one type's key, as a fact's, or `{"clock": "16:00"}`; the source `"ask"` or
+/// `{"entry": id}`. Any other key is refused, at every level, as a fact's are.
 public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible {
     /// In the person's terms: "Maximum bid", "Time".
     public var label: String
     public var relation: Relation
-    public var values: [Fact.Value]
+    public var values: [Value]
     public var source: Source
 
-    public init(_ label: String, _ relation: Relation, _ values: [Fact.Value], source: Source) {
+    public init(_ label: String, _ relation: Relation, values: [Value], source: Source) {
         self.label = label
         self.relation = relation
         self.values = values
         self.source = source
+    }
+
+    /// Decided values of a held fact's types.
+    public init(_ label: String, _ relation: Relation, _ values: [Fact.Value], source: Source) {
+        self.init(label, relation, values: values.map(Value.held), source: source)
+    }
+
+    /// A decided value: any of a held fact's types, or a time of day with no day, which only a
+    /// person decides ("after 4 on any day next week"; milestone 9, for track B). A site never
+    /// holds a bare time of day, so it isn't one of a fact's types and the release never signs
+    /// one. JSON: a held value's object, or `{"clock": "16:00"}`.
+    public enum Value: Sendable, Hashable, Codable, CustomStringConvertible {
+        case held(Fact.Value)
+        /// A time of day, read in the held fact's zone.
+        case clock(ClockTime)
+
+        /// Its type's JSON key: a held type's, or "clock".
+        public var key: String {
+            switch self {
+            case .held(let value): value.type.key
+            case .clock: "clock"
+            }
+        }
+
+        /// Whether its type has an order: a time of day has one.
+        public var isOrdered: Bool {
+            switch self {
+            case .held(let value): value.type.isOrdered
+            case .clock: true
+            }
+        }
+
+        /// Why it isn't well formed, or nil.
+        public var problem: String? {
+            switch self {
+            case .held(let value): value.problem
+            case .clock: nil
+            }
+        }
+
+        /// As a report shows it: "$60.00", "16:00".
+        public var shown: String {
+            switch self {
+            case .held(let value): value.shown
+            case .clock(let clock): clock.description
+            }
+        }
+
+        public var description: String { shown }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try Strict.container(decoder, known: Set(Fact.ValueType.allCases.map(\.key) + ["clock"]))
+            guard container.contains(AnyKey("clock")) else {
+                self = .held(try Fact.Value.decode(from: container, path: decoder.codingPath))
+                return
+            }
+            guard container.allKeys.count == 1 else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a value holds exactly one type's key"))
+            }
+            self = .clock(try container.decode(ClockTime.self, forKey: AnyKey("clock")))
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            switch self {
+            case .held(let value):
+                try value.encode(to: encoder)
+            case .clock(let clock):
+                var container = encoder.container(keyedBy: AnyKey.self)
+                try container.encode(clock, forKey: AnyKey("clock"))
+            }
+        }
     }
 
     public enum Relation: String, Sendable, Hashable, Codable, CaseIterable {
@@ -91,30 +162,30 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
     public var problem: String? {
         if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "a decided fact with no label" }
         if let problem = values.lazy.compactMap(\.problem).first { return problem }
-        let types = Set(values.map(\.type))
+        let keys = Set(values.map(\.key))
         switch relation {
         case .equal:
             return values.count == 1 ? nil : "= takes one value"
         case .atMost, .atLeast:
-            guard values.count == 1, let type = types.first else { return "\(relation.symbol) takes one value" }
-            return type.isOrdered ? nil : "\(relation.symbol) takes a value with an order, not a \(type.key)"
+            guard values.count == 1, let value = values.first else { return "\(relation.symbol) takes one value" }
+            return value.isOrdered ? nil : "\(relation.symbol) takes a value with an order, not a \(value.key)"
         case .within:
-            if values.count == 1, let type = types.first { return [.window, .date].contains(type) ? nil : "within takes a window, a date, or two values" }
-            guard values.count == 2, types.count == 1, let type = types.first, type.isOrdered else {
+            if values.count == 1, let value = values.first { return ["window", "date"].contains(value.key) ? nil : "within takes a window, a date, or two values" }
+            guard values.count == 2, keys.count == 1, values[0].isOrdered else {
                 return "within takes a window, a date, or two values of one type with an order"
             }
             return Self.oneScale(values) ? nil : "within takes two values in one unit or currency"
         case .oneOf:
             guard !values.isEmpty else { return "one of takes one value or more" }
-            return types.count == 1 ? nil : "one of takes values of one type"
+            return keys.count == 1 ? nil : "one of takes values of one type"
         }
     }
 
     /// Whether two quantities share a unit and two amounts a currency.
-    static func oneScale(_ values: [Fact.Value]) -> Bool {
+    static func oneScale(_ values: [Value]) -> Bool {
         switch (values.first, values.last) {
-        case (.quantity(_, let a)?, .quantity(_, let b)?): a == b
-        case (.money(let a)?, .money(let b)?): a.currency == b.currency
+        case (.held(.quantity(_, let a))?, .held(.quantity(_, let b))?): a == b
+        case (.held(.money(let a))?, .held(.money(let b))?): a.currency == b.currency
         default: true
         }
     }
@@ -132,10 +203,51 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
         let container = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
         label = try container.decode(String.self, forKey: AnyKey("label"))
         relation = try container.decode(Relation.self, forKey: AnyKey("relation"))
-        values = try container.decode([Fact.Value].self, forKey: AnyKey("values"))
+        values = try container.decode([Value].self, forKey: AnyKey("values"))
         source = try container.decode(Source.self, forKey: AnyKey("source"))
         if let problem {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: problem))
         }
+    }
+}
+
+/// A time of day, in hours and minutes, with no day and no zone of its own (milestone 9, for
+/// track B): a decided fact's "after 16:00", read in the held fact's zone. JSON: "16:00".
+public struct ClockTime: Sendable, Hashable, Comparable, Codable, CustomStringConvertible {
+    /// Minutes after midnight, 0 to 1439.
+    public let minutes: Int
+
+    public init?(hour: Int, minute: Int) {
+        guard (0..<24).contains(hour), (0..<60).contains(minute) else { return nil }
+        minutes = hour * 60 + minute
+    }
+
+    /// From "HH:mm", two digits each.
+    public init?(_ text: String) {
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts.allSatisfy({ $0.count == 2 && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }),
+              let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
+        self.init(hour: hour, minute: minute)
+    }
+
+    public var hour: Int { minutes / 60 }
+    public var minute: Int { minutes % 60 }
+
+    /// "16:00".
+    public var description: String { String(format: "%02d:%02d", hour, minute) }
+
+    public static func < (a: ClockTime, b: ClockTime) -> Bool { a.minutes < b.minutes }
+
+    public init(from decoder: any Decoder) throws {
+        let text = try decoder.singleValueContainer().decode(String.self)
+        guard let clock = ClockTime(text) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a time of day is \"HH:mm\", from 00:00 to 23:59"))
+        }
+        self = clock
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(description)
     }
 }

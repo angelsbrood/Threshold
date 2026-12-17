@@ -61,6 +61,34 @@ struct ChoiceFramesTests {
         #expect(try !Self.body(notNow).contains(#""pick""#) && !Self.body(picked).contains(#""dropped""#))
     }
 
+    @Test("An option is its id, host, facts and advisories (milestone 9, A1): its old fields read back, and a key it doesn't know or a fact not the site's is refused")
+    func anOptionsFacts() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        #expect(String(decoding: try encoder.encode(Self.options[0]), as: UTF8.self)
+            == #"{"facts":[{"label":"Name","origin":"site","text":"Linen shirt, sand"},{"label":"Price","money":{"currency":"USD","minorUnits":6400},"origin":"site"},{"label":"Detail","origin":"site","text":"sizes S, M, L"}],"host":"shop.threshold.test","id":"linen-shirt-sand"}"#)
+        #expect(Self.options[0].name == "Linen shirt, sand" && Self.options[0].priceCents == 6400 && Self.options[0].detail == "sizes S, M, L")
+        #expect(Self.options[0].price == "$64.00" && Self.options[0].words == ["Linen shirt, sand"] && Self.options[2].detail == nil)
+        let showing = ChoiceShowing(site: "Ostlemere Picturehouse", startsAt: Date(timeIntervalSince1970: 1_797_613_200), format: "2D", genre: "Drama",
+                                    advisories: [.flashingLights])
+        let film = ChoiceOption(id: "frost-fair-1700", name: "The Frost Fair", priceCents: 1450, host: "ostlemere.threshold.test", showing: showing)
+        #expect(film.showing == showing && film.advisories == [.flashingLights])
+        #expect(try JSONDecoder().decode(ChoiceOption.self, from: encoder.encode(film)) == film)
+        // Facts alone, under the site's own labels.
+        let lot = ChoiceOption(id: "lot-14", host: "quillmoor.threshold.test", facts: [
+            Fact("Lot", .text("Walnut writing desk"), origin: .site), Fact("Current bid", .money(Money(minorUnits: 4800, currency: "GBP")), origin: .site),
+        ])
+        #expect(lot.words == ["Walnut writing desk"] && lot.price == "£48.00" && lot.showing == nil)
+        #expect(try JSONDecoder().decode(ChoiceOption.self, from: encoder.encode(lot)) == lot)
+        for broken in [
+            #"{"id":"a","name":"Linen shirt, sand","host":"h","facts":[]}"#,
+            #"{"id":"a","host":"h","facts":[{"label":"Name","origin":"picked","text":"x"}]}"#,
+            #"{"id":"a","host":"h"}"#,
+        ] {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(ChoiceOption.self, from: Data(broken.utf8)) }
+        }
+    }
+
     @Test("A choice keeps twelve options (milestone 8, C6), each text cut to its limit; thirteen, one twice, or a negative count doesn't decode")
     func itsLimits() throws {
         let thirteen = (0..<13).map { ChoiceOption(id: "tee-\($0)", name: "Plain tee", host: "shop.threshold.test") }

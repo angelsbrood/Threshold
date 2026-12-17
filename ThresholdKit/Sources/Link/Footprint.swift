@@ -152,12 +152,13 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// The releases that commit (milestone 8, C3): every one but a sign-in's, which only lets
     /// Threshold into the site.
     public var committed: [Release] {
-        releases.filter { $0.commitment?.kind != .signIn }
+        releases.filter { !AutofillField.isSignIn($0.fields) }
     }
 
-    /// The sign-ins' releases (C3), each to its site before the agent's first step.
+    /// The sign-ins' releases (C3), each to its site before the agent's first step: told by
+    /// their fields (milestone 9, A1).
     public var signIns: [Release] {
-        releases.filter { $0.commitment?.kind == .signIn }
+        releases.filter { AutofillField.isSignIn($0.fields) }
     }
 
     public struct Release: Sendable, Equatable, Codable {
@@ -305,10 +306,44 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// across tasks (milestone 7, A6), by id: the card's line for each ("address-and-browsing":
     /// "No one learned both your address and what you looked at."). Nil when no ledger checked.
     public var held: [String]?
+    /// The facts the site's record holds after the commit (milestone 9, A1), each with the
+    /// site's origin: a confirmation's reference, a state ("Leading" as an option), a reply's
+    /// arrival (a time under "Replied"). Nil with none.
+    public var status: [Fact]?
+    /// The decided fact the rule stopped on (B3, B4 fill it): its label and relation, never a
+    /// value, so a stopped card is worded from it. Nil when nothing stopped.
+    public var stop: Stop?
+
+    /// A decided fact that didn't hold, by its label and relation alone.
+    public struct Stop: Sendable, Equatable, Codable {
+        public var label: String
+        public var relation: DecidedFact.Relation
+
+        public init(label: String, relation: DecidedFact.Relation) {
+            self.label = label
+            self.relation = relation
+        }
+    }
+
+    /// A reply's arrival, as a status fact's label.
+    public static let repliedLabel = "Replied"
+
     /// When the counterparty replied to the message the task sent (milestone 7, A7), from the
     /// messenger's own log: that a reply came and when, never its words (decision 4). Nil
-    /// without one.
-    public var replied: Date?
+    /// without one. Transitional (until C2 reads `status`): the "Replied" status fact, set or read.
+    public var replied: Date? {
+        get {
+            status?.lazy.compactMap { fact -> Date? in
+                guard fact.label == Self.repliedLabel, case .time(let date, _) = fact.value else { return nil }
+                return date
+            }.first
+        }
+        set {
+            var facts = (status ?? []).filter { $0.label != Self.repliedLabel }
+            if let newValue { facts.append(Fact(Self.repliedLabel, .time(Date(timeIntervalSince1970: newValue.timeIntervalSince1970.rounded(.down)), zone: "UTC"), origin: .site)) }
+            status = facts.isEmpty ? nil : facts
+        }
+    }
     /// The task this one replied on (A7), so its card can say which. Nil for a first turn.
     public var thread: UUID?
 
@@ -345,7 +380,10 @@ public struct Footprint: Sendable, Equatable, Codable {
     /// outline in listed words only; nil for a run not outlined.
     public var outlinePages: Int?
 
-    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, replied, thread, outlinePages }
+    private enum CodingKeys: String, CodingKey { case agents, draw, grants, releases, pushes, roomErased, checksPassed, answer, choice, held, status, stop, thread, outlinePages }
+
+    /// A card kept from dialect 4: the reply's time alone.
+    private enum KeptKeys: String, CodingKey { case replied }
 
     /// A kind of push this build doesn't know is left out, not a card that fails to decode: the
     /// phone keeps a card a newer Mac sends.
@@ -361,7 +399,11 @@ public struct Footprint: Sendable, Equatable, Codable {
         answer = try container.decodeIfPresent(Answer.self, forKey: .answer)
         choice = try container.decodeIfPresent(Choice.self, forKey: .choice)
         held = try container.decodeIfPresent([String].self, forKey: .held)
-        replied = try container.decodeIfPresent(Date.self, forKey: .replied)
+        status = try container.decodeIfPresent([Fact].self, forKey: .status)
+        stop = try container.decodeIfPresent(Stop.self, forKey: .stop)
+        if status == nil, let replied = try decoder.container(keyedBy: KeptKeys.self).decodeIfPresent(Date.self, forKey: .replied) {
+            self.replied = replied
+        }
         thread = try container.decodeIfPresent(UUID.self, forKey: .thread)
         outlinePages = try container.decodeIfPresent(Int.self, forKey: .outlinePages)
     }

@@ -27,13 +27,14 @@ struct ProfileDetailsTests {
         #expect(ProfileDetails(fields: nil) == .delivery)
     }
 
-    /// Milestone 9, A1: a sign-in by its fields alone: all a sign-in's, one the current password.
+    /// Milestone 9, A1: a sign-in by its fields alone: all a sign-in's, one a secret (the
+    /// current password, or a one-time code on a sign-in's second page).
     @Test func aSignInIsKnownByItsFields() {
         #expect(AutofillField.isSignIn([.username, .currentPassword]))
         #expect(AutofillField.isSignIn([.currentPassword]))
+        #expect(AutofillField.isSignIn([.oneTimeCode]), "a sign-in's second page")
         #expect(AutofillField.isSignIn([.username, .currentPassword, .oneTimeCode]))
-        #expect(!AutofillField.isSignIn([.username]), "no password")
-        #expect(!AutofillField.isSignIn([.oneTimeCode]), "no password")
+        #expect(!AutofillField.isSignIn([.username]), "no secret")
         #expect(!AutofillField.isSignIn([.username, .currentPassword, .email]), "a field no sign-in has")
         #expect(!AutofillField.isSignIn([]))
     }

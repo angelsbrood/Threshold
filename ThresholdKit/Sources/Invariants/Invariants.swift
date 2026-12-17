@@ -403,7 +403,7 @@ public enum Checks {
             }
             if !ReleaseProof.verify(signature: proof.signature, releaseKey: releaseKey, request: proof.request, profile: approval.profile,
                                     nonce: proof.nonce, endpoint: approval.endpoint, fields: approval.fields, fromDefault: approval.fromDefault,
-                                    commitment: commitment, approvedAt: approval.approvedAt, content: approval.content ?? []) {
+                                    commitment: commitment, approvedAt: approval.approvedAt) {
                 violations.append("\(which)'s signature isn't the paired release key's over its ask")
             }
         }
@@ -419,9 +419,9 @@ public enum Checks {
         var violations: [String] = []
         for (index, approval) in approvals.enumerated() {
             let which = "sign-in \(index + 1)"
-            if approval.commitment?.kind != .signIn { violations.append("\(which) was released as \(approval.commitment?.kind.article ?? "no commitment"), not a sign-in") }
-            if !Set(approval.fields).isSubset(of: AutofillField.signIn) || approval.fields.isEmpty || !approval.fromDefault.isEmpty {
-                violations.append("\(which) released fields beyond a sign-in's: \(approval.fields.map(\.rawValue))")
+            if approval.commitment == nil { violations.append("\(which) was released with no commitment shown") }
+            if !AutofillField.isSignIn(approval.fields) || !approval.fromDefault.isEmpty {
+                violations.append("\(which) released fields that aren't a sign-in's: \(approval.fields.map(\.rawValue))")
             }
             if approval.endpoint != origin { violations.append("\(which) was for \(approval.endpoint), not the site's \(origin)") }
         }

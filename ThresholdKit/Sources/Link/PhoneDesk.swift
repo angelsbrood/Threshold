@@ -275,8 +275,8 @@ public actor PhoneDesk {
     /// Answers an open ask with the approved values, from `profile` with `fromDefault` from
     /// the default's. Item 6 makes the signature, over both.
     ///
-    /// With `content`, the person's own note and summary the ask named (milestone 8, C5), which
-    /// the signature covers by kind.
+    /// With `content`, the person's own note and summary the ask's commitment makes (milestone 8,
+    /// C5), which the signature covers by its label and kind (`Commitment.made`, milestone 9, A1).
     public func release(_ request: UUID, profile: UUID, fromDefault: [AutofillField], approvedAt: Date, signature: Data,
                         values: [LinkWire.ReleasedValue], content: [ReleasedContent] = []) throws {
         let current = try answering(request)

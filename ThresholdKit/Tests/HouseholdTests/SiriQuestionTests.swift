@@ -17,8 +17,10 @@ struct SiriQuestionTests {
         let answer = asked.answer(asked.choices[1])
         #expect(answer == DrawAnswer(profile: Self.home))
         #expect(DrawQuestion(profiles: [Self.studio, Self.home]).admits(answer))
-        // The task's kind goes with it, for the words (milestone 8, B3).
-        #expect(asked.kind == nil && SiriQuestion(DrawQuestion(profiles: [Self.studio], kind: "booking"), labels: Self.labels)?.kind == "booking")
+        // The fields the site will ask for go with it, for the words (milestone 8, B3; fields
+        // since milestone 9, A1).
+        #expect(asked.fields == nil
+            && SiriQuestion(DrawQuestion(profiles: [Self.studio], fields: [.name, .email]), labels: Self.labels)?.fields == [.email, .name])
     }
 
     @Test func aMissingDetailAloneGoesOnWithAnEmptyAnswer() throws {

@@ -45,20 +45,20 @@ enum RunVisit {
         return result
     }
 
-    /// The words of a visit no frame sent to the agent may show (C5): the reason, the doctor, the
-    /// focus and the clinic as the commitment names them, the time as the site states it, and
-    /// the journal's own words.
-    static func frameWords(_ visit: Commitment, timeZone: TimeZone) -> [String] {
+    /// The words of a commitment no frame sent to the agent may show (C5): each of its facts'
+    /// words (a visit's reason, doctor, focus and clinic), a time as the site states it, and the
+    /// journal's own words. Read from the facts under any labels (milestone 9, A1), so a new
+    /// domain's commitment needs no code here.
+    static func frameWords(_ commitment: Commitment, timeZone: TimeZone) -> [String] {
         let clock = DateFormatter()
         clock.locale = Locale(identifier: "en_US_POSIX")
         clock.timeZone = timeZone
         clock.dateFormat = "h:mm a"
-        let named: [String] = visit.parts.compactMap { part in
-            switch part.value {
-            case .line(let line): line.what
-            case .text(let words), .party(let words): words
-            case .time(let interval): clock.string(from: interval.start)
-            default: nil
+        let named: [String] = commitment.facts.compactMap { fact in
+            switch fact.value {
+            case .time(let at, _): clock.string(from: at)
+            case .window(let from, _, _): clock.string(from: from)
+            default: fact.value.words
             }
         }
         return named + journalWords

@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 
 /// The part of a draw question Siri may ask, for a task sent by Siri (milestone 6; the person,
@@ -19,8 +20,9 @@ public struct SiriQuestion: Sendable, Equatable {
     public let missing: Bool
     /// The detail is a date the calendar didn't give (milestone 6 grants, item 6).
     public let missingDate: Bool
-    /// The task's kind, as its id, for the words of which profile to use (milestone 8, B3).
-    public let kind: String?
+    /// The fields the routed site will ask for, for the words of which profile to use (milestone
+    /// 9, A1; the kind's id before).
+    public let fields: [AutofillField]?
 
     /// `labels` are this iPhone's, by profile id.
     public init?(_ question: DrawQuestion, labels: [UUID: String]) {
@@ -36,7 +38,7 @@ public struct SiriQuestion: Sendable, Equatable {
         self.choices = choices
         missing = question.missing
         missingDate = question.missingDate
-        kind = question.kind
+        fields = question.fields
     }
 
     /// The answer for choosing `choice`, or, for a missing detail alone, for going on without it.

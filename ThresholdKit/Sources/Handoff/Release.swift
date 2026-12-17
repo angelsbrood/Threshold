@@ -197,7 +197,7 @@ public final class StubAuthorizer: Authorizer {
     /// sign-in, from the entry `entry`, marked as the stub's. It isn't among `approvals`, which
     /// are the handoff's.
     public func authorizeSignIn(_ request: AuthorizationRequest, entry: UUID, values: [AutofillField: String]) throws -> Release {
-        guard request.commitment?.kind == .signIn, !request.fields.isEmpty, Set(request.fields).isSubset(of: AutofillField.signIn) else {
+        guard request.commitment != nil, AutofillField.isSignIn(request.fields) else {
             throw AuthorizationError.noCommitment
         }
         let missing = request.fields.filter { values[$0] == nil }

@@ -469,8 +469,7 @@ final class Fixture {
                 return
             }
             do {
-                let answer = try await run.ask(endpoint: endpoint, fields: release.fields, choice: choice, fromDefault: fromDefault, commitment: order,
-                                               content: [])
+                let answer = try await run.ask(endpoint: endpoint, fields: release.fields, choice: choice, fromDefault: fromDefault, commitment: order)
                 try? await Task.sleep(for: .milliseconds(300))
                 await run.cleared(answer.ask.request, held: .milliseconds(300))
                 release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.fields,
@@ -641,11 +640,9 @@ final class Fixture {
             await run.update(.failed, detail: "the fixture's fields can't be answered", reason: .formRefused)
             return
         }
-        // The person's own content its kind carries, as the Mac's ask names it: a visit's note and
-        // summary (C5).
-        let content = CommitmentKinds.descriptor(endpoint.commitment.kind)?.content ?? []
-        let ask = { try await run.ask(endpoint: endpoint.url, fields: fields, choice: choice, fromDefault: fromDefault, commitment: endpoint.commitment,
-                                      content: content) }
+        // The person's own content the commitment makes, a visit's note and summary (C5), rides
+        // in the commitment (milestone 9, A1).
+        let ask = { try await run.ask(endpoint: endpoint.url, fields: fields, choice: choice, fromDefault: fromDefault, commitment: endpoint.commitment) }
         if withdraws {
             // Not awaited: the runner returns, and the desk withdraws what it left open.
             Task { _ = try? await ask() }

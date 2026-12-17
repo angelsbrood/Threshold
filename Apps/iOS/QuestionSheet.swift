@@ -149,7 +149,7 @@ struct QuestionSheet: View {
         }
         switch needs {
         case (true, true): return LocalizedStringResource("A few questions", comment: "The question sheet's title when it asks about the profile and notes.")
-        case (true, false): return ProfileDetails(kind: question.kind).question
+        case (true, false): return ProfileDetails(fields: question.fields).question
         case (false, true):
             return question.sensitive.count == 1
                 ? LocalizedStringResource("Can Threshold use this note?", comment: "The question sheet's title when it asks about one note marked to ask first.")
@@ -196,12 +196,12 @@ struct QuestionSheet: View {
             }
         } header: {
             if needs.notes {
-                Text(ProfileDetails(kind: question.kind).heading)
+                Text(ProfileDetails(fields: question.fields).heading)
                     .font(.subheadline.weight(.semibold))
             }
         } footer: {
             // What the profile gives, by the task's kind (milestone 8, B3).
-            Text(ProfileDetails(kind: question.kind).footer(fallback ?? String(localized: "Your default profile")))
+            Text(ProfileDetails(fields: question.fields).footer(fallback ?? String(localized: "Your default profile")))
         }
     }
 

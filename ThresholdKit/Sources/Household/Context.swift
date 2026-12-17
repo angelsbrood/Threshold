@@ -176,20 +176,23 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
     /// breadth's follow-up, `DrawRules.contradictions`), in groups: the person keeps one entry
     /// of each group, or none, and the rest play no part in the task.
     public var contradictions: [[UUID]]
-    /// The task's kind of commitment, as its id ("order", "booking"…), so the phone words which
-    /// profile to use by what the kind fills: where an order goes, whose details a booking
-    /// carries (milestone 8, B3). A fixed word, never the person's. Nil reads as the shop's,
-    /// whose question named no kind.
-    public var kind: String?
+    /// The autocomplete fields the routed site's record will ask for (milestone 9, A1, dialect
+    /// 5), so the phone words which profile to use by what it'll give: an address, a card,
+    /// contact details (`ProfileDetails(fields:)`). Field names, never a value. Nil when the Mac
+    /// doesn't know them, which reads as the shop's.
+    public var fields: [AutofillField]?
+    /// The routed site's name, when the Mac knows it (dialect 5). Nil otherwise.
+    public var site: String?
 
     public init(profiles: [UUID] = [], sensitive: [UUID] = [], missing: Bool = false, missingDate: Bool = false, contradictions: [[UUID]] = [],
-                kind: String? = nil) {
+                fields: [AutofillField]? = nil, site: String? = nil) {
         self.profiles = profiles
         self.sensitive = sensitive
         self.missing = missing || missingDate
         self.missingDate = missingDate
         self.contradictions = contradictions
-        self.kind = kind
+        self.fields = fields.map { Set($0).sorted() }
+        self.site = site
     }
 
     /// True if there's nothing to ask.
@@ -197,9 +200,9 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
         profiles.isEmpty && sensitive.isEmpty && !missing && contradictions.isEmpty
     }
 
-    // `missing`, `date`, `contradictions` and `kind` are written only when there are some, so
-    // item 2's questions read and write as they did.
-    private enum CodingKeys: String, CodingKey { case profiles, sensitive, missing, date, contradictions, kind }
+    // `missing`, `date`, `contradictions`, `fields` and `site` are written only when there are
+    // some, so item 2's questions read and write as they did.
+    private enum CodingKeys: String, CodingKey { case profiles, sensitive, missing, date, contradictions, fields, site }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -208,7 +211,8 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
         missingDate = try container.decodeIfPresent(Bool.self, forKey: .date) ?? false
         missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? missingDate
         contradictions = try container.decodeIfPresent([[UUID]].self, forKey: .contradictions) ?? []
-        kind = try container.decodeIfPresent(String.self, forKey: .kind)
+        fields = try container.decodeIfPresent([AutofillField].self, forKey: .fields)
+        site = try container.decodeIfPresent(String.self, forKey: .site)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -218,7 +222,8 @@ public struct DrawQuestion: Sendable, Equatable, Codable {
         if missing { try container.encode(true, forKey: .missing) }
         if missingDate { try container.encode(true, forKey: .date) }
         if !contradictions.isEmpty { try container.encode(contradictions, forKey: .contradictions) }
-        try container.encodeIfPresent(kind, forKey: .kind)
+        try container.encodeIfPresent(fields, forKey: .fields)
+        try container.encodeIfPresent(site, forKey: .site)
     }
 
     /// True if `answer` answers it: a profile it offered (none if it offered none), only

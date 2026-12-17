@@ -382,7 +382,7 @@ public final class Filler {
 
         let content = contentControls(form)
         do {
-            return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: commitment, content: content.map(\.kind))) { release in
+            return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: Self.making(commitment, content.map(\.kind)))) { release in
                 self.release = release
                 var approved = entry(.authorization)
                 approved.fields = release.authorization.fields
@@ -481,11 +481,19 @@ public final class Filler {
         HandoffLog.Entry(stage: stage, time: now())
     }
 
-    /// The person's own content the commitment's kind takes (C5), and the form's control for each:
-    /// its one shown note box for the note, its one shown file control for the summary. None
-    /// for a kind that takes none, which is every kind but a visit's.
+    /// The commitment the phone is asked to approve: what it makes (C5) only what the form has a
+    /// control for, so what's signed is exactly what's made and put in (milestone 9, A1).
+    static func making(_ commitment: Commitment?, _ kinds: [ReleaseContentKind]) -> Commitment? {
+        guard var asked = commitment else { return nil }
+        asked.made.removeAll { !kinds.contains($0.made) }
+        return asked
+    }
+
+    /// The person's own content the commitment has the phone make (C5; `Commitment.made` since
+    /// milestone 9, A1), and the form's control for each: its one shown note box for the note,
+    /// its one shown file control for the summary. None for a commitment that makes none.
     func contentControls(_ form: PageForm) -> [(kind: ReleaseContentKind, control: FormControl)] {
-        let kinds = commitment?.kind.descriptor?.content ?? []
+        let kinds = commitment?.made.map(\.made) ?? []
         guard !kinds.isEmpty else { return [] }
         let boxes = form.controls.filter { $0.type == "textarea" && $0.isShown }
         let files = form.controls.filter { $0.type == "file" && $0.isShown }

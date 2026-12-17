@@ -10,10 +10,18 @@ struct ReleaseContentTests {
     static let note = ReleasedContent(kind: .note, text: "Headaches on about 6 days a month.")
     static let summary = ReleasedContent(kind: .summary, text: "Headache days: about 6 a month\n", fileName: "headache-summary.txt", fileType: "text/plain")
 
+    /// An ask whose commitment has the phone make `kinds` (since milestone 9, A1, what an ask's
+    /// content is), each under a label of the site's.
+    static func asking(_ kinds: ReleaseContentKind...) -> AuthorizationRequest {
+        let visit = Commitment(site: "Ferrowyn Clinic", action: "Book", facts: [Fact("Reason", .option("New concern"), origin: .chosen)],
+                               made: kinds.map { Commitment.Made("Your \($0.rawValue)", $0) })
+        return AuthorizationRequest(endpoint: "http://ferrowyn.test", fields: [.tel], commitment: visit)
+    }
+
     @Test func theStubReleasesWhatTheAskNamesAndTheReleaseDropsItWhenCleared() async throws {
         let stub = StubAuthorizer()
         stub.content = [Self.note, Self.summary]
-        let release = try await stub.authorize(AuthorizationRequest(endpoint: "http://ferrowyn.test", fields: [.tel], content: [.summary]))
+        let release = try await stub.authorize(Self.asking(.summary))
         #expect(release.authorization.content == [.summary])
         #expect(release.content(.summary) == Self.summary && release.content(.note) == nil)
         release.clear()
@@ -26,7 +34,7 @@ struct ReleaseContentTests {
         let plain = try await stub.authorize(AuthorizationRequest(endpoint: "http://ferrowyn.test", fields: [.tel]))
         #expect(plain.authorization.content == nil && plain.content(.note) == nil)
         await #expect(throws: (any Error).self) {
-            _ = try await stub.authorize(AuthorizationRequest(endpoint: "http://ferrowyn.test", fields: [.tel], content: [.note, .summary]))
+            _ = try await stub.authorize(Self.asking(.note, .summary))
         }
         #expect(stub.approvals.count == 1)
     }
@@ -37,7 +45,7 @@ struct ReleaseContentTests {
         var held: Release?
         struct Stop: Error {}
         await #expect(throws: Stop.self) {
-            try await stub.withRelease(AuthorizationRequest(endpoint: "http://ferrowyn.test", fields: [.tel], content: [.note])) { release in
+            try await stub.withRelease(Self.asking(.note)) { release in
                 held = release
                 #expect(release.content(.note) != nil)
                 throw Stop()

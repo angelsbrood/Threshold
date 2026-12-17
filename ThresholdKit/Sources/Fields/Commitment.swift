@@ -55,6 +55,10 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         public static let signIn: Kind = "signIn"
         /// A visit booked on a patient portal behind an outline (milestone 8, C5).
         public static let visit: Kind = "visit"
+        /// No kind (milestone 9, A1, until A5 takes the kinds away): a commitment of facts alone,
+        /// as a site's record holds it. It has no descriptor, so the sheet before C2's doesn't
+        /// show it, and the phone declines it, failing closed.
+        public static let factsOnly: Kind = ""
 
         /// Its registered descriptor, or nil.
         public var descriptor: CommitmentKind? { CommitmentKinds.descriptor(self) }
@@ -239,12 +243,44 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         }
     }
 
-    /// The kind a kind path made it as. Transitional (milestone 9, A1 to A5): it says how the
-    /// facts read as parts.
+    /// The kind a kind path made it as, or `factsOnly`. Transitional (milestone 9, A1 to A5): it
+    /// says how the facts read as parts, and isn't signed.
     public var kind: Kind
+    /// The site's name, as its record holds it: "Quillmoor Auctions". Nil when it names none.
+    public var site: String?
+    /// The site's own words for the act that commits, as its button says: "Place bid". Nil when
+    /// it names none.
+    public var action: String?
     /// The site's facts, in the site's order (milestone 9, A1): the one stored truth, which the
     /// sheet shows and the release signs.
     public var facts: [Fact]
+    /// What the phone makes from a grant and puts into the site's form (milestone 8, C5's note
+    /// and journal summary), each under the site's label for it: signed as what it is, its words
+    /// never in the commitment. Empty for most.
+    public var made: [Made]
+
+    /// One thing the phone makes for the site's form: the site's label for it, and which of the
+    /// things the phone can make it is (`ReleaseContentKind`, a closed set as the value types are).
+    public struct Made: Sendable, Hashable, Codable {
+        public var label: String
+        public var made: ReleaseContentKind
+
+        public init(_ label: String, _ made: ReleaseContentKind) {
+            self.label = label
+            self.made = made
+        }
+
+        private enum CodingKeys: String, CodingKey, CaseIterable { case label, made }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try Strict.container(decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
+            label = try container.decode(String.self, forKey: AnyKey("label"))
+            made = try container.decode(ReleaseContentKind.self, forKey: AnyKey("made"))
+            if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a made thing with no label"))
+            }
+        }
+    }
 
     /// Its parts, in the order the endpoint gave them: the facts read through the kind
     /// (`CommitmentParts`, transitional); setting them rewrites the facts.
@@ -253,9 +289,20 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         set { facts = CommitmentParts.facts(newValue, kind: kind) }
     }
 
+    /// A kind path's commitment: its parts kept as facts, and what its kind has the phone make.
     public init(kind: Kind, parts: [Part]) {
         self.kind = kind
         facts = CommitmentParts.facts(parts, kind: kind)
+        made = CommitmentParts.made(kind)
+    }
+
+    /// A commitment of facts alone, as a site's record holds them (milestone 9, A1): no kind.
+    public init(site: String? = nil, action: String? = nil, facts: [Fact], made: [Made] = []) {
+        kind = .factsOnly
+        self.site = site
+        self.action = action
+        self.facts = facts
+        self.made = made
     }
 
     /// The first kinds' commitment, its parts in their roles' order: lines, time, place,
@@ -340,16 +387,35 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
 
     // MARK: - Coding
 
-    private enum CodingKeys: String, CodingKey {
+    /// Dialects 3 and 4's keys, and before B4 the first kinds' fields: a card kept on the phone,
+    /// a run's log.
+    private enum LegacyKeys: String, CodingKey {
         case kind, parts
-        // Before B4: the first kinds' fields.
         case lines, when, at, to, text, total
     }
 
-    /// Reads a commitment as B4 writes it, its kind and parts, or as milestone 6 breadth wrote
-    /// it, its kind and fields (a card kept on the phone, a run's log), into the same parts.
+    /// Dialect 5's keys (milestone 9, A1).
+    private static let keys: Set<String> = ["kind", "site", "action", "facts", "made"]
+
+    /// Reads a commitment as dialect 5 writes it, its facts: any other key is refused with its
+    /// path, and so is a released value, which only a site's record holds after the release. Or
+    /// as earlier dialects wrote it, its kind and parts (milestone 7, B4) or its kind's fields
+    /// (milestone 6 breadth), into facts through the kind.
     public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if try decoder.container(keyedBy: AnyKey.self).contains(AnyKey("facts")) {
+            let container = try Strict.container(decoder, known: Self.keys)
+            let facts = try container.decode([Fact].self, forKey: AnyKey("facts"))
+            if let index = facts.firstIndex(where: { $0.origin == .released }) {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [AnyKey("facts")],
+                                                        debugDescription: "facts[\(index)] was released: a commitment holds no released value"))
+            }
+            self.init(site: try container.decodeIfPresent(String.self, forKey: AnyKey("site")),
+                      action: try container.decodeIfPresent(String.self, forKey: AnyKey("action")), facts: facts,
+                      made: try container.decodeIfPresent([Made].self, forKey: AnyKey("made")) ?? [])
+            kind = try container.decodeIfPresent(Kind.self, forKey: AnyKey("kind")) ?? .factsOnly
+            return
+        }
+        let container = try decoder.container(keyedBy: LegacyKeys.self)
         let kind = try container.decode(Kind.self, forKey: .kind)
         if let parts = try container.decodeIfPresent([Part].self, forKey: .parts) {
             self.init(kind: kind, parts: parts)
@@ -361,10 +427,15 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         }
     }
 
+    /// Dialect 5's form: the kind while it has one (until A5), the site and its action when they're
+    /// named, the facts, and what's made when there is something.
     public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(kind, forKey: .kind)
-        try container.encode(parts, forKey: .parts)
+        var container = encoder.container(keyedBy: AnyKey.self)
+        if kind != .factsOnly { try container.encode(kind, forKey: AnyKey("kind")) }
+        try container.encodeIfPresent(site, forKey: AnyKey("site"))
+        try container.encodeIfPresent(action, forKey: AnyKey("action"))
+        try container.encode(facts, forKey: AnyKey("facts"))
+        if !made.isEmpty { try container.encode(made, forKey: AnyKey("made")) }
     }
 
     // MARK: - Through the kind's descriptor
@@ -389,10 +460,13 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
 
     /// Why `held`, the commitment as the endpoint holds or took it, isn't this one, or nil when
     /// it is: the same kind, the same lines (names, details, quantities, unit prices and details'
-    /// labels) in the same order, the same other parts, and the same total when this one has one.
-    /// The one rule for the handoff's stop and the report's check (2026-12-08). The person's own
-    /// words (a message's text) are never quoted.
+    /// labels) in the same order, the same other parts, and the same total when this one has one;
+    /// then every fact, by its label, group and value, so a fact on one side only is a difference
+    /// (milestone 9, A1: the planner's review of the audit). The one rule for the handoff's stop
+    /// and the report's check (2026-12-08). The person's own words (a message's text) are never
+    /// quoted.
     public func mismatch(_ held: Commitment) -> String? {
+        if kind == .factsOnly || held.kind == .factsOnly { return Self.mismatch(facts: facts, held: held.facts) }
         let descriptor = kind.descriptor
         let party = descriptor?.words.holder ?? "the endpoint's"
         guard held.kind == kind else { return "\(party) was \(held.kind.article), not \(kind.article)" }
@@ -432,20 +506,48 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         if let total, held.total != total {
             return "\(party) total was " + (held.total.map { $0.shown(locale: Locale(identifier: "en_US")) } ?? "none")
         }
-        return nil
+        return Self.mismatch(facts: facts, held: held.facts)
+    }
+
+    /// Why `held`'s facts aren't `facts` (milestone 9, A1), or nil when they are: the first fact
+    /// either holds that the other doesn't, by its label, group and value (its origin is where it
+    /// came from, not what it says), in the site's order; a text typed into the site by its
+    /// length, never its words.
+    static func mismatch(facts: [Fact], held: [Fact]) -> String? {
+        struct Said: Equatable {
+            var label: String
+            var group: Int?
+            var value: Fact.Value
+        }
+        let mine = facts.map { Said(label: $0.label, group: $0.group, value: $0.value) }
+        let theirs = held.map { Said(label: $0.label, group: $0.group, value: $0.value) }
+        guard mine != theirs else { return nil }
+        if let index = theirs.firstIndex(where: { !mine.contains($0) }) {
+            let fact = held[index]
+            let value = fact.isQuotable ? fact.value.shown : "another, of \(fact.value.words?.count ?? 0) characters"
+            return "the site's \(fact.label) was \(value)"
+        }
+        if let index = mine.firstIndex(where: { !theirs.contains($0) }) {
+            return "the site's record has no \(facts[index].label)"
+        }
+        return "the site's facts were in another order"
     }
 
     /// The commitment in a report's words, never the person's own words:
     /// - "Plain white t-shirt M ×1, total $18.00";
     /// - "Haircut, 2026-12-10 09:00–09:30 UTC, at Studio Fennick, total $40.00";
-    /// - "a message to Ash, 42 characters".
-    public var description: String { described(time: Self.shown) }
+    /// - "a message to Ash, 42 characters";
+    /// - of facts alone (milestone 9, A1), each as "label: value", a typed text by its length:
+    ///   "Lot: Walnut writing desk, Maximum bid: $60.00".
+    public var description: String {
+        kind == .factsOnly ? facts.map(\.description).joined(separator: ", ") : described(time: Self.shown)
+    }
 
     /// The commitment as `description` gives it, with its times as a page shows them in
     /// `timeZone`, "Thursday 10 December 2026, 12:00–12:30" (milestone 8, A3: the judge's typed
     /// lines, read beside a page whose times are the site's own).
     public func described(in timeZone: TimeZone) -> String {
-        described { Self.shown($0, in: timeZone) }
+        kind == .factsOnly ? description : described { Self.shown($0, in: timeZone) }
     }
 
     private func described(time: (DateInterval) -> String) -> String {

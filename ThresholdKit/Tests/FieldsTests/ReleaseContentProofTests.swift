@@ -3,8 +3,10 @@ import Fields
 import Foundation
 import Testing
 
-/// The person's own content in a release (milestone 8, C5): the ask names its kinds, the proof
-/// covers them when there are any, and an ask without them signs the same bytes as before.
+/// The person's own content in a release (milestone 8, C5): since `threshold-release/7`
+/// (milestone 9, A1) what the commitment has the phone make, each under the site's label, signed
+/// with the commitment's facts and never its words; a commitment that makes nothing signs a count
+/// of none.
 struct ReleaseContentProofTests {
     static let request = UUID(uuidString: "00112233-4455-6677-8899-AABBCCDDEEFF")!
     static let profile = UUID(uuidString: "5EED0000-0000-4000-8000-000000000002")!
@@ -17,44 +19,59 @@ struct ReleaseContentProofTests {
         Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
     ])
 
-    static func message(_ content: [ReleaseContentKind]) -> Data {
+    static func visit(making made: [Commitment.Made]) -> Commitment {
+        var visit = visit
+        visit.made = made
+        return visit
+    }
+
+    static func message(_ made: [Commitment.Made]) -> Data {
         ReleaseProof.message(request: request, profile: profile, nonce: nonce, endpoint: "http://ferrowyn.test", fields: [.tel], fromDefault: [],
-                             commitment: visit, approvedAt: approvedAt, content: content)
+                             commitment: visit(making: made), approvedAt: approvedAt)
     }
 
-    @Test func anAskWithoutContentSignsTheSameBytesAsBefore() {
-        let before = ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "http://ferrowyn.test", fields: [.tel],
-                                          fromDefault: [], commitment: Self.visit, approvedAt: Self.approvedAt)
-        #expect(Self.message([]) == before)
+    static let asked = [Commitment.Made("A note for the clinic", .note), Commitment.Made("Attach a file", .summary)]
+
+    @Test func aVisitMadeByItsKindMakesTheNoteAndSummary() {
+        #expect(Self.visit.made == [Commitment.Made("Note", .note), Commitment.Made("Summary", .summary)])
+        #expect(AuthorizationRequest(endpoint: "http://ferrowyn.test", fields: [.tel], commitment: Self.visit).content == [.note, .summary])
     }
 
-    @Test func theContentsKindsFollowTheTimeSortedAndOnce() {
-        let without = Self.message([])
-        let with = Self.message([.summary, .note, .summary])
-        #expect(with.prefix(without.count) == without)
-        var tail = Data([0, 0, 0, 2])
-        tail += [0, 0, 0, 4] + Data("note".utf8)
-        tail += [0, 0, 0, 7] + Data("summary".utf8)
-        #expect(with.dropFirst(without.count) == tail)
-        // Never the words: the message is the same whatever the note says.
-        #expect(Self.message([.note]) != Self.message([.summary]))
+    @Test func whatsMadeFollowsTheFactsEachUnderItsLabel() {
+        let none = Self.message([])
+        let made = Self.message(Self.asked)
+        // Both end with the made count, its pieces, and the time's 8 bytes.
+        let shared = none.count - 4 - 8
+        #expect(made.prefix(shared) == none.prefix(shared))
+        #expect(none.dropFirst(shared).prefix(4) == Data([0, 0, 0, 0]))
+        var pieces = Data([0, 0, 0, 2])
+        pieces += [0, 0, 0, 21] + Data("A note for the clinic".utf8) + [0, 0, 0, 4] + Data("note".utf8)
+        pieces += [0, 0, 0, 13] + Data("Attach a file".utf8) + [0, 0, 0, 7] + Data("summary".utf8)
+        #expect(made.dropFirst(shared).dropLast(8) == pieces)
+        #expect(made.suffix(8) == none.suffix(8))
+        // The site's label is signed, and the order the site gives.
+        #expect(Self.message([Commitment.Made("Your note", .note)]) != Self.message([Commitment.Made("A note", .note)]))
+        #expect(Self.message(Self.asked) != Self.message(Self.asked.reversed()))
+        #expect(Self.message([Commitment.Made("Note", .note)]) != Self.message([Commitment.Made("Note", .summary)]))
     }
 
-    @Test func aSignatureOverTheKindsVerifiesOnlyWithThoseKinds() throws {
+    @Test func aSignatureOverWhatsMadeVerifiesOnlyWithIt() throws {
         let key = P256.Signing.PrivateKey()
-        let signature = try key.signature(for: Self.message([.note, .summary])).derRepresentation
-        func verify(_ content: [ReleaseContentKind]) -> Bool {
+        let signature = try key.signature(for: Self.message(Self.asked)).derRepresentation
+        func verify(_ made: [Commitment.Made]) -> Bool {
             ReleaseProof.verify(signature: signature, releaseKey: key.publicKey.x963Representation, request: Self.request, profile: Self.profile,
-                                nonce: Self.nonce, endpoint: "http://ferrowyn.test", fields: [.tel], fromDefault: [], commitment: Self.visit,
-                                approvedAt: Self.approvedAt, content: content)
+                                nonce: Self.nonce, endpoint: "http://ferrowyn.test", fields: [.tel], fromDefault: [], commitment: Self.visit(making: made),
+                                approvedAt: Self.approvedAt)
         }
-        #expect(verify([.note, .summary]) && verify([.summary, .note]))
-        #expect(!verify([]) && !verify([.note]) && !verify([.summary]))
+        #expect(verify(Self.asked))
+        #expect(!verify([]) && !verify([Self.asked[0]]) && !verify([Self.asked[1]]) && !verify(Self.asked.reversed()))
     }
 
     @Test func theRequestNamesTheKindsSortedAndOnceAndContentIsNeverPrinted() {
-        let request = AuthorizationRequest(endpoint: "http://ferrowyn.test", fields: [.tel], commitment: Self.visit, content: [.summary, .note, .note])
+        let request = AuthorizationRequest(endpoint: "http://ferrowyn.test", fields: [.tel],
+                                           commitment: Self.visit(making: [Self.asked[1], Self.asked[0], Commitment.Made("Another note", .note)]))
         #expect(request.content == [.note, .summary])
+        #expect(AuthorizationRequest(endpoint: "http://ferrowyn.test", fields: [.tel], commitment: Self.visit(making: [])).content.isEmpty)
         let piece = ReleasedContent(kind: .note, text: "Headaches on about 6 days a month.")
         #expect(String(describing: piece) == "‹released note, 34 bytes›" && String(reflecting: piece) == "‹released note, 34 bytes›")
         #expect(!String(describing: [piece]).contains("Headaches") && Mirror(reflecting: piece).children.isEmpty)
@@ -62,7 +79,19 @@ struct ReleaseContentProofTests {
 
     @Test func theVisitKindTakesTheNoteAndSummaryAndNoOtherKindDoes() {
         #expect(Commitment.Kind.visit.descriptor?.content == [.note, .summary])
-        for kind in CommitmentKinds.builtIn.map(\.kind) { #expect(kind.descriptor?.content == nil) }
+        for kind in CommitmentKinds.builtIn.map(\.kind) {
+            #expect(kind.descriptor?.content == nil)
+            #expect(Commitment(kind: kind, parts: []).made.isEmpty)
+        }
         #expect(!CommitmentKinds.builtIn.map(\.kind).contains(.visit))
+    }
+
+    @Test func aMadeThingDecodesStrictly() throws {
+        let made = try JSONDecoder().decode(Commitment.Made.self, from: Data(#"{"label":"Attach a file","made":"summary"}"#.utf8))
+        #expect(made == Self.asked[1])
+        for broken in [#"{"label":"Attach a file","made":"summary","words":"x"}"#, #"{"label":"  ","made":"note"}"#,
+                       #"{"label":"Attach a file","made":"photo"}"#, #"{"made":"note"}"#] {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(Commitment.Made.self, from: Data(broken.utf8)) }
+        }
     }
 }

@@ -1,4 +1,5 @@
 import Envelope
+import Fields
 import Foundation
 import Household
 
@@ -63,10 +64,12 @@ extension LinkWire {
         /// follow-up). Written only when there are some.
         public var contradictions: [[UUID]]
         public var expires: Date
-        /// The task's kind of commitment, as its id, for the sheet's words on which profile to
-        /// use (milestone 8, B3): a fixed word, never the person's. Written only when the Mac
-        /// knows it, so a question without it keeps its bytes; nil reads as the shop's.
-        public var kind: String?
+        /// The autocomplete fields the routed site's record will ask for, for the sheet's words on
+        /// which profile to use (milestone 9, A1; the kind's id before): field names, never a
+        /// value. Written only when the Mac knows them; nil reads as the shop's.
+        public var fields: [AutofillField]?
+        /// The routed site's name. Written only when the Mac knows it.
+        public var site: String?
 
         public init(request: UUID, task: UUID, question: Household.DrawQuestion, expires: Date) {
             self.request = request
@@ -76,15 +79,16 @@ extension LinkWire {
             missing = question.missing
             missingDate = question.missingDate
             contradictions = question.contradictions
-            kind = question.kind
+            fields = question.fields
+            site = question.site
             self.expires = expires
         }
 
         public var question: Household.DrawQuestion {
-            Household.DrawQuestion(profiles: profiles, sensitive: sensitive, missing: missing, missingDate: missingDate, contradictions: contradictions, kind: kind)
+            Household.DrawQuestion(profiles: profiles, sensitive: sensitive, missing: missing, missingDate: missingDate, contradictions: contradictions, fields: fields, site: site)
         }
 
-        private enum CodingKeys: String, CodingKey { case request, task, profiles, sensitive, missing, date, contradictions, expires, kind }
+        private enum CodingKeys: String, CodingKey { case request, task, profiles, sensitive, missing, date, contradictions, expires, fields, site }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -96,7 +100,8 @@ extension LinkWire {
             missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? missingDate
             contradictions = try container.decodeIfPresent([[UUID]].self, forKey: .contradictions) ?? []
             expires = try container.decode(Date.self, forKey: .expires)
-            kind = try container.decodeIfPresent(String.self, forKey: .kind)
+            fields = try container.decodeIfPresent([AutofillField].self, forKey: .fields)
+            site = try container.decodeIfPresent(String.self, forKey: .site)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -109,7 +114,8 @@ extension LinkWire {
             if missingDate { try container.encode(true, forKey: .date) }
             if !contradictions.isEmpty { try container.encode(contradictions, forKey: .contradictions) }
             try container.encode(expires, forKey: .expires)
-            try container.encodeIfPresent(kind, forKey: .kind)
+            try container.encodeIfPresent(fields, forKey: .fields)
+            try container.encodeIfPresent(site, forKey: .site)
         }
     }
 

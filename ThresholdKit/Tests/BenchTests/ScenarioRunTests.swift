@@ -101,7 +101,7 @@ struct ScenarioRunTests {
                            rows: [TypedRow(label: "Payment day", value: "The 1st of each month, or a day you choose")])
         #expect(score(bill, .answered, answer: right).success)
         var wrong = right
-        wrong.rows = [TypedRow(label: "Payment day", value: "The 15th")]
+        wrong.facts = [Fact("Payment day", .text("The 15th"), origin: .site)]
         #expect(score(bill, .answered, answer: wrong).why == "the answer didn't hold Payment day")
         wrong.subject = "Tariffs"
         #expect(score(bill, .answered, answer: wrong).why == "the answer was about Tariffs, not Direct debit")

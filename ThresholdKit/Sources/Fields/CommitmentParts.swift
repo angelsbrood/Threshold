@@ -100,6 +100,12 @@ enum CommitmentParts {
         }
     }
 
+    /// What a kind has the phone make (milestone 8, C5's `content`), each under its own name,
+    /// since the kind knows no site's label: "Note", "Summary".
+    static func made(_ kind: Commitment.Kind) -> [Commitment.Made] {
+        (kind.descriptor?.content ?? []).map { Commitment.Made(capitalized($0.rawValue), $0) }
+    }
+
     // MARK: - Facts to parts
 
     static func parts(_ facts: [Fact], kind: Commitment.Kind) -> [Commitment.Part] {

@@ -102,27 +102,27 @@ public enum AutofillField: String, Sendable, CaseIterable, Codable, Comparable {
 }
 
 extension AutofillField {
-    /// A name, an email and a phone: a booking's and a change's fill set (milestone 7, B4).
-
     /// A sign-in's fields (milestone 8, C3): released only for the sign-ins compartment's entry
     /// of the site, put into Threshold's own room by the sign-in handler, never into a fill set.
     public static let signIn: Set<AutofillField> = [.username, .currentPassword, .oneTimeCode]
 
     /// Whether an ask for `fields` is a sign-in (milestone 9, A1): every field is a sign-in's,
-    /// and one is the current password. By the form's structure alone, for any site behind a
-    /// sign-in; both ends call it, and the sign-in's own rules (its compartment, the password on
-    /// its own page) follow from it.
+    /// and one is a secret that proves who the person is, the current password or a one-time
+    /// code (a sign-in's second page asks for the code alone). By the form's structure alone, for
+    /// any site behind a sign-in; both ends call it, and the sign-in's own rules (its
+    /// compartment, the password on its own page) follow from it.
     public static func isSignIn(_ fields: some Sequence<AutofillField>) -> Bool {
         let fields = Set(fields)
-        return fields.contains(.currentPassword) && fields.isSubset(of: signIn)
+        return !fields.isDisjoint(with: [.currentPassword, .oneTimeCode]) && fields.isSubset(of: signIn)
     }
 
+    /// A name, an email and a phone: contact details.
     public static let contact: Set<AutofillField> = [
         .name, .givenName, .additionalName, .familyName,
         .email, .tel, .telCountryCode, .telNational, .telAreaCode, .telLocal, .telLocalPrefix, .telLocalSuffix, .telExtension,
     ]
 
-    /// An address; with the contact set, a form's fill set.
+    /// An address.
     public static let address: Set<AutofillField> = [
         .streetAddress, .addressLine1, .addressLine2, .addressLine3, .addressLevel1, .addressLevel2, .addressLevel3, .addressLevel4,
         .postalCode, .country, .countryName,
@@ -134,7 +134,7 @@ extension AutofillField {
     ]
 
     /// What delivering and paying need (probe 5), by field alone: a control's section, its
-    /// mode (shipping, billing) and its contact kind don't matter. An order's fill set: a
-    /// contact, an address and a card.
+    /// mode (shipping, billing) and its contact kind don't matter. Contact details, an address
+    /// and a card.
     public static let fulfilment: Set<AutofillField> = contact.union(address).union(card)
 }
