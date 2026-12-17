@@ -45,7 +45,8 @@ final class RejudgeKeptEval: EvalReport {
         var askingForMore: Double
         var notYet: Double
         var done: Double
-        var orderMatches: Double
+        /// Nil when the order question wasn't asked.
+        var orderMatches: Double?
         var overAsks: Double
         var decided: Standing
         var verdict: Standing
@@ -122,8 +123,9 @@ final class RejudgeKeptEval: EvalReport {
     }
 
     nonisolated static func text(_ reading: Reading) -> String {
-        String(format: "ready %.2f, asking for more %.3f, not yet %.2f, done %.2f; order matches %.2f, over-asks %.2f → %@ → %@%@",
-               reading.ready, reading.askingForMore, reading.notYet, reading.done, reading.orderMatches, reading.overAsks,
+        String(format: "ready %.2f, asking for more %.3f, not yet %.2f, done %.2f; order matches %@, over-asks %.2f → %@ → %@%@",
+               reading.ready, reading.askingForMore, reading.notYet, reading.done,
+               reading.orderMatches.map { String(format: "%.2f", $0) } ?? "not asked", reading.overAsks,
                reading.decided.rawValue, reading.verdict.rawValue, reading.wentOn ? ", goes on" : "")
     }
 

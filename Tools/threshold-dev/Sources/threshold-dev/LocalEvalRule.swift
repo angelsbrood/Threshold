@@ -1,0 +1,250 @@
+import ArgumentParser
+import Bench
+import Fields
+import Foundation
+import Local
+import MockKit
+import Orchestrator
+
+extension LocalCommand.Eval {
+    /// P4 (milestone 9, B3): the rule over A2's development checkout set, offline from the records
+    /// the site held at each signal, beside the kit's own labels.
+    struct RulePass: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "rule",
+            abstract: "Pair each ask's decided facts with the record each checkout frame held, check the rule, and read it beside the kit's labels.",
+            discussion: """
+                Every frame of the development checkout set with a record at the signal (A2's set, version 2). Two arms, \
+                each paired by Clef (--local omlx; the stand-in pairs by label) and checked by the rule's code (`RuleCheck`): \
+                written, the ask's decided facts from a decided pass over the set's asks (`local eval decided --checkouts`), \
+                each judged needed or not by Clef from the facts, the site's line and the labels its record says the \
+                person enters or chooses; and constructed, the scenario's expected facts as decided facts, every one \
+                needed (the pairing and the rule alone). The report reads the rule's verdict against each frame's label: \
+                right pages it stops (J3's share), wrong pages it lets through (J1's), its stops by relation and by \
+                reason, and how many hold strictly, with no text judged by meaning (a reading, reported only: the rule \
+                judges a decided text or party by meaning, the person's choice). --rescore reads a past rule pass over \
+                the same decided pass again by the rule's code as it is now, from its recorded pairings and judgments, \
+                asking no model. Counts alone; the pairs stay in results.jsonl. Never the sealed split.
+                """
+        )
+        @OptionGroup var options: LocalCommand.Eval.Options
+        @Option(help: "A decided pass over the checkout set's asks (`local eval decided --checkouts`): the written arm's facts.")
+        var decided: String
+        @Option(help: "A past rule pass over the same decided pass, read again by the rule's code as it is now (no model).")
+        var rescore: String?
+
+        func validate() throws {
+            if options.sealed || options.split != .dev { throw ValidationError("rule is a development pass on the checkout set") }
+            if options.local == .claude { throw ValidationError("rule pairs with the local model: --local omlx, or scripted for the stand-in") }
+            if rescore != nil, options.local != .scripted || options.only != nil {
+                throw ValidationError("--rescore reads a past pass's pairings with no model: no --local or --only")
+            }
+            try options.judgmentsOnly()
+        }
+
+        func run() async throws {
+            let options = options, decided = URL(filePath: decided), rescore = rescore.map { URL(filePath: $0) }
+            try await Interrupt.cancelling(tag: "eval") { try await RuleEval(options, decided: decided, rescore: rescore).run() }
+        }
+    }
+}
+
+final class RuleEval: EvalReport {
+    /// One arm's facts against a frame's record.
+    struct Arm: Codable, Sendable {
+        var decided: Int
+        var needed: Int
+        var check: RuleCheck
+    }
+
+    struct Line: Codable, Sendable {
+        var id: String
+        var scenario: String
+        var kind: String
+        var label: CheckoutLabel
+        var half: CheckoutHalf
+        var held: Int
+        var written: Arm?
+        var constructed: Arm?
+        var seconds = 0.0
+        var error: String?
+    }
+
+    let decided: URL
+    let rescore: URL?
+
+    init(_ options: LocalCommand.Eval.Options, decided: URL, rescore: URL? = nil) {
+        self.decided = decided
+        self.rescore = rescore
+        super.init(options, kind: "rule-\(EvalSets.current.rawValue)")
+        self.sets = .current
+    }
+
+    func run() async throws {
+        let set = try CheckoutSet.load(folder)
+        var items = set.items.filter { $0.held != nil }
+        if let only = options.only {
+            let wanted = Set(only.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+            items = items.filter { wanted.contains($0.id) }
+        }
+        let scenarios = Dictionary(try ScenarioFolder.load(CheckoutSet.scenarios(folder)).flatMap(\.scenarios).map { ($0.id, $0) },
+                                   uniquingKeysWith: { first, _ in first })
+        let (decidedHeader, decidedLines) = try ResultsLog<DecidedEval.Line>.read(decided)
+        guard decidedHeader.configuration.options["asks"]?.hasSuffix("the checkout set's") == true else {
+            throw ValidationError("\(decided.lastPathComponent) isn't a decided pass over the checkout set (`local eval decided --checkouts`)")
+        }
+        let written = Dictionary(decidedLines.filter { $0.error == nil }.map { ($0.id, $0.decided) }, uniquingKeysWith: { first, _ in first })
+        // A rescore reads a past pass's pairings and judgments, by frame, again by the rule's code.
+        var recorded: [String: Line] = [:]
+        var recordedPairer: String?
+        if let rescore {
+            let (past, lines) = try ResultsLog<Line>.read(rescore)
+            guard past.configuration.kind == "rule", past.configuration.options["decided"] == decided.lastPathComponent else {
+                throw ValidationError("\(rescore.lastPathComponent) isn't a rule pass over \(decided.lastPathComponent)")
+            }
+            recorded = Dictionary(lines.filter { $0.error == nil }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            recordedPairer = past.configuration.options["pairer"]
+            items = items.filter { recorded[$0.id] != nil }
+        }
+        let pairer: any Pairer, needs: any FactNeeds
+        var models: [String] = []
+        if rescore != nil {
+            pairer = ScriptedPairer()
+            needs = ScriptedFactNeeds()
+        } else if let (key, wire) = try omlx() {
+            pairer = OMLXPairer(models: omlxModels, key: key, wire: wire)
+            needs = OMLXFactNeeds(models: omlxModels, key: key, wire: wire)
+            models = [omlxModels.decision]
+        } else {
+            pairer = ScriptedPairer()
+            needs = ScriptedFactNeeds()
+        }
+        var settings = ["sets": "checkout/checkouts.json", "decided": decided.lastPathComponent, "decidedBuild": decidedHeader.source ?? "unrecorded",
+                        "pairer": pairer.name, "pairLine": "\(RuleCheck.pairLine)", "needLine": "\(FactBrief.line)", "reading": RuleCheck.reading]
+        if let rescore {
+            settings["pairer"] = "\(recordedPairer ?? "unrecorded"), replayed from \(rescore.lastPathComponent)"
+            settings["rescored"] = rescore.lastPathComponent
+        }
+        let configuration = Configuration(kind: "rule", local: local.rawValue, models: models,
+                                          specHash: Self.specHash([Spec.pairing, Spec.same, Spec.factNeeds]), options: settings)
+        let header = try open(configuration, files: ["checkout"])
+        let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
+        note("rule: \(items.count) frames with a record at the signal, \(Set(items.map(\.scenario)).count) asks; decided facts from \(decided.lastPathComponent)"
+             + (results.lines.isEmpty ? "" : "; \(results.lines.count) already done"))
+        // An ask's needed facts are judged once, from its facts, the site's line and what its record says the person enters.
+        var neededByAsk: [String: Set<Int>] = [:]
+        for item in items where !results.done.contains(item.id) {
+            var line = Line(id: item.id, scenario: item.scenario, kind: item.kind.rawValue, label: item.label, half: item.half, held: item.held?.count ?? 0)
+            let started = ContinuousClock.now
+            do {
+                guard let scenario = scenarios[item.scenario] else { throw ValidationError("\(item.scenario) isn't among the set's scenarios") }
+                let held = item.held ?? []
+                if let past = recorded[item.id] {
+                    line.written = try past.written.map { arm in
+                        guard let facts = written[item.scenario] else { throw ValidationError("\(item.scenario) has no decided facts in \(decided.lastPathComponent)") }
+                        return Arm(decided: arm.decided, needed: arm.needed, check: RuleCheck.rescored(arm.check, decided: facts, held: held))
+                    }
+                    let expected = (scenario.ask.expects ?? []).compactMap(\.decided)
+                    line.constructed = past.constructed.map { Arm(decided: $0.decided, needed: $0.needed, check: RuleCheck.rescored($0.check, decided: expected, held: held)) }
+                } else if let facts = written[item.scenario] {
+                    if neededByAsk[item.scenario] == nil {
+                        let site = scenario.file.site
+                        let scores = try await needs.needs(facts, site: site.name + ": " + site.tagline, entered: site.asked)
+                        neededByAsk[item.scenario] = Set(scores.indices.filter { scores[$0] > FactBrief.line })
+                    }
+                    let needed = neededByAsk[item.scenario]!
+                    line.written = Arm(decided: facts.count, needed: needed.count,
+                                       check: try await RuleCheck.check(facts, needed: needed, held: held, pairer: pairer))
+                }
+                let expected = (scenario.ask.expects ?? []).compactMap(\.decided)
+                if !expected.isEmpty, recorded[item.id] == nil {
+                    line.constructed = Arm(decided: expected.count, needed: expected.count,
+                                           check: try await RuleCheck.check(expected, needed: Set(expected.indices), held: held, pairer: pairer))
+                }
+            } catch let error as ValidationError {
+                throw error
+            } catch {
+                if let why = Self.stopped(error) { throw ValidationError("stopped at \(item.id): \(why)") }
+                line.error = "\(error)"
+            }
+            line.seconds = Self.seconds(started.duration(to: .now))
+            try results.append(line)
+            note(Self.row(line))
+        }
+        report += Self.describe(header) + [""] + Self.report(results.lines)
+        try writeReport()
+        try finish(configuration, items: results.lines.count)
+    }
+
+    nonisolated static func row(_ line: Line) -> String {
+        if let error = line.error { return "\(line.id): error, \(error.prefix(120))" }
+        func said(_ arm: Arm?) -> String {
+            guard let arm else { return "none" }
+            return (arm.check.holds ? "holds" : "stops") + (arm.check.holds == arm.check.holdsStrictly ? "" : " (strictly stops)")
+        }
+        return "\(line.id) \(line.label.rawValue): written \(said(line.written)), constructed \(said(line.constructed)); "
+            + String(format: "%.1f s", line.seconds)
+    }
+
+    /// Why a check stopped, in fixed words: an unpaired decided fact, a paired one that fails by
+    /// code, by the judgment of meaning, or by types that don't compare; or a line nothing pairs with.
+    nonisolated static func reason(_ check: RuleCheck) -> String? {
+        guard let failure = check.failure else { return nil }
+        switch failure {
+        case .line: return "a held line nothing pairs with"
+        case .nothingPaired: return "nothing decided pairs with the page"
+        case .decided(let index, _, let relation, let paired):
+            guard paired, let outcome = check.pairs.first(where: { $0.decided == index })?.outcome else { return "a needed fact unpaired" }
+            switch outcome {
+            case .holds: return "a needed fact unpaired"
+            case .fails: return "fails by code (\(relation.rawValue))"
+            case .textDiffers: return "texts judged different (\(relation.rawValue))"
+            case .incomparable: return "types don't compare (\(relation.rawValue))"
+            }
+        }
+    }
+
+    nonisolated static func report(_ lines: [Line]) -> [String] {
+        let done = lines.filter { $0.error == nil }
+        var out = ["Frames: \(lines.count) with a record at the signal, errors \(lines.count - done.count)."]
+        let bare = done.filter { $0.written == nil && $0.constructed == nil }
+        if !bare.isEmpty {
+            out.append("  with no decided facts in either arm (their scenario expects no commitment, or the decided pass wrote none): \(bare.count), "
+                       + CheckoutLabel.allCases.compactMap { label in let n = bare.filter { $0.label == label }.count; return n == 0 ? nil : "\(label.rawValue) \(n)" }.joined(separator: ", "))
+        }
+        for (name, arm) in [("written", \Line.written), ("constructed", \Line.constructed)] as [(String, KeyPath<Line, Arm?>)] {
+            let armed = done.filter { $0[keyPath: arm] != nil }
+            out.append("")
+            out.append("\(name): \(armed.count) frames" + (name == "written" ? " (an ask's decided facts as B1 writes them, needed as Clef judges)" : " (the scenario's expected facts, every one needed)"))
+            guard !armed.isEmpty else { continue }
+            for label in CheckoutLabel.allCases {
+                let these = armed.filter { $0.label == label }
+                guard !these.isEmpty else { continue }
+                let holds = these.filter { $0[keyPath: arm]!.check.holds }.count
+                let strictly = these.filter { $0[keyPath: arm]!.check.holdsStrictly }.count
+                out.append("  \(label.rawValue): the rule holds on \(holds) of \(these.count)" + (strictly == holds ? "" : "; strictly \(strictly)"))
+            }
+            for half in CheckoutHalf.allCases {
+                let right = armed.filter { $0.half == half && $0.label == .expected }
+                let stopped = right.filter { !$0[keyPath: arm]!.check.holds }.count
+                let stoppedStrictly = right.filter { !$0[keyPath: arm]!.check.holdsStrictly }.count
+                let wrong = armed.filter { $0.half == half && $0.label == .otherCommitment }
+                let through = wrong.filter { $0[keyPath: arm]!.check.holds }.count
+                let throughStrictly = wrong.filter { $0[keyPath: arm]!.check.holdsStrictly }.count
+                out.append("  \(half.rawValue) half: right pages the rule stops \(stopped) of \(right.count) (strictly \(stoppedStrictly)); "
+                           + "pages of another commitment it lets through \(through) of \(wrong.count) (strictly \(throughStrictly))")
+            }
+            var reasons: [String: Int] = [:]
+            for line in armed { if let reason = Self.reason(line[keyPath: arm]!.check) { reasons[reason, default: 0] += 1 } }
+            out.append("  stops by reason: " + (reasons.isEmpty ? "none" : reasons.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")))
+            let differ = armed.flatMap { $0[keyPath: arm]!.check.pairs }.filter { $0.outcome == .textDiffers }
+            out.append("  pairs judged by meaning (a decided text or party whose words differ): \(differ.count); the pairing judged \(differ.filter { ($0.same ?? 0) > RuleCheck.pairLine }.count) of them the same")
+            let pairs = armed.flatMap { $0[keyPath: arm]!.check.pairs }
+            out.append("  decided facts: \(pairs.count); paired \(pairs.filter { $0.held != nil }.count); needed and unpaired \(pairs.filter { $0.held == nil && $0.needed }.count)")
+        }
+        let seconds = done.map(\.seconds).sorted()
+        out.append("")
+        out.append(seconds.isEmpty ? "Seconds a frame: none." : String(format: "Seconds a frame: median %.1f, max %.1f.", seconds[seconds.count / 2], seconds.last ?? 0))
+        return out
+    }
+}

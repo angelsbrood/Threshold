@@ -48,15 +48,29 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
         }
     }
 
-    /// Why it isn't well formed, or nil.
+    /// Why it isn't well formed, or nil: a decided fact's rules (`DecidedFact.problem`), and for
+    /// `mentions`, values.
     public var problem: String? {
         if label.isEmpty { return "an expected fact needs a label" }
-        if let problem = values.lazy.compactMap(\.problem).first { return problem }
-        switch relation {
-        case .equal, .atMost, .atLeast: return values.count == 1 ? nil : "\(label) \(relation.rawValue) takes one value"
-        case .within: return values.count == 2 ? nil : "\(label) within takes two values"
-        case .oneOf, .mentions: return values.isEmpty ? "\(label) \(relation.rawValue) takes values" : nil
+        guard let decided else {
+            if let problem = values.lazy.compactMap(\.problem).first { return problem }
+            return values.isEmpty ? "\(label) mentions takes values" : nil
         }
+        return decided.problem.map { "\(label): \($0)" }
+    }
+
+    /// As a decided fact, for the rule (milestone 9, B3); nil for `mentions`, the kit's own.
+    public var decided: DecidedFact? {
+        let relation: DecidedFact.Relation
+        switch self.relation {
+        case .equal: relation = .equal
+        case .atMost: relation = .atMost
+        case .atLeast: relation = .atLeast
+        case .within: relation = .within
+        case .oneOf: relation = .oneOf
+        case .mentions: return nil
+        }
+        return DecidedFact(label, relation, values: values, source: .ask)
     }
 
     public var description: String {
@@ -104,86 +118,21 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
         return fact.value.shown
     }
 
-    /// Whether `held` stands in this relation to the values.
+    /// Whether `held` stands in this relation to the values: the rule's code half (`Rule`, milestone
+    /// 9, B3), as a run's stop reads it, so the kit's success and a run's can't disagree; text
+    /// equal once case, accents and spacing are folded. `mentions` is the kit's: every value's
+    /// words in the held text, whatever their case.
     public func holds(_ held: Fact.Value) -> Bool {
-        switch relation {
-        case .equal: return values.first.map { Self.same(held, $0) } ?? false
-        case .oneOf: return values.contains { Self.same(held, $0) }
-        case .atMost: return values.first.flatMap { Self.order(held, $0) }.map { $0 != .orderedDescending } ?? false
-        case .atLeast: return values.first.flatMap { Self.order(held, $0) }.map { $0 != .orderedAscending } ?? false
-        case .within:
-            guard values.count == 2, let low = Self.order(held, values[0]), let high = Self.order(held, values[1]) else { return false }
-            return low != .orderedAscending && high != .orderedDescending
-        case .mentions:
+        guard let decided else {
             guard let words = held.words else { return false }
             return values.allSatisfy { value in value.shown.isEmpty ? false : words.localizedCaseInsensitiveContains(Self.words(value)) }
         }
+        return Rule.check(decided, against: held) == .holds
     }
 
     /// A value's own words, for `mentions`.
     static func words(_ value: DecidedFact.Value) -> String {
         if case .held(let held) = value, let words = held.words { return words }
         return value.shown
-    }
-
-    /// Whether a held value is the value: the same value; or, for a time or a window, its start
-    /// on that day or at that time of day, in its own zone.
-    static func same(_ held: Fact.Value, _ value: DecidedFact.Value) -> Bool {
-        switch value {
-        case .held(let expected):
-            if held == expected { return true }
-            if case .date = expected { return order(held, value) == .orderedSame }
-            return false
-        case .clock:
-            return order(held, value) == .orderedSame
-        }
-    }
-
-    /// The day an instant falls on in `zone`.
-    static func day(_ at: Date, _ zone: TimeZone) -> CalendarDay? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        let parts = calendar.dateComponents([.year, .month, .day], from: at)
-        return parts.year.flatMap { year in parts.month.flatMap { month in parts.day.flatMap { CalendarDay(year: year, month: month, day: $0) } } }
-    }
-
-    /// How a held value stands against a value of an ordered type, or nil when they can't be
-    /// compared: an amount in another currency, a quantity in another unit, another type.
-    static func order(_ held: Fact.Value, _ value: DecidedFact.Value) -> ComparisonResult? {
-        func compare<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult { a < b ? .orderedAscending : a > b ? .orderedDescending : .orderedSame }
-        // A time's or a window's start, as a day and a time of day in its zone.
-        var start: (at: Date, zone: String)? {
-            switch held {
-            case .time(let at, let zone): (at, zone)
-            case .window(let from, _, let zone): (from, zone)
-            default: nil
-            }
-        }
-        switch value {
-        case .clock(let clock):
-            guard let start, let zone = TimeZone(identifier: start.zone) else { return nil }
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = zone
-            let parts = calendar.dateComponents([.hour, .minute], from: start.at)
-            return compare((parts.hour ?? 0) * 60 + (parts.minute ?? 0), clock.minutes)
-        case .held(let expected):
-            switch (held, expected) {
-            case (.money(let a), .money(let b)): return a.currency == b.currency ? compare(a.minorUnits, b.minorUnits) : nil
-            case (.count(let a), .count(let b)): return compare(a, b)
-            case (.number(let a), .number(let b)): return compare(a, b)
-            case (.quantity(let a, let unit), .quantity(let b, let other)): return unit == other ? compare(a, b) : nil
-            case (.duration(let a), .duration(let b)): return compare(a, b)
-            case (.date(let a), .date(let b)): return compare(a, b)
-            case (.time(let a, _), .time(let b, _)): return compare(a, b)
-            case (_, .date(let day)):
-                guard let start, let zone = TimeZone(identifier: start.zone) else { return nil }
-                guard let held = Self.day(start.at, zone) else { return nil }
-                return compare(held, day)
-            case (_, .time(let b, _)):
-                guard let start else { return nil }
-                return compare(start.at, b)
-            default: return nil
-            }
-        }
     }
 }

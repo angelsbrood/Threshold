@@ -25,10 +25,14 @@ struct FixesTests {
         // Milestone 8's: the run's check alone, no request of the local layer's.
         (LocalFixes(brief: [.leftOutForms]), []),
         (LocalFixes(brief: [.conditionForms]), []),
+        // Milestone 9's (B4): with the rule, the judgment at the signal asks no order question.
+        (LocalFixes(brief: [.facts]), [.judgmentClef, .judgmentInkling]),
     ]
 
     /// Each fix's bodies as its pass measured them: Clef's raw, Inkling's with their keys sorted.
     static let pins: [String: String] = [
+        "facts judgment.clef": "72e4c0e65ba18d063e2594893a87efe6ca8bfce398223a61195aa9163ed05092",
+        "facts judgment.inkling": "dd4283367e361a63e7366a22b3917759ff5ed37a79367d15e893f34edfd7e37e",
         "wishes brief.notes": "0001c6559dcc7a8c52111240fcd079fd50caa515f019d97a35e003512516d77b",
         "deadline brief": "43960f35d9fd477b9982b104bf2b2a3aa2ad6b5aef92a6b61111d4fa31a3b747",
         "deadline brief.notes": "98a55fcd6b658312188b5a05878039c191a4d949101632e40db4c4455bf06fa0",
@@ -105,7 +109,7 @@ struct FixesTests {
         #expect(LocalFixes.names.allSatisfy { "\(refusal)".contains($0) } && refusal.name == "sharper")
     }
 
-    @Test("Each fix changes its own requests alone; every other stays stock", arguments: 0..<9)
+    @Test("Each fix changes its own requests alone; every other stays stock", arguments: 0..<10)
     func onlyTheirOwn(_ index: Int) async throws {
         let (fixes, kinds) = Self.changes[index]
         for kind in RequestSkeleton.Kind.allCases {
@@ -114,12 +118,14 @@ struct FixesTests {
         }
     }
 
-    @Test("Every fix at once leaves Inkling's judgment and the checks stock")
+    @Test("Every fix at once leaves the checks stock, and Inkling's judgment as the facts fix alone leaves it")
     func allAtOnce() async throws {
         let all = Self.models(LocalFixes(judge: Set(JudgeFix.allCases), brief: Set(BriefFix.allCases), draw: Set(DrawFix.allCases)))
-        for kind in [RequestSkeleton.Kind.judgmentInkling, .l2, .l3, .additions, .additionsNotes] {
+        for kind in [RequestSkeleton.Kind.l2, .l3, .additions, .additionsNotes] {
             #expect(try await RequestSkeleton.pin(kind, models: all) == RequestPinTests.pins[kind], "\(kind.rawValue)")
         }
+        let facts = try await RequestSkeleton.pin(.judgmentInkling, models: Self.models(LocalFixes(brief: [.facts])))
+        #expect(try await RequestSkeleton.pin(.judgmentInkling, models: all) == facts)
     }
 
     @Test("Each fixed body is pinned")

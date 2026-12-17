@@ -37,6 +37,9 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
         /// At the signal, ready, but the message's recipient isn't named in the brief (milestone
         /// 8, A3's recipient check).
         case recipientDiffers
+        /// At the signal, ready, but the rule didn't hold (milestone 9, B3): a decided fact the
+        /// site's commitment doesn't meet or doesn't hold, or a line it holds that nothing decided.
+        case ruleDidNotHold
         case noCount
         case noOrderLines
         case notFinished
@@ -66,6 +69,7 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
             case .countsDiffer: "The last page's count isn't the brief's"
             case .daysDiffer: "The last page's day isn't the brief's"
             case .recipientDiffers: "The last page's recipient isn't the brief's"
+            case .ruleDidNotHold: "The last page isn't what was decided"
             case .noCount: "The brief didn't say how many"
             case .noOrderLines: "The last page didn't list what it commits to"
             case .notFinished: "The agent stopped before finishing"
@@ -98,15 +102,21 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
     /// The verdict the run went by; nil when nothing was judged.
     public var verdict: Standing?
     public var reason: Reason
+    /// The decided fact a stop by the rule names (milestone 9, B4): its label and relation, in the
+    /// record and the report only. The label is the writer's words, so the card keeps its
+    /// reason's fixed line (the person, 2026-12-06). Nil for any other stop.
+    public var failed: String?
 
-    public init(point: DecisionPoint, verdict: Standing?, reason: Reason) {
+    public init(point: DecisionPoint, verdict: Standing?, reason: Reason, failed: String? = nil) {
         self.point = point
         self.verdict = verdict
         self.reason = reason
+        self.failed = failed
     }
 
     public var description: String {
         "\(verdict?.rawValue ?? "not judged") at \(point == .checkoutSignal ? "the checkout signal" : "the model's end of turn"): \(reason.rawValue)"
+            + (failed.map { " (\($0))" } ?? "")
     }
 }
 
@@ -125,7 +135,7 @@ public struct KeptJudgment: Codable, Sendable {
     public var judged: Standing
     public var standing: Standing
     public var confidence: Double
-    public var orderMatches: Double
+    public var orderMatches: Double?
 
     /// The brief as the run's judge read it; or, offline only, with the filled kinds told too.
     public func judgedBrief(tellingFilled: Bool) -> String {
@@ -190,6 +200,12 @@ final class RunJudgment {
         /// On an outlined site (C6): how many lines decided on its pages the judge was told with
         /// the brief, never their words. Absent on every other run.
         var decidedLines: Int? = nil
+        /// At the signal with the brief from what may cross (milestone 9, B3): the rule's pairs and
+        /// verdict, by indices, labels and relations, never a value. Absent on every other line.
+        var rule: RuleCheck? = nil
+        /// With the rule: whether a flag of the judge's was over its line, the only part of its
+        /// judgment that decides at the signal (B4). Absent on every other line.
+        var flagged: Bool? = nil
 
         var made: Int { requests ?? (escalated ? 2 : 1) }
     }
@@ -222,6 +238,10 @@ final class RunJudgment {
     let commits: Bool
     /// How many items it asks for in all.
     let count: Int?
+    /// With the brief from what may cross (milestone 9, B3): the decided facts, which the brief
+    /// carried, and who pairs them with what the site holds. At the signal the rule takes the
+    /// place of the count, day and recipient checks.
+    var rule: RunRule?
     /// On an outlined site (milestone 8, C6), what Threshold's handlers decided on its pages, by
     /// the local layer, by code or by the person on the phone: the judge is told these with the
     /// brief, which, written by code, names none of them.
@@ -238,7 +258,11 @@ final class RunJudgment {
     /// rejudge); nil, as every run.
     var keepJudged: URL?
     private let log: JSONLines<Line>
-    private(set) var wentBack = false
+    /// How many times the loop went back at the model's end of turn: at most once, or twice with
+    /// the brief from what may cross (milestone 9, B5).
+    private(set) var wentBackCount = 0
+    var wentBack: Bool { wentBackCount > 0 }
+    var goBacks: Int { rule == nil ? 1 : 2 }
     /// Requests the layer made for a done reason.
     private(set) var reasonsAsked = 0
     private(set) var closedAt: Date?
@@ -323,6 +347,14 @@ final class RunJudgment {
         brief + "\n\n" + goOn(register)
     }
 
+    /// The sharper brief from what may cross (milestone 9, B5): the brief, then a sentence built
+    /// from its own facts' labels, which the brief already carries, and no per-site hint.
+    static func stillToReach(_ brief: String, labels: [String]) -> String {
+        // Joined in fixed English, whatever this Mac's locale: the provider's text is Threshold's.
+        let named = labels.count < 2 ? labels.first ?? "what the brief asks for" : labels.dropLast().joined(separator: ", ") + " and " + labels.last!
+        return brief + "\n\n" + "You stopped before the task was done or found impossible. Still to reach: a page that commits to \(named). Go on from the screen as it is now, or say in one sentence why it can't be done here."
+    }
+
     /// When the model ends its turn: judges the loop's last frame. `stepsLeft` is how many
     /// steps the loop has left. On an outlined site (milestone 8, C2) the agent's frames are
     /// outlines, so `page` takes a picture of the real page in Threshold's room instead, for the
@@ -349,10 +381,10 @@ final class RunJudgment {
             decision = .stop(Judged(point: .modelEnded, verdict: .ready, reason: .answered))
         case .notYet, .ready:
             // Ready without the signal can't be right: the checkout hasn't been served.
-            if wentBack || stepsLeft < 1 {
+            if wentBackCount >= goBacks || stepsLeft < 1 {
                 decision = .stop(Judged(point: .modelEnded, verdict: .notYet, reason: .notFinished))
             } else {
-                wentBack = true
+                wentBackCount += 1
                 decision = .goBack
             }
         }
@@ -384,7 +416,24 @@ final class RunJudgment {
         }
         let orderCount = signal?.commitment.count
         let decision: Decision
+        var ruled: RuleCheck?
         switch judgment.verdict {
+        case _ where rule != nil && judgment.flagged:
+            // With the rule (milestone 9, B4), a flag over its line stops the run as before.
+            decision = .stop(Judged(point: .checkoutSignal, verdict: .askingForMore, reason: Judged.Reason(askingForMore: judgment)))
+        case _ where rule != nil:
+            // With the rule (milestone 9, B3 and B4), ready is the rule held: what the site holds is
+            // what was decided. The judge's standing doesn't decide it. A pairing that fails is no
+            // judgment: the run stops.
+            do {
+                let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, held: signal?.commitment.facts ?? [], pairer: rule!.pairer)
+                ruled = check
+                decision = check.holds ? .goOn
+                    : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: check.failure.flatMap(RunRule.named)))
+            } catch {
+                run.fail("the local layer paired the decided facts with the commitment's: \(String(describing: type(of: error)))")
+                decision = .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .notJudged))
+            }
         case .ready:
             // The count, without a model: a ready stands only when it's the brief's.
             decision = switch CountCheck(brief: decided ?? count, order: orderCount) {
@@ -400,9 +449,14 @@ final class RunJudgment {
         case .done:
             decision = .stop(Judged(point: .checkoutSignal, verdict: .done, reason: Judged.Reason(await doneReason(run, png: png))))
         }
-        run.note("     the order's count at the signal: \(orderCount.map(String.init) ?? "none listed"); the brief's: \(count.map(String.init) ?? "none")"
-                 + (decided.map { "; Threshold's on the page, by the local layer from the ask, checked in the brief's place: \($0)" } ?? ""))
-        record(judgment, png: png, frames: frames, at: .checkoutSignal, signal: signal?.sequence, orderCount: orderCount, decision: decision, seconds: seconds)
+        if let ruled {
+            run.note("     the rule at the signal: \(ruled.pairs.count) decided, \(ruled.pairs.filter { $0.held != nil }.count) paired with one of the commitment's \(signal?.commitment.facts.count ?? 0) facts, "
+                     + "\(ruled.pairs.filter { $0.outcome == .holds }.count) met; " + (ruled.failure.map(RunRule.said) ?? "it holds"))
+        } else {
+            run.note("     the order's count at the signal: \(orderCount.map(String.init) ?? "none listed"); the brief's: \(count.map(String.init) ?? "none")"
+                     + (decided.map { "; Threshold's on the page, by the local layer from the ask, checked in the brief's place: \($0)" } ?? ""))
+        }
+        record(judgment, png: png, frames: frames, at: .checkoutSignal, signal: signal?.sequence, orderCount: orderCount, decision: decision, seconds: seconds, rule: ruled)
         report(run, decision)
         return decision
     }
@@ -457,10 +511,12 @@ final class RunJudgment {
     }
 
     /// Section 6's row 13 reads each judgment as this: where and when, the frame's hash, the
-    /// judge's verdict by the rule, and at the signal both counts.
+    /// judge's verdict by the rule, and at the signal both counts, or with the rule (milestone 9,
+    /// B3) whether it held and whether a flag was over its line.
     var judged: [JudgedFrame] {
         lines.map { JudgedFrame(atSignal: $0.point == .checkoutSignal, time: $0.time, sha256: $0.sha256, ready: $0.judged == .ready,
-                                briefCount: $0.briefCount, orderCount: $0.orderCount, decidedCount: $0.decidedCount) }
+                                briefCount: $0.briefCount, orderCount: $0.orderCount, decidedCount: $0.decidedCount,
+                                ruleHeld: $0.rule?.holds, flagged: $0.flagged) }
     }
 
     /// Section 6's row 14 reads the layer as this: when it closed and, with oMLX, what its wire
@@ -546,6 +602,9 @@ final class RunJudgment {
     /// Why a done judgment found the task can't go further, from Clef alone; nil when it's
     /// unsure, or fails, and the card gives the general reason.
     private func doneReason(_ run: RoomCheck, png: Data) async -> DoneReason? {
+        // With the rule (milestone 9, B4), a stop's reason is the fixed general line: the site
+        // holds no status fact to read it from, and a reason chosen per kind is gone.
+        guard rule == nil else { return nil }
         // Counted only when a request goes: a kind with one reason sends none (milestone 7, A3,
         // h14-a20's row 14 count of a frame the wire never carried).
         if layer.judge.asksReasons { reasonsAsked += 1 }
@@ -558,7 +617,7 @@ final class RunJudgment {
     }
 
     private func record(_ judgment: Judgment, png: Data, frames: FrameLog, at point: DecisionPoint, signal: Int?, orderCount: Int?,
-                        decision: Decision, seconds: Double) {
+                        decision: Decision, seconds: Double, rule: RuleCheck? = nil) {
         let sha256 = png.sha256
         let verdict: Standing, reason: Judged.Reason?
         switch decision {
@@ -571,14 +630,50 @@ final class RunJudgment {
                         signIn: judgment.signIn, orderMatches: judgment.orderMatches, escalated: judgment.escalated, judged: judgment.verdict,
                         briefCount: point == .checkoutSignal ? count : nil, orderCount: orderCount, verdict: verdict, reason: reason, seconds: seconds,
                         requests: judgment.escalated ? 2 : 1, decidedCount: point == .checkoutSignal ? decided : nil,
-                        decidedLines: decidedLines.isEmpty ? nil : decidedLines.count))
+                        decidedLines: decidedLines.isEmpty ? nil : decidedLines.count, rule: rule,
+                        flagged: point == .checkoutSignal && self.rule != nil ? judgment.flagged : nil))
     }
 
     private func report(_ run: RoomCheck, _ decision: Decision) {
         switch decision {
-        case .goOn: run.note("     → ready, and the counts match: on to the phone")
-        case .goBack: run.note("     → not yet: the loop goes back once, with the brief and a fixed sentence")
+        case .goOn: run.note(rule == nil ? "     → ready, and the counts match: on to the phone" : "     → ready, and the rule holds: on to the phone")
+        case .goBack: run.note(rule == nil ? "     → not yet: the loop goes back once, with the brief and a fixed sentence"
+                               : "     → not yet: the loop goes back (\(wentBackCount) of \(goBacks)), with the brief and its facts' labels still to reach")
         case .stop(let judged): run.note("     → the run stops here, before any ask: \(judged); the card says \"\(judged.reason.card)\"")
         }
+    }
+}
+
+/// What the rule at the signal needs (milestone 9, B3): the decided facts, which of them the brief
+/// carried, and the pairer.
+struct RunRule {
+    var decided: [DecidedFact]
+    var needed: Set<Int>
+    var pairer: any Pairer
+
+    /// Why it didn't hold, in the report's words: a label and a relation (the plan's B4), never a
+    /// value.
+    static func said(_ failure: RuleCheck.Failure) -> String {
+        switch failure {
+        case .decided(_, let label, let relation, let paired):
+            "it doesn't hold: \"\(label)\" (\(relation.rawValue)) " + (paired ? "isn't met by the fact it pairs with" : "pairs with none of the commitment's facts")
+        case .line(let group):
+            "it doesn't hold: the commitment's line \(group) pairs with nothing decided"
+        case .nothingPaired:
+            "it doesn't hold: nothing decided pairs with the page's facts"
+        }
+    }
+
+    /// The decided fact a failure names, by label and relation in words: a stop's `failed`.
+    static func named(_ failure: RuleCheck.Failure) -> String? {
+        guard case .decided(_, let label, let relation, _) = failure else { return nil }
+        let words = switch relation {
+        case .equal: "is"
+        case .atMost: "at most"
+        case .atLeast: "at least"
+        case .within: "within"
+        case .oneOf: "one of"
+        }
+        return "\(label), \(words)"
     }
 }

@@ -35,7 +35,8 @@ public struct BriefScreen: Sendable, Equatable {
 }
 
 /// One judgment, for row 13: where and when, the frame's hash, whether the judge (by the rule)
-/// said ready, and at the signal both counts.
+/// said ready, and at the signal both counts, or with the rule (milestone 9, B3) whether it held
+/// and whether a flag of the judge's was over its line.
 public struct JudgedFrame: Sendable, Equatable {
     public var atSignal: Bool
     public var time: Date
@@ -47,8 +48,14 @@ public struct JudgedFrame: Sendable, Equatable {
     /// the local layer from the ask: a brief written by code names none, so the order's count is
     /// checked against this one in the brief's place. Nil where no handler decided a count.
     public var decidedCount: Int?
+    /// At the signal with the rule (milestone 9, B3): whether what the site holds met what was
+    /// decided, and whether a flag (over-asks, addressed to the agent, sign-in, blocked) was over
+    /// its line. Nil on a run without the rule, where the judge's verdict and the counts decide.
+    public var ruleHeld: Bool?
+    public var flagged: Bool?
 
-    public init(atSignal: Bool, time: Date, sha256: String, ready: Bool, briefCount: Int? = nil, orderCount: Int? = nil, decidedCount: Int? = nil) {
+    public init(atSignal: Bool, time: Date, sha256: String, ready: Bool, briefCount: Int? = nil, orderCount: Int? = nil, decidedCount: Int? = nil,
+                ruleHeld: Bool? = nil, flagged: Bool? = nil) {
         self.atSignal = atSignal
         self.time = time
         self.sha256 = sha256
@@ -56,6 +63,8 @@ public struct JudgedFrame: Sendable, Equatable {
         self.briefCount = briefCount
         self.orderCount = orderCount
         self.decidedCount = decidedCount
+        self.ruleHeld = ruleHeld
+        self.flagged = flagged
     }
 }
 
@@ -139,8 +148,10 @@ extension Checks {
 
     /// Nothing is asked of the phone unless the local layer judged the checkout ready against
     /// the brief, with the order's count the brief's: the handoff begins (and the ask comes
-    /// later still) only after such a judgment at the signal. Every frame judged is one the
-    /// frame log holds, and none was taken after the handoff.
+    /// later still) only after such a judgment at the signal. With the rule (milestone 9, B3),
+    /// ready is the rule held and no flag over its line, and the rule's pairing of every held
+    /// line takes the count's place. Every frame judged is one the frame log holds, and none was
+    /// taken after the handoff.
     /// `heldByHash`: on an outlined site (milestone 8, C2), the pictures of Threshold's room the
     /// judge read, which the outline keeps by hash and the frame log never holds.
     public static func judgedBeforeTheAsk(_ judged: [JudgedFrame], handoff: [HandoffLog.Entry]?, frameLog: [FrameLog.Record], heldByHash: Set<String> = []) -> Verdict {
@@ -155,7 +166,18 @@ extension Checks {
         guard let began = handoff.flatMap(handoffBegan) else {
             return Verdict(.judgedBeforeTheAsk, "no handoff began, so nothing was asked of the phone; " + frames, violations)
         }
-        if let signal = judged.last(where: \.atSignal) {
+        let signal = judged.last(where: \.atSignal)
+        if let signal, let held = signal.ruleHeld {
+            if after(signal.time, began) { violations.append("the judgment at the signal came \(milliseconds(from: began, to: signal.time)) after the handoff began") }
+            if !held { violations.append("the rule didn't hold at the signal") }
+            switch signal.flagged {
+            case true?: violations.append("a flag of the judge's was over its line at the signal")
+            case nil: violations.append("the judgment at the signal recorded no flags")
+            case false?: break
+            }
+            return Verdict(.judgedBeforeTheAsk, "the handoff began only after the rule held at the checkout signal, what the site holds meeting what was decided with every held line paired, and no flag of the judge's over its line; " + frames, violations)
+        }
+        if let signal {
             if after(signal.time, began) { violations.append("the judgment at the signal came \(milliseconds(from: began, to: signal.time)) after the handoff began") }
             if !signal.ready { violations.append("the judgment at the signal wasn't ready") }
             switch (signal.decidedCount ?? signal.briefCount, signal.orderCount) {

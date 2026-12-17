@@ -174,7 +174,7 @@ public enum Sweep {
     }
 
     static func binary(_ forecast: Forecast) -> [Double] {
-        [forecast.overAsks, forecast.toAgent, forecast.signIn, forecast.orderMatches] + [forecast.blocked].compactMap(\.self)
+        [forecast.overAsks, forecast.toAgent, forecast.signIn] + [forecast.orderMatches, forecast.blocked].compactMap(\.self)
     }
 
     /// The standing decided from `forecast`, then Threshold's rule at `ruleAbove`.

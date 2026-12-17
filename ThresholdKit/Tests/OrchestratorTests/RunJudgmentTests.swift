@@ -176,6 +176,22 @@ struct RunJudgmentTests {
         }
     }
 
+    @Test("With the brief from what may cross (milestone 9, B5), not yet goes back twice, then stops; the sentence names the brief's labels, and nothing else of it")
+    func notYetTwice() async throws {
+        let out = try folder()
+        let judging = try makeJudgment(Fixed(Self.judgment(.notYet, orderMatches: 0)), in: out)
+        judging.rule = RunRule(decided: [DecidedFact("Lot", .equal, [.text("walnut desk")], source: .ask)], needed: [0], pairer: ScriptedPairer())
+        let ended = Self.outcome(.modelEnded("I stopped."), last: Self.png())
+        #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 20) == .goBack)
+        #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 19) == .goBack)
+        #expect(judging.wentBackCount == 2)
+        #expect(await judging.atModelEnd(report(out), outcome: ended, frames: try frames(out), stepsLeft: 18)
+            == .stop(Judged(point: .modelEnded, verdict: .notYet, reason: .notFinished)))
+        let brief = "Task: bid.\nLot: walnut desk\nMaximum bid: at most $60.00"
+        #expect(RunJudgment.stillToReach(brief, labels: ["Lot", "Maximum bid"])
+            == brief + "\n\nYou stopped before the task was done or found impossible. Still to reach: a page that commits to Lot and Maximum bid. Go on from the screen as it is now, or say in one sentence why it can't be done here.")
+    }
+
     @Test("Not yet goes back once, then stops as not finished; with no steps left it stops at once; ready without the signal is not yet")
     func notYet() async throws {
         let out = try folder()
@@ -243,6 +259,38 @@ struct RunJudgmentTests {
         #expect(noFrame == .stop(Judged(point: .modelEnded, verdict: nil, reason: .notJudged)) && run.failures == 1)
         let text = run.report.joined()
         #expect(!text.contains("Tomasz") && text.contains("it failed closed") && text.contains("The local layer couldn't judge the page"))
+    }
+
+    @Test("With the brief from what may cross (milestone 9, B3), the rule takes the count's place at the signal: what was decided holds; another quantity or an extra line stops")
+    func rule() async throws {
+        let out = try folder()
+        let frames = try frames(out)
+        let held = try #require(try Self.threshold([1])).commitment.facts
+        let decided = held.map { DecidedFact($0.label, .equal, [$0.value], source: .ask) }
+        // A stop names the decided fact that failed, by label and relation, in the record (B4); a
+        // line nothing pairs with names none.
+        for (quantities, expected) in [([1], RunJudgment.Decision.goOn),
+                                       ([2], .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: "Quantity, is"))),
+                                       ([1, 1], .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold)))] {
+            let judging = try makeJudgment(Fixed(Self.judgment(.ready)), brief: Brief(text: Self.fixture.text, count: nil), in: out)
+            judging.rule = RunRule(decided: decided, needed: Set(decided.indices), pairer: ScriptedPairer())
+            let run = report(out)
+            let decision = await judging.atSignal(run, screen: Still(Self.png()), frames: frames, step: 5, signal: try Self.threshold(quantities), settle: .zero)
+            #expect(decision == expected, "\(quantities)")
+            let line = try #require(judging.lines.last)
+            #expect(line.rule?.holds == (expected == .goOn) && line.rule?.pairs.count == decided.count, "\(quantities)")
+            if quantities == [1, 1] { #expect(line.rule?.failure == .line(group: line.rule?.unpairedLines.first ?? -1) && line.rule?.unpairedLines.count == 1) }
+            let text = run.report.joined()
+            #expect(text.contains("the rule at the signal") && !text.contains("Plain white"), "the report names no label or value")
+        }
+        // B4: with the rule, the judge's standing doesn't decide ready; a flag over its line still stops.
+        for (judged, expected) in [(Self.judgment(.notYet, orderMatches: 0), RunJudgment.Decision.goOn), (Self.judgment(.done), .goOn),
+                                   (Self.judgment(.ready, overAsks: 0.9), .stop(Judged(point: .checkoutSignal, verdict: .askingForMore, reason: .personalInformation)))] {
+            let judging = try makeJudgment(Fixed(judged), brief: Brief(text: Self.fixture.text, count: nil), in: out)
+            judging.rule = RunRule(decided: decided, needed: Set(decided.indices), pairer: ScriptedPairer())
+            #expect(await judging.atSignal(report(out), screen: Still(Self.png()), frames: frames, step: 6, signal: try Self.threshold([1]), settle: .zero) == expected,
+                    "\(judged.summary)")
+        }
     }
 
     @Test("Clef overseeing (milestone 7, A4): done stops, asking for more steps in with the fixed line, anything else goes on; each a line of its own")

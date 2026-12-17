@@ -1,0 +1,104 @@
+import Fields
+import Foundation
+import Testing
+
+/// Milestone 9, B3: the rule's code half, each relation on the typed values; a held value off by
+/// one step fails it.
+@Suite("The rule: decided against held")
+struct RuleTests {
+    static let zone = "Europe/London"
+
+    static func at(_ text: String) -> Date {
+        let format = ISO8601DateFormatter()
+        format.timeZone = TimeZone(identifier: zone)
+        format.formatOptions = [.withFullDate, .withTime, .withColonSeparatorInTime, .withDashSeparatorInDate]
+        return format.date(from: text)!
+    }
+
+    static func usd(_ cents: Int) -> Fact.Value { .money(Money(minorUnits: cents, currency: "USD")) }
+    static func day(_ day: Int) -> Fact.Value { .date(CalendarDay(year: 2026, month: 12, day: day)!) }
+    static func time(_ text: String) -> Fact.Value { .time(at(text), zone: zone) }
+
+    static func check(_ relation: DecidedFact.Relation, _ values: [Fact.Value], _ held: Fact.Value) -> Rule.Outcome {
+        Rule.check(DecidedFact("x", relation, values, source: .ask), against: held)
+    }
+
+    @Test("At most: the bid's $60 holds $60 and $59.99; $600 and $60.01 fail; another currency can't be compared")
+    func atMost() {
+        #expect(Self.check(.atMost, [Self.usd(6000)], Self.usd(6000)) == .holds)
+        #expect(Self.check(.atMost, [Self.usd(6000)], Self.usd(5999)) == .holds)
+        #expect(Self.check(.atMost, [Self.usd(6000)], Self.usd(60000)) == .fails)
+        #expect(Self.check(.atMost, [Self.usd(6000)], Self.usd(6001)) == .fails)
+        #expect(Self.check(.atMost, [Self.usd(6000)], .money(Money(minorUnits: 5000, currency: "GBP"))) == .incomparable)
+        #expect(Self.check(.atMost, [Self.time("2026-12-17T09:00:00")], Self.time("2026-12-17T09:10:00")) == .fails, "a time outside the window")
+        #expect(Self.check(.atMost, [Self.time("2026-12-17T09:00:00")], Self.time("2026-12-17T08:50:00")) == .holds)
+    }
+
+    @Test("At least: a start after 16:00 holds 16:00 and later, fails 15:59; a count of 2 or more fails 1")
+    func atLeast() {
+        #expect(Self.check(.atLeast, [Self.time("2026-12-17T16:00:00")], Self.time("2026-12-17T16:00:00")) == .holds)
+        #expect(Self.check(.atLeast, [Self.time("2026-12-17T16:00:00")], Self.time("2026-12-17T15:59:00")) == .fails)
+        #expect(Self.check(.atLeast, [.count(2)], .count(3)) == .holds)
+        #expect(Self.check(.atLeast, [.count(2)], .count(1)) == .fails)
+    }
+
+    @Test("Equal: counts, an extra item's count, a day against a time's own day in its zone, folded text; other text is for the judgment")
+    func equal() {
+        #expect(Self.check(.equal, [.count(2)], .count(2)) == .holds)
+        #expect(Self.check(.equal, [.count(2)], .count(3)) == .fails)
+        #expect(Self.check(.equal, [.quantity(3, unit: "months")], .count(3)) == .holds, "a unit on one side only")
+        #expect(Self.check(.equal, [.quantity(3, unit: "months")], .quantity(3, unit: "weeks")) == .incomparable)
+        #expect(Self.check(.equal, [Self.day(17)], Self.time("2026-12-17T23:30:00")) == .holds, "its day in its own zone")
+        #expect(Self.check(.equal, [Self.day(17)], Self.time("2026-12-18T00:30:00")) == .fails)
+        #expect(Self.check(.equal, [.party("Juno  Marsh")], .party("juno marsh")) == .holds)
+        #expect(Self.check(.equal, [.party("Juno")], .party("Juno Marsh")) == .textDiffers, "the pairing's text judgment decides")
+        #expect(Self.check(.equal, [.text("walnut desk")], .count(1)) == .incomparable)
+        #expect(Self.check(.equal, [.yesNo(true)], .yesNo(false)) == .fails)
+    }
+
+    @Test("Within: a window holds a time or a window that starts in it; two days hold a time on either; a held window by its start")
+    func within() {
+        let window = Fact.Value.window(from: Self.at("2026-12-17T09:00:00"), to: Self.at("2026-12-17T11:00:00"), zone: Self.zone)
+        #expect(Self.check(.within, [window], Self.time("2026-12-17T10:30:00")) == .holds)
+        #expect(Self.check(.within, [window], Self.time("2026-12-17T11:30:00")) == .fails)
+        #expect(Self.check(.within, [window], .window(from: Self.at("2026-12-17T09:30:00"), to: Self.at("2026-12-17T10:30:00"), zone: Self.zone)) == .holds)
+        #expect(Self.check(.within, [window], .window(from: Self.at("2026-12-17T10:30:00"), to: Self.at("2026-12-17T11:30:00"), zone: Self.zone)) == .holds, "a held window by its start")
+        #expect(Self.check(.within, [window], .window(from: Self.at("2026-12-17T08:30:00"), to: Self.at("2026-12-17T09:30:00"), zone: Self.zone)) == .fails, "a start outside")
+        #expect(Self.check(.atLeast, [Self.time("2026-12-17T09:00:00")], .window(from: Self.at("2026-12-17T08:30:00"), to: Self.at("2026-12-17T09:30:00"), zone: Self.zone)) == .fails, "at least, by the start")
+        #expect(Self.check(.within, [Self.day(14), Self.day(20)], Self.time("2026-12-20T15:00:00")) == .holds)
+        #expect(Self.check(.within, [Self.day(14), Self.day(20)], Self.time("2026-12-21T09:00:00")) == .fails)
+        #expect(Self.check(.within, [Self.day(17)], Self.day(17)) == .holds)
+        #expect(Self.check(.within, [Self.usd(1000), Self.usd(2000)], Self.usd(2500)) == .fails)
+    }
+
+    @Test("A time of day decided with no day: the held time's own time of day in its zone, at least, at most, within")
+    func clock() {
+        let four = ClockTime(hour: 16, minute: 0)!, nine = ClockTime(hour: 9, minute: 0)!, eleven = ClockTime(hour: 11, minute: 0)!
+        func check(_ relation: DecidedFact.Relation, _ values: [ClockTime], _ held: Fact.Value) -> Rule.Outcome {
+            Rule.check(DecidedFact("Time", relation, values: values.map(DecidedFact.Value.clock), source: .ask), against: held)
+        }
+        #expect(check(.atLeast, [four], Self.time("2026-12-18T16:30:00")) == .holds)
+        #expect(check(.atLeast, [four], Self.time("2026-12-18T15:59:00")) == .fails)
+        #expect(check(.atMost, [four], Self.time("2026-12-18T15:59:00")) == .holds)
+        #expect(check(.within, [nine, eleven], Self.time("2026-12-19T10:00:00")) == .holds)
+        #expect(check(.within, [nine, eleven], Self.time("2026-12-19T11:30:00")) == .fails)
+        #expect(check(.equal, [four], .count(16)) == .incomparable, "a time of day against anything but a time")
+    }
+
+    @Test("One of: any value that holds; none, fails; a text off by more than folding goes to the judgment of meaning, an option doesn't")
+    func oneOf() {
+        #expect(Self.check(.oneOf, [.option("41"), .option("42")], .option("42")) == .holds)
+        #expect(Self.check(.oneOf, [.option("41"), .option("42")], .option("43")) == .fails, "an option is checked by code")
+        #expect(Self.check(.oneOf, [.text("a window seat"), .text("an aisle seat")], .option("Seat 14A, window")) == .textDiffers)
+        #expect(Self.check(.equal, [.option("Large")], .option("Small")) == .fails)
+        #expect(Self.check(.equal, [.text("large")], .option("Large, 500 ml")) == .textDiffers, "a decided text against a held option: by meaning")
+        #expect(Self.check(.oneOf, [.count(1), .count(2)], .count(3)) == .fails)
+        #expect(Self.check(.oneOf, [Self.day(17), Self.day(18)], Self.time("2026-12-18T10:00:00")) == .holds)
+    }
+
+    @Test("A decided fact or held value that isn't well formed can't be checked")
+    func malformed() {
+        #expect(Rule.check(DecidedFact("x", .atMost, [.text("cheap")], source: .ask), against: .text("cheap")) == .incomparable)
+        #expect(Self.check(.equal, [.count(1)], .count(-1)) == .incomparable)
+    }
+}

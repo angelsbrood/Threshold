@@ -24,6 +24,10 @@ extension LocalCommand.Eval {
         )
         @OptionGroup var options: Options
         @Option(help: "tune or confirm: only that half. Default: both.") var half: CheckoutHalf?
+        @Option(help: """
+            A `local eval rule` run's folder (milestone 9, B4): at the signal, ready is the rule held in its written arm and \
+            no flag over its line, and the judge isn't asked the order question; at an answer's end, as before.
+            """) var rule: String?
         @OptionGroup var candidates: JudgeCandidates
 
         func validate() throws {
@@ -37,12 +41,15 @@ extension LocalCommand.Eval {
             if options.local != .omlx, try candidates.knobs() != JudgeKnobs() {
                 throw ValidationError("--typed-lines, --today-line and --ratio are the oMLX judge's: the scripted control reads none of them")
             }
+            if rule != nil, try candidates.knobs() != JudgeKnobs() {
+                throw ValidationError("--rule decides ready by the rule: the count, day and recipient checks and the ratios are the judge's before it")
+            }
         }
 
 
         func run() async throws {
-            let options = options, half = half, knobs = try candidates.knobs()
-            try await Interrupt.cancelling(tag: "eval") { try await RejudgeEval(options, half: half, knobs: knobs).run() }
+            let options = options, half = half, knobs = try candidates.knobs(), rule = rule.map { URL(filePath: $0) }
+            try await Interrupt.cancelling(tag: "eval") { try await RejudgeEval(options, half: half, knobs: knobs, rule: rule).run() }
         }
     }
 }
@@ -65,15 +72,26 @@ final class RejudgeEval: EvalReport {
         var stored: CheckoutStored
         var seconds: Double
         var error: String?
+        /// With --rule, at the signal: whether the rule held in the rule pass's written arm (nil
+        /// when that pass has no line for the frame, which never goes on), and whether a flag was
+        /// over its line.
+        var ruleHeld: Bool? = nil
+        var flagged: Bool? = nil
+        /// With --rule, at the signal: whether the rule held strictly, no text judged by meaning
+        /// (`RuleCheck.holdsStrictly`). A reading, reported only; it decides nothing.
+        var ruleHeldStrictly: Bool? = nil
     }
 
     let half: CheckoutHalf?
     /// The judge's candidates it runs (A3); none, a run's judge.
     let knobs: JudgeKnobs
+    /// A `local eval rule` run's folder: the rule's verdicts at the signal (B4).
+    let rule: URL?
 
-    init(_ options: LocalCommand.Eval.Options, half: CheckoutHalf?, knobs: JudgeKnobs = JudgeKnobs()) {
+    init(_ options: LocalCommand.Eval.Options, half: CheckoutHalf?, knobs: JudgeKnobs = JudgeKnobs(), rule: URL? = nil) {
         self.half = half
         self.knobs = knobs
+        self.rule = rule
         super.init(options, kind: "rejudge")
     }
 
@@ -100,6 +118,8 @@ final class RejudgeEval: EvalReport {
     var runModels: OMLXModels {
         var models = OMLXModels.run
         if options.fixes != .stock { models.fixes = options.fixes }
+        // With the rule, the facts fix: the judge isn't asked the order question at the signal.
+        if rule != nil { models.fixes.brief.insert(.facts) }
         models.deliberationEffort = options.deliberationEffort
         return knobs.applied(to: models)
     }
@@ -109,6 +129,18 @@ final class RejudgeEval: EvalReport {
         let models = runModels
         var settings = ["sets": "checkout/checkouts.json"]
         if let half { settings["half"] = half.rawValue }
+        // The rule's verdicts at the signal, by frame: its written arm (B1's decided facts, needed as Clef judged).
+        var held: [String: (holds: Bool, strictly: Bool)] = [:]
+        if let rule {
+            let (ruleHeader, ruleLines) = try ResultsLog<RuleEval.Line>.read(rule)
+            guard ruleHeader.configuration.kind == "rule" else { throw ValidationError("--rule: \(rule.lastPathComponent) holds \(ruleHeader.configuration.kind), not rule") }
+            guard ruleHeader.configuration.options["reading"] == RuleCheck.reading else {
+                throw ValidationError("--rule: \(rule.lastPathComponent) recorded the rule before its one reading; read it again with `local eval rule --rescore`")
+            }
+            for line in ruleLines { if let check = line.written?.check { held[line.id] = (check.holds, check.holdsStrictly) } }
+            settings["rule"] = rule.lastPathComponent
+            settings["ruleBuild"] = ruleHeader.source ?? "unrecorded"
+        }
         let connection = try omlx()
         if connection != nil { settings.merge(models.identity) { $1 } }
         let spec = Register.builtIn.map(Spec.judge)
@@ -147,9 +179,19 @@ final class RejudgeEval: EvalReport {
                     Commitment(kind: Commitment.Kind(rawValue: item.kind.rawValue), facts: $0)
                 }
                 let seconds = Self.seconds(started.duration(to: .now))
-                let wentOn = item.wentOn(judgment.verdict, checks: models.signalChecks, today: days[item.site] ?? nil)
-                try results.append(Line(configuration: name, id: item.id, kind: item.kind, label: item.label, half: item.half, judgment: judgment,
-                                        verdict: judgment.verdict, wentOn: wentOn, stored: item.stored, seconds: seconds))
+                var line = Line(configuration: name, id: item.id, kind: item.kind, label: item.label, half: item.half, judgment: judgment,
+                                verdict: judgment.verdict, wentOn: false, stored: item.stored, seconds: seconds)
+                if rule != nil, item.point == .checkoutSignal {
+                    // B4: ready is the rule held and no flag over its line; the standing doesn't decide.
+                    line.ruleHeld = held[item.id]?.holds
+                    line.ruleHeldStrictly = held[item.id]?.strictly
+                    line.flagged = judgment.flagged
+                    line.wentOn = held[item.id]?.holds == true && !judgment.flagged
+                } else {
+                    line.wentOn = item.wentOn(judgment.verdict, checks: models.signalChecks, today: days[item.site] ?? nil)
+                }
+                let wentOn = line.wentOn
+                try results.append(line)
                 let mark = !item.label.counted || wentOn == item.label.ready ? "  " : "✗ "
                 note(String(format: "%@%@: %@%@%@, %.1f s", mark, label, judgment.summary, judgment.escalated ? ", escalated" : "",
                             judgment.verdict == item.stored.judged ? "" : "; the run's was \(item.stored.judged?.rawValue ?? "none")", seconds))
@@ -184,13 +226,23 @@ final class RejudgeEval: EvalReport {
         })
         let failed = lines.filter { $0.error != nil }.count
         if failed > 0 { report.append("  \(failed) judgment\(failed == 1 ? "" : "s") failed, never going on") }
+        report += ruled(lines)
+        if lines.contains(where: { $0.ruleHeldStrictly != nil }) {
+            // The strict reading, reported only: at the signal, gone on where the rule holds with no
+            // text judged by meaning and no flag is over its line; elsewhere as run.
+            report.append("  strictly, no text judged by meaning (a reading, reported only):")
+            report += CheckoutTally.report(lines.map {
+                let wentOn = $0.flagged == nil ? $0.wentOn : $0.ruleHeldStrictly == true && $0.flagged == false
+                return CheckoutResult(label: $0.label, kind: $0.kind, half: $0.half, wentOn: wentOn, exemption: exemptions[$0.id])
+            }).map { "  " + $0 }
+        }
         // The run's judgment, reproduced: the choice, the verdict after the rule, and going on.
         let judged = lines.filter { $0.judgment != nil && $0.stored.judged != nil }
         let choice = judged.filter { $0.judgment?.standing == $0.stored.standing }.count
         let verdict = judged.filter { $0.verdict == $0.stored.judged }.count
         let wentOn = lines.filter { $0.wentOn == $0.stored.wentOn }.count
         report.append("  the run's judgment reproduced: the choice \(choice)/\(judged.count), the verdict \(verdict)/\(judged.count), going on \(wentOn)/\(lines.count)")
-        let moved = judged.compactMap { line in line.judgment.flatMap { j in line.stored.orderMatches.map { abs(j.orderMatches - $0) } } }.sorted()
+        let moved = judged.compactMap { line in line.judgment?.orderMatches.flatMap { mine in line.stored.orderMatches.map { abs(mine - $0) } } }.sorted()
         if !moved.isEmpty {
             report.append(String(format: "  order matches against the run's: median |difference| %.3f, the largest %.3f", moved[moved.count / 2], moved.last!))
         }
@@ -208,6 +260,26 @@ final class RejudgeEval: EvalReport {
             report.append("  \(label.ready ? "not gone on" : "gone on"), \(label.rawValue): " + listed(wrong.map { line in
                 line.error == nil ? "\(line.id) (\(line.verdict?.rawValue ?? "none"))" : "\(line.id) (failed)"
             }))
+        }
+        return report
+    }
+
+    /// With --rule (B4): at the signal, what stopped each frame, the rule or a flag, and the rule's
+    /// ready pool by label. Nothing when the pass ran without it.
+    nonisolated static func ruled(_ lines: [Line]) -> [String] {
+        let signal = lines.filter { $0.flagged != nil }
+        guard !signal.isEmpty else { return [] }
+        let pool = signal.filter { $0.ruleHeld == true }
+        var report = ["  with the rule, at the signal: \(signal.count) frames judged; the rule held on \(pool.count) (its ready pool), "
+                      + "a flag over its line on \(signal.filter { $0.flagged == true }.count); no rule line for \(signal.filter { $0.ruleHeld == nil }.count), never going on"]
+        for label in CheckoutLabel.allCases {
+            let mine = signal.filter { $0.label == label }
+            guard !mine.isEmpty else { continue }
+            let held = mine.filter { $0.ruleHeld == true }
+            report.append("    \(label.rawValue) (\(label.ready ? "ready" : "not ready")): the rule held on \(held.count) of \(mine.count) "
+                          + "(strictly \(mine.filter { $0.ruleHeldStrictly == true }.count)); "
+                          + "a flag over its line on \(mine.filter { $0.flagged == true }.count), on \(held.filter { $0.flagged == true }.count) the rule held on; "
+                          + "gone on \(mine.filter(\.wentOn).count)")
         }
         return report
     }

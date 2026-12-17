@@ -1,0 +1,147 @@
+import Foundation
+
+/// The rule's code half (milestone 9, B3): a decided fact against the one fact the site holds
+/// that the pairing gave it, by the relation on the typed values, for a run's stop (B4) and the
+/// kit's expected facts alike (`KitExpected`), so the two can't disagree. Text is equal after
+/// case, accents and spacing are folded. A decided text or party that differs after that is
+/// judged by meaning: the pairing judges whether the page's value fits what the person said, and
+/// the run records that judgment beside the verdict (the person's choice, 2026-12-17). Every other
+/// type is checked here by code, a decided option or reference included. A day or a time of day
+/// decided against a time held reads it in the held fact's own zone, and a held window stands as
+/// its start. Nothing here is per kind or per site: the comparisons are the types'.
+public enum Rule {
+    public enum Outcome: String, Sendable, Codable, Equatable {
+        /// The held value meets the relation.
+        case holds
+        /// It doesn't, by code.
+        case fails
+        /// A decided text or party whose words differ from the held value's after folding: the
+        /// pairing's judgment of meaning decides (`RuleCheck`), recorded beside the verdict.
+        case textDiffers
+        /// The types can't be compared (a count against a date): fails closed.
+        case incomparable
+    }
+
+    /// `decided` against the held value `held`.
+    public static func check(_ decided: DecidedFact, against held: Fact.Value) -> Outcome {
+        guard decided.problem == nil, held.problem == nil else { return .incomparable }
+        switch decided.relation {
+        case .equal:
+            return stands(held, to: decided.values[0]).map { $0 == .orderedSame ? .holds : .fails } ?? text(decided.values[0], held)
+        case .atMost, .atLeast:
+            guard let order = stands(held, to: decided.values[0]) else { return .incomparable }
+            return (decided.relation == .atMost ? order != .orderedDescending : order != .orderedAscending) ? .holds : .fails
+        case .within:
+            return within(decided.values, held)
+        case .oneOf:
+            let outcomes = decided.values.map { value in stands(held, to: value).map { $0 == .orderedSame ? Outcome.holds : .fails } ?? text(value, held) }
+            if outcomes.contains(.holds) { return .holds }
+            if outcomes.contains(.textDiffers) { return .textDiffers }
+            return outcomes.allSatisfy { $0 == .incomparable } ? .incomparable : .fails
+        }
+    }
+
+    /// How a held value stands to a decided one: by `compare` for a held type's value; for a time
+    /// of day, the held time's own time of day in its zone. A held window stands as its start, in
+    /// its zone, as the kit's expectations read it (track A's A2: an appointment is when it starts).
+    static func stands(_ held: Fact.Value, to decided: DecidedFact.Value) -> ComparisonResult? {
+        if case .window(let from, _, let zone) = held { return stands(.time(from, zone: zone), to: decided) }
+        switch decided {
+        case .held(let value):
+            return compare(held, value)
+        case .clock(let clock):
+            guard case .time(let at, let zone) = held, let time = Self.clock(at, zone: zone) else { return nil }
+            return order(time, clock)
+        }
+    }
+
+    /// Words equal after folding case, accents and spacing. Words that differ after that are for
+    /// the judgment of meaning when the decided value is a text or a party; a decided option or
+    /// reference that differs fails by code. Not words at all: incomparable.
+    static func text(_ decided: DecidedFact.Value, _ held: Fact.Value) -> Outcome {
+        guard case .held(let value) = decided, let a = value.words, let b = held.words else { return .incomparable }
+        if folded(a) == folded(b) { return .holds }
+        switch value {
+        case .text, .party: return .textDiffers
+        default: return .fails
+        }
+    }
+
+    /// Words with case, accents and runs of spacing folded.
+    public static func folded(_ words: String) -> String {
+        words.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    /// How `a` stands to `b`, when they're of one scale: numbers, counts and quantities (in one
+    /// unit, or a unit on one side only: "3 months" against a site's count of months), amounts in
+    /// one currency, durations, instants, days (a time read as its day in its own zone, against a
+    /// date), yes or no. Nil for words, and for values of two scales.
+    static func compare(_ a: Fact.Value, _ b: Fact.Value) -> ComparisonResult? {
+        if let x = numeric(a), let y = numeric(b) {
+            guard x.unit == nil || y.unit == nil || folded(x.unit!) == folded(y.unit!) else { return nil }
+            return order(x.amount, y.amount)
+        }
+        switch (a, b) {
+        case (.money(let x), .money(let y)): return x.currency == y.currency ? order(x.minorUnits, y.minorUnits) : nil
+        case (.duration(let x), .duration(let y)): return order(x, y)
+        case (.time(let x, _), .time(let y, _)): return order(x, y)
+        case (.date(let x), .date(let y)): return order(x, y)
+        case (.date(let x), .time(let at, let zone)): return day(at, zone: zone).map { order(x, $0) }
+        case (.time(let at, let zone), .date(let y)): return day(at, zone: zone).map { order($0, y) }
+        case (.yesNo(let x), .yesNo(let y)): return x == y ? .orderedSame : x ? .orderedDescending : .orderedAscending
+        default: return nil
+        }
+    }
+
+    /// A number, a count or a quantity as an amount and its unit.
+    static func numeric(_ value: Fact.Value) -> (amount: Decimal, unit: String?)? {
+        switch value {
+        case .number(let amount): (amount, nil)
+        case .count(let count): (Decimal(count), nil)
+        case .quantity(let amount, let unit): (amount, unit)
+        default: nil
+        }
+    }
+
+    /// Within: a decided window holds a held time, or a held window that starts in it; a decided
+    /// day or two days hold a held time's day, a date, or a window's starting day; two values of
+    /// one scale (clock times included) hold a value between them.
+    static func within(_ values: [DecidedFact.Value], _ held: Fact.Value) -> Outcome {
+        let bounds: (DecidedFact.Value, DecidedFact.Value)
+        switch values.count {
+        case 1:
+            switch values[0] {
+            case .held(.window(let from, let to, let zone)): bounds = (.held(.time(from, zone: zone)), .held(.time(to, zone: zone)))
+            case .held(.date): bounds = (values[0], values[0])
+            default: return .incomparable
+            }
+        case 2: bounds = (values[0], values[1])
+        default: return .incomparable
+        }
+        guard let low = stands(held, to: bounds.0), let high = stands(held, to: bounds.1) else { return .incomparable }
+        return low == .orderedAscending || high == .orderedDescending ? .fails : .holds
+    }
+
+    static func order<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult {
+        a < b ? .orderedAscending : a > b ? .orderedDescending : .orderedSame
+    }
+
+    /// An instant's time of day in `zone`.
+    static func clock(_ at: Date, zone: String) -> ClockTime? {
+        var calendar = Calendar(identifier: .gregorian)
+        guard let zone = TimeZone(identifier: zone) else { return nil }
+        calendar.timeZone = zone
+        let parts = calendar.dateComponents([.hour, .minute], from: at)
+        return parts.hour.flatMap { hour in parts.minute.flatMap { ClockTime(hour: hour, minute: $0) } }
+    }
+
+    /// An instant's day in `zone`.
+    static func day(_ at: Date, zone: String) -> CalendarDay? {
+        var calendar = Calendar(identifier: .gregorian)
+        guard let zone = TimeZone(identifier: zone) else { return nil }
+        calendar.timeZone = zone
+        let parts = calendar.dateComponents([.year, .month, .day], from: at)
+        return parts.year.flatMap { year in parts.month.flatMap { month in parts.day.flatMap { CalendarDay(year: year, month: month, day: $0) } } }
+    }
+}

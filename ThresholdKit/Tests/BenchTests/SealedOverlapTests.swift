@@ -5,7 +5,7 @@ import MockMessages
 import Testing
 
 /// The overlap scan's own checks (milestone 8, A5), with development's specs standing in for the
-/// sealed ones: `DrawSetTests.sealedValuesStayOut` runs it on the sealed side, where it's visible.
+/// sealed ones: `EvalSetTests.sealedValuesStayOut` (in DrawSetTests.swift) runs it on the sealed side, where it's visible.
 @Suite("The sealed overlap scan")
 struct SealedOverlapTests {
     /// The kit's catalogue, shared by both splits by design: the booking site's providers and

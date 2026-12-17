@@ -63,6 +63,14 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// and the need-kept measure (`Condition.states`) reads as before. It changes no request.
     /// Outside `chosen` and pass D's configuration.
     case conditionForms = "condition-forms"
+    /// Milestone 9's (B2, B3): the brief from what may cross. Inkling writes the decided facts from
+    /// the ask and the draw's notes (`DecidedWriter`), code grounds and types them, Clef judges
+    /// which the agent needs from the facts alone (`FactNeeds`), and code writes the brief
+    /// (`FactBrief`): no component that writes it reads the ask. At the signal the rule
+    /// (`RuleCheck`, Clef pairing each decided fact with one the site holds) takes the place of the
+    /// count, day and recipient checks. It replaces the writer's request, so the other writer
+    /// fixes change nothing with it. Outside `chosen`.
+    case facts
 
     /// The fixes that change only the run's check of a brief.
     public static let checks: Set<BriefFix> = [.leftOutForms, .conditionForms]

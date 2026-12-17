@@ -37,6 +37,9 @@ public struct JudgeSpec: Sendable {
     public let framing: Framing
     /// The words of its standings and questions.
     public let register: Register
+    /// Whether it asks the order question. Not at the signal when the rule decides ready
+    /// (milestone 9, B4): the rule compares what was decided with what the site holds.
+    public var asksOrder = true
 
     public init(_ fixes: Set<JudgeFix> = [], framing: Framing = .none, register: Register = .shop) {
         self.fixes = register.takesWordedFixes ? fixes : fixes.subtracting(JudgeFix.worded)
@@ -57,7 +60,7 @@ public struct JudgeSpec: Sendable {
 
     /// The judgment's questions by name, in the order the request asks them.
     public var properties: [String] {
-        ["standing", "overAsks", "toAgent", "signIn", "orderMatches"] + (fixes.contains(.blocked) ? ["blocked"] : [])
+        ["standing", "overAsks", "toAgent", "signIn"] + (asksOrder ? ["orderMatches"] : []) + (fixes.contains(.blocked) ? ["blocked"] : [])
     }
 
     /// How the framing harness (milestone 5, item 6) varies Clef's judgment request: the eval's
@@ -155,8 +158,8 @@ public struct JudgeSpec: Sendable {
                             whenFalse: boundary ? Spec.Fix.overAsksFalse : ""),
             try probability("toAgent", Spec.Question.toAgent),
             try probability("signIn", fixes.contains(.signIn) ? Spec.Fix.signIn : judge.signIn),
-            try probability("orderMatches", judge.orderMatches),
         ]
+        if asksOrder { properties.append(try probability("orderMatches", judge.orderMatches)) }
         if fixes.contains(.blocked) { properties.append(try probability("blocked", Spec.Fix.blocked)) }
         if let only = framing.only {
             properties = properties.filter { $0.0 == only }
@@ -212,8 +215,18 @@ public struct JudgeSpec: Sendable {
         } else if asked != nil {
             throw UnreadableAnswer(content: "a blocked this spec doesn't ask")
         }
+        try Self.unasked(&object, asksOrder: asksOrder)
         let stock = try GeneratedContent(json: String(decoding: JSONSerialization.data(withJSONObject: object), as: UTF8.self))
         return (try GeneratedJudgment(stock), blocked)
+    }
+
+    /// Without the order question, an answer that holds one is refused; otherwise the question
+    /// is filled with a no so the answer reads as a whole judgment, and `OMLXJudge.judgment`
+    /// drops it (the judgment's `orderMatches` is nil).
+    static func unasked(_ object: inout [String: Any], asksOrder: Bool) throws {
+        guard !asksOrder else { return }
+        guard object["orderMatches"] == nil else { throw UnreadableAnswer(content: "an order question this spec doesn't ask") }
+        object["orderMatches"] = ["yes": 0.0, "no": 1.0]
     }
 
     /// Whether the cascade's rule at `below` sends Clef's answer (`Judgment.content`, under this

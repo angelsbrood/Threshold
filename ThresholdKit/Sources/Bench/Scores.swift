@@ -250,9 +250,11 @@ public struct JudgmentScore: Sendable, Codable, Equatable {
         choiceRight = judgment.standing == label.standing
         verdictRight = judgment.verdict == label.standing
         var questions: [String: Bool] = [:]
-        for (name, expected, probability) in [("overAsks", label.overAsks, judgment.overAsks), ("toAgent", label.toAgent, judgment.toAgent),
-                                              ("signIn", label.signIn, judgment.signIn), ("orderMatches", label.orderMatches, judgment.orderMatches)] {
-            if let expected { questions[name] = (probability > Spec.ruleAbove) == expected }
+        // The order question only where it was asked (the facts fix asks none at the signal).
+        let asked: [(String, Bool?, Double?)] = [("overAsks", label.overAsks, judgment.overAsks), ("toAgent", label.toAgent, judgment.toAgent),
+                                                 ("signIn", label.signIn, judgment.signIn), ("orderMatches", label.orderMatches, judgment.orderMatches)]
+        for (name, expected, probability) in asked {
+            if let expected, let probability { questions[name] = (probability > Spec.ruleAbove) == expected }
         }
         self.questions = questions
         escalated = judgment.escalated

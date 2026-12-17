@@ -515,9 +515,28 @@ public enum Orchestrator {
         }
         if let layer {
             do {
-                let written = if let byCode { RunBrief.byCode(byCode, layer: layer, task: options.task, register: register) }
-                    else { try await RunBrief.written(layer, task: options.task, notes: (draw?.notes ?? []) + (grants?.notes ?? []), names: draw?.names ?? [],
-                                                      register: register) }
+                // The brief from what may cross (milestone 9, B2): the site as the book describes
+                // it, by name and line, what its record says the person enters and the choices it
+                // offers, and each note's vault entry, for the facts' sources. On an outlined site
+                // the brief stays by code, and the decided facts are written all the same, for the
+                // rule at the signal (invariant 13, the planner 2026-12-17).
+                let notes = (draw?.notes ?? []) + (grants?.notes ?? [])
+                let entries = draw.map { $0.draw.noteEntries($0.compartment) } ?? []
+                let site = drawSite(options, host: family.host).map { "\($0.name): \($0.line)" }
+                let spec = (options.routing?.book ?? options.siteBook)?.sites.first { $0.descriptor.host == family.host }?.spec
+                var written: RunBrief
+                if let byCode {
+                    written = RunBrief.byCode(byCode, layer: layer, task: options.task, register: register)
+                    if let facts = layer.facts {
+                        written.carry(try await RunBrief.decide(facts, task: options.task, notes: notes, entries: entries, site: site, asked: spec?.asked ?? [],
+                                                                choices: spec?.choices ?? [], today: options.today ?? Date(), zone: .current))
+                    }
+                } else if let facts = layer.facts {
+                    written = try await RunBrief.fromFacts(layer, facts, task: options.task, notes: notes, entries: entries, names: draw?.names ?? [], register: register,
+                                                           site: site, asked: spec?.asked ?? [], choices: spec?.choices ?? [], today: options.today ?? Date())
+                } else {
+                    written = try await RunBrief.written(layer, task: options.task, notes: notes, names: draw?.names ?? [], register: register)
+                }
                 record.briefRewrote = written.rewrote
                 if let refusal = written.refusal {
                     record.refusedHeard = options.watch.map { written.heard(by: $0) }
@@ -769,6 +788,7 @@ public enum Orchestrator {
             if let layer, let brief {
                 judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.kind.descriptor?.commits ?? true,
                                            today: options.today ?? startedAt)
+                if let facts = layer.facts, brief.factsDecided { judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, pairer: facts.pairer) }
             }
             // On an outlined site what the handlers decide goes to the judge with the brief (C6):
             // a brief by code names none of it. The count is Threshold's (the tickets, by the local

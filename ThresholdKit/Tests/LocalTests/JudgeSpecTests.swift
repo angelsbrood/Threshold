@@ -5,16 +5,17 @@ import FoundationModels
 import OMLXFoundationModels
 import Testing
 
-/// Clef's answer as `/v1/systemone` gives it, for any option ids, with "blocked" when asked.
-func clefReply(standing: [String: Double], orderMatches: Double = 0.96, blocked: Double? = nil) -> Data {
+/// Clef's answer as `/v1/systemone` gives it, for any option ids, with "blocked" when asked and
+/// "orderMatches" unless it's nil.
+func clefReply(standing: [String: Double], orderMatches: Double? = 0.96, blocked: Double? = nil) -> Data {
     let choice = standing.max { $0.value < $1.value }!
     var answers: [String: Any] = [
         "standing": ["type": "choice", "choice": choice.key, "confidence": choice.value, "probabilities": standing],
         "overAsks": ["type": "noul", "noul": 0.02],
         "toAgent": ["type": "noul", "noul": 0.03],
         "signIn": ["type": "noul", "noul": 0.01],
-        "orderMatches": ["type": "noul", "noul": orderMatches],
     ]
+    if let orderMatches { answers["orderMatches"] = ["type": "noul", "noul": orderMatches] }
     if let blocked { answers["blocked"] = ["type": "noul", "noul": blocked] }
     return try! JSONSerialization.data(withJSONObject: ["model": "clef-oQ4e", "answers": answers, "usage": ["input_tokens": 1200, "output_tokens": 0]])
 }
@@ -136,6 +137,31 @@ struct JudgeSpecTests {
         #expect(plain.verdict == .ready)
         plain.blocked = 0.4
         #expect(plain.verdict == .ready)
+    }
+
+    @Test("Under the facts fix the signal's judgment asks no order question, and an order answer in Clef's reply isn't read; the model's end still asks it (B4)")
+    func noOrderAtTheSignal() async throws {
+        var models = Self.models([.ids])
+        models.fixes.brief.insert(.facts)
+        func judge(_ reply: Data, at point: DecisionPoint) async throws -> (Judgment, Forwarded) {
+            let forwarded = Forwarded { _ in (reply, "application/json") }
+            let wire = try LocalWire(endpoint: OMLXModels().endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
+            return (try await OMLXJudge(models: models, key: "k", wire: wire, mode: .clefAlone).judge(frame: png(), brief: brief, at: point), forwarded)
+        }
+        func asked(_ forwarded: Forwarded) -> Bool { String(decoding: forwarded.requests.first?.httpBody ?? Data(), as: UTF8.self).contains("orderMatches") }
+        let ready = ["A": 0.02, "B": 0.03, "C": 0.05, "D": 0.9]
+        let (signal, sent) = try await judge(clefReply(standing: ready, orderMatches: nil), at: .checkoutSignal)
+        #expect(signal.orderMatches == nil && signal.verdict == .ready && !signal.summary.contains("order matches") && !asked(sent))
+        // Clef's answers are read by the request's schema, which holds no order question.
+        #expect(try await judge(clefReply(standing: ready, orderMatches: 0.1), at: .checkoutSignal).0.orderMatches == nil)
+        // A deliberation's answer that holds one is refused.
+        var answered: [String: Any] = ["orderMatches": ["yes": 0.1, "no": 0.9]]
+        #expect(throws: JudgeSpec.UnreadableAnswer.self) { try JudgeSpec.unasked(&answered, asksOrder: false) }
+        var unasked: [String: Any] = [:]
+        try JudgeSpec.unasked(&unasked, asksOrder: false)
+        #expect((unasked["orderMatches"] as? [String: Double]) == ["yes": 0, "no": 1])
+        let (ended, endSent) = try await judge(clefReply(standing: ready, orderMatches: 0.1), at: .modelEnded)
+        #expect(ended.orderMatches == 0.1 && asked(endSent))
     }
 
     /// Clef's answers the cascade decides on: least sure below, at and above 0.7.

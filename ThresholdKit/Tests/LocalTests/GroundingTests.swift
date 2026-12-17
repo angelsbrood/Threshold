@@ -1,0 +1,183 @@
+import Foundation
+@testable import Local
+import Testing
+
+/// Milestone 9, B1: code reads each decided fact in its type's form and grounds it in the ask or
+/// a note the draw sent, by value; what doesn't read or isn't found is dropped.
+@Suite("Decided facts, grounded")
+struct GroundingTests {
+    /// Wednesday 9 December 2026, noon UTC, as a scenario's day.
+    static let today = Date(timeIntervalSince1970: 1_796_817_600)
+
+    static func fact(_ type: WrittenFact.ValueType, _ value: String, _ relation: WrittenFact.Relation = .equal, label: String = "Thing",
+                     source: String = "ask") -> WrittenFact {
+        WrittenFact(label: label, relation: relation, type: type, value: value, source: source)
+    }
+
+    static func kept(_ fact: WrittenFact, ask: String, notes: [String] = []) -> Grounding.Kept? {
+        Grounding.ground([fact], ask: ask, notes: notes, today: today).kept.first
+    }
+
+    @Test("Today is a Wednesday, the prompt's day")
+    func day() {
+        #expect(Grounding.day(Self.today) == "Wednesday 9 December 2026")
+    }
+
+    @Test("Each type reads in its form, and to one canonical value; a value out of its form doesn't read")
+    func reading() {
+        let reads: [(WrittenFact.ValueType, String, String?)] = [
+            (.count, "2", "2"), (.count, "two", nil), (.count, "-1", nil),
+            (.number, "2.50", "2.5"), (.number, "2,5", nil),
+            (.quantity, "2 kg", "2 kg"), (.quantity, "kg", nil),
+            (.money, "60 usd", "60.00 USD"), (.money, "$60", nil), (.money, "60.00 US", nil),
+            (.date, "2026-12-17", "2026-12-17"), (.date, "2026-02-30", nil), (.date, "17 December", nil),
+            (.clock, "9:00", "09:00"), (.clock, "24:00", nil), (.clock, "9am", nil),
+            (.window, "09:00 to 11:30", "09:00 to 11:30"), (.window, "2026-12-17 to 09:00", nil), (.window, "09:00", nil),
+            (.duration, "90", "90"), (.duration, "1.5", nil),
+            (.yesNo, "Yes", "yes"), (.yesNo, "maybe", nil),
+            (.text, "  walnut   desk ", "walnut desk"), (.text, "--", nil),
+        ]
+        for (type, value, read) in reads {
+            #expect(Grounding.read(Self.fact(type, value)) == read, "\(type) \(value)")
+        }
+        #expect(Grounding.read(Self.fact(.option, "S | M", .oneOf)) == "S | M")
+        #expect(Grounding.read(Self.fact(.option, "M", .oneOf)) == nil, "one of takes two or more")
+        #expect(Grounding.read(Self.fact(.clock, "09:00", .within)) == nil, "within takes a window")
+        #expect(Grounding.read(Self.fact(.text, "until the spring", .atLeast)) == nil, "a limit takes values in order")
+        #expect(Grounding.read(Self.fact(.option, "M", .atMost)) == nil)
+        #expect(Grounding.read(Self.fact(.date, "2026-12-11", .atMost)) == "2026-12-11")
+    }
+
+    @Test("A number, an amount and a count are found by value: digits or words, never inside another number")
+    func numbers() {
+        #expect(Self.kept(Self.fact(.count, "2"), ask: "Get two tickets for the matinee") != nil)
+        #expect(Self.kept(Self.fact(.count, "2"), ask: "Get 2 tickets") != nil)
+        #expect(Self.kept(Self.fact(.count, "3"), ask: "Get two tickets") == nil)
+        #expect(Self.kept(Self.fact(.count, "2"), ask: "Get tickets for 12:30") == nil, "not a time's minutes, nor inside 12")
+        #expect(Self.kept(Self.fact(.money, "60.00 USD", .atMost), ask: "Bid up to $60 on the desk") != nil)
+        #expect(Self.kept(Self.fact(.money, "600.00 USD", .atMost), ask: "Bid up to $60 on the desk") == nil)
+        #expect(Self.kept(Self.fact(.money, "12.50 USD", .atMost), ask: "no more than £12.50") != nil)
+        #expect(Self.kept(Self.fact(.money, "12.00 USD", .atMost), ask: "no more than £12.50") == nil)
+        #expect(Self.kept(Self.fact(.quantity, "2 kg"), ask: "a 2kg bag of flour") != nil)
+        #expect(Self.kept(Self.fact(.quantity, "2 lb"), ask: "a 2kg bag of flour") == nil)
+        #expect(Self.kept(Self.fact(.quantity, "3 months"), ask: "a three-month payment break") != nil, "one of a unit, or many")
+        #expect(Self.kept(Self.fact(.quantity, "3 month"), ask: "for 3 months") != nil)
+        #expect(Self.kept(Self.fact(.quantity, "3 months"), ask: "a three-week break") == nil)
+        #expect(Self.kept(Self.fact(.duration, "90"), ask: "for an hour and a half, 1.5 hours") != nil)
+        #expect(Self.kept(Self.fact(.duration, "120"), ask: "for two hours") != nil)
+        #expect(Self.kept(Self.fact(.duration, "45"), ask: "for two hours") == nil)
+    }
+
+    @Test("A clock time is found by its hour on either clock, in digits or words, and by its minutes when it has them")
+    func clocks() {
+        #expect(Self.kept(Self.fact(.clock, "13:00", .atLeast), ask: "any time after one") != nil)
+        #expect(Self.kept(Self.fact(.clock, "13:00", .atLeast), ask: "any time after 1pm") != nil)
+        #expect(Self.kept(Self.fact(.clock, "10:00", .atMost), ask: "arriving before 10.") != nil)
+        #expect(Self.kept(Self.fact(.clock, "10:00", .atMost), ask: "at 10:30") == nil, "10:30 isn't 10 o'clock")
+        #expect(Self.kept(Self.fact(.clock, "10:30"), ask: "at 10:30") != nil)
+        #expect(Self.kept(Self.fact(.clock, "09:10", .atMost), ask: "arriving before 10") == nil, "a time the ask doesn't say")
+        #expect(Self.kept(Self.fact(.clock, "09:00", .atMost), ask: "first thing in the morning") == nil)
+        #expect(Self.kept(Self.fact(.window, "09:00 to 11:00", .within), ask: "between 9 and 11") != nil)
+        #expect(Self.kept(Self.fact(.window, "09:00 to 12:00", .within), ask: "between 9 and 11") == nil)
+    }
+
+    @Test("A part of the day is a clock-time limit at its edge, by the formatter's day period (P4)")
+    func partsOfTheDay() {
+        #expect(Self.kept(Self.fact(.clock, "11:59", .atMost), ask: "on Saturday morning") != nil)
+        #expect(Self.kept(Self.fact(.clock, "12:00", .atLeast), ask: "to Friday afternoon") != nil)
+        #expect(Self.kept(Self.fact(.clock, "18:00", .atLeast), ask: "in the evening") != nil)
+        #expect(Self.kept(Self.fact(.clock, "11:59", .atLeast), ask: "on Saturday morning") == nil, "the limit keeps the afternoon")
+        #expect(Self.kept(Self.fact(.clock, "12:00", .atLeast), ask: "on Saturday morning") == nil)
+        #expect(Self.kept(Self.fact(.clock, "11:59", .atMost), ask: "to Friday afternoon") == nil)
+        #expect(Self.kept(Self.fact(.clock, "14:00", .atLeast), ask: "to Friday afternoon") == nil, "inside the afternoon, no edge")
+        #expect(Self.kept(Self.fact(.clock, "12:00", .atLeast), ask: "in the evening") == nil, "the evening isn't the part next to noon")
+        #expect(Self.kept(Self.fact(.clock, "11:59"), ask: "on Saturday morning") == nil, "a part of the day is a limit, never a time")
+    }
+
+    @Test("A date is found as itself, as today or tomorrow from the task's day, by its weekday in the past week or the next fortnight, or by its day and month")
+    func dates() {
+        #expect(Self.kept(Self.fact(.date, "2026-12-10"), ask: "Book it for tomorrow") != nil)
+        #expect(Self.kept(Self.fact(.date, "2026-12-11"), ask: "Book it for tomorrow") == nil, "tomorrow is the task's, not the clock's")
+        #expect(Self.kept(Self.fact(.date, "2026-12-09"), ask: "today, please") != nil)
+        #expect(Self.kept(Self.fact(.date, "2026-12-11"), ask: "on Friday") != nil)
+        #expect(Self.kept(Self.fact(.date, "2026-12-11"), ask: "on Thursday") == nil)
+        #expect(Self.kept(Self.fact(.date, "2027-01-15"), ask: "on Friday") == nil, "a Friday beyond the fortnight")
+        #expect(Self.kept(Self.fact(.date, "2026-12-07"), ask: "Monday's sailing was cancelled") != nil, "a weekday in the past week")
+        #expect(Self.kept(Self.fact(.date, "2026-11-30"), ask: "Monday's sailing was cancelled") == nil, "a Monday before the past week")
+        #expect(Self.kept(Self.fact(.date, "2026-12-17"), ask: "on 17 December") != nil)
+        #expect(Self.kept(Self.fact(.date, "2026-12-17"), ask: "on the 17th") != nil)
+        #expect(Self.kept(Self.fact(.date, "2026-12-17"), ask: "on 17 January") == nil)
+    }
+
+    @Test("A window of whole days is found by its name from the task's day: this or next week, Monday to Sunday; this or next month; never a part of one")
+    func namedWindows() {
+        // Today is Wednesday 9 December: this week is the 7th to the 13th, next week the 14th to the 20th.
+        #expect(Self.kept(Self.fact(.window, "2026-12-14 to 2026-12-20", .within), ask: "a check-up next week") != nil)
+        #expect(Self.kept(Self.fact(.window, "2026-12-07 to 2026-12-13", .within), ask: "sometime this week") != nil)
+        #expect(Self.kept(Self.fact(.window, "2026-12-09 to 2026-12-13", .within), ask: "sometime this week") != nil, "this week from today")
+        #expect(Self.kept(Self.fact(.window, "2026-12-01 to 2026-12-31", .within), ask: "this month's bill") != nil)
+        #expect(Self.kept(Self.fact(.window, "2027-01-01 to 2027-01-31", .within), ask: "next month, please") != nil)
+        // Not the week named, or a part of it: not found.
+        #expect(Self.kept(Self.fact(.window, "2026-12-14 to 2026-12-20", .within), ask: "sometime this week") == nil)
+        #expect(Self.kept(Self.fact(.window, "2026-12-14 to 2026-12-16", .within), ask: "a check-up next week") == nil)
+        #expect(Self.kept(Self.fact(.window, "2026-12-01 to 2026-12-31", .within), ask: "next month, please") == nil)
+        #expect(Self.kept(Self.fact(.window, "2026-12-15 to 2026-12-21", .within), ask: "a check-up next week") == nil, "weeks start on Monday")
+    }
+
+    @Test("Words are found when every one is in the source, case and accents folded, as one or many of it; a yes or no by its label")
+    func words() {
+        #expect(Self.kept(Self.fact(.text, "Walnut Writing Desk"), ask: "bid on the walnut writing desk") != nil)
+        #expect(Self.kept(Self.fact(.text, "walnut side table"), ask: "bid on the walnut writing desk") == nil)
+        #expect(Self.kept(Self.fact(.party, "Zoë"), ask: "send it to Zoe") != nil)
+        #expect(Self.kept(Self.fact(.option, "S | M", .oneOf), ask: "a small or medium, size S or M") != nil)
+        #expect(Self.kept(Self.fact(.option, "S | L", .oneOf), ask: "size S or M") == nil, "every value of one of")
+        #expect(Self.kept(Self.fact(.yesNo, "yes", label: "Gift wrap"), ask: "and gift-wrap it") != nil)
+        #expect(Self.kept(Self.fact(.yesNo, "yes", label: "Insurance"), ask: "and gift-wrap it") == nil)
+        // A word as one or many of it: "hoodie" in "hoodies", "boots" for "boot"; never another word's start.
+        #expect(Self.kept(Self.fact(.text, "grey hoodie"), ask: "three grey hoodies in size M") != nil)
+        #expect(Self.kept(Self.fact(.text, "trail boots"), ask: "the trail boot in 41") != nil)
+        #expect(Self.kept(Self.fact(.text, "card"), ask: "a car charger") == nil)
+        #expect(Self.kept(Self.fact(.option, "age 7–8"), ask: "pyjamas for age 7–8") != nil)
+    }
+
+    @Test("Where it's found is kept: the stated note first, then the ask and every note; nowhere is dropped, as is what doesn't read")
+    func sources() {
+        let notes = ["[sizes] wears a medium, size M", "[preference] no wool"]
+        let found = Grounding.ground([Self.fact(.option, "M", source: "note 1"), Self.fact(.option, "M", source: "ask"), Self.fact(.text, "wool", source: "note 9"),
+                                      Self.fact(.text, "linen"), Self.fact(.count, "two")],
+                                     ask: "Order the jumper", notes: notes, today: Self.today)
+        #expect(found.kept.map(\.note) == [0, 0, 1])
+        #expect(found.kept.map(\.fact.source) == ["note 1", "note 1", "note 2"])
+        #expect(found.dropped.map(\.why) == [.ungrounded, .unread])
+        // The control: nothing to ground in, nothing kept.
+        #expect(Grounding.ground([Self.fact(.option, "M")], ask: "", notes: [], today: Self.today).kept.isEmpty)
+    }
+
+    @Test("The writer's prompt: today, the site, the ask, then the notes numbered; the stand-in writes a fixture's facts or none")
+    func prompt() async throws {
+        let prompt = Spec.decidedPrompt(ask: "Bid on the desk", notes: ["first", "second"], today: Self.today, site: "Auction: lots")
+        #expect(prompt == "Today: Wednesday 9 December 2026.\nThe site: Auction: lots\n\nAsk: Bid on the desk\n\nNotes:\n1. first\n2. second")
+        #expect(Spec.decidedPrompt(ask: "x", notes: [], today: Self.today, site: nil) == "Today: Wednesday 9 December 2026.\n\nAsk: x")
+        let fixture = DecidedTask(action: "bid", facts: [Self.fact(.count, "2")])
+        let writer = ScriptedDecidedWriter(fixtures: ["x": fixture])
+        #expect(try await writer.decide(ask: "x", notes: [], today: Self.today, site: nil) == fixture)
+        #expect(try await writer.decide(ask: "y", notes: [], today: Self.today, site: nil) == DecidedTask())
+        _ = try OMLXDecidedWriter.schema()
+    }
+
+    @Test("The action stands when every word but an article is the ask's, in any of its forms, and there are at most five; else there's none")
+    func action() {
+        let ask = "Book Juno a haircut on Friday after 4 for her birthday"
+        #expect(Grounding.action("book  a haircut", ask: ask) == "book a haircut")
+        #expect(Grounding.action("Book a HAIRCUT", ask: ask) == "Book a HAIRCUT")
+        #expect(Grounding.action("book the haircut", ask: ask) == "book the haircut", "an article needn't be the ask's")
+        #expect(Grounding.action("book a trim", ask: ask) == nil, "a word the ask doesn't say")
+        #expect(Grounding.action("book Juno a haircut for her birthday", ask: ask) == nil, "more than five words, the article not counted")
+        #expect(Grounding.action("cancel a mock test", ask: "Cancel my mock test, DL-3342.") == "cancel a mock test")
+        #expect(Grounding.action("settle this month's broadband bill", ask: "Settle this month’s broadband bill, please.") != nil, "a possessive is its word")
+        #expect(Grounding.action("get a window cleaning quote", ask: "Can you get a quote for having our windows cleaned?") != nil, "a plural or -ed form is its word")
+        #expect(Grounding.action("buy a warm base layer", ask: "I need something warm to wear under my coat on cold mornings.") == nil, "an item the ask doesn't name")
+        #expect(Grounding.action("", ask: ask) == nil)
+        #expect(Grounding.action(nil, ask: ask) == nil)
+    }
+}

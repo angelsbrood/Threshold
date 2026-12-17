@@ -3,6 +3,7 @@ import Foundation
 import Invariants
 import Local
 import Loop
+import MockKit
 import Providers
 
 /// The brief a run's provider gets (milestone 4, item 3). With the local layer on, the brief is
@@ -43,10 +44,29 @@ struct RunBrief {
     /// The layer's fixes that change the check (milestone 8, A4, `BriefFix.checks`): a left-out
     /// detail, a condition word, found in its other forms too.
     var checks: Set<BriefFix> = []
+    /// With `BriefFix.facts` (milestone 9, B2): the decided facts, grounded and typed, which the
+    /// rule pairs at the signal (B3), and which of them the brief carries. Empty otherwise.
+    var decided: [DecidedFact] = []
+    var needed: Set<Int> = []
+    /// Of the facts written, how many grounding dropped and how many couldn't be typed: counts.
+    var factsDropped = 0
+    var factsUnplaced = 0
+    /// The routed site's choices the person's words were asked to pick among (B1): by index and
+    /// score only.
+    var chosen: [SiteChoices.Chosen] = []
+    /// Whether the decided facts were written (milestone 9, B1): on every run with the facts
+    /// layer, an outlined site's too, whose brief stays by code; the rule reads them at the signal.
+    var factsDecided = false
+    /// Whether it's the brief from what may cross, rendered by code from the decided facts.
+    var fromFacts = false
 
-    /// The requests the brief took: one, or two with the rewrite (section 6's row 14); none for
-    /// a brief written by code (milestone 8, C5–C6: an outlined site's), which no model wrote.
-    var requests: Int { writer == "code" ? 0 : rewrote == nil ? 1 : 2 }
+    /// The requests the brief took (section 6's row 14): one, or two with the rewrite; none for a
+    /// brief written by code (milestone 8, C5–C6: an outlined site's), which no model wrote. The
+    /// decided facts add two, the decided writer's and the needs judge's, and the choices' own.
+    var requests: Int {
+        let writing = fromFacts || writer == "code" ? 0 : rewrote == nil ? 1 : 2
+        return writing + (factsDecided ? 2 + chosen.map(\.requests).reduce(0, +) : 0)
+    }
 
     /// Why a brief can't be used. None of them names a detail or a value.
     enum Refusal: Error, Equatable, CustomStringConvertible {
@@ -100,6 +120,63 @@ struct RunBrief {
         written.rewrote = wrote.rewrote
         written.checks = layer.fixes.brief.intersection(BriefFix.checks)
         return written
+    }
+
+    /// The decided facts (milestone 9, B1) from `task` and the draw's `notes` (`entries[i]` the
+    /// vault entry behind note i): written, grounded on them and typed; then each of the routed
+    /// site's `choices` the person's words pick among the site's own options; and which the agent
+    /// needs, judged from the facts and `site` alone. The person's words are read in `zone`,
+    /// theirs: the Mac's, where the kit states its times.
+    struct Decided {
+        var action: String?
+        var facts: [DecidedFact]
+        var needs: [Double]
+        var dropped: Int
+        var unplaced: Int
+        var chosen: [SiteChoices.Chosen]
+    }
+
+    static func decide(_ facts: FactsLayer, task: String, notes: [String], entries: [UUID], site: String?, asked: [String], choices: [SiteChoice],
+                       today: Date, zone: TimeZone) async throws -> Decided {
+        let calendar = Grounding.calendar(in: zone)
+        let written = try await facts.decided.decide(ask: task, notes: notes, today: today, site: site, calendar: calendar)
+        let grounded = Grounding.ground(written.facts, ask: task, notes: notes, today: today, calendar: calendar)
+        let typed = Typed.decided(grounded.kept, entries: entries, zone: zone)
+        let picked = try await SiteChoices.decide(choices, ask: task, notes: notes, entries: entries, decided: typed.decided, chooser: facts.chooser)
+        let decided = typed.decided + picked.facts
+        let needs = try await facts.needs.needs(decided, site: site, entered: asked)
+        return Decided(action: written.action, facts: decided, needs: needs, dropped: grounded.dropped.count, unplaced: typed.unplaced.count + picked.unplaced,
+                       chosen: picked.chosen)
+    }
+
+    /// The decided facts, for the rule at the signal, whatever wrote the brief.
+    mutating func carry(_ decided: Decided) {
+        self.decided = decided.facts
+        needed = Set(decided.needs.indices.filter { decided.needs[$0] > FactBrief.line && $0 < decided.facts.count })
+        factsDropped = decided.dropped
+        factsUnplaced = decided.unplaced
+        chosen = decided.chosen
+        factsDecided = true
+    }
+
+    /// The brief from what may cross (milestone 9, B2): the decided facts (`decide`); the brief
+    /// rendered by code from the action, `site` and the needed facts. The run's check reads it as
+    /// any brief.
+    static func fromFacts(_ layer: LocalLayer, _ facts: FactsLayer, task: String, notes: [String], entries: [UUID], names: [String],
+                          register: Register, site: String?, asked: [String] = [], choices: [SiteChoice] = [], today: Date,
+                          zone: TimeZone = .current) async throws -> RunBrief {
+        let started = ContinuousClock.now
+        let decided = try await decide(facts, task: task, notes: notes, entries: entries, site: site, asked: asked, choices: choices, today: today, zone: zone)
+        let brief = FactBrief.brief(action: Grounding.action(decided.action, ask: task), site: site, facts: decided.facts, needs: decided.needs,
+                                    ending: register.checks.closing)
+        var made = RunBrief(brief: brief, mode: layer.mode, writer: facts.name, took: started.duration(to: .now), task: task, notes: notes.count, names: names,
+                            register: register)
+        made.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
+        made.conditions = Condition.words(notes: notes, task: task)
+        made.checks = layer.fixes.brief.intersection(BriefFix.checks)
+        made.carry(decided)
+        made.fromFacts = true
+        return made
     }
 
     /// The brief by code on an outlined site (milestone 8, C5): the register's own sentence in
@@ -164,7 +241,7 @@ struct RunBrief {
     /// What the provider is told when the loop goes back (milestone 4, item 4): its brief, then
     /// the fixed sentence.
     var sharperText: String {
-        RunJudgment.sharper(providerText, register: register)
+        fromFacts ? RunJudgment.stillToReach(providerText, labels: brief.kept) : RunJudgment.sharper(providerText, register: register)
     }
 
     /// The brief every request must carry: the provider's, and where the browser starts, as the
@@ -179,6 +256,13 @@ struct RunBrief {
         let kept = brief.kept.isEmpty ? "none named" : brief.kept.map { "\"\($0)\"" }.joined(separator: ", ")
         run.note("     brief by \(writer) in \(took.brief), before the room, from the task\(Self.sources(draw: notes - calendarNotes, calendar: calendarNotes)): \(brief.text.count) characters; kept \(kept); \(Self.details(screen.count)) left out, \(quoted) of them quoting the task; "
                  + (brief.count.map { "\($0) item\($0 == 1 ? "" : "s") in all" } ?? "no count, so the run can't pass the signal"))
+        if factsDecided {
+            let picked = chosen.filter { $0.picked != nil }.count
+            run.note("     " + (fromFacts ? "from what may cross (milestone 9, B2)" : "the brief by code; the decided facts for the rule (milestone 9, B1)")
+                     + ": \(decided.count) decided fact\(decided.count == 1 ? "" : "s") grounded and typed, \(needed.count) " + (fromFacts ? "carried" : "needed")
+                     + "; \(factsDropped) dropped by grounding, \(factsUnplaced) that couldn't be typed or placed; the judge of needs read the facts, not the task"
+                     + (chosen.isEmpty ? "" : "; of the site's \(chosen.count) choice\(chosen.count == 1 ? "" : "s"), the person's words picked \(picked) among its own options"))
+        }
         if let rewrote { run.note("     the check refused the first brief (\(rewrote.rawValue)), so the writer was asked once more, with why and the words it must not hold (milestone 8, A4); this is the second") }
         if unshown { run.note("     the provider's brief adds the fixed sentence on details a page doesn't show (the draw sent a preference or an avoid); the judge reads the brief without it") }
         if !conditions.isEmpty { run.note("     the brief check looks for \(conditions.count) word\(conditions.count == 1 ? "" : "s") the draw's health and circumstance notes give for a condition, outside what follows from it") }
@@ -263,5 +347,47 @@ public enum BriefWriting {
         }
         if brief.count == nil, kind != .answer { return (.noCount, []) }
         return nil
+    }
+}
+
+extension KitSpec {
+    /// What the site's record says the person enters or chooses when they commit (milestone 9,
+    /// B2): its template's facts of those origins, by label, and in fixed words for the two sources
+    /// whose labels the site gives as it runs (an item's option, a form's answers). The needs judge
+    /// reads them beside the facts. A new site's template is its own data: no code names a label.
+    public var asked: [String] { Self.asked(commitment) }
+
+    /// The choices its record says the person makes among its own options (milestone 9, B1): each
+    /// question with fixed answers whose answers it records, and each option its lines record, by
+    /// label, with the value the record holds for each. An option the record holds as another
+    /// type (a day for "Thursday") is left out: the ask names it by value, which code grounds. A
+    /// new site's template is its own data: no code names a label.
+    public var choices: [SiteChoice] {
+        var choices: [SiteChoice] = []
+        func add(_ label: String, _ options: [String]) {
+            if let index = choices.firstIndex(where: { $0.label == label }) {
+                choices[index] = SiteChoice(label: label, options: choices[index].options + options.filter { !choices[index].options.contains($0) })
+            } else if !options.isEmpty {
+                choices.append(SiteChoice(label: label, options: options))
+            }
+        }
+        for entry in commitment where [.entered, .chosen].contains(entry.origin) {
+            guard let source = entry.from else { continue }
+            if source == "answers" {
+                for question in questions where question.style == .choice { add(question.label, question.choices ?? []) }
+            } else if source.hasPrefix("answer:"), let question = questions.first(where: { $0.id == source.dropFirst("answer:".count) }),
+                      question.style == .choice, let label = entry.label {
+                add(label, question.choices ?? [])
+            } else if source == "line.option" {
+                for item in items { if let option = item.option, option.held == nil { add(entry.label ?? option.label, option.values) } }
+            }
+        }
+        return choices
+    }
+
+    static func asked(_ commitment: [KitFactSpec]) -> [String] {
+        commitment.filter { [.entered, .chosen].contains($0.origin) }.compactMap { entry in
+            entry.label ?? (entry.from == "answers" ? "answers to its form's questions" : entry.from == "line.option" ? "the item's option" : nil)
+        }
     }
 }

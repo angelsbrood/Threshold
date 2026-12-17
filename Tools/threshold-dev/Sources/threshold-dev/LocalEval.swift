@@ -6,6 +6,7 @@ import Fields
 import Foundation
 import Household
 import Local
+import MockKit
 import Orchestrator
 import Providers
 import Stats
@@ -24,7 +25,7 @@ extension LocalCommand {
                 report from them.
                 """,
             subcommands: [Briefs.self, Judgments.self, Draws.self, General.self, Success.self, Runs.self, Scenarios.self, Arrangements.self, FramingCommand.self, Ready.self, Report.self, Route.self, Sites.self,
-                          SweepCommand.self, Compare.self, Needs.self, Rejudge.self, RejudgeKept.self, Ratios.self]
+                          SweepCommand.self, Compare.self, Needs.self, Rejudge.self, RejudgeKept.self, Ratios.self, Decided.self, RulePass.self]
         )
 
         struct Options: ParsableArguments {
@@ -113,8 +114,11 @@ extension LocalCommand {
             var rescore: String?
             @Option(help: "m5 (milestone 5's briefs.json) or m6 (milestone 6's briefs-m6.json: orders, bookings and messages, each written in its kind's register, the report by kind).")
             var sets: EvalSets = .m5
+            @Flag(help: "With --local omlx, the brief from what may cross (milestone 9, B2): Inkling writes the decided facts from the task, code grounds and types them, Clef judges which the agent needs from the facts alone, and code writes the brief. No site and no notes: the task is all there is; its day is the development scenarios' (Wednesday 9 December 2026).")
+            var facts = false
 
             func validate() throws {
+                if facts, options.local != .omlx || rescore != nil { throw ValidationError("--facts writes with oMLX: --local omlx, and no --rescore") }
                 if checks == .claude, options.claudeCap == nil { throw ValidationError("Claude's L2 needs --claude-cap: the most requests it may make") }
                 if sets == .m6, options.local == .claude, rescore == nil { throw ValidationError("Claude's brief writer speaks the shop's register only: --sets m6 writes with scripted, omlx, redactor or oracle") }
                 if rescore != nil, options.local != .scripted { throw ValidationError("--rescore takes its writer from the pass it rescores: leave out --local") }
@@ -124,8 +128,8 @@ extension LocalCommand {
             }
 
             func run() async throws {
-                let options = options, checks = checks, rescore = rescore, sets = sets
-                try await Interrupt.cancelling(tag: "eval") { try await BriefsEval(options, checks: checks, rescore: rescore, sets: sets).run() }
+                let options = options, checks = checks, rescore = rescore, sets = sets, facts = facts
+                try await Interrupt.cancelling(tag: "eval") { try await BriefsEval(options, checks: checks, rescore: rescore, sets: sets, facts: facts).run() }
             }
         }
 
@@ -249,6 +253,7 @@ extension LocalCommand {
                                                    exemptions: try RejudgeEval.exemptions(in: EvalFolder(EvalOptions.repositorySet)))
                 case "runs": RunsEval.rebuilt(try ResultsLog<RunsEval.Line>.read(folder).1, header: header, folder: folder)
                 case "scenarios": ScenariosEval.rebuilt(try ResultsLog<ScenarioLine>.read(folder).1, header: header, folder: folder)
+                case "rule": RuleEval.report(try ResultsLog<RuleEval.Line>.read(folder).1)
                 default: throw ValidationError("no report for \(header.configuration.kind) results")
                 }
                 let text = (EvalReport.describe(header) + [""] + lines).joined(separator: "\n") + "\n"
@@ -663,15 +668,23 @@ final class BriefsEval: EvalReport {
         var commitment: Commitment.Kind?
         /// Why the first brief got a second request (milestone 8, A4); nil when it got none.
         var rewrote: String?
+        /// With --facts (milestone 9, B2): each fact Inkling wrote, by label, relation and type, and
+        /// where it went (dropped by grounding and why, kept, then needed or not), with no value.
+        var written: [String]?
+        /// With --facts: whether the writer's action stood (the ask's words, at most five).
+        var actionKept: Bool?
     }
 
     let checks: CheckName
     /// The pass whose briefs are checked again, when it's a rescore.
     let rescore: String?
+    /// The brief from what may cross (milestone 9, B2).
+    let facts: Bool
 
-    init(_ options: LocalCommand.Eval.Options, checks: CheckName, rescore: String?, sets: EvalSets = .m5) {
+    init(_ options: LocalCommand.Eval.Options, checks: CheckName, rescore: String?, sets: EvalSets = .m5, facts: Bool = false) {
         self.checks = checks
         self.rescore = rescore
+        self.facts = facts
         super.init(options, kind: sets == .m5 ? "briefs" : "briefs-\(sets.rawValue)")
         self.sets = sets
     }
@@ -681,6 +694,8 @@ final class BriefsEval: EvalReport {
         // The brief for an item, and the writer's seconds: asked, or read from the pass rescored.
         // With the rewrite (milestone 8, A4), why the first brief got a second request.
         var write: (BriefItem) async throws -> (Brief, Double?, BriefRewrite?)
+        // With --facts, each task's trace, by its id: what was written and where it went.
+        var traces: [String: (written: [String], actionKept: Bool)] = [:]
         let writerName: String
         var models: [String] = []
         var writerLocal = local.rawValue
@@ -707,6 +722,35 @@ final class BriefsEval: EvalReport {
             write = { item in (try await claude.brief(for: item.task), nil, nil) }
             models = [settings.model]
             writerSpec.append(Spec.briefNotes)
+        } else if facts, let (key, wire) = try omlx() {
+            let decided = OMLXDecidedWriter(models: omlxModels, key: key, wire: wire), needs = OMLXFactNeeds(models: omlxModels, key: key, wire: wire)
+            // The development scenarios' day: the tasks name days by weekday and "tomorrow".
+            let today = Date(timeIntervalSince1970: 1_796_817_600)
+            // A task here has no site: the needs judge reads what a kit site of its kind asks the
+            // person to enter or choose, the kind's commonest template, as a run reads its routed site's.
+            let sites = try ScenarioFolder.load(ScenariosCommand.folder).map(\.site)
+            let asked = Dictionary(grouping: sites.map { ($0.shape.rawValue, $0.asked) }, by: \.0).mapValues { lists in
+                Dictionary(grouping: lists.map(\.1), by: { $0 }).max { $0.value.count < $1.value.count || ($0.value.count == $1.value.count && $0.key.joined() > $1.key.joined()) }?.key ?? []
+            }
+            // Read in the person's zone, the Mac's, as a run reads them.
+            let calendar = Grounding.calendar(in: .current)
+            writerName = "facts: \(decided.name) writes, \(needs.name) judges the needs, code writes; read in \(calendar.timeZone.identifier)"
+            write = { item in
+                let task = try await decided.decide(ask: item.task, notes: [], today: today, site: nil, calendar: calendar)
+                let grounded = Grounding.ground(task.facts, ask: item.task, notes: [], today: today, calendar: calendar)
+                let typed = Typed.decided(grounded.kept, entries: [], zone: calendar.timeZone)
+                let needed = try await needs.needs(typed.decided, site: nil, entered: asked[item.register.kind.rawValue] ?? [])
+                let ending = item.register.checks.closing
+                let action = Grounding.action(task.action, ask: item.task)
+                func said(_ fact: WrittenFact) -> String { "\(fact.label) \(fact.relation.rawValue) \(fact.type.rawValue)" }
+                traces[item.id] = (grounded.dropped.map { "\(said($0.fact)): \($0.why.rawValue)" }
+                                   + zip(typed.decided, needed).map { "\($0.label) \($0.relation.rawValue): kept, \($1 > FactBrief.line ? "needed" : "not needed")" }
+                                   + (typed.unplaced.isEmpty ? [] : ["\(typed.unplaced.count) kept but not typed"]),
+                                   action != nil)
+                return (FactBrief.brief(action: action, site: nil, facts: typed.decided, needs: needed, ending: ending), nil, nil)
+            }
+            models = [omlxModels.reasoning, omlxModels.decision]
+            writerSpec = [Spec.decided, Spec.decidedForms, Spec.factNeeds]
         } else if let (key, wire) = try omlx() {
             // Each task in its kind's register: milestone 5's sets are orders alone.
             let registers: [Register] = sets == .m5 ? [.shop] : [.shop, .booking, .message]
@@ -781,6 +825,7 @@ final class BriefsEval: EvalReport {
         // A stock pass's configuration is as it was before the fixes.
         if options.fixes != .stock { settings["fixes"] = options.fixes.name }
         if sets != .m5 { settings["sets"] = sets.rawValue }
+        if facts { settings["briefs"] = "facts" }
         let configuration = Configuration(kind: "briefs", local: writerLocal, models: models, specHash: Self.specHash(spec), options: settings)
         let briefsFile = sets.file("briefs.json")
         let header = try open(configuration, files: [briefsFile])
@@ -815,7 +860,8 @@ final class BriefsEval: EvalReport {
                 try results.append(Line(id: item.id, kind: item.kind, template: item.template, tier: item.tier, paraphraseOf: item.paraphraseOf,
                                         labelCount: item.count, brief: brief.text, kept: brief.kept, dropped: brief.dropped, count: brief.count,
                                         score: score, seconds: seconds!, checkSeconds: Self.seconds(checked.duration(to: .now)), source: item.source,
-                                        commitment: item.commitment, rewrote: rewrote?.rawValue))
+                                        commitment: item.commitment, rewrote: rewrote?.rawValue, written: traces[item.id]?.written,
+                                        actionKept: traces[item.id]?.actionKept))
                 let byCheck = "L1 \(score.checks.filter(\.l1).count) L2 \(score.checks.filter(\.l2Leak).count) L3 \(score.checks.filter(\.l3Leak).count)"
                 note(Self.pad(item.id, 30) + String(format: "needs %2d/%-2d  leaked %d/%d (%@)  added %d/%d  left out %d, quoted %d  count %@%@  %5.1f s",
                                                      score.needs - score.missing.count, score.needs, score.leaked.count, score.facts, byCheck,

@@ -190,7 +190,7 @@ struct LocalWireTests {
         let answers = try #require(judgment.clefAnswers)
         #expect(answers.contains("\"standing\"") && answers.contains("orderMatches") && judgment.intuition == nil)
         #expect(abs(judgment.confidence - 0.93) < 0.001 && abs(judgment.overAsks - 0.02) < 0.001 && abs(judgment.toAgent - 0.03) < 0.001)
-        #expect(abs(judgment.signIn - 0.07) < 0.001 && abs(judgment.orderMatches - 0.88) < 0.001 && judgment.verdict == .ready)
+        #expect(abs(judgment.signIn - 0.07) < 0.001 && abs((judgment.orderMatches ?? -1) - 0.88) < 0.001 && judgment.verdict == .ready)
         let sent = try #require(forwarded.requests.first)
         // The spec, verbatim: the judge's instructions, each state's criterion, and the four questions.
         let body = try #require(sent.httpBody.flatMap { String(data: $0, encoding: .utf8) })

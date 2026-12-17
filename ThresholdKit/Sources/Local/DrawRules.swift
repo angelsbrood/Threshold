@@ -84,6 +84,13 @@ public struct Draw: Sendable, Equatable {
         }
     }
 
+    /// The entry behind each of `notes(_:)`, in its order (milestone 9, B1: a decided fact's source).
+    public func noteEntries(_ compartment: Compartment) -> [UUID] {
+        compartment.entries.filter { destination($0.id) == .brief }.compactMap { entry in
+            entry.kind == .occasion ? windows[entry.id].map { _ in entry.id } : entry.id
+        }
+    }
+
     /// The card's line: what was drawn, the profile, how many stayed and were held back.
     public func line(_ compartment: Compartment) -> DrawLine {
         let drawn = drawn(compartment)

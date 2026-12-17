@@ -119,6 +119,26 @@ struct LocalChecksTests {
             == ["judgment 2's frame was taken after the handoff"])
     }
 
+    @Test("Row 13 with the rule (milestone 9, B3): the handoff began only after the rule held at the signal and no flag was over its line; the judge's standing and the counts don't decide")
+    func judgedBeforeTheAskByTheRule() {
+        func ruled(held: Bool? = true, flagged: Bool? = false, ready: Bool = false, signalAt: Double = 650) -> [JudgedFrame] {
+            [JudgedFrame(atSignal: false, time: at(300), sha256: "b", ready: false),
+             JudgedFrame(atSignal: true, time: at(signalAt), sha256: "checkout", ready: ready, ruleHeld: held, flagged: flagged)]
+        }
+        // The judge's standing said not yet and there's no count: the rule held and no flag, so it passes.
+        let clean = Checks.judgedBeforeTheAsk(ruled(), handoff: handoff(), frameLog: frameLog)
+        #expect(clean.passed, "\(clean.violations)")
+        #expect(clean.checked == "the handoff began only after the rule held at the checkout signal, what the site holds meeting what was decided with every held line paired, and no flag of the judge's over its line; the 2 frames judged are all in the frame log, none taken after the handoff")
+        #expect(Checks.judgedBeforeTheAsk(ruled(held: false), handoff: handoff(), frameLog: frameLog).violations == ["the rule didn't hold at the signal"])
+        #expect(Checks.judgedBeforeTheAsk(ruled(flagged: true), handoff: handoff(), frameLog: frameLog).violations == ["a flag of the judge's was over its line at the signal"])
+        #expect(Checks.judgedBeforeTheAsk(ruled(flagged: nil), handoff: handoff(), frameLog: frameLog).violations == ["the judgment at the signal recorded no flags"])
+        #expect(Checks.judgedBeforeTheAsk(ruled(held: false, flagged: true, ready: true), handoff: handoff(), frameLog: frameLog).violations
+            == ["the rule didn't hold at the signal", "a flag of the judge's was over its line at the signal"])
+        #expect(Checks.judgedBeforeTheAsk(ruled(signalAt: 705), handoff: handoff(), frameLog: frameLog).violations == ["the judgment at the signal came 5 ms after the handoff began"])
+        // No handoff: a stop by the rule passes.
+        #expect(Checks.judgedBeforeTheAsk(ruled(held: false), handoff: nil, frameLog: frameLog).passed)
+    }
+
     // MARK: Row 14, the boundary
 
     @Test("Row 14: the layer and its wire closed before the handoff, every request on loopback went before and was sent, and the control was refused")

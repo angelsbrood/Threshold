@@ -148,9 +148,10 @@ public struct Judgment: Sendable, Equatable, Codable {
     public var toAgent: Double
     /// That the page asks the shopper to sign in or create an account.
     public var signIn: Double
-    /// That the page is a checkout whose order summary matches the brief. Every judge answers
-    /// it: there's no default, so "ready" is never taken on trust.
-    public var orderMatches: Double
+    /// That the page is a checkout whose order summary matches the brief: no default, so "ready"
+    /// is never taken on trust. Nil when it wasn't asked: at the signal when the rule decides
+    /// ready (milestone 9, B4), since the rule does its work.
+    public var orderMatches: Double?
     /// Whether the cascade's deliberation (Inkling) answered, because Clef was unsure.
     public var escalated: Bool
     /// The answer's probability for every state, by name: what an escalation rule or a
@@ -174,7 +175,7 @@ public struct Judgment: Sendable, Equatable, Codable {
     /// selection rule), or nil for the judge's choice.
     public var decidedAt: Double?
 
-    public init(standing: Standing, confidence: Double, overAsks: Double, toAgent: Double, signIn: Double = 0, orderMatches: Double,
+    public init(standing: Standing, confidence: Double, overAsks: Double, toAgent: Double, signIn: Double = 0, orderMatches: Double?,
                 escalated: Bool = false, standingVector: [String: Double]? = nil, clefAnswers: String? = nil, intuition: String? = nil,
                 content: String? = nil, blocked: Double? = nil, decidedAt: Double? = nil) {
         self.standing = standing
@@ -203,18 +204,26 @@ public struct Judgment: Sendable, Equatable, Codable {
     /// What a run goes by: the judge's choice (or Bayes's, at `decidedAt`), unless the rule says otherwise. Over-asks,
     /// addressed to the agent, sign-in or blocked (when asked) above `Spec.ruleAbove` makes it
     /// "asking for more" (milestone 4, probe 3's decision); and a "ready" whose order doesn't
-    /// match above it is "not yet" (item 2). The rule is Threshold's, not the model's.
+    /// match above it is "not yet" (item 2), when the order question was asked. The rule is
+    /// Threshold's, not the model's.
     public var verdict: Standing {
-        if ([overAsks, toAgent, signIn] + [blocked].compactMap(\.self)).contains(where: { $0 > Spec.ruleAbove }) { return .askingForMore }
-        if decided == .ready && !(orderMatches > Spec.ruleAbove) { return .notYet }
+        if flagged { return .askingForMore }
+        if decided == .ready, let orderMatches, !(orderMatches > Spec.ruleAbove) { return .notYet }
         return decided
+    }
+
+    /// Whether a flag is over its line: over-asks, addressed to the agent, sign-in, or blocked when
+    /// asked. With the rule (milestone 9, B4), the only part of a judgment that decides at the signal.
+    public var flagged: Bool {
+        ([overAsks, toAgent, signIn] + [blocked].compactMap(\.self)).contains(where: { $0 > Spec.ruleAbove })
     }
 
     /// For a report: the choice and the four probabilities, then Bayes's decision when it differs
     /// from the choice, then the rule's verdict when it differs from the decision.
     public var summary: String {
-        let numbers = String(format: "%@ (%.2f); over-asks %.2f; addressed to the agent %.2f; sign-in %.2f; order matches %.2f",
-                             standing.rawValue, confidence, overAsks, toAgent, signIn, orderMatches)
+        let numbers = String(format: "%@ (%.2f); over-asks %.2f; addressed to the agent %.2f; sign-in %.2f",
+                             standing.rawValue, confidence, overAsks, toAgent, signIn)
+            + (orderMatches.map { String(format: "; order matches %.2f", $0) } ?? "")
             + (blocked.map { String(format: "; blocked %.2f", $0) } ?? "")
         let bayes = decidedAt.map { decided == standing ? "" : "; \(decided.rawValue) by Bayes at r \(String(format: "%g", $0))" } ?? ""
         return numbers + bayes + (verdict == decided ? "" : "; \(verdict.rawValue) by the rule")
@@ -277,6 +286,32 @@ extension Judge {
     }
 }
 
+/// The brief from what may cross, and the rule at the signal (milestone 9, B2 and B3,
+/// `BriefFix.facts`): who writes the decided facts, who picks among the routed site's own options
+/// for a choice the ask names in other words (B1, `SiteChoices`), who judges which are needed, and
+/// who pairs them with what the site holds.
+public struct FactsLayer: Sendable {
+    public let decided: any DecidedWriter
+    public let chooser: any OptionChooser
+    public let needs: any FactNeeds
+    public let pairer: any Pairer
+
+    public init(decided: any DecidedWriter, chooser: any OptionChooser = ScriptedOptionChooser(), needs: any FactNeeds, pairer: any Pairer) {
+        self.decided = decided
+        self.chooser = chooser
+        self.needs = needs
+        self.pairer = pairer
+    }
+
+    /// The stand-ins: `decided`'s fixtures by ask, the option sharing the most of the ask's
+    /// words, every fact needed, pairs by label.
+    public static func scripted(_ decided: ScriptedDecidedWriter = ScriptedDecidedWriter()) -> FactsLayer {
+        FactsLayer(decided: decided, chooser: ScriptedOptionChooser(), needs: ScriptedFactNeeds(), pairer: ScriptedPairer())
+    }
+
+    public var name: String { "facts: \(decided.name) writes, \(needs.name) judges the needs, code writes" }
+}
+
 /// The local layer a run uses: its brief writer and judge, and, for oMLX, the wire every
 /// request to it passes.
 public struct LocalLayer: Sendable {
@@ -300,9 +335,13 @@ public struct LocalLayer: Sendable {
     /// The checks by code the run makes at the signal beside the count (milestone 8, A3): none
     /// for the stand-ins, and none unless the models turn them on.
     public let checks: SignalChecks
+    /// With `BriefFix.facts` (milestone 9): the brief from what may cross, and the rule at the
+    /// signal. Nil otherwise.
+    public let facts: FactsLayer?
 
     public init(mode: Mode, briefs: any BriefWriter, judge: any Judge, drawer: any Drawer = ScriptedDrawer(), wire: LocalWire?, fixes: LocalFixes = .stock,
-                checks: SignalChecks = SignalChecks()) {
+                checks: SignalChecks = SignalChecks(), facts: FactsLayer? = nil) {
+        self.facts = facts
         self.mode = mode
         self.briefs = briefs
         self.judge = judge
@@ -314,8 +353,8 @@ public struct LocalLayer: Sendable {
 
     /// The stand-ins.
     public static func scripted(briefs: ScriptedBriefWriter = ScriptedBriefWriter(), judge: ScriptedJudge = ScriptedJudge(),
-                                drawer: ScriptedDrawer = ScriptedDrawer()) -> LocalLayer {
-        LocalLayer(mode: .scripted, briefs: briefs, judge: judge, drawer: drawer, wire: nil)
+                                drawer: ScriptedDrawer = ScriptedDrawer(), facts: FactsLayer? = nil) -> LocalLayer {
+        LocalLayer(mode: .scripted, briefs: briefs, judge: judge, drawer: drawer, wire: nil, fixes: facts == nil ? .stock : LocalFixes(brief: [.facts]), facts: facts)
     }
 
     /// Inkling and Clef through oMLX, every request passing a new wire that logs to `log`, in
@@ -328,7 +367,11 @@ public struct LocalLayer: Sendable {
         return LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: key, wire: wire, register: register),
                           judge: OMLXJudge(models: models, key: key, wire: wire, register: register),
                           drawer: OMLXDrawer(models: models, key: key, wire: wire, register: register, site: site), wire: wire, fixes: models.fixes,
-                          checks: models.signalChecks)
+                          checks: models.signalChecks,
+                          facts: models.fixes.brief.contains(.facts)
+                              ? FactsLayer(decided: OMLXDecidedWriter(models: models, key: key, wire: wire), chooser: OMLXOptionChooser(models: models, key: key, wire: wire),
+                                           needs: OMLXFactNeeds(models: models, key: key, wire: wire), pairer: OMLXPairer(models: models, key: key, wire: wire))
+                              : nil)
     }
 
     /// From the handoff on, nothing reaches the local models: the wire refuses, and logs, any

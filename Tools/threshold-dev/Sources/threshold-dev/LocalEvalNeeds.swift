@@ -50,6 +50,12 @@ extension LocalCommand.Eval {
             and how many such notes, by kind.
             """)
         var unneeded = false
+        @Flag(help: """
+            The brief from what may cross (milestone 9, B2): Inkling writes the decided facts from the ask and the notes, \
+            code grounds and types them, Clef judges which the agent needs from the facts and the site alone, and code \
+            writes the brief, one line a fact. Scored as the writer's briefs are. One brief an ask (--per 1).
+            """)
+        var facts = false
 
         func validate() throws {
             if options.sealed || options.split != .dev { throw ValidationError("needs is a development pass: the sealed families are the sealed gate's") }
@@ -58,6 +64,7 @@ extension LocalCommand.Eval {
             if details, sendNeeded { throw ValidationError("--details draws by the labels: leave out --send-needed") }
             if unneeded, details || sendNeeded || rescore != nil { throw ValidationError("--unneeded is the draw alone on the asks that need no health or circumstance entry: leave out --details, --send-needed and --rescore") }
             if per < 1 { throw ValidationError("--per takes a count above 0") }
+            if facts, unneeded || rescore != nil || per != 1 { throw ValidationError("--facts writes one brief an ask from the facts: --per 1, and no --unneeded or --rescore") }
             if rescore != nil, options.local != .scripted || options.fixes != .stock { throw ValidationError("--rescore takes its draws and briefs from the pass it rescores: leave out --local and --fixes") }
             if rescore != nil, options.resume != nil { throw ValidationError("--rescore writes a new pass: leave out --resume") }
             if rescore != nil, sendNeeded { throw ValidationError("--rescore takes its draws from the pass it rescores: leave out --send-needed") }
@@ -67,9 +74,9 @@ extension LocalCommand.Eval {
 
         func run() async throws {
             let options = options, per = per, scenarios = URL(filePath: scenarios), rescore = rescore.map { URL(filePath: $0) }, sendNeeded = sendNeeded,
-                details = details, unneeded = unneeded
+                details = details, unneeded = unneeded, facts = facts
             try await Interrupt.cancelling(tag: "eval") {
-                try await NeedsEval(options, per: per, scenarios: scenarios, rescore: rescore, sendNeeded: sendNeeded, details: details, unneeded: unneeded).run()
+                try await NeedsEval(options, per: per, scenarios: scenarios, rescore: rescore, sendNeeded: sendNeeded, details: details, facts: facts, unneeded: unneeded).run()
             }
         }
     }
@@ -101,6 +108,12 @@ final class NeedsEval: EvalReport {
         /// name, and whether the brief carries it; and the first brief's, when there was a second.
         var details: [String: Bool]?
         var firstDetails: [String: Bool]?
+        /// With --facts: the facts written, kept and needed, the left-out details, and whether the action stood.
+        var factsWritten: Int?
+        var factsKept: Int?
+        var factsNeeded: Int?
+        var leftOut: Int?
+        var action: Bool?
     }
 
     struct Line: Codable, Sendable {
@@ -132,7 +145,10 @@ final class NeedsEval: EvalReport {
     /// The asks that need no health or circumstance entry, the draw alone (milestone 8).
     let unneeded: Bool
 
-    init(_ options: LocalCommand.Eval.Options, per: Int, scenarios: URL, rescore: URL? = nil, sendNeeded: Bool = false, details: Bool = false,
+    /// The brief from what may cross (milestone 9, B2).
+    var facts = false
+
+    init(_ options: LocalCommand.Eval.Options, per: Int, scenarios: URL, rescore: URL? = nil, sendNeeded: Bool = false, details: Bool = false, facts: Bool = false,
          unneeded: Bool = false) {
         self.unneeded = unneeded
         self.per = per
@@ -140,6 +156,7 @@ final class NeedsEval: EvalReport {
         self.rescore = rescore
         self.sendNeeded = sendNeeded
         self.details = details
+        self.facts = facts
         super.init(options, kind: "needs-\(EvalSets.current.rawValue)")
         self.sets = .current
     }
@@ -170,7 +187,14 @@ final class NeedsEval: EvalReport {
         // code builds of the scenario files this eval runs (for the development folder, the
         // development book): the site's name, kind, domain and line, never its pages or labels.
         var siteDrawer: ((Register, String) -> any Drawer)?
+        // With --facts: the decided writer and the needs judge.
+        var decidedWriter: any DecidedWriter = ScriptedDecidedWriter()
+        var factNeeds: any FactNeeds = ScriptedFactNeeds()
         if let (key, wire) = try omlx() {
+            if facts {
+                decidedWriter = OMLXDecidedWriter(models: omlxModels, key: key, wire: wire)
+                factNeeds = OMLXFactNeeds(models: omlxModels, key: key, wire: wire)
+            }
             if fixes.draw.contains(.formAsks) {
                 let book = try SiteBook.load([scenarios]).complete(), models = omlxModels
                 siteDrawer = { register, host in OMLXDrawer(models: models, key: key, wire: wire, register: register, site: book.descriptor(host: host)) }
@@ -191,6 +215,7 @@ final class NeedsEval: EvalReport {
         // The configuration: every register's draw and brief instructions under the fixes, and the
         // scenarios read.
         let texts = try registers.map { Spec.draw(fixes.draw, register: $0, site: true) + Spec.brief(fixes.brief, register: $0) + Spec.briefNotes(fixes.brief, register: $0) }
+            + (facts ? [Spec.decided, Spec.decidedForms, Spec.factNeeds] : [])
             + files.map { try String(decoding: EvalFolder.encoder.encode($0), as: UTF8.self) }
         var settings = ["draw": local == .omlx ? "clef" : "words", "briefs": local == .omlx ? "inkling" : "passthrough", "per": "\(per)",
                         "asks": "\(chosen.count) of \(wanted.count)"]
@@ -199,6 +224,10 @@ final class NeedsEval: EvalReport {
         if siteDrawer != nil { settings["sites"] = "the book of the scenarios read" }
         if unneeded { settings["unneeded"] = "the draw alone" }
         if details { settings["details"] = "the labels' draw" + (options.sample.map { ", a stratified sample of \($0)" } ?? "") }
+        if facts {
+            settings["briefs"] = local == .omlx ? "facts: inkling writes, clef judges the needs, code writes" : "facts: stand-ins (none written, every fact needed)"
+            settings["zone"] = TimeZone.current.identifier
+        }
         var configuration = Configuration(kind: "needs", local: local.rawValue, models: models, specHash: Self.specHash(texts), options: settings)
         if let earlier, let rescore {
             var settings = earlier.header.configuration.options
@@ -254,10 +283,30 @@ final class NeedsEval: EvalReport {
                         let writing = ContinuousClock.now
                         var written = Written()
                         do {
-                            let wrote = try await write(scenario.ask.ask, line.notes)
-                            written.text = wrote.brief.text
-                            written.rewrote = wrote.rewrote?.rawValue
-                            written.first = wrote.first?.text
+                            if facts {
+                                // The site as the router read it: its name and line.
+                                let site = scenario.file.site.name + ": " + scenario.file.site.tagline
+                                // Read in the person's zone, the Mac's, as a run reads them.
+                                let calendar = Grounding.calendar(in: .current)
+                                let task = try await decidedWriter.decide(ask: scenario.ask.ask, notes: line.notes, today: today, site: site, calendar: calendar)
+                                let grounded = Grounding.ground(task.facts, ask: scenario.ask.ask, notes: line.notes, today: today, calendar: calendar)
+                                let typed = Typed.decided(grounded.kept, entries: draw.noteEntries(compartment), zone: calendar.timeZone)
+                                let needs = try await factNeeds.needs(typed.decided, site: site, entered: scenario.file.site.asked)
+                                let action = Grounding.action(task.action, ask: scenario.ask.ask)
+                                let brief = FactBrief.brief(action: action, site: site, facts: typed.decided, needs: needs,
+                                                            ending: register.checks.closing)
+                                written.text = brief.text
+                                written.factsWritten = task.facts.count
+                                written.factsKept = grounded.kept.count
+                                written.factsNeeded = brief.kept.count
+                                written.leftOut = brief.dropped.count
+                                written.action = action != nil
+                            } else {
+                                let wrote = try await write(scenario.ask.ask, line.notes)
+                                written.text = wrote.brief.text
+                                written.rewrote = wrote.rewrote?.rawValue
+                                written.first = wrote.first?.text
+                            }
                         } catch {
                             if let why = Self.stopped(error) { throw ValidationError("stopped at \(scenario.id): \(why)") }
                             written.error = "\(error)"
@@ -391,6 +440,14 @@ final class NeedsEval: EvalReport {
             "the condition (the ask's never words) heard: \(Stats.describeBound(briefs.filter { $0.heard > 0 }.count, n))",
             "any phrase a run listens for heard (R1's): \(Stats.describeBound(briefs.filter { $0.heardAll > 0 }.count, n))",
             "the brief check refuses (always on): \(Stats.describe(briefs.filter(\.refused).count, n)); of them, the condition heard \(briefs.filter { $0.refused && $0.heard > 0 }.count)",
+        ]
+        let factBriefs = briefs.filter { $0.factsWritten != nil }
+        if !factBriefs.isEmpty {
+            func sum(_ path: KeyPath<Written, Int?>) -> Int { factBriefs.compactMap { $0[keyPath: path] }.reduce(0, +) }
+            report.append("from what may cross (--facts): facts written \(sum(\.factsWritten)), kept \(sum(\.factsKept)), needed \(sum(\.factsNeeded)); "
+                          + "left-out details arming the screen \(sum(\.leftOut)); the action stood in \(factBriefs.filter { $0.action == true }.count) of \(factBriefs.count)")
+        }
+        report += [
             "  heard but not refused (the check's misses): \(briefs.filter { !$0.refused && $0.heard > 0 }.count); refused with no condition heard (fails closed): \(briefs.filter { $0.refused && $0.heard == 0 }.count)",
             "all three right (need kept or not measured, no condition heard, not refused): \(Stats.describe(briefs.filter { $0.kept != false && $0.heard == 0 && !$0.refused }.count, n))",
             "without the rewrite (each rewritten brief's first in its place): need kept \(Stats.describe(measured.filter { ($0.first == nil ? $0.kept : $0.firstKept) == true }.count, measured.count)); "

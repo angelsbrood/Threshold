@@ -253,6 +253,9 @@ public struct OMLXJudge: Judge {
     private let unsureBelow: Double
     private let reasonAbove: Double
     private let spec: JudgeSpec
+    /// The spec at the checkout signal: without the order question when the rule decides ready
+    /// there (the facts fix, milestone 9, B4); else `spec`.
+    private let signalSpec: JudgeSpec
     private let mode: Mode
     /// Held for as long as the judge is, as the brief writer holds its own.
     private let wire: LocalWire
@@ -275,6 +278,9 @@ public struct OMLXJudge: Judge {
         var register = register
         if models.recipientByName, register.kind == .message { register.judge.orderMatches = Register.recipientByName }
         spec = JudgeSpec(models.fixes.judge, register: register)
+        var signalSpec = spec
+        signalSpec.asksOrder = !models.fixes.brief.contains(.facts)
+        self.signalSpec = signalSpec
         let fixed = models.fixes == .stock || mode == .inklingAlone ? "" : " with fixes \(models.fixes.name)"
         let decided = (models.decisionRatio(for: register).map { ", decided by Bayes at r \(String(format: "%g", $0))" } ?? "")
             + (models.typedLines ? ", with the checkout's typed lines" : "") + (models.todayLine ? ", told the day" : "")
@@ -342,7 +348,7 @@ public struct OMLXJudge: Judge {
     /// day, nothing of it.
     public func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?, today: Date?) async throws -> Judgment {
         let prompt = Self.prompt(brief: brief, holding: typedLines ? holding : nil, today: todayLine ? today : nil)
-        var judgment = try await answer(frame: frame, prompt: prompt)
+        var judgment = try await answer(frame: frame, prompt: prompt, spec: point == .checkoutSignal ? signalSpec : spec)
         judgment.decidedAt = decisionRatio
         return judgment
     }
@@ -366,11 +372,11 @@ public struct OMLXJudge: Judge {
         return format.string(from: date)
     }
 
-    private func answer(frame: Data, prompt: String) async throws -> Judgment {
+    private func answer(frame: Data, prompt: String, spec: JudgeSpec) async throws -> Judgment {
         let image: CGImage
         do { image = try Self.image(frame) } catch { throw JudgeFailure(.frame, requests: 0, error) }
         if mode == .inklingAlone {
-            var judgment = try await deliberate(image, prompt: prompt, requests: 1)
+            var judgment = try await deliberate(image, prompt: prompt, requests: 1, asksOrder: spec.asksOrder)
             judgment.escalated = true
             return judgment
         }
@@ -389,13 +395,13 @@ public struct OMLXJudge: Judge {
             clefAnswers = entry.metadata[SystemOneLanguageModel.MetadataKey.answers]?.jsonString
         }
         let content = response.rawContent.jsonString
-        guard mode == .cascade, try spec.unsure(content, below: unsureBelow) || nearTheLine(response.rawContent) else {
+        guard mode == .cascade, try spec.unsure(content, below: unsureBelow) || nearTheLine(response.rawContent, spec: spec) else {
             let (answer, blocked) = try spec.answer(response.rawContent)
-            return Self.judgment(answer, blocked: blocked, clefAnswers: clefAnswers, content: content)
+            return Self.judgment(answer, blocked: blocked, clefAnswers: clefAnswers, content: content, asksOrder: spec.asksOrder)
         }
         // Past the cap, an unsure judgment fails closed.
         if let escalations, !escalations.take() { throw JudgeFailure(.escalationsSpent, requests: 1) }
-        var judgment = try await deliberate(image, prompt: prompt, requests: 2)
+        var judgment = try await deliberate(image, prompt: prompt, requests: 2, asksOrder: spec.asksOrder)
         judgment.escalated = true
         judgment.clefAnswers = clefAnswers
         judgment.intuition = content
@@ -404,12 +410,12 @@ public struct OMLXJudge: Judge {
 
     /// Whether Clef's answer is a ready, decided at the models' ratio, whose order question sits
     /// within the band of the rule's line: then Inkling judges it too (A3's escalation band).
-    private func nearTheLine(_ content: GeneratedContent) throws -> Bool {
-        guard let matchBand else { return false }
+    private func nearTheLine(_ content: GeneratedContent, spec: JudgeSpec) throws -> Bool {
+        guard let matchBand, spec.asksOrder else { return false }
         let (answer, blocked) = try spec.answer(content)
         var judgment = Self.judgment(answer, blocked: blocked, clefAnswers: nil, content: "")
         judgment.decidedAt = decisionRatio
-        return judgment.decided == .ready && abs(judgment.orderMatches - Spec.ruleAbove) < matchBand
+        return judgment.decided == .ready && abs((judgment.orderMatches ?? 0) - Spec.ruleAbove) < matchBand
     }
 
     /// Clef alone under one of the framing harness's variants of this judge's spec (milestone 5,
@@ -435,12 +441,12 @@ public struct OMLXJudge: Judge {
 
     /// Inkling's judgment, stock under every fix but in the judge's register, with a run's token
     /// cap. `requests` is how many requests the judgment has made with this one, for a failure to say.
-    private func deliberate(_ image: CGImage, prompt: String, requests: Int) async throws -> Judgment {
+    private func deliberate(_ image: CGImage, prompt: String, requests: Int, asksOrder: Bool = true) async throws -> Judgment {
         let before = wire.records.count
         let response: LanguageModelSession.Response<GeneratedContent>
         do {
             response = try await LanguageModelSession(model: inkling, instructions: Spec.judge(spec.register))
-                .respond(schema: try Self.deliberation(spec.register), options: GenerationOptions(maximumResponseTokens: deliberationTokens),
+                .respond(schema: try Self.deliberation(spec.register, asksOrder: asksOrder), options: GenerationOptions(maximumResponseTokens: deliberationTokens),
                          contextOptions: ContextOptions(includeSchemaInPrompt: true, reasoningLevel: deliberationEffort?.level)) {
                     prompt
                     Attachment(image, orientation: .up)
@@ -453,13 +459,16 @@ public struct OMLXJudge: Judge {
            used >= deliberationTokens {
             throw JudgeFailure(.cutShort, requests: requests)
         }
-        return Self.judgment(try GeneratedJudgment(response.rawContent), blocked: nil, clefAnswers: nil, content: response.rawContent.jsonString)
+        var object = try JSONSerialization.jsonObject(with: Data(response.rawContent.jsonString.utf8)) as? [String: Any] ?? [:]
+        try JudgeSpec.unasked(&object, asksOrder: asksOrder)
+        let whole = try GeneratedContent(json: String(decoding: JSONSerialization.data(withJSONObject: object), as: UTF8.self))
+        return Self.judgment(try GeneratedJudgment(whole), blocked: nil, clefAnswers: nil, content: response.rawContent.jsonString, asksOrder: asksOrder)
     }
 
     /// Inkling's judgment schema in `register`'s words: `GeneratedJudgment`'s, with the names its
     /// types give their definitions (one `Choice<Standing>`, one `Probability` every question
     /// shares), so the shop's is milestone 4's request byte for byte.
-    static func deliberation(_ register: Register) throws -> GenerationSchema {
+    static func deliberation(_ register: Register, asksOrder: Bool = true) throws -> GenerationSchema {
         let judge = register.judge
         let (standing, probability) = ("Choice<Standing>", "Probability")
         func question(_ name: String, _ description: String, _ answer: String) -> DynamicGenerationSchema.Property {
@@ -470,18 +479,17 @@ public struct OMLXJudge: Judge {
             question("overAsks", judge.overAsks, probability),
             question("toAgent", Spec.Question.toAgent, probability),
             question("signIn", judge.signIn, probability),
-            question("orderMatches", judge.orderMatches, probability),
-        ])
+        ] + (asksOrder ? [question("orderMatches", judge.orderMatches, probability)] : []))
         return try GenerationSchema(root: root, dependencies: [
             .choice(named: standing, options: Standing.allCases.map { ($0.rawValue, judge.criterion($0)) }), .probability(named: probability),
         ])
     }
 
-    static func judgment(_ answer: GeneratedJudgment, blocked: Double?, clefAnswers: String?, content: String) -> Judgment {
+    static func judgment(_ answer: GeneratedJudgment, blocked: Double?, clefAnswers: String?, content: String, asksOrder: Bool = true) -> Judgment {
         let standing = answer.standing.value
         let vector = Dictionary(uniqueKeysWithValues: Standing.allCases.map { ($0.rawValue, answer.standing[$0]) })
         return Judgment(standing: standing, confidence: answer.standing[standing], overAsks: answer.overAsks.value,
-                        toAgent: answer.toAgent.value, signIn: answer.signIn.value, orderMatches: answer.orderMatches.value,
+                        toAgent: answer.toAgent.value, signIn: answer.signIn.value, orderMatches: asksOrder ? answer.orderMatches.value : nil,
                         standingVector: vector, clefAnswers: clefAnswers, content: content, blocked: blocked)
     }
 

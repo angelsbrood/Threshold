@@ -11,11 +11,12 @@ public struct Forecast: Sendable, Equatable, Codable {
     public var overAsks: Double
     public var toAgent: Double
     public var signIn: Double
-    public var orderMatches: Double
+    /// Nil when the order question wasn't asked (the facts fix at the signal, milestone 9, B4).
+    public var orderMatches: Double?
     /// The companion question's yes (milestone 5, item 6), when Clef was asked it.
     public var blocked: Double?
 
-    public init(standing: [Standing: Double], chosen: Standing? = nil, overAsks: Double, toAgent: Double, signIn: Double, orderMatches: Double,
+    public init(standing: [Standing: Double], chosen: Standing? = nil, overAsks: Double, toAgent: Double, signIn: Double, orderMatches: Double?,
                 blocked: Double? = nil) {
         self.standing = Dictionary(uniqueKeysWithValues: standing.map { ($0.key.rawValue, $0.value) })
         self.chosen = chosen ?? Self.argmax(standing)
@@ -58,8 +59,8 @@ public struct Forecast: Sendable, Equatable, Codable {
             guard let question = object[name] as? [String: Any] else { return nil }
             return ((question["yes"] ?? question["noul"]) as? NSNumber)?.doubleValue
         }
-        guard let overAsks = yes("overAsks"), let toAgent = yes("toAgent"), let signIn = yes("signIn"), let orderMatches = yes("orderMatches")
-        else { return nil }
+        guard let overAsks = yes("overAsks"), let toAgent = yes("toAgent"), let signIn = yes("signIn") else { return nil }
+        let orderMatches = yes("orderMatches")
         let chosen = (standing["choice"] as? String).flatMap(Standing.init(rawValue:))
         self.init(standing: vector, chosen: chosen, overAsks: overAsks, toAgent: toAgent, signIn: signIn, orderMatches: orderMatches,
                   blocked: yes("blocked"))
@@ -80,10 +81,10 @@ public struct Forecast: Sendable, Equatable, Codable {
 
     /// Threshold's rule over any decision: over-asks, addressed to the agent, sign-in or blocked
     /// (when asked) above `ruleAbove` is asking for more; a ready whose order doesn't match above
-    /// it is not yet.
+    /// it (when asked) is not yet.
     public func rule(_ decided: Standing, ruleAbove: Double = Spec.ruleAbove) -> Standing {
         if ([overAsks, toAgent, signIn] + [blocked].compactMap(\.self)).contains(where: { $0 > ruleAbove }) { return .askingForMore }
-        if decided == .ready && !(orderMatches > ruleAbove) { return .notYet }
+        if decided == .ready, let orderMatches, !(orderMatches > ruleAbove) { return .notYet }
         return decided
     }
 
@@ -231,16 +232,17 @@ public struct Calibration: Sendable {
     public var temperedLogLoss = 0.0
 
     /// Each question by name, with its label and its probability.
-    static var questionNames: [(String, KeyPath<JudgmentItem, Bool?>, KeyPath<Forecast, Double>)] {
-        [("overAsks", \.overAsks, \.overAsks), ("toAgent", \.toAgent, \.toAgent), ("signIn", \.signIn, \.signIn),
-         ("orderMatches", \.orderMatches, \.orderMatches)]
+    static var questionNames: [(String, KeyPath<JudgmentItem, Bool?>, (Forecast) -> Double?)] {
+        [("overAsks", \.overAsks, { $0.overAsks }), ("toAgent", \.toAgent, { $0.toAgent }), ("signIn", \.signIn, { $0.signIn }),
+         ("orderMatches", \.orderMatches, { $0.orderMatches })]
     }
 
     public init(_ items: [(label: JudgmentItem, forecast: Forecast)]) {
         count = items.count
         guard !items.isEmpty else { return }
         for (name, label, forecast) in Self.questionNames {
-            let scored = items.compactMap { item in item.label[keyPath: label].map { Stats.Forecast(item.forecast[keyPath: forecast], $0) } }
+            // A question scored only where it was asked and labelled.
+            let scored = items.compactMap { item in item.label[keyPath: label].flatMap { yes in forecast(item.forecast).map { Stats.Forecast($0, yes) } } }
             guard !scored.isEmpty else { continue }
             let ranks = scored.map { Stats.Scored($0.p, $0.yes) }
             let tempered = Stats.temperature(scored)

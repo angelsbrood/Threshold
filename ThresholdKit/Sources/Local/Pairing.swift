@@ -1,0 +1,125 @@
+import DecisionFoundationModels
+import Fields
+import Foundation
+import FoundationModels
+
+/// The rule's pairing (milestone 9, B3): each decided fact with the one fact the site holds that
+/// says the same thing, by meaning, or none: a scored choice among the held facts' labels and
+/// values, plus none. And for a decided text or party whose words differ from the held value's
+/// after folding, whether the page's value is what the person decided: the judgment of meaning,
+/// which decides the pair (the person's choice, 2026-12-17). Clef through oMLX, or a stand-in. One
+/// request for the pairs and, when any texts differ, one for the judgments.
+public protocol Pairer: Sendable {
+    var name: String { get }
+    /// For each decided fact, the probability of each held fact, in order, then of none.
+    func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]]
+    /// For each pair, the probability that the decided text and the held text say the same thing.
+    func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double]
+}
+
+/// The stand-in: a decided fact pairs with the held fact of the same label, folded, else none;
+/// texts are the same only when equal after folding. It sends nothing anywhere.
+public struct ScriptedPairer: Pairer {
+    public init() {}
+    public var name: String { "scripted" }
+
+    public func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] {
+        decided.map { fact in
+            let index = held.firstIndex { Rule.folded($0.label) == Rule.folded(fact.label) }
+            return (0...held.count).map { $0 == (index ?? held.count) ? 1 : 0 }
+        }
+    }
+
+    public func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] {
+        pairs.map { pair in
+            let words = pair.decided.values.compactMap(\.words).map(Rule.folded)
+            return pair.held.value.words.map { words.contains(Rule.folded($0)) ? 1 : 0 } ?? 0
+        }
+    }
+}
+
+public struct OMLXPairer: Pairer {
+    public let name: String
+    private let clef: SystemOneLanguageModel
+    private let wire: LocalWire
+
+    public init(models: OMLXModels, key: String, wire: LocalWire) {
+        self.wire = wire
+        name = models.decision
+        clef = SystemOneLanguageModel(name: models.decision, url: models.endpoint, apiKey: key, server: .omlx,
+                                      instructionsPlacement: .state(key: "instructions"), additionalHeaders: wire.headers,
+                                      urlSessionConfiguration: LocalWire.configuration)
+    }
+
+    public func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] {
+        guard !decided.isEmpty else { return [] }
+        let ids = Spec.pairingIDs(decided: decided.count, held: held.count)
+        let options = ids.held.map { (name: $0, criterion: Spec.PairingQuestion.held($0)) } + [(name: "none", criterion: Spec.PairingQuestion.none)]
+        let properties = ids.decided.map { id in
+            DynamicGenerationSchema.Property(name: id, description: Spec.PairingQuestion.decided(id), schema: .choice(named: "pair_\(id)", options: options))
+        }
+        let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Pairing", properties: properties), dependencies: [])
+        let session = LanguageModelSession(model: clef, instructions: Spec.pairing)
+        let content = try await session.respond(to: Spec.pairingPrompt(decided, held: held), schema: schema).content
+        return try ids.decided.map { id in
+            let choice = try content.value(GeneratedContent.self, forProperty: id)
+            return try (ids.held + ["none"]).map { try choice.value(Double.self, forProperty: $0) }
+        }
+    }
+
+    public func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] {
+        guard !pairs.isEmpty else { return [] }
+        let ids = pairs.indices.map { String(format: "p%02d", $0 + 1) }
+        let properties = ids.map { id in
+            DynamicGenerationSchema.Property(name: id, description: Spec.SameQuestion.pair(id),
+                                             schema: .probability(named: "same_\(id)", whenTrue: Spec.SameQuestion.yes, whenFalse: Spec.SameQuestion.no))
+        }
+        let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Same", properties: properties), dependencies: [])
+        let session = LanguageModelSession(model: clef, instructions: Spec.same)
+        let content = try await session.respond(to: Spec.samePrompt(pairs, ids: ids), schema: schema).content
+        return try ids.map { try content.value(GeneratedContent.self, forProperty: $0).value(Double.self, forProperty: "yes") }
+    }
+}
+
+extension Spec {
+    /// Clef's instructions for the pairing (milestone 9, B3).
+    public static let pairing = """
+        A person decided some things about a task on a website; the site now holds what it is about to commit to. For each decided fact, choose the one fact the site holds that is about the same thing, whatever its words: the same item, the same day or time, the same amount, the same recipient, the same answer. Choose none when the site holds nothing about it. Choose by what each fact is about, not by whether its value agrees: a check later compares the values.
+        """
+
+    public enum PairingQuestion {
+        public static func decided(_ id: String) -> String { "Which fact the site holds is about the same thing as decided fact \(id)?" }
+        public static func held(_ id: String) -> String { "The site's fact \(id)." }
+        public static let none = "None of the site's facts is about it."
+    }
+
+    /// "d01", "d02"… and "h01", "h02"….
+    static func pairingIDs(decided: Int, held: Int) -> (decided: [String], held: [String]) {
+        ((0..<decided).map { String(format: "d%02d", $0 + 1) }, (0..<held).map { String(format: "h%02d", $0 + 1) })
+    }
+
+    /// The decided facts as the brief says them, then the site's, each as label and value.
+    public static func pairingPrompt(_ decided: [DecidedFact], held: [Fact]) -> String {
+        let ids = pairingIDs(decided: decided.count, held: held.count)
+        return (["Decided:"] + zip(ids.decided, decided).map { "\($0) \(FactLines.line($1))" }
+                + ["The site holds:"] + zip(ids.held, held).map { "\($0) \($1.label): \(FactLines.value($1.value))" }).joined(separator: "\n")
+    }
+
+    /// Clef's instructions for the judgment of meaning (milestone 9, B3), unchanged since P4: the
+    /// person chose this reading as measured.
+    public static let same = """
+        For each pair, a person decided the first text and a website holds the second, about the same thing. Say whether the site's text is what the person decided: the same thing, named in other words, and not a different one, a different size or kind, or someone else.
+        """
+
+    public enum SameQuestion {
+        public static func pair(_ id: String) -> String { "Is the site's text in pair \(id) what the person decided?" }
+        public static let yes = "It's what the person decided."
+        public static let no = "It's something else."
+    }
+
+    public static func samePrompt(_ pairs: [(decided: DecidedFact, held: Fact)], ids: [String]) -> String {
+        zip(ids, pairs).map { id, pair in
+            "\(id) decided \(pair.decided.label): \(FactLines.said(pair.decided)); the site holds \(pair.held.label): \(FactLines.value(pair.held.value))"
+        }.joined(separator: "\n")
+    }
+}

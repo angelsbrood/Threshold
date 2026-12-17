@@ -5,6 +5,7 @@ import Handoff
 import Invariants
 import Local
 import Loop
+import MockKit
 @testable import Orchestrator
 @testable import Providers
 import Testing
@@ -281,6 +282,37 @@ struct RunBriefTests {
         let written = try String(contentsOf: out.appending(path: "report.txt"), encoding: .utf8)
         #expect(written.contains("nothing was sent to the provider"))
         #expect(RunBrief.stoppedBeforeTheRoom(CancellationError(), out: out, opening: []).contains("FAIL the local layer wrote a brief the run can use: interrupted"))
+    }
+
+    @Test("What a site's record asks the person to enter or choose, for the needs judge: its labels, and fixed words for an option or a form's answers; never the site's own facts")
+    func asked() {
+        let commitment = [KitFactSpec("Item", from: "line.name", origin: .chosen, group: .line), KitFactSpec(nil, from: "line.option", origin: .chosen, group: .line),
+                          KitFactSpec("Fee", from: "line.price", origin: .site, group: .line), KitFactSpec("When", from: "time", origin: .chosen),
+                          KitFactSpec(nil, from: "answers", origin: .entered), KitFactSpec("Reference", from: "reference", origin: .site),
+                          KitFactSpec(nil, from: "line.count", origin: .chosen, group: .line)]
+        #expect(KitSpec.asked(commitment) == ["Item", "the item's option", "When", "answers to its form's questions"])
+        #expect(KitSpec.asked([]).isEmpty)
+    }
+
+    @Test("The choices a site's record says the person makes among its own options (B1): a form's fixed answers, the items' options by label; never a typed answer or an option held as another type")
+    func choices() {
+        let questions = [KitQuestion(id: "group", label: "Swim group", style: .choice, choices: ["Minnows", "Dolphins"]),
+                         KitQuestion(id: "age", label: "Age", style: .count), KitQuestion(id: "notes", label: "Anything else", style: .text)]
+        let items = [KitItem(id: "a", name: "Vitamin D", summary: "", option: KitOption(label: "Size", values: ["60 capsules", "120 capsules"])),
+                     KitItem(id: "b", name: "Zinc", summary: "", option: KitOption(label: "Size", values: ["120 capsules", "240 capsules"])),
+                     KitItem(id: "c", name: "Kale", summary: "", option: KitOption(label: "Arrives", values: ["Thursday"], held: [.held(.date(CalendarDay(year: 2026, month: 12, day: 17)!))]))]
+        let commitment = [KitFactSpec("Item", from: "line.name", origin: .chosen, group: .line), KitFactSpec(nil, from: "line.option", origin: .chosen, group: .line),
+                          KitFactSpec(nil, from: "answers", origin: .entered), KitFactSpec("Fee", from: "line.price", origin: .site, group: .line)]
+        let spec = KitSpec(host: "choices.test", name: "Choices", tagline: "", description: "", items: items, pages: [.items, .questions(questions)],
+                           commitment: commitment, fields: [])
+        #expect(spec.choices == [SiteChoice(label: "Size", options: ["60 capsules", "120 capsules", "240 capsules"]),
+                                 SiteChoice(label: "Swim group", options: ["Minnows", "Dolphins"])])
+        #expect(spec.choices[0].values == [.option("60 capsules"), .option("120 capsules"), .option("240 capsules")])
+        var one = spec
+        one.commitment = [KitFactSpec("Group", from: "answer:group", origin: .entered), KitFactSpec("Age", from: "answer:age", origin: .entered)]
+        #expect(one.choices == [SiteChoice(label: "Group", options: ["Minnows", "Dolphins"])])
+        one.commitment = [KitFactSpec("Item", from: "line.name", origin: .chosen, group: .line)]
+        #expect(one.choices.isEmpty)
     }
 
     @Test("Orchestrator: a brief that can't be written stops the run before any shop or room starts, and nothing reaches the provider")

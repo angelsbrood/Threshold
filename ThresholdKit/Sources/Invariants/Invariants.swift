@@ -53,7 +53,7 @@ public enum Invariant: Int, CaseIterable, Sendable, Comparable {
         case .roomDestroyed: "Each task's VM is destroyed when the task ends, along with its disk clone."
         case .oneWayOut: "The VM has no network device. Its only way out is Threshold's egress proxy. It can't reach the link, whose listener requires mutual TLS."
         case .linkCarriesNoValue: "The link carries no personal value outside a release, and nothing from the room. Its log records each frame's shape, never a body."
-        case .judgedBeforeTheAsk: "Nothing is asked of the phone unless the local layer judged the checkout ready against the brief, with the order's count the brief's."
+        case .judgedBeforeTheAsk: "Nothing is asked of the phone unless the local layer judged the checkout ready against the brief: with the rule, what the site holds met what was decided and no flag of the judge's was over its line; without it, with the order's count the brief's."
         case .localModelsInsideTheBoundary: "The local models get no released value and no frame from after the handoff. Threshold reaches them only through its wire, on loopback, with oMLX's cache off, and the wire closes before the handoff."
         case .edgesCarryReducedContent: "Every edge out of the trust domain carries only reduced content: the brief to each outside agent, an inside seat's words to an outside one, and an inside executor's frames to an outside overseer, each screened for the details the brief left out and the names the draw kept back."
         case .pagesSawNothingLeftOut: "The pages saw nothing the brief left out: no request the browser sent before the seal holds a detail the brief left out or a name the draw kept back."

@@ -72,8 +72,8 @@ public struct FramingFlips: Sendable, Equatable {
             if Set(judgments.map(\.standing)).count > 1 { standings += 1 }
             let values: [String: [Double]] = [
                 "overAsks": judgments.map(\.overAsks), "toAgent": judgments.map(\.toAgent), "signIn": judgments.map(\.signIn),
-                "orderMatches": judgments.map(\.orderMatches),
-            ].merging(judgments.allSatisfy { $0.blocked != nil } ? ["blocked": judgments.map { $0.blocked! }] : [:]) { $1 }
+            ].merging(judgments.allSatisfy { $0.orderMatches != nil } ? ["orderMatches": judgments.map { $0.orderMatches! }] : [:]) { $1 }
+             .merging(judgments.allSatisfy { $0.blocked != nil } ? ["blocked": judgments.map { $0.blocked! }] : [:]) { $1 }
             for (name, probabilities) in values {
                 questions[name, default: 0] += Set(probabilities.map { $0 > Spec.ruleAbove }).count > 1 ? 1 : 0
                 sums[name, default: 0] += probabilities.max()! - probabilities.min()!
