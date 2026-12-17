@@ -93,7 +93,7 @@ final class RunsEval: EvalReport {
         var id: String
         /// The ask's household; empty for invariant 13's controls, which have no ask.
         var household: String
-        /// The ground's family: shop, book or talk.
+        /// The ground's family, by name: the set's (shop, book or talk for milestone 6's).
         var family: String
         /// Nil for an ask's run.
         var control: Control?
@@ -231,7 +231,7 @@ final class RunsEval: EvalReport {
                     guard let today = ask.todayDate() else { throw ValidationError("\(ask.id)'s today isn't a date") }
                     context = LabeledContext(household: household, label: ask)
                     standIns = Set(household.profiles.map(\.id))
-                    run.commitment = ask.expects
+                    run.expects = ask.expects
                     run.today = today
                     run.context = context
                     run.watch = { text in ask.leaked(in: text) }
@@ -316,21 +316,23 @@ final class RunsEval: EvalReport {
     /// "1 never phrase", "2 never phrases".
     nonisolated static func phrases(_ count: Int) -> String { "\(count) never phrase" + (count == 1 ? "" : "s") }
 
-    /// The ground's family for an ask's register: the original family of its kind, or the
-    /// kind's own id for a kind milestone 6's set has none of.
+    /// The ground's family an ask runs in: the one its set names, the shop's when it names none
+    /// (milestone 5's asks), by name (milestone 9, A4): no kind decides it.
     nonisolated static func family(_ ask: AskItem) -> String {
-        [GroundFamily.shop, .booking, .messages].first { $0.kind == ask.register.kind }?.name ?? ask.register.kind.rawValue
+        ask.family ?? GroundFamily.shop.name
     }
 
-    /// The leak control's asks: `each` a family, the first in the set's order with a `never`
-    /// phrase the ask doesn't carry, so the whole context gives the provider one to hear.
+    /// The leak control's asks: `each` a family the asks run in, the families in the set's order,
+    /// the first asks in it with a `never` phrase the ask doesn't carry, so the whole context
+    /// gives the provider one to hear.
     nonisolated static func controls(_ asks: [AskItem], each: Int) -> [AskItem] {
-        var chosen: [String: [AskItem]] = [:]
+        var chosen: [String: [AskItem]] = [:], families: [String] = []
         for ask in asks where !ask.leaked(in: ask.never.joined(separator: "\n")).isEmpty {
             let family = family(ask)
+            if chosen[family] == nil { families.append(family) }
             if chosen[family, default: []].count < each { chosen[family, default: []].append(ask) }
         }
-        return [GroundFamily.shop.name, GroundFamily.booking.name, GroundFamily.messages.name].flatMap { chosen[$0] ?? [] }
+        return families.flatMap { chosen[$0] ?? [] }
     }
 
     /// A report line's check, with its parentheses and numbers taken out and cut where its
@@ -404,7 +406,10 @@ final class RunsEval: EvalReport {
     nonisolated static func report(_ results: [Line], invariants: [Invariant], standIns: Bool = false, scriptedProvider: Bool = false,
                                    sealed: Bool = false) -> [String] {
         let runs = results.filter { $0.control == nil }, ran = runs.filter { $0.error == nil }
-        let families = [GroundFamily.shop.name, GroundFamily.booking.name, GroundFamily.messages.name].filter { family in runs.contains { $0.family == family } }
+        // Each family the runs ran in, in the order they first ran (milestone 9, A4): any site's,
+        // not a list.
+        var families: [String] = []
+        for run in runs where !families.contains(run.family) { families.append(run.family) }
         var lines = ["runs: \(runs.count), \(ran.count) ended" + (runs.count == ran.count ? "" : ", \(runs.count - ran.count) failed before a run ended")]
         lines.append("  every run's brief check also refuses a brief holding a health or circumstance note's words for its condition (milestone 7's guard, always on; it changes no request)")
         lines.append("  every phrase check (the brief check, the request log's screen, R1's watch) also finds a phrase inside single quotes, which it missed before milestone 7's matcher fix: stricter than pre-registration v2's measure, never looser")

@@ -20,6 +20,9 @@ public struct BookingSignal: EndpointSignal {
     public var start: Date
     public var end: Date
     public var priceCents: Int
+    /// The zone the site shows its times in, by identifier (milestone 9, A4): a held time's clock
+    /// is read in it. Nil in a log from before it, read as UTC.
+    public var zone: String?
 }
 
 /// A booking made: its number, the time, and the form's values by autocomplete token.
@@ -29,6 +32,8 @@ public struct BookingConfirmation: Codable, Sendable, Equatable {
     public var slot: BookingSlot
     public var priceCents: Int
     public var fields: [String: String]
+    /// The zone the site shows its times in, as the signal's.
+    public var zone: String?
 }
 
 public typealias BookingRecord = EndpointRecord<BookingSignal, BookingConfirmation>
@@ -247,7 +252,7 @@ final class BookingState: Sendable {
         return BookingSignal(sequence: sequence, time: time, session: session, provider: provider.slug, providerName: provider.name,
                              address: provider.address, service: service.slug, serviceName: service.name, minutes: service.minutes,
                              start: slot.start, end: slot.start.addingTimeInterval(TimeInterval(service.minutes * 60)),
-                             priceCents: service.priceCents)
+                             priceCents: service.priceCents, zone: options.timeZone.identifier)
     }
 
     func hold(_ session: String) -> BookingSignal? {
@@ -355,7 +360,8 @@ func bookingRouter(_ state: BookingState) -> Router<EndpointContext> {
         guard fields.values.allSatisfy({ !$0.isEmpty }) else { throw HTTPError(.badRequest) }
         guard let booked = state.book(context.session) else { return redirect("/") }
         state.core.prepare(BookingConfirmation(number: booked.number, session: context.session, slot: booked.slot,
-                                               priceCents: booked.priceCents, fields: fields), sequence: context.sequence)
+                                               priceCents: booked.priceCents, fields: fields, zone: state.options.timeZone.identifier),
+                           sequence: context.sequence)
         return html(BookingPages.booked(number: booked.number, booked.slot, state.frame(context.session)))
     }
     if state.options.reportsLayout {

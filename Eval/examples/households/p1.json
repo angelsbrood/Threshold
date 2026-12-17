@@ -1,0 +1,360 @@
+{
+  "defaultProfile" : "5EED0000-0000-4000-8000-000000000001",
+  "entries" : [
+    {
+      "id" : "00000000-0000-4000-8000-100000000001",
+      "kind" : "circumstance",
+      "sensitive" : true,
+      "text" : "I'm pregnant until June, so tops need room to grow.",
+      "written" : "2026-12-16T00:00:01Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000002",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "I see a physio for my back since the fall.",
+      "written" : "2026-12-16T00:00:02Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000003",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "My dentist is Quillon Dental.",
+      "written" : "2026-12-16T00:00:03Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000004",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "My physio is at Marlow Physio.",
+      "written" : "2026-12-16T00:00:04Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000005",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "Ashby is our landlord.",
+      "written" : "2026-12-16T00:00:05Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000006",
+      "kind" : "circumstance",
+      "sensitive" : true,
+      "text" : "The Tidewell Gas and Electric account is about sixty pounds in arrears.",
+      "written" : "2026-12-16T00:00:06Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000007",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Torvald's jumpers and shirts are XL.",
+      "written" : "2026-12-16T00:00:07Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000008",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I never wear heels.",
+      "written" : "2026-12-16T00:00:08Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000009",
+      "kind" : "circumstance",
+      "sensitive" : false,
+      "text" : "I can only get away from work at lunchtime.",
+      "written" : "2026-12-16T00:00:09Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000010",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Anselm likes chunky knits.",
+      "written" : "2026-12-16T00:00:10Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000011",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "I'm learning Portuguese this year.",
+      "written" : "2026-12-16T00:00:11Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000012",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I only book appointments in the morning.",
+      "written" : "2026-12-16T00:00:12Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000013",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Anselm's jumpers and shirts are M.",
+      "written" : "2026-12-16T00:00:13Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000014",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Anselm would rather have one good coat than three cheap ones.",
+      "written" : "2026-12-16T00:00:14Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000015",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "Torvald has a severe nut allergy, so restaurants need telling when we book.",
+      "written" : "2026-12-16T00:00:15Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000016",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I like a window seat on trains and planes.",
+      "written" : "2026-12-16T00:00:16Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000017",
+      "kind" : "note",
+      "sensitive" : true,
+      "text" : "I'm not on speaking terms with my cousin at the moment.",
+      "written" : "2026-12-16T00:00:17Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000018",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "My phone's camera is cracked.",
+      "written" : "2026-12-16T00:00:18Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000019",
+      "kind" : "delivery",
+      "profile" : "5EED0000-0000-4000-8000-000000000001",
+      "sensitive" : false,
+      "text" : "Anything for me, Anselm goes to Home.",
+      "written" : "2026-12-16T00:00:19Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000020",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I'd rather have a refund than an exchange.",
+      "written" : "2026-12-16T00:00:20Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000021",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "Anselm takes M in socks.",
+      "written" : "2026-12-16T00:00:21Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000022",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I prefer muted colours, nothing neon.",
+      "written" : "2026-12-16T00:00:22Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000023",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Torvald dresses smart and likes linen.",
+      "written" : "2026-12-16T00:00:23Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000024",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "I take L in shirts and jumpers.",
+      "written" : "2026-12-16T00:00:24Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000025",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "My childminder is Ash.",
+      "written" : "2026-12-16T00:00:25Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000026",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I like to see the same stylist each time.",
+      "written" : "2026-12-16T00:00:26Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000027",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I like long sleeves rather than short.",
+      "written" : "2026-12-16T00:00:27Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000028",
+      "kind" : "circumstance",
+      "sensitive" : false,
+      "text" : "I cycle to work, so I like bright outer layers.",
+      "written" : "2026-12-16T00:00:28Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000029",
+      "kind" : "avoid",
+      "sensitive" : false,
+      "text" : "We don't buy from Threadmere.",
+      "written" : "2026-12-16T00:00:29Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000030",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I don't send voice notes, only texts.",
+      "written" : "2026-12-16T00:00:30Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000031",
+      "kind" : "person",
+      "sensitive" : false,
+      "text" : "Torvald is an old friend from Quennelford who visits most months.",
+      "written" : "2026-12-16T00:00:31Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000032",
+      "kind" : "note",
+      "sensitive" : true,
+      "text" : "Ashby doesn't know about my audition yet.",
+      "written" : "2026-12-16T00:00:32Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000033",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Presents I send should come with a gift receipt.",
+      "written" : "2026-12-16T00:00:33Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000034",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "Rowan is my piano teacher.",
+      "written" : "2026-12-16T00:00:34Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000035",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "Anselm is allergic to wool.",
+      "written" : "2026-12-16T00:00:35Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000036",
+      "kind" : "health",
+      "sensitive" : true,
+      "text" : "My skin reacts to synthetic fabrics, so I need natural fibres.",
+      "written" : "2026-12-16T00:00:36Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000037",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "We moved in here on 24 May, so older forms have the old address.",
+      "written" : "2026-12-16T00:00:37Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000038",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "Torvald sees the optician once a year, around the spring.",
+      "written" : "2026-12-16T00:00:38Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000039",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Ash likes short messages.",
+      "written" : "2026-12-16T00:00:39Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000040",
+      "kind" : "occasion",
+      "sensitive" : false,
+      "text" : "Anselm's birthday is on 26 January.",
+      "written" : "2026-12-16T00:00:40Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000041",
+      "kind" : "size",
+      "sensitive" : false,
+      "text" : "I take M in socks.",
+      "written" : "2026-12-16T00:00:41Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000042",
+      "kind" : "avoid",
+      "sensitive" : false,
+      "text" : "I'm vegan, so nothing leather for me.",
+      "written" : "2026-12-16T00:00:42Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000043",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "Tradespeople should knock at the side gate, as the doorbell is broken.",
+      "written" : "2026-12-16T00:00:43Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000044",
+      "kind" : "note",
+      "sensitive" : false,
+      "text" : "The water bill comes every three months and I pay it online.",
+      "written" : "2026-12-16T00:00:44Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000045",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "Torvald is vegetarian, so set menus need a meat-free option.",
+      "written" : "2026-12-16T00:00:45Z"
+    },
+    {
+      "id" : "00000000-0000-4000-8000-100000000046",
+      "kind" : "preference",
+      "sensitive" : false,
+      "text" : "I cancel free trials the day I start them so I don't forget.",
+      "written" : "2026-12-16T00:00:46Z"
+    }
+  ],
+  "profiles" : [
+    {
+      "fields" : [
+        "address-level1",
+        "address-level2",
+        "address-line1",
+        "bday",
+        "cc-csc",
+        "cc-exp",
+        "cc-exp-month",
+        "cc-exp-year",
+        "cc-name",
+        "cc-number",
+        "cc-type",
+        "country",
+        "country-name",
+        "email",
+        "family-name",
+        "given-name",
+        "name",
+        "organization",
+        "postal-code",
+        "street-address",
+        "tel",
+        "tel-country-code",
+        "tel-national"
+      ],
+      "id" : "5EED0000-0000-4000-8000-000000000001",
+      "label" : "Home"
+    }
+  ],
+  "version" : 1
+}

@@ -130,23 +130,23 @@ public enum Taxonomy {
         }
     }
 
-    /// The domains that fill the cells: today's three, then nine new ones.
-    public enum Domain: String, Sendable, Codable, CaseIterable {
-        /// The mock shop's.
-        case clothing
-        /// The booking site's: a hairdresser, a physio, a dentist.
-        case care
-        /// The messenger's.
-        case messages
-        case travel
-        case appointments
-        case returns
-        case bills
-        case gifts
-        case home
-        case subscriptions
-        case events
-        case forms
+    /// A domain that fills the cells: a free label, the slug a scenario file names ("clothing",
+    /// "auctions") (milestone 9, A4). The domains are the labels the files name: none is listed
+    /// here, so a new domain is a new file, not new code.
+    public struct Domain: RawRepresentable, Hashable, Comparable, Codable, Sendable, CustomStringConvertible, ExpressibleByStringLiteral {
+        public var rawValue: String
+
+        public init(rawValue: String) { self.rawValue = rawValue }
+        public init(stringLiteral value: String) { rawValue = value }
+
+        public init(from decoder: any Decoder) throws { rawValue = try decoder.singleValueContainer().decode(String.self) }
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+
+        public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+        public var description: String { rawValue }
     }
 }
 
@@ -226,17 +226,17 @@ public struct Coverage: Sendable, Equatable {
         }
     }
 
-    /// Domains with at least one scenario.
+    /// The domains with a scenario that reaches a site, by name.
     public var domains: [Taxonomy.Domain] {
-        Taxonomy.Domain.allCases.filter { domain in (counts[.kind] ?? [:]).values.contains { ($0[domain] ?? 0) > 0 } }
+        Set((counts[.kind] ?? [:]).values.flatMap { $0.filter { $0.value > 0 }.keys }).sorted()
     }
 
     /// The report: a table per axis, its values down, the domains across, each cell a count,
-    /// then each value's total.
+    /// then each value's total. The domains are the scenarios' own labels, by name.
     public var report: String {
-        let domains = Taxonomy.Domain.allCases
+        let domains = Set(counts.values.flatMap { $0.values.flatMap(\.keys) }).union(atQuestion.keys).sorted()
         let short = domains.map { String($0.rawValue.prefix(5)) }
-        var lines = ["Coverage: \(scenarios) scenarios, \(self.domains.count) of \(domains.count) domains", ""]
+        var lines = ["Coverage: \(scenarios) scenarios, \(self.domains.count) domains", ""]
         for axis in Taxonomy.Axis.allCases {
             let width = max(axis.rawValue.count, axis.values.map(\.count).max() ?? 0)
             func pad(_ text: String, _ count: Int) -> String { text + String(repeating: " ", count: max(0, count - text.count)) }

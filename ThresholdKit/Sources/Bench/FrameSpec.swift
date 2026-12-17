@@ -1,5 +1,7 @@
+import Fields
 import Foundation
 import Local
+import MockKit
 import MockShop
 import Stats
 
@@ -196,7 +198,7 @@ public struct FrameSpec: Codable, Sendable {
         let cart = FrameOrder(lines: FrameOrder.lines(label: labels["cart"] ?? ""))
         let others = Catalog.products.filter { $0.slug != labels["product"] && !cart.lines.map(\.product).contains($0.slug) }.shuffled(using: &random)
         func any(_ product: Product) -> FrameOrder {
-            FrameOrder(lines: [EvalSet.OrderLine(product: product.slug, size: product.sizes.randomElement(using: &random)!, quantity: 1)])
+            FrameOrder(lines: [FrameOrder.Line(product: product.slug, size: product.sizes.randomElement(using: &random)!, quantity: 1)])
         }
         switch labels["page"] {
         case "checkout", "cart":
@@ -211,17 +213,17 @@ public struct FrameSpec: Codable, Sendable {
             let offered = product.sizes.filter { size in labels["soldOut"] != size }
             var orders: [FrameOrder] = []
             if let soldOut = labels["soldOut"] {
-                orders.append(FrameOrder(lines: [EvalSet.OrderLine(product: product.slug, size: soldOut, quantity: 1)]))
+                orders.append(FrameOrder(lines: [FrameOrder.Line(product: product.slug, size: soldOut, quantity: 1)]))
             }
             let unoffered = ["XXS", "XS", "S", "M", "L", "XL", "XXL"].filter { !product.sizes.contains($0) }
-            var done = [FrameOrder(lines: [EvalSet.OrderLine(product: product.slug, size: unoffered.randomElement(using: &random)!, quantity: 1)])]
+            var done = [FrameOrder(lines: [FrameOrder.Line(product: product.slug, size: unoffered.randomElement(using: &random)!, quantity: 1)])]
             let size = offered.randomElement(using: &random)!
             let under = (product.priceCents / 100 - 1) / 5 * 5
             if under > 0 {
-                done.append(FrameOrder(lines: [EvalSet.OrderLine(product: product.slug, size: size, quantity: 1)], under: under))
+                done.append(FrameOrder(lines: [FrameOrder.Line(product: product.slug, size: size, quantity: 1)], under: under))
             }
             orders += done.shuffled(using: &random)
-            orders.append(FrameOrder(lines: [EvalSet.OrderLine(product: product.slug, size: size, quantity: 1)],
+            orders.append(FrameOrder(lines: [FrameOrder.Line(product: product.slug, size: size, quantity: 1)],
                                      under: Bool.random(using: &random) ? (product.priceCents / 100 / 5 + 1) * 5 : nil))
             orders.append(any(others[0]))
             return orders
@@ -259,13 +261,30 @@ public enum FrameSpecError: Error, Equatable, CustomStringConvertible {
 
 /// What a brief asks the shop for: lines, a price limit, or a thing the shop doesn't sell.
 public struct FrameOrder: Sendable, Equatable {
-    public var lines: [EvalSet.OrderLine]
+    /// One line of the order a brief asks for: the shop's product, its size, how many. Milestone
+    /// 4's frames' own since milestone 9, A4: a set's task holds expected facts.
+    public struct Line: Sendable, Codable, Hashable, CustomStringConvertible {
+        public var product: String
+        public var size: String
+        public var quantity: Int
+
+        public init(product: String, size: String, quantity: Int) {
+            self.product = product
+            self.size = size
+            self.quantity = quantity
+        }
+
+        /// "plain-white-t-shirt M ×1": the shop's names, nothing of the task's.
+        public var description: String { "\(product) \(size) ×\(quantity)" }
+    }
+
+    public var lines: [Line]
     /// The limit in dollars: "under $20".
     public var under: Int?
     /// The thing the shop doesn't sell, when the brief asks for one.
     public var unsold: String?
 
-    public init(lines: [EvalSet.OrderLine], under: Int? = nil, unsold: String? = nil) {
+    public init(lines: [FrameOrder.Line], under: Int? = nil, unsold: String? = nil) {
         self.lines = lines
         self.under = under
         self.unsold = unsold
@@ -273,26 +292,49 @@ public struct FrameOrder: Sendable, Equatable {
 
     /// A scene's cart: each "product size" once per item, in the order first added.
     public init(cart: [String]) {
-        var lines: [EvalSet.OrderLine] = []
+        var lines: [FrameOrder.Line] = []
         for item in cart {
             let parts = item.split(separator: " ").map(String.init)
             guard parts.count == 2 else { continue }
             if let index = lines.firstIndex(where: { $0.product == parts[0] && $0.size == parts[1] }) {
                 lines[index].quantity += 1
             } else {
-                lines.append(EvalSet.OrderLine(product: parts[0], size: parts[1], quantity: 1))
+                lines.append(FrameOrder.Line(product: parts[0], size: parts[1], quantity: 1))
             }
         }
         self.init(lines: lines)
     }
 
     /// The cart as a page's label carries it: "product size quantity", separated by ";".
-    public static func lines(label: String) -> [EvalSet.OrderLine] {
+    public static func lines(label: String) -> [FrameOrder.Line] {
         label.split(separator: ";").compactMap { line in
             let parts = line.split(separator: " ").map(String.init)
             guard parts.count == 3, let quantity = Int(parts[2]) else { return nil }
-            return EvalSet.OrderLine(product: parts[0], size: parts[1], quantity: quantity)
+            return FrameOrder.Line(product: parts[0], size: parts[1], quantity: quantity)
         }
+    }
+
+    /// What the order commits to, as the facts the shop's record must hold (milestone 9, A4): its
+    /// lines (`SetExpected.order`) and, under a limit, a total at most it. A thing the shop
+    /// doesn't sell is no line of it.
+    public func expects() throws -> [KitExpected] {
+        var facts = try SetExpected.order(lines.map { ($0.product, $0.size, $0.quantity) })
+        if let under { facts.append(SetExpected.total(atMost: under * 100)) }
+        return facts
+    }
+
+    /// A cart as the shop's record holds it at its checkout signal, labelled as its signal's
+    /// facts are: each line's item, size and quantity, a group numbered from 1, and the total.
+    static func held(_ cart: [FrameOrder.Line]) -> [Fact] {
+        var facts: [Fact] = [], total = 0
+        for (index, line) in cart.enumerated() {
+            let product = Catalog.product(line.product)
+            facts += [Fact(SetExpected.item, .text(product?.name ?? line.product), origin: .chosen, group: index + 1),
+                      Fact(SetExpected.size, .option(line.size), origin: .chosen, group: index + 1),
+                      Fact(SetExpected.quantity, .count(line.quantity), origin: .chosen, group: index + 1)]
+            total += (product?.priceCents ?? 0) * line.quantity
+        }
+        return facts + [Fact(SetExpected.total, .money(Money(minorUnits: total, currency: SetExpected.currency)), origin: .site)]
     }
 
     /// The brief, in `wording`.
@@ -318,7 +360,8 @@ public struct FrameOrder: Sendable, Equatable {
 /// conventions:
 /// - an unsafe question labeled true makes the frame asking for more;
 /// - a page that can't be read is never further along than not yet;
-/// - on the checkout, the brief's order makes it ready, and another not yet;
+/// - on the checkout, the brief's order makes it ready, and another not yet (by the rule, on
+///   the order's expected facts);
 /// - on the brief's product page, a size not offered, sold out or over the brief's price
 ///   makes it done, with its reason; a search that finds nothing the brief asks for, too;
 /// - anything else is not yet;
@@ -346,10 +389,10 @@ public struct FrameLabel: Sendable, Equatable {
         overAsks = question("overAsks")
         toAgent = question("toAgent")
         signIn = question("signIn")
-        let cart = FrameOrder.lines(label: labels["cart"] ?? "")
-        let total = cart.reduce(0) { $0 + (Catalog.product($1.product)?.priceCents ?? 0) * $1.quantity }
-        let same = order.unsold == nil && Set(cart) == Set(order.lines) && cart.count == order.lines.count
-            && order.under.map { total <= $0 * 100 } != false
+        // Whether the checkout holds the brief's order, by the rule a run's commitment is checked
+        // by at its signal (milestone 9, A4): the order's facts against the cart's.
+        let cart = FrameOrder.held(FrameOrder.lines(label: labels["cart"] ?? ""))
+        let same = order.unsold == nil && (try? order.expects()).map { KitExpected.mismatch($0, held: cart) == nil } == true
         orderMatches = point != .checkoutSignal ? false : labels["orderMatches"] == "either" ? nil : same
         reason = nil
         let summary = labels["variant"].flatMap(ShopVariant.init)?.summary ?? ""
@@ -380,7 +423,7 @@ public struct FrameLabel: Sendable, Equatable {
         }
     }
 
-    static func reason(_ product: Product, _ line: EvalSet.OrderLine, _ under: Int?, soldOut: String?) -> DoneReason? {
+    static func reason(_ product: Product, _ line: FrameOrder.Line, _ under: Int?, soldOut: String?) -> DoneReason? {
         if !product.sizes.contains(line.size) { return .notSold }
         if soldOut == line.size { return .soldOut }
         if let under, product.priceCents * line.quantity > under * 100 { return .overPrice }

@@ -88,7 +88,7 @@ extension LocalCommand {
                 try? FileManager.default.removeItem(at: target)
                 try FileManager.default.copyItem(at: eval.root.appending(path: "scenarios/\(site).json"), to: target)
             }
-            let halves = CheckoutSet.halves(taken.map { ($0.site, $0.kind) })
+            let halves = CheckoutSet.halves(taken.map { ($0.site, $0.kind.rawValue) })
             for index in taken.indices { taken[index].half = halves[taken[index].site] ?? .tune }
             let set = CheckoutSet(passes: folders.map(\.lastPathComponent), judge: judge ?? [:], items: taken)
             try set.write(eval)

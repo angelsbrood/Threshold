@@ -1,3 +1,4 @@
+import Bench
 import Foundation
 import Fields
 import Local
@@ -31,9 +32,10 @@ struct ReplyRunTests {
         #expect(report.contains("the messenger recorded the counterparty's reply ") && report.contains("the card says that it came and when, never its words"))
         #expect(!report.contains("see you soon"), "the reply's words stay in the endpoint's log")
 
+        let toRowan = try SetExpected.message(contact: "rowan", text: "The parcel came this morning, thanks.")
         let (quiet, quietReport, _) = try await GeneralityTests.run(.messages, task: "Message Rowan: \"The parcel came this morning, thanks.\"", ground: .standard) { options in
             // Without the task's commitment, the stand-in writes to Ash, who replies.
-            options.commitment = EvalSet.Commitment(message: EvalSet.MessageLine(contact: "rowan", text: "The parcel came this morning, thanks."))
+            options.expects = toRowan
             options.replyWindow = .milliseconds(800)
             options.ledger = ledger
         }

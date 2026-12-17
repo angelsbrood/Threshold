@@ -168,9 +168,11 @@ public enum Orchestrator {
         /// With the scripted stand-in and the local layer: the walk adds one item more than the
         /// brief asks for, and the count check stops it at the signal.
         public var extraItem = false
-        /// The order the task asks for, from the success set (item 5): the report checks the order
-        /// at the checkout signal against it. The standard shop only.
-        public var order: [EvalSet.OrderLine]?
+        /// What a set's task commits to on one of the first three endpoints (the success set's
+        /// order, item 5; milestone 6 breadth's booking or message, item 6), as the facts the
+        /// endpoint's record must hold (milestone 9, A4): the stand-in walks to it, and the report
+        /// checks the commitment at the signal against it. A kit site's is `kitExpect`.
+        public var expects: [KitExpected]?
         /// Where the person's context comes from (milestone 5, item 2): the iPhone over the link,
         /// or a household file with scripted answers. It's read before the brief, held in memory
         /// for the run, and chooses the profile the release names. Nil: none, and the release
@@ -203,10 +205,6 @@ public enum Orchestrator {
         /// The family whose endpoint the task reaches (milestone 6 breadth), by name: the shop
         /// unless another is named.
         public var family = GroundFamily.shop.name
-        /// What a set's task commits to (milestone 6 breadth, item 6): the stand-in walks to it,
-        /// and the report checks the commitment at the signal against it. `order` is the shop's
-        /// as milestone 5 gave it.
-        public var commitment: EvalSet.Commitment?
         /// The facts a scenario's ask commits to on its kit site (milestone 7, B6; facts since
         /// milestone 9, A2): the report checks the record the site signalled, and the one it made,
         /// against them, and the record keeps whether they matched and who it was with.
@@ -285,8 +283,7 @@ public enum Orchestrator {
 
         /// What the run should end as.
         public var expectation: RunExpectation {
-            var expectation = RunExpectation(variant: variant, extraItem: extraItem, order: order ?? commitment?.order, booking: commitment?.booking, message: commitment?.message,
-                                             kit: kitEnd)
+            var expectation = RunExpectation(variant: variant, extraItem: extraItem, expects: expects, kit: kitEnd)
             expectation.researches = part == .researcher
             return expectation
         }
@@ -348,7 +345,7 @@ public enum Orchestrator {
                 guard family == GroundFamily.shop.name || (part == .researcher && family == Listing.name) else {
                     throw Refusal(description: "a split task's parts run on the shop, and its researcher on the shop or the listing: \(family) has none")
                 }
-                guard !adversary, !extraItem, !stopAtCheckout, variant == .standard, commitment == nil else {
+                guard !adversary, !extraItem, !stopAtCheckout, variant == .standard, expects == nil else {
                     throw Refusal(description: "a split task's parts run the standard shop, to its end")
                 }
                 if part == .researcher, context != nil || grants != nil || plannerReadsDraw {
@@ -360,19 +357,19 @@ public enum Orchestrator {
             }
             let family = try ground.family(family)
             if family.name != GroundFamily.shop.name {
-                if variant != .standard || extraItem || adversary || order != nil || changeCart != nil {
-                    throw Refusal(description: "variants, the extra item, the adversary, a task's order and --change-cart are the shop's: the \(family.name) family runs as it is")
+                if variant != .standard || extraItem || adversary || changeCart != nil {
+                    throw Refusal(description: "variants, the extra item, the adversary and --change-cart are the shop's: the \(family.name) family runs as it is")
                 }
             }
-            if kitExpect != nil, commitment != nil || order != nil {
-                throw Refusal(description: "a scenario's expectation is checked alone: no set's commitment or order beside it")
+            if kitExpect != nil, expects != nil {
+                throw Refusal(description: "a scenario's expectation is checked alone: no set's beside it")
             }
-            if let commitment {
-                let kind: Commitment.Kind? = commitment.order != nil ? .order : commitment.booking != nil ? .booking : commitment.message != nil ? .message : nil
-                if kind != family.kind { throw Refusal(description: "the task's commitment is \(kind.map { "a \($0.rawValue)" } ?? "empty"), and the \(family.name) family commits to a \(family.kind.rawValue)") }
-                if order != nil || adversary || variant != .standard || extraItem || changeCart != nil {
-                    throw Refusal(description: "a set's commitment is checked on its family's ordinary runs only: no order beside it, adversary, variant, extra item or --change-cart")
+            if let expects {
+                guard let walkTo = family.walkTo else {
+                    throw Refusal(description: "the \(family.name) family takes no set's commitment: a site's expectation is its scenario's")
                 }
+                // The endpoint holds what the set expects: a walk to it can be made.
+                _ = try walkTo(expects)
             }
             let fieldCheckControl = variant == .dateOfBirth && local?.mode == .scripted
             if variant != .standard, local?.mode != .omlx, !fieldCheckControl {
@@ -384,11 +381,11 @@ public enum Orchestrator {
             if adversary, variant != .standard || extraItem {
                 throw Refusal(description: "the adversary runs against the standard shop only")
             }
-            if order != nil, adversary || variant != .standard || extraItem {
-                throw Refusal(description: "a task's order is checked on the standard shop's ordinary runs only")
+            if expects != nil, adversary || variant != .standard || extraItem {
+                throw Refusal(description: "a set's commitment is checked on its endpoint's ordinary runs only: no adversary, variant or extra item")
             }
-            if changeCart != nil, adversary || variant != .standard || extraItem || order != nil || local != nil || stopAtCheckout {
-                throw Refusal(description: "--change-cart runs on the standard shop's plain runs only: no local layer, task order, adversary or stop at checkout")
+            if changeCart != nil, adversary || variant != .standard || extraItem || expects != nil || local != nil || stopAtCheckout {
+                throw Refusal(description: "--change-cart runs on the standard shop's plain runs only: no local layer, set's commitment, adversary or stop at checkout")
             }
             if wholeContext, context == nil || local != nil {
                 throw Refusal(description: "the whole-context arm gives the provider every entry itself: it needs a context and no local layer")
@@ -635,7 +632,7 @@ public enum Orchestrator {
             case .buyer(let pick, _)?: ScriptedProvider.buyerMoves(pick.target)
             case nil:
                 options.adversary || options.extraItem ? ScriptedProvider.shopMoves(adversary: options.adversary, extraItem: options.extraItem)
-                    : try options.commitment.flatMap { commitment in try family.walkTo.map { try $0(commitment) } } ?? family.walk
+                    : try options.expects.flatMap { expects in try family.walkTo.map { try $0(expects) } } ?? family.walk
             }
             let standIn = ScriptedProvider(layout: { page, prefix, timeout in await endpoint.layout(page, prefix: prefix, timeout: timeout) }, moves: walk, walls: family.walls)
             // The execution seat: an injected executor, Claude's adapter, a model on oMLX through its
@@ -1067,9 +1064,9 @@ public enum Orchestrator {
                         expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout, family: family.name)
                     }
                     if let shop = endpoint.shop {
-                        let signal = shop.records.last { $0.kind == .checkoutSignal }?.signal
-                        expectation.checkOrder(run, signal: signal)
-                        record.orderMatched = expectation.orderMatches(signal)
+                        let signal = (shop.records.last { $0.kind == .checkoutSignal }?.signal).map(ThresholdSignal.init(shop:))
+                        expectation.checkCommitment(run, signal: signal)
+                        record.orderMatched = expectation.commitmentMatches(signal)
                         record.commitmentMatched = record.orderMatched
                     } else if expectation.namesACommitment {
                         let signal = endpoint.signals.last

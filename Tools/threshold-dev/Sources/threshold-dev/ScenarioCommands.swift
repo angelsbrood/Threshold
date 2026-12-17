@@ -47,12 +47,14 @@ struct ScenariosCommand: AsyncParsableCommand {
         var out: String?
         @Flag(help: "Check the generated files against the skins without writing.")
         var check = false
+        @Option(name: .customLong("households"), help: "A household by path a skin may name, beside development's (milestone 9, A4): a household spec, or a household file written by hand, its id its file's name. Repeatable.")
+        var householdPaths: [String] = []
 
-        /// What the skins make from `files`' seeds, for development's households: what `generate`
-        /// writes and what the suite's self-check compares (B10).
-        static func generated(from files: [ScenarioFile], skins: URL) throws -> [ScenarioFile] {
+        /// What the skins make from `files`' seeds, for development's households and those
+        /// `adding`'s paths give: what `generate` writes and what the suite's self-check compares (B10).
+        static func generated(from files: [ScenarioFile], skins: URL, adding paths: [URL] = []) throws -> [ScenarioFile] {
             let households = Set(try FileManager.default.contentsOfDirectory(atPath: ScenariosCommand.households.path)
-                .filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) })
+                .filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) }).union(try ScenarioHouseholds.ids(paths))
             return try ScenarioGenerator.generate(try ScenarioSkinFolder.load(skins), seeds: files.filter { $0.source == "seed" }, households: households)
         }
 
@@ -61,7 +63,7 @@ struct ScenariosCommand: AsyncParsableCommand {
             let files = try ScenarioFolder.load(scenarios)
             let made: [ScenarioFile]
             do {
-                made = try Self.generated(from: files, skins: URL(filePath: skins))
+                made = try Self.generated(from: files, skins: URL(filePath: skins), adding: householdPaths.map { URL(filePath: $0) })
             } catch let error as GeneratorError {
                 print(error)
                 throw ExitCode.failure
@@ -109,6 +111,8 @@ struct ScenariosCommand: AsyncParsableCommand {
         var splitName: SplitName = .dev
         @Option(help: "The evaluation folder, whose split holds the households. Default: Eval/ in the repository this tool was built from.")
         var set: String = EvalOptions.repositorySet.path
+        @Option(name: .customLong("households"), help: "A household by path, beside the set's (milestone 9, A4): a household spec, or a household file written by hand, its id its file's name. Repeatable.")
+        var householdPaths: [String] = []
         @Flag(help: "Walk each ask on its own site too (the kit's self-check).")
         var walk = false
         @Option(help: "How many sites to walk at once.")
@@ -117,7 +121,8 @@ struct ScenariosCommand: AsyncParsableCommand {
         func run() async throws {
             let split: Split = splitName == .dev ? .dev : .test
             let files = try ScenarioFolder.load(ScenariosCommand.folder(folder, split: split, set: set), split: split)
-            var problems = ScenarioFolder.problems(files) + ScenarioFolder.householdProblems(files, folder: EvalFolder(URL(filePath: set)), split: split)
+            var problems = ScenarioFolder.problems(files) + ScenarioFolder.householdProblems(files, folder: EvalFolder(URL(filePath: set)), split: split,
+                                                                                             adding: householdPaths.map { URL(filePath: $0) })
             guard problems.isEmpty else {
                 for problem in problems { print(problem) }
                 throw ExitCode.failure

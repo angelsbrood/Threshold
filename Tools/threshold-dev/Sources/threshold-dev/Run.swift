@@ -6,6 +6,7 @@ import Handoff
 import Household
 import Local
 import Loop
+import MockKit
 import MockShop
 import Orchestrator
 import Providers
@@ -271,8 +272,9 @@ struct Run: AsyncParsableCommand {
 
     @OptionGroup var room: VM.RoomOptions
 
-    /// The task, as typed or from the success set, and the order the success set gives it.
-    func resolvedTask() throws -> (task: String, order: [EvalSet.OrderLine]?) {
+    /// The task, as typed or from the success set, and the order the success set gives it, as
+    /// the facts the shop's record must hold.
+    func resolvedTask() throws -> (task: String, expects: [KitExpected]?) {
         if let evalTask { return try EvalFolder(EvalOptions.repositorySet).successTask(evalTask) }
         guard let task else { throw ValidationError("give --task or --eval-task") }
         return (task, nil)
@@ -280,9 +282,9 @@ struct Run: AsyncParsableCommand {
 
     /// The run's options, for one run into `out`.
     func options(out: URL, local: LocalLayer.Setup?) throws -> Orchestrator.Options {
-        let (task, order) = try resolvedTask()
+        let (task, expects) = try resolvedTask()
         var options = Orchestrator.Options(task: task, execution: engine, out: out, room: room.settings)
-        options.order = order
+        options.expects = expects
         options.local = local
         options.ledger = noLedger ? nil : ThresholdPaths.ledger
         options.thread = thread.flatMap(UUID.init(uuidString:))

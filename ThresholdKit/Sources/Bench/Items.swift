@@ -1,6 +1,7 @@
 import Fields
 import Foundation
 import Local
+import MockKit
 import Providers
 
 /// One task for the brief writer, and its labels (RESEARCH-M5 section 7.3). Each `needs` label
@@ -251,16 +252,50 @@ public struct ContextCase: SetItem, Equatable {
     /// The household file's name in the split's households folder.
     public var household: String
     public var ask: String
-    public var order: [EvalSet.OrderLine]
+    /// The order that fills it, as the facts the shop's record must hold (milestone 9, A4).
+    public var expects: [KitExpected]
     /// The person's scripted answers to the draw's question, one of each kind.
     public var answers: [String]
 }
+
+extension ContextCase {
+    /// Reads `expects`, or a sealed set's first shape, an order's lines under `order`, in memory.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        split = try c.decode(Split.self, forKey: .split)
+        template = try c.decode(String.self, forKey: .template)
+        source = try c.decode(String.self, forKey: .source)
+        household = try c.decode(String.self, forKey: .household)
+        ask = try c.decode(String.self, forKey: .ask)
+        expects = c.contains(.expects) ? try c.decode([KitExpected].self, forKey: .expects)
+            : try SetExpected.decodeOrder(try decoder.container(keyedBy: FirstShape.self), .order)
+        answers = try c.decode([String].self, forKey: .answers)
+    }
+}
+
+/// The key a set's order had in its first shape.
+enum FirstShape: String, CodingKey { case order }
 
 /// A development task the mock shop can fill, and the order that fills it: the success
 /// comparison's (milestone 4, item 5), run with the full task and with the brief.
 public struct SuccessCase: Sendable, Codable, Equatable {
     public var id: String
-    public var order: [EvalSet.OrderLine]
+    /// The order, as the facts the shop's record must hold (milestone 9, A4).
+    public var expects: [KitExpected]
+
+    public init(id: String, expects: [KitExpected]) {
+        self.id = id
+        self.expects = expects
+    }
+
+    /// Reads `expects`, or the first shape's `order`.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        expects = c.contains(.expects) ? try c.decode([KitExpected].self, forKey: .expects)
+            : try SetExpected.decodeOrder(try decoder.container(keyedBy: FirstShape.self), .order)
+    }
 }
 
 extension EvalFolder {
@@ -268,11 +303,12 @@ extension EvalFolder {
         try JSONDecoder().decode([SuccessCase].self, from: Data(contentsOf: root.appending(path: "success.json")))
     }
 
-    /// The success set's task `id`, with its text from the development briefs, and its order.
-    public func successTask(_ id: String) throws -> (task: String, order: [EvalSet.OrderLine]) {
+    /// The success set's task `id`, with its text from the development briefs, and its order as
+    /// expected facts.
+    public func successTask(_ id: String) throws -> (task: String, expects: [KitExpected]) {
         guard let success = try success().first(where: { $0.id == id }) else { throw SetError.notInSuccessSet(id) }
         guard let task = try load(BriefItem.self, "briefs.json", split: .dev, access: .development).first(where: { $0.id == id })
         else { throw SetError.notInBriefsSet(id) }
-        return (task.task, success.order)
+        return (task.task, success.expects)
     }
 }

@@ -96,7 +96,7 @@ extension Commitment {
     public init(booking signal: BookingSignal) {
         self.init(kind: .booking, lines: [Line(what: signal.serviceName, detail: "\(signal.minutes) minutes")],
                   when: DateInterval(start: signal.start, end: signal.end), at: signal.providerName,
-                  total: Total(minorUnits: signal.priceCents, currency: "USD"))
+                  total: Total(minorUnits: signal.priceCents, currency: "USD"), zone: signal.zone)
     }
 
     /// A message as the messenger shows it, or holds it.

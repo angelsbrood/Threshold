@@ -20,7 +20,7 @@ struct ScenarioGeneratorTests {
     }
 
     /// The vet's seed as a cattery's: its own site, its own pet.
-    static let cattery = ScenarioSkin(id: "fernbank-cats", template: "paws-vet", domain: .care, household: "h12",
+    static let cattery = ScenarioSkin(id: "fernbank-cats", template: "paws-vet", domain: "care", household: "h12",
                                       replace: [["paws-vet", "fernbank-cats"], ["Paws & Whiskers Vets", "Fernbank Cat Clinic"], ["Paws & Whiskers", "Fernbank"],
                                                 ["paws-whiskers", "fernbank"], ["Care for your pets", "Cats seen gently"], ["A small-animal vet.", "A vet for cats only."],
                                                 ["12 Fern Parade", "3 Mill Lane"], ["Biscuit", "Pepper"], ["our beagle", "our tabby"], ["the dog", "the cat"],
@@ -30,7 +30,7 @@ struct ScenarioGeneratorTests {
     func skin() throws {
         let seed = try seed("paws-vet")
         let file = try ScenarioGenerator.make(Self.cattery, from: seed)
-        #expect(file.id == "fernbank-cats" && file.source == "generated" && file.domain == .care && file.household == "h12" && file.today == seed.today)
+        #expect(file.id == "fernbank-cats" && file.source == "generated" && file.domain == "care" && file.household == "h12" && file.today == seed.today)
         #expect(file.site.host == "fernbank-cats.threshold.test" && file.site.name == "Fernbank Cat Clinic")
         #expect(file.site.items.map(\.id) == ["fernbank"] && file.site.items.first?.services?.map(\.name) == ["Yearly jabs", "Check-up"])
         #expect(file.context.map(\.text) == ["Pepper is our tabby."])
@@ -151,7 +151,7 @@ struct ScenarioGeneratorTests {
 
         // A stop can't follow a follow-up's turn.
         let chatter = try self.seed("chatter")
-        let messages = ScenarioSkin(id: "natter", template: "chatter", domain: .messages, household: "h12",
+        let messages = ScenarioSkin(id: "natter", template: "chatter", domain: "messages", household: "h12",
                                     replace: [["chatter", "natter"], ["Chatter", "Natter"], ["Messages", "Notes to friends"],
                                               ["Juno Marsh", "Ida Bell"], ["Juniper Marsh", "Idris Bell"], ["Pell Ardent", "Rook Vale"],
                                               ["juno", "ida"], ["juniper", "idris"], ["pell", "rook"], ["Juno", "Ida"], ["Pell", "Rook"]],

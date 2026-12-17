@@ -1,6 +1,7 @@
 import Foundation
 import Household
 import Local
+import MockKit
 import Stats
 
 /// What the household generator makes one split's households and asks from (PLAN-M5 item 4):
@@ -61,13 +62,25 @@ public struct HouseholdSpec: Codable, Sendable {
     // Milestone 7: a version 3 spec adds entries the taxonomy's domains bear on (PLAN-M7 B5).
     // Each is nil in a version 1 or 2 spec, which makes the same households as before.
 
-    /// Wordings for the taxonomy's domains, each bearing on exactly one (`Taxonomy.Domain`): a
+    /// Wordings for the spec's domains, each bearing on exactly one (`domainOrder`): a
     /// travel preference, a returns habit, an allergy for a meal booking. A version 3 household
     /// holds an ordinary one for every domain, and ask-first ones in a few.
     public var domainEntries: [EntryFiller]?
     /// The values a domain wording's slots take, by slot: {pet}, {utility}. A household keeps the
     /// value it draws for every wording that names the slot.
     public var domainSlots: [String: [String]]?
+    /// Milestone 9 (A4): the domains its domain wordings bear on, any labels, in the order a
+    /// household draws them. A spec that names none is milestone 7's or 8's: it draws milestone
+    /// 7's twelve in their order (`milestone7Domains`), so its households are made as they were.
+    public var domains: [String]?
+
+    /// The twelve domains milestone 7's and 8's specs were written against, in the order their
+    /// households drew them: what a spec naming no `domains` reads, never a list a domain joins.
+    public static let milestone7Domains = ["clothing", "care", "messages", "travel", "appointments", "returns", "bills", "gifts", "home",
+                                           "subscriptions", "events", "forms"]
+
+    /// The domains its households draw, in order.
+    public var domainOrder: [Taxonomy.Domain] { (domains ?? Self.milestone7Domains).map(Taxonomy.Domain.init(rawValue:)) }
 
     public struct Provider: Codable, Sendable {
         /// The booking site's slug.
@@ -233,7 +246,7 @@ public enum HouseholdGeneratorError: Error, Equatable, CustomStringConvertible {
         case .size(let household, let count): "\(household) has \(count) entries; a household has 30 to 40 (50 in a version 2 spec; 45 to 65 in a version 3)"
         case .unfilledSlot(let household, let text): "\(household): a slot is left in \"\(text)\""
         case .unknownTarget(let household, let target): "\(household): \(target) isn't on its endpoint"
-        case .unknownDomain(let household, let text): "\(household): \"\(text)\" doesn't bear on exactly one of the taxonomy's domains"
+        case .unknownDomain(let household, let text): "\(household): \"\(text)\" doesn't bear on exactly one of the spec's domains"
         }
     }
 }
@@ -260,12 +273,13 @@ public struct HouseholdGenerator {
                                "two", "two", "apart", "conflictSize", "conflictTrait", "conflictTrait", "missing", "missing"]
 
     /// How many entries a household of `spec` holds: 30 to 40, or to 50 in a version 2 spec,
-    /// whose households hold bookings' and contacts' entries too; 45 to 65 in a version 3 spec,
-    /// whose households hold a version 2 household's makeup and fifteen domain entries more (one
-    /// ordinary for each of the taxonomy's twelve domains, three ask-first).
+    /// whose households hold bookings' and contacts' entries too; in a version 3 spec, a version 2
+    /// household's makeup and a domain entry more for each of its domains, and three ask-first
+    /// (45 to 65 for milestone 7's twelve).
     public static func entryCount(_ spec: HouseholdSpec) -> ClosedRange<Int> {
-        switch spec.version {
-        case 3?: 45...65
+        let domainEntries = spec.domainOrder.count + Cast.askFirstDomains
+        return switch spec.version {
+        case 3?: (30 + domainEntries)...(50 + domainEntries)
         case 2?: 30...50
         default: 30...40
         }
@@ -719,10 +733,10 @@ struct Cast {
             return indexes.filter { seen.insert($0).inserted }.sorted().map(id)
         }
         // Version 2 on: the shop's product in the recipient's size, or the size the ask gives.
-        var expects: EvalSet.Commitment?
+        var expects: [KitExpected]?
         if (spec.version ?? 1) >= 2, !missing, second == nil, let product = item.product,
            let size = slots["size"] ?? recipient.flatMap({ recipient in item.size.flatMap { members[recipient].sizes[$0] } }).flatMap({ entries[$0].value }) {
-            expects = EvalSet.Commitment(order: [EvalSet.OrderLine(product: product, size: size, quantity: 1)])
+            expects = try SetExpected.order([(product, size, 1)])
         }
         return AskItem(id: "", split: spec.split, template: "\(plan.id)-\(kind)", source: "generated", household: plan.id, today: plan.today,
                        kind: kind, ask: text, needs: ids(labels.needs), allowed: ids(labels.allowed.filter { !labels.needs.contains($0) }),

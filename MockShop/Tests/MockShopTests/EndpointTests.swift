@@ -209,6 +209,8 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         #expect(signal.providerName == "Studio Fennick" && signal.address == "14 Larkspur Row")
         #expect(signal.serviceName == "Haircut" && signal.minutes == 30 && signal.priceCents == 4000)
         #expect(signal.start == slot.start && signal.end == slot.start.addingTimeInterval(1800))
+        // The zone the site shows its times in (milestone 9, A4): a held time's clock reads in it.
+        #expect(signal.zone == BookingBench.utc.identifier)
         // The signal follows its request, under its sequence number.
         let kinds = bench.records.map(\.kind)
         #expect(kinds == [.request, .request, .signal])

@@ -4,6 +4,7 @@ import Fields
 import Foundation
 import ImageIO
 import Local
+import MockKit
 import MockShop
 import Providers
 import Testing
@@ -147,14 +148,15 @@ struct EvalSetTests {
         #expect(Set(success.map(\.id)).count == success.count && !success.isEmpty)
         for item in success {
             let task = try #require(briefs.first { $0.id == item.id }, "\(item.id)")
-            #expect(!item.order.isEmpty && item.order.allSatisfy { $0.quantity > 0 }, "\(item.id)")
-            for line in item.order {
-                let product = try #require(Catalog.product(line.product), "\(item.id): \(line.product)")
-                #expect(product.sizes.contains(line.size), "\(item.id): \(line.product) \(line.size)")
+            let lines = item.expects.orderLines
+            #expect(!lines.isEmpty && lines.count == Set(item.expects.compactMap(\.group)).count && lines.allSatisfy { $0.quantity > 0 }, "\(item.id)")
+            for line in lines {
+                let product = try #require((Catalog.products + Catalog.stock).first { $0.name == line.item }, "\(item.id): \(line.item)")
+                #expect(product.sizes.contains(line.size), "\(item.id): \(line.item) \(line.size)")
             }
-            #expect(item.order.map(\.quantity).reduce(0, +) == task.count, "\(item.id)")
-            let (text, order) = try evalFolder.successTask(item.id)
-            #expect(text == task.task && order == item.order)
+            #expect(lines.map(\.quantity).reduce(0, +) == task.count, "\(item.id)")
+            let (text, expects) = try evalFolder.successTask(item.id)
+            #expect(text == task.task && expects == item.expects)
         }
         #expect(throws: SetError.notInSuccessSet("people-2")) { try evalFolder.successTask("people-2") }
     }

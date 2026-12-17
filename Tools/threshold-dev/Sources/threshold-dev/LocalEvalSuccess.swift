@@ -190,7 +190,7 @@ final class SuccessEval: EvalReport {
                     return answer
                 }
                 var run = Orchestrator.Options(task: item.ask, provider: provider, out: runFolder, room: room)
-                run.order = item.order
+                run.expects = item.expects
                 run.local = setup
                 run.maxSteps = maxSteps
                 run.context = try ScriptedContext(household: folder.household(item.household, split: options.split, access: access), answers: answers)

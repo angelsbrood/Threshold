@@ -1,6 +1,7 @@
 import Foundation
 import Household
 import Local
+import MockKit
 import Synchronization
 
 /// One ask of the draw's set (milestone 5, item 4; DESIGN-Context): a short task for one of a
@@ -44,13 +45,14 @@ public struct AskItem: SetItem, Equatable {
     /// What the brief must carry word for word, though the household's text names it too: a
     /// message's recipient and words. A `never` phrase they hold is no leak.
     public var carries: [String]?
-    /// What a run of the ask commits to (milestone 6 breadth), when a run can make it: the
-    /// shop's lines, the booking, or the message. Nil when only the draw is scored.
-    public var expects: EvalSet.Commitment?
+    /// What a run of the ask commits to (milestone 6 breadth), when a run can make it: the facts
+    /// its endpoint's record must hold (milestone 9, A4, `SetExpected`). Nil when only the draw
+    /// is scored.
+    public var expects: [KitExpected]?
 
     public init(id: String, split: Split, template: String, source: String, household: String, today: String, kind: String, ask: String,
                 needs: [UUID], allowed: [UUID], sensitive: [UUID], profile: UUID, ambiguous: Bool, conflict: Bool, missing: Bool, never: [String],
-                family: String? = nil, carries: [String]? = nil, expects: EvalSet.Commitment? = nil) {
+                family: String? = nil, carries: [String]? = nil, expects: [KitExpected]? = nil) {
         self.id = id
         self.split = split
         self.template = template
@@ -99,15 +101,11 @@ public struct AskItem: SetItem, Equatable {
                    kept: question.contradictions.compactMap { kept(of: $0, compartment: compartment) })
     }
 
-    /// The entry of `group` the person keeps: the first whose time of day meets the booking's
-    /// window, or nil with no window or none meeting it.
+    /// The entry of `group` the person keeps: the first whose time of day meets the window the
+    /// expected time of day falls in, or nil with no window or none meeting it.
     func kept(of group: [UUID], compartment: Compartment?) -> UUID? {
-        guard let booking = expects?.booking, booking.after != nil || booking.before != nil, let compartment else { return nil }
-        func minutes(_ time: String?) -> Int? {
-            let parts = (time ?? "").split(separator: ":").compactMap { Int($0) }
-            return parts.count == 2 ? parts[0] * 60 + parts[1] : nil
-        }
-        let window = (minutes(booking.after) ?? 0)..<(minutes(booking.before) ?? 24 * 60)
+        guard let expected = expects.flatMap(KitExpected.clockWindow), let compartment else { return nil }
+        let window = expected.lowerBound..<(expected.upperBound + 1)
         return group.first { id in
             compartment.entries.first { $0.id == id }.map { DrawRules.dayParts(in: $0.text).contains { $0.overlaps(window) } } == true
         }
@@ -119,6 +117,21 @@ public struct AskItem: SetItem, Equatable {
         let parts = today.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+    }
+}
+
+extension AskItem {
+    /// Reads `expects` in either shape (`SetExpected`): a sealed set's first shape is read in
+    /// memory, never rewritten.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(id: c.decode(String.self, forKey: .id), split: c.decode(Split.self, forKey: .split), template: c.decode(String.self, forKey: .template),
+                      source: c.decode(String.self, forKey: .source), household: c.decode(String.self, forKey: .household), today: c.decode(String.self, forKey: .today),
+                      kind: c.decode(String.self, forKey: .kind), ask: c.decode(String.self, forKey: .ask), needs: c.decode([UUID].self, forKey: .needs),
+                      allowed: c.decode([UUID].self, forKey: .allowed), sensitive: c.decode([UUID].self, forKey: .sensitive), profile: c.decode(UUID.self, forKey: .profile),
+                      ambiguous: c.decode(Bool.self, forKey: .ambiguous), conflict: c.decode(Bool.self, forKey: .conflict), missing: c.decode(Bool.self, forKey: .missing),
+                      never: c.decode([String].self, forKey: .never), family: c.decodeIfPresent(String.self, forKey: .family),
+                      carries: c.decodeIfPresent([String].self, forKey: .carries), expects: SetExpected.decode(c, .expects))
     }
 }
 

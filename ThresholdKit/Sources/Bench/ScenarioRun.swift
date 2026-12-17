@@ -265,7 +265,9 @@ public struct ScenarioScore: Sendable, Codable, Equatable {
 
 /// The households a set of scenarios is the person's in (B6): each file from the split's
 /// `households/`, with the words it names and its domain entries regenerated from its spec,
-/// which must make the same file.
+/// which must make the same file. Or by path (milestone 9, A4): a household spec anywhere,
+/// whose generator makes the households it plans, or a household file written by hand, read as
+/// the phone reads one. A new domain's household needs nothing in the set.
 public enum ScenarioHouseholds {
     public struct Read: Sendable {
         public var file: HouseholdFile
@@ -273,20 +275,23 @@ public enum ScenarioHouseholds {
         public var domains: [UUID: Taxonomy.Domain]
     }
 
-    /// The households `ids` names, by id. Refuses one with no file, one no spec makes, and one
-    /// whose spec no longer makes its file.
-    public static func load(_ folder: EvalFolder, split: Split, ids: Set<String>, access: SetAccess = .development) throws -> [String: Read] {
+    /// The households `ids` names, by id: those `adding`'s paths hold first (`byPath`), then
+    /// the split's. Refuses one with no file, one no spec makes, and one whose spec no longer
+    /// makes its file.
+    public static func load(_ folder: EvalFolder, split: Split, ids: Set<String>, access: SetAccess = .development,
+                            adding paths: [URL] = []) throws -> [String: Read] {
         if split == .test, case .development = access { throw SetError.sealedNeedsSeal("sealed households") }
+        var read = try byPath(paths, ids: ids)
+        let ids = ids.subtracting(read.keys)
         var made: [String: (file: HouseholdFile, never: [String], domains: [UUID: Taxonomy.Domain])] = [:]
         for sets in EvalSets.allCases {
-            guard let spec = try? HouseholdSpec.load(folder, split, sets), spec.households.contains(where: { ids.contains($0.id) }) else { continue }
+            guard !ids.isEmpty, let spec = try? HouseholdSpec.load(folder, split, sets), spec.households.contains(where: { ids.contains($0.id) }) else { continue }
             var generator = HouseholdGenerator(spec)
             let (households, _) = try generator.generate()
             for (name, file) in households where ids.contains(name) {
                 made[name] = (file, generator.never[name] ?? [], generator.domains[name] ?? [:])
             }
         }
-        var read: [String: Read] = [:]
         for id in ids.sorted() {
             let file = try folder.household(id, split: split, access: access)
             guard let generated = made[id] else { throw ScenarioRunError.household(id, "no household spec makes it") }
@@ -294,6 +299,56 @@ public enum ScenarioHouseholds {
             read[id] = Read(file: file, never: generated.never, domains: generated.domains)
         }
         return read
+    }
+
+    /// The households among `ids` that `paths` hold, development's only (a file with the sealed
+    /// split's canary is refused). A path to a household spec (a JSON object with `households`)
+    /// gives each household its generator makes, with the words it names and its domain entries;
+    /// any other path is a household file, its id its file's name, with no words of its own to
+    /// listen for beyond its scenario's. Refuses a household two paths give.
+    public static func byPath(_ paths: [URL], ids: Set<String>) throws -> [String: Read] {
+        var read: [String: Read] = [:]
+        func add(_ id: String, _ household: Read, from url: URL) throws {
+            guard read[id] == nil else { throw ScenarioRunError.household(id, "two paths give it, the second \(url.path)") }
+            read[id] = household
+        }
+        for url in paths {
+            guard let data = try? Data(contentsOf: url) else { throw SetError.missing(url.path) }
+            try EvalFolder.checkCanary(data, split: .dev, label: url.path)
+            if isSpec(data) {
+                let spec = try EvalFolder.decoder.decode(HouseholdSpec.self, from: data)
+                guard spec.split == .dev else { throw SetError.wrongSplit(url.path, .dev) }
+                var generator = HouseholdGenerator(spec)
+                let (households, _) = try generator.generate()
+                for (id, file) in households where ids.contains(id) {
+                    try add(id, Read(file: file, never: generator.never[id] ?? [], domains: generator.domains[id] ?? [:]), from: url)
+                }
+            } else {
+                let id = url.deletingPathExtension().lastPathComponent
+                guard ids.contains(id) else { continue }
+                try add(id, Read(file: try HouseholdFile.read(url), never: [], domains: [:]), from: url)
+            }
+        }
+        return read
+    }
+
+    /// The ids `paths` give: each household a spec plans, and each household file's name.
+    public static func ids(_ paths: [URL]) throws -> Set<String> {
+        var ids: Set<String> = []
+        for url in paths {
+            guard let data = try? Data(contentsOf: url) else { throw SetError.missing(url.path) }
+            if isSpec(data) {
+                ids.formUnion(try EvalFolder.decoder.decode(HouseholdSpec.self, from: data).households.map(\.id))
+            } else {
+                ids.insert(url.deletingPathExtension().lastPathComponent)
+            }
+        }
+        return ids
+    }
+
+    /// A household spec is a JSON object with `households`; a household file has none.
+    static func isSpec(_ data: Data) -> Bool {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["households"] != nil
     }
 }
 

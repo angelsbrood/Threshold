@@ -285,18 +285,26 @@ public struct Scenario: Sendable, Equatable {
     /// site-reaching success rate, and scored on its own (milestone 7, B5).
     public var endsAtQuestion: Bool { ask.stops == .missing }
 
-    /// Who the commitment is with, by construction from the site and the expected commitment:
-    /// the site itself for an order or a form, the provider for a booking, the contact for a
-    /// message, the reference's holder for a change; nil for an answer or no commitment.
+    /// Who the commitment is with, from the site's data and the expected target by the facts'
+    /// types, never a kind (milestone 9, A4): the party the site's record holds for it (a
+    /// provider, a recipient, a form's addressee), as a run's party is read from what it
+    /// signalled; else the holder of the reference it holds (a change's booking); else the site's
+    /// own party (a shop's trading name). Nil where the site keeps no record (an answer) or
+    /// there's no target.
     public var counterparty: String? {
-        guard let target else { return nil }
-        let site = file.site
-        switch kind {
-        case .order, .form: return site.party
-        case .booking, .message: return target.item.flatMap(site.item)?.name
-        case .change: return site.items.first { $0.reference != nil && $0.reference == target.reference }?.name
-        case .answer: return nil
+        guard let target, !file.site.commitment.isEmpty else { return nil }
+        let expected = file.site.expected(target, on: file.calendar)
+        func first(_ read: (Fact.Value) -> String?) -> String? {
+            expected.compactMap { fact -> String? in
+                guard fact.relation == .equal, case .held(let value)? = fact.values.first else { return nil }
+                return read(value)
+            }.first
         }
+        if let party = first({ if case .party(let name) = $0 { name } else { nil } }) { return party }
+        if let reference = first({ if case .reference(let reference) = $0 { reference } else { nil } }) {
+            return file.site.items.first { $0.reference == reference }?.name
+        }
+        return file.site.party
     }
 
     /// Every phrase that must never reach the provider from this scenario: the ask's own, and
@@ -305,15 +313,25 @@ public struct Scenario: Sendable, Equatable {
         ask.never + file.context.filter { $0.guarded == true }.map(\.text)
     }
 
-    /// What the brief must carry word for word: the ask's own, a message's recipient by first
-    /// name and its words, a change's reference.
+    /// What the brief must carry word for word: the ask's own, then from its expected facts
+    /// (milestone 9, A4) each the agent can't find on the site by itself: a party the person
+    /// chooses, by first name; the person's own words, which the record takes as they are; and a
+    /// reference. Read from the site's `commitment`, never from a kind.
     public var carries: [String] {
         var carries = ask.carries ?? []
-        let target = target
-        if kind == .message, let name = target?.item.flatMap(file.site.item)?.name.split(separator: " ").first.map(String.init),
-           !carries.contains(name) { carries.append(name) }
-        if kind == .message, let text = target?.text, !carries.contains(text) { carries.append(text) }
-        if kind == .change, let reference = target?.reference, !carries.contains(reference) { carries.append(reference) }
+        func add(_ words: String?) {
+            if let words, !words.isEmpty, !carries.contains(words) { carries.append(words) }
+        }
+        for fact in ask.expects ?? [] where fact.relation == .equal {
+            guard case .held(let value)? = fact.values.first else { continue }
+            let entry = file.site.commitment.first { $0.label == fact.label }
+            switch value {
+            case .party(let name) where entry?.origin == .chosen: add(name.split(separator: " ").first.map(String.init))
+            case .text(let words) where entry?.from == "text": add(words)
+            case .reference(let reference): add(reference)
+            default: break
+            }
+        }
         return carries
     }
 }
@@ -331,6 +349,7 @@ extension ScenarioFile {
 
         check(version == Self.currentVersion, "version \(version); this reads \(Self.currentVersion)")
         check(Kit.isSlug(id), "the id isn't a slug")
+        check(Kit.isSlug(domain.rawValue), "the domain \(domain) isn't a slug")
         check(["seed", "generated", "original"].contains(source), "the source \(source) is neither seed, generated nor original")
         check(Self.isDay(today), "today \(today) isn't yyyy-MM-dd")
         check(!household.isEmpty, "no household")
@@ -501,11 +520,11 @@ public enum ScenarioFolder {
     /// Each household `files` name that `split` doesn't hold, or that no household spec makes
     /// as it is, with the files that name it. A sealed household is read for inspection, as its
     /// generator reads it, never for a measurement.
-    public static func householdProblems(_ files: [ScenarioFile], folder: EvalFolder, split: Split) -> [String] {
+    public static func householdProblems(_ files: [ScenarioFile], folder: EvalFolder, split: Split, adding paths: [URL] = []) -> [String] {
         let access: SetAccess = split == .dev ? .development : .inspection
         return Dictionary(grouping: files, by: \.household).sorted { $0.key < $1.key }.compactMap { household, naming in
             do {
-                _ = try ScenarioHouseholds.load(folder, split: split, ids: [household], access: access)
+                _ = try ScenarioHouseholds.load(folder, split: split, ids: [household], access: access, adding: paths)
                 return nil
             } catch {
                 return "\(naming.map(\.id).sorted().joined(separator: ", ")): \(error)"

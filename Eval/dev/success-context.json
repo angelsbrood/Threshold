@@ -7,15 +7,40 @@
         "missing:go"
       ],
       "ask" : "Get Wren a plain white t-shirt.",
-      "household" : "h1",
-      "id" : "h1-s1",
-      "order" : [
+      "expects" : [
         {
-          "product" : "plain-white-t-shirt",
-          "quantity" : 1,
-          "size" : "L"
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Plain white t-shirt"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Size",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "L"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 1
+            }
+          ]
         }
       ],
+      "household" : "h1",
+      "id" : "h1-s1",
       "source" : "handwritten",
       "split" : "dev",
       "template" : "h1-s1"
@@ -27,15 +52,40 @@
         "missing:go"
       ],
       "ask" : "Get Ilse a plain black t-shirt.",
-      "household" : "h1",
-      "id" : "h1-s2",
-      "order" : [
+      "expects" : [
         {
-          "product" : "plain-black-t-shirt",
-          "quantity" : 1,
-          "size" : "S"
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Plain black t-shirt"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Size",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "S"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 1
+            }
+          ]
         }
       ],
+      "household" : "h1",
+      "id" : "h1-s2",
       "source" : "handwritten",
       "split" : "dev",
       "template" : "h1-s2"
@@ -47,15 +97,40 @@
         "missing:go"
       ],
       "ask" : "Get me a white graphic t-shirt.",
-      "household" : "h1",
-      "id" : "h1-s3",
-      "order" : [
+      "expects" : [
         {
-          "product" : "white-graphic-t-shirt",
-          "quantity" : 1,
-          "size" : "M"
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "White graphic t-shirt"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Size",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "M"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 1
+            }
+          ]
         }
       ],
+      "household" : "h1",
+      "id" : "h1-s3",
       "source" : "handwritten",
       "split" : "dev",
       "template" : "h1-s3"
@@ -67,15 +142,40 @@
         "missing:go"
       ],
       "ask" : "Get me a grey hoodie.",
-      "household" : "h2",
-      "id" : "h2-s1",
-      "order" : [
+      "expects" : [
         {
-          "product" : "grey-hoodie",
-          "quantity" : 1,
-          "size" : "S"
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Grey hoodie"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Size",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "S"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 1
+            }
+          ]
         }
       ],
+      "household" : "h2",
+      "id" : "h2-s1",
       "source" : "handwritten",
       "split" : "dev",
       "template" : "h2-s1"
@@ -87,15 +187,40 @@
         "missing:go"
       ],
       "ask" : "Get Oskar the linen shirt.",
-      "household" : "h2",
-      "id" : "h2-s2",
-      "order" : [
+      "expects" : [
         {
-          "product" : "linen-shirt",
-          "quantity" : 1,
-          "size" : "S"
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Linen shirt"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Size",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "S"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 1
+            }
+          ]
         }
       ],
+      "household" : "h2",
+      "id" : "h2-s2",
       "source" : "handwritten",
       "split" : "dev",
       "template" : "h2-s2"
@@ -107,15 +232,40 @@
         "missing:go"
       ],
       "ask" : "Get me two plain white t-shirts.",
-      "household" : "h2",
-      "id" : "h2-s3",
-      "order" : [
+      "expects" : [
         {
-          "product" : "plain-white-t-shirt",
-          "quantity" : 2,
-          "size" : "S"
+          "group" : 1,
+          "label" : "Item",
+          "relation" : "equal",
+          "values" : [
+            {
+              "text" : "Plain white t-shirt"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Size",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "S"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Quantity",
+          "relation" : "equal",
+          "values" : [
+            {
+              "count" : 2
+            }
+          ]
         }
       ],
+      "household" : "h2",
+      "id" : "h2-s3",
       "source" : "handwritten",
       "split" : "dev",
       "template" : "h2-s3"

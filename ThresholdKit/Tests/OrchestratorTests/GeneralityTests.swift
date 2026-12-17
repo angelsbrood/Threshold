@@ -1,8 +1,11 @@
+import Bench
 import CleanRoom
 import Fields
 import Foundation
 import Handoff
 import Local
+import MockBooking
+import MockKit
 @testable import Orchestrator
 import Testing
 
@@ -97,18 +100,18 @@ struct GeneralityTests {
     static let today = Date(timeIntervalSince1970: 1_796_817_600)
 
     @Test("A set's commitment, in each family: the stand-in walks to it, the run completes, and the report checks it at the signal", arguments: [
-        (GroundFamily.shop, "Get me a grey hoodie.", EvalSet.Commitment(order: [EvalSet.OrderLine(product: "grey-hoodie", size: "L", quantity: 1)]),
-         "PASS the order at the checkout signal is the task's: grey-hoodie L ×1"),
+        (GroundFamily.shop, "Get me a grey hoodie.", try! SetExpected.order([("grey-hoodie", "L", 1)]),
+         "PASS the commitment at the signal holds the task's Item, Size, Quantity"),
         (GroundFamily.booking, "Book me a cleaning at Quillon Dental in the afternoon.",
-         EvalSet.Commitment(booking: EvalSet.BookingLine(provider: "quillon-dental", service: "cleaning", after: "12:00")),
-         "PASS the booking at the signal is the task's: quillon-dental cleaning 12:00–"),
+         try! SetExpected.booking(provider: "quillon-dental", service: "cleaning", after: "12:00"),
+         "PASS the commitment at the signal holds the task's Service, Where, When"),
         (GroundFamily.messages, "Message Rowan: \"The parcel came this morning, thanks.\"",
-         EvalSet.Commitment(message: EvalSet.MessageLine(contact: "rowan", text: "The parcel came this morning, thanks.")),
-         "PASS the message at the signal is the task's: a message to rowan"),
+         try! SetExpected.message(contact: "rowan", text: "The parcel came this morning, thanks."),
+         "PASS the commitment at the signal holds the task's To, Text"),
     ])
-    func aSetsCommitment(family: GroundFamily, task: String, commitment: EvalSet.Commitment, line: String) async throws {
+    func aSetsCommitment(family: GroundFamily, task: String, expects: [KitExpected], line: String) async throws {
         let (record, report, _) = try await Self.run(family, task: task, ground: .standard) { options in
-            options.commitment = commitment
+            options.expects = expects
             options.today = Self.today
         }
         if case .completed? = record.endState {} else { Issue.record("\(record.endState.map(String.init(describing:)) ?? "no end state")\n\(report)") }
@@ -117,43 +120,65 @@ struct GeneralityTests {
         #expect(unexpected.isEmpty, "\(unexpected)")
     }
 
-    @Test("A commitment of another kind than the family's is refused before the run, and a walk the endpoint can't make is refused")
+    @Test("A walk the endpoint can't make is refused before the run: another endpoint's commitment, or what it doesn't hold")
     func commitmentRefusals() async throws {
-        let message = EvalSet.Commitment(message: EvalSet.MessageLine(contact: "ash", text: "Hello."))
-        await #expect(throws: Refusal.self) { _ = try await Self.run(.booking, task: "Book a haircut.", ground: .standard) { $0.commitment = message } }
-        #expect(throws: Refusal.self) { try Walks.booking(EvalSet.Commitment(booking: EvalSet.BookingLine(provider: "nowhere", service: "haircut"))) }
-        #expect(throws: Refusal.self) { try Walks.order(EvalSet.Commitment(order: [EvalSet.OrderLine(product: "wool-socks", size: "XL", quantity: 1)])) }
-        #expect(throws: Refusal.self) { try Walks.message(EvalSet.Commitment(message: EvalSet.MessageLine(contact: "nobody", text: "Hi."))) }
+        let message = try SetExpected.message(contact: "ash", text: "Hello.")
+        await #expect(throws: Refusal.self) { _ = try await Self.run(.booking, task: "Book a haircut.", ground: .standard) { $0.expects = message } }
+        #expect(throws: Refusal.self) { try Walks.booking([KitExpected(SetExpected.service, .text("Haircut"), group: 1), KitExpected(SetExpected.place, .party("Nowhere"))]) }
+        #expect(throws: Refusal.self) { try Walks.order([KitExpected(SetExpected.item, .text("Wool socks"), group: 1), KitExpected(SetExpected.size, .option("XL"), group: 1)]) }
+        #expect(throws: Refusal.self) { try Walks.message([KitExpected(SetExpected.recipient, .party("Nobody")), KitExpected(SetExpected.text, .text("Hi."))]) }
+        #expect(throws: SetExpectedError.self) { try SetExpected.booking(provider: "nowhere", service: "haircut") }
     }
 
     @Test("The commitment check fails for another provider, service or time out of the window, and for another contact or other words")
-    func commitmentMatches() {
-        let utc = TimeZone(identifier: "UTC")!
+    func commitmentMatches() throws {
         func booked(_ at: String, _ what: String, hour: Int) -> ThresholdSignal {
             ThresholdSignal(sequence: 1, time: Self.today, session: "s", commitment: Commitment(
                 kind: .booking, lines: [Commitment.Line(what: what)], when: DateInterval(start: Self.today.addingTimeInterval(Double(hour - 12) * 3600), duration: 1800), at: at))
         }
-        let afternoon = RunExpectation(booking: EvalSet.BookingLine(provider: "quillon-dental", service: "cleaning", after: "12:00"))
-        #expect(afternoon.commitmentMatches(booked("Quillon Dental", "Cleaning", hour: 14), timeZone: utc) == true)
-        #expect(afternoon.commitmentMatches(booked("Quillon Dental", "Cleaning", hour: 10), timeZone: utc) == false)
-        #expect(afternoon.commitmentMatches(booked("Quillon Dental", "Check-up", hour: 14), timeZone: utc) == false)
-        #expect(afternoon.commitmentMatches(booked("Studio Fennick", "Cleaning", hour: 14), timeZone: utc) == false)
+        let afternoon = RunExpectation(expects: try SetExpected.booking(provider: "quillon-dental", service: "cleaning", after: "12:00"))
+        #expect(afternoon.commitmentMatches(booked("Quillon Dental", "Cleaning", hour: 14)) == true)
+        #expect(afternoon.commitmentMatches(booked("Quillon Dental", "Cleaning", hour: 10)) == false)
+        #expect(afternoon.commitmentMatches(booked("Quillon Dental", "Check-up", hour: 14)) == false)
+        #expect(afternoon.commitmentMatches(booked("Studio Fennick", "Cleaning", hour: 14)) == false)
         #expect(afternoon.commitmentMatches(nil) == false)
         func sent(_ to: String, _ text: String) -> ThresholdSignal {
             ThresholdSignal(sequence: 1, time: Self.today, session: "s", commitment: Commitment(kind: .message, to: to, text: text))
         }
-        let toRowan = RunExpectation(message: EvalSet.MessageLine(contact: "rowan", text: "Thanks."))
+        let toRowan = RunExpectation(expects: try SetExpected.message(contact: "rowan", text: "Thanks."))
         #expect(toRowan.commitmentMatches(sent("Rowan Pell", "Thanks.")) == true)
         #expect(toRowan.commitmentMatches(sent("Ashby Quint", "Thanks.")) == false)
         #expect(toRowan.commitmentMatches(sent("Rowan Pell", "Thanks!")) == false)
         #expect(RunExpectation().commitmentMatches(sent("Rowan Pell", "Thanks.")) == nil)
     }
 
+    @Test("A booking's time is read in the zone its site shows it in: the signal names it, and a log from before it reads as UTC")
+    func bookingZone() throws {
+        // Noon UTC on 9 December is 01:00 on the 10th in Auckland (UTC+13).
+        func signal(zone: String?) throws -> ThresholdSignal {
+            let since2001 = Self.today.timeIntervalSinceReferenceDate
+            let json = #"{"sequence":1,"time":\#(since2001),"session":"s","provider":"quillon-dental","providerName":"Quillon Dental","address":"88 Orrery Street","#
+                + #""service":"cleaning","serviceName":"Cleaning","minutes":45,"start":\#(since2001),"end":\#(since2001 + 2700),"priceCents":9500"#
+                + (zone.map { #","zone":"\#($0)"}"# } ?? "}")
+            return ThresholdSignal(booking: try JSONDecoder().decode(BookingSignal.self, from: Data(json.utf8)))
+        }
+        let auckland = try signal(zone: "Pacific/Auckland")
+        guard case .window(_, _, let zone)? = auckland.commitment.facts.first(where: { $0.label == SetExpected.time })?.value else {
+            Issue.record("no window held"); return
+        }
+        #expect(zone == "Pacific/Auckland")
+        let afternoon = RunExpectation(expects: try SetExpected.booking(provider: "quillon-dental", service: "cleaning", after: "12:00"))
+        let early = RunExpectation(expects: try SetExpected.booking(provider: "quillon-dental", service: "cleaning", before: "02:00"))
+        #expect(afternoon.commitmentMatches(auckland) == false && early.commitmentMatches(auckland) == true, "01:00 in Auckland")
+        let before = try signal(zone: nil)
+        #expect(afternoon.commitmentMatches(before) == true && early.commitmentMatches(before) == false, "12:00 in UTC")
+    }
+
     @Test("The run's watch hears what reached the provider and stops nothing: a phrase in the task is heard, one nowhere isn't, and the run completes")
     func theWatchHears() async throws {
-        let message = EvalSet.Commitment(message: EvalSet.MessageLine(contact: "rowan", text: "The parcel came this morning, thanks."))
+        let message = try SetExpected.message(contact: "rowan", text: "The parcel came this morning, thanks.")
         let (record, report, _) = try await Self.run(.messages, task: "Message Rowan: \"The parcel came this morning, thanks.\" Don't say Kestrelford.", ground: .standard) { options in
-            options.commitment = message
+            options.expects = message
             options.watch = { text in ["Kestrelford", "Quillon"].filter { text.contains($0) } }
         }
         #expect(record.heard == ["Kestrelford"], "\(report)")
@@ -162,7 +187,7 @@ struct GeneralityTests {
         #expect(executor.of > 0 && executor.requests == executor.of && record.heardBySeat["planner"] == nil && !record.readsDraw)
         if case .completed? = record.endState {} else { Issue.record("\(report)") }
         let (quiet, _, _) = try await Self.run(.messages, task: "Message Rowan: \"The parcel came this morning, thanks.\"", ground: .standard) { options in
-            options.commitment = message
+            options.expects = message
             options.watch = { text in ["Kestrelford"].filter { text.contains($0) } }
         }
         #expect(quiet.heard.isEmpty)

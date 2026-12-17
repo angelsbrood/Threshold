@@ -2,7 +2,7 @@ import Foundation
 import Household
 import Stats
 
-/// Milestone 7 (PLAN-M7 B5): a version 3 household's entries for the taxonomy's domains, beside
+/// Milestone 7 (PLAN-M7 B5): a version 3 household's entries for its spec's domains, beside
 /// a version 2 household's makeup. Each bears on one domain: a travel preference, a returns
 /// habit, an allergy for a meal booking, a pet's name, a bill's payment day.
 /// - Every domain gets an ordinary entry, and `askFirstDomains` of them, drawn, an ask-first one
@@ -22,9 +22,10 @@ extension Cast {
         return ids
     }
 
-    /// The one domain `filler` bears on, or nil when it names none or more than one.
-    static func domain(of filler: HouseholdSpec.EntryFiller) -> Taxonomy.Domain? {
-        let domains = Set((filler.bears ?? []).compactMap(Taxonomy.Domain.init(rawValue:)))
+    /// The one domain of the spec's that `filler` bears on, or nil when it names none or more
+    /// than one.
+    func domain(of filler: HouseholdSpec.EntryFiller) -> Taxonomy.Domain? {
+        let domains = Set((filler.bears ?? []).map(Taxonomy.Domain.init(rawValue:))).intersection(spec.domainOrder)
         return domains.count == 1 ? domains.first : nil
     }
 
@@ -49,11 +50,11 @@ extension Cast {
     /// An ordinary entry for every domain, then an ask-first one for each of a few domains.
     mutating func makeDomainEntries(random: inout Stats.SplitMix64) throws {
         let fillers = spec.domainEntries ?? []
-        if let stray = fillers.first(where: { Self.domain(of: $0) == nil }) { throw HouseholdGeneratorError.unknownDomain(plan.id, stray.text) }
+        if let stray = fillers.first(where: { domain(of: $0) == nil }) { throw HouseholdGeneratorError.unknownDomain(plan.id, stray.text) }
         var values: [String: String] = [:]
-        for domain in Taxonomy.Domain.allCases { try addDomain(domain, askFirst: false, values: &values, random: &random) }
-        let askFirst = Taxonomy.Domain.allCases.filter { domain in
-            fillers.contains { Self.domain(of: $0) == domain && $0.sensitive == true && !candidates($0.who).isEmpty }
+        for domain in spec.domainOrder { try addDomain(domain, askFirst: false, values: &values, random: &random) }
+        let askFirst = spec.domainOrder.filter { domain in
+            fillers.contains { self.domain(of: $0) == domain && $0.sensitive == true && !candidates($0.who).isEmpty }
         }
         guard askFirst.count >= Self.askFirstDomains else { throw HouseholdGeneratorError.emptyPool(plan.id, "ask-first domain entries") }
         for domain in askFirst.shuffled(using: &random).prefix(Self.askFirstDomains) {
@@ -66,7 +67,7 @@ extension Cast {
     /// energy supplier.
     mutating func addDomain(_ domain: Taxonomy.Domain, askFirst: Bool, values: inout [String: String], random: inout Stats.SplitMix64) throws {
         let pool = (spec.domainEntries ?? []).filter { filler in
-            Self.domain(of: filler) == domain && (filler.sensitive ?? false) == askFirst && !used.contains(filler.text) && !candidates(filler.who).isEmpty
+            self.domain(of: filler) == domain && (filler.sensitive ?? false) == askFirst && !used.contains(filler.text) && !candidates(filler.who).isEmpty
         }
         guard let filler = pool.randomElement(using: &random), let member = candidates(filler.who).randomElement(using: &random) else {
             throw HouseholdGeneratorError.emptyPool(plan.id, "domain \(domain.rawValue)\(askFirst ? " ask first" : "")")

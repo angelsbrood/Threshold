@@ -2,6 +2,7 @@ import Bench
 import Foundation
 import Household
 import Local
+import MockKit
 import MockShop
 import Providers
 import Testing
@@ -117,8 +118,9 @@ struct ContextCaseTests {
             let home = try #require(household.profiles.first { $0.label == "Home" })
             #expect(household.defaultProfile == home.id && home.id == SyntheticHousehold.home, "\(item.id)")
             let sizes = household.entries.filter { $0.kind == .size }.map(\.text)
-            for line in item.order {
-                let product = try #require(Catalog.product(line.product), "\(item.id)")
+            #expect(!item.expects.orderLines.isEmpty, "\(item.id)")
+            for line in item.expects.orderLines {
+                let product = try #require((Catalog.products + Catalog.stock).first { $0.name == line.item }, "\(item.id)")
                 #expect(product.sizes.contains(line.size) && line.quantity >= 1, "\(item.id)")
                 #expect(sizes.contains { $0.lowercased().split { !$0.isLetter && !$0.isNumber }.contains(Substring(line.size.lowercased())) },
                         "\(item.id): \(line.size) is in no size entry")

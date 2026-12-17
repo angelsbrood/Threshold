@@ -120,16 +120,16 @@ struct CheckoutSetTests {
         for kind in KitKind.allCases where kind != .answer { #expect(set.items.contains { $0.kind == kind && $0.label == .expected }, "\(kind)") }
     }
 
-    @Test("The halves: by site within each kind, alternately by the names' digests, the same whatever the order, and the set's own")
+    @Test("The halves: by site within each stratum, any label, alternately by the names' digests, the same whatever the order, and the set's own")
     func halves() throws {
-        let sites: [(site: String, kind: KitKind)] = [("a", .order), ("b", .order), ("c", .order), ("d", .booking), ("e", .booking), ("a", .order)]
+        let sites: [(site: String, stratum: String)] = [("a", "order"), ("b", "order"), ("c", "order"), ("d", "auctions"), ("e", "auctions"), ("a", "order")]
         let halves = CheckoutSet.halves(sites)
         #expect(halves == CheckoutSet.halves(sites.reversed()))
         #expect(halves.count == 5)
         #expect(halves.filter { ["a", "b", "c"].contains($0.key) }.values.filter { $0 == .tune }.count == 2)
         #expect(Set(["d", "e"].compactMap { halves[$0] }) == [.tune, .confirm])
         let set = try CheckoutSet.load(Self.eval)
-        let recomputed = CheckoutSet.halves(set.items.map { ($0.site, $0.kind) })
+        let recomputed = CheckoutSet.halves(set.items.map { ($0.site, $0.kind.rawValue) })
         for item in set.items { #expect(item.half == recomputed[item.site], "\(item.id)") }
         for kind in KitKind.allCases {
             let some = set.items.filter { $0.kind == kind }

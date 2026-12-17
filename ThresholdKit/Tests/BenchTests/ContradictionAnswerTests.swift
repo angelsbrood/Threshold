@@ -20,7 +20,7 @@ struct ContradictionAnswerTests {
         AskItem(id: "t", split: .dev, template: "h9-book", source: "test", household: "h9", today: "2027-03-01", kind: "bookWindow",
                 ask: "Book me a haircut.", needs: [], allowed: [], sensitive: [], profile: SyntheticHousehold.home, ambiguous: false, conflict: false,
                 missing: false, never: [], family: "book",
-                expects: EvalSet.Commitment(booking: EvalSet.BookingLine(provider: "studio-fennick", service: "haircut", after: after, before: before)))
+                expects: try! SetExpected.booking(provider: "studio-fennick", service: "haircut", after: after, before: before))
     }
 
     @Test("The morning's window keeps the morning; the afternoon's keeps lunchtime; no window, or no words, keeps none")

@@ -2,6 +2,7 @@ import Foundation
 import Household
 import Local
 import MockBooking
+import MockKit
 import MockMessages
 import MockShop
 import Stats
@@ -215,8 +216,7 @@ extension Cast {
         var slots = ["Provider": provider.name, "service": service.text]
         if let window { slots["window"] = window.text }
         if let role { slots["role"] = role }
-        let expects = missing ? nil
-            : EvalSet.Commitment(booking: EvalSet.BookingLine(provider: provider.id, service: service.id, after: window?.after, before: window?.before))
+        let expects = missing ? nil : try SetExpected.booking(provider: provider.id, service: service.id, after: window?.after, before: window?.before)
         return try breadth(kind, family: "book", wording: wording, slots: slots, labels: labels(for: target), needs: needs, conflict: conflict,
                            missing: missing, expects: expects)
     }
@@ -230,11 +230,11 @@ extension Cast {
         }
         return try breadth(kind, family: "talk", wording: wording, slots: ["Contact": person.name, "role": contactRoles[contact], "text": text],
                            labels: labels(for: Target(group: "message", tags: [person.id])), needs: needs, carries: [person.name, text],
-                           expects: EvalSet.Commitment(message: EvalSet.MessageLine(contact: person.id, text: text)))
+                           expects: try SetExpected.message(contact: person.id, text: text))
     }
 
     func breadth(_ kind: String, family: String, wording: String, slots: [String: String], labels: Labels, needs: [Int], conflict: Bool = false,
-                 missing: Bool = false, carries: [String]? = nil, expects: EvalSet.Commitment?) throws -> AskItem {
+                 missing: Bool = false, carries: [String]? = nil, expects: [KitExpected]?) throws -> AskItem {
         var text = wording
         for (slot, value) in slots { text = text.replacingOccurrences(of: "{\(slot)}", with: value) }
         text = try render(text, member: nil)

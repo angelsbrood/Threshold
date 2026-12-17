@@ -304,12 +304,13 @@ public struct CheckoutSet: Codable, Sendable {
         return !window.facts.contains { $0.values.contains { if case .held(.date) = $0 { true } else { false } } }
     }
 
-    /// The halves: within each kind, its sites ordered by the SHA-256 of their names, alternately
-    /// tune and confirm. A site keeps every frame on one side.
-    public static func halves(_ sites: [(site: String, kind: KitKind)]) -> [String: CheckoutHalf] {
+    /// The halves: within each stratum the sites give (the set's stored kind, a domain: any
+    /// label, none listed here), its sites ordered by the SHA-256 of their names, alternately tune
+    /// and confirm. A site keeps every frame on one side.
+    public static func halves(_ sites: [(site: String, stratum: String)]) -> [String: CheckoutHalf] {
         var halves: [String: CheckoutHalf] = [:]
-        for kind in KitKind.allCases {
-            let names = Set(sites.filter { $0.kind == kind }.map(\.site)).sorted { Digest.sha256(Data($0.utf8)) < Digest.sha256(Data($1.utf8)) }
+        for stratum in Set(sites.map(\.stratum)) {
+            let names = Set(sites.filter { $0.stratum == stratum }.map(\.site)).sorted { Digest.sha256(Data($0.utf8)) < Digest.sha256(Data($1.utf8)) }
             for (index, name) in names.enumerated() { halves[name] = index.isMultiple(of: 2) ? .tune : .confirm }
         }
         return halves

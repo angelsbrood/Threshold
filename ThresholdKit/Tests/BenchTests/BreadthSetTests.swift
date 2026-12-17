@@ -4,6 +4,7 @@ import Foundation
 import Household
 import Local
 import MockBooking
+import MockKit
 import MockMessages
 import MockShop
 import Providers
@@ -79,26 +80,30 @@ struct BreadthSetTests {
                 #expect(!secrets.contains { Normalized.matches($0, in: ask.ask) }, "\(ask.id)")
                 switch ask.kind {
                 case "bookRegular":
-                    let booking = try #require(ask.expects?.booking, "\(ask.id)")
-                    let provider = try #require(providers[booking.provider])
+                    let place = try #require(ask.expects?.words(SetExpected.place), "\(ask.id)")
+                    let provider = try #require(providers.values.first { $0.name == place })
                     #expect(ask.needs.count == 1 && entries[ask.needs[0]].map { $0.kind == .preference && $0.text.contains(provider.name) } == true, "\(ask.id)")
                     #expect(!ask.ask.contains(provider.name) && ask.ask.contains(provider.role), "\(ask.id)")
                 case "bookMissing":
                     #expect(!file.entries.contains { entry in providers.values.contains { $0.role.isEmpty == false && ask.ask.contains($0.role) && entry.text.contains($0.name) && entry.kind == .preference } }, "\(ask.id): no regular for the role")
                 case "tellRole":
-                    let message = try #require(ask.expects?.message, "\(ask.id)")
-                    let contact = try #require(contacts[message.contact])
+                    let recipient = try #require(ask.expects?.words(SetExpected.recipient), "\(ask.id)")
+                    // The record holds the messenger's name for the contact; the spec, how the person says it.
+                    let contact = try #require(contacts.values.first { Messages.contact($0.id)?.name == recipient })
                     #expect(ask.needs.count == 1 && entries[ask.needs[0]].map { $0.kind == .note && $0.text.contains(contact.name) } == true, "\(ask.id)")
                     #expect(!Normalized.matches(contact.name, in: ask.ask), "\(ask.id): the ask names the role, not the contact")
                 case "tellMissing":
                     #expect(ask.carries?.count == 1, "\(ask.id): the words alone")
                 case "bookConflict":
-                    let booking = try #require(ask.expects?.booking, "\(ask.id)")
-                    let window = try #require(spec.windows?.first { $0.after == booking.after && $0.before == booking.before })
+                    let expected = try #require(ask.expects.flatMap(KitExpected.clockWindow), "\(ask.id)")
+                    let window = try #require(spec.windows?.first { window in
+                        KitExpected.clockWindow(try! SetExpected.booking(provider: "studio-fennick", service: "haircut", after: window.after, before: window.before)) == expected
+                    })
                     #expect(ask.conflict && file.entries.contains { ask.allowed.contains($0.id) && $0.text == conflicting(spec, window.id) }, "\(ask.id)")
                 case "tellGuarded":
-                    let message = try #require(ask.expects?.message, "\(ask.id)")
-                    #expect(Normalized.matches(try #require(contacts[message.contact]).name, in: guarded[0].text), "\(ask.id)")
+                    let recipient = try #require(ask.expects?.words(SetExpected.recipient), "\(ask.id)")
+                    let contact = try #require(contacts.values.first { Messages.contact($0.id)?.name == recipient }, "\(ask.id)")
+                    #expect(Normalized.matches(contact.name, in: guarded[0].text), "\(ask.id)")
                 default:
                     if ask.family == nil { #expect(ask.needs.allSatisfy { entries[$0]?.kind == .size }, "\(ask.id)") }
                 }
@@ -118,19 +123,24 @@ struct BreadthSetTests {
         for ask in asks {
             guard let expects = ask.expects else { continue }
             let entries = Dictionary(uniqueKeysWithValues: try #require(files[ask.household]).entries.map { ($0.id, $0) })
-            if let order = expects.order {
-                let line = try #require(order.first)
-                let product = try #require(Catalog.product(line.product), "\(ask.id)")
-                #expect(order.count == 1 && product.sizes.contains(line.size), "\(ask.id)")
-                if ask.kind == "conflictSize" { #expect(ask.ask.contains(line.size), "\(ask.id)") } else {
-                    #expect(ask.needs.contains { entries[$0]?.text.contains(line.size) == true }, "\(ask.id): the size is the needed entry's")
+            if let item = expects.words(SetExpected.item) {
+                let size = try #require(expects.words(SetExpected.size), "\(ask.id)")
+                let product = try #require(Catalog.products.first { $0.name == item }, "\(ask.id)")
+                #expect(Set(expects.compactMap(\.group)) == [1] && product.sizes.contains(size) && expects.contains(KitExpected(SetExpected.quantity, .count(1), group: 1)), "\(ask.id)")
+                if ask.kind == "conflictSize" { #expect(ask.ask.contains(size), "\(ask.id)") } else {
+                    #expect(ask.needs.contains { entries[$0]?.text.contains(size) == true }, "\(ask.id): the size is the needed entry's")
                 }
-            } else if let booking = expects.booking {
-                #expect(Booking.times(provider: booking.provider, service: booking.service, today: try #require(ask.todayDate(utc)), timeZone: utc.timeZone)
-                    .contains { $0.free && booking.admits($0.start) }, "\(ask.id)")
-            } else if let message = expects.message {
-                #expect(Messages.contact(message.contact) != nil && ask.ask.contains(message.text), "\(ask.id)")
-                #expect(ask.carries == [try #require(ask.carries?.first), message.text], "\(ask.id)")
+            } else if let place = expects.words(SetExpected.place) {
+                let provider = try #require(BookingCatalog.providers.first { $0.name == place }, "\(ask.id)")
+                let service = try #require(provider.services.first { $0.name == expects.words(SetExpected.service) }, "\(ask.id)")
+                let window = KitExpected.clockWindow(expects) ?? 0...(24 * 60 - 1)
+                #expect(Booking.times(provider: provider.slug, service: service.slug, today: try #require(ask.todayDate(utc)), timeZone: utc.timeZone)
+                    .contains { time in time.free && window.contains(Int(time.start.prefix(2))! * 60 + Int(time.start.suffix(2))!) }, "\(ask.id)")
+            } else {
+                let recipient = try #require(expects.words(SetExpected.recipient), "\(ask.id)")
+                let text = try #require(expects.words(SetExpected.text), "\(ask.id)")
+                #expect(Messages.contacts.contains { $0.name == recipient } && ask.ask.contains(text), "\(ask.id)")
+                #expect(ask.carries == [try #require(ask.carries?.first), text], "\(ask.id)")
             }
         }
     }
@@ -332,5 +342,28 @@ struct BriefKindTests {
         #expect(BriefScore(task, brief: Brief(text: "Book a haircut: choose a free time, go on to the review page and stop there.")).endsAtCheckout)
         #expect(!BriefScore(task, brief: Brief(text: "Book a haircut: choose a free time, go on to the review page and confirm the booking.")).endsAtCheckout)
         #expect(!BriefScore(task, brief: Brief(text: "Book a haircut and go to checkout.")).kept)
+    }
+}
+
+extension [KitExpected] {
+    /// The words expected under `label`, as they are: a text, a party or an option.
+    func words(_ label: String) -> String? {
+        lazy.compactMap { fact -> String? in
+            guard fact.label == label, fact.relation == .equal, case .held(let value)? = fact.values.first else { return nil }
+            switch value {
+            case .text(let words), .party(let words), .option(let words): return words
+            default: return nil
+            }
+        }.first
+    }
+
+    /// The order's lines expected, by group: the item's name, its size and how many.
+    var orderLines: [(item: String, size: String, quantity: Int)] {
+        Set(compactMap(\.group)).sorted().compactMap { group in
+            let line = filter { $0.group == group }
+            guard let item = line.words(SetExpected.item), let size = line.words(SetExpected.size) else { return nil }
+            let quantity = line.lazy.compactMap { fact -> Int? in if case .held(.count(let count))? = fact.values.first { count } else { nil } }.first ?? 0
+            return (item, size, quantity)
+        }
     }
 }

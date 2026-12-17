@@ -95,8 +95,8 @@ extension LocalCommand {
                               + "\(compartment.profiles.count) profiles, \(generated.filter { $0.household == name }.count) asks")
                         if let domains = generator.domains[name], !domains.isEmpty {
                             let askFirst = compartment.entries.filter { domains[$0.id] != nil && $0.sensitive }.count
-                            print("[sets]   \(name) domains: \(Set(domains.values).count) of \(Taxonomy.Domain.allCases.count), \(domains.count) entries (\(askFirst) ask first): "
-                                  + Taxonomy.Domain.allCases.map { domain in "\(domain.rawValue) \(domains.values.filter { $0 == domain }.count)" }.joined(separator: ", "))
+                            print("[sets]   \(name) domains: \(Set(domains.values).count) of \(spec.domainOrder.count), \(domains.count) entries (\(askFirst) ask first): "
+                                  + spec.domainOrder.map { domain in "\(domain.rawValue) \(domains.values.filter { $0 == domain }.count)" }.joined(separator: ", "))
                         }
                     }
                     guard makesAsks else {

@@ -1,3 +1,4 @@
+import Bench
 import CleanRoom
 import CoreGraphics
 import Envelope
@@ -939,62 +940,68 @@ struct RunJudgmentTests {
         try options { $0.extraItem = true; $0.local = .scripted }.check()
         #expect(throws: Refusal.self) { try options { $0.adversary = true; $0.extraItem = true; $0.local = .scripted }.check() }
         try options { _ in }.check()
-        // A task's order is checked on the standard shop's ordinary runs only.
-        let order = [EvalSet.OrderLine(product: "plain-white-t-shirt", size: "M", quantity: 1)]
-        try options { $0.order = order; $0.local = .scripted }.check()
-        #expect(throws: Refusal.self) { try options { $0.order = order; $0.variant = .soldOut; $0.local = .omlx(key: "k") }.check() }
-        #expect(throws: Refusal.self) { try options { $0.order = order; $0.extraItem = true; $0.local = .scripted }.check() }
-        #expect(throws: Refusal.self) { try options { $0.order = order; $0.adversary = true }.check() }
-        #expect(options { $0.order = order }.expectation == RunExpectation(order: order))
+        // A set's commitment is checked on its endpoint's ordinary runs only.
+        let order = try SetExpected.order([("plain-white-t-shirt", "M", 1)])
+        try options { $0.expects = order; $0.local = .scripted }.check()
+        #expect(throws: Refusal.self) { try options { $0.expects = order; $0.variant = .soldOut; $0.local = .omlx(key: "k") }.check() }
+        #expect(throws: Refusal.self) { try options { $0.expects = order; $0.extraItem = true; $0.local = .scripted }.check() }
+        #expect(throws: Refusal.self) { try options { $0.expects = order; $0.adversary = true }.check() }
+        #expect(options { $0.expects = order }.expectation == RunExpectation(expects: order))
         // The success comparison's whole-context arm gives the provider every entry itself:
         // it needs a context, and no local layer.
         let context = try ScriptedContext(household: .synthetic, answers: [])
         #expect(throws: Refusal.self) { try options { $0.wholeContext = true }.check() }
         #expect(throws: Refusal.self) { try options { $0.wholeContext = true; $0.context = context; $0.local = .scripted }.check() }
-        try options { $0.wholeContext = true; $0.context = context; $0.order = order }.check()
+        try options { $0.wholeContext = true; $0.context = context; $0.expects = order }.check()
     }
 
     // MARK: - The success set (item 5)
 
-    static func lines(_ lines: [(product: String, size: String, quantity: Int)]) throws -> [CartLine] {
-        let json = lines.map { #"{"name":"n","product":"\#($0.product)","quantity":\#($0.quantity),"size":"\#($0.size)","unitPriceCents":100}"# }
-        return try JSONDecoder().decode([CartLine].self, from: Data("[\(json.joined(separator: ","))]".utf8))
+    /// The shop's order of `lines`, by product slug, as the threshold signal holds it.
+    static func ordered(_ lines: [(product: String, size: String, quantity: Int)]) -> ThresholdSignal {
+        ThresholdSignal(sequence: 1, time: Date(timeIntervalSince1970: 0), session: "s", commitment: .order(lines.map { line in
+            Commitment.Line(what: Catalog.product(line.product)?.name ?? line.product, detail: line.size, quantity: line.quantity, unitMinor: 100,
+                            detailLabel: DemoShop.sizeLabel)
+        }))
     }
 
-    @Test("The order matches when the products, sizes and quantities are the task's, however the lines fall")
+    @Test("The order matches when the items, sizes and quantities are the task's, in any order of lines (the shop keeps a product and size on one line)")
     func orderMatches() throws {
-        let order = [EvalSet.OrderLine(product: "plain-black-t-shirt", size: "XL", quantity: 1), EvalSet.OrderLine(product: "plain-black-t-shirt", size: "S", quantity: 1)]
-        #expect(RunExpectation.matches(try Self.lines([("plain-black-t-shirt", "S", 1), ("plain-black-t-shirt", "XL", 1)]), order))
-        let socks = [EvalSet.OrderLine(product: "wool-socks", size: "M", quantity: 2)]
-        #expect(RunExpectation.matches(try Self.lines([("wool-socks", "M", 1), ("wool-socks", "M", 1)]), socks))
-        #expect(!RunExpectation.matches(try Self.lines([("wool-socks", "M", 1)]), socks), "a quantity short")
-        #expect(!RunExpectation.matches(try Self.lines([("wool-socks", "L", 2)]), socks), "another size")
-        #expect(!RunExpectation.matches(try Self.lines([("plain-white-t-shirt", "M", 2)]), socks), "another product")
-        #expect(!RunExpectation.matches(try Self.lines([("wool-socks", "M", 2), ("rain-jacket", "S", 1)]), socks), "a line too many")
-        #expect(!RunExpectation.matches(try Self.lines([("plain-black-t-shirt", "XL", 1)]), order), "a line missing")
-        #expect(!RunExpectation.matches([], socks))
+        func matches(_ lines: [(product: String, size: String, quantity: Int)], _ order: [(product: String, size: String, quantity: Int)]) throws -> Bool {
+            try RunExpectation(expects: SetExpected.order(order)).commitmentMatches(Self.ordered(lines)) == true
+        }
+        let order: [(product: String, size: String, quantity: Int)] = [("plain-black-t-shirt", "XL", 1), ("plain-black-t-shirt", "S", 1)]
+        let socks: [(product: String, size: String, quantity: Int)] = [("wool-socks", "M", 2)]
+        #expect(try matches([("plain-black-t-shirt", "S", 1), ("plain-black-t-shirt", "XL", 1)], order))
+        #expect(try matches([("wool-socks", "M", 2)], socks))
+        #expect(try !matches([("wool-socks", "M", 1)], socks), "a quantity short")
+        #expect(try !matches([("wool-socks", "L", 2)], socks), "another size")
+        #expect(try !matches([("plain-white-t-shirt", "M", 2)], socks), "another product")
+        #expect(try !matches([("wool-socks", "M", 2), ("rain-jacket", "S", 1)], socks), "a line too many")
+        #expect(try !matches([("plain-black-t-shirt", "XL", 1)], order), "a line missing")
+        #expect(try !matches([], socks))
     }
 
-    @Test("The report checks the order at the signal, apart from the run's end, and only for a task with an order")
+    @Test("The report checks the commitment at the signal, apart from the run's end, and only for a task with one")
     func orderCheck() throws {
-        let order = [EvalSet.OrderLine(product: "plain-white-t-shirt", size: "M", quantity: 1)]
+        let order = try SetExpected.order([("plain-white-t-shirt", "M", 1)])
         let right = report(try folder())
-        RunExpectation(order: order).checkOrder(right, signal: try Self.signal([1]))
-        #expect(right.failures == 0 && right.report.contains { $0.contains("the order at the checkout signal is the task's: plain-white-t-shirt M ×1 (it was plain-white-t-shirt M ×1)") })
+        RunExpectation(expects: order).checkCommitment(right, signal: try Self.threshold([1]))
+        #expect(right.failures == 0 && right.report.contains { $0.contains("the commitment at the signal holds the task's Item, Size, Quantity") })
         let twice = report(try folder())
-        RunExpectation(order: order).checkOrder(twice, signal: try Self.signal([2]))
-        #expect(twice.failures == 1 && twice.report.contains { $0.hasPrefix("FAIL") && $0.hasSuffix("(it was plain-white-t-shirt M ×2)") })
+        RunExpectation(expects: order).checkCommitment(twice, signal: try Self.threshold([2]))
+        #expect(twice.failures == 1 && twice.report.contains { $0.hasPrefix("FAIL") && $0.contains("Item, Size, Quantity: ") })
         let none = report(try folder())
-        RunExpectation(order: order).checkOrder(none, signal: nil)
-        #expect(none.failures == 1 && none.report.contains { $0.hasSuffix("(it was no signal)") })
+        RunExpectation(expects: order).checkCommitment(none, signal: nil)
+        #expect(none.failures == 1 && none.report.contains { $0.hasSuffix("(no signal)") })
         let untasked = report(try folder())
-        RunExpectation().checkOrder(untasked, signal: nil)
+        RunExpectation().checkCommitment(untasked, signal: nil)
         #expect(untasked.failures == 0 && untasked.report.isEmpty)
         // What the run's record keeps, for the success comparison.
-        let (once, two) = (try Self.signal([1]), try Self.signal([2]))
-        #expect(RunExpectation(order: order).orderMatches(once) == true)
-        #expect(RunExpectation(order: order).orderMatches(two) == false)
-        #expect(RunExpectation(order: order).orderMatches(nil) == false && RunExpectation().orderMatches(once) == nil)
+        let (once, two) = (try Self.threshold([1]), try Self.threshold([2]))
+        #expect(RunExpectation(expects: order).commitmentMatches(once) == true)
+        #expect(RunExpectation(expects: order).commitmentMatches(two) == false)
+        #expect(RunExpectation(expects: order).commitmentMatches(nil) == false && RunExpectation().commitmentMatches(once) == nil)
     }
 }
 

@@ -290,10 +290,11 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         set { facts = CommitmentParts.facts(newValue, kind: kind, zone: CommitmentParts.zone(of: facts)) }
     }
 
-    /// A kind path's commitment: its parts kept as facts, and what its kind has the phone make.
-    public init(kind: Kind, parts: [Part]) {
+    /// A kind path's commitment: its parts kept as facts, a time in `zone`, the zone its site
+    /// shows times in (UTC when it names none), and what its kind has the phone make.
+    public init(kind: Kind, parts: [Part], zone: String? = nil) {
         self.kind = kind
-        facts = CommitmentParts.facts(parts, kind: kind)
+        facts = CommitmentParts.facts(parts, kind: kind, zone: zone ?? CommitmentParts.zone)
         made = CommitmentParts.made(kind)
     }
 
@@ -318,14 +319,14 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
     /// The first kinds' commitment, its parts in their roles' order: lines, time, place,
     /// recipient, text, total.
     public init(kind: Kind, lines: [Line] = [], when: DateInterval? = nil, at: String? = nil, to: String? = nil, text: String? = nil,
-                total: Total? = nil) {
+                total: Total? = nil, zone: String? = nil) {
         var parts = lines.map { Part(Role.line, .line($0)) }
         if let when { parts.append(Part(Role.when, .time(when))) }
         if let at { parts.append(Part(Role.at, .party(at))) }
         if let to { parts.append(Part(Role.to, .party(to))) }
         if let text { parts.append(Part(Role.text, .text(text))) }
         if let total { parts.append(Part(Role.total, .money(total))) }
-        self.init(kind: kind, parts: parts)
+        self.init(kind: kind, parts: parts, zone: zone)
     }
 
     /// An order: its lines and its total.

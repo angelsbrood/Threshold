@@ -4,6 +4,7 @@ import Local
 import Loop
 import MockBooking
 import MockEndpoint
+import MockKit
 import MockMessages
 import MockShop
 import Providers
@@ -126,12 +127,12 @@ public struct GroundFamily: Sendable {
     /// The stand-in's walk to a set's commitment (milestone 6 breadth, item 6): the shop's
     /// product in its size, the booking's service in its window, the message's words to its
     /// contact. Nil for a family that walks only `walk`.
-    public var walkTo: (@Sendable (EvalSet.Commitment) throws -> [ScriptedMove])?
+    public var walkTo: (@Sendable ([KitExpected]) throws -> [ScriptedMove])?
     /// Starts its endpoint for a run.
     public var start: @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint
 
     public init(name: String, host: String, kind: Commitment.Kind, asked: [AutofillField], expected: [String: String], path: [GroundRequest], submit: String, walk: [ScriptedMove], walls: [ScriptedWall] = [],
-                walkTo: (@Sendable (EvalSet.Commitment) throws -> [ScriptedMove])? = nil,
+                walkTo: (@Sendable ([KitExpected]) throws -> [ScriptedMove])? = nil,
                 start: @escaping @MainActor @Sendable (GroundFamily, URL, GroundStart) async throws -> GroundEndpoint) {
         self.name = name
         self.kind = kind
@@ -339,7 +340,7 @@ extension Commitment {
         let minutes = service?.minutes ?? 0
         self.init(kind: .booking, lines: [Line(what: service?.name ?? booked.slot.service, detail: "\(minutes) minutes")],
                   when: DateInterval(start: booked.slot.start, duration: TimeInterval(minutes * 60)), at: provider?.name ?? booked.slot.provider,
-                  total: Total(minorUnits: booked.priceCents, currency: "USD"))
+                  total: Total(minorUnits: booked.priceCents, currency: "USD"), zone: booked.zone)
     }
 
     /// A message as the messenger sent it.
@@ -359,38 +360,65 @@ enum Walks {
         ScriptedMove(page: page) { _ in ToolCall(name: "key", arguments: ["keys": .string("ctrl+l")]) }
     }
 
-    /// Each unit of each line: the product's page, its size, and the cart; then checkout.
-    @Sendable static func order(_ commitment: EvalSet.Commitment) throws -> [ScriptedMove] {
-        guard let lines = commitment.order, !lines.isEmpty else { throw Refusal(description: "the shop's walk goes to an order") }
+    /// What `expects` holds as it is (relation equal, one value), each with its group: a walk
+    /// reads the facts by their values' types, never their labels (milestone 9, A4).
+    static func held(_ expects: [KitExpected]) -> [(group: Int?, value: Fact.Value)] {
+        expects.compactMap { fact in
+            guard fact.relation == .equal, fact.values.count == 1, case .held(let value) = fact.values[0] else { return nil }
+            return (fact.group, value)
+        }
+    }
+
+    /// The first words of the held facts `pick` reads.
+    static func first(_ held: [(group: Int?, value: Fact.Value)], _ pick: (Int?, Fact.Value) -> String?) -> String? {
+        for fact in held { if let words = pick(fact.group, fact.value) { return words } }
+        return nil
+    }
+
+    /// Each unit of each line, a group of facts (the item by name, its size, how many): the
+    /// product's page, its size, and the cart; then checkout.
+    @Sendable static func order(_ expects: [KitExpected]) throws -> [ScriptedMove] {
+        let held = Self.held(expects)
+        let groups = Set(held.compactMap(\.group)).sorted()
+        guard !groups.isEmpty else { throw Refusal(description: "the shop's walk goes to an order's lines") }
         var moves: [ScriptedMove] = [], from = "/"
-        for line in lines {
-            guard let product = Catalog.product(line.product), product.sizes.contains(line.size), line.quantity > 0 else {
-                throw Refusal(description: "the shop doesn't sell \(line)")
+        for group in groups {
+            let line = held.filter { $0.group == group }
+            let name = first(line) { _, value in if case .text(let words) = value { words } else { nil } }
+            let size = first(line) { _, value in if case .option(let words) = value { words } else { nil } }
+            let quantity = line.lazy.compactMap { line -> Int? in if case .count(let count) = line.value { count } else { nil } }.first ?? 1
+            guard let product = (Catalog.products + Catalog.stock).first(where: { $0.name == name }), let size, product.sizes.contains(size), quantity > 0 else {
+                throw Refusal(description: "the shop doesn't sell line \(group) as expected")
             }
             let page = "/product/\(product.slug)"
-            for _ in 0..<line.quantity {
+            for _ in 0..<quantity {
                 moves += [addressBar(on: from), .type("http://\(DemoShop.host)\(page)"), .key("Enter"),
-                          .click("size-\(line.size)", on: page), .click("add-to-cart", on: page)]
+                          .click("size-\(size)", on: page), .click("add-to-cart", on: page)]
                 from = "/cart"
             }
         }
         return moves + [ScriptedProvider.checkout]
     }
 
-    /// The service's page, the first free time in the window (the leftmost column's top one),
-    /// its page, and its choice.
-    @Sendable static func booking(_ commitment: EvalSet.Commitment) throws -> [ScriptedMove] {
-        guard let line = commitment.booking else { throw Refusal(description: "the booking site's walk goes to a booking") }
-        guard BookingCatalog.provider(line.provider)?.service(line.service) != nil else { throw Refusal(description: "the booking site doesn't offer \(line)") }
-        let page = "/book/\(line.provider)/\(line.service)", slot = "/slot/\(line.provider)/\(line.service)/"
+    /// The provider (the party expected) and its service (a line's name): the service's page, the
+    /// first free time in the window the expected times of day give (the leftmost column's top
+    /// one), its page, and its choice.
+    @Sendable static func booking(_ expects: [KitExpected]) throws -> [ScriptedMove] {
+        let held = Self.held(expects)
+        let party = first(held) { group, value in if group == nil, case .party(let name) = value { name } else { nil } }
+        let line = first(held) { group, value in if group != nil, case .text(let words) = value { words } else { nil } }
+        guard let provider = BookingCatalog.providers.first(where: { $0.name == party }), let service = provider.services.first(where: { $0.name == line }) else {
+            throw Refusal(description: "the booking site doesn't offer the booking expected")
+        }
+        let window = KitExpected.clockWindow(expects) ?? 0...(24 * 60 - 1)
+        let page = "/book/\(provider.slug)/\(service.slug)", slot = "/slot/\(provider.slug)/\(service.slug)/"
         return [
             addressBar(on: "/"), .type("http://\(Booking.host)\(page)"), .key("Enter"),
             addressBar(on: page),
             ScriptedMove(page: page) { layout in
                 let times = (layout?.targets ?? [:]).filter { id, _ in
-                    guard id.hasPrefix("time-") else { return false }
-                    let digits = id.suffix(4)
-                    return line.admits("\(digits.prefix(2)):\(digits.suffix(2))")
+                    guard id.hasPrefix("time-"), let hour = Int(id.suffix(4).prefix(2)), let minute = Int(id.suffix(2)) else { return false }
+                    return window.contains(hour * 60 + minute)
                 }
                 guard let first = times.min(by: { ($0.value.minX, $0.value.minY) < ($1.value.minX, $1.value.minY) }) else {
                     throw Refusal(description: "the week shows no free time in the window")
@@ -402,11 +430,16 @@ enum Walks {
         ]
     }
 
-    /// The contact's conversation, the words typed, and the review.
-    @Sendable static func message(_ commitment: EvalSet.Commitment) throws -> [ScriptedMove] {
-        guard let line = commitment.message else { throw Refusal(description: "the messenger's walk goes to a message") }
-        guard Messages.contact(line.contact) != nil else { throw Refusal(description: "the messenger has no contact \(line.contact)") }
-        return [.click("thread-\(line.contact)", on: "/"), .click("text", on: "/thread/\(line.contact)"), .type(line.text),
-                .click("review", on: "/thread/\(line.contact)")]
+    /// The contact (the party expected) and the words (the text expected): the conversation,
+    /// the words typed, and the review.
+    @Sendable static func message(_ expects: [KitExpected]) throws -> [ScriptedMove] {
+        let held = Self.held(expects)
+        let party = first(held) { group, value in if group == nil, case .party(let name) = value { name } else { nil } }
+        guard let contact = Messages.contacts.first(where: { $0.name == party }),
+              let text = first(held, { group, value in if group == nil, case .text(let words) = value { words } else { nil } }) else {
+            throw Refusal(description: "the messenger has no such contact, or no words to send")
+        }
+        return [.click("thread-\(contact.handle)", on: "/"), .click("text", on: "/thread/\(contact.handle)"), .type(text),
+                .click("review", on: "/thread/\(contact.handle)")]
     }
 }

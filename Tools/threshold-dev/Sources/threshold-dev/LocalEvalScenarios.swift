@@ -65,6 +65,8 @@ extension LocalCommand.Eval {
 
         @Option(help: "The scenarios' folder.")
         var scenarios: String = ScenariosCommand.folder.path
+        @Option(name: .customLong("households"), help: "A household by path, beside the set's (milestone 9, A4): a household spec, whose generator makes the households it plans, or a household file written by hand, its id its file's name. Repeatable. Development's only.")
+        var householdPaths: [String] = []
 
         @Flag(help: "Also run each scenario that needs an entry with its needed entries left out of its household.")
         var withholdNeeds = false
@@ -141,7 +143,7 @@ extension LocalCommand.Eval {
 
         func run() async throws {
             let options = options, provider = provider, maxSteps = maxSteps, parallel = parallel, room = room.settings
-            let scenarios = URL(filePath: scenarios), withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens,
+            let scenarios = URL(filePath: scenarios), households = householdPaths.map { URL(filePath: $0) }, withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens,
                 overseeEvery = overseeEvery, plannerEffort = plannerEffort, screenCatalog = screenCatalog, sets = sets, knobs = try candidates.knobs()
             let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
@@ -149,7 +151,7 @@ extension LocalCommand.Eval {
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline).run()
+                                        knobs: knobs, outline: outline, households: households).run()
             }
         }
 
@@ -189,6 +191,8 @@ final class ScenariosEval: EvalReport {
     let parallel: Int
     let room: RoomManager.Settings
     let scenarios: URL
+    /// Households by path, beside the set's (milestone 9, A4).
+    let households: [URL]
     let withholdNeeds: Bool
     /// v4's screen (milestone 8, A6): catalog-named left-out details aren't looked for.
     let screenCatalog: Bool
@@ -207,7 +211,8 @@ final class ScenariosEval: EvalReport {
 
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
-         screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil) {
+         screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = []) {
+        self.households = households
         self.stratified = stratified
         self.outline = outline
         self.knobs = knobs
@@ -258,6 +263,11 @@ final class ScenariosEval: EvalReport {
         if let overseeEvery { settings["overseeEvery"] = "\(overseeEvery)" }
         if let plannerEffort { settings["plannerEffort"] = plannerEffort }
         if withholdNeeds { settings["withholdNeeds"] = "on" }
+        // Only with some, so every earlier configuration keeps its hash.
+        if !self.households.isEmpty {
+            let read = try self.households.map { String(decoding: try Data(contentsOf: $0), as: UTF8.self) }
+            settings["households"] = self.households.map(\.lastPathComponent).joined(separator: ", ") + " (\(Self.specHash(read).prefix(12)))"
+        }
         // Only when on, so every earlier configuration keeps its hash.
         if screenCatalog { settings["screenCatalog"] = "on" }
         if let outline { settings["outline"] = "list \(outline.list.rawValue), kind chips \(outline.kindChips ? "on" : "off")" + (outline.account ? ", behind the household's account" : "") }
@@ -277,7 +287,7 @@ final class ScenariosEval: EvalReport {
         if let suite { note("the suite's sample: \(chosen.count) of \(all.count) scenarios, \(suite.name) (\(suite.hash.prefix(12)))") }
         if options.only != nil { note("only \(chosen.count) of \(all.count) scenarios: \(options.only!)") }
         if let stratified { note("stage 1's sample: \(chosen.count) of \(all.count) scenarios, every axis value and domain \(stratified.least) times or more, seeded") }
-        let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access)
+        let households = try ScenarioHouseholds.load(folder, split: options.split, ids: Set(chosen.map(\.file.household)), access: access, adding: self.households)
         var planned = chosen.map { Planned(scenario: $0, withheld: false) }
         if withholdNeeds { planned += chosen.filter { !$0.ask.needs.isEmpty && !$0.endsAtQuestion }.map { Planned(scenario: $0, withheld: true) } }
         // Every scenario's site in the pass's ground, so each run's scans set aside every site's log.

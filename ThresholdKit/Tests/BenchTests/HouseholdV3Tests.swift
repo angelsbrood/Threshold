@@ -40,12 +40,12 @@ struct HouseholdV3Tests {
         for (name, file) in households {
             let ids = try #require(domains[name])
             let entries = Dictionary(uniqueKeysWithValues: file.entries.map { ($0.id, $0) })
-            #expect(ids.count == Taxonomy.Domain.allCases.count + 3, "\(name)")
-            #expect(Set(ids.values) == Set(Taxonomy.Domain.allCases), "\(name): every domain")
+            #expect(ids.count == spec.domainOrder.count + 3, "\(name)")
+            #expect(Set(ids.values) == Set(spec.domainOrder), "\(name): every domain")
             #expect(ids.keys.allSatisfy { entries[$0] != nil }, "\(name): every domain entry is the file's")
             let askFirst = ids.keys.filter { entries[$0]?.sensitive == true }
             #expect(askFirst.count == 3 && Set(askFirst.map { ids[$0]! }).count == 3, "\(name): three ask-first, each in a domain of its own")
-            for domain in Taxonomy.Domain.allCases {
+            for domain in spec.domainOrder {
                 #expect(ids.keys.contains { ids[$0] == domain && entries[$0]?.sensitive == false }, "\(name): an ordinary \(domain.rawValue) entry")
             }
             // The rest is a version 2 household's makeup, in version 2's range.

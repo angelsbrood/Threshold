@@ -8,7 +8,7 @@ import Testing
 /// milestone 4's conventions as code.
 @Suite("The frame spec and its labels")
 struct FrameSpecTests {
-    static let line = EvalSet.OrderLine.init(product:size:quantity:)
+    static let line = FrameOrder.Line.init(product:size:quantity:)
 
     /// Milestone 4's briefs, as orders: its wording is the development spec's first.
     static let m4Orders: [FrameOrder] = [

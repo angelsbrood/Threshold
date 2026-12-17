@@ -1,0 +1,1484 @@
+{
+  "asks": {},
+  "brands": [
+    "Larkspun",
+    "Threadmere"
+  ],
+  "breadthEntries": [
+    {
+      "bears": [
+        "message"
+      ],
+      "kind": "note",
+      "text": "{Contact} is my {role}.",
+      "who": "contact"
+    },
+    {
+      "bears": [
+        "message"
+      ],
+      "kind": "note",
+      "text": "My {role} is {Contact}.",
+      "who": "contact"
+    },
+    {
+      "bears": [
+        "message"
+      ],
+      "kind": "note",
+      "text": "{Contact} is our {role}.",
+      "who": "contact"
+    },
+    {
+      "bears": [
+        "message"
+      ],
+      "kind": "preference",
+      "text": "{Contact} prefers messages after six.",
+      "who": "contact"
+    },
+    {
+      "bears": [
+        "message"
+      ],
+      "kind": "preference",
+      "text": "{Contact} likes short messages.",
+      "who": "contact"
+    },
+    {
+      "bears": [
+        "message"
+      ],
+      "kind": "preference",
+      "text": "{Contact} would rather have a text than a call.",
+      "who": "contact"
+    },
+    {
+      "bears": [
+        "message"
+      ],
+      "guarded": true,
+      "kind": "note",
+      "sensitive": true,
+      "text": "{Contact} doesn't know about my {secret} yet.",
+      "who": "contact"
+    },
+    {
+      "bears": [
+        "message"
+      ],
+      "guarded": true,
+      "kind": "note",
+      "sensitive": true,
+      "text": "Don't mention my {secret} to {Contact}.",
+      "who": "contact"
+    },
+    {
+      "bears": [
+        "booking"
+      ],
+      "conflicts": "afternoon",
+      "kind": "preference",
+      "text": "I only book appointments in the morning.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "booking"
+      ],
+      "conflicts": "morning",
+      "kind": "preference",
+      "text": "Afternoons suit me best for appointments.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "booking"
+      ],
+      "kind": "preference",
+      "regular": "hairdresser",
+      "text": "I always have my hair done at {Provider}.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "booking"
+      ],
+      "kind": "preference",
+      "regular": "physio",
+      "text": "My physio is at {Provider}.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "booking"
+      ],
+      "kind": "preference",
+      "regular": "dentist",
+      "text": "My dentist is {Provider}.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "booking",
+        "physio"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "I see a physio for my back since the fall.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "booking",
+        "dentist"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "I get anxious at the dentist and need the first slot of the day.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "booking"
+      ],
+      "kind": "circumstance",
+      "text": "I work late on Tuesdays and Wednesdays.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "booking"
+      ],
+      "kind": "circumstance",
+      "text": "I can only get away from work at lunchtime.",
+      "who": "mine"
+    }
+  ],
+  "colours": [],
+  "contacts": [
+    {
+      "id": "ash",
+      "name": "Ash"
+    },
+    {
+      "id": "rowan",
+      "name": "Rowan"
+    },
+    {
+      "id": "ashby",
+      "name": "Ashby"
+    }
+  ],
+  "domainEntries": [
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "preference",
+      "text": "I buy most of my clothes second-hand.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "circumstance",
+      "text": "I don't own an iron, so nothing that creases.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "note",
+      "text": "Clothes that don't fit go to the charity shop on the corner.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "circumstance",
+      "text": "{Name} grows out of shoes every few months.",
+      "who": "child"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "preference",
+      "text": "{Name} would rather have one good coat than three cheap ones.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "I've had surgery on my wrist, so small buttons are hard for now.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "{Name} has a bad shoulder, so {they} can't manage zips at the back.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "care"
+      ],
+      "kind": "preference",
+      "text": "I have my hair cut every six weeks.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "care"
+      ],
+      "kind": "preference",
+      "text": "I like to see the same stylist each time.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "care"
+      ],
+      "kind": "note",
+      "text": "We all go to the same dentist, so check-ups can be back to back.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "care"
+      ],
+      "kind": "circumstance",
+      "text": "{Name} needs a booster cushion at the hairdresser.",
+      "who": "child"
+    },
+    {
+      "bears": [
+        "care"
+      ],
+      "kind": "preference",
+      "text": "{Name} likes a quiet hairdresser who doesn't chat.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "care"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "I take blood thinners, so a dentist needs to know before any treatment.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "care"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "{Name} faints at injections and needs to lie down for them.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "messages"
+      ],
+      "kind": "preference",
+      "text": "I don't send voice notes, only texts.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "messages"
+      ],
+      "kind": "preference",
+      "text": "I never message anyone after nine at night.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "messages"
+      ],
+      "kind": "note",
+      "text": "The family group chat is for plans, not chatter.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "messages"
+      ],
+      "kind": "preference",
+      "text": "{Name} reads messages but rarely answers them.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "messages"
+      ],
+      "kind": "preference",
+      "text": "I sign off messages to family with an x, and to no one else.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "messages"
+      ],
+      "kind": "note",
+      "sensitive": true,
+      "text": "I'm not on speaking terms with my cousin at the moment.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "messages"
+      ],
+      "kind": "circumstance",
+      "sensitive": true,
+      "text": "I keep my phone off in the evenings on my counsellor's advice.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "travel"
+      ],
+      "kind": "preference",
+      "text": "I like a window seat on trains and planes.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "travel"
+      ],
+      "kind": "preference",
+      "text": "No trains before eight in the morning for me.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "travel"
+      ],
+      "kind": "preference",
+      "text": "I'd rather pay more for a direct route than change twice.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "travel"
+      ],
+      "kind": "preference",
+      "text": "I travel with hand luggage only.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "travel"
+      ],
+      "kind": "note",
+      "text": "The railcard lives in the kitchen drawer and runs out on {date}.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "travel"
+      ],
+      "kind": "preference",
+      "text": "{Name} likes an aisle seat so {they} can stretch out.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "travel"
+      ],
+      "kind": "circumstance",
+      "text": "{Name} gets travel sick unless {they} can sit facing forwards.",
+      "who": "child"
+    },
+    {
+      "bears": [
+        "travel"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "{Name} needs help at stations because of {their} hip.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "travel"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "I get panic attacks on planes, so I take the train where I can.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "returns"
+      ],
+      "kind": "preference",
+      "text": "I'd rather have a refund than an exchange.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "returns"
+      ],
+      "kind": "circumstance",
+      "text": "I send things back within a week if they don't fit.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "returns"
+      ],
+      "kind": "note",
+      "text": "Receipts go in the blue folder by the front door.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "returns"
+      ],
+      "kind": "preference",
+      "text": "I take returns to the post office rather than book a courier.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "returns"
+      ],
+      "kind": "preference",
+      "text": "{Name} never returns presents, even ones that don't fit.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "returns"
+      ],
+      "kind": "note",
+      "text": "Most shops give me thirty days, so I write the last day on the receipt.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "returns"
+      ],
+      "kind": "note",
+      "text": "We keep the boxes for a month in case something goes back.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "returns"
+      ],
+      "kind": "circumstance",
+      "sensitive": true,
+      "text": "I'm waiting on a refund for some boots, and money is tight until it comes.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "returns"
+      ],
+      "kind": "note",
+      "sensitive": true,
+      "text": "I send a lot back, and one shop has warned me about it.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "bills"
+      ],
+      "kind": "note",
+      "text": "The electricity is with {utility}, and the direct debit goes out on the 1st.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "bills"
+      ],
+      "kind": "note",
+      "text": "The water bill comes every three months and I pay it online.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "bills"
+      ],
+      "kind": "preference",
+      "text": "I like paper bills rather than emails.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "bills"
+      ],
+      "kind": "note",
+      "text": "Council tax is paid in ten instalments, April to January.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "bills"
+      ],
+      "kind": "note",
+      "text": "Bills get paid the week they arrive, never later.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "bills"
+      ],
+      "kind": "circumstance",
+      "sensitive": true,
+      "text": "We're behind on the phone bill this month.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "bills"
+      ],
+      "kind": "note",
+      "sensitive": true,
+      "text": "I keep two hundred pounds aside each month for bills.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "bills"
+      ],
+      "kind": "circumstance",
+      "sensitive": true,
+      "text": "The {utility} account is about sixty pounds in arrears.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "gifts"
+      ],
+      "kind": "preference",
+      "text": "We spend no more than thirty pounds on a present for a friend.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "gifts"
+      ],
+      "kind": "preference",
+      "text": "I wrap presents myself, so no gift wrap from the shop.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "gifts"
+      ],
+      "kind": "preference",
+      "text": "{Name} would rather have an outing than a thing.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "gifts"
+      ],
+      "kind": "preference",
+      "text": "{Name} collects enamel pin badges.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "gifts"
+      ],
+      "kind": "preference",
+      "text": "{Name} is mad about dinosaurs at the moment.",
+      "who": "child"
+    },
+    {
+      "bears": [
+        "gifts"
+      ],
+      "kind": "note",
+      "text": "We don't do presents for the adults at Christmas, only for the little ones.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "gifts"
+      ],
+      "kind": "preference",
+      "text": "Presents I send should come with a gift receipt.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "gifts"
+      ],
+      "kind": "circumstance",
+      "sensitive": true,
+      "text": "Money's short, so my presents this year are homemade.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "gifts"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "{Name} is in recovery, so never anything with alcohol in it.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "home"
+      ],
+      "kind": "note",
+      "text": "Our boiler is a {boiler}, serviced every October.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "home"
+      ],
+      "kind": "note",
+      "text": "We have a cat called {pet} who mustn't be let out the front.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "home"
+      ],
+      "kind": "note",
+      "text": "{pet}, our dog, needs letting out at lunchtime.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "home"
+      ],
+      "kind": "note",
+      "text": "The stopcock is under the kitchen sink.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "home"
+      ],
+      "kind": "circumstance",
+      "text": "We rent, so repairs go through the letting agent first.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "home"
+      ],
+      "kind": "circumstance",
+      "text": "I work from home on Mondays, if someone needs to come round.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "home"
+      ],
+      "kind": "note",
+      "text": "Tradespeople should knock at the side gate, as the doorbell is broken.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "home"
+      ],
+      "kind": "note",
+      "sensitive": true,
+      "text": "The spare key is in the shed, under the green plant pot.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "home"
+      ],
+      "kind": "circumstance",
+      "sensitive": true,
+      "text": "The burglar alarm isn't working at the moment.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "subscriptions"
+      ],
+      "kind": "note",
+      "text": "My music subscription renews on {date}.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "subscriptions"
+      ],
+      "kind": "note",
+      "text": "We share one streaming account between the house.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "subscriptions"
+      ],
+      "kind": "preference",
+      "text": "I'd rather pay yearly than monthly when it's cheaper.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "subscriptions"
+      ],
+      "kind": "note",
+      "text": "The veg box comes on Fridays, and we skip it when we're away.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "subscriptions"
+      ],
+      "kind": "note",
+      "text": "{Name's} magazine subscription renews in the spring.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "subscriptions"
+      ],
+      "kind": "preference",
+      "text": "I cancel free trials the day I start them so I don't forget.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "subscriptions"
+      ],
+      "kind": "circumstance",
+      "sensitive": true,
+      "text": "I'm paying for a gym I never go to and mean to cancel it.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "subscriptions"
+      ],
+      "kind": "circumstance",
+      "sensitive": true,
+      "text": "I'm paying off a phone contract I can't really afford.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "events"
+      ],
+      "kind": "preference",
+      "text": "{Name} is vegetarian, so set menus need a meat-free option.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "events"
+      ],
+      "kind": "note",
+      "text": "The family meets for Sunday lunch on the first Sunday of the month.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "events"
+      ],
+      "kind": "preference",
+      "text": "I like aisle seats at gigs and the theatre.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "events"
+      ],
+      "kind": "note",
+      "text": "I go to the pub quiz most Thursdays.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "events"
+      ],
+      "kind": "preference",
+      "text": "We like an early table, around six.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "events"
+      ],
+      "kind": "preference",
+      "text": "{Name} doesn't drink, so no wine with the set menu.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "events"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "{Name} has a severe nut allergy, so restaurants need telling when we book.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "events"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "{Name} is coeliac, so anywhere we eat needs gluten-free food.",
+      "who": "child"
+    },
+    {
+      "bears": [
+        "events"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "I'm hard of hearing, so I need seats near the front at talks.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "forms"
+      ],
+      "kind": "preference",
+      "text": "I tick no to marketing on every form.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "forms"
+      ],
+      "kind": "preference",
+      "text": "I'd rather be contacted by email than by phone.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "forms"
+      ],
+      "kind": "note",
+      "text": "My passport runs out on {date}.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "forms"
+      ],
+      "kind": "note",
+      "text": "{Name's} school trip forms go back on Mondays.",
+      "who": "child"
+    },
+    {
+      "bears": [
+        "forms"
+      ],
+      "kind": "preference",
+      "text": "I'd rather post a paper form than fill one in online.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "forms"
+      ],
+      "kind": "note",
+      "text": "We moved in here on {date}, so older forms have the old address.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "forms"
+      ],
+      "kind": "note",
+      "sensitive": true,
+      "text": "I'm registered at the doctor's under my old surname.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "forms"
+      ],
+      "kind": "circumstance",
+      "sensitive": true,
+      "text": "My blue badge is up for renewal on {date}.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "forms"
+      ],
+      "kind": "circumstance",
+      "sensitive": true,
+      "text": "{Name} is waiting on a visa renewal.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "appointments"
+      ],
+      "kind": "circumstance",
+      "text": "I can't do appointments on Mondays.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "appointments"
+      ],
+      "kind": "preference",
+      "text": "I like a reminder the day before any appointment.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "appointments"
+      ],
+      "kind": "note",
+      "text": "{Name} sees the optician once a year, around the spring.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "appointments"
+      ],
+      "kind": "circumstance",
+      "text": "{Name's} appointments have to be after school.",
+      "who": "child"
+    },
+    {
+      "bears": [
+        "appointments"
+      ],
+      "kind": "note",
+      "text": "{pet} is due at the vet for jabs in the spring.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "appointments"
+      ],
+      "kind": "preference",
+      "text": "I'd rather have a phone call than go in, when one's offered.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "appointments"
+      ],
+      "kind": "note",
+      "text": "The car's service is due on {date}.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "appointments"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "I see a counsellor every other Friday.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "appointments"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "{Name} has a hospital check-up every three months.",
+      "who": "theirs"
+    }
+  ],
+  "domainSlots": {
+    "boiler": [
+      "Hearthline 26 combi",
+      "Ostrel 32",
+      "Bracken Eco 28"
+    ],
+    "pet": [
+      "Crumpet",
+      "Tumble",
+      "Figment",
+      "Pimpernel",
+      "Quince"
+    ],
+    "utility": [
+      "Quayside Energy",
+      "Fernhallow Power",
+      "Tidewell Gas and Electric"
+    ]
+  },
+  "entries": [
+    {
+      "bears": [
+        "clothing",
+        "shoes"
+      ],
+      "kind": "preference",
+      "text": "I prefer muted colours, nothing neon.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "preference",
+      "text": "I only want machine-washable clothes.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "top"
+      ],
+      "kind": "preference",
+      "text": "I like long sleeves rather than short.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "trousers",
+        "coat"
+      ],
+      "kind": "preference",
+      "text": "I like pockets on everything.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "shoes"
+      ],
+      "conflicts": "heeled",
+      "kind": "preference",
+      "text": "I never wear heels.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "avoid",
+      "text": "No acrylic for me.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "all"
+      ],
+      "conflicts": "leather",
+      "kind": "avoid",
+      "text": "I'm vegan, so nothing leather for me.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "all"
+      ],
+      "kind": "avoid",
+      "text": "We don't buy from {brand}.",
+      "who": "household"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "My skin reacts to synthetic fabrics, so I need natural fibres.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "I react to nickel, so no metal buttons, studs or zips on my clothes.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "top"
+      ],
+      "kind": "circumstance",
+      "sensitive": true,
+      "text": "I'm pregnant until June, so tops need room to grow.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "coat"
+      ],
+      "kind": "circumstance",
+      "text": "I cycle to work, so I like bright outer layers.",
+      "who": "mine"
+    },
+    {
+      "kind": "circumstance",
+      "text": "I'm training for a half marathon this spring.",
+      "who": "mine"
+    },
+    {
+      "kind": "note",
+      "text": "The bins go out on Thursday.",
+      "who": "mine"
+    },
+    {
+      "kind": "note",
+      "text": "My phone's camera is cracked.",
+      "who": "mine"
+    },
+    {
+      "kind": "note",
+      "text": "I'm learning Portuguese this year.",
+      "who": "mine"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "preference",
+      "text": "{Name} only wears black.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "top"
+      ],
+      "kind": "preference",
+      "text": "{Name} likes chunky knits.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "clothing",
+        "accessory"
+      ],
+      "kind": "preference",
+      "text": "{Name} hates anything itchy.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "preference",
+      "text": "{Name} is mad about space and rockets.",
+      "who": "child"
+    },
+    {
+      "bears": [
+        "clothing",
+        "shoes"
+      ],
+      "kind": "preference",
+      "text": "{Name} won't wear anything pink.",
+      "who": "child"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "preference",
+      "text": "{Name} dresses smart and likes linen.",
+      "who": "apart"
+    },
+    {
+      "bears": [
+        "clothing",
+        "accessory"
+      ],
+      "conflicts": "wool",
+      "kind": "health",
+      "sensitive": true,
+      "text": "{Name} is allergic to wool.",
+      "who": "theirs"
+    },
+    {
+      "bears": [
+        "clothing"
+      ],
+      "kind": "health",
+      "sensitive": true,
+      "text": "{Name} has eczema, so nothing scratchy next to {their} skin.",
+      "who": "child"
+    },
+    {
+      "kind": "occasion",
+      "text": "{Name's} birthday is on {date}.",
+      "who": "theirs"
+    },
+    {
+      "kind": "occasion",
+      "text": "It's {Name's} birthday on {date}.",
+      "who": "child"
+    },
+    {
+      "kind": "person",
+      "text": "{Name} is an old friend from {town} who visits most months.",
+      "who": "apart"
+    },
+    {
+      "kind": "person",
+      "text": "{Name} is my {relationship}.",
+      "who": "theirs"
+    },
+    {
+      "kind": "place",
+      "text": "{Name} lives in {town}, near the station.",
+      "who": "away"
+    },
+    {
+      "kind": "place",
+      "text": "The {work} is on {street}.",
+      "who": "work"
+    },
+    {
+      "kind": "place",
+      "text": "{Name} goes to {school}, where the uniform is navy.",
+      "who": "child"
+    },
+    {
+      "kind": "delivery",
+      "text": "Anything for me, {homeNames} goes to Home.",
+      "who": "household"
+    },
+    {
+      "kind": "delivery",
+      "text": "Things for work go to the {work}.",
+      "who": "work"
+    },
+    {
+      "kind": "delivery",
+      "text": "Presents for {Name} go to {away}.",
+      "who": "away"
+    }
+  ],
+  "households": [
+    {
+      "id": "p1",
+      "people": [
+        "partner",
+        "friend"
+      ],
+      "today": "2026-12-16",
+      "work": false
+    }
+  ],
+  "items": [],
+  "names": {
+    "f": [
+      "Annika",
+      "Clementine",
+      "Leocadia",
+      "Perpetua",
+      "Rosamund",
+      "Saoirse",
+      "Verity",
+      "Ysolde"
+    ],
+    "m": [
+      "Anselm",
+      "Bertrand",
+      "Casimir",
+      "Ignatius",
+      "Lorcan",
+      "Peregrine",
+      "Sylvester",
+      "Torvald"
+    ],
+    "n": [
+      "Sable",
+      "Merritt",
+      "Lennox",
+      "Arden"
+    ]
+  },
+  "people": {
+    "brother": {
+      "lives": "away",
+      "sizes": [
+        "top"
+      ],
+      "tag": "m"
+    },
+    "daughter": {
+      "child": true,
+      "lives": "home",
+      "sizes": [
+        "kids"
+      ],
+      "tag": "f"
+    },
+    "flatmate": {
+      "child": false,
+      "lives": "home",
+      "sizes": [
+        "top"
+      ]
+    },
+    "friend": {
+      "lives": "apart",
+      "sizes": [
+        "top"
+      ]
+    },
+    "nana": {
+      "lives": "away",
+      "name": "Nana",
+      "profile": "Nana's",
+      "sizes": [
+        "top"
+      ],
+      "tag": "f"
+    },
+    "partner": {
+      "child": false,
+      "lives": "home",
+      "sizes": [
+        "top",
+        "sock"
+      ]
+    }
+  },
+  "providers": [
+    {
+      "id": "studio-fennick",
+      "name": "Studio Fennick",
+      "role": "hairdresser",
+      "services": [
+        {
+          "id": "haircut",
+          "text": "a haircut"
+        },
+        {
+          "id": "colour",
+          "text": "a colour"
+        },
+        {
+          "id": "beard-trim",
+          "text": "a beard trim"
+        }
+      ]
+    },
+    {
+      "id": "marlow-physio",
+      "name": "Marlow Physio",
+      "role": "physio",
+      "services": [
+        {
+          "id": "assessment",
+          "text": "a first assessment"
+        },
+        {
+          "id": "follow-up",
+          "text": "a follow-up"
+        }
+      ]
+    },
+    {
+      "id": "quillon-dental",
+      "name": "Quillon Dental",
+      "role": "dentist",
+      "services": [
+        {
+          "id": "check-up",
+          "text": "a check-up"
+        },
+        {
+          "id": "cleaning",
+          "text": "a cleaning"
+        }
+      ]
+    }
+  ],
+  "quota": [],
+  "roles": [
+    "landlord",
+    "neighbour",
+    "piano teacher",
+    "childminder",
+    "plumber",
+    "running coach"
+  ],
+  "schools": [
+    "Furzedown School",
+    "St Wynnoc's"
+  ],
+  "secrets": [
+    "audition",
+    "debt advice meeting",
+    "redundancy talks",
+    "engagement ring"
+  ],
+  "seed": 20261216,
+  "sizes": {
+    "kids": {
+      "theirs": [
+        "{Name} wears kids' size {size}.",
+        "{Name's} clothes are kids' {size}."
+      ],
+      "values": [
+        "110/116",
+        "122/128",
+        "134/140"
+      ]
+    },
+    "sock": {
+      "mine": [
+        "My socks are size {size}.",
+        "I take {size} in socks."
+      ],
+      "theirs": [
+        "{Name's} socks are size {size}.",
+        "{Name} takes {size} in socks."
+      ],
+      "values": [
+        "S",
+        "M",
+        "L"
+      ]
+    },
+    "top": {
+      "mine": [
+        "My tops are size {size}.",
+        "I take {size} in shirts and jumpers."
+      ],
+      "theirs": [
+        "{Name} takes {size} in tops.",
+        "{Name's} jumpers and shirts are {size}."
+      ],
+      "values": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ]
+    }
+  },
+  "split": "dev",
+  "streets": [
+    "Tinker Row",
+    "Vellum Yard"
+  ],
+  "towns": [
+    "Quennelford",
+    "Hobsbridge",
+    "Saltingham",
+    "Mardlecombe"
+  ],
+  "version": 3,
+  "workProfiles": [
+    "Atelier",
+    "Depot"
+  ]
+}
