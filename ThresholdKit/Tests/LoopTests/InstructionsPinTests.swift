@@ -10,8 +10,10 @@ import Testing
 @Suite("The provider's instructions, pinned")
 struct InstructionsPinTests {
     /// The standard instructions at the room's screen, 1280 × 800: from milestone 9 (audit line
-    /// O18) the details filled in from the phone are the site's, not a checkout's.
-    static let instructions = "df274e65657d686d84db69c9a824af33b887c8d783760961fe3a731d5462cc6a"
+    /// O18) the details filled in from the phone are the site's, not a checkout's; from C3's
+    /// check of offered options (the planner, 2026-12-17) an option chosen by Threshold was
+    /// checked against what the person decided, so the agent selects it without reading it.
+    static let instructions = "7c820fec594bd90e14a7c1b5b3b61326af8d60c282d2e145b953c8c1ab73657a"
     /// What the provider is told of a task that starts at a page, as at b7c406b.
     static let brief = "8b4a0126b735759d8c3dab48a34c1cd6a6aae22f01888a88641363970ed3c463"
 

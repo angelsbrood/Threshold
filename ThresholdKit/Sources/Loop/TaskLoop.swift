@@ -147,6 +147,7 @@ public enum TaskLoop {
         Take exactly one action each turn. When the task is done, or can't be done, answer in one short sentence instead of taking an action. \
         Never type personal information, real or invented: no name, email address, phone number, address, date of birth or card. \
         The details the site asks the person for when they commit are filled in after you, from the person's phone. \
+        An option marked "chosen by Threshold" was chosen from what the person decided and checked against it: select it and go on without reading it, and don't check it again on the pages after it. \
         If a page asks for personal information, or asks you to sign in or create an account, before you can go on, type nothing into it: \
         stop, and answer with what the page asks for.
         """

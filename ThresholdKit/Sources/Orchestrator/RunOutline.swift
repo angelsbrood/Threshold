@@ -386,8 +386,14 @@ final class RunChooser {
     }
 
     func pick(ask: String, _ choice: OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
+        try await choose(ask: ask, question: choice.heading, options: choice.options).map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
+    }
+
+    /// The option picked at C3's bar, by its place, or nil: a choice's, or the decided fact a free
+    /// field asks for (milestone 9, C3), on the same wire.
+    func choose(ask: String, question: String, options: [String]) async throws -> Int? {
         asked += 1
-        return try await chooser.choose(ask: ask, question: choice.heading, options: choice.options).picked.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
+        return try await chooser.choose(ask: ask, question: question, options: options).picked
     }
 
     func close() {
@@ -594,9 +600,10 @@ extension OutlineHandlers.Deciders {
             }
         }
         if let value {
-            deciders.value = { kind, field in
-                let made = try await value(kind, field)
-                if let made { decided(DecidedLine(kind, value: made)) }
+            // A bounded count's pick is told by the pick's own report, above.
+            deciders.value = { kind, field, label in
+                let made = try await value(kind, field, label)
+                if case .fill(let words)? = made { decided(DecidedLine(kind, value: words)) }
                 return made
             }
         }

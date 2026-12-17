@@ -1,0 +1,240 @@
+import Fields
+import Foundation
+import Local
+import MockKit
+import Outline
+import Outlined
+
+/// Threshold's check of the options a page offers against what the person decided (milestone 9,
+/// C3; the planner, 2026-12-17), on Threshold's side of the outline, where the page's real values
+/// are and the agent's list of words doesn't reach (decision 9: digits never). Each option is
+/// typed by the site's own records, as the facts it alone would put in the commitment's record:
+/// a slot's time, an item's name and address, a service's name and price, a form question's
+/// answer. The decided facts are paired with those facts once for the group, by B3's pairing, and
+/// each option is checked by the rule: by code for every type, a text or a party by meaning when
+/// its words differ, judged in one request for the group. One option that holds is marked chosen;
+/// several go to C3's choice path; none stops the run, naming the decided fact by its label and
+/// relation. Options the records don't type, or that nothing decided compares with, go on as
+/// before. A new domain needs no code here: the template's sources are its own data.
+@MainActor
+final class OfferedCheck {
+    let decided: [DecidedFact]
+    let pairer: any Pairer
+    let spec: KitSpec
+    /// The site's calendar as it runs: a slot's stated time is read on it.
+    let calendar: KitCalendar
+    /// The groups checked, and the requests they made of the pairing.
+    private(set) var checked = 0
+    private(set) var asked = 0
+
+    init(decided: [DecidedFact], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar) {
+        self.decided = decided
+        self.pairer = pairer
+        self.spec = spec
+        self.calendar = calendar
+    }
+
+    func check(_ choice: OutlineHandlers.Choice) async throws -> OutlineHandlers.Offered {
+        guard !decided.isEmpty, let facts = Self.typed(choice, spec: spec, calendar: calendar) else { return .unchecked }
+        checked += 1
+        asked += 1
+        let held = Self.labels(facts)
+        let scores = try await pairer.pair(decided, held: held)
+        let pairs = Self.pairs(decided, held: held, scores: scores)
+        guard !pairs.isEmpty else { return .unchecked }
+        var outcomes: [[Rule.Outcome?]] = facts.map { option in
+            pairs.map { pair in option.first { $0.label == pair.label }.map { Rule.check(decided[pair.decided], against: $0.value) } }
+        }
+        var differing: [(option: Int, pair: Int)] = []
+        for option in outcomes.indices {
+            for pair in pairs.indices where outcomes[option][pair] == .textDiffers { differing.append((option, pair)) }
+        }
+        if !differing.isEmpty {
+            asked += 1
+            let same = try await pairer.same(differing.map { at in
+                (decided: decided[pairs[at.pair].decided], held: facts[at.option].first { $0.label == pairs[at.pair].label }!)
+            })
+            for ((option, pair), score) in zip(differing, same) { outcomes[option][pair] = score > RuleCheck.pairLine ? .holds : .fails }
+        }
+        return Self.verdict(outcomes, pairs: pairs.map { decided[$0.decided] })
+    }
+
+    /// Each option's facts as the site's records type them, or nil when they don't type every
+    /// option, or one types to nothing the record holds.
+    static func typed(_ choice: OutlineHandlers.Choice, spec: KitSpec, calendar: KitCalendar) -> [[Fact]]? {
+        let question = spec.questions.first { $0.style == .choice && $0.choices == choice.options }
+        var all: [[Fact]] = []
+        for place in choice.options.indices {
+            let target = choice.targets.indices.contains(place) ? choice.targets[place] : nil
+            let option: KitOffered
+            if let when = choice.whens.indices.contains(place) ? choice.whens[place] : nil, let time = calendar.time(stated: when) {
+                option = .time(time)
+            } else if let target, let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }) {
+                option = .item(item)
+            } else if let target, let found = Self.service(target, spec: spec) {
+                option = .service(found.item, found.service)
+            } else if let question {
+                option = .answer(question, choice.options[place])
+            } else {
+                return nil
+            }
+            let facts = spec.offered(option, calendar: calendar)
+            guard !facts.isEmpty else { return nil }
+            all.append(facts)
+        }
+        return all.isEmpty ? nil : all
+    }
+
+    /// The item and service a link to a service's times is for.
+    static func service(_ target: String, spec: KitSpec) -> (item: KitItem, service: KitService)? {
+        for item in spec.items {
+            for service in item.services ?? [] where spec.path(.slots, item: item.id, service: service.id) == target { return (item, service) }
+        }
+        return nil
+    }
+
+    /// The group's facts by label, each label once, from the first option that has it: what the
+    /// decided facts are paired with.
+    static func labels(_ facts: [[Fact]]) -> [Fact] {
+        var seen = Set<String>()
+        return facts.flatMap { $0 }.filter { seen.insert($0.label).inserted }
+    }
+
+    /// Each decided fact with the label it pairs with, above the pairing's line and among the
+    /// labels whose values the rule can compare with it; those that pair with none are left out.
+    static func pairs(_ decided: [DecidedFact], held: [Fact], scores: [[Double]]) -> [(decided: Int, label: String)] {
+        decided.indices.compactMap { index in
+            let row = scores.indices.contains(index) ? scores[index] : []
+            let candidates = row.indices.filter { $0 < held.count && Rule.check(decided[index], against: held[$0].value) != .incomparable }
+            guard let best = candidates.max(by: { row[$0] < row[$1] }), row[best] > RuleCheck.pairLine else { return nil }
+            return (index, held[best].label)
+        }
+    }
+
+    /// The verdict from each option's outcome against each paired decided fact (nil: the option
+    /// holds no fact of that label, so it doesn't hold): one, several or none holds; none names
+    /// the first decided fact no option meets, else the first.
+    static func verdict(_ outcomes: [[Rule.Outcome?]], pairs: [DecidedFact]) -> OutlineHandlers.Offered {
+        let holding = outcomes.indices.filter { option in outcomes[option].allSatisfy { $0 == .holds } }
+        switch holding.count {
+        case 1: return .one(holding[0])
+        case 0:
+            let named = pairs.indices.first { pair in !outcomes.contains { $0[pair] == .holds } } ?? 0
+            return .none(Self.named(pairs[named]))
+        default: return .several(holding)
+        }
+    }
+
+    /// A decided fact as a stop names it: its label and relation, never a value (the plan's B4).
+    nonisolated static func named(_ fact: DecidedFact) -> String {
+        "\(fact.label) \(fact.relation.symbol)"
+    }
+}
+
+/// The value decider for a free field on an outline (milestone 9, C3; the planner, 2026-12-17):
+/// the decided fact for the field is the one the local layer's OptionChooser picks, its question
+/// the field's label as the page writes it, on Threshold's side, its options the decided facts'
+/// labels, and none, at C3's bar (at least 0.5 and above none, so two close scores are none, not
+/// a guess). Then by code: "=" with one value of a type the field takes fills it; a count bounded
+/// at most, within or one of a few goes down the choice path; anything else stops, naming the
+/// decided fact's label and relation and the field's type. A new domain needs no code here.
+enum FreeFields {
+    /// The most options a bounded count sends down the choice path.
+    static let most = 20
+
+    static func decider(decided: [DecidedFact], ask: String, chooser: RunChooser, zone: TimeZone)
+        -> @MainActor (OutlineHandlers.Kind, OutlineFieldKind, String) async throws -> OutlineHandlers.FreeValue? {
+        { _, field, label in
+            guard !decided.isEmpty else { return nil }
+            guard let index = try await chooser.choose(ask: ask, question: label, options: decided.map(\.label)), decided.indices.contains(index) else {
+                throw OutlineHandlers.Stop(description: "no decided fact pairs with the \(words(field)) field the agent can't fill")
+            }
+            return try value(decided[index], field: field, zone: zone)
+        }
+    }
+
+    /// What `fact` gives a field of `field`'s kind, or the stop that ends the run.
+    static func value(_ fact: DecidedFact, field: OutlineFieldKind, zone: TimeZone) throws -> OutlineHandlers.FreeValue {
+        func stop() -> OutlineHandlers.Stop {
+            OutlineHandlers.Stop(description: "the decided \(OfferedCheck.named(fact)) isn't a value Threshold fills in the \(words(field)) field")
+        }
+        if fact.relation == .equal, fact.values.count == 1, let words = filled(fact.values[0], field: field, zone: zone) {
+            return .fill(words)
+        }
+        guard field == .number, let options = bounded(fact) else { throw stop() }
+        return .choose(options)
+    }
+
+    /// A bounded count's options, in order: at most n from 1, within two counts, one of a few;
+    /// nil for an open bound, one too wide, or any other type.
+    static func bounded(_ fact: DecidedFact) -> [String]? {
+        let counts = fact.values.compactMap { value -> Int? in if case .held(.count(let count)) = value { count } else { nil } }
+        guard counts.count == fact.values.count, !counts.isEmpty else { return nil }
+        let options: [Int]
+        switch fact.relation {
+        case .atMost where counts.count == 1 && counts[0] >= 1: options = Array(1...counts[0])
+        case .within where counts.count == 2 && 0 <= counts[0] && counts[0] <= counts[1]: options = Array(counts[0]...counts[1])
+        case .oneOf: options = counts
+        default: return nil
+        }
+        guard (2...most).contains(options.count) else { return nil }
+        return options.map(String.init)
+    }
+
+    /// One decided value as a field of `field`'s kind takes it, by code: a count, a number, an
+    /// amount or a quantity's number in a number field; a day in a date field; a time of day in a
+    /// time field. Nil when the field takes no value of its type.
+    static func filled(_ value: DecidedFact.Value, field: OutlineFieldKind, zone: TimeZone) -> String? {
+        switch (field, value) {
+        case (.number, .held(.count(let count))): return "\(count)"
+        case (.number, .held(.number(let number))): return plain(number)
+        case (.number, .held(.quantity(let number, _))): return plain(number)
+        case (.number, .held(.money(let money))): return amount(money)
+        case (.date, .held(.date(let day))): return String(format: "%04d-%02d-%02d", day.year, day.month, day.day)
+        case (.date, .held(.time(let instant, let named))): return stated(instant, zone: TimeZone(identifier: named) ?? zone, format: "yyyy-MM-dd")
+        case (.time, .clock(let clock)): return String(format: "%02d:%02d", clock.minutes / 60, clock.minutes % 60)
+        case (.time, .held(.time(let instant, let named))): return stated(instant, zone: TimeZone(identifier: named) ?? zone, format: "HH:mm")
+        default: return nil
+        }
+    }
+
+    static func plain(_ number: Decimal) -> String {
+        NSDecimalNumber(decimal: number).description(withLocale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    /// An amount as a form's field takes it: its currency's digits after the point, no symbol.
+    static func amount(_ money: Money) -> String {
+        let format = NumberFormatter()
+        format.numberStyle = .currency
+        format.currencyCode = money.currency
+        let digits = format.maximumFractionDigits
+        let plain = NumberFormatter()
+        plain.locale = Locale(identifier: "en_US_POSIX")
+        plain.numberStyle = .decimal
+        plain.usesGroupingSeparator = false
+        plain.minimumFractionDigits = digits
+        plain.maximumFractionDigits = digits
+        let number = Decimal(money.minorUnits) / pow(Decimal(10), digits)
+        return plain.string(from: number as NSDecimalNumber) ?? "\(number)"
+    }
+
+    static func stated(_ instant: Date, zone: TimeZone, format: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = zone
+        formatter.dateFormat = format
+        return formatter.string(from: instant)
+    }
+
+    static func words(_ field: OutlineFieldKind) -> String {
+        switch field {
+        case .number: "number"
+        case .date: "date"
+        case .time: "time"
+        case .text: "text"
+        case .choice: "choice"
+        case .file: "file"
+        }
+    }
+}

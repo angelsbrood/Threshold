@@ -675,6 +675,8 @@ public enum Orchestrator {
             var signIn: RunSignIn?
             // The cinema's showtimes, when the person picks one on the phone (C6).
             var showtimes: RunShowtimes?
+            // Threshold's check of offered options against the decided facts (milestone 9, C3).
+            var offered: OfferedCheck?
             if let executors = options.executors {
                 executor = try executors(ExecutorRequest(engine: options.execution, folder: out, standIn: standIn))
             } else if case .local(let model) = options.execution {
@@ -716,6 +718,17 @@ public enum Orchestrator {
                 showtimes = made
                 let decided = outlineDeciders?.pick
                 outlineDeciders?.pick = made.wrapping(decided)
+            }
+            // On a model's run with the decided facts (milestone 9, C3; the planner, 2026-12-17):
+            // Threshold checks the options a page offers against them, on its side of the outline,
+            // and a free field takes the decided fact the local layer pairs with its label.
+            if options.outline != nil, options.execution != .scripted, outlineDeciders != nil, let facts = layer?.facts, let brief, brief.factsDecided, let site = endpoint.kit {
+                let check = OfferedCheck(decided: brief.decided, pairer: facts.pairer, spec: site.spec, calendar: site.calendar)
+                offered = check
+                outlineDeciders?.offered = { try await check.check($0) }
+                if let chooser {
+                    outlineDeciders?.value = FreeFields.decider(decided: brief.decided, ask: options.task, chooser: chooser, zone: site.calendar.timeZone)
+                }
             }
             // The site's sign-in (C3): the iPhone's sign-ins entry for it, with Face ID, or a kit
             // account's stand-in in a scripted run. None: a password field stops the run.
@@ -1139,6 +1152,10 @@ public enum Orchestrator {
                     }
                     // A cinema's showtimes (C6): to the phone once as the cinema's own rows, the
                     // pick alone back, selected on the real page, and the order made for it.
+                    if let offered {
+                        run.note("offered options checked against the decided facts (milestone 9, C3): \(offered.checked) group\(offered.checked == 1 ? "" : "s"), "
+                                 + "\(offered.asked) request\(offered.asked == 1 ? "" : "s") of the pairing")
+                    }
                     if let showtimes {
                         RunShowtimes.report(showtimes, signalled: endpoint.kit?.loggedSignals.last, into: run)
                     }

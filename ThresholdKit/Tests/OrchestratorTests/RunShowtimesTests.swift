@@ -208,7 +208,7 @@ struct RunShowtimesTests {
     func decisionsReported() async throws {
         let told = Told()
         let deciders = OutlineHandlers.Deciders(pick: { choice in OutlineHandlers.Pick(index: 1, by: .localLayer) },
-                                                value: { kind, _ in kind == .count ? " 3 " : "2026-12-18T14:00" })
+                                                value: { kind, _, _ in .fill(kind == .count ? " 3 " : "2026-12-18T14:00") })
             .reportingDecisions(typed: { choice, index in choice.heading == "Tonight" ? "typed \(index)" : nil }) { told.lines.append($0) }
         let count = OutlineHandlers.Choice(kind: .count, options: ["1", "2", "3"], whens: [nil, nil, nil], heading: "How many")
         #expect(try await deciders.pick?(count) == OutlineHandlers.Pick(index: 1, by: .localLayer))
@@ -219,8 +219,8 @@ struct RunShowtimesTests {
         _ = try await deciders.pick?(OutlineHandlers.Choice(kind: .count, options: ["one", "two"], whens: [nil, nil], heading: ""))
         #expect(told.lines.map(\.text) == ["How many: 2", "Tonight: typed 1", "Ticket: Adult", "How many: two"])
         #expect(told.lines.map(\.count) == [2, nil, nil, nil])
-        #expect(try await deciders.value?(.count, .number) == " 3 ")
-        _ = try await deciders.value?(.dateAndTime, .date)
+        #expect(try await deciders.value?(.count, .number, "How many") == .fill(" 3 "))
+        _ = try await deciders.value?(.dateAndTime, .date, "When")
         #expect(told.lines.suffix(2).map(\.text) == ["How many: 3", "When: Friday 18 December, 14:00"] && told.lines.last?.count == nil)
         // No pick, nothing told; deciders with none keep none.
         let none = OutlineHandlers.Deciders(pick: { _ in nil }).reportingDecisions { told.lines.append($0) }

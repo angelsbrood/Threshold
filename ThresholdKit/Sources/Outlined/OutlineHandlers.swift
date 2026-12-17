@@ -41,6 +41,9 @@ public final class OutlineHandlers {
         /// For a choice, a date and time or a count: its options, by index in the read; empty
         /// for a field.
         public var options: [Int]
+        /// A group of options the agent can read, found only for the offered options' check
+        /// (milestone 9, C3): marked when exactly one holds what was decided, else the agent's.
+        public var readable = false
     }
 
     /// One firing, as the outline's log keeps it: counts and kinds, never a string.
@@ -91,6 +94,28 @@ public final class OutlineHandlers {
         }
     }
 
+    /// What Threshold's check of a page's offered options against the person's decided facts
+    /// found (milestone 9, C3; the planner, 2026-12-17), on its side of the outline, where the
+    /// page's real values are: the options its records type, each checked with the rule.
+    public enum Offered: Sendable, Equatable {
+        /// Nothing decided compares with these options, or the site's records don't type them.
+        case unchecked
+        /// Exactly one holds: Threshold marks it chosen.
+        case one(Int)
+        /// Several hold, by place: C3's choice path decides among them.
+        case several([Int])
+        /// None holds: the run stops, naming the decided fact by its label and relation, never
+        /// a value.
+        case none(String)
+    }
+
+    /// A free field's value as its decider gives it (milestone 9, C3): the words to fill, or a
+    /// bounded count's options, which go down the choice path as a page's own options would.
+    public enum FreeValue: Sendable, Equatable {
+        case fill(String)
+        case choose([String])
+    }
+
     /// The account's sign-in for the site's own page, released by the sign-in's Face ID: the
     /// values of the fields asked for, which the handler puts into the room's page and nowhere else.
     public struct Credential: Sendable {
@@ -113,18 +138,24 @@ public final class OutlineHandlers {
         public var credential: (@MainActor (_ origin: String, _ fields: Set<AutofillField>) async throws -> Credential?)?
         /// A choice's, a time's or a count's option; nil: no pick.
         public var pick: (@MainActor (Choice) async throws -> Pick?)?
-        /// A free date, time or count field's value; nil: none.
-        public var value: (@MainActor (Kind, OutlineFieldKind) async throws -> String?)?
+        /// A free date, time, count or amount field's value, given its label as the page writes
+        /// it, on Threshold's side; nil: none.
+        public var value: (@MainActor (Kind, OutlineFieldKind, String) async throws -> FreeValue?)?
+        /// The check of a group's offered options against the person's decided facts, before
+        /// any pick (milestone 9, C3); nil: none, as before.
+        public var offered: (@MainActor (Choice) async throws -> Offered)?
         /// Told once of each field the handoff fills after the release's Face ID: a note, an
         /// attachment, or a detail with its autocomplete token (milestone 8, C6). Its kind alone:
         /// nothing is decided on the outline.
         public var handedOff: (@MainActor (Kind, AutofillField?) -> Void)?
 
         public init(credential: (@MainActor (String, Set<AutofillField>) async throws -> Credential?)? = nil, pick: (@MainActor (Choice) async throws -> Pick?)? = nil,
-                    value: (@MainActor (Kind, OutlineFieldKind) async throws -> String?)? = nil, handedOff: (@MainActor (Kind, AutofillField?) -> Void)? = nil) {
+                    value: (@MainActor (Kind, OutlineFieldKind, String) async throws -> FreeValue?)? = nil, offered: (@MainActor (Choice) async throws -> Offered)? = nil,
+                    handedOff: (@MainActor (Kind, AutofillField?) -> Void)? = nil) {
             self.credential = credential
             self.pick = pick
             self.value = value
+            self.offered = offered
             self.handedOff = handedOff
         }
     }
@@ -137,6 +168,9 @@ public final class OutlineHandlers {
     /// What's been decided, by page, kind and first element, so a page read again isn't asked
     /// again: an option's index, or a field filled.
     private var decided: [String: Pick] = [:]
+    /// The groups the agent can read that the offered options' check left to it, by the same
+    /// key, so a page read again isn't checked again.
+    private var leftToAgent: Set<String> = []
 
     public init(list: WordList, signInOrigin: String?, deciders: Deciders) {
         self.list = list
@@ -175,8 +209,8 @@ public final class OutlineHandlers {
         let elements = page.elements
         var found: [Found] = []
         var taken = Set<Int>()
-        func take(_ kind: Kind, _ indices: [Int], options: [Int] = []) {
-            found.append(Found(kind: kind, elements: indices, options: options))
+        func take(_ kind: Kind, _ indices: [Int], options: [Int] = [], readable: Bool = false) {
+            found.append(Found(kind: kind, elements: indices, options: options, readable: readable))
             taken.formUnion(indices)
             taken.formUnion(options)
         }
@@ -232,6 +266,10 @@ public final class OutlineHandlers {
                 take(.count, holder, options: options)
             } else if !options.allSatisfy({ readable(elements[$0].text) }) {
                 take(.choice, holder, options: options)
+            } else if deciders.offered != nil {
+                // The agent can read them, and the check may still tell the one the person
+                // decided (milestone 9, C3: a provider by its name).
+                take(.choice, holder, options: options, readable: true)
             }
         }
         // A number field the agent can't read is a count's.
@@ -248,6 +286,18 @@ public final class OutlineHandlers {
     }
 
     // MARK: - Running
+
+    /// The pick among `places` alone, by `pick`, as a place in the whole choice (milestone 9,
+    /// C3: the options that hold what was decided, when several do); the whole choice when every
+    /// option is among them.
+    static func pick(among places: [Int], of choice: Choice, by pick: (@MainActor (Choice) async throws -> Pick?)?) async throws -> Pick? {
+        guard let pick else { return nil }
+        guard places.count < choice.options.count else { return try await pick(choice) }
+        let narrowed = Choice(kind: choice.kind, options: places.map { choice.options[$0] }, whens: places.map { choice.whens[$0] }, heading: choice.heading,
+                              targets: places.map { choice.targets[$0] })
+        guard let made = try await pick(narrowed), places.indices.contains(made.index) else { return nil }
+        return Pick(index: places[made.index], by: made.by)
+    }
 
     /// Finds each handler's structure on the page, has it decided and applied on the real page,
     /// and returns the page read again with the handlers' marks, for the builder.
@@ -289,27 +339,67 @@ public final class OutlineHandlers {
                     guard let index = item.elements.first, case .field(let field) = page.elements[index].kind else { continue }
                     marks[index] = .filledByThreshold
                     guard decided[key] == nil else { continue }
-                    guard let value = try await deciders.value?(item.kind, field) else {
+                    // The field's label as the page writes it, on Threshold's side (milestone 9,
+                    // C3): what its value is decided against.
+                    let label = page.elements[index].text
+                    let words: String
+                    let by: Decider
+                    switch try await deciders.value?(item.kind, field, label) {
+                    case .fill(let made)?:
+                        (words, by) = (made, .localLayer)
+                    case .choose(let options)?:
+                        // A bounded count: its options down the choice path, as a page's own would.
+                        guard let made = try await deciders.pick?(Choice(kind: .count, options: options, whens: options.map { _ in nil }, heading: label)),
+                              options.indices.contains(made.index) else {
+                            throw Stop(description: "nothing picked a count the agent can't fill")
+                        }
+                        (words, by) = (options[made.index], made.by)
+                    case nil:
                         throw Stop(description: "nothing decided a \(item.kind == .count ? "count" : "date or time") the agent can't fill")
                     }
                     try await site.focus(index)
-                    try await site.insert(value)
+                    try await site.insert(words)
                     changed = true
-                    decided[key] = Pick(index: 0, by: .code)
-                    log(item, by: .code, .draft)
+                    decided[key] = Pick(index: 0, by: by)
+                    log(item, by: by, .draft)
                     continue
                 }
                 let pick: Pick
                 if let earlier = decided[key] {
                     pick = earlier
+                } else if leftToAgent.contains(key) {
+                    continue
                 } else {
                     // The choice's own question when the page writes one (a legend: "How many"),
                     // else the heading above it.
                     let heading = page.elements[item.options[0]].structure.legend ?? Self.heading(above: item.options[0], in: page)
-                    guard let made = try await deciders.pick?(Choice(kind: item.kind, options: item.options.map { page.elements[$0].text },
-                                                                         whens: item.options.map { page.elements[$0].structure.when }, heading: heading,
-                                                                         targets: item.options.map { page.elements[$0].structure.target })),
-                          item.options.indices.contains(made.index) else {
+                    let choice = Choice(kind: item.kind, options: item.options.map { page.elements[$0].text }, whens: item.options.map { page.elements[$0].structure.when },
+                                        heading: heading, targets: item.options.map { page.elements[$0].structure.target })
+                    // Threshold's check of the offered options against what the person decided
+                    // (milestone 9, C3): one that holds is chosen; several go to the pick alone;
+                    // none stops. A group the agent can read stays the agent's unless one holds.
+                    var places = Array(choice.options.indices)
+                    var checked: Pick?
+                    switch try await deciders.offered?(choice) ?? .unchecked {
+                    case .one(let place) where choice.options.indices.contains(place):
+                        checked = Pick(index: place, by: .code)
+                    case .several(let held):
+                        places = held.filter { choice.options.indices.contains($0) }
+                    case .none(let fact):
+                        throw Stop(description: "no option the page offers holds what the person decided: \(fact)")
+                    case .one, .unchecked:
+                        break
+                    }
+                    if item.readable, checked == nil {
+                        leftToAgent.insert(key)
+                        continue
+                    }
+                    if checked == nil, places.isEmpty {
+                        throw Stop(description: "no option the page offers holds what the person decided")
+                    }
+                    var found = checked
+                    if found == nil { found = try await Self.pick(among: places, of: choice, by: deciders.pick) }
+                    guard let made = found, item.options.indices.contains(made.index) else {
                         throw Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read")
                     }
                     pick = made

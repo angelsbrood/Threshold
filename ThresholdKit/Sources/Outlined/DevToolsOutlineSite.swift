@@ -283,7 +283,8 @@ public final class DevToolsOutlineSite: OutlineSite {
             if (e.type === 'checkbox') return {...base, kind: 'checkbox', text: labelOf(e), checked: e.checked};
             if (e.type === 'radio') return {...base, kind: 'option', text: labelOf(e), selected: e.checked};
             if (e instanceof HTMLSelectElement) return {...base, kind: 'field', field: 'choice', text: labelOf(e)};
-            const field = e.tagName === 'TEXTAREA' ? 'text' : e.type === 'number' ? 'number' : e.type === 'date' ? 'date'
+            const numeric = e.type === 'number' || (e.tagName === 'INPUT' && ['decimal', 'numeric'].includes((e.inputMode || '').toLowerCase()));
+            const field = e.tagName === 'TEXTAREA' ? 'text' : numeric ? 'number' : e.type === 'date' ? 'date'
               : e.type === 'time' ? 'time' : e.type === 'file' ? 'file' : 'text';
             return {...base, kind: 'field', field: field, text: labelOf(e), value: e.type === 'file' ? (e.files && e.files.length ? 'file' : '') : (e.value || '')};
           });
