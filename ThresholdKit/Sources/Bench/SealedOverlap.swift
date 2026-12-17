@@ -9,12 +9,15 @@ import Foundation
 /// `Eval/scenarios/`, `Eval/originals/`) and in every development file's name.
 ///
 /// Development can't see which value collides, so a session that may read the sealed side runs
-/// it. Against the values of the sets earlier milestones froze, what development keeps as it is
-/// is exempt with its reason: the hand-written seeds and items, the files holding the suite's
-/// fixed 40, the households and specs those run on (milestones 5–7's, which the 40 and the seeds
-/// name members of), and the records of past runs, whose frames show what those runs typed.
-/// Against a new sealed set's values nothing is exempt but the kit's catalogue (shared by design,
-/// as the shop's products are), so the session writing it renames its own values before pinning.
+/// it. Only the sets still held out are checked (milestone 9, H2): against their values nothing
+/// is exempt but the kit's catalogue (shared by design, as the shop's products are), so the
+/// session writing a held-out set renames its own values before pinning. The sets earlier
+/// milestones froze are retired: their sealed passes ran, so their values are no longer held out,
+/// and the scan only records where development holds them. That record leaves out, each with its
+/// reason, what development keeps as it is: the hand-written seeds and items, the files holding
+/// the suite's fixed 40, the households and specs those run on (milestones 5–7's, which the 40
+/// and the seeds name members of), and the records of past runs, whose frames show what those
+/// runs typed.
 public enum SealedOverlap {
     /// A development file holding sealed values, in its text or its name.
     public struct Hit: Sendable, Equatable {
@@ -40,15 +43,24 @@ public enum SealedOverlap {
     public static let records: [String] = ["dev/checkout/"]
 
     /// The sets earlier milestones froze: their sealed passes ran, and their pre-registrations
-    /// pin their files.
+    /// pin their files. They're retired: no longer held out (milestone 9, H2).
     public static let frozen: [EvalSets] = [.m5, .m6, .m7]
 
-    /// The sealed values, folded, less the catalogue's: the frozen sets' and a new set's apart.
+    /// The sealed values, folded, less the catalogue's: the retired sets' and those still held out apart.
     public struct Values: Sendable, Equatable {
-        /// The frozen sets' specs and the families their pre-registrations pin.
-        public var frozen: Set<String>
-        /// Any other set's specs and every family no frozen pre-registration pins.
-        public var new: Set<String>
+        /// The frozen sets' specs and the families their pre-registrations pin: recorded, not checked.
+        public var retired: Set<String>
+        /// Any other set's specs and every family no frozen pre-registration pins (milestone 8's
+        /// families, carried into v5): checked.
+        public var heldOut: Set<String>
+    }
+
+    /// What the overlap test reads (milestone 9, H2): the held-out values found anywhere in
+    /// development, file names included, which fail it, and the retired sets' found in what
+    /// development doesn't keep as it is, which it records as a count.
+    public static func scan(_ values: Values, _ eval: EvalFolder) throws -> (heldOut: [Hit], retired: [Hit]) {
+        let all = try development(eval, exempting: false), kept = try development(eval)
+        return (hits(values.heldOut, texts: all.texts, names: all.names), hits(values.retired, texts: kept.texts, names: kept.names))
     }
 
     /// The sealed values, less `shared` (the catalogue's slugs, handles and names). Empty where
@@ -62,8 +74,8 @@ public enum SealedOverlap {
         }
         let pins = Set(frozen.flatMap { sets in (try? Preregistration.load(eval, sets)).map { Array($0.sealedFiles.keys) } ?? [] })
         let families = Self.families((try? ScenarioFolder.load(eval.folder(.test).appending(path: "scenarios"), split: .test)) ?? [], pinned: pins)
-        return Values(frozen: values(households: households[true] ?? [], briefs: briefs[true] ?? [], families: families.old, shared: shared),
-                      new: values(households: households[false] ?? [], briefs: briefs[false] ?? [], families: families.fresh, shared: shared))
+        return Values(retired: values(households: households[true] ?? [], briefs: briefs[true] ?? [], families: families.old, shared: shared),
+                      heldOut: values(households: households[false] ?? [], briefs: briefs[false] ?? [], families: families.fresh, shared: shared))
     }
 
     /// Families a frozen pre-registration pins (by path under the sealed folder), and the rest.

@@ -333,19 +333,22 @@ extension EvalSetTests {
         }
     }
 
-    @Test("No sealed name, place, organisation, provider, contact or site is in a development text or file name, but what's exempt with its reason")
+    @Test("No name, place, organisation, provider, contact or site of a set still held out is in a development text or file name; the retired sets' are recorded as a count")
     func sealedValuesStayOut() throws {
         // Run where the sealed side is visible, by a session that may read it (milestone 8, A5:
         // the sealed families' session runs it before pinning, and renames its own values).
         guard evalFolder.sealedPresent else { return }
-        let values = SealedOverlap.values(evalFolder, shared: SealedOverlapTests.catalogue)
-        // Against the frozen sets' values, what development keeps as it is is exempt; against a new
-        // set's (milestone 8's families), nothing is but the catalogue.
-        let kept = try SealedOverlap.development(evalFolder), all = try SealedOverlap.development(evalFolder, exempting: false)
-        let hits = SealedOverlap.hits(values.frozen, texts: kept.texts, names: kept.names) + SealedOverlap.hits(values.new, texts: all.texts, names: all.names)
-        // Counts and development paths only; a path whose name holds a value isn't printed.
-        for hit in hits where hit.inName == 0 { Issue.record("\(hit.file) holds \(hit.inText) sealed values") }
-        let named = hits.filter { $0.inName > 0 }
-        #expect(named.isEmpty, "\(named.count) development file names hold a sealed value (not printed); their texts hold \(named.map(\.inText).reduce(0, +))")
+        let found = try SealedOverlap.scan(SealedOverlap.values(evalFolder, shared: SealedOverlapTests.catalogue), evalFolder)
+        // Against the held-out sets' values (milestone 8's families), nothing is exempt but the
+        // catalogue. Counts and development paths only; a path whose name holds a value isn't printed.
+        for hit in found.heldOut where hit.inName == 0 { Issue.record("\(hit.file) holds \(hit.inText) held-out sealed values") }
+        let named = found.heldOut.filter { $0.inName > 0 }
+        #expect(named.isEmpty, "\(named.count) development file names hold a held-out sealed value (not printed); their texts hold \(named.map(\.inText).reduce(0, +))")
+        // Milestones 5–7's sets are retired (milestone 9, H2): recorded as a count, never a failure.
+        if !found.retired.isEmpty {
+            let sets = SealedOverlap.frozen.map(\.rawValue).joined(separator: ", ")
+            Issue.record("Retired sets (\(sets)): \(found.retired.count) development files hold \(found.retired.map { $0.inText + $0.inName }.reduce(0, +)) of their values; recorded, not checked",
+                         severity: .warning)
+        }
     }
 }

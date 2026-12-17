@@ -111,6 +111,20 @@ struct SealedOverlapTests {
         }
     }
 
+    @Test("Planted (milestone 9, H2): development's own spec as a held-out set's values fails the scan where it lives; as a retired set's, it's only recorded")
+    func heldOutAndRetired() throws {
+        let planted = SealedOverlap.values(households: [try HouseholdSpec.load(evalFolder, .dev, .m7)], briefs: [], families: [], shared: Self.catalogue)
+        let heldOut = try SealedOverlap.scan(SealedOverlap.Values(retired: [], heldOut: planted), evalFolder)
+        let retired = try SealedOverlap.scan(SealedOverlap.Values(retired: planted, heldOut: []), evalFolder)
+        // The seed evening-classes names members of its household: a held-out value there fails,
+        // a retired one there is exempt (a hand-written seed), and the spec itself is recorded only.
+        #expect(heldOut.heldOut.contains { $0.file == "scenarios/evening-classes.json" } && heldOut.retired.isEmpty)
+        #expect(retired.heldOut.isEmpty && !retired.retired.isEmpty && !retired.retired.contains { $0.file == "scenarios/evening-classes.json" })
+        // The control: nothing planted, nothing found either way.
+        let none = try SealedOverlap.scan(SealedOverlap.Values(retired: [], heldOut: []), evalFolder)
+        #expect(none.heldOut.isEmpty && none.retired.isEmpty)
+    }
+
     @Test("Households from milestone 8 on come from fresh pools: none of milestones 5–7's, the catalogue's providers and contacts kept, and the spec makes its households")
     func freshPools() throws {
         let fresh = try EvalFolder.decoder.decode(HouseholdSpec.self, from: Data(contentsOf: evalRoot.appending(path: "dev/spec/households-m8.json")))
