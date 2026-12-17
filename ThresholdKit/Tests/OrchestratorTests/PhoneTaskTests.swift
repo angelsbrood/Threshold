@@ -95,8 +95,8 @@ struct PhoneTaskTests {
         #expect(overseen.plannerEffort == nil, "Clef oversees through the judgment, and writes no plan")
     }
 
-    /// With the Claude switch on, the task starts only with milestone 8's budget, as every Claude
-    /// seat does.
+    /// With the Claude switch on, the task starts only with the current milestone's budget, as every
+    /// Claude seat does.
     @Test func theClaudeSwitchNeedsTheMilestonesBudget() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "phone-task-budget-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -105,7 +105,7 @@ struct PhoneTaskTests {
         #expect(options.execution == .claude && options.executorEffort == nil)
         #expect(throws: Refusal.self) { try options.check() }
         let budget = try #require(try options.milestoneBudget(ledger: folder.appending(path: "claude-use.jsonl")))
-        #expect(budget.milestone == 8 && budget.milestoneCap == 450 && budget.pass == "2026-12-15T12-00-00Z-phone-L.-.C")
+        #expect(budget.milestone == ClaudeBudget.current.milestone && budget.milestoneCap == ClaudeBudget.current.cap && budget.pass == "2026-12-15T12-00-00Z-phone-L.-.C")
         options.claudeBudget = budget
         try options.check()
     }

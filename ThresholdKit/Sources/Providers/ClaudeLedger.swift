@@ -124,10 +124,12 @@ public final class ClaudeBudget: Sendable {
     public static let milestone7 = (milestone: 7, cap: 1_250)
     /// Milestone 8's requests in all: 450 (the person, 2026-12-15, decision 1 of PLAN-M8).
     public static let milestone8 = (milestone: 8, cap: 450)
+    /// Milestone 9's requests in all: 400 (the person, 2026-12-16, decision 1 of PLAN-M9).
+    public static let milestone9 = (milestone: 9, cap: 400)
     /// The milestone a request is counted under unless a caller names another: the Mac app's
     /// tasks, `run` and the scenarios pass take their budgets here (milestone 8, B1), so moving
     /// to the next milestone is this one line.
-    public static let current = milestone8
+    public static let current = milestone9
 
     public let ledger: ClaudeLedger
     public let pass: String
