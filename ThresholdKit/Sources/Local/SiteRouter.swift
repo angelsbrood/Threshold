@@ -93,7 +93,7 @@ public struct OMLXSiteRouter: SiteRouter {
     /// One choice among the book's sites and none.
     public func route(ask: String, book sites: [SiteDescriptor]) async throws -> SiteRoute {
         let ids = sites.indices.map { String(format: "s%03d", $0 + 1) }
-        let text = (["Ask: \(ask)", "Sites:"] + zip(ids, sites).map { "\($0) \($1.listed)" }).joined(separator: "\n")
+        let text = Self.text(ask: ask, ids: ids, book: sites)
         let options = ids.map { (name: $0, criterion: "") } + [(name: "none", criterion: RouteSpec.none)]
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Route", properties: [
             .init(name: "site", description: RouteSpec.siteQuestion, schema: .choice(named: "site_choice", options: options)),
@@ -104,6 +104,13 @@ public struct OMLXSiteRouter: SiteRouter {
         var scores: [String: Double] = [:]
         for (id, site) in zip(ids, sites) { scores[site.host] = try choice.value(Double.self, forProperty: id) }
         return SiteRoute(sites: scores, none: try choice.value(Double.self, forProperty: "none"))
+    }
+
+    /// The router's text: the book first and the ask last, so every request for one book begins
+    /// with the same tokens and the server's prefix cache holds the list (P1's first try put the
+    /// ask first and prefilled the whole book each time, about 10,000 tokens and 26 s).
+    static func text(ask: String, ids: [String], book sites: [SiteDescriptor]) -> String {
+        (["Sites:"] + zip(ids, sites).map { "\($0) \($1.listed)" } + ["Ask: \(ask)"]).joined(separator: "\n")
     }
 }
 

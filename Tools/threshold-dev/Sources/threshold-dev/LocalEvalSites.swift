@@ -194,6 +194,11 @@ enum SiteProbe {
             let seconds = mine.map(\.seconds).sorted()
             if !seconds.isEmpty {
                 text.append(String(format: "   seconds an ask: median %.2f, 90th %.2f, max %.2f", seconds[seconds.count / 2], seconds[min(seconds.count - 1, seconds.count * 9 / 10)], seconds.last!))
+                // The first ask apart (milestone 9, A3): the server holds nothing of the book
+                // yet; after it, the book is the shared beginning of every request.
+                let rest = mine.dropFirst().map(\.seconds).sorted()
+                text.append(String(format: "   the first ask %.2f s; the rest", mine[0].seconds)
+                            + (rest.isEmpty ? ": none" : String(format: ": median %.2f, 90th %.2f, max %.2f", rest[rest.count / 2], rest[min(rest.count - 1, rest.count * 9 / 10)], rest.last!)))
             }
             for (title, key) in [("by kind", \SiteDescriptor.kind), ("by domain", \SiteDescriptor.domain)] {
                 var rows: [String] = []
