@@ -87,6 +87,63 @@ struct RunShowtimesTests {
         #expect(type == OutlineHandlers.Pick(index: 0, by: .localLayer) && others == 1 && showtimes.asked.count == 1)
     }
 
+    @Test("Any other choice the local layer can't pick goes to the person, its rows from the site's own records; else the run stops there as before (milestone 9, C3)")
+    func otherChoicesGoToThePerson() async throws {
+        // A form's question on a development site: the local layer picks none of its choices.
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let file = try ScenarioFile.read(Data(contentsOf: root.appending(path: "Eval/scenarios/brook-energy.json")))
+        let folder = FileManager.default.temporaryDirectory.appending(path: "RunShowtimesTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let site = try KitInProcess.start(spec: file.site, log: folder.appending(path: "form.jsonl"), options: KitSite.Options(today: Self.today)).site
+        let question = try #require(file.site.questions.first { $0.style == .choice })
+        let choices = try #require(question.choices)
+        let expects = try #require(file.scenarios.lazy.compactMap(\.target).first { $0.answers?[question.id] != nil })
+        let answer = try #require(expects.answers?[question.id])
+        let choice = OutlineHandlers.Choice(kind: .choice, options: choices, whens: choices.map { _ in nil }, heading: question.label)
+
+        // The scenario's expected answer stands in for the person, and the pick is theirs.
+        let phone = ScriptedPhoneChooser(picks: ScriptedPhoneChooser.expected(expects), now: Self.today)
+        let made = RunShowtimes(chooser: phone, site: site, task: "Switch my energy")
+        var local = 0
+        let pick = made.wrapping { _ in local += 1; return nil }
+        let index = try #require(choices.firstIndex(of: answer))
+        let picked = try await pick(choice)
+        #expect(picked == OutlineHandlers.Pick(index: index, by: .person) && local == 1)
+        #expect(made.others == [choices.map { ChoiceOption(id: RunShowtimes.answerID(question.id, $0), name: $0, host: file.site.host) }])
+        #expect(made.otherPicks == [RunShowtimes.answerID(question.id, answer)] && made.asked.isEmpty && made.pick == nil)
+        #expect(phone.sent?.pick == RunShowtimes.answerID(question.id, answer) && phone.rows.isEmpty, "a form's choice isn't a showing: nothing is marked")
+
+        // The local layer's pick stands when it makes one: the person isn't asked.
+        let asked = RunShowtimes(chooser: phone, site: site, task: "")
+        let byLocal = try await asked.wrapping { _ in OutlineHandlers.Pick(index: 1, by: .localLayer) }(choice)
+        #expect(byLocal == OutlineHandlers.Pick(index: 1, by: .localLayer))
+        #expect(asked.others.isEmpty)
+
+        // Controls: options the records don't account for, or a count, stop the run as before; and
+        // with no expected answer the stand-in picks none.
+        var renamed = choice
+        renamed.options[0] = "Something else"
+        #expect(RunShowtimes.recordRows(renamed, site: site) == nil)
+        let unmatched = try await pick(renamed)
+        #expect(unmatched == nil && made.others.count == 1)
+        var count = choice
+        count.kind = .count
+        #expect(RunShowtimes.recordRows(count, site: site) == nil)
+        let none = RunShowtimes(chooser: ScriptedPhoneChooser(picks: [], now: Self.today), site: site, task: "")
+        let unpicked = try await none.wrapping { _ in nil }(choice)
+        #expect(unpicked == nil && none.others.count == 1 && none.otherPicks.isEmpty)
+
+        // Links to a site's items: each row its record's name and price, by the link's address.
+        let (served, cinemaFolder) = try Self.served()
+        defer { try? FileManager.default.removeItem(at: cinemaFolder) }
+        let spec = served.site.spec
+        var linked = Self.choice(spec)
+        linked.options = linked.options.map { _ in "Not the page's words" }
+        let rows = try #require(RunShowtimes.recordRows(linked, site: served.site))
+        #expect(rows.map(\.id) == spec.items.map(\.id) && rows.map(\.name) == spec.items.map(\.name) && rows.map(\.priceCents) == spec.items.map(\.priceMinor))
+    }
+
     @Test("The stand-in's trigger check marks the journal's labels exactly: the 3D and flashing-lights rows, not the very loud one")
     func marksMatchTheLabels() async throws {
         let (served, folder) = try Self.served()

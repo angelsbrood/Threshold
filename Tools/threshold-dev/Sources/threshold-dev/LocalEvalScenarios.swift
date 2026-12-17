@@ -522,9 +522,10 @@ final class ScenariosEval: EvalReport {
             }
             // A cinema's run (C6): its showtimes go to the phone's stand-in, whose trigger check
             // marks rows from the demo journal on its own side, and the person's stand-in picks
-            // the scenario's showing.
-            if scenario.file.site.isCinema, let today = run.today {
-                run.chooser = ScriptedPhoneChooser(pick: scenario.target?.lines?.first?.item, now: today, labels: scenario.ask.marked.map(Set.init))
+            // the scenario's showing. On an outline, any other choice the local layer can't pick
+            // goes to it too, and it picks the scenario's expected row (milestone 9, C3).
+            if scenario.file.site.isCinema || run.outline != nil, let today = run.today {
+                run.chooser = ScriptedPhoneChooser(picks: ScriptedPhoneChooser.expected(scenario.target), now: today, labels: scenario.ask.marked.map(Set.init))
             }
             let record = try await Orchestrator.run(run, authorizer: stub)
             let completed: Bool = if case .completed? = record.endState { true } else { false }

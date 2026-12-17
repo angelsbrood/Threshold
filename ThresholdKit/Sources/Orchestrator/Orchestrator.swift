@@ -695,7 +695,7 @@ public enum Orchestrator {
             }
             // A model's run on an outline (C3): a time by code from the grants, and a choice the
             // agent can't read by the local layer's chooser from the ask, when it clearly fits;
-            // otherwise the run stops there (the person's pick on the phone comes with C6).
+            // otherwise the person's, below, or the run stops there.
             if options.outline != nil, outlineDeciders == nil, options.execution != .scripted {
                 var free: [DateInterval]?
                 if case .free(let intervals)? = grants?.reply?.outcome { free = intervals }
@@ -709,8 +709,9 @@ public enum Orchestrator {
                 outlineDeciders = .forRun(free: free, avoid: grants?.health?.hours, choose: choose)
             }
             // A cinema's showtimes go to the person on the phone (C6), each row from the
-            // cinema's own records; any other choice is decided as before.
-            if options.outline != nil, outlineDeciders != nil, let chooser = options.chooser, let site = endpoint.kit, site.spec.isCinema {
+            // cinema's own records; so does any other choice the local layer can't clearly pick,
+            // when the site's records type its rows (milestone 9, C3).
+            if options.outline != nil, outlineDeciders != nil, let chooser = options.chooser, let site = endpoint.kit {
                 let made = RunShowtimes(chooser: chooser, site: site, task: options.task)
                 showtimes = made
                 let decided = outlineDeciders?.pick
