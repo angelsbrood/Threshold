@@ -237,7 +237,7 @@ public final class OutlinedWalk: StepProvider {
                 }
                 // A link among a choice's options that someone else was chosen over (C6: the
                 // person picked another showing): the walk follows the one chosen, as a model does.
-                if screen?.read?.elements[index].handled == .handledElsewhere, let chosen = screen?.chosenByThreshold { index = chosen }
+                if screen?.read?.elements[index].handled == .handledElsewhere, let chosen = screen?.chosenToGoOn { index = chosen }
                 guard let call = click(atRead: index) else {
                     notes.append("no link to \(path) on \(visiting)")
                     return .endTurn("No link to the next page.")
@@ -251,7 +251,7 @@ public final class OutlinedWalk: StepProvider {
                 // The time Threshold chose, when its handler chose one (C5: by the grants), as a
                 // model follows it; else the first free time in the window, as the handler picks
                 // it then.
-                if let chosen = screen?.chosenByThreshold, let call = click(atRead: chosen) {
+                if let chosen = screen?.chosenToGoOn, let call = click(atRead: chosen) {
                     if call.name != "scroll" {
                         next += 1
                         visiting = slot

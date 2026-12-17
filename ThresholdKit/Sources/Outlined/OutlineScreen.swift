@@ -163,12 +163,33 @@ public final class OutlineScreen: Screen {
         // phone (C6, a showing).
         case let handling? where Self.isChosen(handling) && (element?.kind == .link || element?.kind == .button): return
         case .filledByThreshold?: throw Door.ActionError("Threshold fills this field")
-        // What the click landed on, and the one chosen when the page has a link or button chosen
-        // to go on.
+        // What the click landed on, and where the element chosen on the page is (milestone 9, C3).
         default:
             let refusal = "the click landed on \(Self.named(element?.kind)), which Threshold handles"
-            throw Door.ActionError(chosenByThreshold == nil ? refusal : refusal + ": click the one chosen to go on")
+            guard let pointer = try pointToChosen() else { throw Door.ActionError(refusal) }
+            throw Door.ActionError(refusal + ": " + pointer)
         }
+    }
+
+    /// Where the element chosen on the page is, in a refusal's words, with its row brought into
+    /// view and the picture drawn again (milestone 9, C3; 31d4a97 and fbbc14b, generalised): a
+    /// link or button chosen to go on is to click; anything else chosen (an option, a checkbox,
+    /// a choice's field) is already done. The point is the row's own on the picture the agent
+    /// gets next, Threshold's layout and never the page's. Nil when nothing on the page is chosen.
+    private func pointToChosen() throws -> String? {
+        guard let index = chosen, let outline, let id = handles.first(where: { $0.value == index })?.key,
+              let row = outline.elements.firstIndex(where: { $0.id == id }) else { return nil }
+        let shown = OutlineLayout.revealing(outline, row: row)
+        if shown.window != outline.window {
+            self.outline = shown
+            try draw()
+        }
+        guard let target = OutlineLayout.rows(shown).first(where: { $0.element.id == id })?.target else { return nil }
+        let at = "at \(Int(target.midX)), \(Int(target.midY))"
+        let kind = read?.elements[index].kind
+        return kind == .link || kind == .button
+            ? "click the \(Self.noun(kind)) chosen to go on, \(at)"
+            : "the \(Self.noun(kind)) \(at) is chosen already"
     }
 
     /// What a refused click landed on, in the refusal's words, so the agent can tell its click hit
@@ -176,13 +197,19 @@ public final class OutlineScreen: Screen {
     /// screen before had drawn it, landed on an option, and took "Threshold handles this choice"
     /// for the button).
     static func named(_ kind: OutlineKind?) -> String {
+        let word = Self.noun(kind)
+        return (word.first.map { "aeiou".contains($0) } ?? false ? "an " : "a ") + word
+    }
+
+    /// An outline kind's noun, for a refusal's words.
+    static func noun(_ kind: OutlineKind?) -> String {
         switch kind {
-        case .button?: "a button"
-        case .link?: "a link"
-        case .option?: "an option"
-        case .checkbox?: "a checkbox"
-        case .field?: "a field"
-        default: "a row"
+        case .button?: "button"
+        case .link?: "link"
+        case .option?: "option"
+        case .checkbox?: "checkbox"
+        case .field?: "field"
+        default: "row"
         }
     }
 
@@ -222,8 +249,11 @@ public final class OutlineScreen: Screen {
             throw Stop(description: refusal.description)
         }
         nextID &+= UInt32(max(page.elements.count, 1))
+        // A new page, or a choice made on this one (the person's pick, selected by Threshold),
+        // opens with the chosen row in view; otherwise the window stays where the agent left it.
+        let choiceMade = samePage && Self.chosenElements(page.elements) != Self.chosenElements(read?.elements ?? [])
         read = page
-        outline = samePage ? built.outline : Self.opening(built, page: page)
+        outline = samePage && !choiceMade ? built.outline : Self.opening(built, page: page)
         handles = built.handles
         lastNavigated = navigated
         try draw()
@@ -235,26 +265,40 @@ public final class OutlineScreen: Screen {
     /// scroll or a click that stays on it (the card's "an outline of N pages", milestone 8, C5).
     public private(set) var pagesSeen = 0
 
-    /// The read's index of the link or button chosen on the page, by Threshold or by the person
-    /// on the phone (C6), if any: the one the agent follows to go on.
-    public var chosenByThreshold: Int? {
-        read?.elements.firstIndex { Self.isChosen($0.handled) && ($0.kind == .link || $0.kind == .button) }
+    /// The read's index of the element chosen on the page, by Threshold or by the person on the
+    /// phone, if any: a link or button chosen to go on first, the one the agent follows (C6),
+    /// else anything chosen, such as an option or a checkbox (milestone 9, C3).
+    public var chosen: Int? { read.flatMap { Self.chosen(in: $0.elements) } }
+
+    /// The read's index of the link or button chosen to go on, if any: the one the agent
+    /// follows (C6).
+    public var chosenToGoOn: Int? { read.flatMap { Self.toGoOn(in: $0.elements) } }
+
+    static func chosen(in elements: [PageElement]) -> Int? {
+        toGoOn(in: elements) ?? elements.firstIndex { isChosen($0.handled) }
+    }
+
+    static func toGoOn(in elements: [PageElement]) -> Int? {
+        elements.firstIndex { isChosen($0.handled) && ($0.kind == .link || $0.kind == .button) }
     }
 
     public static func isChosen(_ handling: PageElement.Handling?) -> Bool {
         handling == .chosenByThreshold || handling == .chosenByYou
     }
 
-    /// A new page opens at its top, unless Threshold chose a link or button on it: then it opens
-    /// with that row in view, so the agent needn't scroll for it (P4: Claude scrolled a times page
-    /// eight to ten times to reach Threshold's chosen time). The chip was there either way.
+    /// The outline with the page's chosen row in view, so the agent needn't scroll for it (P4:
+    /// Claude scrolled a times page eight to ten times to reach Threshold's chosen time): a link
+    /// or button chosen to go on, else any element chosen (milestone 9, C3). As built when nothing
+    /// is chosen: a new page at its top. The chip was there either way.
     static func opening(_ built: OutlineBuilder.Built, page: PageRead) -> Outline {
-        let chosen = built.outline.elements.firstIndex { element in
-            guard let index = built.handles[element.id], page.elements.indices.contains(index) else { return false }
-            let real = page.elements[index]
-            return isChosen(real.handled) && (real.kind == .link || real.kind == .button)
-        }
-        return chosen.map { OutlineLayout.revealing(built.outline, row: $0) } ?? built.outline
+        guard let index = chosen(in: page.elements), let id = built.handles.first(where: { $0.value == index })?.key,
+              let row = built.outline.elements.firstIndex(where: { $0.id == id }) else { return built.outline }
+        return OutlineLayout.revealing(built.outline, row: row)
+    }
+
+    /// Which elements of `elements` are chosen, by Threshold or the person.
+    static func chosenElements(_ elements: [PageElement]) -> [Int] {
+        elements.indices.filter { isChosen(elements[$0].handled) }
     }
 
     private func draw() throws {

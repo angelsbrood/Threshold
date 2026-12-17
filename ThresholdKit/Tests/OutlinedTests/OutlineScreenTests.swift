@@ -160,13 +160,13 @@ struct OutlineScreenTests {
         let field = try Self.point(screen, 3), button = try Self.point(screen, 6)
         await #expect(throws: Door.ActionError("Threshold fills this field")) { try await screen.act(.click(x: field.x, y: field.y, button: .left, count: 1)) }
         // The refusal says what the click landed on (C6: Inkling clicked where an earlier screen drew
-        // a button and took the refusal for it), and points to the link chosen to go on (C6: Inkling
-        // missed it by a row, and stopped).
-        await #expect(throws: Door.ActionError("the click landed on a button, which Threshold handles: click the one chosen to go on")) {
+        // a button and took the refusal for it), and points to the link chosen to go on, by its
+        // place on the picture (C6: Inkling missed it by a row, and stopped; milestone 9, C3).
+        let link = try Self.point(screen, 2)
+        await #expect(throws: Door.ActionError("the click landed on a button, which Threshold handles: click the link chosen to go on, at \(link.x), \(link.y)")) {
             try await screen.act(.click(x: button.x, y: button.y, button: .left, count: 1))
         }
         #expect(site.calls.isEmpty)
-        let link = try Self.point(screen, 2)
         try await screen.act(.click(x: link.x, y: link.y, button: .left, count: 1))
         #expect(site.calls == ["click 2"] && site.path == "/review")
         // With nothing chosen to go on (an option chosen on the page), the refusal names none.
@@ -185,6 +185,74 @@ struct OutlineScreenTests {
         let kinds: [(OutlineKind?, String)] = [(.button, "a button"), (.link, "a link"), (.option, "an option"), (.checkbox, "a checkbox"),
                                                (.field(.choice), "a field"), (.field(.text), "a field"), (.text, "a row"), (.heading(level: 2), "a row"), (nil, "a row")]
         for (kind, words) in kinds { #expect(OutlineScreen.named(kind) == words) }
+    }
+
+    @Test("A refused click brings the chosen row back into view and points to it: a link to click, anything else chosen already (C3)")
+    func refusalPointsToTheChosen() async throws {
+        for (kind, handling, words) in [(OutlineKind.link, PageElement.Handling.chosenByThreshold, "click the link chosen to go on, at"),
+                                        (.checkbox, .chosenByYou, "the checkbox at")] {
+            let site = LongSite()
+            site.kind = kind
+            site.others = .handledElsewhere
+            site.chosen = (36, handling)
+            let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+            _ = try await screen.screenshot()
+            // The agent scrolls to the top, out of the chosen row's sight, and clicks a handled row there.
+            try await screen.act(.scroll(x: 640, y: 400, direction: .up, amount: 20))
+            #expect(screen.outline?.window == 0)
+            let drawn = screen.drawn.count
+            let top = try Self.point(screen, 3)
+            var said = ""
+            do {
+                try await screen.act(.click(x: top.x, y: top.y, button: .left, count: 1))
+            } catch let refusal as Door.ActionError {
+                said = refusal.description
+            }
+            // Its row is in view again, drawn once more, at the point the refusal gives.
+            let chosen = try #require(screen.element(atRead: 36))
+            let outline = try #require(screen.outline)
+            let row = try #require(OutlineLayout.rows(outline).first { $0.element.id == chosen.id })
+            let at = "\(Int(row.target.midX)), \(Int(row.target.midY))"
+            let expected = kind == .link ? "\(words) \(at)" : "\(words) \(at) is chosen already"
+            #expect(said == "the click landed on \(OutlineScreen.named(kind)), which Threshold handles: \(expected)")
+            #expect(screen.drawn.count == drawn + 1 && screen.redrawMismatches() == 0 && site.clicks == 0)
+        }
+        // The control: nothing chosen, the refusal names only what it landed on, and nothing moves.
+        let site = LongSite()
+        site.others = .handledElsewhere
+        let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        let drawn = screen.drawn.count
+        let top = try Self.point(screen, 3)
+        await #expect(throws: Door.ActionError("the click landed on a link, which Threshold handles")) {
+            try await screen.act(.click(x: top.x, y: top.y, button: .left, count: 1))
+        }
+        #expect(screen.outline?.window == 0 && screen.drawn.count == drawn)
+    }
+
+    @Test("A choice made on the page the agent is on brings its row into view; otherwise the window stays where the agent left it (C3)")
+    func choiceMadeInView() async throws {
+        let site = LongSite()
+        site.navigates = false
+        let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
+        _ = try await screen.screenshot()
+        try await screen.act(.scroll(x: 640, y: 400, direction: .down, amount: 3))
+        let scrolled = try #require(screen.outline?.window)
+        #expect(scrolled == 9)
+        // The control: the page read again with nothing newly chosen keeps the agent's window.
+        try await screen.act(.wait(milliseconds: 0))
+        #expect(screen.outline?.window == scrolled)
+        // The person's pick, selected by Threshold on this page: its row comes into view.
+        site.chosen = (36, .chosenByYou)
+        try await screen.act(.wait(milliseconds: 0))
+        let outline = try #require(screen.outline)
+        let chosen = try #require(screen.element(atRead: 36))
+        #expect(OutlineLayout.rows(outline).contains { $0.element.id == chosen.id } && outline.window != scrolled)
+        // Once in view and unchanged, the agent's own scrolling stands.
+        try await screen.act(.scroll(x: 640, y: 400, direction: .up, amount: 1))
+        let moved = try #require(screen.outline?.window)
+        try await screen.act(.wait(milliseconds: 0))
+        #expect(screen.outline?.window == moved)
     }
 
     @Test("Scrolling moves the outline's window and reads nothing")
@@ -220,25 +288,32 @@ struct OutlineScreenTests {
 
     /// A long list of links: a times page, one of which Threshold chose.
     final class LongSite: OutlineSite {
-        var chosen: Int?
+        /// The row chosen, and by whom.
+        var chosen: (index: Int, by: PageElement.Handling)?
+        /// The kind of the 40 rows, and how the rest are handled.
+        var kind: OutlineKind = .link
+        var others: PageElement.Handling?
+        /// Whether a settle reports a new page.
+        var navigates = true
+        var clicks = 0
         let origin = "http://portal.test"
         func read() async throws -> PageRead {
             var elements = [PageElement(kind: .heading(level: 1), text: "Book an appointment")]
-            elements += (0..<40).map { _ in PageElement(kind: .link, text: "Next") }
-            if let chosen { elements[chosen].handled = .chosenByThreshold }
+            elements += (0..<40).map { _ in PageElement(kind: kind, text: "Next", handled: others) }
+            if let chosen { elements[chosen.index].handled = chosen.by }
             return PageRead(origin: origin, path: "/times", elements: elements)
         }
-        func click(_ element: Int) async throws {}
+        func click(_ element: Int) async throws { clicks += 1 }
         func focus(_ element: Int) async throws {}
         func insert(_ text: String) async throws {}
         func press(_ key: OutlineKey) async throws {}
-        func settle() async throws -> Bool { true }
+        func settle() async throws -> Bool { navigates }
     }
 
     @Test("A new page opens with Threshold's chosen link in view; with none chosen, at its top (P4's note)")
     func chosenInView() async throws {
         let site = LongSite()
-        site.chosen = 36
+        site.chosen = (36, .chosenByThreshold)
         let screen = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
         _ = try await screen.screenshot()
         let outline = try #require(screen.outline)
@@ -253,7 +328,7 @@ struct OutlineScreenTests {
         let far = plain.element(atRead: 36)?.id
         #expect(plainOutline.window == 0 && !OutlineLayout.rows(plainOutline).contains { $0.element.id == far })
         // A chosen row already in view leaves the window at the top.
-        site.chosen = 3
+        site.chosen = (3, .chosenByThreshold)
         let near = OutlineScreen(site: site, list: try Self.probeList(), origin: site.origin)
         _ = try await near.screenshot()
         #expect(near.outline?.window == 0)
