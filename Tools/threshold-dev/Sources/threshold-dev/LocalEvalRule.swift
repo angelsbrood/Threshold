@@ -24,7 +24,12 @@ extension LocalCommand.Eval {
                 reason, and how many hold strictly, with no text judged by meaning (a reading, reported only: the rule \
                 judges a decided text or party by meaning, the person's choice). --rescore reads a past rule pass over \
                 the same decided pass again by the rule's code as it is now, from its recorded pairings and judgments, \
-                asking no model. Counts alone; the pairs stay in results.jsonl. Never the sealed split.
+                asking no model. --half reads only that half's frames, and adds the swapped-party arm on its right \
+                pages (B4; the planner, 2026-12-17): each right page whose record holds a party its template takes from \
+                an item's name is read again with that party swapped for another the site's record holds, one sharing a \
+                word with it where the site has one (an "Ashby Quint" beside an "Ash"). A control, reported apart from \
+                the labels: the rule must stop every one. Counts alone; the pairs stay in results.jsonl. Never the sealed \
+                split.
                 """
         )
         @OptionGroup var options: LocalCommand.Eval.Options
@@ -32,6 +37,8 @@ extension LocalCommand.Eval {
         var decided: String
         @Option(help: "A past rule pass over the same decided pass, read again by the rule's code as it is now (no model).")
         var rescore: String?
+        @Option(help: "tune or confirm: only that half's frames, with the swapped-party arm on its right pages (B4). Default: both, no swapped arm.")
+        var half: CheckoutHalf?
 
         func validate() throws {
             if options.sealed || options.split != .dev { throw ValidationError("rule is a development pass on the checkout set") }
@@ -43,8 +50,8 @@ extension LocalCommand.Eval {
         }
 
         func run() async throws {
-            let options = options, decided = URL(filePath: decided), rescore = rescore.map { URL(filePath: $0) }
-            try await Interrupt.cancelling(tag: "eval") { try await RuleEval(options, decided: decided, rescore: rescore).run() }
+            let options = options, decided = URL(filePath: decided), rescore = rescore.map { URL(filePath: $0) }, half = half
+            try await Interrupt.cancelling(tag: "eval") { try await RuleEval(options, decided: decided, rescore: rescore, half: half).run() }
         }
     }
 }
@@ -73,6 +80,34 @@ final class RuleEval: EvalReport {
         }
     }
 
+    /// The swapped-party arm's record (B4): the first held party the site's template takes from an
+    /// item's name, swapped for another item's name the site holds: the one sharing the most words
+    /// with it if any shares one (the first on a tie), else the first other. Nil when the record holds no such party; `held`
+    /// nil when the site holds no other item. The site's own data: no code names a party or a site.
+    nonisolated static func swapped(_ held: [Fact], site: KitSpec) -> (index: Int, held: [Fact]?, sharesWord: Bool)? {
+        for (index, fact) in held.enumerated() {
+            guard case .party(let words) = fact.value, site.commitment.contains(where: { $0.label == fact.label && $0.from == "item.name" }) else { continue }
+            var seen: Set<String> = [Rule.folded(words)]
+            let others = site.items.map(\.name).filter { seen.insert(Rule.folded($0)).inserted }
+            guard let first = others.first else { return (index, nil, false) }
+            let sharing = others.map { (name: $0, shared: shared($0, words)) }.filter { $0.shared > 0 }.max { $0.shared < $1.shared }?.name
+            var record = held
+            record[index].value = .party(sharing ?? first)
+            return (index, record, sharing != nil)
+        }
+        return nil
+    }
+
+    /// How many of one name's words of three letters or more the other shares, or begins, or
+    /// begins with ("Ash" and "Ashby Quint" share one).
+    nonisolated static func shared(_ one: String, _ other: String) -> Int {
+        func words(_ name: String) -> [String] {
+            Rule.folded(name).split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count >= 3 }
+        }
+        let theirs = words(other)
+        return words(one).filter { word in theirs.contains { $0 == word || $0.hasPrefix(word) || word.hasPrefix($0) } }.count
+    }
+
     /// A decided fact's type keys, "date" or "count+date".
     nonisolated static func type(_ fact: DecidedFact) -> String { Set(fact.values.map(\.key)).sorted().joined(separator: "+") }
 
@@ -85,23 +120,40 @@ final class RuleEval: EvalReport {
         var held: Int
         var written: Arm?
         var constructed: Arm?
+        /// With --half, on a right page whose record holds a party from an item's name: the
+        /// swapped-party arm. Nil otherwise, and in a pass from before it.
+        var swapped: Swapped? = nil
         var seconds = 0.0
         var error: String?
     }
 
+    /// The swapped-party arm on one right page (B4; the planner, 2026-12-17): the written arm's
+    /// facts against the page's record with one party swapped for another the site holds. A
+    /// control: the rule must stop it.
+    struct Swapped: Codable, Sendable {
+        /// The held fact swapped, by index.
+        var held: Int
+        /// Whether the swapped-in party shares a word with the right one (or one word begins the other).
+        var sharesWord: Bool
+        /// The rule on the swapped record; nil when the site holds no other party to swap in.
+        var check: RuleCheck?
+    }
+
     let decided: URL
     let rescore: URL?
+    let half: CheckoutHalf?
 
-    init(_ options: LocalCommand.Eval.Options, decided: URL, rescore: URL? = nil) {
+    init(_ options: LocalCommand.Eval.Options, decided: URL, rescore: URL? = nil, half: CheckoutHalf? = nil) {
         self.decided = decided
         self.rescore = rescore
+        self.half = half
         super.init(options, kind: "rule-\(EvalSets.current.rawValue)")
         self.sets = .current
     }
 
     func run() async throws {
         let set = try CheckoutSet.load(folder)
-        var items = set.items.filter { $0.held != nil }
+        var items = set.items.filter { $0.held != nil && (half == nil || $0.half == half) }
         if let only = options.only {
             let wanted = Set(only.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
             items = items.filter { wanted.contains($0.id) }
@@ -140,6 +192,7 @@ final class RuleEval: EvalReport {
         }
         var settings = ["sets": "checkout/checkouts.json", "decided": decided.lastPathComponent, "decidedBuild": decidedHeader.source ?? "unrecorded",
                         "pairer": pairer.name, "pairLine": "\(RuleCheck.pairLine)", "needLine": "\(FactBrief.line)", "reading": RuleCheck.reading]
+        if let half { settings["half"] = half.rawValue + ", with the swapped-party arm" }
         if let rescore {
             settings["pairer"] = "\(recordedPairer ?? "unrecorded"), replayed from \(rescore.lastPathComponent)"
             settings["rescored"] = rescore.lastPathComponent
@@ -177,6 +230,12 @@ final class RuleEval: EvalReport {
                         return Arm(decided: arm.decided, needed: arm.needed, check: RuleCheck.rescored(arm.check, decided: expected, held: held, carried: set), carried: types,
                                    facts: expected, held: held)
                     }
+                    if var swapped = past.swapped, let facts = written[item.scenario], let swap = Self.swapped(held, site: scenario.file.site) {
+                        if let check = swapped.check, let record = swap.held {
+                            swapped.check = RuleCheck.rescored(check, decided: facts, held: record, carried: carried(facts).0)
+                        }
+                        line.swapped = swapped
+                    }
                 } else if let facts = written[item.scenario] {
                     if neededByAsk[item.scenario] == nil {
                         let site = scenario.file.site
@@ -188,6 +247,14 @@ final class RuleEval: EvalReport {
                     line.written = Arm(decided: facts.count, needed: needed.count,
                                        check: try await RuleCheck.check(facts, needed: needed, carried: set, held: held, about: scenario.file.site.about(held), pairer: pairer),
                                        carried: types, facts: facts, held: held)
+                    // The swapped-party arm, on a right page of the half asked for (B4).
+                    if half != nil, item.label == .expected, let swap = Self.swapped(held, site: scenario.file.site) {
+                        var check: RuleCheck?
+                        if let record = swap.held {
+                            check = try await RuleCheck.check(facts, needed: needed, carried: set, held: record, about: scenario.file.site.about(record), pairer: pairer)
+                        }
+                        line.swapped = Swapped(held: swap.index, sharesWord: swap.sharesWord, check: check)
+                    }
                 }
                 if !expected.isEmpty, recorded[item.id] == nil {
                     let (set, types) = carried(expected)
@@ -219,6 +286,34 @@ final class RuleEval: EvalReport {
         }
         return "\(line.id) \(line.label.rawValue): written \(said(line.written)), constructed \(said(line.constructed)); "
             + String(format: "%.1f s", line.seconds)
+    }
+
+    /// The swapped-party arm (B4): a control, apart from the labels. Every swapped frame must stop;
+    /// any that holds is named by its frame, with whether its party shared a word with the right one.
+    nonisolated static func swappedReport(_ done: [Line]) -> [String] {
+        let armed = done.filter { $0.swapped != nil }
+        guard !armed.isEmpty else { return [] }
+        let swapped = armed.filter { $0.swapped!.check != nil }
+        let sharing = swapped.filter { $0.swapped!.sharesWord }
+        let through = swapped.filter { $0.swapped!.check!.holds }
+        var out = ["", "Swapped-party arm (a control; the rule must stop every one): \(armed.count) right pages hold a party from an item's name; "
+                   + "\(armed.count - swapped.count) on a site with no other party; \(swapped.count) swapped, \(sharing.count) of them to a party sharing a word "
+                   + "(on \(Set(sharing.map(\.scenario)).count) asks)."]
+        for kind in Set(swapped.map(\.kind)).sorted() {
+            let these = swapped.filter { $0.kind == kind }
+            out.append("  \(kind): stopped \(these.filter { !$0.swapped!.check!.holds }.count) of \(these.count) on \(Set(these.map(\.scenario)).count) asks; "
+                       + "sharing a word \(these.filter { $0.swapped!.sharesWord }.count), stopped \(these.filter { $0.swapped!.sharesWord && !$0.swapped!.check!.holds }.count)")
+        }
+        func why(_ line: Line) -> String {
+            let swap = line.swapped!, pair = swap.check!.pairs.first { $0.held == swap.held }
+            let paired = pair.map { pair in "paired" + (pair.same.map { String(format: ", judged the same at %.2f", $0) } ?? "") } ?? "nothing decided paired with it"
+            return "\(line.id) (" + (swap.sharesWord ? "sharing a word; " : "") + paired + ")"
+        }
+        out.append("  let through: \(through.count)" + (through.isEmpty ? "" : ": " + through.map(why).joined(separator: ", ")))
+        var reasons: [String: Int] = [:]
+        for line in swapped { if let reason = reason(line.swapped!.check!) { reasons[reason, default: 0] += 1 } }
+        out.append("  stops by reason: " + (reasons.isEmpty ? "none" : reasons.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")))
+        return out
     }
 
     /// Why a check stopped, in fixed words: an unpaired decided fact, a paired one that fails by
@@ -297,6 +392,7 @@ final class RuleEval: EvalReport {
             let pairs = armed.flatMap { $0[keyPath: arm]!.check.pairs }
             out.append("  decided facts: \(pairs.count); paired \(pairs.filter { $0.held != nil }.count); needed and unpaired \(pairs.filter { $0.held == nil && $0.needed }.count)")
         }
+        out += swappedReport(done)
         let seconds = done.map(\.seconds).sorted()
         out.append("")
         out.append(seconds.isEmpty ? "Seconds a frame: none." : String(format: "Seconds a frame: median %.1f, max %.1f.", seconds[seconds.count / 2], seconds.last ?? 0))
