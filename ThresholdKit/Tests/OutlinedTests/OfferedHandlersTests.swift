@@ -25,18 +25,21 @@ struct OfferedHandlersTests {
         let asked = Asked()
         let pick: @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? = { choice in
             asked.options.append(choice.options)
-            return OutlineHandlers.Pick(index: choice.options.count - 1, by: .code)
+            return OutlineHandlers.Pick(index: choice.options.count - 1, by: .code, rule: .earliest)
         }
         let one = try T.handlers(deciders: .init(pick: pick, offered: { _ in .one(1) }))
         let marked = try await one.run(on: T.page(Self.slots), site: T.Site(T.page(Self.slots)))
         #expect(asked.options.isEmpty)
         #expect(marked.elements.map(\.handled) == [.handledElsewhere, .chosenByThreshold, .handledElsewhere])
         #expect(one.fired.map(\.decidedBy) == [.code])
+        #expect(one.fired.map(\.source) == ["code: the one that holds"])
 
         let several = try T.handlers(deciders: .init(pick: pick, offered: { _ in .several([0, 1]) }))
         let narrowed = try await several.run(on: T.page(Self.slots), site: T.Site(T.page(Self.slots)))
         #expect(asked.options == [["9:30", "14:00"]])
         #expect(narrowed.elements.map(\.handled) == [.handledElsewhere, .chosenByThreshold, .handledElsewhere])
+        // The planner's source (2026-12-17): a choice Threshold made for the person, in the record.
+        #expect(several.fired.map(\.source) == ["code: earliest that holds"])
 
         // Mutation: none holds, and the run stops naming the decided fact; no pick is asked.
         let none = try T.handlers(deciders: .init(pick: pick, offered: { _ in .none("When ≥") }))
@@ -50,6 +53,11 @@ struct OfferedHandlersTests {
         let before = try await unchecked.run(on: T.page(Self.slots), site: T.Site(T.page(Self.slots)))
         #expect(asked.options.last == ["9:30", "14:00", "17:00"])
         #expect(before.elements.map(\.handled) == [.handledElsewhere, .handledElsewhere, .chosenByThreshold])
+        #expect(unchecked.fired.map(\.source) == ["code: earliest"])
+        // Every option holds: still the earliest of those that hold.
+        let all = try T.handlers(deciders: .init(pick: pick, offered: { _ in .several([0, 1, 2]) }))
+        _ = try await all.run(on: T.page(Self.slots), site: T.Site(T.page(Self.slots)))
+        #expect(all.fired.map(\.rule) == [.earliestHolding])
     }
 
     @Test("A group the agent can read is found only for the check; one that holds is marked chosen, else it stays the agent's, unmarked and not checked again")

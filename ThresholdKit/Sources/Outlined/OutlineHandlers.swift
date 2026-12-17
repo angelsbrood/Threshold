@@ -52,6 +52,11 @@ public final class OutlineHandlers {
         public var elements: Int
         public var decidedBy: Decider
         public var disclosure: Disclosure
+        /// How code decided it, when code did (milestone 9, C3).
+        public var rule: Pick.Rule? = nil
+
+        /// Who decided it, and by code how: "code: earliest that holds".
+        public var source: String { decidedBy == .code ? "code" + (rule.map { ": \($0.rawValue)" } ?? "") : decidedBy.rawValue }
     }
 
     /// Ends the run: nothing is disclosed beyond what the log shows.
@@ -87,10 +92,23 @@ public final class OutlineHandlers {
     public struct Pick: Sendable, Equatable {
         public var index: Int
         public var by: Decider
+        /// How code picked it, when code did: a choice Threshold makes for the person, not one
+        /// they made, so the run's record says which (milestone 9, C3; the planner, 2026-12-17).
+        public var rule: Rule?
 
-        public init(index: Int, by: Decider) {
+        public init(index: Int, by: Decider, rule: Rule? = nil) {
             self.index = index
             self.by = by
+            self.rule = rule
+        }
+
+        public enum Rule: String, Sendable, Codable {
+            /// The one option the page offers that holds what the person decided.
+            case holds = "the one that holds"
+            /// The earliest of the times that hold what the person decided.
+            case earliestHolding = "earliest that holds"
+            /// The earliest time that fits the grants, with nothing decided to check it against.
+            case earliest
         }
     }
 
@@ -296,7 +314,7 @@ public final class OutlineHandlers {
         let narrowed = Choice(kind: choice.kind, options: places.map { choice.options[$0] }, whens: places.map { choice.whens[$0] }, heading: choice.heading,
                               targets: places.map { choice.targets[$0] })
         guard let made = try await pick(narrowed), places.indices.contains(made.index) else { return nil }
-        return Pick(index: places[made.index], by: made.by)
+        return Pick(index: places[made.index], by: made.by, rule: made.rule)
     }
 
     /// Finds each handler's structure on the page, has it decided and applied on the real page,
@@ -380,11 +398,13 @@ public final class OutlineHandlers {
                     // none stops. A group the agent can read stays the agent's unless one holds.
                     var places = Array(choice.options.indices)
                     var checked: Pick?
+                    var held = false
                     switch try await deciders.offered?(choice) ?? .unchecked {
                     case .one(let place) where choice.options.indices.contains(place):
-                        checked = Pick(index: place, by: .code)
-                    case .several(let held):
-                        places = held.filter { choice.options.indices.contains($0) }
+                        checked = Pick(index: place, by: .code, rule: .holds)
+                    case .several(let holding):
+                        places = holding.filter { choice.options.indices.contains($0) }
+                        held = true
                     case .none(let fact):
                         throw Stop(description: "no option the page offers holds what the person decided: \(fact)")
                     case .one, .unchecked:
@@ -398,13 +418,17 @@ public final class OutlineHandlers {
                         throw Stop(description: "no option the page offers holds what the person decided")
                     }
                     var found = checked
-                    if found == nil { found = try await Self.pick(among: places, of: choice, by: deciders.pick) }
+                    if found == nil {
+                        found = try await Self.pick(among: places, of: choice, by: deciders.pick)
+                        // The earliest of those that hold, when several do.
+                        if held, found?.rule == .earliest { found?.rule = .earliestHolding }
+                    }
                     guard let made = found, item.options.indices.contains(made.index) else {
                         throw Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read")
                     }
                     pick = made
                     decided[key] = made
-                    log(item, by: made.by, .draft)
+                    log(item, by: made.by, rule: made.rule, .draft)
                     // A select's option or a radio is chosen here; a link or button is the
                     // agent's to follow, marked.
                     let chosen = item.options[made.index]
@@ -439,8 +463,8 @@ public final class OutlineHandlers {
         return marked
     }
 
-    private func log(_ item: Found, by: Decider, _ disclosure: Disclosure) {
-        fired.append(Firing(kind: item.kind, elements: item.elements.count + item.options.count, decidedBy: by, disclosure: disclosure))
+    private func log(_ item: Found, by: Decider, rule: Pick.Rule? = nil, _ disclosure: Disclosure) {
+        fired.append(Firing(kind: item.kind, elements: item.elements.count + item.options.count, decidedBy: by, disclosure: disclosure, rule: rule))
     }
 
     /// The nearest heading before the element: the choice's question, on Threshold's side.

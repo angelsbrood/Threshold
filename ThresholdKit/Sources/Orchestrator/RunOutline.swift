@@ -168,7 +168,7 @@ public final class RunOutline {
             + "elements a page \(elements.min() ?? 0)–\(elements.max() ?? 0), unlisted tokens a page \(unlisted.min() ?? 0)–\(unlisted.max() ?? 0); "
             + "a step's round trip \(times[times.count / 2]) ms median; the judge read \(judged.count) picture\(judged.count == 1 ? "" : "s") of the room, none written")
         if let handlers = screen.handlers {
-            let fired = handlers.fired.map { "\($0.kind.rawValue) (\($0.elements) elements, by \($0.decidedBy.rawValue), the site learns it \($0.disclosure.rawValue))" }
+            let fired = handlers.fired.map { "\($0.kind.rawValue) (\($0.elements) elements, by \($0.source), the site learns it \($0.disclosure.rawValue))" }
             run.note("outline: the handlers fired \(fired.count) time\(fired.count == 1 ? "" : "s")" + (fired.isEmpty ? "" : ": " + fired.joined(separator: "; ")))
         }
     }
@@ -445,7 +445,7 @@ extension OutlineHandlers.Deciders {
                               choose: (@MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)? = nil) -> OutlineHandlers.Deciders {
         OutlineHandlers.Deciders(pick: { choice in
             if choice.kind == .dateAndTime {
-                return OutlineSlots.pick(choice.whens, free: free, avoid: avoid, timeZone: timeZone).map { OutlineHandlers.Pick(index: $0, by: .code) }
+                return OutlineSlots.pick(choice.whens, free: free, avoid: avoid, timeZone: timeZone).map { OutlineHandlers.Pick(index: $0, by: .code, rule: .earliest) }
             }
             return try await choose?(choice)
         })
@@ -597,6 +597,17 @@ extension OutlineHandlers.Deciders {
                     decided(DecidedLine(choice, made.index, typed: choice.kind == .choice ? typed(choice, made.index) : nil))
                 }
                 return made
+            }
+        }
+        if let offered {
+            // An option chosen because it alone holds what the person decided is a line decided
+            // on the page like a pick's (milestone 9, C3).
+            deciders.offered = { choice in
+                let found = try await offered(choice)
+                if case .one(let place) = found, choice.options.indices.contains(place) {
+                    decided(DecidedLine(choice, place, typed: choice.kind == .choice ? typed(choice, place) : nil))
+                }
+                return found
             }
         }
         if let value {

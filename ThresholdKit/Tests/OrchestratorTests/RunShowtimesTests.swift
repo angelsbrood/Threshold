@@ -204,6 +204,29 @@ struct RunShowtimesTests {
         #expect(RunBrief.byCode(RunShowtimes.brief, layer: layer, task: "My wife and I want to see a movie tonight.", register: .shop).requests == 0)
     }
 
+    @Test("An option chosen because it alone holds what the person decided is told to the run as a line decided on the page; several, none or unchecked tell nothing (milestone 9, C3)")
+    func offeredReported() async throws {
+        let told = Told()
+        let found: [OutlineHandlers.Offered] = [.one(1), .several([0, 1]), .none("When ≥"), .unchecked, .one(5)]
+        final class Next { var place = 0 }
+        let next = Next()
+        let deciders = OutlineHandlers.Deciders(offered: { _ in
+            defer { next.place += 1 }
+            return found[next.place]
+        }).reportingDecisions(typed: { _, index in "typed \(index)" }) { told.lines.append($0) }
+        let times = OutlineHandlers.Choice(kind: .dateAndTime, options: ["16:00", "17:00"], whens: ["2026-12-18T16:00", "2026-12-18T17:00"], heading: "")
+        #expect(try await deciders.offered?(times) == .one(1))
+        #expect(told.lines.map(\.text) == ["When: Friday 18 December, 17:00"])
+        for _ in 0..<3 { _ = try await deciders.offered?(times) }
+        // Mutation: a place outside the options tells nothing.
+        _ = try await deciders.offered?(times)
+        #expect(told.lines.count == 1)
+        let providers = OutlineHandlers.Choice(kind: .choice, options: ["Northgate", "Southgate"], whens: [nil, nil], heading: "Where")
+        let again = OutlineHandlers.Deciders(offered: { _ in .one(0) }).reportingDecisions(typed: { _, index in "typed \(index)" }) { told.lines.append($0) }
+        _ = try await again.offered?(providers)
+        #expect(told.lines.last?.text == "Where: typed 0")
+    }
+
     @Test("Each line the deciders decide is told to the run: a pick's, with a count's number, or a free field's value; a choice's from its typed record when there is one (C6)")
     func decisionsReported() async throws {
         let told = Told()
