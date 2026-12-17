@@ -24,10 +24,10 @@
         {
           "group" : 1,
           "label" : "Arrives",
-          "relation" : "equal",
+          "relation" : "atMost",
           "values" : [
             {
-              "option" : "Thursday"
+              "date" : "2026-12-11"
             }
           ]
         },
@@ -74,10 +74,10 @@
         {
           "group" : 1,
           "label" : "Arrives",
-          "relation" : "equal",
+          "relation" : "atMost",
           "values" : [
             {
-              "option" : "Thursday"
+              "date" : "2026-12-11"
             }
           ]
         },
@@ -158,6 +158,17 @@
         "id" : "flu-care-box",
         "name" : "Cold and flu care box",
         "option" : {
+          "held" : [
+            {
+              "date" : "2026-12-10"
+            },
+            {
+              "date" : "2026-12-12"
+            },
+            {
+              "date" : "2026-12-14"
+            }
+          ],
           "label" : "Arrives",
           "values" : [
             "Thursday",
@@ -172,6 +183,17 @@
         "id" : "bath-soak-set",
         "name" : "Bath soak set",
         "option" : {
+          "held" : [
+            {
+              "date" : "2026-12-10"
+            },
+            {
+              "date" : "2026-12-12"
+            },
+            {
+              "date" : "2026-12-14"
+            }
+          ],
           "label" : "Arrives",
           "values" : [
             "Thursday",

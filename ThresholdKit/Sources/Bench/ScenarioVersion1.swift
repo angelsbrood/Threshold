@@ -252,6 +252,20 @@ public enum ScenarioVersion1 {
 
     // MARK: - What an ask expects
 
+    /// An answer's value as the kit's record holds it (milestone 9, after B's P4): typed by its
+    /// question's style, a count for a count of whole digits, an option for a choice, else words.
+    /// A money question's answer stays words here, as version 1 stored it.
+    static func answered(_ question: JSON, _ answer: Any) -> JSON {
+        switch question["style"] as? String {
+        case "count":
+            if let words = answer as? String, let count = Int(words.trimmingCharacters(in: .whitespaces)), count >= 0 { return ["count": count] }
+            if let count = number(answer), count >= 0 { return ["count": count] }
+        case "choice": return ["option": answer]
+        default: break
+        }
+        return ["text": answer]
+    }
+
     static func expect(_ label: String, _ relation: String, _ values: [JSON], group: Int? = nil) -> JSON {
         var entry: JSON = ["label": label, "relation": relation, "values": values]
         if let group { entry["group"] = group }
@@ -335,7 +349,7 @@ public enum ScenarioVersion1 {
             let answers = old["answers"] as? JSON ?? [:]
             for question in try objects(site["questions"] as? [Any] ?? [], "site.questions") {
                 guard let id = question["id"] as? String, let answer = answers[id], present(answer) else { continue }
-                facts.append(expect(question["label"] as? String ?? "", "equal", [["text": answer]]))
+                facts.append(expect(question["label"] as? String ?? "", "equal", [answered(question, answer)]))
             }
         case "change":
             facts.append(expect("Reference", "equal", [["reference": old["reference"] ?? ""]]))
@@ -471,8 +485,11 @@ public enum ScenarioVersion1 {
             guard let kind = entry["group"] as? String else {
                 let from = entry["from"] as? String
                 if from == "answers" {
+                    let questions = (site["questions"] as? [JSON]) ?? []
                     for answer in (old["answers"] as? [JSON]) ?? [] {
-                        facts.append(["label": answer["label"] ?? "", "origin": entry["origin"] ?? NSNull(), "text": answer["value"] ?? ""])
+                        let question = questions.first { $0["label"] as? String == answer["label"] as? String } ?? [:]
+                        let value = answered(question, answer["value"] ?? "")
+                        facts.append(["label": answer["label"] ?? "", "origin": entry["origin"] ?? NSNull()].merging(value) { $1 })
                     }
                 } else if from?.hasPrefix("answer:") == true {
                     throw Refusal("a single answer's source, which no version 1 record holds")

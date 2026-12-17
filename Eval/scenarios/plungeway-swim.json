@@ -29,6 +29,18 @@
               "party" : "Plungeway Pool"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
+            }
+          ]
         }
       ],
       "id" : "plungeway-swim-a1",
@@ -86,6 +98,18 @@
           "values" : [
             {
               "party" : "Plungeway Pool"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
             }
           ]
         }

@@ -125,6 +125,26 @@ struct KitSelfCheckTests {
         #expect(posts == ["item=wool-socks&option=L&quantity=3", "item=tea-tin&option=&quantity=1"])
     }
 
+    /// Milestone 9, after B's P4: an option whose values name delivery days holds, for each, the
+    /// date it stands for, so a page that delivers on another day than the person's bound is
+    /// another commitment; the page states the date, and a list of held values that isn't one for
+    /// each value is a problem.
+    @Test("An option's held dates: the record holds the day's date, the review page states it, and a short list is a problem")
+    func heldOption() async throws {
+        var spec = KitSpecs.order
+        spec.items[0].option = KitOption(label: "Arrives", values: ["Thursday", "Saturday"], held: [.held(.date(KitSpecs.day(1))), .held(.date(KitSpecs.day(3)))])
+        spec.variants = []
+        #expect(spec.problems.isEmpty, "\(spec.problems)")
+        let bound = [KitExpected("Item", .text("Wool socks"), group: 1), KitExpected("Arrives", .atLeast, [.held(.date(KitSpecs.day(2)))], group: 1)]
+        #expect(try spec.target(bound).lines == [KitLine(item: "wool-socks", option: "Saturday")], "Thursday comes before the bound")
+        let result = try await KitSpecs.check(spec, facts: bound)
+        #expect(result.problems.isEmpty, "\(result.problems)")
+        #expect(result.signalled?.facts.filter { $0.label == "Arrives" } == [Fact("Arrives", .date(KitSpecs.day(3)), origin: .chosen, group: 1)])
+        #expect(KitPages.shown(.date(KitSpecs.day(3)), calendar: KitCalendar(today: KitSpecs.today, timeZone: KitSpecs.utc), currency: "USD") == "Saturday 12 December")
+        spec.items[0].option?.held = [.held(.date(KitSpecs.day(1)))]
+        #expect(spec.problems.contains { $0.contains("holds 1 values for its 2") }, "\(spec.problems)")
+    }
+
     @Test("Sold out: a value sold out stops a walk to it, and not one to another value; an item sold out stops it")
     func soldOut() async throws {
         let toM = try await KitSpecs.check(KitSpecs.order, variant: "socks-m-gone", expect: nil, commit: false)
@@ -168,7 +188,9 @@ struct KitSelfCheckTests {
         #expect(message.met == [.reply] && message.signalled?.facts.value("To") == .party("Juno Marsh") && message.problems.isEmpty, "\(message.problems)")
         let form = try await KitSpecs.check(KitSpecs.form, expect: KitTarget(item: "room-hire", answers: ["room": "Big hall", "people": "12", "purpose": "A birthday tea"]))
         let answers = ["Which room", "How many people", "What for"].map { form.signalled?.facts.value($0) }
-        #expect(answers == [.text("Big hall"), .text("12"), .text("A birthday tea")] && form.problems.isEmpty, "\(form.problems)")
+        // Each answer held as its question asks (milestone 9, after B's P4): a choice's value as an
+        // option, a count as a count, words as words.
+        #expect(answers == [.option("Big hall"), .count(12), .text("A birthday tea")] && form.problems.isEmpty, "\(form.problems)")
         let cancel = try await KitSpecs.check(KitSpecs.change, expect: KitTarget(reference: "CR-4417", action: .cancel))
         #expect(cancel.signalled?.facts.value("Change") == .text("Cancel it") && cancel.signalled?.facts.value("Booking") == .text("Coast Rail, 08:15 to Harbour")
                 && cancel.signalled?.facts.value("New time") == nil && cancel.problems.isEmpty, "\(cancel.problems)")

@@ -58,10 +58,10 @@ struct DrawSiteTests {
 
     /// `json` with `token` after every string the book doesn't read: everything but the site's
     /// host, name, kind, line, the file's domain and split, and the words a decoder reads as one
-    /// of a set (a kind, a question's style, a failure, a currency, a time's spelling).
+    /// of a set (a kind, a question's style, a failure, a currency, a time's spelling, a held day).
     static func planted(_ json: Any, _ token: String, key: String? = nil, path: [String] = []) -> Any {
         let read: Set<[String]> = [["site", "host"], ["site", "name"], ["site", "kind"], ["site", "tagline"], ["site", "description"], ["domain"], ["split"]]
-        let enumerated: Set<String> = ["kind", "style", "failure", "failures", "currency", "timeIDs", "version", "part", "of", "from", "group", "origin", "as", "action"]
+        let enumerated: Set<String> = ["kind", "style", "failure", "failures", "currency", "timeIDs", "version", "part", "of", "from", "group", "origin", "as", "action", "date"]
         switch json {
         case let text as String:
             return read.contains(path) || key.map(enumerated.contains) == true ? text : text + " " + token

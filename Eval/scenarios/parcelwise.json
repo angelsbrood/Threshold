@@ -28,7 +28,7 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Too small"
+              "option": "Too small"
             }
           ]
         },
@@ -37,7 +37,7 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Refund"
+              "option": "Refund"
             }
           ]
         }
@@ -71,7 +71,7 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Faulty"
+              "option": "Faulty"
             }
           ]
         },
@@ -80,7 +80,7 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Exchange"
+              "option": "Exchange"
             }
           ]
         }

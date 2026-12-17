@@ -25,7 +25,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Unexpected costs"
+              "option" : "Unexpected costs"
             }
           ]
         },
@@ -34,7 +34,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "3"
+              "count" : 3
             }
           ]
         }

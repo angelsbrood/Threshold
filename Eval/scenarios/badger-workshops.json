@@ -25,7 +25,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "A seated bench"
+              "option" : "A seated bench"
             }
           ]
         }

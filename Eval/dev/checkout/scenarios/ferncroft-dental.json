@@ -32,6 +32,18 @@
               "party" : "Ferncroft Dental"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            },
+            {
+              "date" : "2026-12-20"
+            }
+          ]
         }
       ],
       "id" : "ferncroft-dental-a1",
@@ -81,6 +93,18 @@
           "values" : [
             {
               "clock" : "09:59"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            },
+            {
+              "date" : "2026-12-20"
             }
           ]
         }

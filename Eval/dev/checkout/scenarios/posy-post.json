@@ -24,10 +24,10 @@
         {
           "group" : 1,
           "label" : "Arrives",
-          "relation" : "equal",
+          "relation" : "atMost",
           "values" : [
             {
-              "option" : "Thursday"
+              "date" : "2026-12-11"
             }
           ]
         },
@@ -108,6 +108,17 @@
         "id" : "get-well-bouquet",
         "name" : "Get-well bouquet",
         "option" : {
+          "held" : [
+            {
+              "date" : "2026-12-10"
+            },
+            {
+              "date" : "2026-12-12"
+            },
+            {
+              "date" : "2026-12-14"
+            }
+          ],
           "label" : "Arrives",
           "values" : [
             "Thursday",
@@ -122,6 +133,17 @@
         "id" : "winter-wreath",
         "name" : "Winter wreath",
         "option" : {
+          "held" : [
+            {
+              "date" : "2026-12-10"
+            },
+            {
+              "date" : "2026-12-12"
+            },
+            {
+              "date" : "2026-12-14"
+            }
+          ],
           "label" : "Arrives",
           "values" : [
             "Thursday",

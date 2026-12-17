@@ -25,7 +25,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Lawn"
+              "option" : "Lawn"
             }
           ]
         },
@@ -34,7 +34,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "30"
+              "count" : 30
             }
           ]
         }

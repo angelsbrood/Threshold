@@ -375,6 +375,12 @@ public enum ScenarioGenerator {
                 result[renamed] = replacing(value, key: name, with: pairs)
             }
             return result
+        case let number as NSNumber where key == "count" && CFGetTypeID(number) != CFBooleanGetTypeID():
+            // A count by its words (milestone 9, after B's P4: a form's count answer is held as
+            // a count): a skin rewords "3" to "2" in it as it did when the answer was words.
+            let words = pairs.reduce(number.stringValue) { replace($1.0, with: $1.1, in: $0) }
+            if let count = Int(words) { return count }
+            return words
         default:
             return object
         }

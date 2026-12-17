@@ -32,6 +32,18 @@
               "party" : "Voltmere Electrical"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
+            }
+          ]
         }
       ],
       "id" : "darrowfen-trades-a1",
@@ -72,6 +84,18 @@
           "values" : [
             {
               "party" : "Voltmere Electrical"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
             }
           ]
         }
@@ -124,6 +148,18 @@
           "values" : [
             {
               "clock" : "10:00"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
             }
           ]
         }

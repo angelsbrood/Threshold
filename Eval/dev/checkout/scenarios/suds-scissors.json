@@ -29,6 +29,18 @@
               "party" : "Suds & Scissors"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
+            }
+          ]
         }
       ],
       "id" : "suds-scissors-a1",
@@ -86,6 +98,18 @@
           "values" : [
             {
               "party" : "Suds & Scissors"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
             }
           ]
         }

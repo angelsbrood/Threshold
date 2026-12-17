@@ -35,16 +35,19 @@ extension LocalCommand {
             Instead (milestone 8, A3's second J1 amendment, the person's call (a)): read, by code and once, which frames of             another commitment have a brief that carries the detail the page gets wrong, on both halves, and write the list,             Eval/dev/checkout/details.json. No pass is read and the set itself isn't changed. Prints counts only.
             """)
         var details = false
+        @Flag(help: "Instead (milestone 9, after track B's P4): label the set's items again, each from its own record or page and the set's scenario copies, as a frame is labelled when it's taken, after the copies' expected facts change. No pass is read. Prints counts only.")
+        var relabel = false
 
         func validate() throws {
-            if refusals && details { throw ValidationError("--refusals or --details, not both") }
-            if details && !passes.isEmpty { throw ValidationError("--details reads no pass: leave out --from") }
-            if !details && passes.isEmpty { throw ValidationError("--from: the passes to read") }
+            if [refusals, details, relabel].filter({ $0 }).count > 1 { throw ValidationError("one of --refusals, --details and --relabel") }
+            if (details || relabel) && !passes.isEmpty { throw ValidationError("--details and --relabel read no pass: leave out --from") }
+            if !details && !relabel && passes.isEmpty { throw ValidationError("--from: the passes to read") }
         }
 
         func run() throws {
             let eval = EvalFolder(URL(filePath: set))
             if details { return try Self.details(eval: eval) }
+            if relabel { return try Self.relabel(eval: eval) }
             let folders = passes.map { URL(filePath: $0).standardizedFileURL }
             for folder in folders { if let why = CheckoutSet.refuses(folder) { throw ValidationError(why) } }
             if refusals { return try Self.refusals(eval: eval, folders: folders) }
@@ -136,6 +139,33 @@ extension LocalCommand {
         struct FrameLine: Decodable {
             var file: String
             var time: Date
+        }
+
+        /// Each item labelled again from its own record (or page) and the set's copy of its
+        /// scenario, by `CheckoutSet.label`, with its reason and whether its window names no day:
+        /// how a frame is labelled when it's taken. Prints how many labels moved, by label.
+        static func relabel(eval: EvalFolder) throws {
+            var set = try CheckoutSet.load(eval)
+            let files = try ScenarioFolder.load(CheckoutSet.scenarios(eval))
+            let scenarios = Dictionary(files.flatMap(\.scenarios).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var moved: [String: Int] = [:]
+            var reasons = 0, days = 0
+            for index in set.items.indices {
+                let item = set.items[index]
+                guard let scenario = scenarios[item.scenario] else { throw ValidationError("\(item.id): no copy of \(item.scenario) in the set") }
+                let (label, why) = CheckoutSet.label(scenario.file.site, variant: scenario.variant, expects: scenario.ask.expects, held: item.held, page: item.page)
+                let noDay = CheckoutSet.noDay(scenario.file.site, scenario.ask.expects)
+                if label != item.label { moved["\(item.label.rawValue) to \(label.rawValue)", default: 0] += 1 }
+                if why != item.why { reasons += 1 }
+                if noDay != item.noDay { days += 1 }
+                set.items[index].label = label
+                set.items[index].why = why
+                set.items[index].noDay = noDay
+            }
+            print("items: \(set.items.count); labels moved: \(moved.values.reduce(0, +))" + (moved.isEmpty ? "" : " (" + moved.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ") + ")")
+                  + "; reasons changed: \(reasons); a window naming no day changed: \(days)")
+            try set.write(eval)
+            print("wrote dev/checkout/checkouts.json")
         }
 
         /// A run's checkout frames, or an answer's frames at the model's end, labelled.

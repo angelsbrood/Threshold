@@ -32,6 +32,18 @@
               "party" : "Purewell Hearing"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
+            }
+          ]
         }
       ],
       "id" : "dimblefen-clinics-a1",

@@ -32,6 +32,18 @@
               "party" : "Stitchwell Alterations"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
+            }
+          ]
         }
       ],
       "id" : "cobbleford-menders-a1",
@@ -104,6 +116,18 @@
           "values" : [
             {
               "clock" : "12:00"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
             }
           ]
         }

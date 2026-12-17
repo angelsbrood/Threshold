@@ -28,7 +28,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Sailing cancelled"
+              "option" : "Sailing cancelled"
             }
           ]
         },
@@ -37,7 +37,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Refund"
+              "option" : "Refund"
             }
           ]
         }
@@ -75,7 +75,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Delayed over an hour"
+              "option" : "Delayed over an hour"
             }
           ]
         },
@@ -84,7 +84,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Travel voucher"
+              "option" : "Travel voucher"
             }
           ]
         }

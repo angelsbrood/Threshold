@@ -29,6 +29,18 @@
               "party" : "Lather & Scissors"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
+            }
+          ]
         }
       ],
       "id" : "lather-scissors-a1",
@@ -86,6 +98,18 @@
           "values" : [
             {
               "party" : "Lather & Scissors"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
             }
           ]
         }

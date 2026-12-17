@@ -21,6 +21,11 @@ import Foundation
 /// slot of its type, from the last one filled, whose label or role is the fact's label, or that
 /// is labelled (a form's answers, under the fact's label); a fact no slot takes keeps its label
 /// as its role, so a commitment the kind doesn't admit stays one it doesn't admit.
+///
+/// Parts set on a commitment rewrite only what changed: a part as it was read keeps the facts it
+/// was read from, as the record held them (a line's group renumbered in order), so a type no part
+/// holds (a choice's answer, a delivery's date) survives an edit of another part (milestone 9,
+/// after B's P4).
 enum CommitmentParts {
     static let detail = "Detail"
     static let quantity = "Quantity"
@@ -41,15 +46,27 @@ enum CommitmentParts {
 
     // MARK: - Parts to facts
 
-    static func facts(_ parts: [Commitment.Part], kind: Commitment.Kind, zone: String = Self.zone) -> [Fact] {
+    /// `parts` as facts; each part `old`'s parts hold as it is keeps the facts it was read from.
+    static func facts(_ parts: [Commitment.Part], kind: Commitment.Kind, zone: String = Self.zone, keeping old: [Fact] = []) -> [Fact] {
         let descriptor = kind.descriptor
         let currency = parts.lazy.compactMap { part -> String? in
             guard part.role == Commitment.Role.total, case .money(let total) = part.value else { return nil }
             return total.currency
         }.first
+        var kept = sourced(old, kind: kind)
         var facts: [Fact] = []
         var group = 0
         for part in parts {
+            if let found = kept.firstIndex(where: { $0.part == part }) {
+                let source = old[kept.remove(at: found).from]
+                if source.first?.group != nil {
+                    group += 1
+                    facts += source.map { Fact($0.label, $0.value, origin: $0.origin, group: group) }
+                } else {
+                    facts += source
+                }
+                continue
+            }
             let slot = descriptor?.slot(part.role)
             let origin = origin(part.role)
             switch part.value {
@@ -120,37 +137,56 @@ enum CommitmentParts {
     // MARK: - Facts to parts
 
     static func parts(_ facts: [Fact], kind: Commitment.Kind) -> [Commitment.Part] {
+        sourced(facts, kind: kind).map(\.part)
+    }
+
+    /// Each of `facts`' parts with the facts it's read from: a line's group, or one fact.
+    static func sourced(_ facts: [Fact], kind: Commitment.Kind) -> [(part: Commitment.Part, from: Range<Int>)] {
         let slots = kind.descriptor?.slots ?? []
         let lineRole = slots.first { $0.type == .line }?.role ?? Commitment.Role.line
-        var parts: [Commitment.Part] = []
+        var parts: [(part: Commitment.Part, from: Range<Int>)] = []
         var position = 0
         var index = facts.startIndex
         while index < facts.endIndex {
             let fact = facts[index]
             if let group = fact.group {
                 let end = facts[index...].firstIndex { $0.group != group } ?? facts.endIndex
-                parts.append(Commitment.Part(lineRole, .line(line(facts[index..<end]))))
+                parts.append((Commitment.Part(lineRole, .line(line(facts[index..<end]))), index..<end))
                 position = max(position, slots.firstIndex { $0.role == lineRole } ?? position)
                 index = end
                 continue
             }
+            let from = index..<(index + 1)
             index += 1
-            guard let value = value(fact.value) else {
-                parts.append(Commitment.Part(fact.label, .text(fact.value.shown)))
+            let named = { (slot: CommitmentKind.Slot) in label(slot) == fact.label || slot.role == fact.label }
+            // A form's answer to a choice or a count is held as an option or a count (milestone 9,
+            // after B's P4). As a part it's still the answer's words in the labelled slot for
+            // words, where no slot of its own type is named for it: reported by its length, as the
+            // person's words are, never by its value.
+            var typed = value(fact.value)
+            switch fact.value {
+            case .option(let words) where slots.contains { $0.type == .text && $0.labelled }:
+                typed = .text(words)
+            case .count where slots.contains { $0.type == .text && $0.labelled } && !slots.contains { $0.type == .count && named($0) }:
+                typed = .text(fact.value.shown)
+            default:
+                break
+            }
+            guard let value = typed else {
+                parts.append((Commitment.Part(fact.label, .text(fact.value.shown)), from))
                 continue
             }
             // A slot of the fact's type: one the fact is named for (its label, or its role, as a
             // part made before its kind registered is labelled), or a labelled one; the first from
             // where the last fact went, then the first anywhere. A part in a slot it's named for
             // has no label of its own, so a labelled slot's part that had none still has none.
-            let named = { (slot: CommitmentKind.Slot) in label(slot) == fact.label || slot.role == fact.label }
             let fits = { (slot: CommitmentKind.Slot) in slot.type == value.type && (slot.labelled || named(slot)) }
             guard let found = slots.indices.first(where: { $0 >= position && fits(slots[$0]) }) ?? slots.indices.first(where: { fits(slots[$0]) }) else {
-                parts.append(Commitment.Part(fact.label, value))
+                parts.append((Commitment.Part(fact.label, value), from))
                 continue
             }
             position = found
-            parts.append(Commitment.Part(slots[found].role, value, label: slots[found].labelled && !named(slots[found]) ? fact.label : nil))
+            parts.append((Commitment.Part(slots[found].role, value, label: slots[found].labelled && !named(slots[found]) ? fact.label : nil), from))
         }
         return parts
     }
@@ -163,6 +199,10 @@ enum CommitmentParts {
             switch fact.value {
             case .option(let words):
                 line.detail = words
+                line.detailLabel = fact.label
+            case .date:
+                // An option's held day (a delivery's, after B's P4) is the line's detail as words.
+                line.detail = fact.value.shown
                 line.detailLabel = fact.label
             case .text(let words) where fact.label == Self.detail:
                 line.detail = words

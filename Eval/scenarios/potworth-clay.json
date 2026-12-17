@@ -32,6 +32,18 @@
               "party" : "Potworth Clay"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            },
+            {
+              "date" : "2026-12-20"
+            }
+          ]
         }
       ],
       "id" : "potworth-clay-a1",

@@ -25,7 +25,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Step-free room"
+              "option" : "Step-free room"
             }
           ]
         }
@@ -63,7 +63,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Step-free room"
+              "option" : "Step-free room"
             }
           ]
         }

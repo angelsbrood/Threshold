@@ -71,6 +71,45 @@ struct CommitmentPartsTests {
         #expect(form.facts.map(\.origin) == [.site, .chosen, .entered, .entered, .site])
     }
 
+    /// Milestone 9, after B's P4: a form's answers to a choice and a count are held as an option
+    /// and a count; as parts they're still answers under their questions, shown, and described
+    /// by their length, never their value.
+    @Test("A form's answers held as an option and a count are answers under their questions, and described by length")
+    func typedAnswers() {
+        let form = Commitment(kind: .form, facts: [Fact("Form", .text("Room hire"), origin: .site), Fact("To", .party("Hall Desk"), origin: .chosen),
+                                                   Fact("Which room", .option("Big hall"), origin: .entered), Fact("How many people", .count(12), origin: .entered)])
+        #expect(form.parts.suffix(2) == [Part(Role.answer, .text("Big hall"), label: "Which room"), Part(Role.answer, .text("12"), label: "How many people")])
+        #expect(form.isShowable)
+        #expect(!form.description.contains("Big hall") && !form.description.contains("12"), "\(form.description)")
+        #expect(form.facts.suffix(2).map(\.value) == [.option("Big hall"), .count(12)], "the facts keep their types")
+        // Setting its parts as they are, or another part anew, keeps the answers' types.
+        var again = form
+        again.parts = form.parts
+        #expect(again.facts == form.facts)
+        again.parts = form.parts.map { $0.value == .party("Hall Desk") ? Part($0.role, .party("Front Desk"), label: $0.label) : $0 }
+        #expect(again.facts.map(\.value) == [.text("Room hire"), .party("Front Desk"), .option("Big hall"), .count(12)])
+        // Its control: the answer set anew is the part's words.
+        var answered = form
+        answered.parts = form.parts.dropLast() + [Part(Role.answer, .text("14"), label: "How many people")]
+        #expect(answered.facts.last?.value == .text("14"))
+    }
+
+    /// A delivery's day, held as a date (after B's P4), is its line's detail as words, and an edit
+    /// of another part keeps it a date.
+    @Test("A line's held date is its detail, and stays a date when another part is set")
+    func heldDate() {
+        let order = Commitment(kind: .order, facts: [Fact("Item", .text("Brownie box"), origin: .chosen, group: 1),
+                                                     Fact("Arrives", .date(CalendarDay(year: 2026, month: 12, day: 12)!), origin: .chosen, group: 1),
+                                                     Fact("Quantity", .count(1), origin: .chosen, group: 1),
+                                                     Fact("Total", .money(Money(minorUnits: 1800, currency: "GBP")), origin: .site)])
+        #expect(order.lines.first?.detail == "2026-12-12" && order.lines.first?.detailLabel == "Arrives")
+        var again = order
+        again.parts = order.parts
+        #expect(again.facts == order.facts)
+        again.total = Commitment.Total(minorUnits: 2000, currency: "GBP")
+        #expect(again.facts.prefix(3) == order.facts.prefix(3) && again.facts.last?.value == .money(Money(minorUnits: 2000, currency: "GBP")))
+    }
+
     @Test("A commitment the kind doesn't admit still isn't admitted once kept as facts: a part in no slot, or a label on an unlabelled slot")
     func unadmittedStaysUnadmitted() {
         let stray = Commitment(kind: .message, parts: [Part(Role.to, .party("Ash")), Part(Role.text, .text("Hi")), Part("bogus", .text("x"))])

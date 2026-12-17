@@ -832,16 +832,28 @@ public enum KitValue: Sendable, Equatable, Codable {
 public struct KitOption: Sendable, Codable, Equatable {
     public var label: String
     public var values: [String]
+    /// What the site's record holds for each value, in the values' order, where it isn't the
+    /// value's words (milestone 9, after B's P4): the date a delivery day arrives for "Thursday".
+    /// Nil: the record holds each value as the option it is.
+    public var held: [KitValue]?
 
-    public init(label: String, values: [String]) {
+    public init(label: String, values: [String], held: [KitValue]? = nil) {
         self.label = label
         self.values = values
+        self.held = held
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["label", "values"])
+        let c = try Strict.container(decoder, known: ["label", "values", "held"])
         label = try c.get("label")
         values = try c.get("values")
+        held = try c.maybe("held")
+    }
+
+    /// What the record holds for `value` on `calendar`: its held value, else the option.
+    public func recorded(_ value: String, on calendar: KitCalendar) -> Fact.Value {
+        guard let held, let index = values.firstIndex(of: value), held.indices.contains(index) else { return .option(value) }
+        return held[index].on(calendar)
     }
 }
 

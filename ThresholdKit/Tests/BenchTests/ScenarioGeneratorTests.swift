@@ -61,6 +61,20 @@ struct ScenarioGeneratorTests {
         #expect(whole.site.items.first?.services?.map(\.name) == ["Yearly jabs", "Check-up"])
     }
 
+    /// Milestone 9, after B's P4: a form's count answer is held as a count, and a skin's digits
+    /// reword it as they did when the answer was words ("3" months to "2").
+    @Test("A count answer is reworded by a skin's digits, and nothing else that's a number is")
+    func countAnswer() throws {
+        let seed = try seed("brook-energy")
+        let months = "For how many months?"
+        #expect(seed.asks[0].expects?.first { $0.label == months }?.values == [.held(.count(3))])
+        let skin = try #require(try ScenarioSkinFolder.load(Self.skins).first { $0.id == "rillstone-water" })
+        #expect(skin.replace.contains(["3", "2"]))
+        let file = try ScenarioGenerator.make(skin, from: seed)
+        #expect(file.asks[0].expects?.first { $0.label == months }?.values == [.held(.count(2))])
+        #expect(file.asks[0].expects?.map(\.group) == seed.asks[0].expects?.map(\.group), "a group's number isn't a count")
+    }
+
     @Test("Rewritten and dropped asks keep their numbers and labels")
     func rewrite() throws {
         var skin = Self.cattery
@@ -99,13 +113,15 @@ struct ScenarioGeneratorTests {
     func evolve() async throws {
         var skin = Self.cattery
         skin.compose = [ScenarioComposition(from: "a1", as: "a3", ask: "The cat's due her yearly jabs; sort it out this week.", abstraction: .goal),
-                        ScenarioComposition(from: "a1", as: "a4", ask: "Book the cat's booster for a weekday after three.", window: ScenarioWindow(after: "15:00"))]
+                        ScenarioComposition(from: "a1", as: "a4", ask: "Book the cat's booster this week, on a weekday after three.", window: ScenarioWindow(after: "15:00"))]
         let file = try ScenarioGenerator.make(skin, from: try seed("paws-vet"))
         let asks = Dictionary(uniqueKeysWithValues: file.asks.map { (String($0.id.suffix(2)), $0) })
         #expect(asks["a3"]?.axes.abstraction == .goal && asks["a3"]?.expects == asks["a1"]?.expects && asks["a3"]?.variant == nil)
+        // The window sets the time and keeps the day a1 expects: this week, as a1 says it (P4).
         let afterThree = KitExpected("When", .atLeast, [.clock(ClockTime(hour: 15, minute: 0)!)])
+        let thisWeek = KitExpected("When", .within, [.held(.date(CalendarDay(year: 2026, month: 12, day: 9)!)), .held(.date(CalendarDay(year: 2026, month: 12, day: 13)!))])
         let a4 = try #require(file.scenarios.first { $0.id.hasSuffix("-a4") })
-        #expect(a4.ask.expects?.filter { $0.label == "When" } == [afterThree] && a4.target?.service == "booster")
+        #expect(a4.ask.expects?.filter { $0.label == "When" } == [thisWeek, afterThree] && a4.target?.service == "booster")
         #expect(file.site.variants == (try seed("paws-vet")).site.variants)
         // The walk is the filter: the site has a time after three, so both walk.
         let folder = FileManager.default.temporaryDirectory.appending(path: "ScenarioGeneratorTests-\(UUID().uuidString)")

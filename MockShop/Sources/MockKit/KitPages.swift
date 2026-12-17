@@ -470,6 +470,7 @@ enum KitPages {
         case .money(let amount): money(amount.minorUnits, amount.currency)
         case .time(let at, _): calendar.named(at)
         case .window(let from, _, _): calendar.named(from)
+        case .date(let day): calendar.named(day)
         default: value.words ?? value.shown
         }
     }

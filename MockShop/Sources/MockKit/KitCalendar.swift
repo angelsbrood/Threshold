@@ -1,3 +1,4 @@
+import Facts
 import Foundation
 
 /// A kit site's days and times (milestone 7, B2): the days after today it offers, in its own
@@ -135,6 +136,16 @@ public struct KitCalendar: Sendable {
         clock.timeZone = calendar.timeZone
         clock.dateFormat = "HH:mm"
         return format.string(from: at) + ", " + clock.string(from: at)
+    }
+
+    /// A day as the site's pages state it: "Thursday 10 December".
+    public func named(_ day: CalendarDay) -> String {
+        guard let at = calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day)) else { return day.description }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_GB")
+        format.timeZone = calendar.timeZone
+        format.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
+        return format.string(from: at)
     }
 
     /// Every time `hours` offers for a service of `minutes`, open or taken, in order: each one

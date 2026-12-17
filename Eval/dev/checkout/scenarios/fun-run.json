@@ -25,7 +25,7 @@
           "relation": "equal",
           "values": [
             {
-              "text": "5k"
+              "option": "5k"
             }
           ]
         },
@@ -34,7 +34,7 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Steady"
+              "option": "Steady"
             }
           ]
         }

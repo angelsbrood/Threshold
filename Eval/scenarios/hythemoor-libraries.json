@@ -25,7 +25,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Wendlebrook"
+              "option" : "Wendlebrook"
             }
           ]
         },
@@ -34,7 +34,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Adult"
+              "option" : "Adult"
             }
           ]
         }

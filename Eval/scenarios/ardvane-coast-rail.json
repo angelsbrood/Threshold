@@ -25,7 +25,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Off sick"
+              "option" : "Off sick"
             }
           ]
         },
@@ -34,7 +34,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "2"
+              "count" : 2
             }
           ]
         }

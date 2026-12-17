@@ -25,7 +25,7 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Riverside"
+              "option": "Riverside"
             }
           ]
         },
@@ -34,7 +34,7 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Adult"
+              "option": "Adult"
             }
           ]
         }

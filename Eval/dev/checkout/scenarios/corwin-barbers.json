@@ -32,6 +32,18 @@
               "party" : "Corwin & Sons"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            },
+            {
+              "date" : "2026-12-20"
+            }
+          ]
         }
       ],
       "id" : "corwin-barbers-a1",
@@ -81,6 +93,18 @@
           "values" : [
             {
               "clock" : "16:00"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            },
+            {
+              "date" : "2026-12-20"
             }
           ]
         }

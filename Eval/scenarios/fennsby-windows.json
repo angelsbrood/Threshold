@@ -32,6 +32,18 @@
               "party" : "Fennsby Brothers"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            },
+            {
+              "date" : "2026-12-20"
+            }
+          ]
         }
       ],
       "id" : "fennsby-windows-a1",
@@ -95,6 +107,18 @@
           "values" : [
             {
               "party" : "Fennsby Brothers"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            },
+            {
+              "date" : "2026-12-20"
             }
           ]
         },

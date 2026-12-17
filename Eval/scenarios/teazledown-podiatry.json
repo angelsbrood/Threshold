@@ -32,6 +32,18 @@
               "party" : "Teazledown Podiatry"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            },
+            {
+              "date" : "2026-12-20"
+            }
+          ]
         }
       ],
       "id" : "teazledown-podiatry-a1",
@@ -72,6 +84,18 @@
           "values" : [
             {
               "party" : "Teazledown Podiatry"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            },
+            {
+              "date" : "2026-12-20"
             }
           ]
         }

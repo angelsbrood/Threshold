@@ -25,7 +25,7 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Change in income"
+              "option": "Change in income"
             }
           ]
         },
@@ -34,7 +34,7 @@
           "relation": "equal",
           "values": [
             {
-              "text": "3"
+              "count": 3
             }
           ]
         }

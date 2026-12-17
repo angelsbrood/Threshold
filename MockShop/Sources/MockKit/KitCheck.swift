@@ -130,6 +130,10 @@ extension KitSpec {
             if let option = item.option {
                 check(!option.label.isEmpty && !option.values.isEmpty && Set(option.values).count == option.values.count,
                       "\(item.id)'s option needs a label and distinct values")
+                if let held = option.held {
+                    check(held.count == option.values.count, "\(item.id)'s option holds \(held.count) values for its \(option.values.count)")
+                    for problem in Set(held.compactMap(Self.problem)).sorted() { check(false, "\(item.id)'s option holds \(problem)") }
+                }
             }
             if let services = item.services {
                 check(!services.isEmpty && Set(services.map(\.id)).count == services.count, "\(item.id)'s services are empty or share an id")

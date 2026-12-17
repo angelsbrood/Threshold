@@ -24,10 +24,10 @@
         {
           "group": 1,
           "label": "Arrives",
-          "relation": "equal",
+          "relation": "atMost",
           "values": [
             {
-              "option": "Thursday"
+              "date": "2026-12-11"
             }
           ]
         },
@@ -102,6 +102,17 @@
         "id": "birthday-hamper",
         "name": "Birthday hamper",
         "option": {
+          "held": [
+            {
+              "date": "2026-12-10"
+            },
+            {
+              "date": "2026-12-12"
+            },
+            {
+              "date": "2026-12-14"
+            }
+          ],
           "label": "Arrives",
           "values": [
             "Thursday",
@@ -116,6 +127,17 @@
         "id": "tea-hamper",
         "name": "Afternoon tea hamper",
         "option": {
+          "held": [
+            {
+              "date": "2026-12-10"
+            },
+            {
+              "date": "2026-12-12"
+            },
+            {
+              "date": "2026-12-14"
+            }
+          ],
           "label": "Arrives",
           "values": [
             "Thursday",

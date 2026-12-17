@@ -29,6 +29,18 @@
               "party" : "Tangle & Trim on Quay Street"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
+            }
+          ]
         }
       ],
       "id" : "tangle-hair-a1",
@@ -86,6 +98,18 @@
           "values" : [
             {
               "party" : "Tangle & Trim on Quay Street"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-09"
+            },
+            {
+              "date" : "2026-12-13"
             }
           ]
         }

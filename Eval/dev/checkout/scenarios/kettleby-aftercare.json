@@ -28,7 +28,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Battery won't charge"
+              "option" : "Battery won't charge"
             }
           ]
         },
@@ -37,7 +37,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Repair"
+              "option" : "Repair"
             }
           ]
         }
@@ -75,7 +75,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Arrived broken"
+              "option" : "Arrived broken"
             }
           ]
         },
@@ -84,7 +84,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Replacement"
+              "option" : "Replacement"
             }
           ]
         }

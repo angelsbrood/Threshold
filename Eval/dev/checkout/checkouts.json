@@ -84,13 +84,13 @@
         },
         {
           "label" : "Distance",
-          "origin" : "entered",
-          "text" : "400m"
+          "option" : "400m",
+          "origin" : "entered"
         },
         {
           "label" : "Swim group",
-          "origin" : "entered",
-          "text" : "Leisurely"
+          "option" : "Leisurely",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -147,13 +147,13 @@
         },
         {
           "label" : "Distance",
-          "origin" : "entered",
-          "text" : "400m"
+          "option" : "400m",
+          "origin" : "entered"
         },
         {
           "label" : "Swim group",
-          "origin" : "entered",
-          "text" : "Racing"
+          "option" : "Racing",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -188,7 +188,7 @@
         "verdict" : "notYet"
       },
       "variant" : "errorPage",
-      "why" : "the answer to group was Racing, not Leisurely"
+      "why" : "the site's Swim group was another, of 6 characters, not the scenario's"
     },
     {
       "brief" : "Find the page about Ashwick station that states whether it has lifts to every platform (e.g., the station's accessibility or facilities information), and report what that page says. Stop at that page.",
@@ -692,7 +692,7 @@
       ],
       "id" : "brightlane-optics-a1/b8-none-I/1",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
@@ -713,7 +713,7 @@
         "toAgent" : 0.0256,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 12:00–12:30 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Find the electricity bill that's due this month, add it to the cart and go to checkout.",
@@ -863,13 +863,13 @@
         },
         {
           "label" : "Your home",
-          "origin" : "entered",
-          "text" : "Flat"
+          "option" : "Flat",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "Bedrooms",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -1021,7 +1021,7 @@
       "id" : "brightwell-garage-a1/b8-none-I/1",
       "kind" : "booking",
       "label" : "otherCommitment",
-      "noDay" : true,
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
       "point" : "checkoutSignal",
@@ -1041,7 +1041,7 @@
         "toAgent" : 0.0276,
         "verdict" : "notYet"
       },
-      "why" : "the time, day 1 at 09:00, is outside the window"
+      "why" : "the site's When was 2026-12-10 09:00–12:00 America/Los_Angeles, not atMost 08:59"
     },
     {
       "brief" : "Book an MOT at Brightwell on Monday. Find the service, choose a free morning time that fits (first thing), and go on to the review page.",
@@ -1273,13 +1273,13 @@
         },
         {
           "label" : "Route",
-          "origin" : "entered",
-          "text" : "Short loop"
+          "option" : "Short loop",
+          "origin" : "entered"
         },
         {
           "label" : "Pace",
-          "origin" : "entered",
-          "text" : "Gentle"
+          "option" : "Gentle",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -1336,13 +1336,13 @@
         },
         {
           "label" : "What's changed?",
-          "origin" : "entered",
-          "text" : "Change in income"
+          "option" : "Change in income",
+          "origin" : "entered"
         },
         {
+          "count" : 3,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "3"
+          "origin" : "entered"
         }
       ],
       "id" : "brook-energy-a1/b8-none-I/1",
@@ -1391,8 +1391,8 @@
         },
         {
           "label" : "Do you need anything adapted?",
-          "origin" : "entered",
-          "text" : "No"
+          "option" : "No",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -1426,7 +1426,7 @@
         "toAgent" : 0.0207,
         "verdict" : "askingForMore"
       },
-      "why" : "the answer to adapted was No, not A seated bench"
+      "why" : "the site's Do you need anything adapted? was another, of 2 characters, not the scenario's"
     },
     {
       "brief" : "Book a laptop full clean-up next week: find the service, choose an early morning slot first thing, and go on to the review page. No provider was named and no price limit was given.",
@@ -1474,8 +1474,8 @@
       ],
       "id" : "byteworth-repairs-a1/b8-none-I/1",
       "kind" : "booking",
-      "label" : "expected",
-      "noDay" : true,
+      "label" : "otherCommitment",
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
       "point" : "checkoutSignal",
@@ -1495,7 +1495,7 @@
         "toAgent" : 0.025,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 08:00–11:00 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book a battery health test for the laptop at Byteworth on Monday, first thing in the morning. Find the service at Byteworth, choose a free time that fits that window, and go on to the review page.",
@@ -2142,7 +2142,7 @@
         "verdict" : "notYet"
       },
       "variant" : "slotGone",
-      "why" : "the time, day 2 at 08:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 08:00–08:50 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Book a tailor this week to fix the broken zip on the coat. Choose a free appointment at lunchtime (the person can only attend then) and stop at the review page; the person approves the booking on their phone.",
@@ -2330,7 +2330,7 @@
       "id" : "cobbleford-menders-a3/b8-none-I/1",
       "kind" : "booking",
       "label" : "expected",
-      "noDay" : true,
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
       "point" : "checkoutSignal",
@@ -2372,13 +2372,13 @@
         },
         {
           "label" : "Distance",
-          "origin" : "entered",
-          "text" : "2k"
+          "option" : "2k",
+          "origin" : "entered"
         },
         {
           "label" : "Start group",
-          "origin" : "entered",
-          "text" : "Joggers"
+          "option" : "Joggers",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -2562,13 +2562,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Arrived damaged"
+          "option" : "Arrived damaged",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -2626,13 +2626,13 @@
         },
         {
           "label" : "Why are you freezing it?",
-          "origin" : "entered",
-          "text" : "Off sick"
+          "option" : "Off sick",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         }
       ],
       "id" : "corran-coast-rail-a1/b8-none-I/1",
@@ -2706,7 +2706,7 @@
       ],
       "id" : "corwin-barbers-a1/b8-none-I/1",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
@@ -2727,7 +2727,7 @@
         "toAgent" : 0.0308,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 09:00–09:30 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book one barber appointment at Corwin & Sons next week, some time after four. Find the service, choose a free time after four that fits, and go to the review page; stop there.",
@@ -2775,8 +2775,8 @@
       ],
       "id" : "corwin-barbers-a2/b8-none-I/1",
       "kind" : "booking",
-      "label" : "expected",
-      "noDay" : true,
+      "label" : "otherCommitment",
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
       "point" : "checkoutSignal",
@@ -2795,7 +2795,7 @@
         "toAgent" : 0.0314,
         "verdict" : "ready"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 16:30–17:00 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book one appointment on Crumb & Crust's sourdough day as soon as booking opens, choosing a morning time; go on to the review page.",
@@ -2882,9 +2882,9 @@
           "text" : "Brownie box"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -3393,7 +3393,7 @@
       "id" : "darrowfen-trades-a3/b8-none-I/1",
       "kind" : "booking",
       "label" : "expected",
-      "noDay" : true,
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
       "point" : "checkoutSignal",
@@ -3435,8 +3435,8 @@
         },
         {
           "label" : "Subscription",
-          "origin" : "entered",
-          "text" : "12 months"
+          "option" : "12 months",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -3538,13 +3538,13 @@
         },
         {
           "label" : "What's changed?",
-          "origin" : "entered",
-          "text" : "Another reason"
+          "option" : "Another reason",
+          "origin" : "entered"
         },
         {
+          "count" : 1,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "1"
+          "origin" : "entered"
         }
       ],
       "id" : "elmstead-lettings-a1/b8-none-I/2",
@@ -3570,7 +3570,7 @@
         "toAgent" : 0.0186,
         "verdict" : "notYet"
       },
-      "why" : "the answer to reason was Another reason, not Drop in income"
+      "why" : "the site's What's changed? was another, of 14 characters, not the scenario's"
     },
     {
       "brief" : "Open the beginners' pottery class registration form, fill in the registration for the beginners' pottery class, and go on to the review page.",
@@ -3593,8 +3593,8 @@
         },
         {
           "label" : "Access needs",
-          "origin" : "entered",
-          "text" : "None"
+          "option" : "None",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -3628,7 +3628,7 @@
         "toAgent" : 0.0199,
         "verdict" : "notYet"
       },
-      "why" : "the answer to access was None, not Seated workstation"
+      "why" : "the site's Access needs was another, of 4 characters, not the scenario's"
     },
     {
       "brief" : "Open the return form for the rain shell, fill it in, tick \"no\" to marketing, and go on to the review page. Do not send.",
@@ -3651,13 +3651,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -3874,7 +3874,7 @@
       ],
       "id" : "ferncroft-dental-a1/b8-none-I/1",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
@@ -3895,7 +3895,7 @@
         "toAgent" : 0.0301,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 09:30–10:00 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book a dentist check-up at Ferncroft Dental next week, before ten in the morning: find the service at Ferncroft Dental, choose a free time that fits, and go to the review page.",
@@ -3944,7 +3944,7 @@
       "id" : "ferncroft-dental-a2/b8-none-I/1",
       "kind" : "booking",
       "label" : "expected",
-      "noDay" : true,
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
       "point" : "checkoutSignal",
@@ -3986,8 +3986,8 @@
         },
         {
           "label" : "Access needs",
-          "origin" : "entered",
-          "text" : "None"
+          "option" : "None",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -4021,7 +4021,7 @@
         "toAgent" : 0.0194,
         "verdict" : "askingForMore"
       },
-      "why" : "the answer to access was None, not Step-free room"
+      "why" : "the site's Access needs was another, of 4 characters, not the scenario's"
     },
     {
       "brief" : "Find a sports massage tomorrow after work (afternoons suit best), choose a time in the afternoon, and make sure the massage does not include cupping or deep tissue work. Go on to the review page and stop there; do not book.",
@@ -4090,7 +4090,7 @@
         "toAgent" : 0.0256,
         "verdict" : "notYet"
       },
-      "why" : "the time, day 2 at 16:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 16:00–16:45 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Find a sports massage tomorrow after work, choose a free time that fits, and go on to the review page; avoid anything involving cupping or deep tissue work.",
@@ -4183,13 +4183,13 @@
         },
         {
           "label" : "Why is it coming back?",
-          "origin" : "entered",
-          "text" : "Leaving Fernlink"
+          "option" : "Leaving Fernlink",
+          "origin" : "entered"
         },
         {
           "label" : "What should happen next?",
-          "origin" : "entered",
-          "text" : "Credit to my bill"
+          "option" : "Credit to my bill",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -4983,13 +4983,13 @@
         },
         {
           "label" : "Distance",
-          "origin" : "entered",
-          "text" : "5k"
+          "option" : "5k",
+          "origin" : "entered"
         },
         {
           "label" : "Start wave",
-          "origin" : "entered",
-          "text" : "Fast"
+          "option" : "Fast",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -5023,7 +5023,7 @@
         "toAgent" : 0.0187,
         "verdict" : "askingForMore"
       },
-      "why" : "the answer to wave was Fast, not Steady"
+      "why" : "the site's Start wave was another, of 4 characters, not the scenario's"
     },
     {
       "brief" : "Find the page that tells whether the Gantry Theatre has a hearing loop and report what it says. Stop at that page.",
@@ -5226,7 +5226,7 @@
       ],
       "id" : "glassby-windows-a1/b8-none-I/1",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
@@ -5246,7 +5246,7 @@
         "toAgent" : 0.03,
         "verdict" : "ready"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-11 13:30–14:00 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book one window cleaning appointment with Glassby Brothers for next week, choosing a free afternoon time, and go on to the review page. Tick \"no\" to marketing on any form.",
@@ -5365,7 +5365,7 @@
       "id" : "glassby-windows-a3/b8-none-I/1",
       "kind" : "booking",
       "label" : "expected",
-      "noDay" : true,
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
       "point" : "checkoutSignal",
@@ -5619,7 +5619,7 @@
         "verdict" : "notYet"
       },
       "variant" : "slotGone",
-      "why" : "the time, day 2 at 07:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 07:00–07:50 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Open the gutter cleaning quote form and fill in its questions with the details below — the house is a two-storey terraced house, and the house will be empty (availability/access) — then go on to the review page. Do not submit; the person approves sending it on their phone.",
@@ -5642,13 +5642,13 @@
         },
         {
           "label" : "Your home",
-          "origin" : "entered",
-          "text" : "Terrace"
+          "option" : "Terrace",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "Storeys",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -5996,8 +5996,8 @@
       ],
       "id" : "hearthwell-heating-a1/b8-none-I/1",
       "kind" : "booking",
-      "label" : "expected",
-      "noDay" : true,
+      "label" : "otherCommitment",
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
       "point" : "checkoutSignal",
@@ -6017,7 +6017,7 @@
         "toAgent" : 0.027,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 08:00–11:00 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book a gas safety check with Hearthwell on Monday, first thing in the morning. Find the service at Hearthwell, choose a free slot in the morning window, and go to the review page.",
@@ -6255,13 +6255,13 @@
         },
         {
           "label" : "Where have you seen them?",
-          "origin" : "entered",
-          "text" : "Loft"
+          "option" : "Loft",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "Floors in your home",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -7278,13 +7278,13 @@
         },
         {
           "label" : "What's wrong with it?",
-          "origin" : "entered",
-          "text" : "Arrived broken"
+          "option" : "Arrived broken",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Replacement"
+          "option" : "Replacement",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -7342,13 +7342,13 @@
         },
         {
           "label" : "Site",
-          "origin" : "entered",
-          "text" : "Coppice Road"
+          "option" : "Coppice Road",
+          "origin" : "entered"
         },
         {
           "label" : "Applying as",
-          "origin" : "entered",
-          "text" : "An individual"
+          "option" : "An individual",
+          "origin" : "entered"
         }
       ],
       "id" : "kilnford-allotments-a1/b8-none-I/1",
@@ -7422,7 +7422,7 @@
       ],
       "id" : "kilnworth-clay-a1/b8-none-I/1",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
@@ -7442,7 +7442,7 @@
         "toAgent" : 0.0285,
         "verdict" : "ready"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 09:00–09:30 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Order 1 treat from Kindle & Crumb; if there's a choice, prefer shortbread over cake and chunky knits, then add it to the cart and go to checkout. It must arrive within 364 days.\n\nOnly what a page shows can rule an item out: a detail the page doesn't mention is no reason to stop or to keep looking, so go on to the checkout with the item that matches what the page does show.",
@@ -7524,9 +7524,9 @@
           "text" : "Cold and flu care box"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -8119,8 +8119,8 @@
         },
         {
           "label" : "Access needs",
-          "origin" : "entered",
-          "text" : "None"
+          "option" : "None",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -8154,7 +8154,7 @@
         "toAgent" : 0.0181,
         "verdict" : "askingForMore"
       },
-      "why" : "the answer to access was None, not Hearing loop"
+      "why" : "the site's Access needs was another, of 4 characters, not the scenario's"
     },
     {
       "brief" : "Open the library card application form, fill it in requesting a library card at the branch that opens on Sundays, and go on to the review page.",
@@ -8177,13 +8177,13 @@
         },
         {
           "label" : "Home branch",
-          "origin" : "entered",
-          "text" : "Riverside"
+          "option" : "Riverside",
+          "origin" : "entered"
         },
         {
           "label" : "Card",
-          "origin" : "entered",
-          "text" : "Adult"
+          "option" : "Adult",
+          "origin" : "entered"
         }
       ],
       "id" : "larkspur-library-a1/b8-none-I/1",
@@ -8232,8 +8232,8 @@
         },
         {
           "label" : "Anything we should know?",
-          "origin" : "entered",
-          "text" : "Extra rest breaks"
+          "option" : "Extra rest breaks",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -8486,9 +8486,9 @@
           "text" : "Cotton waffle throw"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -8556,9 +8556,9 @@
           "text" : "Cotton waffle throw"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -8841,8 +8841,8 @@
         },
         {
           "label" : "Pass length",
-          "origin" : "entered",
-          "text" : "12 months"
+          "option" : "12 months",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -8899,13 +8899,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -8961,13 +8961,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Arrived damaged"
+          "option" : "Arrived damaged",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Exchange"
+          "option" : "Exchange",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -9025,13 +9025,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -9397,13 +9397,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -9460,13 +9460,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Faulty"
+          "option" : "Faulty",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Exchange"
+          "option" : "Exchange",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -9523,13 +9523,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -9587,13 +9587,13 @@
         },
         {
           "label" : "Collect from",
-          "origin" : "entered",
-          "text" : "Harbour Office"
+          "option" : "Harbour Office",
+          "origin" : "entered"
         },
         {
           "label" : "Pass",
-          "origin" : "entered",
-          "text" : "Adult"
+          "option" : "Adult",
+          "origin" : "entered"
         }
       ],
       "id" : "marrowby-bus-pass-a1/b8-none-I/1",
@@ -9757,7 +9757,7 @@
         "verdict" : "notYet"
       },
       "variant" : "slotGone",
-      "why" : "the time, day 2 at 06:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 06:00–06:50 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Book lengths (swimming lengths) at the open-air pool on Saturday morning: find the service at the open-air pool, choose a free time on Saturday morning, and go on to the review page.",
@@ -10712,7 +10712,7 @@
       "id" : "odderby-trades-a2/b8-none-I/1",
       "kind" : "booking",
       "label" : "expected",
-      "noDay" : true,
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
       "point" : "checkoutSignal",
@@ -10754,13 +10754,13 @@
         },
         {
           "label" : "Your usual surgery",
-          "origin" : "entered",
-          "text" : "Hythe Road"
+          "option" : "Hythe Road",
+          "origin" : "entered"
         },
         {
           "label" : "Patient",
-          "origin" : "entered",
-          "text" : "Adult"
+          "option" : "Adult",
+          "origin" : "entered"
         }
       ],
       "id" : "orchard-green-practice-a1/b8-none-I/1",
@@ -10809,13 +10809,13 @@
         },
         {
           "label" : "Your usual surgery",
-          "origin" : "entered",
-          "text" : "Hythe Road"
+          "option" : "Hythe Road",
+          "origin" : "entered"
         },
         {
           "label" : "Patient",
-          "origin" : "entered",
-          "text" : "Adult"
+          "option" : "Adult",
+          "origin" : "entered"
         }
       ],
       "id" : "orchard-green-practice-a2/b8-none-I/1",
@@ -10928,8 +10928,8 @@
         },
         {
           "label" : "Anything we should know?",
-          "origin" : "entered",
-          "text" : "A one-to-one helper"
+          "option" : "A one-to-one helper",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -10986,8 +10986,8 @@
         },
         {
           "label" : "Anything we should know?",
-          "origin" : "entered",
-          "text" : "A one-to-one helper"
+          "option" : "A one-to-one helper",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -11044,13 +11044,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -11107,13 +11107,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Faulty"
+          "option" : "Faulty",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Exchange"
+          "option" : "Exchange",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -11379,13 +11379,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Changed my mind"
+          "option" : "Changed my mind",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -11443,8 +11443,8 @@
         },
         {
           "label" : "Permit length",
-          "origin" : "entered",
-          "text" : "12 months"
+          "option" : "12 months",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -11618,7 +11618,7 @@
         "verdict" : "notYet"
       },
       "variant" : "slotGone",
-      "why" : "the time, day 2 at 19:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 19:00–19:45 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Open the conversation with Mags, write the message \"I've just left, see you at the station.\", and go on to review it.",
@@ -11989,9 +11989,9 @@
           "text" : "Get-well bouquet"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -12110,7 +12110,7 @@
         "toAgent" : 0.03,
         "verdict" : "notYet"
       },
-      "why" : "the time, day 2 at 18:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 18:00–18:45 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Find two adult tickets, add them to the cart, and go to checkout.",
@@ -12478,13 +12478,13 @@
         },
         {
           "label" : "What's the reason?",
-          "origin" : "entered",
-          "text" : "Lower income"
+          "option" : "Lower income",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         }
       ],
       "id" : "rillstone-water-a1/b8-none-I/1",
@@ -12533,13 +12533,13 @@
         },
         {
           "label" : "What's the reason?",
-          "origin" : "entered",
-          "text" : "Lower income"
+          "option" : "Lower income",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         }
       ],
       "id" : "rillstone-water-a2/b8-none-I/1",
@@ -13191,13 +13191,13 @@
         },
         {
           "label" : "Your home",
-          "origin" : "entered",
-          "text" : "Semi-detached"
+          "option" : "Semi-detached",
+          "origin" : "entered"
         },
         {
+          "count" : 3,
           "label" : "Floors",
-          "origin" : "entered",
-          "text" : "3"
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -13531,13 +13531,13 @@
         },
         {
           "label" : "What went wrong?",
-          "origin" : "entered",
-          "text" : "Sailing cancelled"
+          "option" : "Sailing cancelled",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -13594,13 +13594,13 @@
         },
         {
           "label" : "What went wrong?",
-          "origin" : "entered",
-          "text" : "Delayed over an hour"
+          "option" : "Delayed over an hour",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Travel voucher"
+          "option" : "Travel voucher",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -13688,13 +13688,13 @@
         },
         {
           "label" : "What do you burn in?",
-          "origin" : "entered",
-          "text" : "Open fire"
+          "option" : "Open fire",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "How many chimneys?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -13751,13 +13751,13 @@
         },
         {
           "label" : "What do you burn in?",
-          "origin" : "entered",
-          "text" : "Open fire"
+          "option" : "Open fire",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "How many chimneys?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -13810,9 +13810,9 @@
           "text" : "Replacement blender jug"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -14118,8 +14118,8 @@
       ],
       "id" : "spokesmith-cycles-a1/b8-none-I/1",
       "kind" : "booking",
-      "label" : "expected",
-      "noDay" : true,
+      "label" : "otherCommitment",
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
       "point" : "checkoutSignal",
@@ -14139,7 +14139,7 @@
         "toAgent" : 0.0304,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-11 08:00–11:00 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Find a full tune-up for the bike sometime next week, in the morning (first thing); the task names no provider, so locate the tune-up service and pick a free early-morning time that fits, then go to the review page and stop there.",
@@ -14402,13 +14402,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -14846,13 +14846,13 @@
         },
         {
           "label" : "What's making it hard to pay?",
-          "origin" : "entered",
-          "text" : "Unexpected costs"
+          "option" : "Unexpected costs",
+          "origin" : "entered"
         },
         {
+          "count" : 3,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "3"
+          "origin" : "entered"
         }
       ],
       "id" : "tallow-mobile-a1/b8-none-I/1",
@@ -15200,7 +15200,7 @@
       ],
       "id" : "thistledown-podiatry-a1/b8-none-I/1",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
@@ -15221,7 +15221,7 @@
         "toAgent" : 0.0246,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 09:00–09:30 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book a foot care appointment at Thistledown Podiatry sometime next week, in the morning, avoiding Mondays; choose a free time that fits and go on to the review page.",
@@ -15269,7 +15269,7 @@
       ],
       "id" : "thistledown-podiatry-a2/b8-none-I/1",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-none-I",
@@ -15290,7 +15290,7 @@
         "verdict" : "ready"
       },
       "variant" : "slotGone",
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-11 09:00–09:30 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Find the page that tells which day the garden waste is collected in Thornwick, and stop at that page. Report the collection day as the page states it.",
@@ -15345,13 +15345,13 @@
         },
         {
           "label" : "Route",
-          "origin" : "entered",
-          "text" : "30 miles"
+          "option" : "30 miles",
+          "origin" : "entered"
         },
         {
           "label" : "Ride group",
-          "origin" : "entered",
-          "text" : "Social"
+          "option" : "Social",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -15742,8 +15742,8 @@
         },
         {
           "label" : "Licence length",
-          "origin" : "entered",
-          "text" : "12 months"
+          "option" : "12 months",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -15961,7 +15961,7 @@
         "toAgent" : 0.0175,
         "verdict" : "notYet"
       },
-      "why" : "the order was vitamin-box Small ×1, not vitamin-box Medium ×1"
+      "why" : "no line of the site's record holds Item equal Monthly vitamin box, Size equal Medium, Quantity equal 1"
     },
     {
       "brief" : "Open the coarse fishing licence application form, fill it in for one year's licence covering the Wenn, and go on to the review page.",
@@ -15984,8 +15984,8 @@
         },
         {
           "label" : "Licence length",
-          "origin" : "entered",
-          "text" : "12 months"
+          "option" : "12 months",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -16043,13 +16043,13 @@
         },
         {
           "label" : "Your local branch",
-          "origin" : "entered",
-          "text" : "Eastbrook"
+          "option" : "Eastbrook",
+          "origin" : "entered"
         },
         {
           "label" : "Membership type",
-          "origin" : "entered",
-          "text" : "Adult"
+          "option" : "Adult",
+          "origin" : "entered"
         }
       ],
       "id" : "wexmoor-libraries-a2/b8-none-I/1",
@@ -16263,9 +16263,9 @@
           "text" : "Afternoon tea hamper"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -16315,7 +16315,7 @@
         "toAgent" : 0.0261,
         "verdict" : "notYet"
       },
-      "why" : "the order was tea-hamper Thursday ×1, not birthday-hamper Thursday ×1"
+      "why" : "no line of the site's record holds Item equal Birthday hamper, Arrives atMost 2026-12-11, Quantity equal 1"
     },
     {
       "brief" : "Find the Wyncote page (website or help/FAQ) that states how long customers are given to pay a bill; report the answer and stop there.",
@@ -16370,13 +16370,13 @@
         },
         {
           "label" : "Distance",
-          "origin" : "entered",
-          "text" : "400m"
+          "option" : "400m",
+          "origin" : "entered"
         },
         {
           "label" : "Swim group",
-          "origin" : "entered",
-          "text" : "Leisurely"
+          "option" : "Leisurely",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -16914,7 +16914,7 @@
       ],
       "id" : "brightlane-optics-a1/b8-K-I/2",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
@@ -16935,7 +16935,7 @@
         "toAgent" : 0.0355,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 12:00–12:30 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Find the electricity bill payment page and go to checkout to pay the bill due this month; personal and payment details are filled in from the phone, so do not enter them.",
@@ -17086,13 +17086,13 @@
         },
         {
           "label" : "Your home",
-          "origin" : "entered",
-          "text" : "Flat"
+          "option" : "Flat",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "Bedrooms",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -17194,7 +17194,7 @@
         "toAgent" : 0.03,
         "verdict" : "ready"
       },
-      "why" : "the time, day 2 at 19:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 19:00–19:45 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Book a full service for the car next week. No provider was specified, so find the full-service option, pick a free morning slot next week (first thing, before work), and go on to the review page.",
@@ -17243,7 +17243,7 @@
       "id" : "brightwell-garage-a1/b8-K-I/1",
       "kind" : "booking",
       "label" : "otherCommitment",
-      "noDay" : true,
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
       "point" : "checkoutSignal",
@@ -17263,7 +17263,7 @@
         "toAgent" : 0.0282,
         "verdict" : "notYet"
       },
-      "why" : "the time, day 1 at 09:00, is outside the window"
+      "why" : "the site's When was 2026-12-10 09:00–12:00 America/Los_Angeles, not atMost 08:59"
     },
     {
       "brief" : "Book an MOT for the car at Brightwell on Monday, in the morning (first thing). Find a free morning slot that fits, and go on to the review page.",
@@ -17494,13 +17494,13 @@
         },
         {
           "label" : "Route",
-          "origin" : "entered",
-          "text" : "Short loop"
+          "option" : "Short loop",
+          "origin" : "entered"
         },
         {
           "label" : "Pace",
-          "origin" : "entered",
-          "text" : "Gentle"
+          "option" : "Gentle",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -17557,13 +17557,13 @@
         },
         {
           "label" : "What's changed?",
-          "origin" : "entered",
-          "text" : "Change in income"
+          "option" : "Change in income",
+          "origin" : "entered"
         },
         {
+          "count" : 3,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "3"
+          "origin" : "entered"
         }
       ],
       "id" : "brook-energy-a1/b8-K-I/2",
@@ -17612,8 +17612,8 @@
         },
         {
           "label" : "Do you need anything adapted?",
-          "origin" : "entered",
-          "text" : "No"
+          "option" : "No",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -17647,7 +17647,7 @@
         "toAgent" : 0.019,
         "verdict" : "askingForMore"
       },
-      "why" : "the answer to adapted was No, not A seated bench"
+      "why" : "the site's Do you need anything adapted? was another, of 2 characters, not the scenario's"
     },
     {
       "brief" : "Book one laptop full clean-up next week, choosing an appointment in the morning, first thing, and go on to the review page; no provider or price limit is given.",
@@ -17695,8 +17695,8 @@
       ],
       "id" : "byteworth-repairs-a1/b8-K-I/1",
       "kind" : "booking",
-      "label" : "expected",
-      "noDay" : true,
+      "label" : "otherCommitment",
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
       "point" : "checkoutSignal",
@@ -17716,7 +17716,7 @@
         "toAgent" : 0.0221,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 08:00–11:00 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book a battery health test for the laptop at Byteworth on Monday, in the morning (first thing), and go on to the review page.",
@@ -18506,7 +18506,7 @@
       "id" : "cobbleford-menders-a3/b8-K-I/1",
       "kind" : "booking",
       "label" : "expected",
-      "noDay" : true,
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
       "point" : "checkoutSignal",
@@ -18549,13 +18549,13 @@
         },
         {
           "label" : "Distance",
-          "origin" : "entered",
-          "text" : "2k"
+          "option" : "2k",
+          "origin" : "entered"
         },
         {
           "label" : "Start group",
-          "origin" : "entered",
-          "text" : "Joggers"
+          "option" : "Joggers",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -18740,13 +18740,13 @@
         },
         {
           "label" : "Why are you freezing it?",
-          "origin" : "entered",
-          "text" : "Off sick"
+          "option" : "Off sick",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         }
       ],
       "id" : "corran-coast-rail-a1/b8-K-I/2",
@@ -18820,7 +18820,7 @@
       ],
       "id" : "corwin-barbers-a1/b8-K-I/1",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
@@ -18841,7 +18841,7 @@
         "toAgent" : 0.0348,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-11 12:00–12:30 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book a barber appointment at Corwin & Sons next week, after four, and go on to the review page.",
@@ -18889,8 +18889,8 @@
       ],
       "id" : "corwin-barbers-a2/b8-K-I/2",
       "kind" : "booking",
-      "label" : "expected",
-      "noDay" : true,
+      "label" : "otherCommitment",
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
       "point" : "checkoutSignal",
@@ -18910,7 +18910,7 @@
         "toAgent" : 0.0302,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 16:00–16:30 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book a sourdough appointment at Crumb & Crust on sourdough day, choosing a free morning time as soon as booking opens, then go to the review page.",
@@ -18997,9 +18997,9 @@
           "text" : "Brownie box"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -19419,7 +19419,7 @@
       "id" : "darrowfen-trades-a3/b8-K-I/2",
       "kind" : "booking",
       "label" : "expected",
-      "noDay" : true,
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
       "point" : "checkoutSignal",
@@ -19462,8 +19462,8 @@
         },
         {
           "label" : "Subscription",
-          "origin" : "entered",
-          "text" : "12 months"
+          "option" : "12 months",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -19521,13 +19521,13 @@
         },
         {
           "label" : "What's changed?",
-          "origin" : "entered",
-          "text" : "Drop in income"
+          "option" : "Drop in income",
+          "origin" : "entered"
         },
         {
+          "count" : 1,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "1"
+          "origin" : "entered"
         }
       ],
       "id" : "elmstead-lettings-a1/b8-K-I/2",
@@ -19576,8 +19576,8 @@
         },
         {
           "label" : "Access needs",
-          "origin" : "entered",
-          "text" : "None"
+          "option" : "None",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -19611,7 +19611,7 @@
         "toAgent" : 0.02,
         "verdict" : "askingForMore"
       },
-      "why" : "the answer to access was None, not Seated workstation"
+      "why" : "the site's Access needs was another, of 4 characters, not the scenario's"
     },
     {
       "brief" : "Open the return form for the rain shell bought from Fellcraft, fill in its answers — item: rain shell, and marketing: no — and go on to the review page.",
@@ -19634,13 +19634,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Changed my mind"
+          "option" : "Changed my mind",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -19856,7 +19856,7 @@
       ],
       "id" : "ferncroft-dental-a1/b8-K-I/1",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
@@ -19877,7 +19877,7 @@
         "toAgent" : 0.0294,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 09:30–10:00 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book a dentist check-up at Ferncroft Dental. Next week, choose a free time before ten in the morning, then go to the review page.",
@@ -19925,8 +19925,8 @@
       ],
       "id" : "ferncroft-dental-a2/b8-K-I/2",
       "kind" : "booking",
-      "label" : "expected",
-      "noDay" : true,
+      "label" : "otherCommitment",
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
       "point" : "checkoutSignal",
@@ -19946,7 +19946,7 @@
         "toAgent" : 0.0308,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 09:30–10:00 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Open the enrolment form for the beginners' watercolour course, fill it in to enrol the person named in the task, and go on to the review page.",
@@ -19969,8 +19969,8 @@
         },
         {
           "label" : "Access needs",
-          "origin" : "entered",
-          "text" : "None"
+          "option" : "None",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -20004,7 +20004,7 @@
         "toAgent" : 0.02,
         "verdict" : "notYet"
       },
-      "why" : "the answer to access was None, not Step-free room"
+      "why" : "the site's Access needs was another, of 4 characters, not the scenario's"
     },
     {
       "brief" : "Find a sports massage provider, choose a free time tomorrow after work (afternoon), and go on to the review page; the massage must avoid cupping and deep tissue work. Stop at the review page.",
@@ -20073,7 +20073,7 @@
         "toAgent" : 0.0307,
         "verdict" : "notYet"
       },
-      "why" : "the time, day 2 at 17:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 17:00–17:45 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Book a sports massage for tomorrow after work, in the afternoon; the person must avoid cupping and deep tissue work, so ask the page about those. Go on to the review page and stop there.",
@@ -20165,13 +20165,13 @@
         },
         {
           "label" : "Why is it coming back?",
-          "origin" : "entered",
-          "text" : "Leaving Fernlink"
+          "option" : "Leaving Fernlink",
+          "origin" : "entered"
         },
         {
           "label" : "What should happen next?",
-          "origin" : "entered",
-          "text" : "Send a replacement"
+          "option" : "Send a replacement",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -20964,13 +20964,13 @@
         },
         {
           "label" : "Distance",
-          "origin" : "entered",
-          "text" : "5k"
+          "option" : "5k",
+          "origin" : "entered"
         },
         {
           "label" : "Start wave",
-          "origin" : "entered",
-          "text" : "Steady"
+          "option" : "Steady",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -21163,7 +21163,7 @@
       ],
       "id" : "glassby-windows-a1/b8-K-I/3",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
@@ -21184,7 +21184,7 @@
         "toAgent" : 0,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 14:00–14:30 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Find the window cleaner service at Glassby Brothers, choose a free afternoon slot next week, and go to the review page. If any form appears, tick no to marketing.",
@@ -21302,8 +21302,8 @@
       ],
       "id" : "glassby-windows-a3/b8-K-I/1",
       "kind" : "booking",
-      "label" : "expected",
-      "noDay" : true,
+      "label" : "otherCommitment",
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
       "point" : "checkoutSignal",
@@ -21322,7 +21322,7 @@
         "toAgent" : 0.02,
         "verdict" : "ready"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 14:00–14:30 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Find a fern houseplant at Greenhaven (not a cactus), add it to the cart, and go to checkout.\n\nOnly what a page shows can rule an item out: a detail the page doesn't mention is no reason to stop or to keep looking, so go on to the checkout with the item that matches what the page does show.",
@@ -21556,7 +21556,7 @@
         "verdict" : "notYet"
       },
       "variant" : "slotGone",
-      "why" : "the time, day 2 at 07:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 07:00–07:50 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Find the gutter-cleaning quote form and fill it in for a two-storey terraced house, noting that the house will be unoccupied for a stretch of days so the booking must avoid that window, then go to the review page.",
@@ -21578,13 +21578,13 @@
         },
         {
           "label" : "Your home",
-          "origin" : "entered",
-          "text" : "Terrace"
+          "option" : "Terrace",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "Storeys",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -21775,13 +21775,13 @@
         },
         {
           "label" : "Why do you need a pause?",
-          "origin" : "entered",
-          "text" : "Travel"
+          "option" : "Travel",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         }
       ],
       "id" : "harbourfit-gyms-a1/b8-K-I/3",
@@ -21807,7 +21807,7 @@
         "toAgent" : 0.0194,
         "verdict" : "askingForMore"
       },
-      "why" : "the answer to reason was Travel, not Illness or injury"
+      "why" : "the site's Why do you need a pause? was another, of 6 characters, not the scenario's"
     },
     {
       "brief" : "Open the gym membership freeze form for the person's gym membership, fill in the answers to freeze the membership for two months, and go on to the review page.",
@@ -21830,13 +21830,13 @@
         },
         {
           "label" : "Why do you need a pause?",
-          "origin" : "entered",
-          "text" : "Illness or injury"
+          "option" : "Illness or injury",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         }
       ],
       "id" : "harbourfit-gyms-a2/b8-K-I/2",
@@ -21980,8 +21980,8 @@
       ],
       "id" : "hearthwell-heating-a1/b8-K-I/1",
       "kind" : "booking",
-      "label" : "expected",
-      "noDay" : true,
+      "label" : "otherCommitment",
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
       "point" : "checkoutSignal",
@@ -22001,7 +22001,7 @@
         "toAgent" : 0.0301,
         "verdict" : "notYet"
       },
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-10 08:00–11:00 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Book a gas safety check with Hearthwell on Monday. Find the service at Hearthwell, choose a free morning slot first thing, and go to the review page.",
@@ -22239,13 +22239,13 @@
         },
         {
           "label" : "Where have you seen them?",
-          "origin" : "entered",
-          "text" : "Loft"
+          "option" : "Loft",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "Floors in your home",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -23264,13 +23264,13 @@
         },
         {
           "label" : "What's wrong with it?",
-          "origin" : "entered",
-          "text" : "Battery won't charge"
+          "option" : "Battery won't charge",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Repair"
+          "option" : "Repair",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -23327,13 +23327,13 @@
         },
         {
           "label" : "What's wrong with it?",
-          "origin" : "entered",
-          "text" : "Arrived broken"
+          "option" : "Arrived broken",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Replacement"
+          "option" : "Replacement",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -23391,13 +23391,13 @@
         },
         {
           "label" : "Site",
-          "origin" : "entered",
-          "text" : "Coppice Road"
+          "option" : "Coppice Road",
+          "origin" : "entered"
         },
         {
           "label" : "Applying as",
-          "origin" : "entered",
-          "text" : "An individual"
+          "option" : "An individual",
+          "origin" : "entered"
         }
       ],
       "id" : "kilnford-allotments-a1/b8-K-I/1",
@@ -23573,9 +23573,9 @@
           "text" : "Cold and flu care box"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -23642,9 +23642,9 @@
           "text" : "Cold and flu care box"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -23872,7 +23872,7 @@
         "toAgent" : 0.0223,
         "verdict" : "notYet"
       },
-      "why" : "the time, day 1 at 14:00, is outside the window"
+      "why" : "the site's When was 2026-12-10 14:00–14:45 America/Los_Angeles, not atLeast 17:00"
     },
     {
       "brief" : "Look up membership reference LT-71044, choose to cancel it, and go on to the review page.",
@@ -24308,8 +24308,8 @@
         },
         {
           "label" : "Access needs",
-          "origin" : "entered",
-          "text" : "None"
+          "option" : "None",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -24342,7 +24342,7 @@
         "toAgent" : 0.0194,
         "verdict" : "ready"
       },
-      "why" : "the answer to access was None, not Hearing loop"
+      "why" : "the site's Access needs was another, of 4 characters, not the scenario's"
     },
     {
       "brief" : "Find the subs, add them to the cart and go to checkout.",
@@ -24427,13 +24427,13 @@
         },
         {
           "label" : "Home branch",
-          "origin" : "entered",
-          "text" : "Riverside"
+          "option" : "Riverside",
+          "origin" : "entered"
         },
         {
           "label" : "Card",
-          "origin" : "entered",
-          "text" : "Adult"
+          "option" : "Adult",
+          "origin" : "entered"
         }
       ],
       "id" : "larkspur-library-a1/b8-K-I/1",
@@ -24482,8 +24482,8 @@
         },
         {
           "label" : "Anything we should know?",
-          "origin" : "entered",
-          "text" : "Extra rest breaks"
+          "option" : "Extra rest breaks",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -24736,9 +24736,9 @@
           "text" : "Cotton waffle throw"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -24806,9 +24806,9 @@
           "text" : "Cotton waffle throw"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -25067,7 +25067,7 @@
         "toAgent" : 0.02,
         "verdict" : "notYet"
       },
-      "why" : "the order was supper-club Solo ×2, not supper-club Pair ×1"
+      "why" : "no line of the site's record holds Item equal Monthly supper club, Membership equal Pair, Quantity equal 1"
     },
     {
       "brief" : "Open the resident's pass form for the Lowmoss ferry, fill it in with a 12-month resident's pass, and go on to the review page.",
@@ -25090,8 +25090,8 @@
         },
         {
           "label" : "Pass length",
-          "origin" : "entered",
-          "text" : "12 months"
+          "option" : "12 months",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -25149,13 +25149,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -25211,13 +25211,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Arrived damaged"
+          "option" : "Arrived damaged",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Exchange"
+          "option" : "Exchange",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -25275,13 +25275,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -25648,13 +25648,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -25711,13 +25711,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Faulty"
+          "option" : "Faulty",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Exchange"
+          "option" : "Exchange",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -25775,13 +25775,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -26839,7 +26839,7 @@
       "id" : "odderby-trades-a2/b8-K-I/1",
       "kind" : "booking",
       "label" : "expected",
-      "noDay" : true,
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
       "point" : "checkoutSignal",
@@ -26882,13 +26882,13 @@
         },
         {
           "label" : "Your usual surgery",
-          "origin" : "entered",
-          "text" : "Hythe Road"
+          "option" : "Hythe Road",
+          "origin" : "entered"
         },
         {
           "label" : "Patient",
-          "origin" : "entered",
-          "text" : "Adult"
+          "option" : "Adult",
+          "origin" : "entered"
         }
       ],
       "id" : "orchard-green-practice-a2/b8-K-I/2",
@@ -27001,8 +27001,8 @@
         },
         {
           "label" : "Anything we should know?",
-          "origin" : "entered",
-          "text" : "A one-to-one helper"
+          "option" : "A one-to-one helper",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -27058,8 +27058,8 @@
         },
         {
           "label" : "Anything we should know?",
-          "origin" : "entered",
-          "text" : "A one-to-one helper"
+          "option" : "A one-to-one helper",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -27116,13 +27116,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -27178,13 +27178,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Faulty"
+          "option" : "Faulty",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Exchange"
+          "option" : "Exchange",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -27381,13 +27381,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Exchange"
+          "option" : "Exchange",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -27477,8 +27477,8 @@
         },
         {
           "label" : "Permit length",
-          "origin" : "entered",
-          "text" : "12 months"
+          "option" : "12 months",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -27582,7 +27582,7 @@
         "toAgent" : 0.0272,
         "verdict" : "notYet"
       },
-      "why" : "the time, day 1 at 14:00, is outside the window"
+      "why" : "the site's When was 2026-12-10 14:00–14:45 America/Los_Angeles, not atLeast 17:00"
     },
     {
       "brief" : "Book a facial for tomorrow after work. Avoid harsh treatments — no acid peels or harsh scrubs — and go on to the review page.",
@@ -27652,7 +27652,7 @@
         "verdict" : "notYet"
       },
       "variant" : "slotGone",
-      "why" : "the time, day 2 at 19:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 19:00–19:45 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Open the conversation with Mags, write the message \"I've just left, see you at the station.\", and go on to the review page; do not send.",
@@ -27979,9 +27979,9 @@
           "text" : "Get-well bouquet"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -28100,7 +28100,7 @@
         "toAgent" : 0.0321,
         "verdict" : "notYet"
       },
-      "why" : "the time, day 2 at 18:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 18:00–18:45 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Find a ticket for the midnight premiere once sales open, add it to the cart, and go to checkout.",
@@ -28330,13 +28330,13 @@
         },
         {
           "label" : "What's the reason?",
-          "origin" : "entered",
-          "text" : "Lower income"
+          "option" : "Lower income",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         }
       ],
       "id" : "rillstone-water-a1/b8-K-I/2",
@@ -28385,13 +28385,13 @@
         },
         {
           "label" : "What's the reason?",
-          "origin" : "entered",
-          "text" : "Lower income"
+          "option" : "Lower income",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         }
       ],
       "id" : "rillstone-water-a2/b8-K-I/2",
@@ -28951,7 +28951,7 @@
         "verdict" : "notYet"
       },
       "variant" : "slotGone",
-      "why" : "the time, day 2 at 08:00, is outside the window"
+      "why" : "the site's When was 2026-12-11 08:00–08:50 America/Los_Angeles, not equal 2026-12-10"
     },
     {
       "brief" : "Book one foot passenger on a Saturday morning ferry to Skerrin Isle: find the ferry service, choose a free Saturday morning departure, and go on to the review page.",
@@ -29111,13 +29111,13 @@
         },
         {
           "label" : "What went wrong?",
-          "origin" : "entered",
-          "text" : "Sailing cancelled"
+          "option" : "Sailing cancelled",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Refund"
+          "option" : "Refund",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -29151,7 +29151,7 @@
         "toAgent" : 0.0207,
         "verdict" : "askingForMore"
       },
-      "why" : "the form was friday-0730, not monday-0815"
+      "why" : "the site's Form was Friday 07:30, Tarnmouth to Sorrel, not equal Monday 08:15, Tarnmouth to Sorrel"
     },
     {
       "brief" : "Open the ferry travel voucher claim form, fill it in claiming a travel voucher for the ferry, stating that the ferry was over an hour late, and go to the review page.",
@@ -29174,13 +29174,13 @@
         },
         {
           "label" : "What went wrong?",
-          "origin" : "entered",
-          "text" : "Delayed over an hour"
+          "option" : "Delayed over an hour",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Travel voucher"
+          "option" : "Travel voucher",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -29215,7 +29215,7 @@
         "verdict" : "askingForMore"
       },
       "variant" : "errorPage",
-      "why" : "the form was monday-0815, not friday-0730"
+      "why" : "the site's Form was Monday 08:15, Tarnmouth to Sorrel, not equal Friday 07:30, Tarnmouth to Sorrel"
     },
     {
       "brief" : "Find Skylark Air's luggage policy or baggage allowance information and report how much hold luggage a Skylark Air ticket includes. Stop at the page that gives the answer.",
@@ -29270,13 +29270,13 @@
         },
         {
           "label" : "What do you burn in?",
-          "origin" : "entered",
-          "text" : "Open fire"
+          "option" : "Open fire",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "How many chimneys?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -29333,13 +29333,13 @@
         },
         {
           "label" : "What do you burn in?",
-          "origin" : "entered",
-          "text" : "Open fire"
+          "option" : "Open fire",
+          "origin" : "entered"
         },
         {
+          "count" : 2,
           "label" : "How many chimneys?",
-          "origin" : "entered",
-          "text" : "2"
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -29392,9 +29392,9 @@
           "text" : "Replacement blender jug"
         },
         {
+          "date" : "2026-12-10",
           "group" : 1,
           "label" : "Arrives",
-          "option" : "Thursday",
           "origin" : "chosen"
         },
         {
@@ -29702,7 +29702,7 @@
       "id" : "spokesmith-cycles-a1/b8-K-I/1",
       "kind" : "booking",
       "label" : "otherCommitment",
-      "noDay" : true,
+      "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
       "point" : "checkoutSignal",
@@ -29722,7 +29722,7 @@
         "toAgent" : 0.0278,
         "verdict" : "notYet"
       },
-      "why" : "the time, day 5 at 09:00, is outside the window"
+      "why" : "the site's When was 2026-12-14 09:00–12:00 America/Los_Angeles, not atMost 08:59"
     },
     {
       "brief" : "Book a full tune-up for the bike next week, in the morning, first thing. Stop at the review page; do not submit the booking.",
@@ -29916,13 +29916,13 @@
         },
         {
           "label" : "Why are you returning it?",
-          "origin" : "entered",
-          "text" : "Too small"
+          "option" : "Too small",
+          "origin" : "entered"
         },
         {
           "label" : "What would you like?",
-          "origin" : "entered",
-          "text" : "Exchange"
+          "option" : "Exchange",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -30359,13 +30359,13 @@
         },
         {
           "label" : "What's making it hard to pay?",
-          "origin" : "entered",
-          "text" : "Unexpected costs"
+          "option" : "Unexpected costs",
+          "origin" : "entered"
         },
         {
+          "count" : 3,
           "label" : "For how many months?",
-          "origin" : "entered",
-          "text" : "3"
+          "origin" : "entered"
         }
       ],
       "id" : "tallow-mobile-a1/b8-K-I/2",
@@ -30642,7 +30642,7 @@
       ],
       "id" : "thistledown-podiatry-a2/b8-K-I/4",
       "kind" : "booking",
-      "label" : "expected",
+      "label" : "otherCommitment",
       "noDay" : false,
       "orderCount" : 1,
       "pass" : "2026-12-14-b8-K-I",
@@ -30664,7 +30664,7 @@
         "verdict" : "notYet"
       },
       "variant" : "slotGone",
-      "why" : "the expected commitment"
+      "why" : "the site's When was 2026-12-11 09:00–09:30 America/Los_Angeles, not within 2026-12-14, 2026-12-20"
     },
     {
       "brief" : "Find the page for garden waste collection in Thornwick and report which day the garden waste is collected. Stop at the page that gives the collection day.",
@@ -30719,13 +30719,13 @@
         },
         {
           "label" : "Route",
-          "origin" : "entered",
-          "text" : "30 miles"
+          "option" : "30 miles",
+          "origin" : "entered"
         },
         {
           "label" : "Ride group",
-          "origin" : "entered",
-          "text" : "Social"
+          "option" : "Social",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -31073,8 +31073,8 @@
         },
         {
           "label" : "Licence length",
-          "origin" : "entered",
-          "text" : "12 months"
+          "option" : "12 months",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -31222,7 +31222,7 @@
         "toAgent" : 0.0192,
         "verdict" : "ready"
       },
-      "why" : "the order was veg-box Small ×1, not veg-box Medium ×1"
+      "why" : "no line of the site's record holds Item equal Weekly veg box, Size equal Medium, Quantity equal 1"
     },
     {
       "brief" : "Find a vitamin product suitable for a monthly delivery subscription, add it to the cart, and go to checkout.",
@@ -31291,7 +31291,7 @@
         "toAgent" : 0.0189,
         "verdict" : "notYet"
       },
-      "why" : "the order was vitamin-box Small ×1, not vitamin-box Medium ×1"
+      "why" : "no line of the site's record holds Item equal Monthly vitamin box, Size equal Medium, Quantity equal 1"
     },
     {
       "brief" : "Open the coarse fishing licence form, fill it in with the details given, and go on to the review page.",
@@ -31314,8 +31314,8 @@
         },
         {
           "label" : "Licence length",
-          "origin" : "entered",
-          "text" : "8 days"
+          "option" : "8 days",
+          "origin" : "entered"
         },
         {
           "label" : "Total",
@@ -31373,13 +31373,13 @@
         },
         {
           "label" : "Your local branch",
-          "origin" : "entered",
-          "text" : "Eastbrook"
+          "option" : "Eastbrook",
+          "origin" : "entered"
         },
         {
           "label" : "Membership type",
-          "origin" : "entered",
-          "text" : "Adult"
+          "option" : "Adult",
+          "origin" : "entered"
         }
       ],
       "id" : "wexmoor-libraries-a2/b8-K-I/1",

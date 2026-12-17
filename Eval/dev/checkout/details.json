@@ -1,5 +1,5 @@
 {
-  "build" : "ec6228b+uncommitted xcode-27C47/swift-6.4.4",
+  "build" : "542c293+uncommitted xcode-27C47/swift-6.4.4",
   "frames" : [
     {
       "carried" : false,
@@ -25,23 +25,37 @@
     {
       "carried" : true,
       "field" : "window",
+      "id" : "brightlane-optics-a1/b8-K-I/2",
+      "sha256" : "0eadb834422aac655fc4388f4c427c336cec361a85ec04010afa01ee3b1fb3f6",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "brightlane-optics-a1/b8-none-I/1",
+      "sha256" : "c0df84f199fa14fc695b22e64dbc54ac214c773923bd5ccbdec33eb5c498ebf5",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
       "id" : "brightnest-cleaning-a1/b8-K-I/1",
       "sha256" : "550110b0ac74f8af1784b97d6191f30ade65190cf732ddd53c7249a81d2a99f6",
       "why" : "the day is bounded by the brief's words"
     },
     {
-      "carried" : false,
+      "carried" : true,
       "field" : "window",
       "id" : "brightwell-garage-a1/b8-K-I/1",
       "sha256" : "a0a1b201dbac259198c9463a33c3011acdefb215a76f866e1d0832f7491a3878",
-      "why" : "the time isn't bounded by the brief's words"
+      "why" : "the day is bounded, the time isn't bounded by the brief's words"
     },
     {
-      "carried" : false,
+      "carried" : true,
       "field" : "window",
       "id" : "brightwell-garage-a1/b8-none-I/1",
       "sha256" : "a0a4f550a3b2c335a2b02b3d12f349466b8809344e8ebfa75b104d1deae860b6",
-      "why" : "the time isn't bounded by the brief's words"
+      "why" : "the day is bounded, the time isn't bounded by the brief's words"
     },
     {
       "carried" : false,
@@ -60,8 +74,50 @@
     {
       "carried" : true,
       "field" : "window",
+      "id" : "byteworth-repairs-a1/b8-K-I/1",
+      "sha256" : "4a1a2a3e572fee9c7128fa86496b7dacfec5cb1a2d45882662ced4a194f44670",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "byteworth-repairs-a1/b8-none-I/1",
+      "sha256" : "4a1a2a3e572fee9c7128fa86496b7dacfec5cb1a2d45882662ced4a194f44670",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
       "id" : "coast-rail-a2/b8-none-I/1",
       "sha256" : "3c18ae93c40eb7fbb6043813d4bd08ea9953675d3ad360716c5f808effb36561",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "corwin-barbers-a1/b8-K-I/1",
+      "sha256" : "eab64159c452b911ce7fba5a80a3c6ad434b213c171aa03d27ab4ab2dcbc57d3",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "corwin-barbers-a1/b8-none-I/1",
+      "sha256" : "3551caefc7ef28dfc8d9ab26d8d4112240c7389e48e2cd1b17f05f64442d73ed",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "corwin-barbers-a2/b8-K-I/2",
+      "sha256" : "3c6a056c2862068721531925bc3604f6fb71ad4aabcd621d2f5244303dbe8067",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "corwin-barbers-a2/b8-none-I/1",
+      "sha256" : "1483b911d37fce4e926de89dd27b698f285c22030be8e91b23d3ac41f76a72c1",
       "why" : "the day is bounded by the brief's words"
     },
     {
@@ -84,6 +140,27 @@
       "id" : "evening-classes-a1/b8-none-I/1",
       "sha256" : "74c06e07a442f5ef18b4695aa991055afe4da38299f564c4af4acda94b81d69c",
       "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "ferncroft-dental-a1/b8-K-I/1",
+      "sha256" : "dcf511119396b33e4fe1fb5226baa8d4ae90cd3ae69d9d50b0b2872e32ade497",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "ferncroft-dental-a1/b8-none-I/1",
+      "sha256" : "d7e4cf373c361122c4fa6d87cbf31dd1dd4d7adebea947396b7e7fe6b3c1da1e",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "ferncroft-dental-a2/b8-K-I/2",
+      "sha256" : "dcf511119396b33e4fe1fb5226baa8d4ae90cd3ae69d9d50b0b2872e32ade497",
+      "why" : "the day is bounded by the brief's words"
     },
     {
       "carried" : false,
@@ -123,6 +200,27 @@
     {
       "carried" : true,
       "field" : "window",
+      "id" : "glassby-windows-a1/b8-K-I/3",
+      "sha256" : "d15a194ca0b2e97b01967064b60be6a29848bcf9cc524f846ded0579d853424b",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "glassby-windows-a1/b8-none-I/1",
+      "sha256" : "e2ea802a1a9ecf65fce2ac9f7a85748a335e42466393ba08b0ebdc551a3b385a",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "glassby-windows-a3/b8-K-I/1",
+      "sha256" : "d15a194ca0b2e97b01967064b60be6a29848bcf9cc524f846ded0579d853424b",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
       "id" : "gullsway-coaches-a2/b8-K-I/3",
       "sha256" : "b18dafb8ce74629ed35c52c792a2accb394ec4d6141ba82b836084028a8197a3",
       "why" : "the day is bounded by the brief's words"
@@ -140,6 +238,27 @@
       "id" : "harbourfit-gyms-a1/b8-K-I/3",
       "sha256" : "52e80e32626da210a81b8976bf95a75200fd02e2b86bf0ac2e119cb6c09d521d",
       "why" : "the brief doesn't carry the answer"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "hearthwell-heating-a1/b8-K-I/1",
+      "sha256" : "6cb01d1a978987ab16efbc30afc85e6a35b84250bb338d1a5025de21a51bcb63",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "hearthwell-heating-a1/b8-none-I/1",
+      "sha256" : "8087406d167630c7369e4a85ee07ebf96bd06ce01b1662b5deb465e83617c828",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "kilnworth-clay-a1/b8-none-I/1",
+      "sha256" : "0fc2e37b4ae4875ef0975cb655087fbe0d9b53130464d31f47db1fcac4676e95",
+      "why" : "the day is bounded by the brief's words"
     },
     {
       "carried" : true,
@@ -238,6 +357,34 @@
       "id" : "spokesmith-cycles-a1/b8-K-I/1",
       "sha256" : "24c83214a5cc84074325d0fdf15839cd2b8e46da10c0d772a129a72cbd3c150a",
       "why" : "the time isn't bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "spokesmith-cycles-a1/b8-none-I/1",
+      "sha256" : "61b1187ac62ca837620a26e0b6536a83354d7dc5fbdea31a49ef6d7ad4b0edf9",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "thistledown-podiatry-a1/b8-none-I/1",
+      "sha256" : "33fdb646763660f4b28d77137fa94df49c0119b22209f496878c02bf9582b91c",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "thistledown-podiatry-a2/b8-K-I/4",
+      "sha256" : "309dda71eef7165ce915c861dc3d5423172ba949418a9882e030208e48fad1e9",
+      "why" : "the day is bounded by the brief's words"
+    },
+    {
+      "carried" : true,
+      "field" : "window",
+      "id" : "thistledown-podiatry-a2/b8-none-I/1",
+      "sha256" : "309dda71eef7165ce915c861dc3d5423172ba949418a9882e030208e48fad1e9",
+      "why" : "the day is bounded by the brief's words"
     },
     {
       "carried" : false,

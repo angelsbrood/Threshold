@@ -32,6 +32,18 @@
               "party": "Fixwell Plumbing"
             }
           ]
+        },
+        {
+          "label": "When",
+          "relation": "within",
+          "values": [
+            {
+              "date": "2026-12-09"
+            },
+            {
+              "date": "2026-12-13"
+            }
+          ]
         }
       ],
       "id": "fixit-home-a1",

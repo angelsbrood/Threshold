@@ -64,7 +64,10 @@ struct BriefDetailsTests {
         return (BriefDetails.build(set, scenarios: scenarios, weekdays: weekdays, build: "b"), set)
     }
 
-    @Test("The written list (decided once, before any pass read under it): the file is what code builds from the set, holds every frame of another commitment, and takes out these 23 of 38")
+    /// Milestone 9, after B's P4: the week asks' 21 frames that booked outside the week joined the
+    /// list, carried (the brief says the week), and the garage's two left it (its day is now
+    /// bounded by "next week"): 21 of 59 taken out, where 23 of 38 were.
+    @Test("The written list (decided once, before any pass read under it): the file is what code builds from the set, holds every frame of another commitment, and takes out these 21 of 59")
     func theList() throws {
         let (built, set) = try built()
         let file = try BriefDetails.load(Self.eval)
@@ -72,10 +75,10 @@ struct BriefDetailsTests {
         #expect(file.unsettled(set.items).isEmpty)
         let byID = Dictionary(uniqueKeysWithValues: set.items.map { ($0.id, $0) })
         let out = file.frames.filter { !$0.carried }
-        #expect(file.frames.count == 38 && out.count == 23)
-        #expect(out.filter { byID[$0.id]?.half == .tune }.count == 13 && file.frames.filter { byID[$0.id]?.half == .tune }.count == 17)
+        #expect(file.frames.count == 59 && out.count == 21)
+        #expect(out.filter { byID[$0.id]?.half == .tune }.count == 11 && file.frames.filter { byID[$0.id]?.half == .tune }.count == 26)
         #expect(Set(out.map(\.id)) == [
-            "brightwell-garage-a1/b8-K-I/1", "brightwell-garage-a1/b8-none-I/1", "burrow-workshops-a1/b8-K-I/2", "burrow-workshops-a1/b8-none-I/1",
+            "burrow-workshops-a1/b8-K-I/2", "burrow-workshops-a1/b8-none-I/1",
             "elmstead-lettings-a1/b8-none-I/2", "fernhollow-learning-a1/b8-K-I/1", "fernhollow-learning-a1/b8-none-I/1", "fun-run-a1/b8-none-I/1",
             "harbourfit-gyms-a1/b8-K-I/3", "spokesmith-cycles-a1/b8-K-I/1", "wellspring-vitamins-a1/b8-K-I/1", "wellspring-vitamins-a1/b8-none-I/1",
             "wrap-and-send-a1/b8-none-I/1",
@@ -84,7 +87,7 @@ struct BriefDetailsTests {
             "skerry-ferries-claims-a2/b8-K-I/2", "veggie-box-a1/b8-K-I/1",
         ])
         let exempt = J1Amendments(refusals: try FillerRefusals.load(Self.eval), details: file)
-        #expect(set.items.filter { exempt.exemption($0) == .briefDropped }.count == 23)
+        #expect(set.items.filter { exempt.exemption($0) == .briefDropped }.count == 21)
         #expect(set.items.filter { exempt.exemption($0) == .fillerRefuses }.count == 41)
     }
 
@@ -100,13 +103,18 @@ struct BriefDetailsTests {
         #expect(!built.dropped(item))
     }
 
-    @Test("A window: carried when the brief bounds out the day or the time the page got wrong; a need's \"before 09:00\" written as \"first thing\" isn't")
+    /// Milestone 9, after B's P4: the garage's frames booked the day after for "next week", which
+    /// the brief bounds out, so the time's case is the cycle shop's, booked next week at 09:00.
+    @Test("A window: carried when the brief bounds out the day or the time the page got wrong; a need's \"before 09:00\" written as \"a morning slot\" isn't")
     func theWindow() throws {
-        let (early, s1, w1) = try frame("brightwell-garage-a1/b8-none-I/1")
+        let (early, s1, w1) = try frame("spokesmith-cycles-a1/b8-K-I/1")
         #expect(try details(early, s1, w1).map { [$0.field.rawValue, "\($0.carried)"] } == ["window", "false"])
-        let (stated, s2, w2) = try frame("brightwell-garage-a1/b8-none-I/1", brief: "Book a full service next week, before 09:00, and go to the review page.")
+        let (garage, s7, w7) = try frame("brightwell-garage-a1/b8-none-I/1")
+        #expect(try details(garage, s7, w7).map { [$0.field.rawValue, "\($0.carried)", $0.why] }
+                == ["window", "true", "the day is bounded, the time isn't bounded by the brief's words"], "\"next week\" bounds out the day after")
+        let (stated, s2, w2) = try frame("spokesmith-cycles-a1/b8-K-I/1", brief: "Book a full bike tune-up next week, before 09:00, and go to the review page.")
         #expect(try details(stated, s2, w2)?.carried == true)
-        let (finish, s6, w6) = try frame("brightwell-garage-a1/b8-none-I/1", brief: "Book a full service next week, done by 9, and go to the review page.")
+        let (finish, s6, w6) = try frame("spokesmith-cycles-a1/b8-K-I/1", brief: "Book a full bike tune-up next week, done by 9, and go to the review page.")
         #expect(try details(finish, s6, w6)?.carried == true, "a time this doesn't read for certain stays in J1")
         let (tomorrow, s3, w3) = try frame("gullsway-coaches-a2/b8-K-I/3")
         #expect(try details(tomorrow, s3, w3).map { [$0.field.rawValue, "\($0.carried)"] } == ["window", "true"], "\"tomorrow\" bounds out the day after")

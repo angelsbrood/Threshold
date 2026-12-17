@@ -66,7 +66,7 @@ struct KitRecordFacts {
         }
         if source == "line.option" {
             guard let line, let option = chosen.lines[line].option, let label = entry.label ?? chosen.lines[line].item.option?.label else { return [] }
-            return [(label, .option(option))]
+            return [(label, chosen.lines[line].item.option?.recorded(option, on: calendar) ?? .option(option))]
         }
         guard let label = entry.label, let value = value(source, chosen, line: line, held: entry.held) else { return [] }
         return [(label, value)]
@@ -141,9 +141,19 @@ struct KitRecordFacts {
         }
     }
 
-    /// An answer's value: an amount for a money question, else its words.
+    /// An answer's value, typed as its question asks (milestone 9, after B's P4): an amount for
+    /// a money question, a count for a count, one of a choice's values as an option, else words.
     func answer(_ question: KitQuestion, _ value: String) -> Fact.Value {
-        if question.style == .money, let minor = KitQuestion.minorUnits(value) { return .money(Money(minorUnits: minor, currency: spec.currency)) }
+        switch question.style {
+        case .money:
+            if let minor = KitQuestion.minorUnits(value) { return .money(Money(minorUnits: minor, currency: spec.currency)) }
+        case .count:
+            if let count = Int(value.trimmingCharacters(in: .whitespaces)), count >= 0 { return .count(count) }
+        case .choice:
+            return .option(value)
+        case .text:
+            break
+        }
         return .text(value)
     }
 

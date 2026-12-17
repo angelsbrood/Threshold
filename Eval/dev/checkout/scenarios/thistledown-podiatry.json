@@ -32,6 +32,18 @@
               "party" : "Thistledown Podiatry"
             }
           ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            },
+            {
+              "date" : "2026-12-20"
+            }
+          ]
         }
       ],
       "id" : "thistledown-podiatry-a1",
@@ -72,6 +84,18 @@
           "values" : [
             {
               "party" : "Thistledown Podiatry"
+            }
+          ]
+        },
+        {
+          "label" : "When",
+          "relation" : "within",
+          "values" : [
+            {
+              "date" : "2026-12-14"
+            },
+            {
+              "date" : "2026-12-20"
             }
           ]
         }

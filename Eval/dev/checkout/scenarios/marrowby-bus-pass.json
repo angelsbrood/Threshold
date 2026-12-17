@@ -25,7 +25,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Harbour Office"
+              "option" : "Harbour Office"
             }
           ]
         },
@@ -34,7 +34,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Adult"
+              "option" : "Adult"
             }
           ]
         }

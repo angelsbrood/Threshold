@@ -25,7 +25,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "A one-to-one helper"
+              "option" : "A one-to-one helper"
             }
           ]
         }
@@ -63,7 +63,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "A one-to-one helper"
+              "option" : "A one-to-one helper"
             }
           ]
         }

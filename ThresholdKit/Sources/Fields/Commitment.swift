@@ -283,11 +283,12 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
     }
 
     /// Its parts, in the order the endpoint gave them: the facts read through the kind
-    /// (`CommitmentParts`, transitional); setting them rewrites the facts, a time in the zone the
-    /// facts already hold (a site's record's, milestone 9, A2), since a part's time has none.
+    /// (`CommitmentParts`, transitional); setting them rewrites the facts of the parts that
+    /// changed, a time in the zone the facts already hold (a site's record's, milestone 9, A2),
+    /// since a part's time has none, and keeps the facts of the parts that didn't.
     public var parts: [Part] {
         get { CommitmentParts.parts(facts, kind: kind) }
-        set { facts = CommitmentParts.facts(newValue, kind: kind, zone: CommitmentParts.zone(of: facts)) }
+        set { facts = CommitmentParts.facts(newValue, kind: kind, zone: CommitmentParts.zone(of: facts), keeping: facts) }
     }
 
     /// A kind path's commitment: its parts kept as facts, a time in `zone`, the zone its site
