@@ -57,7 +57,7 @@ public enum ScenarioVersion1 {
 
     // MARK: - The site
 
-    /// What a site of each kind lets a person do, as the router's kind-first question put it: the
+    /// What a site of each kind lets a person do, as milestone 8's kind-first router put it: the
     /// second half of each converted site's description.
     static let does: [String: String] = [
         "order": "Buy or pay for something: goods, tickets, a bill, a subscription.",

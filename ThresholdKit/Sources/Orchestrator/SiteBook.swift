@@ -108,7 +108,8 @@ public struct SiteBook: Sendable {
                     book.refused.append(Refused(name: name, why: "\(spec.host) is in the book already"))
                     continue
                 }
-                let descriptor = SiteDescriptor(host: spec.host, name: spec.name, kind: spec.shape.rawValue, domain: file.domain, line: spec.tagline)
+                let descriptor = SiteDescriptor(host: spec.host, name: spec.name, kind: spec.shape.rawValue, domain: file.domain, line: spec.tagline,
+                                                description: spec.description)
                 book.sites.append(Site(descriptor: descriptor, spec: originals[spec.host] == nil ? spec : nil))
             }
         }

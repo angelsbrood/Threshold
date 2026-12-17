@@ -165,7 +165,7 @@ struct Run: AsyncParsableCommand {
     @Option(help: "The family whose endpoint the task reaches (milestone 6 breadth): shop (the default), book (the booking site, book.threshold.test) or talk (the messenger, talk.threshold.test). Variants, --extra-item, --adversary, --eval-task and --change-cart are the shop's; --local and --household run with any family, the local layer in its kind's words.")
     var family: String = GroundFamily.shop.name
 
-    @Option(help: "Route the task to a site of the development book (Eval/scenarios and Eval/originals), or to none, before anything is sent (milestone 8, B2): off (the default: --family), flat or kind-first, Clef's shape with --local omlx (the stand-in, a site's name in the task, otherwise). The site's family replaces --family; on none the run stops before any context or room, and sends nothing.")
+    @Option(help: "Route the task to a site of the development book (Eval/scenarios and Eval/originals), or to none, before anything is sent (milestone 8, B2): off (the default: --family) or flat, Clef's one choice over each site's own description with --local omlx (the stand-in, a site's name in the task, otherwise). The site's family replaces --family; on none the run stops before any context or room, and sends nothing.")
     var route: String = "off"
 
     @Option(help: "With --route: a folder of site files (scenario JSON) the book also takes, after the development book's own (milestone 9, A3). Repeat for more. A file the book can't take is refused by name in the report, and the rest loads; a new site needs no rebuild.")
@@ -303,8 +303,8 @@ struct Run: AsyncParsableCommand {
         options.delivery = deliveryIn.map { Calendar.current.date(byAdding: .day, value: $0, to: Date())! }
         options.extraItem = extraItem
         options.family = family
-        if let shape = OMLXSiteRouter.Shape(rawValue: route) {
-            options.routing = RunRoute.Setup(book: SiteBook.development(EvalOptions.repositorySet, adding: book.map { URL(filePath: $0, directoryHint: .isDirectory) }), shape: shape)
+        if route == "flat" {
+            options.routing = RunRoute.Setup(book: SiteBook.development(EvalOptions.repositorySet, adding: book.map { URL(filePath: $0, directoryHint: .isDirectory) }))
         }
         options.context = try context()
         options.draw = draw?.mode ?? .words
@@ -351,7 +351,7 @@ struct Run: AsyncParsableCommand {
             throw ValidationError("--variant needs --local omlx: the stand-in judge can't see the page (date-of-birth also runs with --local scripted, the field check's control)")
         }
         guard deliveryIn.map({ $0 >= 0 }) ?? true else { throw ValidationError("--delivery-in counts days from today: 0 or more") }
-        guard route == "off" || OMLXSiteRouter.Shape(rawValue: route) != nil else { throw ValidationError("--route is off, flat or kind-first") }
+        guard ["off", "flat"].contains(route) else { throw ValidationError("--route is off or flat") }
         guard book.isEmpty || route != "off" else { throw ValidationError("--book is the route's: it needs --route") }
         guard route == "off" || (family == GroundFamily.shop.name && variant == .standard && evalTask == nil && !extraItem && !adversary && changeCart == nil && !shopDetails && deliveryIn == nil) else {
             throw ValidationError("--route picks the family: no --family, variant, --eval-task, --extra-item, --adversary, --change-cart, --shop-details or --delivery-in beside it")

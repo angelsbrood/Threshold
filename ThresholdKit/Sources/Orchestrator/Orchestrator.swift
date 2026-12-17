@@ -435,7 +435,7 @@ public enum Orchestrator {
             if let given = routing.router {
                 router = given
             } else if let local = options.local {
-                (router, routeWire) = try local.siteRouter(log: out.appending(path: "local.jsonl"), shape: routing.shape)
+                (router, routeWire) = try local.siteRouter(log: out.appending(path: "local.jsonl"))
             } else {
                 router = ScriptedSiteRouter()
             }

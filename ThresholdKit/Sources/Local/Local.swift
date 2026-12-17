@@ -364,16 +364,16 @@ public struct LocalLayer: Sendable {
         }
 
         /// The layer's router (milestone 8, B2), opened before the layer, since the site it picks
-        /// sets the layer's register: Clef in `shape` through the layer's wire, opened here and
+        /// sets the layer's register: Clef, flat, through the layer's wire, opened here and
         /// logging to `log`, which the layer then takes (`layer(…wire:)`); or the stand-in, with
         /// no wire.
-        public func siteRouter(log: URL, shape: OMLXSiteRouter.Shape = .flat) throws -> (router: any SiteRouter, wire: LocalWire?) {
+        public func siteRouter(log: URL) throws -> (router: any SiteRouter, wire: LocalWire?) {
             switch self {
             case .scripted:
                 return (ScriptedSiteRouter(), nil)
             case .omlx(let key, let models):
                 let wire = try LocalWire(endpoint: models.endpoint, log: log)
-                return (OMLXSiteRouter(models: models, key: key, wire: wire, shape: shape), wire)
+                return (OMLXSiteRouter(models: models, key: key, wire: wire), wire)
             }
         }
 

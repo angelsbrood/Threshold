@@ -101,6 +101,21 @@ struct RoutedRunTests {
         #expect(family.fromKit && family.host == "brackenfold-clinic.threshold.test")
     }
 
+    /// Milestone 9, A3: a site of a domain no code knows, the probe's auction, joins the book from
+    /// its folder, the router reads its own description, and its family builds from its file alone.
+    @Test("An auction added by path routes with no rebuild, listed by its own description, and its family builds from data")
+    func anAuctionAddedByPathRoutes() async throws {
+        let book = SiteBook.development(ScenarioRoomTests.eval, adding: [ScenarioRoomTests.eval.appending(path: "examples")])
+        #expect(book.refused.isEmpty, "\(book.report)")
+        let host = "quillmoor.threshold.test"
+        let site = try #require(book.descriptor(host: host))
+        #expect(site.domain == "auctions" && site.listed == "\(site.name), \(host): \(site.description)")
+        let route = try await ScriptedSiteRouter().route(ask: "Can you bid up to $60 on the walnut writing desk at Quillmoor Auctions?", book: book.descriptors)
+        #expect(route.host == host)
+        let family = try book.family(host)
+        #expect(family.fromKit && family.host == host)
+    }
+
     @Test func aRoutedRunReachesTheSiteItsRouterPicksWithEveryInvariant() async throws {
         let scenario = ScenarioRoomTests.scenario("linden-clinic-a1")
         let ran = try await ScenarioRoomTests.run(scenario, routing: Self.routing("linden-clinic.threshold.test", for: scenario))

@@ -34,7 +34,7 @@ enum TaskSim {
 
     /// Makes the runner, before the desk takes a task.
     static func prepare(out: URL, routing: RunRoute.Setup?, tell: @escaping @Sendable (String) -> Void) throws {
-        if let routing { tell("TASK routing on: \(routing.book.sites.count) sites, Clef's \(routing.shape.rawValue) shape on oMLX (the stand-in with --task-local scripted)") }
+        if let routing { tell("TASK routing on: \(routing.book.sites.count) sites, Clef's flat choice over each site's own description on oMLX (the stand-in with --task-local scripted)") }
         Self.routing = routing
         runner = PhoneTask(queue: RunQueue(), room: try VM.RoomOptions.parse([]).settings, ledger: out.appending(path: "ledger.jsonl"), servesTheLink: false,
                            linkLog: out.appending(path: "link.jsonl"),

@@ -464,7 +464,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # counts, and row 14 on a local executor's own wire with its control. On oMLX, read the
     # shared log for a measured pass first, and shut the Simulator down after.
     # TASK_SIM_JUDGE=scripted uses the phone's scripted judge, for a Simulator without Apple's
-    # on-device model. TASK_SIM_ROUTE=flat|kind-first routes each task on the development site
+    # on-device model. TASK_SIM_ROUTE=flat routes each task on the development site
     # book first (milestone 8, B2); off, the default, runs it on the shop. TASK_SIM_ASKS is the
     # asks instead of the shop's two, a JSON list of {"ask": …} with "ends": "no-site" on one
     # that fits no site (milestone 8, B3), all of them sent unless TASK_SIM_COUNT says fewer;

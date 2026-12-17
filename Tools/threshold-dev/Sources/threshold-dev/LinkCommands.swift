@@ -110,7 +110,7 @@ struct LinkCommand: AsyncParsableCommand {
         @Option(help: "With --tasks: the seats, as run --arrangement writes them. Default: the leader's, \(Leader.arrangement).")
         var taskArrangement: String = Leader.arrangement
         @Option(help: "With --tasks: what L stands for, omlx (the default) or scripted (the stand-ins).") var taskLocal: String = LocalLayer.Mode.omlx.rawValue
-        @Option(help: "With --tasks: route each task to a site of the development book (Eval/scenarios and Eval/originals), or none (milestone 8, B2): off (the shop, the default), flat or kind-first, Clef's shape on oMLX.")
+        @Option(help: "With --tasks: route each task to a site of the development book (Eval/scenarios and Eval/originals), or none (milestone 8, B2): off (the shop, the default) or flat, Clef's one choice over each site's own description on oMLX.")
         var taskRoute: String = "off"
         @Option(help: "With --task-route: a folder of site files (scenario JSON) the book also takes, after the development book's own (milestone 9, A3). Repeat for more; a file the book can't take is refused by name in the run's report.")
         var taskBook: [String] = []
@@ -134,13 +134,13 @@ struct LinkCommand: AsyncParsableCommand {
             } catch {
                 throw ValidationError("--task-arrangement \(taskArrangement) with --task-local \(taskLocal): \(error)")
             }
-            guard taskRoute == "off" || (tasks && OMLXSiteRouter.Shape(rawValue: taskRoute) != nil) else {
-                throw ValidationError("--task-route is off, flat or kind-first, with --tasks")
+            guard taskRoute == "off" || (tasks && taskRoute == "flat") else {
+                throw ValidationError("--task-route is off, or flat with --tasks")
             }
             guard taskBook.isEmpty || taskRoute != "off" else { throw ValidationError("--task-book is the route's: it needs --task-route") }
-            let routing = OMLXSiteRouter.Shape(rawValue: taskRoute).map {
-                RunRoute.Setup(book: SiteBook.development(EvalOptions.repositorySet, adding: taskBook.map { URL(filePath: $0, directoryHint: .isDirectory) }), shape: $0)
-            }
+            let routing = taskRoute == "flat"
+                ? RunRoute.Setup(book: SiteBook.development(EvalOptions.repositorySet, adding: taskBook.map { URL(filePath: $0, directoryHint: .isDirectory) }))
+                : nil
             let grant = grant ? GrantOnce.Setup(control: control, provider: grantProvider, local: grantLocal, claudeMilestoneCap: claudeMilestoneCap, source: source) : nil
             let out = URL(filePath: out, directoryHint: .isDirectory)
             let port = port

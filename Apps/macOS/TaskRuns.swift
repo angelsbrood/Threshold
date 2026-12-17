@@ -54,8 +54,8 @@ enum TaskRuns {
 
     /// The Mac's switch for the route (milestone 8, B2): each of the iPhone's tasks is routed to
     /// a site of the site book bundled in the app, or to none, by the local layer before anything
-    /// is sent. Unset or `flat`, Clef's one choice among every site and none; `kind-first`, the
-    /// kind first; `off`, every task on the shop, as before. A split task is never routed.
+    /// is sent. Unset or `flat`, Clef's one choice over every site's own description and none;
+    /// `off`, every task on the shop, as before. A split task is never routed.
     ///
     ///     defaults write moon.Threshold.mac TaskRoute -string off
     static let routeKey = "TaskRoute"
@@ -125,10 +125,10 @@ enum TaskRuns {
     /// The route from the switch, read fresh: nil when it's off. A value it doesn't take is
     /// refused, never read as unset.
     static func routing() throws -> RunRoute.Setup? {
-        let value = defaults.string(forKey: routeKey) ?? OMLXSiteRouter.Shape.flat.rawValue
+        let value = defaults.string(forKey: routeKey) ?? "flat"
         if value == "off" { return nil }
-        guard let shape = OMLXSiteRouter.Shape(rawValue: value) else { throw Refusal(description: "TaskRoute is off, flat or kind-first, not \(value)") }
-        return RunRoute.Setup(book: try book(), shape: shape)
+        guard value == "flat" else { throw Refusal(description: "TaskRoute is off or flat, not \(value)") }
+        return RunRoute.Setup(book: try book())
     }
 
     /// The phone task's runner, logging to `log`.

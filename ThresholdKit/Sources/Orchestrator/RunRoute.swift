@@ -12,8 +12,6 @@ public struct RunRoute: Sendable {
     /// What a routed run is given.
     public struct Setup: Sendable {
         public var book: SiteBook
-        /// Clef's shape, for a layer on oMLX (P1 measures both).
-        public var shape: OMLXSiteRouter.Shape
         /// A router in the layer's place: a test's, or a mutation's. Nil: the layer's own.
         public var router: (any SiteRouter)?
         /// An eval's scenario: when the route picks its site, the family walks to its expectation
@@ -32,9 +30,8 @@ public struct RunRoute: Sendable {
             }
         }
 
-        public init(book: SiteBook, shape: OMLXSiteRouter.Shape = .flat, router: (any SiteRouter)? = nil, scenario: Scenario? = nil) {
+        public init(book: SiteBook, router: (any SiteRouter)? = nil, scenario: Scenario? = nil) {
             self.book = book
-            self.shape = shape
             self.router = router
             self.scenario = scenario
         }

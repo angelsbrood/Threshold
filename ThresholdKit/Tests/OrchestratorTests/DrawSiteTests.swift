@@ -60,7 +60,7 @@ struct DrawSiteTests {
     /// host, name, kind, line, the file's domain and split, and the words a decoder reads as one
     /// of a set (a kind, a question's style, a failure, a currency, a time's spelling).
     static func planted(_ json: Any, _ token: String, key: String? = nil, path: [String] = []) -> Any {
-        let read: Set<[String]> = [["site", "host"], ["site", "name"], ["site", "kind"], ["site", "tagline"], ["domain"], ["split"]]
+        let read: Set<[String]> = [["site", "host"], ["site", "name"], ["site", "kind"], ["site", "tagline"], ["site", "description"], ["domain"], ["split"]]
         let enumerated: Set<String> = ["kind", "style", "failure", "failures", "currency", "timeIDs", "version", "part", "of", "from", "group", "origin", "as", "action"]
         switch json {
         case let text as String:
@@ -103,10 +103,11 @@ struct DrawSiteTests {
             .filter { $0.pathExtension == "json" }.map { url in
                 let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
                 let site = try #require(json["site"] as? [String: Any])
-                // Its kind, transitional until A3: the one version 1 named, read from the parts the site lists.
+                // Its kind, transitional until A5 (A2-T1): the one version 1 named, read from the parts the site lists.
                 let shape = try JSONDecoder().decode(KitSpec.self, from: JSONSerialization.data(withJSONObject: site)).shape.rawValue
                 let entry = SiteDescriptor(host: try #require(site["host"] as? String), name: try #require(site["name"] as? String), kind: shape,
-                                           domain: try #require(json["domain"] as? String), line: try #require(site["tagline"] as? String))
+                                           domain: try #require(json["domain"] as? String), line: try #require(site["tagline"] as? String),
+                                           description: try #require(site["description"] as? String))
                 return (entry.host, entry)
             })
         // The checkout set's labels by name, which no request may hold either.

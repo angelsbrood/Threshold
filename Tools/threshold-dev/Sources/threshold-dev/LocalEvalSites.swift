@@ -13,8 +13,8 @@ extension LocalCommand.Eval {
             discussion: """
                 The book is the development kit's sites (Eval/scenarios, the dev split only) and the three originals \
                 (Eval/originals); each ask's label is its own file's site. Eval/dev/route-misfits.json holds asks no site \
-                fits, whose label is none. Each distinct ask and site is routed once per shape: flat (one choice among \
-                every site and none) and kind-first (the kind, then a site of that kind). The report gives exact accuracy, \
+                fits, whose label is none. Each distinct ask and site is routed once, flat: one choice among every site, \
+                by its own description, and none (milestone 9, A3). The report gives exact accuracy, \
                 the chosen site's kind and domain, by kind and domain, asks that name their site apart from those that \
                 don't, none on the misfits, and seconds an ask. --local scripted is the stand-in, a site's name in the \
                 ask, and asks nothing of any model. Never reads Eval/sealed/.
@@ -23,7 +23,6 @@ extension LocalCommand.Eval {
 
         @Option(help: "omlx (Clef through /v1/systemone, Threshold's key from the login keychain) or scripted (no model).")
         var local: String = "omlx"
-        @Option(help: "flat, kind-first, or both (the default).") var shape: String = "both"
         @Option(help: "The evaluation folder. Default: Eval/ in the repository this tool was built from.")
         var set: String = EvalOptions.repositorySet.path
         @Option(help: "Only the first this many items, for a quick look.") var limit: Int?
@@ -32,7 +31,6 @@ extension LocalCommand.Eval {
 
         func validate() throws {
             guard ["omlx", "scripted"].contains(local) else { throw ValidationError("--local is omlx or scripted") }
-            guard shape == "both" || OMLXSiteRouter.Shape(rawValue: shape) != nil else { throw ValidationError("--shape is flat, kind-first or both") }
         }
 
         func run() async throws {
@@ -41,7 +39,6 @@ extension LocalCommand.Eval {
             let chosen = limit.map { Array(items.prefix($0)) } ?? items
             let folder = out.map { URL(filePath: $0) } ?? ThresholdPaths.runs.appending(path: "\(ThresholdPaths.stamp())-sites-\(local)")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let shapes = shape == "both" ? OMLXSiteRouter.Shape.allCases : [OMLXSiteRouter.Shape(rawValue: shape)!]
             var routers: [(label: String, router: any SiteRouter)] = []
             var wire: LocalWire?
             if local == "omlx" {
@@ -49,7 +46,7 @@ extension LocalCommand.Eval {
                 let opened = try LocalWire(endpoint: models.endpoint, log: folder.appending(path: "local.jsonl"))
                 wire = opened
                 let key = try LocalKey.login()
-                routers = shapes.map { ($0.rawValue, OMLXSiteRouter(models: models, key: key, wire: opened, shape: $0)) }
+                routers = [("flat", OMLXSiteRouter(models: models, key: key, wire: opened))]
             } else {
                 routers = [("name", ScriptedSiteRouter())]
             }
@@ -151,8 +148,9 @@ enum SiteProbe {
         for url in files {
             let file = try decoder.decode(File.self, from: Data(contentsOf: url))
             guard file.split == nil || file.split == "dev" else { throw ValidationError("\(url.lastPathComponent) isn't in the dev split") }
-            // The kind its parts make it, until A3's flat routing reads the description alone.
-            let site = SiteDescriptor(host: file.site.host, name: file.site.name, kind: file.site.shape.rawValue, domain: file.domain, line: file.site.tagline)
+            // The kind its parts make it, for the report's rows by kind until A4 (A2-T1); the router reads the description.
+            let site = SiteDescriptor(host: file.site.host, name: file.site.name, kind: file.site.shape.rawValue, domain: file.domain, line: file.site.tagline,
+                                      description: file.site.description)
             guard !book.contains(where: { $0.host == site.host }) else { throw ValidationError("\(site.host) is in the book twice") }
             book.append(site)
             for ask in file.asks where seen.insert("\(ask.ask)\u{1F}\(site.host)").inserted {
