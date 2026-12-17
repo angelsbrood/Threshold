@@ -17,7 +17,17 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Saturday food fair"
+              "text" : "Food fair"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
             }
           ]
         },
@@ -120,6 +130,12 @@
         "origin" : "chosen"
       },
       {
+        "from" : "item.fact:when",
+        "group" : "line",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
         "from" : "line.option",
         "group" : "line",
         "origin" : "chosen"
@@ -159,9 +175,21 @@
     "host" : "brindle-food-fair.threshold.test",
     "items" : [
       {
+        "facts" : [
+          {
+            "key" : "when",
+            "label" : "When",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-12T10:00:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "saturday-fair",
         "maxQuantity" : 6,
-        "name" : "Saturday food fair",
+        "name" : "Food fair",
         "option" : {
           "label" : "Ticket",
           "values" : [
@@ -170,9 +198,21 @@
           ]
         },
         "priceMinor" : 2200,
-        "summary" : "Forty stalls on the green, 10am to 6pm."
+        "summary" : "Saturday. Forty stalls on the green, 10am to 6pm."
       },
       {
+        "facts" : [
+          {
+            "key" : "when",
+            "label" : "When",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-11T19:00:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "chefs-supper",
         "maxQuantity" : 6,
         "name" : "Chef's supper",
@@ -187,9 +227,21 @@
         "summary" : "Five courses at one long table, Friday 7pm."
       },
       {
+        "facts" : [
+          {
+            "key" : "when",
+            "label" : "When",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-13T14:00:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "baking-demo",
         "maxQuantity" : 6,
-        "name" : "Sunday baking demo",
+        "name" : "Baking demo",
         "option" : {
           "label" : "Ticket",
           "values" : [
@@ -198,7 +250,7 @@
           ]
         },
         "priceMinor" : 1500,
-        "summary" : "Bread and pastry on the main stage, 2pm."
+        "summary" : "Sunday. Bread and pastry on the main stage, 2pm."
       }
     ],
     "name" : "Brindle Food Fair",
@@ -230,7 +282,7 @@
 
     ]
   },
-  "source" : "generated",
+  "source" : "seed",
   "split" : "dev",
   "today" : "2026-12-09",
   "version" : 2

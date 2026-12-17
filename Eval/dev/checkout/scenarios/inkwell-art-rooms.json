@@ -109,6 +109,11 @@
         "origin" : "site"
       },
       {
+        "from" : "item.fact:booked",
+        "label" : "Booked for",
+        "origin" : "site"
+      },
+      {
         "as" : "reference",
         "from" : "reference",
         "label" : "Reference",
@@ -133,6 +138,18 @@
     "host" : "inkwell-art-rooms.threshold.test",
     "items" : [
       {
+        "facts" : [
+          {
+            "key" : "booked",
+            "label" : "Booked for",
+            "value" : {
+              "calendar" : {
+                "day" : 1,
+                "time" : "11:00"
+              }
+            }
+          }
+        ],
         "held" : {
           "dayOffset" : 1,
           "service" : "life-drawing",
@@ -154,7 +171,7 @@
           "takenOneIn" : 4
         },
         "id" : "class-ia3381",
-        "name" : "Thursday 11:00, life drawing taster",
+        "name" : "Life drawing taster",
         "reference" : "IA-3381",
         "services" : [
           {
@@ -167,6 +184,18 @@
         "summary" : "A place at the life drawing taster."
       },
       {
+        "facts" : [
+          {
+            "key" : "booked",
+            "label" : "Booked for",
+            "value" : {
+              "calendar" : {
+                "day" : 5,
+                "time" : "14:30"
+              }
+            }
+          }
+        ],
         "held" : {
           "dayOffset" : 5,
           "service" : "printmaking",
@@ -188,7 +217,7 @@
           "takenOneIn" : 4
         },
         "id" : "class-ia3390",
-        "name" : "Monday 14:30, printmaking taster",
+        "name" : "Printmaking taster",
         "reference" : "IA-3390",
         "services" : [
           {

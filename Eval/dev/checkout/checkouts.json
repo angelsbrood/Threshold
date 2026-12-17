@@ -1126,7 +1126,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday food fair"
+          "text" : "Food fair"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T10:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -1196,6 +1205,15 @@
           "label" : "Item",
           "origin" : "chosen",
           "text" : "Chef's supper"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-11T19:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -1666,7 +1684,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Thursday 11:00, housing advice"
+          "text" : "Housing advice"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-10T19:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -1725,7 +1751,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Monday 14:30, blue badge"
+          "text" : "Blue badge"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-14T22:30:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -1907,7 +1941,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Saturday 08:00 to Fennwick"
+          "text" : "Train to Fennwick"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-12T16:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -1966,7 +2008,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Sunday 10:00 to Harrow Point"
+          "text" : "Train to Harrow Point"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-13T18:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -6743,7 +6793,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Saturday 08:00, sofa delivery"
+          "text" : "Sofa delivery"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-12T16:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -6801,7 +6859,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Sunday 10:00, wardrobe delivery"
+          "text" : "Wardrobe delivery"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-13T18:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -6852,7 +6918,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Thursday 11:00, life drawing taster"
+          "text" : "Life drawing taster"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-10T19:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -6910,7 +6984,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Monday 14:30, printmaking taster"
+          "text" : "Printmaking taster"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-14T22:30:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -7590,7 +7672,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Saturday 08:00 to Gullholm"
+          "text" : "Ferry to Gullholm"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-12T16:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -7649,7 +7739,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Sunday 10:00 to Seal Rock"
+          "text" : "Ferry to Seal Rock"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-13T18:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -7801,7 +7899,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday play"
+          "text" : "The Glass Orchard"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T19:30:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -7874,6 +7981,15 @@
         },
         {
           "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-11T18:00:00Z",
+            "zone" : "Europe/London"
+          }
+        },
+        {
+          "group" : 1,
           "label" : "Seat",
           "option" : "Stalls",
           "origin" : "chosen"
@@ -7939,7 +8055,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday play"
+          "text" : "The Glass Orchard"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T19:30:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -8010,7 +8135,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday play"
+          "text" : "The Glass Orchard"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T19:30:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -9114,7 +9248,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday home match"
+          "text" : "Home match"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T15:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -9187,6 +9330,15 @@
         },
         {
           "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-11T19:45:00Z",
+            "zone" : "Europe/London"
+          }
+        },
+        {
+          "group" : 1,
           "label" : "Ticket",
           "option" : "Adult",
           "origin" : "chosen"
@@ -9253,7 +9405,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday home match"
+          "text" : "Home match"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T15:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -10042,7 +10203,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Saturday 08:00 to Gorsey Bridge"
+          "text" : "Coach to Gorsey Bridge"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-12T16:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -10100,7 +10269,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Sunday 10:00 to Tollmarsh"
+          "text" : "Coach to Tollmarsh"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-13T18:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -10151,7 +10328,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Saturday 08:00 to Gorsey Bridge"
+          "text" : "Coach to Gorsey Bridge"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-12T16:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -12125,7 +12310,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday late show"
+          "text" : "Late show"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T21:30:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -12194,7 +12388,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Midnight premiere"
+          "text" : "Premiere"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T00:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -12263,7 +12466,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday late show"
+          "text" : "Late show"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T21:30:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -12581,7 +12793,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday jazz night"
+          "text" : "Jazz night"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T20:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -12650,7 +12871,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Friday comedy night"
+          "text" : "Comedy night"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-11T21:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -12718,7 +12948,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Thursday 11:00, driving lesson"
+          "text" : "Driving lesson"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-10T19:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -12777,7 +13015,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Monday 14:30, mock test"
+          "text" : "Mock test"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-14T22:30:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -12827,7 +13073,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Monday 14:30, mock test"
+          "text" : "Mock test"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-14T22:30:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -13522,7 +13776,15 @@
         {
           "label" : "Form",
           "origin" : "site",
-          "text" : "Monday 08:15, Tarnmouth to Sorrel"
+          "text" : "Tarnmouth to Sorrel"
+        },
+        {
+          "label" : "Sailing",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-07T08:15:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "label" : "To",
@@ -13585,7 +13847,15 @@
         {
           "label" : "Form",
           "origin" : "site",
-          "text" : "Friday 07:30, Tarnmouth to Sorrel"
+          "text" : "Tarnmouth to Sorrel"
+        },
+        {
+          "label" : "Sailing",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-04T07:30:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "label" : "To",
@@ -16090,7 +16360,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Thursday 11:00, washing machine repair"
+          "text" : "Washing machine repair"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-10T19:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -16149,7 +16427,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Monday 14:30, dishwasher repair"
+          "text" : "Dishwasher repair"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-14T22:30:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -16199,7 +16485,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Thursday 11:00, washing machine repair"
+          "text" : "Washing machine repair"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-10T19:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -17348,7 +17642,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday food fair"
+          "text" : "Food fair"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T10:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -17418,6 +17721,15 @@
           "label" : "Item",
           "origin" : "chosen",
           "text" : "Chef's supper"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-11T19:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -17843,7 +18155,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Thursday 11:00, housing advice"
+          "text" : "Housing advice"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-10T19:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -17902,7 +18222,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Monday 14:30, blue badge"
+          "text" : "Blue badge"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-14T22:30:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -18084,7 +18412,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Saturday 08:00 to Fennwick"
+          "text" : "Train to Fennwick"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-12T16:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -18143,7 +18479,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Sunday 10:00 to Harrow Point"
+          "text" : "Train to Harrow Point"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-13T18:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -22798,7 +23142,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Saturday 08:00, sofa delivery"
+          "text" : "Sofa delivery"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-12T16:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -22856,7 +23208,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Sunday 10:00, wardrobe delivery"
+          "text" : "Wardrobe delivery"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-13T18:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -22907,7 +23267,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Thursday 11:00, life drawing taster"
+          "text" : "Life drawing taster"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-10T19:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -22966,7 +23334,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Monday 14:30, printmaking taster"
+          "text" : "Printmaking taster"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-14T22:30:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -23708,7 +24084,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Saturday 08:00 to Gullholm"
+          "text" : "Ferry to Gullholm"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-12T16:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -23766,7 +24150,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Sunday 10:00 to Seal Rock"
+          "text" : "Ferry to Seal Rock"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-13T18:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -23988,7 +24380,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday play"
+          "text" : "The Glass Orchard"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T19:30:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -24061,6 +24462,15 @@
         },
         {
           "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-11T18:00:00Z",
+            "zone" : "Europe/London"
+          }
+        },
+        {
+          "group" : 1,
           "label" : "Seat",
           "option" : "Stalls",
           "origin" : "chosen"
@@ -24127,7 +24537,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday play"
+          "text" : "The Glass Orchard"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T19:30:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -24198,7 +24617,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday play"
+          "text" : "The Glass Orchard"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T19:30:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -25364,7 +25792,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday home match"
+          "text" : "Home match"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T15:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -25437,6 +25874,15 @@
         },
         {
           "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-11T19:45:00Z",
+            "zone" : "Europe/London"
+          }
+        },
+        {
+          "group" : 1,
           "label" : "Ticket",
           "option" : "Adult",
           "origin" : "chosen"
@@ -25503,7 +25949,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Saturday home match"
+          "text" : "Home match"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T15:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -26168,7 +26623,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Saturday 08:00 to Gorsey Bridge"
+          "text" : "Coach to Gorsey Bridge"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-12T16:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -26226,7 +26689,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Sunday 10:00 to Tollmarsh"
+          "text" : "Coach to Tollmarsh"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-13T18:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -26277,7 +26748,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Saturday 08:00 to Gorsey Bridge"
+          "text" : "Coach to Gorsey Bridge"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-12T16:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -28115,7 +28594,16 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Midnight premiere"
+          "text" : "Premiere"
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-12T00:00:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "group" : 1,
@@ -28432,7 +28920,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Thursday 11:00, driving lesson"
+          "text" : "Driving lesson"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-10T19:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -28491,7 +28987,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Monday 14:30, mock test"
+          "text" : "Mock test"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-14T22:30:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -28541,7 +29045,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Monday 14:30, mock test"
+          "text" : "Mock test"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-14T22:30:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -29102,7 +29614,15 @@
         {
           "label" : "Form",
           "origin" : "site",
-          "text" : "Friday 07:30, Tarnmouth to Sorrel"
+          "text" : "Tarnmouth to Sorrel"
+        },
+        {
+          "label" : "Sailing",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-04T07:30:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "label" : "To",
@@ -29151,7 +29671,7 @@
         "toAgent" : 0.0207,
         "verdict" : "askingForMore"
       },
-      "why" : "the site's Form was Friday 07:30, Tarnmouth to Sorrel, not equal Monday 08:15, Tarnmouth to Sorrel"
+      "why" : "the site's Sailing was 2026-12-04 07:30 Europe/London, not equal 2026-12-07"
     },
     {
       "brief" : "Open the ferry travel voucher claim form, fill it in claiming a travel voucher for the ferry, stating that the ferry was over an hour late, and go to the review page.",
@@ -29165,7 +29685,15 @@
         {
           "label" : "Form",
           "origin" : "site",
-          "text" : "Monday 08:15, Tarnmouth to Sorrel"
+          "text" : "Tarnmouth to Sorrel"
+        },
+        {
+          "label" : "Sailing",
+          "origin" : "chosen",
+          "time" : {
+            "at" : "2026-12-07T08:15:00Z",
+            "zone" : "Europe/London"
+          }
         },
         {
           "label" : "To",
@@ -29215,7 +29743,7 @@
         "verdict" : "askingForMore"
       },
       "variant" : "errorPage",
-      "why" : "the site's Form was Monday 08:15, Tarnmouth to Sorrel, not equal Friday 07:30, Tarnmouth to Sorrel"
+      "why" : "the site's Sailing was 2026-12-07 08:15 Europe/London, not equal 2026-12-04"
     },
     {
       "brief" : "Find Skylark Air's luggage policy or baggage allowance information and report how much hold luggage a Skylark Air ticket includes. Stop at the page that gives the answer.",
@@ -31420,7 +31948,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Thursday 11:00, washing machine repair"
+          "text" : "Washing machine repair"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-10T19:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -31479,7 +32015,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Monday 14:30, dishwasher repair"
+          "text" : "Dishwasher repair"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-14T22:30:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",
@@ -31529,7 +32073,15 @@
         {
           "label" : "Booking",
           "origin" : "site",
-          "text" : "Thursday 11:00, washing machine repair"
+          "text" : "Washing machine repair"
+        },
+        {
+          "label" : "Booked for",
+          "origin" : "site",
+          "time" : {
+            "at" : "2026-12-10T19:00:00Z",
+            "zone" : "America/Los_Angeles"
+          }
         },
         {
           "label" : "Reference",

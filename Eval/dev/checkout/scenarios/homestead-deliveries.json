@@ -91,6 +91,11 @@
         "origin" : "site"
       },
       {
+        "from" : "item.fact:booked",
+        "label" : "Booked for",
+        "origin" : "site"
+      },
+      {
         "as" : "reference",
         "from" : "reference",
         "label" : "Reference",
@@ -115,6 +120,18 @@
     "host" : "homestead-deliveries.threshold.test",
     "items" : [
       {
+        "facts" : [
+          {
+            "key" : "booked",
+            "label" : "Booked for",
+            "value" : {
+              "calendar" : {
+                "day" : 3,
+                "time" : "08:00"
+              }
+            }
+          }
+        ],
         "held" : {
           "dayOffset" : 3,
           "service" : "two-person",
@@ -137,7 +154,7 @@
           "takenOneIn" : 5
         },
         "id" : "delivery-hd6619",
-        "name" : "Saturday 08:00, sofa delivery",
+        "name" : "Sofa delivery",
         "reference" : "HD-6619",
         "services" : [
           {
@@ -150,6 +167,18 @@
         "summary" : "A sofa, delivered and placed."
       },
       {
+        "facts" : [
+          {
+            "key" : "booked",
+            "label" : "Booked for",
+            "value" : {
+              "calendar" : {
+                "day" : 4,
+                "time" : "10:00"
+              }
+            }
+          }
+        ],
         "held" : {
           "dayOffset" : 4,
           "service" : "two-person",
@@ -172,7 +201,7 @@
           "takenOneIn" : 5
         },
         "id" : "delivery-hd6702",
-        "name" : "Sunday 10:00, wardrobe delivery",
+        "name" : "Wardrobe delivery",
         "reference" : "HD-6702",
         "services" : [
           {

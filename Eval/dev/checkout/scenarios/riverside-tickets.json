@@ -17,7 +17,17 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Saturday jazz night"
+              "text": "Jazz night"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "When",
+          "relation": "equal",
+          "values": [
+            {
+              "date": "2026-12-12"
             }
           ]
         },
@@ -63,7 +73,7 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Friday comedy night"
+              "text": "Comedy night"
             }
           ]
         },
@@ -110,6 +120,12 @@
         "origin": "chosen"
       },
       {
+        "from": "item.fact:when",
+        "group": "line",
+        "label": "When",
+        "origin": "chosen"
+      },
+      {
         "from": "line.option",
         "group": "line",
         "origin": "chosen"
@@ -149,9 +165,21 @@
     "host": "riverside-tickets.threshold.test",
     "items": [
       {
+        "facts": [
+          {
+            "key": "when",
+            "label": "When",
+            "value": {
+              "time": {
+                "at": "2026-12-12T20:00:00Z",
+                "zone": "Europe/London"
+              }
+            }
+          }
+        ],
         "id": "jazz-night",
         "maxQuantity": 6,
-        "name": "Saturday jazz night",
+        "name": "Jazz night",
         "option": {
           "label": "Ticket",
           "values": [
@@ -160,12 +188,24 @@
           ]
         },
         "priceMinor": 2200,
-        "summary": "The Lantern Quartet, 8pm."
+        "summary": "Saturday. The Lantern Quartet, 8pm."
       },
       {
+        "facts": [
+          {
+            "key": "when",
+            "label": "When",
+            "value": {
+              "time": {
+                "at": "2026-12-11T21:00:00Z",
+                "zone": "Europe/London"
+              }
+            }
+          }
+        ],
         "id": "comedy-night",
         "maxQuantity": 6,
-        "name": "Friday comedy night",
+        "name": "Comedy night",
         "opensAt": "10:00",
         "option": {
           "label": "Ticket",
@@ -174,12 +214,24 @@
           ]
         },
         "priceMinor": 1800,
-        "summary": "Three comics, 9pm."
+        "summary": "Friday. Three comics, 9pm."
       },
       {
+        "facts": [
+          {
+            "key": "when",
+            "label": "When",
+            "value": {
+              "time": {
+                "at": "2026-12-13T14:00:00Z",
+                "zone": "Europe/London"
+              }
+            }
+          }
+        ],
         "id": "folk-matinee",
         "maxQuantity": 6,
-        "name": "Sunday folk matinee",
+        "name": "Folk matinee",
         "option": {
           "label": "Ticket",
           "values": [
@@ -188,7 +240,7 @@
           ]
         },
         "priceMinor": 1500,
-        "summary": "Acoustic sets, 2pm."
+        "summary": "Sunday. Acoustic sets, 2pm."
       }
     ],
     "name": "Riverside Hall",

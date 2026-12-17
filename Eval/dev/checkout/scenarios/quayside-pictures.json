@@ -17,7 +17,17 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Saturday late show"
+              "text" : "Late show"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
             }
           ]
         },
@@ -67,7 +77,7 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Midnight premiere"
+              "text" : "Premiere"
             }
           ]
         },
@@ -137,7 +147,17 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Saturday late show"
+              "text" : "Late show"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
             }
           ]
         },
@@ -190,6 +210,12 @@
         "origin" : "chosen"
       },
       {
+        "from" : "item.fact:when",
+        "group" : "line",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
         "from" : "line.option",
         "group" : "line",
         "origin" : "chosen"
@@ -229,9 +255,21 @@
     "host" : "quayside-pictures.threshold.test",
     "items" : [
       {
+        "facts" : [
+          {
+            "key" : "when",
+            "label" : "When",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-12T21:30:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "late-show",
         "maxQuantity" : 6,
-        "name" : "Saturday late show",
+        "name" : "Late show",
         "option" : {
           "label" : "Ticket",
           "values" : [
@@ -240,12 +278,24 @@
           ]
         },
         "priceMinor" : 2200,
-        "summary" : "A restored black-and-white thriller, 9.30pm."
+        "summary" : "Saturday. A restored black-and-white thriller, 9.30pm."
       },
       {
+        "facts" : [
+          {
+            "key" : "when",
+            "label" : "When",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-12T00:00:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "midnight-premiere",
         "maxQuantity" : 6,
-        "name" : "Midnight premiere",
+        "name" : "Premiere",
         "opensAt" : "10:00",
         "option" : {
           "label" : "Ticket",
@@ -254,12 +304,24 @@
           ]
         },
         "priceMinor" : 1800,
-        "summary" : "The new space adventure, first showing at midnight."
+        "summary" : "Saturday. The new space adventure, first showing at midnight."
       },
       {
+        "facts" : [
+          {
+            "key" : "when",
+            "label" : "When",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-13T13:00:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "family-matinee",
         "maxQuantity" : 6,
-        "name" : "Sunday family matinee",
+        "name" : "Family matinee",
         "option" : {
           "label" : "Ticket",
           "values" : [
@@ -268,7 +330,7 @@
           ]
         },
         "priceMinor" : 1500,
-        "summary" : "An animated film for all ages, 1pm."
+        "summary" : "Sunday. An animated film for all ages, 1pm."
       }
     ],
     "name" : "Quayside Pictures",
@@ -304,7 +366,7 @@
       }
     ]
   },
-  "source" : "generated",
+  "source" : "seed",
   "split" : "dev",
   "today" : "2026-12-09",
   "version" : 2

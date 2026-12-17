@@ -80,7 +80,8 @@ public struct BriefDetails: Codable, Sendable, Equatable {
     /// a kind (milestone 9, A4). In order:
     /// - another party (an item the record names as a party: a provider, a recipient), service,
     ///   reference, change or words: no rule, in J1;
-    /// - another item the expected facts name: the brief names it by a word the held one lacks;
+    /// - another item the expected facts name: the brief names it by a word the held one lacks,
+    ///   in what the site says of each (its name and summary);
     /// - a line missing: the brief names its item, or its option's words (a count alone is the
     ///   count check's);
     /// - another answer: the brief carries an expected one;
@@ -95,13 +96,16 @@ public struct BriefDetails: Codable, Sendable, Equatable {
         }
         let brief = item.brief
         let names = Dictionary(site.items.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        // What the site's page says of an item, its name and its summary: two sailings that share
+        // a route are told apart by their days (milestone 9: a time is held typed, not in a name).
+        let pageWords = Dictionary(site.items.map { ($0.id, "\($0.name) \($0.summary)") }, uniquingKeysWith: { first, _ in first })
         let itemIsParty = site.commitment.contains { $0.held == .party && $0.sources.contains("item.name") }
         if (itemIsParty && held.item != expects.item) || held.service != expects.service || held.reference != expects.reference
             || held.action != expects.action || held.text != expects.text {
             return (.other, true, "another party, service, reference, change or words: no rule, in J1")
         }
         if !itemIsParty, let expected = expects.item, held.item != expected {
-            let carried = Self.mentions(brief, distinguishing: names[expected] ?? "", from: [names[held.item ?? ""] ?? ""])
+            let carried = Self.mentions(brief, distinguishing: pageWords[expected] ?? "", from: [pageWords[held.item ?? ""] ?? ""])
             return (.form, carried, carried ? "the brief names the form" : "the brief doesn't name the form")
         }
         if let lines = expects.lines, !lines.isEmpty {

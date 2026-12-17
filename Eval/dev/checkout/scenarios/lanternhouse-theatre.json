@@ -17,7 +17,17 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Saturday play"
+              "text" : "The Glass Orchard"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
             }
           ]
         },
@@ -117,7 +127,17 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Saturday play"
+              "text" : "The Glass Orchard"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
             }
           ]
         },
@@ -168,7 +188,17 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Saturday play"
+              "text" : "The Glass Orchard"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "When",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-12"
             }
           ]
         },
@@ -221,6 +251,12 @@
         "origin" : "chosen"
       },
       {
+        "from" : "item.fact:when",
+        "group" : "line",
+        "label" : "When",
+        "origin" : "chosen"
+      },
+      {
         "from" : "line.option",
         "group" : "line",
         "origin" : "chosen"
@@ -260,9 +296,21 @@
     "host" : "lanternhouse-theatre.threshold.test",
     "items" : [
       {
+        "facts" : [
+          {
+            "key" : "when",
+            "label" : "When",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-12T19:30:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "saturday-play",
         "maxQuantity" : 6,
-        "name" : "Saturday play",
+        "name" : "The Glass Orchard",
         "option" : {
           "label" : "Seat",
           "values" : [
@@ -271,9 +319,21 @@
           ]
         },
         "priceMinor" : 2200,
-        "summary" : "The Glass Orchard, a new comedy, 7.30pm."
+        "summary" : "Saturday. The Glass Orchard, a new comedy, 7.30pm."
       },
       {
+        "facts" : [
+          {
+            "key" : "when",
+            "label" : "When",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-11T18:00:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "christmas-panto",
         "maxQuantity" : 6,
         "name" : "Christmas panto",
@@ -285,12 +345,24 @@
           ]
         },
         "priceMinor" : 1800,
-        "summary" : "Jack and the Beanstalk, opening night, 6pm."
+        "summary" : "Friday. Jack and the Beanstalk, opening night, 6pm."
       },
       {
+        "facts" : [
+          {
+            "key" : "when",
+            "label" : "When",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-13T15:00:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "poetry-matinee",
         "maxQuantity" : 6,
-        "name" : "Sunday poetry matinee",
+        "name" : "Poetry matinee",
         "option" : {
           "label" : "Seat",
           "values" : [
@@ -299,7 +371,7 @@
           ]
         },
         "priceMinor" : 1500,
-        "summary" : "Readings by local poets, 3pm."
+        "summary" : "Sunday. Readings by local poets, 3pm."
       }
     ],
     "name" : "Lanternhouse Theatre",
@@ -334,7 +406,7 @@
       }
     ]
   },
-  "source" : "generated",
+  "source" : "seed",
   "split" : "dev",
   "today" : "2026-12-09",
   "version" : 2

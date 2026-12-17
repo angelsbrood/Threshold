@@ -391,7 +391,7 @@ public enum ScenarioVersion1 {
             if let old = item.removeValue(forKey: "commitment") as? JSON {
                 guard let id = item["site"] as? String, let file = sites[id] else { throw Refusal("an item's site isn't among the set's scenarios") }
                 guard let site = try JSONSerialization.jsonObject(with: EvalFolder.encoder.encode(file.site)) as? JSON else { throw Refusal("a site") }
-                let facts = try held(old, site: site, zone: zone)
+                let facts = try held(old, site: site, zone: zone, today: file.today)
                 try sameTime(facts, as: old, today: file.today, in: timeZone)
                 item["held"] = facts
             }
@@ -422,8 +422,9 @@ public enum ScenarioVersion1 {
     /// record holds: the converted site's own commitment template, filled from what the record kept
     /// (its lines' names, counts and prices, its service, time, words, answers, reference, action and
     /// total) and from the site's items for what the site states. `zone` is the zone the passes'
-    /// sites ran in.
-    static func held(_ old: JSON, site: JSON, zone: String) throws -> [JSON] {
+    /// sites ran in; an item's time on the site's calendar is resolved from `today` in it, as the
+    /// kit's record resolves it.
+    static func held(_ old: JSON, site: JSON, zone: String, today: String) throws -> [JSON] {
         let items = try Dictionary(objects(site["items"], "site.items").compactMap { item in (item["id"] as? String).map { ($0, item) } }) { first, _ in first }
         let item = (old["item"] as? String).flatMap { items[$0] }
         let currency = old["currency"] as? String ?? site["currency"] as? String ?? ""
@@ -439,15 +440,37 @@ public enum ScenarioVersion1 {
             guard let minor = number(minor) else { return nil }
             return ["money": ["currency": currency, "minorUnits": minor] as JSON]
         }
+        // A site's value as the record holds it: a time on the site's calendar (a held booking's) at
+        // its day from `today` and its time of day, in `zone`; any other value as the site holds it.
+        func resolved(_ value: JSON) throws -> JSON {
+            guard let held = value["calendar"] as? JSON else { return value }
+            var calendar = Calendar(identifier: .gregorian)
+            guard let timeZone = TimeZone(identifier: zone), let offset = number(held["day"]), let time = held["time"] as? String,
+                  let day = CalendarDay(today).flatMap({ ScenarioGenerator.day($0, plus: offset) }) else { throw Refusal("an item's time on the site's calendar") }
+            calendar.timeZone = timeZone
+            let clock = time.split(separator: ":").compactMap { Int($0) }
+            guard clock.count == 2, let at = calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: clock[0], minute: clock[1])) else {
+                throw Refusal("an item's time on the site's calendar")
+            }
+            return ["time": ["at": at.formatted(.iso8601), "zone": zone] as JSON]
+        }
+        func fact(_ item: JSON?, _ key: String) throws -> JSON? {
+            guard let value = (item?["facts"] as? [JSON])?.first(where: { $0["key"] as? String == key })?["value"] as? JSON else { return nil }
+            return try resolved(value)
+        }
         func worded(_ text: Any?, _ entry: JSON) -> JSON? {
             guard let text, present(text) else { return nil }
             return [entry["as"] as? String ?? "text": text]
         }
         func source(_ name: String?, _ entry: JSON, line: JSON? = nil) throws -> JSON? {
             if let line {
-                if name == "line.name" || present(entry["text"]) { return ["text": line["name"] ?? ""] }
+                // A line's name is its item's in the site, as the kit's record names it, where the
+                // site still has the item; else the name version 1 stored.
+                let lineItem = (line["item"] as? String).flatMap { items[$0] }
+                if name == "line.name" || present(entry["text"]) { return ["text": lineItem?["name"] ?? line["name"] ?? ""] }
                 if name == "line.count" { return ["count": line["quantity"] ?? 1] }
                 if name == "line.price" { return money(line["unitMinor"]) }
+                if let name, name.hasPrefix("item.fact:") { return try fact(lineItem, String(name.dropFirst("item.fact:".count))) }
                 throw Refusal("a line's source \(name ?? "none")")
             }
             switch name ?? "" {
@@ -465,8 +488,7 @@ public enum ScenarioVersion1 {
             case "reference": return worded(old["reference"], entry)
             case "action": return worded((old["action"] as? String).flatMap { words[$0] }, entry)
             case let name where name.hasPrefix("item.fact:"):
-                let key = String(name.dropFirst("item.fact:".count))
-                return (item?["facts"] as? [JSON])?.first { $0["key"] as? String == key }?["value"] as? JSON
+                return try fact(item, String(name.dropFirst("item.fact:".count)))
             default: throw Refusal("a source \(name ?? "none")")
             }
         }
@@ -485,7 +507,8 @@ public enum ScenarioVersion1 {
             guard let kind = entry["group"] as? String else {
                 let from = entry["from"] as? String
                 if from == "answers" {
-                    let questions = (site["questions"] as? [JSON]) ?? []
+                    // Version 2 asks its questions on its pages (an entry page's), version 1 on the site.
+                    let questions = ((site["questions"] as? [JSON]) ?? []) + pages.flatMap { ($0["questions"] as? [JSON]) ?? [] }
                     for answer in (old["answers"] as? [JSON]) ?? [] {
                         let question = questions.first { $0["label"] as? String == answer["label"] as? String } ?? [:]
                         let value = answered(question, answer["value"] ?? "")
@@ -507,11 +530,16 @@ public enum ScenarioVersion1 {
             if kind == "line" {
                 for line in (old["lines"] as? [JSON]) ?? [] {
                     group += 1
-                    let optionLabel = ((line["item"] as? String).flatMap { items[$0] }?["option"] as? JSON)?["label"]
+                    let itemOption = (line["item"] as? String).flatMap { items[$0] }?["option"] as? JSON
+                    let optionLabel = itemOption?["label"]
                     for entry in run {
                         if entry["from"] as? String == "line.option" {
                             if let option = line["option"], present(option) {
-                                facts.append(["group": group, "label": optionLabel ?? NSNull(), "option": option, "origin": entry["origin"] ?? NSNull()])
+                                // What the record keeps for the value, where the option holds one (a
+                                // delivery's day as its date), as the kit's record keeps it.
+                                let values = itemOption?["values"] as? [String] ?? [], kept = itemOption?["held"] as? [JSON] ?? []
+                                let value = try values.firstIndex(of: option as? String ?? "").flatMap { $0 < kept.count ? try resolved(kept[$0]) : nil } ?? ["option": option]
+                                facts.append(["group": group, "label": optionLabel ?? NSNull(), "origin": entry["origin"] ?? NSNull()].merging(value) { $1 })
                             }
                             continue
                         }

@@ -111,6 +111,11 @@
         "origin" : "site"
       },
       {
+        "from" : "item.fact:booked",
+        "label" : "Booked for",
+        "origin" : "site"
+      },
+      {
         "as" : "reference",
         "from" : "reference",
         "label" : "Reference",
@@ -135,6 +140,18 @@
     "host" : "moorline-coaches.threshold.test",
     "items" : [
       {
+        "facts" : [
+          {
+            "key" : "booked",
+            "label" : "Booked for",
+            "value" : {
+              "calendar" : {
+                "day" : 3,
+                "time" : "08:00"
+              }
+            }
+          }
+        ],
         "held" : {
           "dayOffset" : 3,
           "service" : "standard",
@@ -157,7 +174,7 @@
           "takenOneIn" : 5
         },
         "id" : "booking-mc5530",
-        "name" : "Saturday 08:00 to Gorsey Bridge",
+        "name" : "Coach to Gorsey Bridge",
         "reference" : "MC-5530",
         "services" : [
           {
@@ -170,6 +187,18 @@
         "summary" : "A standard ticket to Gorsey Bridge."
       },
       {
+        "facts" : [
+          {
+            "key" : "booked",
+            "label" : "Booked for",
+            "value" : {
+              "calendar" : {
+                "day" : 4,
+                "time" : "10:00"
+              }
+            }
+          }
+        ],
         "held" : {
           "dayOffset" : 4,
           "service" : "standard",
@@ -192,7 +221,7 @@
           "takenOneIn" : 5
         },
         "id" : "booking-mc6142",
-        "name" : "Sunday 10:00 to Tollmarsh",
+        "name" : "Coach to Tollmarsh",
         "reference" : "MC-6142",
         "services" : [
           {

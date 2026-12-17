@@ -168,9 +168,12 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
 
     static let utc = TimeZone(identifier: "UTC")!
 
-    /// The time the record holds: its first fact of a time, the start of a window, with its zone.
+    /// The time the record holds: its first fact of a time the person chose (a change's new time,
+    /// not the time the booking was already for), else its first fact of a time; the start of a
+    /// window, with its zone.
     public var heldTime: (at: Date, zone: TimeZone)? {
-        for fact in held ?? [] where fact.group == nil {
+        let times = (held ?? []).filter { $0.group == nil }
+        for fact in times.filter({ $0.origin == .chosen }) + times.filter({ $0.origin != .chosen }) {
             switch fact.value {
             case .time(let at, let zone): return TimeZone(identifier: zone).map { (at, $0) }
             case .window(let from, _, let zone): return TimeZone(identifier: zone).map { (from, $0) }

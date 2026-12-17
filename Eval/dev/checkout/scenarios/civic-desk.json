@@ -99,6 +99,11 @@
         "origin": "site"
       },
       {
+        "from": "item.fact:booked",
+        "label": "Booked for",
+        "origin": "site"
+      },
+      {
         "as": "reference",
         "from": "reference",
         "label": "Reference",
@@ -123,6 +128,18 @@
     "host": "civic-desk.threshold.test",
     "items": [
       {
+        "facts": [
+          {
+            "key": "booked",
+            "label": "Booked for",
+            "value": {
+              "calendar": {
+                "day": 1,
+                "time": "11:00"
+              }
+            }
+          }
+        ],
         "held": {
           "dayOffset": 1,
           "service": "advice",
@@ -144,7 +161,7 @@
           "takenOneIn": 4
         },
         "id": "appt-cd2093",
-        "name": "Thursday 11:00, housing advice",
+        "name": "Housing advice",
         "reference": "CD-2093",
         "services": [
           {
@@ -157,6 +174,18 @@
         "summary": "A housing advice appointment."
       },
       {
+        "facts": [
+          {
+            "key": "booked",
+            "label": "Booked for",
+            "value": {
+              "calendar": {
+                "day": 5,
+                "time": "14:30"
+              }
+            }
+          }
+        ],
         "held": {
           "dayOffset": 5,
           "service": "badge",
@@ -178,7 +207,7 @@
           "takenOneIn": 4
         },
         "id": "appt-cd2117",
-        "name": "Monday 14:30, blue badge",
+        "name": "Blue badge",
         "reference": "CD-2117",
         "services": [
           {
