@@ -466,7 +466,10 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # on-device model. TASK_SIM_ROUTE=flat|kind-first routes each task on the development site
     # book first (milestone 8, B2); off, the default, runs it on the shop. TASK_SIM_ASKS is the
     # asks instead of the shop's two, a JSON list of {"ask": …} with "ends": "no-site" on one
-    # that fits no site (milestone 8, B3), all of them sent unless TASK_SIM_COUNT says fewer.
+    # that fits no site (milestone 8, B3), all of them sent unless TASK_SIM_COUNT says fewer;
+    # "ends": "judged" on one the local layer's judgment stops, and "pick": true on one whose
+    # choice the app answers with its first row (C7's rehearsal). TASK_SIM_HEALTH=1 gives the
+    # standing Health grant before pairing, after journal-seed has answered iOS's prompt.
     device=$(simulator)
     bin=$("$0" host)
     app=$("$0" ios-app simulator)
@@ -484,6 +487,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     route=${TASK_SIM_ROUTE:-off}
     judge=()
     [[ ${TASK_SIM_JUDGE:-model} == scripted ]] && judge=(-ThresholdScriptedJudge)
+    [[ -n ${TASK_SIM_HEALTH:-} ]] && judge+=(-ThresholdAuthSimHealth)
     xcrun simctl boot "$device" 2>/dev/null || true
     xcrun simctl bootstatus "$device" -b >&2
     xcrun simctl install "$device" "$app" >&2

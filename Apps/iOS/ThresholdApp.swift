@@ -262,11 +262,11 @@ enum PairSim {
             print("GRANTSIM \(given ? "the standing Health grant is on" : "FAIL the standing Health grant couldn't be given")")
             fflush(stdout)
         }
-        // Auth-sim's visit (milestone 8, C5): the standing grant on, so the phone makes the note
-        // and summary from the seeded journal.
-        if AuthSim.mode != nil, arguments.contains(AuthSim.healthArgument) {
+        // Auth-sim's visit (milestone 8, C5) and task-sim's tasks (C7's rehearsal): the standing
+        // grant on, so the phone makes the note and summary from the seeded journal.
+        if AuthSim.mode != nil || TaskSim.count != nil, arguments.contains(AuthSim.healthArgument) {
             let given = await link.giveHealthGrant()
-            print("AUTHSIM \(given ? "PASS the standing Health grant is on" : "FAIL the standing Health grant couldn't be given")")
+            print("\(AuthSim.mode != nil ? "AUTHSIM" : "TASKSIM") \(given ? "PASS the standing Health grant is on" : "FAIL the standing Health grant couldn't be given")")
             fflush(stdout)
         }
         do {
@@ -758,15 +758,20 @@ enum AuthSim {
 /// question as the person going on would (the first profile offered, nothing marked to ask
 /// first, going on without what's missing), sends each ask with one tap and one Face ID, and
 /// waits for every card to end. With two, the second waits its turn, and its card must say so
-/// before its run starts. It prints `TASKSIM` lines, never a value or an entry.
+/// before its run starts. An ask may pick on a choice's sheet (a cinema's showtimes) and may
+/// end judged (milestone 8, C7's rehearsal). It prints `TASKSIM` lines, never a value or an
+/// entry.
 @MainActor
 enum TaskSim {
     static let argument = "-ThresholdTaskSim"
-    /// An ask, and how its card should end: completed, or refused at none of the site book's
-    /// sites (milestone 8, B2: `"ends": "no-site"`).
+    /// An ask, and how its card should end: completed, refused at none of the site book's sites
+    /// (milestone 8, B2: `"ends": "no-site"`), or stopped by the local layer's judgment
+    /// (`"ends": "judged"`, C7). With `"pick": true`, a choice on its sheet is answered with its
+    /// first row, as the person picking one would; without, a choice fails the task.
     struct Ask: Decodable {
         var ask: String
         var ends: String?
+        var pick: Bool?
     }
 
     /// The asks: `THRESHOLD_TASK_SIM_ASKS` in the launch environment, a JSON list of them (for a
@@ -794,7 +799,7 @@ enum TaskSim {
             say("\(passed ? "PASS" : "FAIL") \(line)")
         }
         var sent: [UUID] = []
-        var noSite: Set<UUID> = []
+        var noSite: Set<UUID> = [], judged: Set<UUID> = [], picking: Set<UUID> = []
         for ask in asks.prefix(count) {
             let outcome = await link.send(ask.ask, source: .typed)
             guard case .sent(let id) = outcome else {
@@ -803,6 +808,8 @@ enum TaskSim {
             }
             sent.append(id)
             if ask.ends == "no-site" { noSite.insert(id) }
+            if ask.ends == "judged" { judged.insert(id) }
+            if ask.pick == true { picking.insert(id) }
         }
         check(true, "sent \(sent.count) task(s), and the Mac accepted each")
         func number(_ id: UUID) -> Int { (sent.firstIndex(of: id) ?? -1) + 1 }
@@ -810,6 +817,7 @@ enum TaskSim {
         var queuedWhileWorking = false
         var answered: Set<UUID> = []
         var released: Set<UUID> = []
+        var picked = 0
         let deadline = ContinuousClock.now + .seconds(minutes * 60)
         while ContinuousClock.now < deadline {
             let entries = link.tasks.filter { sent.contains($0.id) }
@@ -830,8 +838,18 @@ enum TaskSim {
                 continue
             }
             if let choice = link.choices.first(where: { sent.contains($0.task) }) {
-                say("FAIL task \(number(choice.task)): a choice came, and these tasks aren't split")
-                return
+                guard picking.contains(choice.task) else {
+                    say("FAIL task \(number(choice.task)): a choice came, and these tasks aren't split")
+                    return
+                }
+                // The sheet shows one request at a time: the pick waits for the choice's.
+                if let prompt = link.choosing, prompt.id == choice.request, let first = choice.options.first {
+                    await link.choose(prompt, first.id)
+                    picked += 1
+                    check(!link.choices.contains { $0.request == choice.request },
+                          "task \(number(choice.task)): picked the first of \(choice.options.count) row(s) on the choice's sheet, and the pick was sent")
+                    continue
+                }
             }
             if case .grant(let prompt)? = link.prompt, sent.contains(prompt.ask.task) {
                 say("FAIL task \(number(prompt.ask.task)): a grant came, and these asks need no date")
@@ -855,6 +873,12 @@ enum TaskSim {
                 say("FAIL task \(number(id)): its card didn't end within \(minutes) minutes (\(card?.state.rawValue ?? "no card"))")
                 continue
             }
+            if judged.contains(id) {
+                // The local layer's judgment stopped the run (C7: the outlined judge at the signal).
+                check(card.state == .refused && card.reason == .judged,
+                      "task \(number(id)): the card ended \(card.state.rawValue), \(card.reason?.rawValue ?? "no reason")")
+                continue
+            }
             if noSite.contains(id) {
                 // None of the site book's sites fits: nothing was sent, and the card says so.
                 check(card.state == .refused && card.reason == .noSite && card.footprint == nil,
@@ -872,7 +896,7 @@ enum TaskSim {
         if sent.count > 1 {
             check(queued.contains(sent[1]) && queuedWhileWorking, "task 2's card said it waits its turn while task 1 ran")
         }
-        say("asked \(answered.count) question(s), sent \(released.count) release(s)")
+        say("asked \(answered.count) question(s), sent \(released.count) release(s), picked \(picked) row(s)")
     }
 }
 #endif
