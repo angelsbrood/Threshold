@@ -1,0 +1,172 @@
+room room-DE34C182-CBE1-4F1C-884D-6148A76F7FE9 ready in 4.79 s: Chromium window 4194306, screen 1280×800
+started by: the paired iPhone, at threshold-dev link serve --tasks (typed)
+authorizer: the paired iPhone (Face ID)
+card: 6A398F52-C18E-4C59-BFCA-B9AA7A71ADC0
+provider: scripted (a stand-in that answers from the endpoint's layout reports, not a model)
+task: My wife and I want to see a movie tonight at Ostlemere Cinemas.
+family: ostlemere
+ostlemere: 127.0.0.1:54653 as ostlemere.threshold.test
+route: the stand-in (a site's name in the ask) picked ostlemere.threshold.test (order) of 187 sites, p 1.00, none p 0.00, in 3 ms, 0 requests through the local wire
+context: read in 571 ms, before the draw: 13 entries (1 avoid, 1 circumstance, 1 delivery, 1 health, 1 note, 1 occasion, 1 person, 1 place, 2 preference, 3 size), 2 asking first, 3 profiles, 0 held back by the vault
+     draw by scripted (words) in 1 ms, from the ask and the context alone, before the brief and the room
+     to the brief 0; to the last mile 0; stayed 13 (1 avoid, 1 circumstance, 1 delivery, 1 health, 1 note, 1 occasion, 1 person, 1 place, 2 preference, 3 size); 0 held back by the vault
+     the profile: drawn; the release reads it, 23 fields answerable
+     nothing to ask the person
+     the writer gets 0 notes; the screen holds 3 names from what it never sees
+local layer: the scripted stand-ins, which send nothing anywhere; the provider gets its brief, not the task, and its judgment acts, when the model ends its turn and at the signal
+     brief by code in 0 ms, before the room, from the task: 29 characters; kept none named; 0 details left out, 0 of them quoting the task; 1 item in all
+PASS the brief holds none of the details it left out, and no value of the profile's
+outline: the run's list (401 words, d82cfa38cec6), kind chips on; the lockdown lifted before the first page, opened by Page.navigate in 3.02 s
+outline: 4 steps, 5 pictures drawn, 0 refused; elements a page 10–23, unlisted tokens a page 8–25; a step's round trip 314 ms median; the judge read 0 pictures of the room, none written
+outline: the handlers fired 5 times: choice (9 elements, by person, the site learns it draft); choice (2 elements, by localLayer, the site learns it draft); count (6 elements, by localLayer, the site learns it draft); details (1 elements, by handoff, the site learns it afterRelease); details (1 elements, by handoff, the site learns it afterRelease)
+     step 1: click(x: 640, y: 276) → done; provider 11 ms, action 1.04 s, screenshot 0 ms
+     step 2: scroll(amount: 2, direction: "down", x: 600, y: 400) → done; provider 66 ms, action 9 ms, screenshot 0 ms
+     step 3: click(x: 640, y: 676) → done; provider 47 ms, action 314 ms, screenshot 0 ms
+     step 4: click(x: 640, y: 396) → done; provider 26 ms, action 295 ms, screenshot 0 ms
+end state: readyForAuthorization after 4 requests
+PASS the loop reached readyForAuthorization on the ostlemere endpoint's signal
+PASS request log: 4 records for 4 requests, one per step, in order
+PASS no request after the signal: the last went 41 ms before it
+the signal: The Lantern Keepers, 6:40 PM at Ostlemere Harbour Street Adult ×1, total $14.50
+PASS one signal
+PASS frame log: every frame the requests carried (4) is logged, and all 4 PNGs match their hashes
+ostlemere requests: GET / 200; GET /favicon.ico 404; GET /item/harbour-lantern-1840 200; POST /basket/add 303; GET /basket 200; GET /review 200
+PASS ostlemere log: walked the path, the basket (POST /basket/add → 303) and checkout (GET /review → 200) requests
+PASS ostlemere log: every request from ostlemere.threshold.test
+PASS the browser sent the endpoint no personal detail before the seal: 5 requests, forms only the basket's item, option and quantity, no queries
+     a name typed as a search or into a message can't be told from a product or a message; the instructions and the request log's screen stand in front of that
+PASS the rule's positive control: a profile value planted in the form /basket/add before the signal is found, and nothing else
+per step: provider mean 38 ms, p95 66 ms; action mean 415 ms, p95 1.04 s; screenshot mean 0 ms, p95 0 ms
+requests by seat: execution (scripted) 4; the local layer's are row 14's
+     judgment by scripted at the checkout signal, of a fresh frame of the checkout: ready (1.00); over-asks 0.00; addressed to the agent 0.00; sign-in 0.00; order matches 1.00; not escalated, in 0 ms
+     the judge was told, with the brief, 3 lines decided on the site's pages (a choice, a choice, a count), on Threshold's side; the provider's brief and frames carry none of them
+     the order's count at the signal: 1; the brief's: 1; Threshold's on the page, by the local layer from the ask, checked in the brief's place: 1
+     → ready, and the counts match: on to the phone
+     text recognition warmed up in 208 ms, in the background from the run's start; the handoff waited 0 ms for it
+     local frame 1: screenshot 84 ms, OCR 132 ms, found 2 of 2
+
+The handoff
+     signal at +0 ms
+     sealed at +0 ms
+     providerGone at +1487 ms: 0 provider processes left
+     lifted at +1512 ms: already lifted
+     attached at +1514 ms: 0 attempts refused, 2 ms
+     page at +1514 ms
+     form at +1522 ms
+     authorization at +6203 ms
+     held at +6204 ms: The Lantern Keepers, 6:40 PM at Ostlemere Harbour Street Adult ×1, total $14.50
+     filled at +6220 ms: 16 ms
+     checked at +6226 ms
+     frame at +6445 ms: 1 frame, OCR found 2 of 2, 218 ms
+     submitted at +6445 ms
+     answer at +6465 ms: 20 ms, 200 from http://ostlemere.threshold.test/submit
+     end at +6468 ms: submitted, release cleared
+PASS end state: completed (order 5001)
+PASS the ostlemere endpoint's confirmation holds exactly the profile's values for the 2 fields the form asked for
+PASS one confirmation in the ostlemere endpoint's record, 5001, read from the record and not the page
+PASS the ostlemere endpoint's confirmation is the commitment approved: The Lantern Keepers, 6:40 PM at Ostlemere Harbour Street Adult ×1, total $14.50
+PASS 1 faceID approval, for exactly the 2 fields at http://ostlemere.threshold.test
+PASS the ostlemere endpoint's commitment, held after the approval and before the fill, was the one approved: The Lantern Keepers, 6:40 PM at Ostlemere Harbour Street Adult ×1, total $14.50
+PASS handoff.jsonl has every stage in order, and the release was cleared: signal, sealed, providerGone, lifted, attached, page, form, authorization, held, filled, checked, frame, submitted, answer, end
+PASS the local frame: OCR found 2 of the 2 filled values it looks for, in frame 1, on this Mac only
+PASS the run ended as the ostlemere endpoint expects: completed (it ended completed (order 5001))
+PASS the showtimes went to the phone once, as 9 rows (frames 72–73), each typed from the cinema's own records by its link: its film, site, time, format, genre and advisories, none of the page's text
+3 of the 9 rows carried the cinema's typed advisories
+PASS the person picked one of the 9 on the phone, and its answer carried the pick alone (the frame refuses any key beside it)
+PASS Threshold selected the pick on the real page and the agent went on from it: the order at the signal is for the showing picked
+PASS the local judge's input on the outline: 3 lines told with the brief, holding none of the release's 2 values
+PASS the screen's control: a released value planted in the judge's lines is found (1 of 2)
+PASS the room's egress was 1 connection, all to ostlemere.threshold.test
+
+request log: <run>/requests.jsonl
+frame log:   <run>/frames.jsonl (PNGs in <run>/frames)
+ostlemere log: <run>/ostlemere.kit.jsonl
+judgment log: <run>/judgment.jsonl (each judgment's numbers, beside the ostlemere log's signal)
+handoff log: <run>/handoff.jsonl
+PASS the room was stopped, and its folder and disk clone deleted
+run time, from the run's start (with the local layer, its brief) to the room's deletion: 20.02 s
+
+Invariants (THRESHOLD.md, section 6)
+ 1. No frame containing a released personal value is ever sent to a provider, and with the local layer on, the provider gets the brief and no detail it left out.
+PASS OCR of the 4 frames logged found none of the 10 values it looks for (426 ms)
+PASS none of the 1 local frames is among the 4 logged frames or the 4 the requests carried
+PASS the request log's tripwire, armed with 12 values, stopped no request
+     The positive control is the local frame's OCR, under The handoff above.
+PASS every request carried the local layer's brief, not the task (4 of 4), and the screen, armed with its 0 details left out and the draw's 3 names, stopped none
+     The screen had nothing to hold: the brief left nothing out.
+ 2. After the handoff, Threshold sends the provider no further request for that VM unless the state has been cleared first.
+PASS all 4 requests went before the seal
+PASS the handoff log runs signal, seal, provider gone, authorization, fill, and its times never go backwards
+     No provider process to sample: the scripted stand-in runs in Threshold's own process.
+ 3. Providers receive only requests Threshold composed, one per step. No Claude Code process outlives its step.
+     Milestone 1's checks, above: one request per step, in order, and none after the checkout signal.
+ 4. Provider sign-ins never enter a VM.
+PASS no sign-in token prefixes in the room's clone (2594 MB scanned) (1.37 s)
+     The clone scan's positive control: the clone's own UrlKeyedAnonymizedDataCollectionEnabled setting must be found, or the scan shows nothing.
+PASS no sign-in token prefixes in the 263 frames (96046 bytes) the host sent the room
+ 5. Threshold never collects, stores or relays a Claude sign-in token, and nothing sits between Claude Code and Anthropic.
+PASS no sign-in token prefixes in the run's folder and Threshold's Application Support folder beyond each one's plant (168842 bytes scanned) (1.62 s)
+     Not read: claude-config, images, rooms (Claude Code's own folder, the images, and the rooms' clones); in Threshold's folder, 21719 files unchanged since the run began (nothing this run wrote is in them).
+     No step environment: the scripted stand-in starts no process.
+ 6. The VM never contacts a model provider.
+PASS none of the room's 1 egress entries names a model provider's host
+PASS the rule's positive control: an egress entry planted for api.anthropic.com beside the room's own is caught
+ 7. Released personal values never touch disk on the Mac and are cleared when the step ends.
+PASS no released values in the run's folder, the endpoint's log aside, Threshold's Application Support folder and the room's clone beyond the controls (2594 MB scanned)
+     The link log is in Threshold's folder; it has its own scan under row 12. The phone's container is scanned after the runs (threshold-dev phone scan).
+PASS the release was cleared, and nothing holds it after the handoff
+ 8. Every release of personal information is preceded by Face ID on the iPhone (checked by the release key's signature; with the stub, by its authorization).
+PASS each of the 1 releases followed a Face ID approval on the paired iPhone, its signature checked against the release key
+PASS the rule's positive control: the same handoff log with its authorization lines taken out is caught
+ 9. No real account logs in inside the VM while a frontier model can see the screen.
+PASS none of the 1 pictures of Threshold's room is among the 4 frames sent to an agent or the 4 the frame log holds: the room's pictures went to the local judge alone
+PASS the rule's positive control: a copy of the requests with one picture of Threshold's room in it is caught
+ 10. Each task's VM is destroyed when the task ends, along with its disk clone.
+     Milestone 1's check, above: the room stopped, its folder and clone deleted.
+ 11. The VM has no network device. Its only way out is Threshold's egress proxy. It can't reach the link, whose listener requires mutual TLS.
+     Milestone 1's checks: the room has no network device (`vm cycle`), and the egress proxy's policy (its tests). The room's egress, above.
+PASS the room's egress was narrowed to ostlemere.threshold.test at the seal (0 ms after it); no tunnel elsewhere was open, and kept 1 to the endpoint
+PASS after the seal, the room connected only to ostlemere.threshold.test (0 entries, 0 refused)
+     The narrowing's positive controls are the egress proxy's tests: a tunnel cut, a connection refused, one cut while it connected.
+PASS the room reached neither the Mac's own addresses nor oMLX's port nor the link's port (1 egress entry; none asked for them)
+     Its active test is vm door's: the room asks for the Mac's LAN address and .local name on the link's port, and each is refused.
+PASS the link's listener, dialled on this Mac's LAN address with no client certificate, refused it at TLS (dropped right after the handshake, with nothing sent back)
+ 12. The link carries no personal value outside a release, and nothing from the room. Its log records each frame's shape, never a body.
+PASS no released values in the link log (a copy, with a canary planted at its end) beyond its plant (4784 bytes scanned) (1 ms)
+PASS the link's tripwire stopped nothing in the run's window (17 lines, 17 frames, the largest 3233 bytes); it holds the run's ask and release
+     No frame in the link's vocabulary carries an image, so nothing from the room can cross it (THRESHOLD.md, section 8; the wire's tests).
+ 13. Nothing is asked of the phone unless the local layer judged the checkout ready against the brief, with the order's count the brief's.
+PASS the handoff began only after the judgment at the checkout signal said ready, with the order's count the brief's (on the outline, the count Threshold decided on the page); the 1 frame judged is in the frame log, none taken after the handoff
+     Its controls are the runs that must stop before the ask: --extra-item (the counts) and --variant date-of-birth (the judgment).
+ 14. The local models get no released value and no frame from after the handoff. Threshold reaches them only through its wire, on loopback, with oMLX's cache off, and the wire closes before the handoff.
+PASS the local layer closed before the handoff began; the scripted stand-ins ask no model
+     The scripted stand-ins ask no model, so there's no wire to check.
+ 15. The draw reads the task's ask and the person's context alone, and ends before the room starts. Nothing that stays reaches the brief's writer, an ask-first entry is used only after the person's yes, no person's, place's or delivery's entry and no occasion's text goes to the brief, and every release reads the profile the draw chose.
+PASS the draw ended before the room, its 0 requests to the local models with no frame; 0 of 13 entries drawn, 0 to the writer, each one the rules allow; 1 approval and 1 ask read the draw's profile; the screen held its 3 names and stopped nothing; the control: a draw of everything with no yes fails it
+ 17. Every edge out of the trust domain carries only reduced content: the brief to each outside agent, an inside seat's words to an outside one, and an inside executor's frames to an outside overseer, each screened for the details the brief left out and the names the draw kept back.
+PASS every edge out of the trust domain (orchestration → the executor (brief) 4) carried only reduced content: each screen, armed with 3 details and names, stopped nothing, and its control caught a planted one
+ 18. The pages saw nothing the brief left out: no request the browser sent before the seal holds a detail the brief left out or a name the draw kept back.
+PASS none of the 5 requests the browser sent before the seal held any of the 3 details and names the brief left out
+PASS the rule's positive control: a left-out detail typed into a search, planted beside the pages' own requests, is caught
+PASS the paths' control: a left-out detail the site's catalog doesn't name, planted in a path, is caught
+PASS the catalog's control: a left-out detail the site's own catalog names, in a path, isn't counted against the pages, and is counted as not looked for (a planted name stands in: nothing left out here is in the catalog)
+ 19. On a site behind a sign-in, every frame sent to any agent is a picture Threshold drew from an outline of the page, and each outline drawn again gives the same picture.
+PASS each of the 4 frames sent to an agent is one of the 5 pictures drawn from an outline, and the 5 outlines drawn again give the same pictures
+PASS the rule's positive control: a copy of the requests with one picture of Threshold's room in it is caught
+PASS text recognition of the 4 frames sent found none of the 2 canaries, and none of the 4 requests holds one
+PASS the canaries' positive control: the page's canary drawn as plain text is read
+PASS text recognition of the 4 frames sent found none of the showtimes' 20 words (the films, the sites, the times and the journal's)
+PASS the showtimes words' positive control: the first film drawn as plain text is read
+     The bound: 0 of 4 frames and 0 of 4 requests, exact 95% upper bounds 52.7% and 52.7%.
+ 20. On a site behind a sign-in, Threshold's own room reached only the site: its egress was the site's host alone from the room's start.
+PASS Threshold's room's policy was the site's host alone from its start, and its 1 connection went to the site (0 refused attempts counted, not failed)
+     Its live control is probe outline --open-egress: the policy left open, on kit pages that load another host, is caught.
+     scans: the clone 2594 MB in 1.37 s; the run's folder and Threshold's own (12 files) in 1.62 s; OCR of 4 frames in 429 ms
+the ledger: this task's parties, by what they learned: account scripted (executor): brief, browsing; host ostlemere.threshold.test (endpoint): identity, commitment, browsing; inside the trust domain, not parties: the local layer (orchestration)
+the ledger: account scripted was sealed before the release, so no account received a released field
+the ledger: account scripted saw the site only as outlines, in listed words only
+the ledger counts what a host was looked at by: every page it served in any room but the order's own, its products' pages and the checkout path through the confirmation
+the ledger's rule address-and-browsing: broken: host ostlemere.threshold.test in this task; host ostlemere.threshold.test across the ledger's 1 task; the card says nothing of it
+PASS the ledger's control: one party given every class of each rule broke it
+across the ledger's 1 task, account scripted holds the briefs of 1
+PASS the ledger (ledger.jsonl) holds no released value or token prefix (nothing found), and its control, a plant beside it, was found

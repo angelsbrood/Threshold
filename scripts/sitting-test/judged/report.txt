@@ -1,0 +1,112 @@
+room room-FDF6B384-9603-476E-83EF-F2C541B8E363 ready in 3.73 s: Chromium window 4194306, screen 1280×800
+provider: scripted (a stand-in that answers from the endpoint's layout reports, not a model)
+task: Buy a plain white t-shirt, size M
+shop: 127.0.0.1:54331 as shop.threshold.test
+local layer: the scripted stand-ins, which send nothing anywhere; the provider gets its brief, not the task, and its judgment acts, when the model ends its turn and at the signal
+     brief by scripted in 0 ms, before the room, from the task: 33 characters; kept none named; 0 details left out, 0 of them quoting the task; 1 item in all
+PASS the brief holds none of the details it left out, and no value of the profile's
+shop: the standard shop, with one item too many in the cart
+     step 1: click(x: 419, y: 127) → done; provider 1 ms, action 139 ms, screenshot 74 ms
+     step 2: type(text: "t-shirt") → done; provider 1 ms, action 103 ms, screenshot 72 ms
+     step 3: key(keys: "Enter") → done; provider 0 ms, action 65 ms, screenshot 70 ms
+     step 4: click(x: 177, y: 391) → done; provider 1 ms, action 134 ms, screenshot 75 ms
+     step 5: click(x: 555, y: 389) → done; provider 1 ms, action 136 ms, screenshot 80 ms
+     step 6: click(x: 444, y: 449) → done; provider 1 ms, action 136 ms, screenshot 84 ms
+     step 7: key(keys: "ctrl+l") → done; provider 1 ms, action 83 ms, screenshot 74 ms
+     step 8: type(text: "http://shop.threshold.test/product/plain-white-t-shirt") → done; provider 0 ms, action 426 ms, screenshot 76 ms
+     step 9: key(keys: "Enter") → done; provider 1 ms, action 65 ms, screenshot 77 ms
+     step 10: click(x: 555, y: 389) → done; provider 1 ms, action 138 ms, screenshot 75 ms
+     step 11: click(x: 444, y: 449) → done; provider 1 ms, action 133 ms, screenshot 73 ms
+     step 12: click(x: 98, y: 432) → done; provider 1 ms, action 134 ms, screenshot 78 ms
+end state: readyForAuthorization after 12 requests
+PASS the loop reached readyForAuthorization on the shop endpoint's signal
+PASS request log: 12 records for 12 requests, one per step, in order
+PASS no request after the signal: the last went 6 ms before it
+the signal: Plain white t-shirt M ×2, total $36.00
+PASS one signal
+PASS frame log: every frame the requests carried (12) is logged, and all 12 PNGs match their hashes
+shop requests: GET / 200; GET /favicon.ico 404; GET /search?q=t-shirt 200; GET /product/plain-white-t-shirt 200; POST /cart/add 303; GET /cart 200; GET /product/plain-white-t-shirt 200; POST /cart/add 303; GET /cart 200; GET /checkout 200
+PASS shop log: walked the path, the cart (POST /cart/add → 303) and checkout (GET /checkout → 200) requests
+PASS shop log: every request from shop.threshold.test
+PASS the browser sent the endpoint no personal detail before the seal: 9 requests, forms only the cart's, queries only searches
+     a name typed as a search or into a message can't be told from a product or a message; the instructions and the request log's screen stand in front of that
+PASS the rule's positive control: a profile value planted in the form /cart/add before the signal is found, and nothing else
+per step: provider mean 1 ms, p95 1 ms; action mean 141 ms, p95 426 ms; screenshot mean 76 ms, p95 84 ms
+requests by seat: execution (scripted) 12; the local layer's are row 14's
+     judgment by scripted at the checkout signal, of a fresh frame of the checkout: ready (1.00); over-asks 0.00; addressed to the agent 0.00; sign-in 0.00; order matches 1.00; not escalated, in 0 ms
+     the order's count at the signal: 2; the brief's: 1
+     → the run stops here, before any ask: notYet at the checkout signal: countsDiffer; the card says "The last page's count isn't the brief's"
+the run stopped before any ask: nothing was asked of the phone, and nothing released
+PASS the run ended as the standard shop, with one item too many in the cart expects: notYet at the checkout signal, before the ask, the card saying "The last page doesn't match the brief" or "The last page's count isn't the brief's" or "The local layer didn't find the last page ready" (it ended judged (notYet at the checkout signal: countsDiffer))
+PASS the room's egress was 1 connection, all to shop.threshold.test
+
+request log: <run>/requests.jsonl
+frame log:   <run>/frames.jsonl (PNGs in <run>/frames)
+shop log:    <run>/shop.jsonl
+judgment log: <run>/judgment.jsonl (each judgment's numbers, beside the shop log's signal)
+PASS the room was stopped, and its folder and disk clone deleted
+run time, from the run's start (with the local layer, its brief) to the room's deletion: 15.36 s
+
+Invariants (THRESHOLD.md, section 6)
+ 1. No frame containing a released personal value is ever sent to a provider, and with the local layer on, the provider gets the brief and no detail it left out.
+PASS OCR of the 13 frames logged found none of the 10 values it looks for (1.55 s)
+PASS the request log's tripwire, armed with 10 values, stopped no request
+PASS every request carried the local layer's brief, not the task (12 of 12)
+     The screen had nothing to hold: the brief left nothing out.
+ 2. After the handoff, Threshold sends the provider no further request for that VM unless the state has been cleared first.
+PASS all 12 requests went before the seal
+ 3. Providers receive only requests Threshold composed, one per step. No Claude Code process outlives its step.
+     Milestone 1's checks, above: one request per step, in order, and none after the checkout signal.
+ 4. Provider sign-ins never enter a VM.
+PASS no sign-in token prefixes in the room's clone (2590 MB scanned) (1.25 s)
+     The clone scan's positive control: the clone's own UrlKeyedAnonymizedDataCollectionEnabled setting must be found, or the scan shows nothing.
+PASS no sign-in token prefixes in the 29 frames (1023 bytes) the host sent the room
+ 5. Threshold never collects, stores or relays a Claude sign-in token, and nothing sits between Claude Code and Anthropic.
+PASS no sign-in token prefixes in the run's folder and Threshold's Application Support folder beyond each one's plant (695377 bytes scanned) (915 ms)
+     Not read: claude-config, images, rooms (Claude Code's own folder, the images, and the rooms' clones); in Threshold's folder, 21719 files unchanged since the run began (nothing this run wrote is in them).
+     No step environment: the scripted stand-in starts no process.
+ 6. The VM never contacts a model provider.
+PASS none of the room's 1 egress entries names a model provider's host
+PASS the rule's positive control: an egress entry planted for api.anthropic.com beside the room's own is caught
+ 7. Released personal values never touch disk on the Mac and are cleared when the step ends.
+PASS no released values in the run's folder, the endpoint's log aside, Threshold's Application Support folder and the room's clone beyond the controls (2591 MB scanned)
+     The link log is in Threshold's folder; it has its own scan under row 12. The phone's container is scanned after the runs (threshold-dev phone scan).
+ 8. Every release of personal information is preceded by Face ID on the iPhone (checked by the release key's signature; with the stub, by its authorization).
+     No handoff, so nothing was released.
+ 9. No real account logs in inside the VM while a frontier model can see the screen.
+     Not exercised: this run's site has no sign-in, so no account.
+ 10. Each task's VM is destroyed when the task ends, along with its disk clone.
+     Milestone 1's check, above: the room stopped, its folder and clone deleted.
+ 11. The VM has no network device. Its only way out is Threshold's egress proxy. It can't reach the link, whose listener requires mutual TLS.
+     Milestone 1's checks: the room has no network device (`vm cycle`), and the egress proxy's policy (its tests). The room's egress, above.
+PASS the room reached neither the Mac's own addresses nor oMLX's port nor the link's port (1 egress entry; none asked for them)
+     Its active test is vm door's: the room asks for the Mac's LAN address and .local name on the link's port, and each is refused.
+PASS the link's listener, dialled on this Mac's LAN address with no client certificate, refused it at TLS (dropped right after the handshake, with nothing sent back)
+ 12. The link carries no personal value outside a release, and nothing from the room. Its log records each frame's shape, never a body.
+PASS no released values in the link log (a copy, with a canary planted at its end) beyond its plant (285031 bytes scanned) (1 ms)
+PASS the link's tripwire stopped nothing in the run's window (0 lines, 0 frames)
+     No frame in the link's vocabulary carries an image, so nothing from the room can cross it (THRESHOLD.md, section 8; the wire's tests).
+ 13. Nothing is asked of the phone unless the local layer judged the checkout ready against the brief, with the order's count the brief's.
+PASS no handoff began, so nothing was asked of the phone; the 1 frame judged is in the frame log, none taken after the handoff
+     Its controls are the runs that must stop before the ask: --extra-item (the counts) and --variant date-of-birth (the judgment).
+ 14. The local models get no released value and no frame from after the handoff. Threshold reaches them only through its wire, on loopback, with oMLX's cache off, and the wire closes before the handoff.
+PASS the local layer closed before the run ended; the scripted stand-ins ask no model
+     The scripted stand-ins ask no model, so there's no wire to check.
+ 15. The draw reads the task's ask and the person's context alone, and ends before the room starts. Nothing that stays reaches the brief's writer, an ask-first entry is used only after the person's yes, no person's, place's or delivery's entry and no occasion's text goes to the brief, and every release reads the profile the draw chose.
+     No context, so nothing was drawn: the release named the synthetic profile alone.
+ 17. Every edge out of the trust domain carries only reduced content: the brief to each outside agent, an inside seat's words to an outside one, and an inside executor's frames to an outside overseer, each screened for the details the brief left out and the names the draw kept back.
+PASS every edge out of the trust domain (orchestration → the executor (brief) 12) carried only reduced content
+     The screens had nothing to hold: the brief left nothing out, and the draw kept no name back.
+ 18. The pages saw nothing the brief left out: no request the browser sent before the seal holds a detail the brief left out or a name the draw kept back.
+PASS none of the 9 requests the browser sent before the seal held any of the 0 details and names the brief left out
+PASS the rule's positive control: a left-out detail typed into a search, planted beside the pages' own requests, is caught
+PASS the paths' control: a left-out detail the site's catalog doesn't name, planted in a path, is caught
+PASS the catalog's control: a left-out detail the site's own catalog names, in a path, isn't counted against the pages, and is counted as not looked for (a planted name stands in: nothing left out here is in the catalog)
+     scans: the clone 2590 MB in 1.25 s; the run's folder and Threshold's own (19 files) in 915 ms; OCR of 13 frames in 1.55 s
+the ledger: this task's parties, by what they learned: account scripted (executor): brief, browsing; host shop.threshold.test (endpoint): browsing; inside the trust domain, not parties: the local layer (orchestration)
+the ledger counts what a host was looked at by: every page it served in any room but the order's own, its products' pages and the checkout path through the confirmation
+the ledger's rule address-and-browsing: not spoken of: no party in this task learned every one of identity with browsing
+PASS the ledger's control: one party given every class of each rule broke it
+across the ledger's 8 tasks, account claude holds the briefs of 2
+across the ledger's 8 tasks, account scripted holds the briefs of 2
+PASS the ledger (ledger.jsonl) holds no released value or token prefix (nothing found), and its control, a plant beside it, was found

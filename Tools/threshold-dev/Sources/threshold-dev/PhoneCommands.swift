@@ -2,6 +2,7 @@ import ArgumentParser
 import Fields
 import Foundation
 import Invariants
+import Link
 import Orchestrator
 import Scanning
 
@@ -11,8 +12,67 @@ struct PhoneCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "phone",
         abstract: "Checks on the paired iPhone's side, through devicectl.",
-        subcommands: [Scan.self, Cards.self]
+        subcommands: [Scan.self, Cards.self, Sitting.self]
     )
+
+    /// The phone's cards.json, pulled from the iPhone (`device`) or a Simulator, read, and the
+    /// copy deleted.
+    static func cards(device: String?, simulator: String?, bundle: String) throws -> [LinkWire.Card] {
+        let pulled = FileManager.default.temporaryDirectory.appending(path: "threshold-cards-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: pulled, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: pulled) }
+        let source = "Library/Application Support/cards.json"
+        if let device {
+            try PhoneScan.devicectl(["device", "copy", "from", "--device", device, "--domain-type", "appDataContainer", "--domain-identifier", bundle,
+                                     "--source", source, "--destination", pulled.appending(path: "cards.json").path])
+        } else if let simulator {
+            let container = try PhoneScan.simctl(["get_app_container", simulator, bundle, "data"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            try FileManager.default.copyItem(at: URL(filePath: container).appending(path: source), to: pulled.appending(path: "cards.json"))
+        }
+        return try CardsCheck.cards(Data(contentsOf: pulled.appending(path: "cards.json")))
+    }
+
+    struct Sitting: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Check a driven launch's runs by their recorded endings (milestone 9, C4).",
+            discussion: """
+                Reads the launch's asks (--asks, the JSON scripts/sitting.zsh drove: each an ask and the ending it \
+                expects, "completed" when it names none, else "answered" or a stop's name such as "judged"). The \
+                newest phone runs, one for each ask and in their order, are read by the ending each recorded \
+                (ending.json), never by a report's words: each must end as its ask expects, with no other check of \
+                its report failed, and the phone's card for it, from cards.json pulled as `phone cards` does, must \
+                end the same way. A run that completed or answered is checked against its site's records too. \
+                Prints counts and verdicts, never a value; exits 1 if a check fails.
+                """
+        )
+
+        @Option(help: "The launch's asks: a JSON file.") var asks: String
+        @Option(help: "The iPhone: its UDID, or anything devicectl's --device takes.") var device: String?
+        @Option(help: "A Simulator's UDID, instead of --device.") var simulator: String?
+        @Option(help: "The app's bundle identifier.") var bundle = "moon.Threshold"
+        @Option(help: "The folder the runs are in: Threshold's own runs folder by default.") var runs: String?
+
+        func validate() throws {
+            guard (device == nil) != (simulator == nil) else { throw ValidationError("give --device or --simulator, one of them") }
+        }
+
+        func run() async throws {
+            let asked = try SittingCheck.asks(Data(contentsOf: URL(filePath: asks)))
+            let cards = try PhoneCommand.cards(device: device, simulator: simulator, bundle: bundle)
+            let root = runs.map { URL(filePath: $0) } ?? ThresholdPaths.runs
+            // The phone's runs that recorded an ending; the folders' names start with their stamp.
+            let folders = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+                .filter { $0.lastPathComponent.contains("-phone-") && RunEnding.read($0) != nil }
+                .sorted { $0.lastPathComponent > $1.lastPathComponent }
+                .prefix(asked.count)
+                .reversed()
+            print("[sitting] \(asked.count) ask(s), \(cards.count) card(s) on the phone, the newest \(folders.count) phone run(s) in \(root.path)")
+            let verdict = SittingCheck.check(asks: asked, runs: Array(folders), cards: cards)
+            for line in verdict.lines { print("[sitting]    \(line)") }
+            print("[sitting] \(verdict.failures == 0 ? "every check passed" : "\(verdict.failures) check(s) failed")")
+            if verdict.failures > 0 { throw ExitCode(1) }
+        }
+    }
 
     struct Cards: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
@@ -38,18 +98,7 @@ struct PhoneCommand: AsyncParsableCommand {
         }
 
         func run() async throws {
-            let pulled = FileManager.default.temporaryDirectory.appending(path: "threshold-cards-\(UUID().uuidString)")
-            try FileManager.default.createDirectory(at: pulled, withIntermediateDirectories: true)
-            defer { try? FileManager.default.removeItem(at: pulled) }
-            let source = "Library/Application Support/cards.json"
-            if let device {
-                try PhoneScan.devicectl(["device", "copy", "from", "--device", device, "--domain-type", "appDataContainer", "--domain-identifier", bundle,
-                                         "--source", source, "--destination", pulled.appending(path: "cards.json").path])
-            } else if let simulator {
-                let container = try PhoneScan.simctl(["get_app_container", simulator, bundle, "data"]).trimmingCharacters(in: .whitespacesAndNewlines)
-                try FileManager.default.copyItem(at: URL(filePath: container).appending(path: source), to: pulled.appending(path: "cards.json"))
-            }
-            let cards = try CardsCheck.cards(Data(contentsOf: pulled.appending(path: "cards.json")))
+            let cards = try PhoneCommand.cards(device: device, simulator: simulator, bundle: bundle)
             let root = runs.map { URL(filePath: $0) } ?? ThresholdPaths.runs
             // A phone run's report names its card; the folders' names start with their stamp.
             let folders = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
@@ -202,10 +251,17 @@ struct PhoneScan {
         return printed
     }
 
+    /// `xcrun devicectl` with `arguments`, or `THRESHOLD_DEVICECTL`'s program in its place (the
+    /// sitting's test runs a fake one, milestone 9, C4).
     static func devicectl(_ arguments: [String]) throws {
         let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/xcrun")
-        process.arguments = ["devicectl"] + arguments + ["--quiet", "--timeout", "120"]
+        if let fake = ProcessInfo.processInfo.environment["THRESHOLD_DEVICECTL"], !fake.isEmpty {
+            process.executableURL = URL(filePath: fake)
+            process.arguments = arguments + ["--quiet", "--timeout", "120"]
+        } else {
+            process.executableURL = URL(filePath: "/usr/bin/xcrun")
+            process.arguments = ["devicectl"] + arguments + ["--quiet", "--timeout", "120"]
+        }
         let errors = Pipe()
         process.standardOutput = FileHandle.nullDevice
         process.standardError = errors

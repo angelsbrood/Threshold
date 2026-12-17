@@ -1,0 +1,8 @@
+started by: the paired iPhone, at threshold-dev link serve --tasks (typed)
+authorizer: the paired iPhone (Face ID)
+card: C9ECF3C1-AD8F-4A3B-A09C-A5967B406CD3
+provider: scripted (a stand-in that answers from the endpoint's layout reports, not a model)
+task: Renew my passport for me.
+route: the stand-in (a site's name in the ask), 0 requests through the local wire
+PASS the local layer routed the ask before anything was sent: none of the site book's 187 sites fits the ask, so Threshold can't do it yet
+the run stopped before reading any context or starting any room, and nothing was sent anywhere

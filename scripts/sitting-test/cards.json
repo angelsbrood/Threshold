@@ -1,0 +1,107 @@
+[
+ {
+  "card": {
+   "draw": {
+    "drawn": [],
+    "heldBack": 0,
+    "profile": "5EED0000-0000-4000-8000-000000000001",
+    "stayed": 13
+   },
+   "footprint": {
+    "agents": [
+     {
+      "brief": "Get tickets for a movie here.",
+      "engine": "scripted",
+      "inside": false,
+      "ownSeconds": 0,
+      "provider": "scripted",
+      "role": "executor",
+      "sawNoValue": true,
+      "seconds": 20,
+      "steps": 4,
+      "wroteBrief": true
+     }
+    ],
+    "checksPassed": true,
+    "draw": {
+     "allowed": [],
+     "brief": [],
+     "keptBack": [],
+     "lastMile": [],
+     "profileSource": "drawn"
+    },
+    "held": [],
+    "outlinePages": 4,
+    "pushes": [],
+    "releases": [
+     {
+      "approvedAt": 819178673.358,
+      "commitment": {
+       "kind": "order",
+       "parts": [
+        {
+         "line": {
+          "detail": "Adult",
+          "detailLabel": "Ticket",
+          "quantity": 1,
+          "unitMinor": 1450,
+          "what": "The Lantern Keepers, 6:40 PM at Ostlemere Harbour Street"
+         },
+         "role": "line"
+        },
+        {
+         "money": {
+          "currency": "USD",
+          "minorUnits": 1450
+         },
+         "role": "total"
+        }
+       ]
+      },
+      "endpoint": "http://ostlemere.threshold.test",
+      "faceID": true,
+      "fields": [
+       "email",
+       "name"
+      ],
+      "fromDefault": [],
+      "profile": "5EED0000-0000-4000-8000-000000000001"
+     }
+    ],
+    "roomErased": true
+   },
+   "id": "6A398F52-C18E-4C59-BFCA-B9AA7A71ADC0",
+   "provider": "scripted",
+   "result": "5001",
+   "revision": 9,
+   "state": "completed",
+   "text": "My wife and I want to see a movie tonight at Ostlemere Cinemas."
+  },
+  "contextRead": 819178655.615146,
+  "seen": 819178655.0627
+ },
+ {
+  "card": {
+   "detail": "no site Threshold knows fits the task",
+   "id": "C9ECF3C1-AD8F-4A3B-A09C-A5967B406CD3",
+   "provider": "scripted",
+   "reason": "no-site",
+   "revision": 3,
+   "state": "refused",
+   "text": "Renew my passport for me."
+  },
+  "seen": 819178654.917098
+ },
+ {
+  "card": {
+   "detail": "The last page's count isn't the brief's",
+   "id": "37055D9C-9498-4544-B4B0-75CE414C3191",
+   "provider": "scripted",
+   "reason": "judged",
+   "revision": 3,
+   "state": "refused",
+   "text": "Buy a plain white t-shirt, size M"
+  },
+  "seen": 819178600.0
+ }
+]

@@ -36,6 +36,9 @@ public final class RoomCheck {
     /// How many sign-ins the run released (C3), read when the endpoint's log is checked: each
     /// posts the site's sign-in form after its Face ID, the sign-in's own disclosure.
     public var signInsReleased: @MainActor () -> Int = { 0 }
+    /// How the run ended (milestone 9, C4), written beside report.txt as `ending.json` with the
+    /// count of failed checks; nil, none written.
+    public var ending: RunEnding?
     public private(set) var report: [String] = []
     public private(set) var failures = 0
     /// The screenshot the next `screenChange` compares against.
@@ -122,6 +125,10 @@ public final class RoomCheck {
     func finish() throws {
         summarize()
         try report.joined(separator: "\n").appending("\n").write(to: out.appending(path: "report.txt"), atomically: true, encoding: .utf8)
+        if var ending {
+            ending.failures = failures
+            ending.write(to: out)
+        }
         Self.echo("[\(tag)] \(failures == 0 ? "all checks passed" : "\(failures) checks failed"); screenshots and report.txt in \(out.path)")
         if failures > 0 { throw ChecksFailed(failures: failures, report: report) }
     }

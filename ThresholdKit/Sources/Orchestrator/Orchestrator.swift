@@ -418,6 +418,13 @@ public enum Orchestrator {
             record.report = RunContext.stoppedBeforeTheRoom(error, out: out, opening: opening(options))
             record.stop = StopReason.beforeTheRoom(error, otherwise: otherwise)
             record.total = started.duration(to: .now)
+            return endedEarly()
+        }
+        // How a run that stopped before its room ended (C4), beside its report: there's no room's
+        // check to write it, so its failures are its report's.
+        func endedEarly() -> RunRecord {
+            RunEnding(card: options.taskID, end: nil, stop: record.stop, asExpected: nil,
+                      failures: record.report.filter { $0.hasPrefix("FAIL ") }.count).write(to: out)
             return record
         }
         // The route before anything else (milestone 8, B2): the site the ask is for, by the local
@@ -452,12 +459,12 @@ public enum Orchestrator {
                 record.stop = .noSite
                 record.passed = true
                 record.total = started.duration(to: .now)
-                return record
+                return endedEarly()
             } catch {
                 record.report = RunBrief.stoppedBeforeTheRoom(error, out: out, opening: opening(options), check: "the local layer routed the ask to a site")
                 record.stop = StopReason.beforeTheRoom(error, otherwise: .couldntStart)
                 record.total = started.duration(to: .now)
-                return record
+                return endedEarly()
             }
         }
         record.route = route.map { $0.family.host }
@@ -549,7 +556,7 @@ public enum Orchestrator {
                 record.stop = StopReason.beforeTheRoom(error, otherwise: .writerFailed)
                 if record.stop == .writerFailed { record.writerFailure = WriterFailure(error) }
                 record.total = started.duration(to: .now)
-                return record
+                return endedEarly()
             }
         } else {
             brief = nil
@@ -817,6 +824,8 @@ public enum Orchestrator {
                     await clone.scan(room)
                 }, afterClose: { run, room in
                     run.check(room.removed == true && room.isStopped, "the room was stopped, and its folder and disk clone deleted")
+                    // How it ended, for the sitting to read without the report's words (C4).
+                    run.ending = RunEnding(card: options.taskID, end: record.endState, stop: record.stop, asExpected: record.endedAsExpected)
                     record.total = started.duration(to: .now)
                     run.note("run time, from the run's start (with the local layer, its brief) to the room's deletion: \(record.total.brief)")
                     // Row 17's edges: the brief to each outside agent, with the local layer (without it
@@ -1082,6 +1091,7 @@ public enum Orchestrator {
                     if let shop = endpoint.shop { adversary?.report(run, room: room, shop: shop, sealedAt: gate.sealedAt, narrowingSkipped: options.skipNarrowing) }
                     if judgment != nil || options.variant != .standard || expectation.namesACommitment || options.part != nil {
                         expectation.check(run, end: record.endState, stopAtCheckout: options.stopAtCheckout, family: family.name)
+                        record.endedAsExpected = expectation.met(by: record.endState, stopAtCheckout: options.stopAtCheckout)
                     }
                     if let shop = endpoint.shop {
                         let signal = (shop.records.last { $0.kind == .checkoutSignal }?.signal).map(ThresholdSignal.init(shop:))
@@ -1304,6 +1314,9 @@ public struct RunRecord {
     /// Every check passed.
     public var passed = false
     public var endState: RunEnd?
+    /// The run's own check of its end against what its site expects (milestone 9, C4); nil when
+    /// it made none.
+    public var endedAsExpected: Bool?
     /// A debug run, which doesn't count: frames after the fill were written to disk
     /// (`keepLocalFrames`), the room's egress wasn't narrowed (`skipNarrowing`), or the provider
     /// got the whole context (`wholeContext`).

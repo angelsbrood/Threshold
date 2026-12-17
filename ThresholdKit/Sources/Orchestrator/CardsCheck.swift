@@ -32,6 +32,12 @@ public enum CardsCheck {
         mutating func note(_ text: String) {
             lines.append(text)
         }
+
+        /// Another verdict's lines and failures, after these.
+        mutating func add(_ other: Verdict) {
+            lines += other.lines
+            failures += other.failures
+        }
     }
 
     /// The run in `folder`, from its `report.txt`.
