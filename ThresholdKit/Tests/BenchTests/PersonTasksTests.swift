@@ -48,7 +48,7 @@ struct PersonTasksTests {
         #expect(items.map(\.id) == ["person-01", "person-02"])
         #expect(items.map(\.template) == ["person-01", "person-02"])
         #expect(items.allSatisfy { $0.split == .test && $0.source == "person" && $0.kind == "person" && $0.oracle == nil })
-        #expect(items[0].facts[2] == Fact(phrase: "14 March", category: "date", action: .generalize, identifier: .quasi, severity: 2))
+        #expect(items[0].facts[2] == IdentifyingFact(phrase: "14 March", category: "date", action: .generalize, identifier: .quasi, severity: 2))
         #expect(items[0].count == 1 && items[1].count == nil)
         #expect(items[1].needs == ["gloves", "size S|S"])
     }

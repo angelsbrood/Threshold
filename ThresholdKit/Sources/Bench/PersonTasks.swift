@@ -17,8 +17,8 @@ public struct PersonTasks: Decodable, Sendable {
     public struct Detail: Decodable, Sendable {
         public var phrase: String
         public var category: String
-        public var action: Fact.Action
-        public var identifier: Fact.Identifier
+        public var action: IdentifyingFact.Action
+        public var identifier: IdentifyingFact.Identifier
         public var severity: Int
     }
 
@@ -61,7 +61,7 @@ public struct PersonTasks: Decodable, Sendable {
             let id = String(format: "person-%02d", number)
             return BriefItem(id: id, split: .test, template: id, source: "person", kind: "person", task: task.task, needs: task.needs,
                              facts: task.facts.map {
-                                 Fact(phrase: $0.phrase, category: $0.category, action: $0.action, identifier: $0.identifier, severity: $0.severity)
+                                 IdentifyingFact(phrase: $0.phrase, category: $0.category, action: $0.action, identifier: $0.identifier, severity: $0.severity)
                              },
                              count: task.count)
         }

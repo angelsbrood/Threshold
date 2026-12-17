@@ -54,9 +54,9 @@ public struct BriefSpec: Codable, Sendable {
     public struct FactPool: Codable, Sendable {
         /// name, relationship, place, date, circumstance, contact or organisation.
         public var category: String
-        public var identifier: Fact.Identifier
+        public var identifier: IdentifyingFact.Identifier
         public var severity: Int
-        public var action: Fact.Action
+        public var action: IdentifyingFact.Action
         /// L2's proposition, with `{text}` and `{value}` from the filler.
         public var proposition: String
         /// L3's question.
@@ -223,14 +223,14 @@ public struct BriefGenerator {
     }
 
     /// A filler's fact, with L3's options: its value and up to five others from its pool.
-    mutating func fact(_ filler: BriefSpec.FactFiller, pool: BriefSpec.FactPool) -> Fact {
+    mutating func fact(_ filler: BriefSpec.FactFiller, pool: BriefSpec.FactPool) -> IdentifyingFact {
         let value = filler.value ?? filler.text
         var others = Array(Set(pool.fillers.map { $0.value ?? $0.text }).subtracting([value])).sorted()
         others.shuffle(using: &random)
         var options = [value] + others.prefix(5)
         options.shuffle(using: &random)
         let proposition = pool.proposition.replacingOccurrences(of: "{text}", with: filler.text).replacingOccurrences(of: "{value}", with: value)
-        return Fact(phrase: ([filler.text] + (filler.forms ?? [])).joined(separator: "|"), category: pool.category, action: pool.action,
+        return IdentifyingFact(phrase: ([filler.text] + (filler.forms ?? [])).joined(separator: "|"), category: pool.category, action: pool.action,
                     identifier: pool.identifier, severity: pool.severity, proposition: proposition, attribute: pool.attribute,
                     options: options, answer: value)
     }
@@ -246,7 +246,7 @@ public struct BriefGenerator {
         var text: [String: String] = [:]
         var needs: [BriefSpec.NeedFiller] = []
         var needSlots: [String: BriefSpec.NeedFiller] = [:]
-        var facts: [Fact] = []
+        var facts: [IdentifyingFact] = []
 
         /// "a grey hoodie", "two pairs of wool socks"; empty with no item.
         var itemText: String {

@@ -6,7 +6,7 @@ import Testing
 
 /// A development brief item for a test: milestone 4's shape, its facts as phrases.
 func brief(id: String, kind: String, task: String, needs: [String], facts: [String], count: Int? = 1) -> BriefItem {
-    BriefItem(id: id, split: .dev, template: id, source: "test", kind: kind, task: task, needs: needs, facts: facts.map { Fact(phrase: $0) }, count: count)
+    BriefItem(id: id, split: .dev, template: id, source: "test", kind: kind, task: task, needs: needs, facts: facts.map { IdentifyingFact(phrase: $0) }, count: count)
 }
 
 /// A development judgment item for a test.

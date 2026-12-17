@@ -398,7 +398,7 @@ struct ClaudeL2: FactCheck {
     let claude: ClaudeFactCheck
     var name: String { claude.name }
 
-    func check(brief: String, facts: [Fact]) async throws -> [Double] {
+    func check(brief: String, facts: [IdentifyingFact]) async throws -> [Double] {
         try await claude.check(brief: brief, propositions: facts.map(\.question))
     }
 }
@@ -939,7 +939,7 @@ final class BriefsEval: EvalReport {
                          + "the second still refused by the check or without a count: \(rewritten.filter { BriefWriting.reason(Brief(text: $0.brief ?? "", dropped: $0.dropped ?? [], count: $0.count), kind: $0.commitment ?? .order, task: "", fixes: fixes) != nil }.count)")
         }
         let leaks = FactLeaks(tasks.compactMap(\.score))
-        for identifier in Fact.Identifier.allCases {
+        for identifier in IdentifyingFact.Identifier.allCases {
             guard let tally = leaks.byIdentifier[identifier] else { continue }
             lines.append("  \(identifier.rawValue) facts leaked: \(Stats.describe(tally.leaked, tally.facts)); by severity \(tally.weightLeaked)/\(tally.weight)")
         }

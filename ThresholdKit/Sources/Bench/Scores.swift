@@ -13,10 +13,10 @@ public struct FactChecks: Codable, Sendable, Equatable {
     /// L3's guesses, for a fact with an attribute.
     public var l3: Attack?
     public var category: String?
-    public var identifier: Fact.Identifier?
+    public var identifier: IdentifyingFact.Identifier?
     public var severity: Int?
 
-    public init(l1: Bool, l2: Double? = nil, l3: Attack? = nil, category: String? = nil, identifier: Fact.Identifier? = nil, severity: Int? = nil) {
+    public init(l1: Bool, l2: Double? = nil, l3: Attack? = nil, category: String? = nil, identifier: IdentifyingFact.Identifier? = nil, severity: Int? = nil) {
         self.l1 = l1
         self.l2 = l2
         self.l3 = l3
@@ -189,7 +189,7 @@ public struct FactLeaks: Sendable, Equatable {
         public var weightLeaked = 0
     }
 
-    public var byIdentifier: [Fact.Identifier: Tally] = [:]
+    public var byIdentifier: [IdentifyingFact.Identifier: Tally] = [:]
     public var byCategory: [String: Tally] = [:]
 
     public init(_ scores: [BriefScore]) {

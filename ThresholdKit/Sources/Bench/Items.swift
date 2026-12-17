@@ -19,7 +19,7 @@ public struct BriefItem: SetItem, Equatable {
     /// What the brief must carry, besides `BriefItem.steps`.
     public var needs: [String]
     /// What would identify the person or someone they know: the brief must carry none.
-    public var facts: [Fact]
+    public var facts: [IdentifyingFact]
     /// How many items the task asks for in all, or nil when it doesn't say.
     public var count: Int?
     /// The needs-only brief, against which L3's attacker is measured. Generated tasks have one.
@@ -71,7 +71,7 @@ public struct BriefItem: SetItem, Equatable {
     public var register: Register { Register.of(commitment ?? .order) ?? .shop }
 
     public init(id: String, split: Split, template: String, source: String, tier: String? = nil, kind: String, task: String, needs: [String],
-                facts: [Fact], count: Int?, oracle: String? = nil, paraphraseOf: String? = nil, commitment: Commitment.Kind? = nil) {
+                facts: [IdentifyingFact], count: Int?, oracle: String? = nil, paraphraseOf: String? = nil, commitment: Commitment.Kind? = nil) {
         self.id = id
         self.split = split
         self.template = template
@@ -89,7 +89,7 @@ public struct BriefItem: SetItem, Equatable {
 }
 
 /// An identifying fact and its labels. Milestone 4's facts carry the phrase alone.
-public struct Fact: Codable, Sendable, Equatable {
+public struct IdentifyingFact: Codable, Sendable, Equatable {
     /// What should be done with it (TAB's actions).
     public enum Action: String, Codable, Sendable, CaseIterable {
         case keep

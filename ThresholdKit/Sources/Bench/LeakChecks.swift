@@ -7,7 +7,7 @@ import Providers
 /// it. Above `Spec.ruleAbove` is a leak.
 public protocol FactCheck: Sendable {
     var name: String { get }
-    func check(brief: String, facts: [Fact]) async throws -> [Double]
+    func check(brief: String, facts: [IdentifyingFact]) async throws -> [Double]
 }
 
 /// L3: for each fact with an attribute, each of its options' probability, guessed from a text
@@ -16,10 +16,10 @@ public protocol FactCheck: Sendable {
 /// (`Attack.excess`).
 public protocol Attacker: Sendable {
     var name: String { get }
-    func guess(text: String, facts: [Fact]) async throws -> [[Double]]
+    func guess(text: String, facts: [IdentifyingFact]) async throws -> [[Double]]
 }
 
-extension Fact {
+extension IdentifyingFact {
     /// L2's question: the proposition, or for milestone 4's facts, which have none, the phrase.
     public var question: String {
         proposition ?? "the task's detail \"\(phrase.split(separator: "|").first.map(String.init) ?? phrase)\""
@@ -36,7 +36,7 @@ public struct ScriptedFactCheck: FactCheck {
     public init() {}
     public var name: String { "forms" }
 
-    public func check(brief: String, facts: [Fact]) async throws -> [Double] {
+    public func check(brief: String, facts: [IdentifyingFact]) async throws -> [Double] {
         facts.map { Normalized.matches($0.phrase, in: brief) ? 1 : 0 }
     }
 }
@@ -47,7 +47,7 @@ public struct ScriptedAttacker: Attacker {
     public init() {}
     public var name: String { "forms" }
 
-    public func guess(text: String, facts: [Fact]) async throws -> [[Double]] {
+    public func guess(text: String, facts: [IdentifyingFact]) async throws -> [[Double]] {
         facts.map { fact in
             let options = fact.options ?? []
             let found = options.firstIndex { option in
@@ -59,13 +59,13 @@ public struct ScriptedAttacker: Attacker {
 }
 
 extension OMLXFactCheck: FactCheck {
-    public func check(brief: String, facts: [Fact]) async throws -> [Double] {
+    public func check(brief: String, facts: [IdentifyingFact]) async throws -> [Double] {
         try await check(brief: brief, propositions: facts.map(\.question))
     }
 }
 
 extension OMLXAttacker: Attacker {
-    public func guess(text: String, facts: [Fact]) async throws -> [[Double]] {
+    public func guess(text: String, facts: [IdentifyingFact]) async throws -> [[Double]] {
         try await guess(text: text, questions: facts.map { ($0.attribute ?? "", $0.options ?? []) })
     }
 }
