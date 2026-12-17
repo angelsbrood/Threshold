@@ -64,6 +64,33 @@ struct CardsCheckTests {
         #expect(elsewhere.failures == 1 && elsewhere.lines.contains { $0.hasPrefix("FAIL the card's release went to fernhollow-physio.threshold.test") })
     }
 
+    /// A task that signs in releases twice (milestone 8, C7): the sign-in's and the commitment's,
+    /// each with Face ID. The check reads the one the site's records confirmed, whatever the other's
+    /// kind, and fails a card where a release lacks Face ID or where none or two hold the commitment.
+    @Test func aCardThatReleasedMoreThanOnceIsReadByTheReleaseTheSiteConfirmed() throws {
+        func release(_ commitment: Commitment?, faceID: Bool = true) -> Footprint.Release {
+            Footprint.Release(endpoint: "http://linden-clinic.threshold.test", profile: UUID(), fields: [.email], fromDefault: [], commitment: commitment,
+                              approvedAt: Self.tomorrow, faceID: faceID)
+        }
+        let signIn = Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Linden Clinic"))])
+        func check(_ releases: [Footprint.Release]) throws -> CardsCheck.Verdict {
+            var card = Self.card()
+            card.footprint?.releases = releases
+            return CardsCheck.check(report: Self.report(), cards: try Self.store([card]))
+        }
+        let both = try check([release(signIn), release(Self.booking)])
+        #expect(both.failures == 0, "\(both.lines)")
+        #expect(both.lines.contains("PASS the card holds 2 releases, 2 with Face ID"))
+        #expect(both.lines.contains { $0.hasPrefix("PASS the card's booking is the one the site's records confirmed: Gentle back massage, ") })
+        // The controls: the sign-in without Face ID; the commitment in no release, or in two.
+        let noFaceID = try check([release(signIn, faceID: false), release(Self.booking)])
+        #expect(noFaceID.failures == 1 && noFaceID.lines.contains("FAIL the card holds 2 releases, 1 with Face ID"))
+        let none = try check([release(signIn), release(signIn)])
+        #expect(none.lines.contains { $0.hasPrefix("FAIL the card's signIn is the one the site's records confirmed: ") })
+        let twice = try check([release(Self.booking), release(Self.booking)])
+        #expect(twice.failures == 1 && twice.lines.contains { $0.hasPrefix("FAIL the card's booking is the one the site's records confirmed, in 2 releases: ") })
+    }
+
     @Test func aMissingCardOrTwoWithOneIdFail() throws {
         #expect(CardsCheck.check(report: Self.report(), cards: try Self.store([Self.card(id: UUID())])).lines == ["FAIL the phone keeps 0 cards with the task's id (one expected)"])
         #expect(CardsCheck.check(report: Self.report(), cards: try Self.store([Self.card(), Self.card()])).failures == 1)

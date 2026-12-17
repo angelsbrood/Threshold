@@ -97,15 +97,20 @@ public enum CardsCheck {
             verdict.check(false, "the report holds no confirmation from the site's records: the run didn't commit to anything (the card is \(card.state.rawValue))")
             return verdict
         }
-        // A committing kind: the reference and the commitment the site's records confirmed.
-        let release = releases.last
+        // A committing kind: the reference, and the one release whose commitment the site's records
+        // confirmed. A task may release more than once, such as a sign-in before its commitment
+        // (milestone 8, C7): each release with Face ID, and exactly one of them the commitment
+        // confirmed, whatever its kind.
+        let confirming = releases.filter { $0.commitment?.description == confirmed.commitment }
+        let release = confirming.count == 1 ? confirming.first : releases.last
         let kind = release?.commitment?.kind.rawValue ?? "commitment"
         verdict.check(card.state == .completed && card.result == recorded,
                       "the card is \(card.state.rawValue), with the reference the \(confirmed.family) site's record holds")
-        verdict.check(releases.count == 1 && release?.faceID == true,
-                      "the card holds \(releases.count) release\(releases.count == 1 ? "" : "s"), \(release?.faceID == true ? "with" : "without") Face ID")
-        verdict.check(release?.commitment?.description == confirmed.commitment,
-                      "the card's \(kind) is the one the site's records confirmed: \(confirmed.commitment)")
+        let withFaceID = releases.filter(\.faceID).count
+        verdict.check(!releases.isEmpty && withFaceID == releases.count,
+                      "the card holds \(releases.count) release\(releases.count == 1 ? "" : "s"), \(withFaceID) with Face ID")
+        verdict.check(confirming.count == 1,
+                      "the card's \(kind) is the one the site's records confirmed\(confirming.count > 1 ? ", in \(confirming.count) releases" : ""): \(confirmed.commitment)")
         let sentTo = release.flatMap { URL(string: $0.endpoint)?.host() }
         verdict.check(sentTo != nil && sentTo == host, "the card's release went to \(sentTo ?? "no host"), the site the run opened (\(host ?? "none named"))")
         return verdict
