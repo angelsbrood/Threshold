@@ -612,7 +612,7 @@ public struct AnyKey: CodingKey {
 
 /// Decoding that refuses a key it doesn't know (milestone 9: unknown keys are refused, at every
 /// level, with the key's path in the error). Every dialect 5 object that carries facts decodes
-/// through it, in Fields and on the link.
+/// through it: in Fields, on the link and in the kit's site files.
 public enum Strict {
     public static func container(_ decoder: any Decoder, known: Set<String>) throws -> KeyedDecodingContainer<AnyKey> {
         let container = try decoder.container(keyedBy: AnyKey.self)

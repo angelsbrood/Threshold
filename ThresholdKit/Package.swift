@@ -36,6 +36,9 @@ let package = Package(
         // The demo endpoint, which Orchestrator starts for each run. Threshold for macOS links it
         // through Orchestrator while the mock shop is the only endpoint (the person, 2026-12-05).
         .package(path: "../MockShop"),
+        // A fact a site's record holds and a fact a person decided (milestone 9, A2): their own
+        // package, which the kit's sites in MockShop use too. Fields re-exports it.
+        .package(path: "../Facts"),
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk", exact: "0.12.1"),
         .package(url: "https://github.com/hummingbird-project/hummingbird", from: "2.29.0"),
         // Already resolved through Hummingbird; named here because Providers uses them directly.
@@ -62,8 +65,8 @@ let package = Package(
 
         // What a release names and holds: autofill fields, the request, the approval's
         // record, the synthetic profile, the phone's checks. Foundation and CryptoKit only:
-        // both ends of the link use it.
-        .target(name: "Fields"),
+        // both ends of the link use it. Its facts are Facts', which it re-exports.
+        .target(name: "Fields", dependencies: [.product(name: "Facts", package: "Facts")]),
 
         // The phone's vault as compartments (milestone 5, item 1): context entries, delivery
         // profiles, the directory, the written-entry check, and the vault's logic over the
