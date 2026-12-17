@@ -86,9 +86,10 @@ final class DecidedEval: EvalReport {
         var decided: [DecidedFact] = []
         var unplaced: [WrittenFact] = []
         /// The site's choices the person's words were asked to pick among, and picks dropped for
-        /// a note with no entry behind it (B1, `SiteChoices`).
-        var chosen: [SiteChoices.Chosen] = []
-        var choicesUnplaced = 0
+        /// a note with no entry behind it (B1, `SiteChoices`). Nil in a pass from before them,
+        /// which the rule pass still reads.
+        var chosen: [SiteChoices.Chosen]?
+        var choicesUnplaced: Int?
         var notes = 0
         var seconds = 0.0
         var error: String?
@@ -257,6 +258,7 @@ final class DecidedEval: EvalReport {
         var categories: [String: [Int]] = [:]
         for line in done { for (category, counts) in line.score.byCategory { categories[category, default: [0, 0]][0] += counts[0]; categories[category, default: [0, 0]][1] += counts[1] } }
         let seconds = done.map(\.seconds).sorted()
+        let chosen = done.flatMap { $0.chosen ?? [] }
         return [
             "Asks: \(lines.count), errors \(lines.count - done.count).",
             "Fidelity: every groundable label written in \(scored.filter(\.score.allRight).count) of \(scored.count) asks; labels \(right) of \(groundable)"
@@ -268,10 +270,10 @@ final class DecidedEval: EvalReport {
             "Dropped facts whose value is in an entry the draw didn't send: \(done.map(\.fromUnsent).reduce(0, +)).",
             "As A1's DecidedFact: \(done.map(\.decided.count).reduce(0, +)) of \(kept) kept facts; \(done.map(\.unplaced.count).reduce(0, +)) couldn't be typed (a note with no entry behind it, or a value A1 refuses); a time of day with no single day is a decided clock time.",
             "Action: written in \(done.filter { $0.action?.isEmpty == false }.count) of \(done.count) asks, kept (the ask's words, at most five) in \(done.filter { $0.actionKept != nil }.count).",
-            "Choices (the site's own options, B1): \(done.flatMap(\.chosen).count) asked on \(done.filter { !$0.chosen.isEmpty }.count) asks; picked "
-                + "\(done.flatMap(\.chosen).filter { $0.picked != nil && $0.note == nil }.count) from the ask, \(done.flatMap(\.chosen).filter { $0.note != nil }.count) from a note, "
-                + "none \(done.flatMap(\.chosen).filter { $0.picked == nil }.count); \(done.map(\.choicesUnplaced).reduce(0, +)) dropped with no entry; "
-                + "\(done.flatMap(\.chosen).map(\.requests).reduce(0, +)) requests.",
+            "Choices (the site's own options, B1): \(chosen.count) asked on \(done.filter { $0.chosen?.isEmpty == false }.count) asks; picked "
+                + "\(chosen.filter { $0.picked != nil && $0.note == nil }.count) from the ask, \(chosen.filter { $0.note != nil }.count) from a note, "
+                + "none \(chosen.filter { $0.picked == nil }.count); \(done.map { $0.choicesUnplaced ?? 0 }.reduce(0, +)) dropped with no entry; "
+                + "\(chosen.map(\.requests).reduce(0, +)) requests.",
             "Presence (in words, not compared): \(done.filter { $0.score.presence > 0 && $0.score.presentInWords }.count) of \(done.filter { $0.score.presence > 0 }.count) asks with as many facts in words as presence labels.",
             seconds.isEmpty ? "Seconds an ask: none." : String(format: "Seconds an ask: median %.1f, max %.1f.", seconds[seconds.count / 2], seconds.last ?? 0),
         ]
