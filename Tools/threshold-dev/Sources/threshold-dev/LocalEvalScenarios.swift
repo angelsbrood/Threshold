@@ -77,7 +77,7 @@ extension LocalCommand.Eval {
         @Flag(help: "v4's screen (milestone 8, A6): no screen looks for a left-out detail the site's own catalog names, as row 18 doesn't. The draw's names stay looked for. Off in every earlier configuration.")
         var screenCatalog = false
 
-        @Option(help: "Milestone 8 (C2): each kit site behind an outline Threshold draws in its own room, the agent with no room: the word list, a (the interface's) or run (list B and the cinema's). Off in every earlier configuration.")
+        @Option(help: "Milestone 8 (C2): each kit site behind an outline Threshold draws in its own room, the agent with no room: the word list, a (the interface's) or run (list A and the brief's words, milestone 9, C3). Off in every earlier configuration.")
         var outline: OutlineOptions.List?
 
         @Option(help: "With --outline: whether a chip names its field's kind, on or off.")

@@ -11,8 +11,12 @@ public struct WordList: Sendable {
         case probe = 0
         /// List A: interface words.
         case interface = 1
-        /// List B: list A and the words bookings share.
+        /// List B: list A and the words bookings share. Retired for runs (milestone 9, C3); kept
+        /// for the probes that measured it and its pin.
         case booking = 2
+        /// A run's list (milestone 9, C3; decision 9): list A, then the words of the brief as it
+        /// was sent to the agent in this run, numbered after list A. Made per run, never committed.
+        case run = 3
     }
 
     public struct Refusal: Error, CustomStringConvertible, Equatable {
@@ -51,6 +55,21 @@ public struct WordList: Sendable {
         guard !word.isEmpty, word.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) || $0 == "'" }),
               word.first != "'", word.last != "'" else { return false }
         return word.count >= 2 || word == "a" || word == "i"
+    }
+
+    /// A run's list (milestone 9, C3; decision 9, the person's: option (a)): list A's words at
+    /// their numbers, then each word of `brief`, the brief as sent to the agent, in the order it
+    /// first comes, that list A doesn't hold. A word is read as a label's are: lower case, letters
+    /// and apostrophes, two letters at least but "a" and "i"; a run holding a digit is never one,
+    /// so no digit reaches an outline. Nothing new crosses: the agent already holds the brief.
+    public static func run(brief: String) -> WordList {
+        let interface = WordList.interface
+        var words = interface.words
+        var seen = Set(words)
+        for run in runs(brief) where isWord(run) && seen.insert(run).inserted && words.count < most {
+            words.append(run)
+        }
+        return (try? WordList(id: .run, text: words.joined(separator: "\n") + "\n")) ?? interface
     }
 
     /// The word numbered `number`, or nil for none.

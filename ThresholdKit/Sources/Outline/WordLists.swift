@@ -16,13 +16,14 @@ extension WordList {
     /// How many of the committed lines each list holds.
     static func lineCount(_ id: ID) -> Int? {
         switch id {
-        case .probe: nil
+        case .probe, .run: nil
         case .interface: 360
         case .booking: 401
         }
     }
 
-    /// A committed list by its id, or nil for the probe list, which is never committed.
+    /// A committed list by its id, or nil for the probe list and a run's, which are never
+    /// committed.
     public static func committed(_ id: ID) -> WordList? {
         guard let count = lineCount(id) else { return nil }
         let lines = committedText.split(separator: "\n").prefix(count)

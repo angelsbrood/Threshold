@@ -71,4 +71,22 @@ struct WordListTests {
         #expect(list.text([.unlisted, .word(10)]) == "▢ next")
         #expect(list.text([.word(999)]) == "▢", "a number the list doesn't hold draws as ▢ (the renderer refuses it first)")
     }
+
+    /// The outline's one word rule (milestone 9, C3; decision 9, option (a)): list A, then the
+    /// brief's words as it was sent, and never a digit.
+    @Test("A run's list is list A at its numbers, then the brief's words in the order they first come")
+    func run() {
+        let brief = "Place a bid of $60 on Lot 14, the walnut writing desk, at Quillmoor; bidding closes 18:00. Bid on the desk."
+        let list = WordList.run(brief: brief)
+        let interface = WordList.interface
+        #expect(list.id == .run)
+        #expect(Array(list.words.prefix(interface.words.count)) == interface.words, "list A's numbers never move")
+        #expect(Array(list.words.dropFirst(interface.words.count)) == ["place", "bid", "lot", "walnut", "writing", "desk", "quillmoor", "bidding", "closes"],
+                "each new word once, in the brief's order; list A's own and a digit's runs left out")
+        #expect(list.text(list.tokens("Maximum bid: $60")) == "▢ bid ▢", "a word the brief didn't send, and digits, stay ▢")
+        #expect(list.text(list.tokens("Lot 14 — Walnut writing desk")) == "Lot ▢ walnut writing desk")
+        #expect(WordList.run(brief: brief).sha256 == list.sha256, "the same brief, the same list")
+        #expect(WordList.run(brief: "").words == interface.words, "no brief: list A alone")
+        #expect(WordList.run(brief: "Book with Dr. Café, room 3B").number("café") == nil, "a word of more than a to z is never one")
+    }
 }

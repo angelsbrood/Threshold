@@ -40,6 +40,8 @@ extension Probe {
             case claude
         }
 
+        /// P4's arms as milestone 8 measured them: `run` is list B and the cinema's words, which a
+        /// run no longer uses (milestone 9, C3: a run's list is list A and its brief's words).
         enum ListArm: String, ExpressibleByArgument, CaseIterable, Codable {
             case a, run
             var list: WordList { self == .a ? .interface : .booking }

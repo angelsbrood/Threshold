@@ -19,7 +19,8 @@ public struct OutlineOptions: Sendable, Equatable {
     public enum List: String, Sendable, CaseIterable, Codable {
         /// The interface's words (list A).
         case a
-        /// The run's list: list B and the cinema's words.
+        /// The run's list (milestone 9, C3; decision 9): list A and the words of the brief as sent.
+        /// List B and the cinema's words are retired as lists.
         case run
     }
 
@@ -40,7 +41,8 @@ public struct OutlineOptions: Sendable, Equatable {
         self.keepJudged = keepJudged
     }
 
-    public var wordList: WordList { list == .a ? .interface : .booking }
+    /// The list a run's labels are read against, for the brief it sent its agent.
+    public func wordList(brief: String) -> WordList { list == .a ? .interface : .run(brief: brief) }
 }
 
 /// The outline's canaries (DESIGN-Outline, section 9): made-up words with no digit and no address
@@ -69,6 +71,8 @@ public enum OutlineCanaries {
 @MainActor
 public final class RunOutline {
     public let options: OutlineOptions
+    /// The list the run's labels are read against: list A, with the brief's words on a run's (C3).
+    public let list: WordList
     public let screen: OutlineScreen
     public let page: any OutlinePage
     public let origin: String
@@ -90,9 +94,11 @@ public final class RunOutline {
     public private(set) var control: String?
     public private(set) var closed = false
 
-    init(options: OutlineOptions, screen: OutlineScreen, page: any OutlinePage, host: String, policy: EgressPolicy, canaries: [String], lifted: String, opened: Duration) {
+    init(options: OutlineOptions, list: WordList, screen: OutlineScreen, page: any OutlinePage, host: String, policy: EgressPolicy, canaries: [String],
+         lifted: String, opened: Duration) {
         self.canaries = canaries
         self.options = options
+        self.list = list
         self.screen = screen
         self.page = page
         self.host = host
@@ -105,14 +111,17 @@ public final class RunOutline {
     /// Lifts the room's lockdown, attaches the pipe and opens the site's first page with
     /// `Page.navigate`: the address bar is never used, and the brief names no address.
     /// With `deciders`, the handlers run at every step (C3); without, none does, as in C2.
-    public static func start(_ options: OutlineOptions, room: any RunRoom, host: String, start: String, policy: EgressPolicy, canaries: [String],
+    /// `brief`: the brief as sent to the agent, whose words the run's list admits (C3).
+    public static func start(_ options: OutlineOptions, brief: String, room: any RunRoom, host: String, start: String, policy: EgressPolicy, canaries: [String],
                              deciders: OutlineHandlers.Deciders? = nil, signInOrigin: String? = nil) async throws -> RunOutline {
         let began = ContinuousClock.now
+        let list = options.wordList(brief: brief)
         let lifted = try await room.liftLockdown(timeout: .seconds(10))
         let page = try await room.openOutlinePage(url: start)
-        let screen = OutlineScreen(site: page, list: options.wordList, origin: "http://\(host)", kindChips: options.kindChips)
-        if let deciders { screen.handlers = OutlineHandlers(list: options.wordList, signInOrigin: signInOrigin, deciders: deciders) }
-        return RunOutline(options: options, screen: screen, page: page, host: host, policy: policy, canaries: canaries, lifted: lifted, opened: began.duration(to: .now))
+        let screen = OutlineScreen(site: page, list: list, origin: "http://\(host)", kindChips: options.kindChips)
+        if let deciders { screen.handlers = OutlineHandlers(list: list, signInOrigin: signInOrigin, deciders: deciders) }
+        return RunOutline(options: options, list: list, screen: screen, page: page, host: host, policy: policy, canaries: canaries, lifted: lifted,
+                          opened: began.duration(to: .now))
     }
 
     /// The provider's instructions on an outlined site: the standard words and the outline's three
@@ -149,7 +158,7 @@ public final class RunOutline {
     }
 
     public func report(_ run: RoomCheck) {
-        run.note("outline: the \(options.list == .a ? "interface's list (A)" : "run's list") (\(options.wordList.words.count) words, \(options.wordList.sha256.prefix(12))), kind chips \(options.kindChips ? "on" : "off"); "
+        run.note("outline: the \(options.list == .a ? "interface's list (A)" : "run's list, list A and the brief's words") (\(list.words.count) words, \(list.words.count - WordList.interface.words.count) of them the brief's, \(list.sha256.prefix(12))), kind chips \(options.kindChips ? "on" : "off"); "
             + "the lockdown \(lifted) before the first page, opened by Page.navigate in \(opened.brief)")
         let steps = screen.steps
         guard !steps.isEmpty else { return }
