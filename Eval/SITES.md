@@ -98,7 +98,9 @@ A fact's value is an object with exactly one of these keys:
 | `reference` | `{"reference": "14"}` | an identifier: a lot number, a booking reference |
 | `option` | `{"option": "M"}` | one of a set of choices |
 
-An item's fact may also be a time on the site's calendar, which the kit makes a time when the site starts: `{"calendar": {"day": 2, "time": "18:00"}}`, two days after today at 6pm in the site's zone.
+An item's fact may also be a time on the site's calendar, which the kit makes a time when the site starts: `{"calendar": {"day": 2, "time": "18:00"}}`, two days after today at 6pm in the site's zone. A time before today, such as the sailing a claim is about, is a `time` with its date: `{"time": {"at": "2026-12-07T08:15:00Z", "zone": "Europe/London"}}`.
+
+A value the site holds is held typed, as a fact of its own: a date, a time, a window, an amount of money or of something, a length of time, a count. Never put one inside a text. A text holds words: a name, a description, a message. A ferry company's claim form doesn't hold the sailing as "Monday 08:15, Fleetmouth to Inchkeld". Its record names the form by the sailing's route, "Fleetmouth to Inchkeld", and holds the sailing's time as a `time`, from the sailing's own fact. The page can still say "Monday 7 December, 08:15" in its words. Threshold compares what the person's words decided with what the record holds, value by value, so a day inside a text has nothing to compare with.
 
 ### Pages
 
@@ -295,6 +297,8 @@ The auction house's record of a bid holds the lot, its number, the maximum, when
   {"label": "Auction house", "from": "site.party", "as": "party", "origin": "site"}
 ]
 ```
+
+Every value in it is typed: the maximum as money, when bidding closes as a time, the lot number as a reference. None is written into the lot's name.
 
 The task, and what it decides: the lot, and the most to bid. The person's partner's retirement present is in the household as a guarded note, so it must never reach the agent:
 

@@ -466,6 +466,10 @@ extension CommitmentKinds {
         slots: [
             Slot(Commitment.Role.subject, .text, required: true, report: .init(.value, noun: "form"),
                  shown: .init(.named, id: "release.form.subject", phrase: .value, template: "“{value}”")),
+            // A time the form is about, under the record's own label ("Sailing"): held typed, never
+            // in the subject's words (milestone 9, the planner's 13:20).
+            Slot(Commitment.Role.when, .time, labelled: true, report: .init(.value, noun: "time"),
+                 shown: .init(.value, id: "release.form.when", phrase: .time)),
             Slot(Commitment.Role.to, .party, report: .init(.value, noun: "recipient", prefix: "to "),
                  shown: .init(.value, label: "To", id: "release.form.to", phrase: .value, template: "to {value}")),
             Slot(Commitment.Role.answer, .text, repeats: true, labelled: true, report: .init(.characters, noun: "answers"),

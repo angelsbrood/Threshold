@@ -28,6 +28,9 @@ struct CommitmentPartsTests {
         (.signIn, [Part(Role.at, .party("Ferrowyn Clinic")), Part(Role.subject, .text("A visit with Dr Quillfeather"))]),
         (.visit, [line(.init(what: "A new concern")), Part(Role.subject, .text("Dr Quillfeather")), Part(Role.focus, .text("Headaches")),
                   Part(Role.when, .time(when)), Part(Role.at, .party("Ferrowyn Clinic"))]),
+        // A form about a moment, under the record's own label (milestone 9: a claim's sailing).
+        (.form, [Part(Role.subject, .text("Fleetmouth to Inchkeld")), Part(Role.when, .time(DateInterval(start: when.start, duration: 0)), label: "Sailing"),
+                 Part(Role.to, .party("Selkie Ferries"))]),
     ]
 
     @Test("Each kind's parts, of every role its descriptor has, read back as they were set; a line's unlabelled detail, its option's label (even \"Detail\") and a unit price with no total too")

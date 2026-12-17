@@ -231,7 +231,9 @@ enum CommitmentParts {
         case .count(let count): .count(count)
         case .money(let money): .money(Commitment.Total(minorUnits: money.minorUnits, currency: money.currency))
         case .window(let from, let to, _): .time(DateInterval(start: from, end: to))
-        case .number, .quantity, .time, .date, .duration, .yesNo, .option: nil
+        // A moment (a claim's sailing) is a time of no length (milestone 9, the planner's 13:20).
+        case .time(let at, _): .time(DateInterval(start: at, duration: 0))
+        case .number, .quantity, .date, .duration, .yesNo, .option: nil
         }
     }
 }

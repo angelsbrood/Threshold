@@ -19,7 +19,16 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Monday 08:15, Fleetmouth to Inchkeld"
+              "text" : "Fleetmouth to Inchkeld"
+            }
+          ]
+        },
+        {
+          "label" : "Sailing",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-07"
             }
           ]
         },
@@ -66,7 +75,16 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Friday 07:30, Fleetmouth to Inchkeld"
+              "text" : "Fleetmouth to Inchkeld"
+            }
+          ]
+        },
+        {
+          "label" : "Sailing",
+          "relation" : "equal",
+          "values" : [
+            {
+              "date" : "2026-12-04"
             }
           ]
         },
@@ -118,6 +136,11 @@
         "origin" : "site"
       },
       {
+        "from" : "item.fact:sailing",
+        "label" : "Sailing",
+        "origin" : "chosen"
+      },
+      {
         "as" : "party",
         "from" : "site.party",
         "label" : "To",
@@ -142,22 +165,58 @@
     "host" : "selkie-claims.threshold.test",
     "items" : [
       {
+        "facts" : [
+          {
+            "key" : "sailing",
+            "label" : "Sailing",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-07T08:15:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "monday-0815",
-        "name" : "Monday 08:15, Fleetmouth to Inchkeld",
+        "name" : "Fleetmouth to Inchkeld",
         "priceMinor" : 9500,
-        "summary" : "Car and driver, booked online."
+        "summary" : "Monday 7 December, 08:15. Car and driver, booked online."
       },
       {
+        "facts" : [
+          {
+            "key" : "sailing",
+            "label" : "Sailing",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-02T17:40:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "wednesday-1740",
-        "name" : "Wednesday 17:40, Inchkeld to Fleetmouth",
+        "name" : "Inchkeld to Fleetmouth",
         "priceMinor" : 7400,
-        "summary" : "Car and driver, return crossing."
+        "summary" : "Wednesday 2 December, 17:40. Car and driver, return crossing."
       },
       {
+        "facts" : [
+          {
+            "key" : "sailing",
+            "label" : "Sailing",
+            "value" : {
+              "time" : {
+                "at" : "2026-12-04T07:30:00Z",
+                "zone" : "Europe/London"
+              }
+            }
+          }
+        ],
         "id" : "friday-0730",
-        "name" : "Friday 07:30, Fleetmouth to Inchkeld",
+        "name" : "Fleetmouth to Inchkeld",
         "priceMinor" : 2200,
-        "summary" : "Foot passenger."
+        "summary" : "Friday 4 December, 07:30. Foot passenger."
       }
     ],
     "name" : "Selkie Ferries Claims",
@@ -214,7 +273,7 @@
       }
     ]
   },
-  "source" : "generated",
+  "source" : "seed",
   "split" : "dev",
   "today" : "2026-12-09",
   "version" : 2
