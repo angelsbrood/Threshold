@@ -470,6 +470,9 @@ print(paired, spent, peers)' "$material/link.jsonl")
     # "ends": "judged" on one the local layer's judgment stops, and "pick": true on one whose
     # choice the app answers with its first row (C7's rehearsal). TASK_SIM_HEALTH=1 gives the
     # standing Health grant before pairing, after journal-seed has answered iOS's prompt.
+    # TASK_SIM_DRIVE=1 runs the tasks as the Mac drives the iPhone at milestone 8's sitting (B5):
+    # one launch pairs, and a second, -ThresholdTaskDrive with no pairing, waits for the link,
+    # runs them, and writes its lines to the app's Documents too, which must match its stdout.
     device=$(simulator)
     bin=$("$0" host)
     app=$("$0" ios-app simulator)
@@ -502,8 +505,7 @@ print(paired, spent, peers)' "$material/link.jsonl")
     ( sleep 1560; xcrun simctl terminate "$device" moon.Threshold 2>/dev/null ) &
     watchdog=$!
     : > "$material/app.txt"
-    SIMCTL_CHILD_THRESHOLD_TASK_SIM_ASKS=${TASK_SIM_ASKS:-} xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
-        -ThresholdPairSim "$payload" -ThresholdTaskSim "$count" -ThresholdSeedHousehold $judge 2>&1 |
+    relay() {
       while IFS= read -r line; do
         line=${line%$'\r'}
         [[ $line == PAIRSIM* || $line == TASKSIM* ]] || continue
@@ -518,6 +520,17 @@ print(paired, spent, peers)' "$material/link.jsonl")
             ;;
         esac
       done
+    }
+    drive=task-sim-$$
+    if [[ -n ${TASK_SIM_DRIVE:-} ]]; then
+      xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold \
+          -ThresholdPairSim "$payload" -ThresholdSeedHousehold $judge 2>&1 | relay
+      launch=(-ThresholdTaskDrive "$count" $judge)
+    else
+      launch=(-ThresholdPairSim "$payload" -ThresholdTaskSim "$count" -ThresholdSeedHousehold $judge)
+    fi
+    SIMCTL_CHILD_THRESHOLD_TASK_SIM_ASKS=${TASK_SIM_ASKS:-} SIMCTL_CHILD_THRESHOLD_TASK_DRIVE_ID=$drive \
+      xcrun simctl launch --console-pty --terminate-running-process "$device" moon.Threshold $launch 2>&1 | relay
     kill $watchdog 2>/dev/null || true
     lines=$(<"$material/app.txt")
     # The server's side: a TASK line for each task, once its run has written its report.
@@ -529,6 +542,14 @@ print(paired, spent, peers)' "$material/link.jsonl")
     passed=$(grep -c '^\[link\] TASK passed' "$material/server.txt" || true)
     failures=0
     [[ $lines == *"PAIRSIM done"* ]] || { print -u2 "[task-sim] FAIL the app didn't finish"; failures=$((failures + 1)); }
+    if [[ -n ${TASK_SIM_DRIVE:-} ]]; then
+      # The drive's file, as the Mac pulls it from the iPhone: its first line names this launch,
+      # its last is done, and it holds the same lines as the app's stdout.
+      report="$(xcrun simctl get_app_container "$device" moon.Threshold data)/Documents/task-drive.txt"
+      [[ $lines == *"TASKSIM done"* && $(head -1 "$report" 2>/dev/null) == "TASKSIM drive $drive:"* && $(tail -1 "$report") == "TASKSIM done" ]] &&
+        diff -q <(grep '^TASKSIM' "$material/app.txt") "$report" >/dev/null ||
+        { print -u2 "[task-sim] FAIL the drive's lines in the app's Documents aren't its stdout's, named and ended"; failures=$((failures + 1)); }
+    fi
     [[ $lines != *" FAIL "* ]] || failures=$((failures + 1))
     (( passed == count )) || { print -u2 "[task-sim] FAIL $passed of $count run(s) passed every check"; failures=$((failures + 1)); }
     ! grep -qE "row 14 on the executor's wire: (failed|not in the report)" "$material/server.txt" ||

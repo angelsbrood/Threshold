@@ -43,6 +43,9 @@ struct ThresholdApp: App {
                 #if DEBUG && targetEnvironment(simulator)
                 .task { await PairSim.runIfAsked(link) }
                 #endif
+                #if DEBUG
+                .task { await TaskDrive.runIfAsked(link) }
+                #endif
         }
         .onChange(of: phase, initial: true) { _, phase in
             switch phase {
@@ -58,7 +61,7 @@ extension ThresholdApp {
     /// Launched by a Simulator harness or the UI tests, which answer no notification prompt.
     static var harnessed: Bool {
         #if DEBUG && targetEnvironment(simulator)
-        ProcessInfo.processInfo.arguments.contains(PairSim.argument) || Fixture.launched != nil
+        ProcessInfo.processInfo.arguments.contains(PairSim.argument) || TaskDrive.asked || Fixture.launched != nil
         #else
         false
         #endif
@@ -751,6 +754,9 @@ enum AuthSim {
         return value()
     }
 }
+#endif
+
+#if DEBUG
 /// `scripts/build.sh task-sim` (milestone 8, B1): with `-ThresholdTaskSim <count>` beside
 /// `-ThresholdPairSim`, the app pairs with `threshold-dev link serve --test --enroll --tasks`,
 /// whose desk runs this iPhone's own tasks as Threshold for macOS runs them (the kit's
@@ -760,10 +766,18 @@ enum AuthSim {
 /// waits for every card to end. With two, the second waits its turn, and its card must say so
 /// before its run starts. An ask may pick on a choice's sheet (a cinema's showtimes) and may
 /// end judged (milestone 8, C7's rehearsal). It prints `TASKSIM` lines, never a value or an
-/// entry.
+/// entry. Debug builds: `TaskDrive` runs it on a device too.
 @MainActor
 enum TaskSim {
     static let argument = "-ThresholdTaskSim"
+    /// Where each line also goes when the Mac drives the device (`TaskDrive`).
+    static var file: FileHandle?
+
+    static func say(_ line: String) {
+        print("TASKSIM \(line)")
+        fflush(stdout)
+        file?.write(Data("TASKSIM \(line)\n".utf8))
+    }
     /// An ask, and how its card should end: completed, refused at none of the site book's sites
     /// (milestone 8, B2: `"ends": "no-site"`), or stopped by the local layer's judgment
     /// (`"ends": "judged"`, C7). With `"pick": true`, a choice on its sheet is answered with its
@@ -783,7 +797,10 @@ enum TaskSim {
     /// How long the whole sitting waits for the cards: a local agent's run takes minutes.
     static let minutes = 25
 
-    static var count: Int? {
+    static var count: Int? { count(after: argument) }
+
+    /// The count after `argument` in the launch arguments, at most the asks'.
+    static func count(after argument: String) -> Int? {
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1),
               let count = Int(arguments[index + 1]) else { return nil }
@@ -791,10 +808,6 @@ enum TaskSim {
     }
 
     static func run(_ link: PhoneLink, count: Int) async {
-        func say(_ line: String) {
-            print("TASKSIM \(line)")
-            fflush(stdout)
-        }
         func check(_ passed: Bool, _ line: String) {
             say("\(passed ? "PASS" : "FAIL") \(line)")
         }
@@ -858,6 +871,8 @@ enum TaskSim {
             if let review = link.review, sent.contains(review.ask.task), !released.contains(review.id), review.stage == .waiting {
                 released.insert(review.id)
                 check(link.refusal(of: review.ask) == nil, "task \(number(review.ask.task)): the ask came, for \(review.ask.fields.count) field(s), and this iPhone's check of it passes")
+                // The Mac tells the person on a device; the Simulator's script answers AWAIT.
+                say("Face ID now: task \(number(review.ask.task))")
                 say("AWAIT match")
                 await review.release()
                 check(review.stage == .ended(.sent) && review.prompts == 1,
@@ -897,6 +912,53 @@ enum TaskSim {
             check(queued.contains(sent[1]) && queuedWhileWorking, "task 2's card said it waits its turn while task 1 ran")
         }
         say("asked \(answered.count) question(s), sent \(released.count) release(s), picked \(picked) row(s)")
+    }
+}
+
+/// `-ThresholdTaskDrive <count>` (milestone 8, B5's driven sitting): the Mac drives the iPhone,
+/// and the person only looks at it for each Face ID. The app doesn't pair: it waits for its link
+/// to the paired Mac, then runs `TaskSim` with `THRESHOLD_TASK_SIM_ASKS` from the launch
+/// environment (devicectl's `--environment-variables`), so each release raises the real Face ID
+/// after a "Face ID now: task N" line. Every `TASKSIM` line goes to stdout and to
+/// Documents/task-drive.txt, for the Mac to pull with devicectl: the first names
+/// `THRESHOLD_TASK_DRIVE_ID`, so the Mac never reads an earlier drive's file, and the last is
+/// "done". The screen stays on while it drives, since a locked iPhone pauses the link. Then the
+/// app exits. Debug builds only.
+@MainActor
+enum TaskDrive {
+    static let argument = "-ThresholdTaskDrive"
+    static let report = URL.documentsDirectory.appending(path: "task-drive.txt")
+    static var asked: Bool { ProcessInfo.processInfo.arguments.contains(argument) }
+
+    static func runIfAsked(_ link: PhoneLink) async {
+        guard let count = TaskSim.count(after: argument) else { return }
+        try? FileManager.default.removeItem(at: report)
+        FileManager.default.createFile(atPath: report.path(percentEncoded: false), contents: nil)
+        TaskSim.file = try? FileHandle(forWritingTo: report)
+        TaskSim.say("drive \(ProcessInfo.processInfo.environment["THRESHOLD_TASK_DRIVE_ID"] ?? "unnamed"): \(count) task(s)")
+        UIApplication.shared.isIdleTimerDisabled = true
+        if !link.isPaired {
+            TaskSim.say("FAIL this iPhone isn't paired with a Mac")
+        } else if await wait(seconds: 60, for: { link.status == .linked }) {
+            let health = link.healthGrant.map { $0.stopped == nil } == true
+            TaskSim.say("the link to the paired Mac is up; the standing Health grant is \(health ? "on" : "off")")
+            await TaskSim.run(link, count: count)
+        } else {
+            let unreachable = if case .unreachable = link.status { true } else { false }
+            TaskSim.say("FAIL the link to the paired Mac didn't come up within 60 seconds (\(unreachable ? "unreachable" : "still connecting"))")
+        }
+        UIApplication.shared.isIdleTimerDisabled = false
+        TaskSim.say("done")
+        try? TaskSim.file?.synchronize()
+        exit(0)
+    }
+
+    private static func wait(seconds: Int, for condition: () -> Bool) async -> Bool {
+        for _ in 0..<(seconds * 4) {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return condition()
     }
 }
 #endif
