@@ -1054,10 +1054,10 @@ final class MomentsShots: XCTestCase {
         springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.waitForExistence(timeout: 8)
     }
 
-    private func shoot(_ name: String, _ app: XCUIApplication) {
-        // Once the screen has stopped changing, so a sheet still sliding in or text still fading
-        // isn't audited: two screenshots a quarter second apart alike (a countdown ticks once a
-        // second), within 4 seconds.
+    /// Until the screen has stopped changing, so a sheet still sliding in or text still fading
+    /// isn't audited: two screenshots a quarter second apart alike (a countdown ticks once a
+    /// second), within 4 seconds.
+    private func settle(_ app: XCUIApplication) {
         var last = app.screenshot().pngRepresentation
         let deadline = Date().addingTimeInterval(4)
         while Date() < deadline {
@@ -1066,6 +1066,39 @@ final class MomentsShots: XCTestCase {
             if next == last { break }
             last = next
         }
+    }
+
+    /// An audit issue's element, read once: none named, gone from the tree before it was read,
+    /// or as it was then.
+    enum Read {
+        case none
+        case lost
+        case found(any XCUIElementSnapshot)
+    }
+
+    static func read(_ element: XCUIElement?) -> Read {
+        guard let element else { return .none }
+        guard let snapshot = try? element.snapshot() else { return .lost }
+        return .found(snapshot)
+    }
+
+    /// What a screen's audit does with its lost elements (C5, milestone 9): none, nothing; one
+    /// in the first run, the audit once more; a loss in that rerun, or more than one in the
+    /// first run, fails the screen, each lost element an issue.
+    enum Loss: Equatable {
+        case none
+        case rerun
+        case fail(Int)
+    }
+
+    static func afterLoss(_ lost: Int, inRerun: Bool) -> Loss {
+        if lost == 0 { return .none }
+        if lost == 1, !inRerun { return .rerun }
+        return .fail(lost)
+    }
+
+    private func shoot(_ name: String, _ app: XCUIApplication) {
+        settle(app)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
@@ -1111,12 +1144,26 @@ final class MomentsShots: XCTestCase {
         var issues: [String] = []
         var failing = 0
         var onKeyboard = 0
+        var lost = 0
         var cut: [Row] = []
         func audit(_ types: XCUIAccessibilityAuditType) {
             do {
                 try app.performAccessibilityAudit(for: types) { issue in
+                    // The element read once, as the audit named it (C5, milestone 9): on 27.2 in
+                    // dark an issue's element could leave the tree before its frame was read
+                    // (test30, milestone 8). Such an issue is lost: counted, and never judged by
+                    // a frame rule, warning or edge.
+                    let read: (any XCUIElementSnapshot)?
+                    switch Self.read(issue.element) {
+                    case .none: read = nil
+                    case .found(let snapshot): read = snapshot
+                    case .lost:
+                        lost += 1
+                        issues.append("lost, \(Self.name(issue.auditType)): \(issue.compactDescription) [its element left the tree before it was read]")
+                        return true
+                    }
                     // The element by its type, identifier and frame in points: never its label.
-                    let element = issue.element.map { element in
+                    let element = read.map { element in
                         let frame = element.frame.integral
                         return "\(Self.name(element.elementType))\(element.identifier.isEmpty ? "" : " \(element.identifier)") at \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))×\(Int(frame.height))"
                     } ?? "no element"
@@ -1124,17 +1171,17 @@ final class MomentsShots: XCTestCase {
                         || (!largest && issue.auditType == .dynamicType && issue.compactDescription.localizedCaseInsensitiveContains("partially"))
                         // A control that's off, such as Send before each part is answered: WCAG's
                         // contrast minimum exempts inactive components.
-                        || (issue.auditType == .contrast && issue.element?.isEnabled == false)
+                        || (issue.auditType == .contrast && read?.isEnabled == false)
                     let bottom = !other && issue.auditType == .contrast && !window.isNull
-                        && (issue.element.map { $0.frame.minY < window.maxY && $0.frame.maxY > window.maxY } ?? false)
+                        && (read.map { $0.frame.minY < window.maxY && $0.frame.maxY > window.maxY } ?? false)
                     let top = !other && !bottom && issue.auditType == .contrast && !bar.isNull
-                        && (issue.element.map { element in element.frame.minY < bar.maxY && !barOwn.contains(element.frame) } ?? false)
+                        && (read.map { element in element.frame.minY < bar.maxY && !barOwn.contains(element.frame) } ?? false)
                     let under = !other && !bottom && !top && issue.auditType == .contrast
-                        && (issue.element.map { element in pinned.contains { element.frame.minY < $0.minY && element.frame.maxY > $0.minY } } ?? false)
+                        && (read.map { element in pinned.contains { element.frame.minY < $0.minY && element.frame.maxY > $0.minY } } ?? false)
                     let edge = bottom || top || under
-                    if edge, let element = issue.element { cut.append(Row(element, above: top)) }
+                    if edge, let read { cut.append(Row(type: read.elementType, identifier: read.identifier, label: read.label, above: top)) }
                     let warning = other || edge
-                    let keyboards = !warning && !keyboard.isNull && (issue.element.map { keyboard.contains($0.frame) } ?? false)
+                    let keyboards = !warning && !keyboard.isNull && (read.map { keyboard.contains($0.frame) } ?? false)
                     if keyboards { onKeyboard += 1 }
                     issues.append("\(warning || keyboards ? "warning, " : "")\(bottom ? "cut by the bottom edge, " : top ? "cut by the top edge, " : under ? "cut by the pinned bar's edge, " : "")\(keyboards ? "the system keyboard's, " : "")\(Self.name(issue.auditType)): \(issue.compactDescription) [\(element)]")
                     if !warning && !keyboards { failing += 1 }
@@ -1153,6 +1200,22 @@ final class MomentsShots: XCTestCase {
         // lost, twice, where contrast alone placed it).
         audit(.contrast)
         audit(XCUIAccessibilityAuditType.all.subtracting(.contrast))
+        // A lost element (C5): one reruns the screen's audit once, from the start, on the screen
+        // settled again; a loss in the rerun, or a second one in the first run, fails the screen.
+        switch Self.afterLoss(lost, inRerun: false) {
+        case .none: break
+        case .fail(let count): failing += count
+        case .rerun:
+            issues.append("rerun: an element was lost, so the audit runs once more from the start; the lines above don't count")
+            failing = 0
+            onKeyboard = 0
+            lost = 0
+            cut = []
+            settle(app)
+            audit(.contrast)
+            audit(XCUIAccessibilityAuditType.all.subtracting(.contrast))
+            if case .fail(let count) = Self.afterLoss(lost, inRerun: true) { failing += count }
+        }
         if onKeyboard > 0 {
             issues.append("warning, the system keyboard: \(onKeyboard) issue(s) on its own elements made warnings")
         }
@@ -1250,8 +1313,16 @@ final class MomentsShots: XCTestCase {
             var found: [String] = []
             do {
                 try app.performAccessibilityAudit(for: .contrast) { issue in
-                    // An issue on the row, or on what holds it: overlapping half the smaller.
-                    guard let judged = issue.element else { return true }
+                    // An issue on the row, or on what holds it: overlapping half the smaller. One
+                    // whose element was lost can't be placed, so it fails the control (C5).
+                    let judged: any XCUIElementSnapshot
+                    switch Self.read(issue.element) {
+                    case .none: return true
+                    case .lost:
+                        found.append("lost: \(issue.compactDescription)")
+                        return true
+                    case .found(let snapshot): judged = snapshot
+                    }
                     let overlap = judged.frame.intersection(frame)
                     let smaller = min(judged.frame.width * judged.frame.height, frame.width * frame.height)
                     guard !overlap.isNull, overlap.width * overlap.height >= smaller / 2 else { return true }
@@ -1328,6 +1399,25 @@ final class MomentsShots: XCTestCase {
         XCTAssertEqual(held.failing, 1)
         XCTAssertEqual(held.lines.count, 1)
         XCTAssert(held.lines.allSatisfy { $0.hasPrefix("the edge's control: a cut row couldn't be brought fully into view") && $0.hasSuffix("; failed") }, "\(held.lines)")
+    }
+
+    // MARK: - A lost element (C5, milestone 9)
+
+    /// An issue's element that isn't in the tree reads as lost, never as an element with a
+    /// frame for a rule to judge; one lost element reruns the audit once, and a second loss fails.
+    func testLostElementRerunsOnceThenFails() {
+        let app = launch(.linked)
+        let line = app.staticTexts["task.line"]
+        XCTAssert(line.waitForExistence(timeout: 5))
+        guard case .found(let snapshot) = Self.read(line) else { return XCTFail("the composer's line, on the screen, reads as found") }
+        XCTAssertEqual(snapshot.identifier, "task.line")
+        guard case .lost = Self.read(app.staticTexts["edge.none"]) else { return XCTFail("an element not in the tree reads as lost") }
+        guard case .none = Self.read(nil) else { return XCTFail("an issue with no element reads as none") }
+        XCTAssertEqual(Self.afterLoss(0, inRerun: false), .none)
+        XCTAssertEqual(Self.afterLoss(1, inRerun: false), .rerun)
+        XCTAssertEqual(Self.afterLoss(2, inRerun: false), .fail(2))
+        XCTAssertEqual(Self.afterLoss(0, inRerun: true), .none)
+        XCTAssertEqual(Self.afterLoss(1, inRerun: true), .fail(1))
     }
 
     // MARK: - Helpers

@@ -679,7 +679,12 @@ print(paired, spent, peers)' "$material/link.jsonl")
       -destination "$destination" -derivedDataPath "$apps_data" >&2
     trap 'xcrun simctl ui "$device" appearance light; xcrun simctl ui "$device" content_size large' EXIT
     failed=()
+    n=0
     for pass in ${=MOMENTS_PASSES:-light dark ax}; do
+      # A pass named twice ("dark dark", to shake out a flake) gets its own result bundle.
+      n=$((n + 1))
+      run=$pass
+      [[ -e "$results/$run.xcresult" ]] && run=$pass-$n
       case $pass in
         light) appearance=light; size=large ;;
         dark)  appearance=dark;  size=large ;;
@@ -694,12 +699,12 @@ print(paired, spent, peers)' "$material/link.jsonl")
       TEST_RUNNER_MOMENTS_AUDIT=${MOMENTS_AUDIT:-gated} TEST_RUNNER_MOMENTS_PASS=$pass xcodebuild test-without-building \
         -project "$repo/Apps/Threshold.xcodeproj" -scheme Threshold-iOS -destination "$destination" \
         -derivedDataPath "$apps_data" $only \
-        -resultBundlePath "$results/$pass.xcresult" >"$results/$pass.log" 2>&1 || failed+=($pass)
+        -resultBundlePath "$results/$run.xcresult" >"$results/$run.log" 2>&1 || failed+=($run)
       [[ -z ${MOMENTS_ONLY:-} ]] && rm -rf "$out/$pass"
       mkdir -p "$out/$pass"
-      xcrun xcresulttool export attachments --path "$results/$pass.xcresult" --output-path "$results/$pass" >/dev/null
+      xcrun xcresulttool export attachments --path "$results/$run.xcresult" --output-path "$results/$run" >/dev/null
       # The manifest names each exported file; each goes out under its attachment's own name.
-      /usr/bin/python3 - "$results/$pass" "$out/$pass" <<'PY'
+      /usr/bin/python3 - "$results/$run" "$out/$pass" <<'PY'
 import json, os, re, shutil, sys
 source, target = sys.argv[1:]
 for test in json.load(open(os.path.join(source, "manifest.json"))):
@@ -721,7 +726,7 @@ PY
       passed=$(grep -h '^control, passed: ' "$out/$pass"/*-audit.txt 2>/dev/null | grep -c . || true)
       failed_rows=$(grep -h "^the edge's control failed in full view" "$out/$pass"/*-audit.txt 2>/dev/null | grep -c . || true)
       unproven=$(grep -h "^the edge's control: " "$out/$pass"/*-audit.txt 2>/dev/null | grep -c . || true)
-      print -u2 "[moments] $pass: $(ls "$out/$pass"/*.png 2>/dev/null | wc -l | tr -d ' ') screens, $issues audit issue(s) and $warnings warning(s); the edges' control audited $(( passed + failed_rows )) row(s) in full view, $passed passed, and $unproven unaudited; the log is $results/$pass.log"
+      print -u2 "[moments] $run: $(ls "$out/$pass"/*.png 2>/dev/null | wc -l | tr -d ' ') screens, $issues audit issue(s) and $warnings warning(s); the edges' control audited $(( passed + failed_rows )) row(s) in full view, $passed passed, and $unproven unaudited; the log is $results/$run.log"
     done
     if (( ${#failed} > 0 )); then
       print -u2 "[moments] FAIL in: ${failed[*]}"
