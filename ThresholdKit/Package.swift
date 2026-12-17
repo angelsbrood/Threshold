@@ -31,6 +31,7 @@ let package = Package(
         .library(name: "Bench", targets: ["Bench"]),
         .library(name: "Outline", targets: ["Outline"]),
         .library(name: "Outlined", targets: ["Outlined"]),
+        .library(name: "Wording", targets: ["Wording"]),
     ],
     dependencies: [
         // The demo endpoint, which Orchestrator starts for each run. Threshold for macOS links it
@@ -177,6 +178,11 @@ let package = Package(
         // The outlined site (milestone 8, track C): the screen an agent drives there, which draws
         // the outline and maps each action to the real page in Threshold's room, over the pipe.
         .target(name: "Outlined", dependencies: ["Outline", "Loop", "CleanRoom", "Envelope", "Fields"]),
+        // The phone's words about a task (milestone 9, C1): each fact's canonical renderings, the
+        // check that a text shows every fact once and invents nothing, the "label: value" fallback,
+        // and the writer on Apple's on-device model. Foundation, NaturalLanguage and
+        // FoundationModels only, so the iPhone app builds it and threshold-dev measures it.
+        .target(name: "Wording"),
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
@@ -202,6 +208,7 @@ let package = Package(
         .testTarget(name: "StatsTests", dependencies: ["Stats"]),
         .testTarget(name: "OutlineTests", dependencies: ["Outline"]),
         .testTarget(name: "OutlinedTests", dependencies: ["Outlined", "Outline", "Loop", "Envelope"]),
+        .testTarget(name: "WordingTests", dependencies: ["Wording"]),
         .testTarget(name: "BenchTests", dependencies: ["Bench", "Local", "Providers", "Household", "Fields", "Stats", "Orchestrator",
                                                        .product(name: "MockShop", package: "MockShop"),
                                                        .product(name: "MockBooking", package: "MockShop"), .product(name: "MockMessages", package: "MockShop"),

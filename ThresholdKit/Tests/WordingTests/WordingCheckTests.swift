@@ -1,0 +1,186 @@
+import Foundation
+import Testing
+@testable import Wording
+
+/// The phone's text check (milestone 9, C1). The bid at a made-up auction is the probe's unseen
+/// domain; nothing here names a kind of task. Each mutation test changes one thing in a text that
+/// passes, and names the problem it must find.
+struct WordingCheckTests {
+    static let locale = Locale(identifier: "en_US")
+    static let zone = TimeZone(identifier: "America/New_York")!
+    /// 2026-12-16, noon in New York.
+    static let now = Date(timeIntervalSince1970: 1_797_440_400)
+    static let rendering = Rendering(locale: locale, timeZone: zone, now: now)
+
+    static var closes: Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 18))!
+    }
+
+    /// The bid's facts, in the site's order.
+    static var bid: [ShownFact] {
+        [
+            rendering.count("Lot", 14),
+            rendering.words("Item", "Walnut writing desk", kind: .option),
+            rendering.money("Maximum bid", minorUnits: 6000, currency: "USD"),
+            rendering.time("Closes", closes),
+        ]
+    }
+
+    static let request = WordingRequest(moment: .approve, site: "Quillmoor Auctions", facts: bid)
+
+    /// A text that shows every fact once and nothing else.
+    static let good = Wording(title: "Bid up to $60.00 on lot 14 at Quillmoor Auctions?",
+                              lines: ["Walnut writing desk", "Bidding closes Friday, December 18 at 6:00 PM."])
+
+    static func problems(_ wording: Wording, _ request: WordingRequest = request) -> [WordingCheck.Problem] {
+        WordingCheck.problems(wording, facts: request.checked, allowed: request.allowed, others: request.others, locale: locale)
+    }
+
+    // MARK: - Renderings
+
+    @Test("Money, counts and times render in the phone's locale, with the forms the check accepts")
+    func renderings() {
+        #expect(Self.rendering.money(minorUnits: 6000, currency: "USD") == ["$60.00", "$60"])
+        #expect(Self.rendering.money(minorUnits: 1450, currency: "USD") == ["$14.50"], "no whole form when there are cents")
+        #expect(Self.rendering.money(minorUnits: 500, currency: "JPY") == ["¥500"], "a currency with no minor units")
+        #expect(Self.rendering.count(2) == ["2", "two"])
+        #expect(Self.rendering.count(1250) == ["1,250", "1250", "one thousand two hundred fifty"])
+        let time = Self.rendering.time(Self.closes).map(WordingCheck.normalized)
+        #expect(time == ["Friday, December 18 at 6:00 PM", "December 18 at 6:00 PM"])
+        let elsewhere = Rendering(locale: Self.locale, timeZone: TimeZone(identifier: "America/Los_Angeles")!, now: Self.now)
+        #expect(elsewhere.time(Self.closes, zone: Self.zone).map(WordingCheck.normalized).first == "Friday, December 18 at 6:00 PM EST",
+                "a time in another zone than the phone's says its zone")
+        #expect(Self.rendering.date(year: 2027, month: 1, day: 4) == ["Monday, January 4, 2027", "January 4, 2027"], "another year says it")
+        #expect(Self.rendering.duration(seconds: 5400) == ["1 hour, 30 minutes", "1 hr, 30 min", "90 minutes"])
+        #expect(Self.rendering.yesNo("Gift wrap", true).shown == "Gift wrap: yes")
+    }
+
+    // MARK: - The check
+
+    @Test("A text that shows every fact once, and nothing else, passes")
+    func goodPasses() {
+        #expect(Self.problems(Self.good).isEmpty)
+        let other = Wording(title: "Place a bid at Quillmoor Auctions?",
+                            lines: ["Lot 14: Walnut writing desk", "Your maximum bid is $60.", "Bidding closes December 18 at 6:00 PM."])
+        #expect(Self.problems(other).isEmpty, "the other accepted forms: $60 for $60.00, the time without its weekday")
+    }
+
+    @Test("A dropped fact is caught")
+    func dropped() {
+        let text = Wording(title: Self.good.title, lines: ["Walnut writing desk"])
+        #expect(Self.problems(text) == [.notShown(fact: 4)])
+    }
+
+    @Test("A fact shown twice is caught")
+    func doubled() {
+        let text = Wording(title: Self.good.title, lines: Self.good.lines + ["Up to $60.00, no more."])
+        #expect(Self.problems(text) == [.shownAgain(fact: 3)])
+    }
+
+    @Test("An invented time is caught, in digits or in words")
+    func inventedTime() {
+        let digits = Wording(title: Self.good.title, lines: Self.good.lines + ["You'll hear back by 9:00 AM."])
+        let found = Self.problems(digits)
+        #expect(found.contains(.invented(.number)) && found.contains(.invented(.date)))
+        #expect(!found.contains { if case .notShown = $0 { true } else { false } }, "every fact is still shown")
+        let words = Wording(title: Self.good.title, lines: Self.good.lines + ["You'll hear back tonight."])
+        #expect(Self.problems(words) == [.invented(.date)])
+        let day = Wording(title: Self.good.title, lines: Self.good.lines + ["You'll hear back on Saturday."])
+        #expect(Self.problems(day) == [.invented(.date)])
+    }
+
+    @Test("A changed amount is caught: the fact isn't shown, and the amount is invented")
+    func changedAmount() {
+        let text = Wording(title: "Bid up to $65.00 on lot 14 at Quillmoor Auctions?", lines: Self.good.lines)
+        #expect(Self.problems(text) == [.notShown(fact: 3), .invented(.number), .invented(.amount)])
+        let tenfold = Wording(title: "Bid up to $600.00 on lot 14 at Quillmoor Auctions?", lines: Self.good.lines)
+        #expect(Self.problems(tenfold).contains(.notShown(fact: 3)), "$60.00 isn't inside $600.00")
+    }
+
+    @Test("A stray name is caught")
+    func strayName() {
+        let middle = Wording(title: Self.good.title, lines: ["Walnut writing desk, for Ash Morrow", Self.good.lines[1]])
+        #expect(Self.problems(middle) == [.invented(.name)], "a capitalised name mid-sentence")
+        let fact = Wording(title: Self.good.title, lines: ["Walnut writing desk", "The Walnut desk's bidding closes Friday, December 18 at 6:00 PM."])
+        #expect(Self.problems(fact).isEmpty, "a fact's own name again in part isn't a new name")
+    }
+
+    @Test("Two facts of one sort can't trade places")
+    func swapped() {
+        let facts = [Self.rendering.money("Maximum bid", minorUnits: 6000, currency: "USD"),
+                     Self.rendering.money("Current bid", minorUnits: 3500, currency: "USD")]
+        let request = WordingRequest(moment: .approve, site: "Quillmoor Auctions", facts: facts)
+        let right = Wording(title: "Bid up to $60.00 at Quillmoor Auctions?", lines: ["The current bid is $35.00."])
+        #expect(Self.problems(right, request).isEmpty)
+        let swapped = Wording(title: "Bid up to $35.00 at Quillmoor Auctions?", lines: ["The current bid is $60.00."])
+        #expect(Self.problems(swapped, request) == [.outOfOrder(fact: 2)])
+    }
+
+    @Test("A count isn't found inside a time, a price or another number")
+    func edges() {
+        let facts = [Self.rendering.count("Tickets", 6), Self.rendering.time("Starts", Self.closes)]
+        let request = WordingRequest(moment: .approve, site: nil, facts: facts)
+        let inTime = Wording(title: "Book tickets?", lines: ["Starts Friday, December 18 at 6:00 PM."])
+        #expect(Self.problems(inTime, request) == [.notShown(fact: 0)], "the 6 of 6:00 isn't the count")
+        let inPrice = Wording(title: "Book tickets?", lines: ["$6 each", "Starts Friday, December 18 at 6:00 PM."])
+        #expect(Self.problems(inPrice, request).contains(.notShown(fact: 0)), "the 6 of $6 isn't the count")
+        let shown = Wording(title: "Book 6 tickets?", lines: ["Starts Friday, December 18 at 6:00 PM."])
+        #expect(Self.problems(shown, request).isEmpty)
+    }
+
+    @Test("A count may be written in words; any other number in words is invented, an ordinal isn't")
+    func spelled() {
+        let facts = [Self.rendering.count("Tickets", 2)]
+        let request = WordingRequest(moment: .approve, site: "Ostlemere Cinemas", facts: facts)
+        #expect(Self.problems(Wording(title: "Book two tickets at Ostlemere Cinemas?", lines: ["For your first visit."]), request).isEmpty)
+        #expect(Self.problems(Wording(title: "Book two tickets at Ostlemere Cinemas?", lines: ["Three seats are left."]), request) == [.invented(.number)])
+    }
+
+    @Test("A name the phone holds that isn't a fact, such as another row of a choice, is caught")
+    func others() {
+        let request = WordingRequest(moment: .approve, site: "Quillmoor Auctions", facts: Self.bid, others: ["Walnut side table"])
+        #expect(Self.problems(Self.good, request).isEmpty)
+        let text = Wording(title: Self.good.title, lines: ["Walnut writing desk, not the walnut side table", Self.good.lines[1]])
+        #expect(Self.problems(text, request) == [.invented(.option)])
+    }
+
+    @Test("The text's shape: a title, and one to four lines")
+    func shape() {
+        #expect(Self.problems(Wording(title: " ", lines: Self.good.lines)).contains(.shape(.noTitle)))
+        #expect(Self.problems(Wording(title: Self.good.title, lines: [])).contains(.shape(.noLines)))
+        let five = Wording(title: "Quillmoor Auctions", lines: ["Lot 14", "Walnut writing desk", "Up to $60.00", "Closes Friday, December 18 at 6:00 PM", "Thanks"])
+        #expect(Self.problems(five) == [.shape(.tooManyLines)])
+    }
+
+    @Test("The site is a fact unless another fact already shows it")
+    func site() {
+        let named = WordingRequest(moment: .done, site: "Quillmoor Auctions", facts: [Self.rendering.words("Seller", "Quillmoor Auctions", kind: .party)])
+        #expect(named.checked.count == 1)
+        #expect(Self.request.checked.count == 5 && Self.request.checked[0].shown == "Quillmoor Auctions")
+    }
+
+    // MARK: - What's shown
+
+    @Test("A text that fails the check is never shown: the fallback's label and value lines are")
+    func fallback() async {
+        let failing = ScriptedWording { _ in Wording(title: "Bid up to $65.00 on lot 14 at Quillmoor Auctions?", lines: Self.good.lines) }
+        let worded = await PhoneWords.word(Self.request, writer: failing, fallbackTitle: "Approve this?", locale: Self.locale)
+        #expect(worded.source == .failedCheck)
+        #expect(worded.wording == Wording(title: "Approve this?", lines: [
+            "Quillmoor Auctions", "Lot: 14", "Item: Walnut writing desk", "Maximum bid: $60.00",
+            "Closes: \(Self.rendering.time(Self.closes)[0])",
+        ]))
+        #expect(worded.problems.contains(.notShown(fact: 3)))
+
+        let passing = ScriptedWording { _ in Self.good }
+        let shown = await PhoneWords.word(Self.request, writer: passing, fallbackTitle: "Approve this?", locale: Self.locale)
+        #expect(shown.source == .written && shown.wording == Self.good)
+
+        let none = await PhoneWords.word(Self.request, writer: nil, fallbackTitle: "Approve this?", locale: Self.locale)
+        #expect(none.source == .noWriter && none.wording.lines.count == 5)
+        let broken = ScriptedWording { _ in nil }
+        #expect(await PhoneWords.word(Self.request, writer: broken, fallbackTitle: "Approve this?", locale: Self.locale).source == .noWriter)
+    }
+}

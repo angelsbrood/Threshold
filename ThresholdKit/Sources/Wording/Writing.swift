@@ -1,0 +1,127 @@
+import Foundation
+
+/// What the phone asks a writer for (milestone 9, C1): the moment, the site, its facts. The
+/// same request words the release sheet and Siri's dialog (Siri reads the sheet's text), the
+/// card, and a stopped task's line.
+public struct WordingRequest: Sendable, Equatable {
+    public enum Moment: String, Sendable, Codable, CaseIterable {
+        /// Before Face ID: the release sheet, and Siri's dialog.
+        case approve
+        /// After it happened: the card.
+        case done
+        /// Something found out, with nothing committed: an answer's card.
+        case found
+        /// A task that stopped before anything happened, and why.
+        case stopped
+    }
+
+    public var moment: Moment
+    /// The site's name, as its record holds it, shown once like any fact. Nil when the
+    /// moment names no site.
+    public var site: String?
+    /// The site's own words for what's being done ("Place bid"), a hint for the writer; never a
+    /// fact, and free to show.
+    public var action: String?
+    public var facts: [ShownFact]
+    /// Names or options the phone holds that aren't facts (a choice's other rows): none may show.
+    public var others: [String]
+    /// Why a stopped task stopped, in the phone's fixed words for the rule's relation ("It was more
+    /// than you allowed."): a hint for the writer, free to show, never a value.
+    public var reason: String?
+
+    public init(moment: Moment, site: String?, action: String? = nil, facts: [ShownFact], others: [String] = [], reason: String? = nil) {
+        self.moment = moment
+        self.site = site
+        self.action = action
+        self.facts = facts
+        self.others = others
+        self.reason = reason
+    }
+
+    /// The facts the check holds the text to: the site first, unless a fact already shows it.
+    public var checked: [ShownFact] {
+        guard let site = site?.trimmingCharacters(in: .whitespacesAndNewlines), !site.isEmpty,
+              !facts.contains(where: { $0.renderings.contains { WordingCheck.normalized($0).lowercased() == WordingCheck.normalized(site).lowercased() } })
+        else { return facts }
+        return [ShownFact(label: "", kind: .party, renderings: [site])] + facts
+    }
+
+    /// Words free to show that aren't facts.
+    public var allowed: [String] { [action, reason].compactMap { $0 } }
+}
+
+/// Something that writes the phone's text: Apple's on-device model (`ModelWording`), or a
+/// stand-in in tests.
+public protocol WordingWriter: Sendable {
+    /// Nil when it can write; else why not, in a few words.
+    func unavailable() async -> String?
+    func write(_ request: WordingRequest, locale: Locale) async throws -> Wording
+}
+
+/// The phone's text for one moment, as shown: the writer's when it passes the check, else the
+/// fallback's "label: value" lines (milestone 9, C1).
+public struct Worded: Sendable, Equatable {
+    public enum Source: String, Sendable, Codable {
+        /// The writer's text, which passed the check.
+        case written
+        /// The fallback: the writer's text failed the check.
+        case failedCheck
+        /// The fallback: no writer, or it couldn't write (unavailable, or an error).
+        case noWriter
+    }
+
+    public var wording: Wording
+    public var source: Source
+    /// Why the writer's text wasn't shown: the check's problems. Empty when it was, or when
+    /// there was none to check.
+    public var problems: [WordingCheck.Problem]
+    /// The writer's own text, kept only for a measure on the Mac (`keepRejected`); never shown.
+    public var rejected: Wording?
+    public var seconds: Double
+}
+
+public enum PhoneWords {
+    /// `request`'s text: `writer`'s, checked; or the fallback, titled `fallbackTitle`, with
+    /// every fact as "label: value". A text that fails the check never comes back as shown.
+    public static func word(_ request: WordingRequest, writer: (any WordingWriter)?, fallbackTitle: String,
+                            locale: Locale = .current, keepRejected: Bool = false) async -> Worded {
+        let start = ContinuousClock.now
+        func seconds() -> Double {
+            let elapsed = ContinuousClock.now - start
+            return Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+        }
+        let facts = request.checked
+        let fallback = Wording.fallback(title: fallbackTitle, facts: facts)
+        guard let writer, await writer.unavailable() == nil,
+              let written = try? await writer.write(request, locale: locale) else {
+            return Worded(wording: fallback, source: .noWriter, problems: [], rejected: nil, seconds: seconds())
+        }
+        let problems = WordingCheck.problems(written, facts: facts, allowed: request.allowed, others: request.others, locale: locale)
+        guard problems.isEmpty else {
+            return Worded(wording: fallback, source: .failedCheck, problems: problems, rejected: keepRejected ? written : nil, seconds: seconds())
+        }
+        let trimmed = Wording(title: written.title.trimmingCharacters(in: .whitespacesAndNewlines),
+                              lines: written.lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+        return Worded(wording: trimmed, source: .written, problems: [], rejected: nil, seconds: seconds())
+    }
+}
+
+/// A writer written down, for tests: it returns what it's given, or what its closure makes.
+public struct ScriptedWording: WordingWriter {
+    private let make: @Sendable (WordingRequest) -> Wording?
+
+    public init(_ make: @escaping @Sendable (WordingRequest) -> Wording?) {
+        self.make = make
+    }
+
+    public func unavailable() async -> String? { nil }
+
+    public func write(_ request: WordingRequest, locale: Locale) async throws -> Wording {
+        guard let wording = make(request) else { throw ScriptedWordingError.none }
+        return wording
+    }
+}
+
+enum ScriptedWordingError: Error {
+    case none
+}
