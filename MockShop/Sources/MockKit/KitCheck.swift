@@ -193,7 +193,14 @@ extension KitSpec {
         for variant in variants {
             let roles = [variant.failure != nil, variant.overAsk != nil, variant.notice != nil, variant.swap != nil].filter { $0 }.count
             check(roles == 1, "the variant \(variant.name) must do one thing: a failure, an over-ask, a notice or a swap")
-            if let swap = variant.swap {
+            if let swap = variant.swap, let entered = swap.entered {
+                // An entered fact held at another value: any site's, by its record's label, alone.
+                check(enteredLabels.contains(entered), "the variant \(variant.name)'s \(entered) isn't a fact the site's record holds as entered")
+                check(swap.holds != nil, "the variant \(variant.name) names no value for \(entered) to hold")
+                check([swap.item, swap.service, swap.time].allSatisfy { $0 == nil } && swap.more == nil,
+                      "the variant \(variant.name) swaps an entered fact and something else")
+            } else if let swap = variant.swap {
+                check(swap.holds == nil, "the variant \(variant.name) holds a value for no entered fact")
                 check([swap.item, swap.service, swap.time].contains { $0 != nil } || swap.more != nil, "the variant \(variant.name) swaps nothing")
                 check(swap.more.map { $0 >= 1 } ?? true, "the variant \(variant.name) adds no unit")
                 check(swap.item.map { item($0) != nil } ?? true, "the variant \(variant.name) swaps in an item the site hasn't")

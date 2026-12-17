@@ -261,7 +261,20 @@
     ],
     "party": "Quillmoor Auctions",
     "tagline": "Timed online auctions every week",
-    "variants": []
+    "variants": [
+      {
+        "name": "held-higher",
+        "swap": {
+          "entered": "Maximum bid",
+          "holds": {
+            "money": {
+              "currency": "USD",
+              "minorUnits": 60000
+            }
+          }
+        }
+      }
+    ]
   },
   "source": "seed",
   "split": "dev",

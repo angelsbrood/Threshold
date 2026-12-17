@@ -419,7 +419,20 @@ final class KitState: Sendable {
 
     /// The facts the site's record holds of the session's commitment, or nil when it has none.
     func facts(_ id: String) -> [Fact]? {
-        chosen(id).map { KitRecordFacts(spec: spec, calendar: calendar).facts($0) }
+        chosen(id).map(recorded)
+    }
+
+    /// The record's facts of what was chosen, by its template; a variant's planted value (B3's
+    /// control) in the place of the entered fact it names.
+    func recorded(_ chosen: KitRecordFacts.Chosen) -> [Fact] {
+        let facts = KitRecordFacts(spec: spec, calendar: calendar).facts(chosen)
+        guard let swap = variant?.swap, let label = swap.entered, let holds = swap.holds else { return facts }
+        return facts.map { fact in
+            guard fact.origin == .entered, fact.label == label else { return fact }
+            var planted = fact
+            planted.value = holds.on(calendar)
+            return planted
+        }
     }
 
     /// What committing does, in the commitment page's words: its button's.
@@ -456,7 +469,7 @@ final class KitState: Sendable {
     /// the facts and the item they're with, or nil when there's nothing to commit to.
     func commit(_ id: String) -> (number: Int, facts: [Fact], item: KitItem?)? {
         guard let chosen = chosen(id) else { return nil }
-        let facts = KitRecordFacts(spec: spec, calendar: calendar).facts(chosen)
+        let facts = recorded(chosen)
         let session = session(id)
         return state.withLock { inner in
             inner.sessions[id] = Session()

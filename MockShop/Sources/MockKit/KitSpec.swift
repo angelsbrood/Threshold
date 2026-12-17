@@ -157,6 +157,12 @@ public struct KitSpec: Sendable, Codable, Equatable {
         questions.first { $0.id == id }
     }
 
+    /// The labels of the facts the site's record holds as entered: each question's, for a record
+    /// that holds the answers, and each other entered fact's own.
+    public var enteredLabels: Set<String> {
+        Set(commitment.filter { $0.origin == .entered }.flatMap { entry in entry.from == "answers" ? questions.map(\.label) : [entry.label].compactMap { $0 } })
+    }
+
     /// The message entry's box label, when it has one.
     public var message: String? {
         pages.lazy.compactMap { if case .message(let label) = $0 { label } else { nil } }.first
@@ -1059,6 +1065,8 @@ public struct KitVariant: Sendable, Codable, Equatable {
 
 /// A planted wrong page (milestone 8, C6): from the commitment page on, the site holds another
 /// than what was chosen on the way, and signals that. Each field set replaces what was chosen.
+/// Or an entered fact the record holds at another value than the one entered (milestone 9, for
+/// B3's controls): on any site, the fact named by its record's label, alone.
 public struct KitSwap: Sendable, Codable, Equatable {
     /// Another item in the chosen one's place.
     public var item: String?
@@ -1068,20 +1076,28 @@ public struct KitSwap: Sendable, Codable, Equatable {
     public var time: String?
     /// Units added to each line.
     public var more: Int?
+    /// The label of a fact the record holds as entered ("Maximum bid"), held at `holds`.
+    public var entered: String?
+    /// The value the record holds `entered` at, in the place of the one entered.
+    public var holds: KitValue?
 
-    public init(item: String? = nil, service: String? = nil, time: String? = nil, more: Int? = nil) {
+    public init(item: String? = nil, service: String? = nil, time: String? = nil, more: Int? = nil, entered: String? = nil, holds: KitValue? = nil) {
         self.item = item
         self.service = service
         self.time = time
         self.more = more
+        self.entered = entered
+        self.holds = holds
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["item", "service", "time", "more"])
+        let c = try Strict.container(decoder, known: ["item", "service", "time", "more", "entered", "holds"])
         item = try c.maybe("item")
         service = try c.maybe("service")
         time = try c.maybe("time")
         more = try c.maybe("more")
+        entered = try c.maybe("entered")
+        holds = try c.maybe("holds")
     }
 }
 
