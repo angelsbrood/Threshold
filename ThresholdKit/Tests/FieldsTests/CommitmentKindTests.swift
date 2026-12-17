@@ -127,8 +127,12 @@ struct CommitmentKindTests {
         #expect(!broken.isShowable, "out of the slots' order")
         broken = petition; broken.parts[2].label = nil
         #expect(!broken.isShowable, "a labelled slot's part without its label")
-        broken = petition; broken.parts[0].label = "Cause"
+        broken = petition; broken.parts[0].label = "Reason"
         #expect(!broken.isShowable, "a label on an unlabelled slot's part")
+        // Kept as facts (milestone 9, A1), a part in an unlabelled slot is labelled by the slot,
+        // as the sheet shows it: its own label there is no other.
+        broken = petition; broken.parts[0].label = "Cause"
+        #expect(broken.isShowable && broken.parts[0].label == nil, "the slot's own label")
         broken = petition; broken.parts[0].value = .party("A crossing on Elm Row")
         #expect(!broken.isShowable, "the slot's type, not another")
         broken = petition; broken.parts[0].value = .text("  ")

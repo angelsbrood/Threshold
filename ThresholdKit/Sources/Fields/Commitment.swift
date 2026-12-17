@@ -7,11 +7,11 @@ import Foundation
 /// (`ReleaseProof`), so the Mac takes a release only for the commitment the phone showed. None
 /// of it is a value of the person's.
 ///
-/// Since milestone 7, B4, a commitment is its kind's id and its parts, each a role and a typed
-/// value (text, a time, money, a count, a party, a reference, a line). Its kind's descriptor
-/// (`CommitmentKind`) says which parts it holds and how each is shown; nothing else switches on
-/// the kind. `lines`, `when`, `at`, `to`, `text` and `total` read and write the parts of those
-/// roles, as the three first kinds hold them.
+/// Since milestone 9, A1, a commitment is the site's facts (`Fact`), each a label, a typed value
+/// and an origin. Until A5 it also keeps the kind a kind path made it as (milestone 7, B4), and
+/// its parts, each a role and a typed value, are its facts read through that kind's descriptor
+/// (`CommitmentKind`, `CommitmentParts`); `lines`, `when`, `at`, `to`, `text` and `total` read and
+/// write the parts of those roles, as the three first kinds hold them.
 public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible {
     /// A kind of commitment, by its descriptor's id (B4): data, not a closed list. Any id
     /// decodes; only a registered kind's commitment is showable (`isShowable`), so the phone
@@ -239,14 +239,23 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         }
     }
 
+    /// The kind a kind path made it as. Transitional (milestone 9, A1 to A5): it says how the
+    /// facts read as parts.
     public var kind: Kind
-    /// In the order the endpoint gave them, which is the order the sheet shows and the release
-    /// signs.
-    public var parts: [Part]
+    /// The site's facts, in the site's order (milestone 9, A1): the one stored truth, which the
+    /// sheet shows and the release signs.
+    public var facts: [Fact]
+
+    /// Its parts, in the order the endpoint gave them: the facts read through the kind
+    /// (`CommitmentParts`, transitional); setting them rewrites the facts.
+    public var parts: [Part] {
+        get { CommitmentParts.parts(facts, kind: kind) }
+        set { facts = CommitmentParts.facts(newValue, kind: kind) }
+    }
 
     public init(kind: Kind, parts: [Part]) {
         self.kind = kind
-        self.parts = parts
+        facts = CommitmentParts.facts(parts, kind: kind)
     }
 
     /// The first kinds' commitment, its parts in their roles' order: lines, time, place,

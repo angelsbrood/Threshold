@@ -216,16 +216,18 @@ struct ReleaseProofTests {
     }
 
     /// One part of each type, pinned: a label after its role, the type's byte, then its value. A
-    /// count and a reference, which the first kinds hold none of, sign as the rest do.
+    /// count and a reference, which the first kinds hold none of, sign as the rest do. A label
+    /// and a line are in roles whose slots take them (a form's answer, an order's line), since a
+    /// commitment keeps its parts as facts (milestone 9, A1).
     @Test func eachPartTypesBytes() {
-        func part(_ part: Commitment.Part) -> [UInt8] {
-            Array(Self.tail(Commitment(kind: "k", parts: [part])).dropFirst(4 + 1 + 4))
+        func part(_ part: Commitment.Part, kind: Commitment.Kind = "k") -> [UInt8] {
+            Array(Self.tail(Commitment(kind: kind, parts: [part])).dropFirst(4 + kind.rawValue.utf8.count + 4))
         }
         func words(_ text: String) -> [UInt8] { [0, 0, 0, UInt8(text.utf8.count)] + Array(text.utf8) }
         func int64(_ value: Int64) -> [UInt8] { withUnsafeBytes(of: value.bigEndian) { Array($0) } }
         let role: [UInt8] = words("r") + [0]
         #expect(part(.init("r", .text("Hi"))) == role + [1] + words("Hi"))
-        #expect(part(.init("r", .text("Hi"), label: "Q")) == words("r") + [1] + words("Q") + [1] + words("Hi"))
+        #expect(part(.init(Commitment.Role.answer, .text("Hi"), label: "Q"), kind: .form) == words("answer") + [1] + words("Q") + [1] + words("Hi"))
         let time = DateInterval(start: Date(timeIntervalSince1970: 1), end: Date(timeIntervalSince1970: 2))
         #expect(part(.init("r", .time(time))) == role + [2] + int64(1000) + int64(2000))
         #expect(part(.init("r", .money(Commitment.Total(minorUnits: 258, currency: "EUR")))) == role + [3] + int64(258) + words("EUR"))
@@ -234,7 +236,7 @@ struct ReleaseProofTests {
         #expect(part(.init("r", .party("Ash"))) == role + [5] + words("Ash"))
         #expect(part(.init("r", .reference("B-7"))) == role + [6] + words("B-7"))
         let cap: [UInt8] = words("Cap") + [0] + [1] + int64(3) + [0]
-        #expect(part(.init("r", .line(Commitment.Line(what: "Cap", quantity: 3)))) == role + [7] + cap)
+        #expect(part(.init(Commitment.Role.line, .line(Commitment.Line(what: "Cap", quantity: 3))), kind: .order) == words("line") + [0] + [7] + cap)
     }
 
     /// Every part type is signed whole (B4): its value, changed alone; the same words under

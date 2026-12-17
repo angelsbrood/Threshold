@@ -160,6 +160,13 @@ extension Commitment {
     /// action in the review page's words, and its total; then the parts the kind's slots hold,
     /// in their order. `named` is the site's kind added as data, when it names one.
     public init(kit: KitCommitment, as named: Kind? = nil) {
+        let (kind, parts) = Self.parts(kit: kit, as: named)
+        self.init(kind: kind, parts: parts)
+    }
+
+    /// The kind and the parts `init(kit:as:)` keeps as facts (milestone 9, A1: what the round
+    /// trip through facts is checked against).
+    static func parts(kit: KitCommitment, as named: Kind? = nil) -> (Kind, [Part]) {
         let kind = named ?? Commitment.Kind(rawValue: kit.kind.rawValue)
         let total = kit.totalMinor.map { Total(minorUnits: $0, currency: kit.currency) }
         var when: DateInterval?
@@ -179,7 +186,7 @@ extension Commitment {
         named += kit.answers.map { Part(Role.answer, .text($0.value), label: $0.label) }
         if let text = kit.text { named.append(Part(Role.text, .text(text))) }
         if let total { named.append(Part(Role.total, .money(total))) }
-        self.init(kind: kind, parts: slots.flatMap { slot in named.filter { $0.role == slot.role } })
+        return (kind, slots.flatMap { slot in named.filter { $0.role == slot.role } })
     }
 }
 
