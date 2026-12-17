@@ -62,7 +62,7 @@ extension GroundFamily {
             let site = try await KitSite.start(spec: spec, log: log, options: KitSite.Options(reportsLayout: start.reportsLayout, variant: start.variant ?? chosen?.name,
                                                                                              today: start.today ?? Date(), canary: start.pageCanary))
             calendar.set(site.calendar)
-            return GroundEndpoint(site, family: family, signal: { ThresholdSignal(kit: $0, as: kind) }, answer: { site in
+            return GroundEndpoint(site, family: family, signal: { ThresholdSignal(kit: $0, site: spec.name, as: kind) }, answer: { site in
                 site.shown.map { item in
                     Answer(kind: family.kind, host: site.host, subject: item.name,
                            rows: site.stated(item).map { TypedRow(label: $0.label, value: $0.value) })
@@ -159,9 +159,15 @@ extension Commitment.Kind {
 
 extension ThresholdSignal {
     /// A kit site's signal as the threshold: its record's facts, read as `kind`'s parts until A5
-    /// (milestone 9, A2: the site's spec makes them as the kind's parts would).
-    public init(kit signal: KitSignal, as kind: Commitment.Kind) {
-        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: Commitment(kind: kind, facts: signal.facts))
+    /// (milestone 9, A2: the site's spec makes them as the kind's parts would), with the site's
+    /// name, `site` (its spec's), and the act that commits in its button's words, as the signal
+    /// says it (none when the site has no button), so what shows the commitment names the site
+    /// and its act rather than the host.
+    public init(kit signal: KitSignal, site: String, as kind: Commitment.Kind) {
+        var commitment = Commitment(kind: kind, facts: signal.facts)
+        commitment.site = site
+        commitment.action = signal.action.isEmpty ? nil : signal.action
+        self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: commitment)
     }
 }
 

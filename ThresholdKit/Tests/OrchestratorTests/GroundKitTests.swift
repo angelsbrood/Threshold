@@ -142,7 +142,7 @@ struct GroundKitTests {
         let time = try #require(browser.page?.elements(prefix: "time-").first?.attributes["id"]?.dropFirst("time-".count))
         try await browser.open("/time/north-bay/mot/\(time)")
         try await browser.click("choose")
-        let signal = try #require(served.site.loggedSignals.first.map { ThresholdSignal(kit: $0, as: .booking) })
+        let signal = try #require(served.site.loggedSignals.first.map { ThresholdSignal(kit: $0, site: Self.garage.name, as: .booking) })
         #expect(signal.commitment.kind == .booking && signal.commitment.at == "North Bay" && signal.commitment.total?.minorUnits == 5485)
         let (checked, findings) = EndpointLog.check(served.site)
         #expect(checked == 3 && findings.isEmpty, "\(findings)")
@@ -152,6 +152,23 @@ struct GroundKitTests {
                                      body: "item=north-bay&service=mot&start=Ottoline+Quaxby"), at: 0)
         #expect(EndpointLog.check(planted, signal: served.site.firstSignal, host: Self.garage.host, open: served.site.openBeforeTheSignal).findings.count == 1)
         await served.site.stop()
+    }
+
+    @Test("A kit family's signal names the site by its spec's name, not its host, and the act in its button's words, and the hold names them too")
+    @MainActor
+    func signalNamesTheSiteAndItsAct() async throws {
+        let (endpoint, folder) = try await GroundTests.start(try GroundFamily.kit(Self.garage))
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let walker = GroundTests.Walker(endpoint)
+        let week = try await walker.send("GET", "/times/north-bay/mot").page
+        let time = try #require(week.firstMatch(of: /id="time-([^"]+)"/)?.1)
+        try await walker.send("POST", "/choose", ["item": "north-bay", "service": "mot", "start": String(time)])
+        try await GroundTests.until { !endpoint.signals.isEmpty }
+        let signal = try #require(endpoint.signals.first)
+        #expect(signal.commitment.site == "Tidy Garage" && signal.commitment.action == "Confirm booking", "\(signal.commitment)")
+        let held = try #require(endpoint.hold(session: signal.session))
+        #expect(held.site == "Tidy Garage" && held.action == "Confirm booking", "\(held)")
+        await endpoint.stop()
     }
 
     // MARK: An answer (B4)
@@ -240,7 +257,7 @@ struct GroundKitTests {
         let bookedKit = try #require(bookingKit.site.loggedSignals.first)
         // The phone shows its parts (until C2): the same. Its time's zone is the kit's, the room's,
         // where the original's parts make UTC (milestone 9, A2); Darwin names that zone GMT.
-        let (onKit, onOriginal) = (ThresholdSignal(kit: bookedKit, as: .booking).commitment, ThresholdSignal(booking: booked).commitment)
+        let (onKit, onOriginal) = (ThresholdSignal(kit: bookedKit, site: bookingKit.site.spec.name, as: .booking).commitment, ThresholdSignal(booking: booked).commitment)
         #expect(onKit.kind == onOriginal.kind && onKit.parts == onOriginal.parts, "\(onKit) against \(onOriginal)")
 
         // A message: the same words to the same contact.
@@ -253,7 +270,12 @@ struct GroundKitTests {
         }
         let drafted = try #require(messages.core.records.first { $0.kind == .signal }?.signal)
         let draftedKit = try #require(messagesKit.site.loggedSignals.first)
-        #expect(ThresholdSignal(kit: draftedKit, as: .message).commitment == ThresholdSignal(message: drafted).commitment)
+        // The kit's also names the site and its act, which the original's doesn't.
+        func alike(_ kit: Commitment, _ original: Commitment) -> Bool {
+            kit.kind == original.kind && kit.facts == original.facts && kit.made == original.made
+        }
+        let (draftOnKit, draftOnOriginal) = (ThresholdSignal(kit: draftedKit, site: messagesKit.site.spec.name, as: .message).commitment, ThresholdSignal(message: drafted).commitment)
+        #expect(alike(draftOnKit, draftOnOriginal), "\(draftOnKit) against \(draftOnOriginal)")
 
         // An order: two lines, one of them twice.
         let shop = ShopState(log: try ShopLog(url: folder.appending(path: "shop.jsonl")), options: Shop.Options())
@@ -269,7 +291,7 @@ struct GroundKitTests {
         }
         let cart = try #require(shop.log.records.first { $0.kind == .checkoutSignal }?.signal)
         let cartKit = try #require(shopKit.site.loggedSignals.first)
-        #expect(ThresholdSignal(kit: cartKit, as: .order).commitment == ThresholdSignal(shop: cart).commitment,
-                "\(ThresholdSignal(kit: cartKit, as: .order).commitment) against \(ThresholdSignal(shop: cart).commitment)")
+        let (cartOnKit, cartOnOriginal) = (ThresholdSignal(kit: cartKit, site: shopKit.site.spec.name, as: .order).commitment, ThresholdSignal(shop: cart).commitment)
+        #expect(alike(cartOnKit, cartOnOriginal), "\(cartOnKit) against \(cartOnOriginal)")
     }
 }
