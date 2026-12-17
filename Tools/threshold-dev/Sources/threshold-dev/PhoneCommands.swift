@@ -12,7 +12,7 @@ struct PhoneCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "phone",
         abstract: "Checks on the paired iPhone's side, through devicectl.",
-        subcommands: [Scan.self, Cards.self, Sitting.self]
+        subcommands: [Scan.self, Cards.self, Sitting.self, Words.self]
     )
 
     /// The phone's cards.json, pulled from the iPhone (`device`) or a Simulator, read, and the

@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 
 /// A fact as the phone words it (milestone 9, C1): its label, in the site's own words; the
@@ -6,24 +7,10 @@ import Foundation
 /// Everything the phone writes about a task is checked against these (`WordingCheck`): each
 /// fact shown once, in one of its renderings, and nothing else of their kinds. No kind of task
 /// is named here: a fact is a label and a typed value, whatever the site is.
-public struct ShownFact: Sendable, Equatable, Hashable, Codable {
-    /// The closed set of value types a fact may hold (PLAN-M9, "The general shape"; dialect 5's
-    /// thirteen). Labels are open; these aren't.
-    public enum Kind: String, Sendable, Equatable, Hashable, Codable, CaseIterable {
-        case text
-        case number
-        case quantity
-        case money
-        case count
-        case time
-        case date
-        case window
-        case duration
-        case party
-        case reference
-        case yesNo
-        case option
-    }
+public struct ShownFact: Sendable, Equatable, Hashable {
+    /// The value's type: dialect 5's closed thirteen (`Fact.ValueType`). Labels are open; these
+    /// aren't, and the ordered ones (`isOrdered`) are held to the facts' order.
+    public typealias Kind = Fact.ValueType
 
     public var label: String
     public var kind: Kind
@@ -43,16 +30,4 @@ public struct ShownFact: Sendable, Equatable, Hashable, Codable {
 
     /// The canonical rendering: what the model copies and the fallback shows.
     public var shown: String { renderings[0] }
-}
-
-extension ShownFact.Kind {
-    /// A kind whose values compare as more or less (dialect 5's ordered types): two of them in
-    /// one text could trade places and still read well, so the check holds them to their order.
-    public var isOrdered: Bool {
-        switch self {
-        case .number, .quantity, .money, .count, .time, .date, .window, .duration: true
-        case .text, .party, .reference, .yesNo, .option: false
-        }
-    }
-
 }

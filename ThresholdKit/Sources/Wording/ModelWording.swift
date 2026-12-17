@@ -1,28 +1,26 @@
+import Fields
 #if canImport(FoundationModels)
 import Foundation
 import FoundationModels
 
 /// The phone's text written by Apple's on-device model (milestone 9, C1; PLAN-M9 decision 7):
-/// on the iPhone, from the facts it already holds, so no model text crosses the link. Guided
-/// generation gives a title and one to four lines; `PhoneWords` checks them against the facts
-/// and falls back when they don't pass. Measured on the Mac through the same framework with
-/// `threshold-dev phone words`.
+/// on the iPhone, from the facts it already holds, so no model text crosses the link.
+/// `PhoneWords` checks what it writes against the facts and falls back when it doesn't pass.
+/// Measured on the Mac through the same framework with `threshold-dev phone words`.
+///
+/// One slot per fact (P2's escalation, as the plan has it): with a free title and lines, half the
+/// texts named a fact in the title and again in a line (115 of 121 doublings over the
+/// development sites). Now guided generation fills a phrase for each fact, or for each group of
+/// facts (one line of a cart), each holding its values copied, and only then the title, which
+/// names the action and the site; code puts each phrase on a line of its own, at most four, and
+/// leaves out a lone fact's phrase when the title already shows its value.
 public struct ModelWording: WordingWriter {
-    @Generable
-    struct Written {
-        @Guide(description: "The title: what's done and the site, in a few words, with none of the other values.")
-        var title: String
-        @Guide(description: "One to four short lines holding every other value once, each a plain sentence or phrase.", .count(1...4))
-        var lines: [String]
-    }
-
     static let rules = """
         You write the words an iPhone shows a person about something done for them on a website. You get the site and the facts, \
-        each a label and a value. Write a title and one to four short lines, in plain, specific words a person reads at a glance.
-        The title says what's done and names the site, and holds no other value.
-        The lines hold every other value exactly once, copied character for character, with its capitals and punctuation.
-        Write sentences or phrases, not "label: value" pairs, except a yes or no value, which is copied with its label.
-        If two values are of one sort, such as two amounts or two times, keep them in the order given.
+        each a label and a value, and fill in a phrase for each fact, then a title.
+        Each phrase holds its own values exactly once, copied character for character, with their capitals and punctuation, and no other value. \
+        Write each as a short plain phrase a person reads at a glance, not a "label: value" pair, except a yes or no value, which is copied with its label.
+        The title comes last. It says what's done and names the site, and holds none of the values in the phrases.
         Add no other number, amount, time, date, name or place, not even in words.
         Never mention Face ID, the iPhone, the Mac, an assistant or an agent.
 
@@ -30,21 +28,20 @@ public struct ModelWording: WordingWriter {
         Site: Fernleaf Garden Centre
         What it does: Reserve
         Facts:
-        - Plant: Olive tree
-        - Pick up: Saturday, January 9
-        - Deposit: £10.00
+        1. Plant: Olive tree
+        2. Pick up: Saturday, January 9
+        3. Deposit: £10.00
+        Phrases: 1. "Olive tree" 2. "Picked up Saturday, January 9" 3. "A deposit of £10.00"
         Title: Reserve a plant at Fernleaf Garden Centre?
-        Lines: ["Olive tree, picked up Saturday, January 9.", "A deposit of £10.00."]
 
         Example:
         Site: Marlow Rowing Club
         Facts:
-        - Session: Beginners' sculling
-        - Places: 2
-        - Starts: Sunday, March 7 at 8:00 AM
-        - Kit provided: yes
+        1. Session: Beginners' sculling; Places: 2
+        2. Starts: Sunday, March 7 at 8:00 AM
+        3. Kit provided: yes
+        Phrases: 1. "Beginners' sculling, 2 places" 2. "Starts Sunday, March 7 at 8:00 AM" 3. "Kit provided: yes"
         Title: Sign up at Marlow Rowing Club?
-        Lines: ["Beginners' sculling, 2 places.", "Starts Sunday, March 7 at 8:00 AM.", "Kit provided: yes"]
         """
 
     static func moment(_ request: WordingRequest) -> String {
@@ -68,29 +65,84 @@ public struct ModelWording: WordingWriter {
     }
 
     public func write(_ request: WordingRequest, locale: Locale) async throws -> Wording {
+        let slots = Self.slots(request.facts)
         let session = LanguageModelSession(model: .default, instructions: Self.rules + "\n\n" + Self.moment(request))
-        let response = try await session.respond(to: Self.prompt(request), generating: Written.self, options: GenerationOptions(samplingMode: .greedy))
-        return Wording(title: response.content.title, lines: response.content.lines)
+        let schema = try GenerationSchema(root: Self.schema(slots, request: request), dependencies: [])
+        let response = try await session.respond(to: Self.prompt(request, slots: slots), schema: schema, options: GenerationOptions(samplingMode: .greedy))
+        let phrases = try slots.indices.map { try response.content.value(String.self, forProperty: Self.slotName($0)) }
+        let title = try response.content.value(String.self, forProperty: "title")
+        return Wording(title: title, lines: Self.lines(Self.composed(phrases, slots: slots, title: title, request: request, locale: locale)))
+    }
+
+    /// The phrases the lines hold: each slot's, but a lone fact's when the title already shows
+    /// its value, as the check finds it there among all the facts it checks (the site's name
+    /// included), so it isn't shown twice. The model wrote every word; code only leaves a phrase
+    /// out, and the whole text is checked after.
+    static func composed(_ phrases: [String], slots: [[ShownFact]], title: String, request: WordingRequest, locale: Locale) -> [String] {
+        let checked = request.checked
+        let first = checked.count - request.facts.count
+        let missing = WordingCheck.problems(Wording(title: title, lines: []), facts: checked, allowed: request.allowed, others: request.others, locale: locale)
+        let notInTitle = Set(missing.compactMap { if case .notShown(let fact) = $0 { fact } else { nil } })
+        var fact = first
+        return zip(phrases, slots).compactMap { phrase, slot in
+            defer { fact += slot.count }
+            return slot.count == 1 && !notInTitle.contains(fact) ? nil : phrase
+        }
+    }
+
+    /// The facts in slots, in order: a group's facts share one (a line of a cart), any other fact
+    /// has its own.
+    static func slots(_ facts: [ShownFact]) -> [[ShownFact]] {
+        var slots: [[ShownFact]] = []
+        for fact in facts {
+            if let group = fact.group, let last = slots.last?.last, last.group == group {
+                slots[slots.count - 1].append(fact)
+            } else {
+                slots.append([fact])
+            }
+        }
+        return slots
+    }
+
+    static func slotName(_ index: Int) -> String { "fact\(index + 1)" }
+
+    /// A slot's facts as the model reads them: "Label: value", or a yes or no with its label.
+    static func listed(_ slot: [ShownFact]) -> String {
+        slot.map { $0.label.isEmpty ? $0.shown : "\($0.label): \($0.shown)" }.joined(separator: "; ")
+    }
+
+    /// The phrases first, one per slot, each guided to hold its slot's values; the title last.
+    static func schema(_ slots: [[ShownFact]], request: WordingRequest) -> DynamicGenerationSchema {
+        let phrases = slots.enumerated().map { index, slot in
+            DynamicGenerationSchema.Property(
+                name: slotName(index),
+                description: "A short phrase holding \(slot.map { "\"\($0.shown)\"" }.joined(separator: " and ")) exactly as written, and no other value. \(listed(slot))",
+                schema: DynamicGenerationSchema(type: String.self))
+        }
+        let title = DynamicGenerationSchema.Property(
+            name: "title",
+            description: "The title: what's done\(request.site.map { " at \($0)" } ?? ""), in a few words, with none of the values in the phrases.",
+            schema: DynamicGenerationSchema(type: String.self))
+        return DynamicGenerationSchema(name: "PhoneText", properties: phrases + [title])
+    }
+
+    /// The phrases as lines: each its own, and past four, the rest joined to the fourth as
+    /// sentences, so a capital after a full stop still starts one.
+    static func lines(_ phrases: [String]) -> [String] {
+        let trimmed = phrases.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard trimmed.count > WordingCheck.maxLines else { return trimmed }
+        func sentence(_ phrase: String) -> String { phrase.last.map { ".!?".contains($0) } == true ? phrase : phrase + "." }
+        return Array(trimmed.prefix(WordingCheck.maxLines - 1)) + [trimmed.dropFirst(WordingCheck.maxLines - 1).map(sentence).joined(separator: " ")]
     }
 
     /// The facts as the model reads them: the site, the action when the site names one, then
-    /// each fact's label and canonical rendering, a line each, or a line for each group's facts
-    /// (one line of a cart).
-    static func prompt(_ request: WordingRequest) -> String {
+    /// each slot's facts, numbered as the phrases are.
+    static func prompt(_ request: WordingRequest, slots: [[ShownFact]]) -> String {
         var lines: [String] = []
         if let site = request.site { lines.append("Site: \(site)") }
         if let action = request.action { lines.append("What it does: \(action)") }
         lines.append("Facts:")
-        var index = 0
-        let facts = request.facts
-        while index < facts.count {
-            var end = index + 1
-            if let group = facts[index].group {
-                while end < facts.count, facts[end].group == group { end += 1 }
-            }
-            lines.append("- " + facts[index..<end].map { $0.kind == .yesNo || $0.label.isEmpty ? $0.shown : "\($0.label): \($0.shown)" }.joined(separator: "; "))
-            index = end
-        }
+        for (index, slot) in slots.enumerated() { lines.append("\(index + 1). \(listed(slot))") }
         return lines.joined(separator: "\n")
     }
 }

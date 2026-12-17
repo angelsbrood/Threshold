@@ -180,9 +180,9 @@ let package = Package(
         .target(name: "Outlined", dependencies: ["Outline", "Loop", "CleanRoom", "Envelope", "Fields"]),
         // The phone's words about a task (milestone 9, C1): each fact's canonical renderings, the
         // check that a text shows every fact once and invents nothing, the "label: value" fallback,
-        // and the writer on Apple's on-device model. Foundation, NaturalLanguage and
+        // and the writer on Apple's on-device model. Fields, Foundation, NaturalLanguage and
         // FoundationModels only, so the iPhone app builds it and threshold-dev measures it.
-        .target(name: "Wording"),
+        .target(name: "Wording", dependencies: ["Fields"]),
 
         // Tests that need no VM. Run with: swift test --package-path ThresholdKit --scratch-path ~/Library/Caches/threshold-spm/ThresholdKit
         .testTarget(name: "CleanRoomTests", dependencies: ["CleanRoom", "Scanning"]),
@@ -208,7 +208,7 @@ let package = Package(
         .testTarget(name: "StatsTests", dependencies: ["Stats"]),
         .testTarget(name: "OutlineTests", dependencies: ["Outline"]),
         .testTarget(name: "OutlinedTests", dependencies: ["Outlined", "Outline", "Loop", "Envelope"]),
-        .testTarget(name: "WordingTests", dependencies: ["Wording"]),
+        .testTarget(name: "WordingTests", dependencies: ["Wording", "Fields"]),
         .testTarget(name: "BenchTests", dependencies: ["Bench", "Local", "Providers", "Household", "Fields", "Stats", "Orchestrator",
                                                        .product(name: "MockShop", package: "MockShop"),
                                                        .product(name: "MockBooking", package: "MockShop"), .product(name: "MockMessages", package: "MockShop"),

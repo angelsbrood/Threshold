@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Testing
 @testable import Wording
@@ -182,5 +183,47 @@ struct WordingCheckTests {
         #expect(none.source == .noWriter && none.wording.lines.count == 5)
         let broken = ScriptedWording { _ in nil }
         #expect(await PhoneWords.word(Self.request, writer: broken, fallbackTitle: "Approve this?", locale: Self.locale).source == .noWriter)
+    }
+
+    /// One fact of each of dialect 5's thirteen types, as a commitment keeps them.
+    static var facts: [Fact] {
+        [
+            Fact("Lot", .text("Walnut writing desk"), origin: .chosen),
+            Fact("Rating", .number(Decimal(string: "4.5")!), origin: .site),
+            Fact("Weight", .quantity(Decimal(string: "2.5")!, unit: "kg"), origin: .site),
+            Fact("Maximum bid", .money(Money(minorUnits: 6000, currency: "USD")), origin: .entered),
+            Fact("Quantity", .count(2), origin: .entered, group: 1),
+            Fact("Closes", .time(closes, zone: "America/New_York"), origin: .site),
+            Fact("Day", .date(CalendarDay("2026-12-17")!), origin: .chosen),
+            Fact("When", .window(from: closes, to: closes.addingTimeInterval(1800), zone: "America/New_York"), origin: .chosen),
+            Fact("Length", .duration(seconds: 1800), origin: .site),
+            Fact("To", .party("Ash"), origin: .chosen),
+            Fact("Reference", .reference("B-7"), origin: .entered),
+            Fact("Gift wrap", .yesNo(false), origin: .chosen),
+            Fact("Ticket", .option("Adult"), origin: .picked, group: 1),
+        ]
+    }
+
+    @Test("Each of the thirteen value types renders as its own builder does, keeping its label, type and group")
+    func everyTypeRenders() {
+        let shown = Self.rendering.shown(Self.facts)
+        #expect(Set(shown.map(\.kind)) == Set(Fact.ValueType.allCases))
+        for (fact, shown) in zip(Self.facts, shown) {
+            #expect(shown.label == fact.label && shown.kind == fact.value.type && shown.group == fact.group)
+        }
+        let r = Self.rendering
+        #expect(shown[0].renderings == r.words("Lot", "Walnut writing desk").renderings)
+        #expect(shown[3].renderings == r.money(minorUnits: 6000, currency: "USD"))
+        #expect(shown[4].renderings == r.count(2))
+        #expect(shown[5].renderings == r.time(Self.closes))
+        #expect(shown[6].renderings == r.date(year: 2026, month: 12, day: 17))
+        #expect(shown[7].renderings == r.window(from: Self.closes, to: Self.closes.addingTimeInterval(1800)))
+        #expect(shown[8].renderings == r.duration(seconds: 1800))
+        // A time in another zone than the phone's names its zone.
+        let london = r.shown(Fact("Closes", .time(Self.closes, zone: "Europe/London"), origin: .site))
+        #expect(london.renderings == r.time(Self.closes, zone: TimeZone(identifier: "Europe/London")))
+        #expect(london.renderings != r.time(Self.closes))
+        // The ordered types are dialect 5's: a window isn't one.
+        #expect(Fact.ValueType.allCases.filter(\.isOrdered) == [.number, .quantity, .money, .count, .time, .date, .duration])
     }
 }
