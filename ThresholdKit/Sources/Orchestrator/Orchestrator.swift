@@ -816,7 +816,10 @@ public enum Orchestrator {
                         releaseStillReferenced: handoff?.releaseStillReferenced ?? false, claude: claudes.isEmpty ? nil : claudes.flatMap(\.records),
                         startedAt: startedAt, listener: listener, listenerOnLAN: lan != nil, servesTheLink: options.servesTheLink, linkLog: options.linkLog,
                         brief: brief, judgment: judgment, draw: draw, route: route, agents: agents, edges: edges, screen: runScreen,
-                        pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal), catalog: family.catalog, outline: outline,
+                        pages: EndpointLog.pages(endpoint.requests, signal: endpoint.firstSignal,
+                                                 signInPosts: EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host,
+                                                                                      open: endpoint.open, signIns: signIn?.approvals.count ?? 0)),
+                        catalog: family.catalog, outline: outline,
                         chooser: chooser, signIn: signIn, showtimes: showtimes?.asked.first ?? []
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.

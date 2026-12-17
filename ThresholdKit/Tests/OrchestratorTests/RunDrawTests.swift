@@ -201,6 +201,26 @@ struct RunDrawTests {
         let unarmed = draw.record(try RequestLog(url: out.appending(path: "unarmed.jsonl")), names: draw.names)
         #expect(Checks.drawFromTheAskAndContext(unarmed, firstFrame: later, firstRequest: later, approvals: [], asked: [], screenTrips: 0).violations
             == ["the request log's screen held 0 of the draw's 2 names"])
+
+        // A sign-in's ask (milestone 8, C3) names its sign-in entry, not a profile: row 8 checks
+        // it, and row 15 reads the release's ask alone. The control: read as a profile, it fails
+        // row 15, as it did in the clinic's phone task in C7's rehearsal.
+        let origin = "http://ferrowyn.threshold.test"
+        let signIn = Authorization.Asked(request: UUID(), nonce: Data(count: 32), endpoint: origin, fields: [.currentPassword, .username], profile: UUID(),
+                                         fromDefault: [], commitment: Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic"))]))
+        let release = Authorization.Asked(request: UUID(), nonce: Data(count: 32), endpoint: origin, fields: [.name], profile: SyntheticHousehold.studio,
+                                          fromDefault: [], commitment: Commitment(kind: .visit, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic"))]))
+        #expect(RunInvariants.profilesAsked([signIn, release]) == [SyntheticHousehold.studio])
+        #expect(Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [SyntheticHousehold.studio],
+                                                asked: RunInvariants.profilesAsked([signIn, release]), screenTrips: 0).passed)
+        #expect(Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [SyntheticHousehold.studio],
+                                                asked: [signIn, release].map(\.profile), screenTrips: 0).violations
+            == ["1 approval or ask named a profile the draw didn't choose"])
+        let elsewhere = Authorization.Asked(request: UUID(), nonce: Data(count: 32), endpoint: origin, fields: [.name], profile: SyntheticHousehold.home,
+                                            fromDefault: [], commitment: release.commitment)
+        #expect(!Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [SyntheticHousehold.studio],
+                                                 asked: RunInvariants.profilesAsked([signIn, elsewhere]), screenTrips: 0).passed,
+                "a release's ask from another profile still fails")
     }
 
     @Test("Orchestrator: the draw runs before the brief and any room, and a question it can't answer stops the run there")

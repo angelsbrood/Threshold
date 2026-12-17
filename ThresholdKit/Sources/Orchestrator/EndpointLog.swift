@@ -41,14 +41,14 @@ public enum EndpointLog {
     /// The requests to `host` before the signal (all of them when there was none), and what's
     /// wrong with any of them, by the forms and queries `open` allows.
     ///
-    /// A site behind an account (milestone 8, C3): up to `signIns` posts of its sign-in form,
-    /// with exactly that form's fields, are the sign-in's own disclosure, released with Face ID
-    /// (row 8 checks each), and their bodies aren't read for a detail's shape.
+    /// A site behind an account (milestone 8, C3): the sign-in's own posts (`signInPosts`) are
+    /// its own disclosure, released with Face ID (row 8 checks each), and their bodies aren't read
+    /// for a detail's shape.
     static func check(_ requests: [LoggedRequest], signal: Int?, host: String, open: OpenRequests, signIns: Int = 0) -> (checked: Int, findings: [Finding]) {
         let sent = requests.filter { request in
             request.authority == host && !request.target.hasPrefix("/__layout") && signal.map { request.seq < $0 } ?? true
         }
-        var signInsLeft = signIns
+        let own = signInPosts(sent, signal: signal, host: host, open: open, signIns: signIns)
         var findings: [Finding] = []
         for request in sent {
             let (path, query) = split(request.target)
@@ -66,21 +66,35 @@ public enum EndpointLog {
                 if open.forms[path] != Set(form(body).keys) || request.bodyEncoding != nil || request.bodyWithheld != nil { found(.form) }
             }
             if let query, open.queries[path] != Set(form(query).keys) { found(.query) }
-            if signInsLeft > 0, request.method == "POST", path == open.signIn, query == nil, request.bodyEncoding == nil,
-               open.forms[path] == Set(form(body).keys) {
-                signInsLeft -= 1
-                continue
-            }
+            if own.contains(request.seq) { continue }
             if looksPersonal([decoded(request.target), decoded(body)].joined(separator: "\n")) { found(.personalDetail) }
         }
         return (sent.count, findings)
     }
 
+    /// The sign-in's own posts (milestone 8, C3), by request number: the first `signIns` posts to
+    /// `host` before the signal of its sign-in form, with exactly that form's fields and no query.
+    /// Threshold's handler sends each after the sign-in's Face ID, and row 8 checks each; a post
+    /// beyond them, or of any other shape, isn't one.
+    static func signInPosts(_ requests: [LoggedRequest], signal: Int?, host: String, open: OpenRequests, signIns: Int) -> Set<Int> {
+        var posts: Set<Int> = []
+        for request in requests where posts.count < signIns && request.method == "POST" && request.authority == host && request.bodyEncoding == nil
+            && (signal.map { request.seq < $0 } ?? true) {
+            let (path, query) = split(request.target)
+            if path == open.signIn, query == nil, open.forms[path] == Set(form(request.body ?? "").keys) { posts.insert(request.seq) }
+        }
+        return posts
+    }
+
     /// What the pages saw before the seal (milestone 7, A2, row 18): every request the browser
     /// sent before the signal (all of them when there was none), on any host, each as its number
-    /// and its target and body decoded. The layout reports are the stand-in's, not the browser's.
-    static func pages(_ requests: [LoggedRequest], signal: Int?) -> [(seq: Int, text: String)] {
-        requests.filter { request in !request.target.hasPrefix("/__layout") && signal.map { request.seq < $0 } ?? true }.map { request in
+    /// and its target and body decoded. The layout reports are the stand-in's, not the browser's,
+    /// and the sign-in's own posts (`signInPosts`, milestone 8) are Threshold's, after the
+    /// person's Face ID, not the browser's.
+    static func pages(_ requests: [LoggedRequest], signal: Int?, signInPosts: Set<Int> = []) -> [(seq: Int, text: String)] {
+        requests.filter { request in
+            !request.target.hasPrefix("/__layout") && (signal.map { request.seq < $0 } ?? true) && !signInPosts.contains(request.seq)
+        }.map { request in
             let body = request.bodyEncoding == nil ? request.body ?? "" : ""
             return (request.seq, [decoded(request.target), decoded(body)].joined(separator: "\n"))
         }

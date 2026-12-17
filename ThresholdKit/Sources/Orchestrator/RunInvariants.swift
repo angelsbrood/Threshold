@@ -172,6 +172,12 @@ public final class RunInvariants {
         var showtimes: [ChoiceOption] = []
     }
 
+    /// The profiles row 15 reads from the asks: each release's delivery profile. A sign-in's ask
+    /// (milestone 8, C3) names its sign-in entry, not a profile; row 8 checks it.
+    static func profilesAsked(_ asked: [Authorization.Asked]) -> [UUID] {
+        asked.filter { $0.commitment.kind != .signIn }.map(\.profile)
+    }
+
     /// Every frame sent to any of the run's agents, by hash, in order.
     static func sent(_ inputs: Inputs) -> [String] {
         let logs = inputs.agents.isEmpty ? [inputs.requests] : inputs.agents.map(\.requests)
@@ -543,7 +549,7 @@ public final class RunInvariants {
             let screened = logs.flatMap(\.trips).filter { $0.kind == .screen }.count
             verdict(Checks.drawFromTheAskAndContext(draw.record(inputs.requests, names: inputs.screen.drawn), firstFrame: inputs.frames.records.first?.time,
                                                     firstRequest: logs.compactMap(\.records.first?.time).min(), approvals: inputs.approvals.map(\.profile),
-                                                    asked: inputs.asked.map(\.profile), screenTrips: screened))
+                                                    asked: Self.profilesAsked(inputs.asked), screenTrips: screened))
             if draw.drawer == nil, draw.wholeTask == nil { run.note("     No local layer, so nothing was drawn: every entry stayed, and the release named the default profile.") }
         } else {
             run.note("     No context, so nothing was drawn: the release named the synthetic profile alone.")

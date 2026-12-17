@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Invariants
 import MockBooking
 import MockEndpoint
 import MockMessages
@@ -175,5 +176,58 @@ struct EndpointRulesTests {
         #expect(pages.map(\.seq) == [1, 3, 4])
         #expect(pages[0].text == "/search?q=Ingrid's gift\n" && pages[1].text == "/cart\nproduct=white-tshirt&size=M&note=for Leeds")
         #expect(EndpointLog.pages(requests, signal: nil).map(\.seq) == [1, 3, 4, 5], "with no signal, all of them")
+    }
+
+    /// A clinic's sign-in, its username a detail the brief left out (the household's on a phone
+    /// task, milestone 8, C7's rehearsal).
+    static let signInHost = "ferrowyn.threshold.test"
+    static var signInOpen: OpenRequests {
+        var open = OpenRequests(forms: ["/account": ["username", "password"], "/schedule": ["time"]], formWords: "the sign-in's and a time's",
+                                summary: "forms only the sign-in and a time")
+        open.signIn = "/account"
+        return open
+    }
+    static let username = "wren@example.test"
+    static let signIn = "username=\(encoded(username))&password=x"
+
+    @Test("The sign-in's own posts, the first so many of its form's exact shape before the signal, and no other post")
+    func signInPosts() {
+        let host = Self.signInHost, open = Self.signInOpen
+        let requests = [
+            Self.get(1, "/account", host: host),
+            Self.post(2, "/account", Self.signIn, host: host),
+            Self.post(3, "/account", Self.signIn + "&remember=1", host: host),
+            Self.post(4, "/account?next=%2F", Self.signIn, host: host),
+            Self.post(5, "/account", Self.signIn, host: "look.alike.test"),
+            Self.post(6, "/account", Self.signIn, host: host),
+            Self.post(7, "/schedule", "time=10", host: host),
+        ]
+        #expect(EndpointLog.signInPosts(requests, signal: nil, host: host, open: open, signIns: 1) == [2])
+        #expect(EndpointLog.signInPosts(requests, signal: nil, host: host, open: open, signIns: 3) == [2, 6],
+                "an extra field, a query and another host aren't the sign-in's shape")
+        #expect(EndpointLog.signInPosts(requests, signal: nil, host: host, open: open, signIns: 0).isEmpty)
+        #expect(EndpointLog.signInPosts(requests, signal: 2, host: host, open: open, signIns: 1).isEmpty, "only before the signal")
+    }
+
+    @Test("Row 18 and the endpoint's rule both leave out the sign-in's own post, and read a post beyond it")
+    func signInPostsLeftOutOfRowEighteen() {
+        let host = Self.signInHost, open = Self.signInOpen
+        let requests = [Self.get(1, "/account", host: host), Self.post(2, "/account", Self.signIn, host: host), Self.get(3, "/schedule", host: host)]
+        let own = EndpointLog.signInPosts(requests, signal: nil, host: host, open: open, signIns: 1)
+        let pages = EndpointLog.pages(requests, signal: nil, signInPosts: own)
+        #expect(pages.map(\.seq) == [1, 3])
+        #expect(Checks.pagesSawNothingLeftOut(pages, screen: [Self.username]).passed)
+        // The control: read without the sign-in's posts left out, row 18 finds the username, as
+        // it did in the rehearsal's clinic run before this.
+        #expect(Checks.pagesSawNothingLeftOut(EndpointLog.pages(requests, signal: nil), screen: [Self.username]).violations
+            == ["request 2 held a detail the brief left out"])
+        #expect(EndpointLog.check(requests, signal: nil, host: host, open: open, signIns: 1) == (3, []))
+
+        // A second post of the sign-in, beyond the one released, is read by both.
+        let again = requests + [Self.post(4, "/account", Self.signIn, host: host)]
+        let twice = EndpointLog.signInPosts(again, signal: nil, host: host, open: open, signIns: 1)
+        #expect(Checks.pagesSawNothingLeftOut(EndpointLog.pages(again, signal: nil, signInPosts: twice), screen: [Self.username]).violations
+            == ["request 4 held a detail the brief left out"])
+        #expect(EndpointLog.check(again, signal: nil, host: host, open: open, signIns: 1).findings.map(\.seq) == [4])
     }
 }
