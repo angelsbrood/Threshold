@@ -13,8 +13,9 @@ extension LocalCommand.Eval {
             discussion: """
                 The book is the development kit's sites (Eval/scenarios, the dev split only) and the three originals \
                 (Eval/originals); each ask's label is its own file's site. Eval/dev/route-misfits.json holds asks no site \
-                fits, whose label is none. Each distinct ask and site is routed once, flat: one choice among every site, \
-                by its own description, and none (milestone 9, A3). The report gives exact accuracy, \
+                fits, whose label is none. Each distinct ask and site is routed once, flat, in two passes: the likeliest \
+                few by name and tagline, then one of them by its own description, or none (milestone 9, A3). The report \
+                gives exact accuracy, the right site among the first pass's few, \
                 the chosen site's kind and domain, by kind and domain, asks that name their site apart from those that \
                 don't, none on the misfits, and seconds an ask. --local scripted is the stand-in, a site's name in the \
                 ask, and asks nothing of any model. Never reads Eval/sealed/.
@@ -46,7 +47,7 @@ extension LocalCommand.Eval {
                 let opened = try LocalWire(endpoint: models.endpoint, log: folder.appending(path: "local.jsonl"))
                 wire = opened
                 let key = try LocalKey.login()
-                routers = [("flat", OMLXSiteRouter(models: models, key: key, wire: opened))]
+                routers = [("two passes", OMLXSiteRouter(models: models, key: key, wire: opened))]
             } else {
                 routers = [("name", ScriptedSiteRouter())]
             }
@@ -69,6 +70,7 @@ extension LocalCommand.Eval {
                         line.chosen = route.host
                         line.confidence = route.confidence
                         line.none = route.none
+                        line.kept = route.shortlist
                     } catch {
                         line.error = "\(error)"
                     }
@@ -109,8 +111,13 @@ enum SiteProbe {
         var chosen: String?
         var confidence: Double?
         var none: Double?
+        /// The hosts the first pass kept, when there was one.
+        var kept: [String]?
         var seconds: Double = 0
         var error: String?
+
+        /// Whether the first pass kept the ask's own site; nil for a misfit or one pass.
+        var keptItsSite: Bool? { label.flatMap { label in kept.map { $0.contains(label) } } }
     }
 
     private struct File: Decodable {
@@ -189,6 +196,16 @@ enum SiteProbe {
             text.append("== \(router): \(mine.count) routings, \(errors) errors")
             text.append("   exact site: \(percent(exact(fits), fits.count)); named \(percent(exact(fits.filter(\.named)), fits.filter(\.named).count)), unnamed \(percent(exact(fits.filter { !$0.named }), fits.filter { !$0.named }.count))")
             text.append("   the chosen site's kind right: \(percent(sameKind, fits.count)); its domain right: \(percent(sameDomain, fits.count)); none on an ask a site fits: \(noneOnFits)")
+            // The first pass (milestone 9, A3): its sites hold the ask's own, or the second can't
+            // choose it. Each missed ask by id.
+            let passed = fits.filter { $0.keptItsSite != nil }
+            if !passed.isEmpty {
+                let missed = passed.filter { $0.keptItsSite == false }
+                text.append("   the right site in the first pass's sites: \(percent(passed.count - missed.count, passed.count)); named "
+                            + "\(percent(passed.filter(\.named).filter { $0.keptItsSite == true }.count, passed.filter(\.named).count)), unnamed "
+                            + "\(percent(passed.filter { !$0.named && $0.keptItsSite == true }.count, passed.filter { !$0.named }.count))"
+                            + (missed.isEmpty ? "" : "; missed: " + missed.map(\.id).joined(separator: ", ")))
+            }
             text.append("   misfits routed to none: \(percent(misfits.filter { $0.error == nil && $0.chosen == nil }.count, misfits.count))")
             text.append("   asks their own site lacks (\(lacking.count)): to that site \(lacking.filter { $0.chosen == $0.label }.count), another site \(lacking.filter { $0.chosen != nil && $0.chosen != $0.label }.count), none \(lacking.filter { $0.error == nil && $0.chosen == nil }.count)")
             let seconds = mine.map(\.seconds).sorted()

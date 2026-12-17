@@ -38,6 +38,10 @@ struct SiteRouterTests {
         #expect(Self.book[0].listed == "Studio Fennick, studio-fennick.threshold.test: Cuts and colour. Book a cut, a colour or a trim with one of the studio's stylists.")
         #expect(Self.book.allSatisfy { $0.listed == "\($0.name), \($0.host): \($0.description)" }, "nothing but the name, the host and the site's own words")
         #expect(!RouteSpec.instructions.contains("sells") && !RouteSpec.instructions.contains("books"), "no kind's verbs")
+        #expect(Self.book[0].brief == "Studio Fennick: Cuts and colour" && Self.book.allSatisfy { $0.brief == "\($0.name): \($0.line)" },
+                "the first pass: nothing but the name and the site's own tagline")
+        #expect(!RouteSpec.firstInstructions.contains("sells") && !RouteSpec.firstInstructions.contains("books") && !RouteSpec.firstInstructions.contains("none"),
+                "no kind's verbs, and no none in the first pass")
     }
 
     /// Milestone 9, A3 (after P1's first try): the book comes first and the ask last, so two asks
@@ -84,5 +88,59 @@ struct SiteRouterTests {
         #expect(String(two[other.upperBound...]) == after)
         // The control: the book in another order shares no list with it.
         #expect(!reordered.hasPrefix(String(one[..<ask.lowerBound])))
+    }
+
+    /// Milestone 9, A3 (after P1's timing): a book longer than the first pass keeps goes in two
+    /// requests. The first lists every site by its name and tagline alone, with no none; the
+    /// second lists the likeliest ten by their own descriptions, in the book's order, with none,
+    /// and decides. A book of ten takes the second alone. Offline: canned answers, by request.
+    @Test func aLongBookGoesInTwoPassesTheFirstByNameAndTaglineWithNoNone() async throws {
+        let book = (1...14).map { n in
+            SiteDescriptor(host: "site-\(n).threshold.test", name: "Site \(n)", kind: "k", domain: "d", line: "Things of kind \(n)",
+                           description: "Things of kind \(n). Does the \(n)th thing.")
+        }
+        let bodies = Mutex<[String]>([])
+        let transport: LocalWire.Transport = { request in
+            let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+            bodies.withLock { $0.append(body) }
+            var ids: [String] = []
+            for match in body.matches(of: /s\d{3}/) where !ids.contains(String(match.0)) { ids.append(String(match.0)) }
+            // The first pass: the even sites likelier than the odd, the later even likelier, the
+            // earlier odd likelier, so its ten are 1, 3, 5 and every even one. The second: the
+            // last listed likeliest, then none.
+            var probabilities: [String: Double] = [:]
+            if body.contains(RouteSpec.firstQuestion) {
+                for (index, id) in ids.enumerated() { probabilities[id] = (index + 1) % 2 == 0 ? 0.05 + Double(index) * 0.001 : 0.01 - Double(index) * 0.0001 }
+            } else {
+                for (index, id) in ids.enumerated() { probabilities[id] = index == ids.count - 1 ? 0.72 : 0.02 }
+                probabilities["none"] = 0.1
+            }
+            let answer: [String: Any] = ["model": "clef-oQ4e", "answers": ["site": ["type": "choice", "choice": ids.last ?? "none", "confidence": 0.72,
+                                                                                   "probabilities": probabilities]]]
+            return (try JSONSerialization.data(withJSONObject: answer), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "SiteRouterTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let models = OMLXModels()
+        let wire = try LocalWire(endpoint: models.endpoint, log: folder.appending(path: "local.jsonl"), transport: transport)
+        defer { wire.close() }
+        let router = OMLXSiteRouter(models: models, key: "k", wire: wire)
+        let route = try await router.route(ask: "Do the 14th thing.", book: book)
+        let kept = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14].map { book[$0 - 1] }
+        #expect(route.shortlist == kept.map(\.host) && route.host == "site-14.threshold.test" && route.none == 0.1, "\(route)")
+        let sent = bodies.withLock { $0 }
+        try #require(sent.count == 2)
+        let (first, second) = (sent[0], sent[1])
+        // The first: every site by name and tagline, nothing of its description's own and no address, and no none.
+        let ids = OMLXSiteRouter.ids(14)
+        #expect(first.contains(OMLXSiteRouter.firstText(ask: "Do the 14th thing.", ids: ids, book: book).replacingOccurrences(of: "\n", with: "\\n")))
+        #expect(!first.contains("Does the") && !first.contains("threshold.test") && !first.contains(RouteSpec.none))
+        // The second: the ten by their own descriptions, in the book's order, and none.
+        #expect(second.contains(OMLXSiteRouter.text(ask: "Do the 14th thing.", ids: OMLXSiteRouter.ids(10), book: kept).replacingOccurrences(of: "\n", with: "\\n")))
+        #expect(second.contains(RouteSpec.none) && !second.contains("s011") && !second.contains(RouteSpec.firstQuestion))
+        // A book of ten: the second pass alone.
+        let short = try await router.route(ask: "Do the 4th thing.", book: Array(book.prefix(10)))
+        #expect(short.shortlist == nil && bodies.withLock { $0.count } == 3 && !bodies.withLock { $0[2] }.contains(RouteSpec.firstQuestion))
     }
 }
