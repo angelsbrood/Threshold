@@ -108,6 +108,15 @@ extension AutofillField {
     /// of the site, put into Threshold's own room by the sign-in handler, never into a fill set.
     public static let signIn: Set<AutofillField> = [.username, .currentPassword, .oneTimeCode]
 
+    /// Whether an ask for `fields` is a sign-in (milestone 9, A1): every field is a sign-in's,
+    /// and one is the current password. By the form's structure alone, for any site behind a
+    /// sign-in; both ends call it, and the sign-in's own rules (its compartment, the password on
+    /// its own page) follow from it.
+    public static func isSignIn(_ fields: some Sequence<AutofillField>) -> Bool {
+        let fields = Set(fields)
+        return fields.contains(.currentPassword) && fields.isSubset(of: signIn)
+    }
+
     public static let contact: Set<AutofillField> = [
         .name, .givenName, .additionalName, .familyName,
         .email, .tel, .telCountryCode, .telNational, .telAreaCode, .telLocal, .telLocalPrefix, .telLocalSuffix, .telExtension,
