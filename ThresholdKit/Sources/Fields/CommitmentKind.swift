@@ -535,6 +535,10 @@ extension CommitmentKinds {
         slots: [
             Slot(Commitment.Role.subject, .text, required: true, report: .init(.value, noun: "booking"),
                  shown: .init(.named, id: "release.change.subject", phrase: .value, template: "“{value}”")),
+            // The time the booking is for, under the record's own label ("Booked for"): held typed,
+            // never in the booking's words (milestone 9).
+            Slot(Commitment.Role.held, .time, labelled: true, report: .init(.value, noun: "booked time"),
+                 shown: .init(.value, id: "release.change.held", phrase: .time)),
             Slot(Commitment.Role.reference, .reference, required: true, report: .init(.value, noun: "reference", prefix: "reference "),
                  shown: .init(.value, label: "Reference", id: "release.change.reference", phrase: .value, template: "{value}")),
             Slot(Commitment.Role.action, .text, required: true, report: .init(.value, noun: "change"),

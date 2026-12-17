@@ -31,6 +31,9 @@ struct CommitmentPartsTests {
         // A form about a moment, under the record's own label (milestone 9: a claim's sailing).
         (.form, [Part(Role.subject, .text("Fleetmouth to Inchkeld")), Part(Role.when, .time(DateInterval(start: when.start, duration: 0)), label: "Sailing"),
                  Part(Role.to, .party("Selkie Ferries"))]),
+        // A change of a booking held for a time, under the record's own label (milestone 9).
+        (.change, [Part(Role.subject, .text("Train to Fennwick")), Part(Role.held, .time(DateInterval(start: when.start, duration: 0)), label: "Booked for"),
+                   Part(Role.reference, .reference("FR-4821")), Part(Role.action, .text("Move it")), Part(Role.when, .time(when))]),
     ]
 
     @Test("Each kind's parts, of every role its descriptor has, read back as they were set; a line's unlabelled detail, its option's label (even \"Detail\") and a unit price with no total too")

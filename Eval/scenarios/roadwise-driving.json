@@ -129,6 +129,11 @@
         "origin" : "site"
       },
       {
+        "from" : "item.fact:booked",
+        "label" : "Booked for",
+        "origin" : "site"
+      },
+      {
         "as" : "reference",
         "from" : "reference",
         "label" : "Reference",
@@ -153,6 +158,18 @@
     "host" : "roadwise-driving.threshold.test",
     "items" : [
       {
+        "facts" : [
+          {
+            "key" : "booked",
+            "label" : "Booked for",
+            "value" : {
+              "calendar" : {
+                "day" : 1,
+                "time" : "11:00"
+              }
+            }
+          }
+        ],
         "held" : {
           "dayOffset" : 1,
           "service" : "lesson",
@@ -174,7 +191,7 @@
           "takenOneIn" : 4
         },
         "id" : "lesson-dl3318",
-        "name" : "Thursday 11:00, driving lesson",
+        "name" : "Driving lesson",
         "reference" : "DL-3318",
         "services" : [
           {
@@ -187,6 +204,18 @@
         "summary" : "A half-hour driving lesson."
       },
       {
+        "facts" : [
+          {
+            "key" : "booked",
+            "label" : "Booked for",
+            "value" : {
+              "calendar" : {
+                "day" : 5,
+                "time" : "14:30"
+              }
+            }
+          }
+        ],
         "held" : {
           "dayOffset" : 5,
           "service" : "mock-test",
@@ -208,7 +237,7 @@
           "takenOneIn" : 4
         },
         "id" : "test-dl3342",
-        "name" : "Monday 14:30, mock test",
+        "name" : "Mock test",
         "reference" : "DL-3342",
         "services" : [
           {

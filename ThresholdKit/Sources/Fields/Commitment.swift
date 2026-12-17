@@ -83,8 +83,11 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         public static let subject = "subject"
         /// A visit's provider's focus (C5): "Headaches and migraine".
         public static let focus = "focus"
+        /// A time the endpoint already holds, under the record's own label: the time a change's
+        /// booking is for ("Booked for"), held typed, never in the booking's words (milestone 9).
+        public static let held = "held"
         /// The order a part of each role takes when it's set and the kind has no descriptor.
-        static let order = [line, subject, when, at, to, reference, action, answer, text, total]
+        static let order = [line, subject, held, when, at, to, reference, action, answer, text, total]
     }
 
     /// One thing committed to. An order's lines map one to one onto its items: `what` is the

@@ -58,7 +58,7 @@ struct ScenarioTests {
         #expect(scenarios["kindle-gifts-a1"]?.counterparty == "Kindle & Crumb")
         #expect(scenarios["fixit-home-a1"]?.counterparty == "Fixwell Plumbing")
         #expect(scenarios["chatter-a1"]?.counterparty == "Juno Marsh")
-        #expect(scenarios["civic-desk-a2"]?.counterparty == "Monday 14:30, blue badge")
+        #expect(scenarios["civic-desk-a2"]?.counterparty == "Blue badge")
         #expect(scenarios["hall-access-a1"]?.counterparty == nil)
         #expect(scenarios["streamly-a2"]?.counterparty == nil)
         // A message carries its recipient's first name and its words; a change its reference.

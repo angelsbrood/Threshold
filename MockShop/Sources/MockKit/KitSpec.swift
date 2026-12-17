@@ -806,9 +806,10 @@ public enum KitValue: Sendable, Equatable, Codable {
         }
         let c = try Strict.container(decoder, known: ["calendar"])
         let at = try c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("calendar"))
-        if let key = at.allKeys.map(\.stringValue).first(where: { !["day", "time"].contains($0) }) {
-            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath + [AnyKey("calendar"), AnyKey(key)],
-                                                    debugDescription: "an unknown key, \"\(key)\""))
+        if let key = at.allKeys.map(\.stringValue).sorted().first(where: { !["day", "time"].contains($0) }) {
+            // Worded as every other level's refusal is (Strict.container), with its path.
+            let path = decoder.codingPath + [AnyKey("calendar"), AnyKey(key)]
+            throw DecodingError.dataCorrupted(.init(codingPath: path, debugDescription: "an unknown key, \"\(key)\", at \(Strict.path(path))"))
         }
         self = .calendar(day: try at.decode(Int.self, forKey: AnyKey("day")), time: try at.decode(String.self, forKey: AnyKey("time")))
     }

@@ -38,7 +38,7 @@ struct AnyDomainTests {
         #expect(Self.scenario("chatter-a1").counterparty == "Juno Marsh")
         // A basket's record names no party: the site's own. A change's: the booking its reference is.
         #expect(Self.scenario("aqua-water-a1").counterparty == "Aqua Water")
-        #expect(Self.scenario("civic-desk-a1").counterparty == "Thursday 11:00, housing advice")
+        #expect(Self.scenario("civic-desk-a1").counterparty == "Housing advice")
         // An answer's site keeps no record.
         #expect(Self.scenario("hall-access-a1").counterparty == nil)
     }
