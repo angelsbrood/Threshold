@@ -101,9 +101,12 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         }
 
         /// Whether it stands: paired and met (a text or party by the judgment of meaning, over
-        /// `pairLine`; an exclusion's, below it), or unpaired and either not needed or carried.
+        /// `pairLine`; an exclusion's, below it), or unpaired and either not needed, carried, or an
+        /// exclusion. A none of reads the page only when it pairs: unpaired, nothing it rules out is
+        /// held, needed or not (the planner, 2026-12-18, after teazledown-podiatry-a1; the
+        /// swapped-exclusion arm guards that it pairs where the page holds what it rules out).
         public var stands: Bool {
-            guard held != nil, let outcome else { return !needed || carried }
+            guard held != nil, let outcome else { return !needed || carried || excludes }
             if itemChosen && outcome == .textDiffers {
                 // Read by the choice: one recorded before it fails closed; naming no item, it stands
                 // apart from the item chosen (`namesNoItem`).

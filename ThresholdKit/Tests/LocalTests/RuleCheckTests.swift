@@ -236,6 +236,21 @@ struct RuleCheckTests {
 
     /// What the person rules out (milestone 9; the planner, 2026-12-17): an exclusion has a form
     /// of its own, `noneOf`, checked by code on typed values, and never sits in a label.
+    @Test("An unpaired none of stands at the signal, needed or not; an unpaired needed fact of any other relation still stops (the planner, 2026-12-18, after teazledown-podiatry-a1)")
+    func anUnpairedExclusionStands() async throws {
+        // Teazledown's shape: a drawn entry's day ruled out, needed, on a page that holds no day.
+        let day = DecidedFact("Day", .noneOf, [.option("Monday")], source: .entry(UUID()))
+        let check = try await RuleCheck.check(Self.decided + [day], needed: [0, 1, 3], held: Self.right, pairer: ScriptedPairer())
+        #expect(check.pairs[3].held == nil && check.pairs[3].excludes && check.pairs[3].needed)
+        #expect(check.holds, "\(String(describing: check.failure))")
+        #expect(RuleCheck.rescored(check, decided: Self.decided + [day], held: Self.right).holds, "read again by code, the same")
+        // The control: the same fact as an is, unpaired and needed, still stops.
+        var named = day
+        named.relation = .equal
+        let other = try await RuleCheck.check(Self.decided + [named], needed: [0, 1, 3], held: Self.right, pairer: ScriptedPairer())
+        #expect(other.failure == .decided(index: 3, label: "Day", relation: .equal, paired: false))
+    }
+
     static let excluded = DecidedFact("Fragrance", .noneOf, [.option("rose")], source: .ask)
     static func page(_ fragrance: String) -> [Fact] {
         [Fact("Item", .text("Hand cream"), origin: .chosen, group: 1), Fact("Fragrance", .option(fragrance), origin: .chosen, group: 1),
