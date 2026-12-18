@@ -1,4 +1,5 @@
 import Foundation
+import Link
 import Local
 @testable import Orchestrator
 import Providers
@@ -18,12 +19,27 @@ struct DroppedFactRunTests {
     /// A limit the task doesn't say: grounding drops it.
     static let unsaid = WrittenFact(label: "Delivery time", relation: .atMost, type: .clock, value: "11:59")
 
-    static func run(_ facts: [WrittenFact]) async throws -> (lines: [RunJudgment.Line], report: String) {
-        let (_, report, out) = try await AgentRunTests.run("L·–·S") { options in
+    static func run(_ facts: [WrittenFact]) async throws -> (lines: [RunJudgment.Line], report: String, stop: Footprint.Stop?) {
+        let (record, report, out) = try await AgentRunTests.run("L·–·S") { options in
             options.facts = .scripted(ScriptedDecidedWriter(fixtures: [AgentRunTests.task: DecidedTask(action: "buy", facts: facts)]))
         }
         defer { try? FileManager.default.removeItem(at: out) }
-        return (try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")), report)
+        return (try JSONLines<RunJudgment.Line>.read(out.appending(path: "judgment.jsonl")), report, record.footprint?.stop)
+    }
+
+    @Test("Orchestrator: the stop card names a decided fact only where its held value fails its relation; a needed fact paired with nothing, a dropped fact, or a rule that holds names none (the planner, 2026-12-18, from track C)")
+    func orchestratorStopCardNamesOnlyAFailedRelation() async throws {
+        #expect(try await Self.run(Self.written).stop == nil, "it holds: nothing stopped")
+        // The item in other words: paired with the page's, and the stand-in's judgment says it differs.
+        let other = try await Self.run([WrittenFact(label: "Item", relation: .equal, type: .text, value: "white t-shirt"), Self.written[1]])
+        #expect(other.lines.compactMap(\.rule).last?.failure == .decided(index: 0, label: "Item", relation: .equal, paired: true))
+        #expect(other.stop == Footprint.Stop(label: "Item", relation: .equal))
+        // A needed fact the page has no place for: paired with nothing, it stops the run, and the card names nothing.
+        let nowhere = try await Self.run(Self.written + [WrittenFact(label: "Colour", relation: .equal, type: .text, value: "white")])
+        #expect(nowhere.lines.compactMap(\.rule).last?.failure == .decided(index: 2, label: "Colour", relation: .equal, paired: false))
+        #expect(nowhere.stop == nil)
+        let dropped = try await Self.run(Self.written + [Self.unsaid])
+        #expect(dropped.lines.compactMap(\.rule).last?.failure == .dropped(label: "Delivery time", type: "clock time") && dropped.stop == nil)
     }
 
     @Test("Orchestrator: the writer's fact grounding drops reaches the rule at the signal, which can't hold, naming its label and type; without it the rule holds")

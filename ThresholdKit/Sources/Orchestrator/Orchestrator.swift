@@ -898,6 +898,9 @@ public enum Orchestrator {
                     record.footprint?.thread = options.thread
                     record.footprint?.replied = replied
                     record.footprint?.outlinePages = outline?.screen.pagesSeen
+                    // The stop card's fact (the planner, 2026-12-18, from track C): only a decided fact
+                    // whose held value fails its relation; for any other stop, the card's general line.
+                    record.footprint?.stop = judgment?.stopped.map { Footprint.Stop(label: $0.label, relation: $0.relation) }
                     // The grant's rows (milestone 6 grants, item 7), once the footprint is written.
                     grants?.check(run, canary: options.grantCanary, folder: out, brief: requests.brief ?? settings.brief, footprint: record.footprint)
                     // Who learned what, by class, in the ledger across tasks (milestone 7, A6).

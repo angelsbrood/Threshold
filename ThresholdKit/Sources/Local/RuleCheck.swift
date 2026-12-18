@@ -247,6 +247,16 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         return pairs.allSatisfy(\.stands) && unpairedLines.isEmpty && unpairedOfferings == nil && pairs.contains { !$0.namesNoItem && $0.held != nil }
     }
 
+    /// The decided fact the phone's stop card may name, by label and relation (the planner,
+    /// 2026-12-18, from track C): one that paired with a held value which fails its relation. Nil
+    /// when it holds, and for a needed fact paired with nothing, a fact grounding dropped, a line
+    /// or the item chosen nothing pairs with, or nothing paired: the card's general line is true
+    /// of those, and "the site's X wasn't what you asked for" isn't where the site has no X.
+    public var failedRelation: (label: String, relation: DecidedFact.Relation)? {
+        guard case .decided(_, let label, let relation, true) = failure else { return nil }
+        return (label, relation)
+    }
+
     /// The strict reading, reported only and never a run's stop: it holds with no text judged by
     /// meaning, so a report's stops still show where the person's words and the page's differ (the
     /// planner, 2026-12-17).

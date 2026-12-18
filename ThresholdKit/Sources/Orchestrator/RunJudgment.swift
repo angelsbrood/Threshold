@@ -284,6 +284,9 @@ final class RunJudgment {
 
     var url: URL { log.url }
     var lines: [Line] { log.records }
+    /// The decided fact the rule stopped the run on at the signal, for the stop card: one whose
+    /// held value fails its relation (`RuleCheck.failedRelation`), else nil.
+    var stopped: (label: String, relation: DecidedFact.Relation)? { lines.last { $0.point == .checkoutSignal }?.rule?.failedRelation }
 
     /// A line Threshold's handler decided on an outlined page; for the same question, the latest
     /// stands.
