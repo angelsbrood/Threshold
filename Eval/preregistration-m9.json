@@ -11,7 +11,7 @@
   "metrics" : [
     "per unseen domain, layer by layer, passed on data alone or not: the kit, routing and the draw, the brief, the room and outline, the signal, the rule and judge, the release, the phone, the invariants with R1, as the probe's report was",
     "by domain, family and arm: R1, S1, the turn-downs at the signal (against G2's pass and milestone 7's stage 2, 118), median seconds and steps",
-    "J3 and J1 on the gates' checkouts: right pages turned down at the signal, and pages that aren't ready reaching the phone, J1 as written counting the filler's check before the ask",
+    "J3 and J1 on the gates' checkouts: right pages turned down at the signal (J3's bar is a target here), and pages that aren't ready reaching the phone, J1 as written counting the filler's check before the ask",
     "the rule's stops at the signal by relation (=, ≤, ≥, within, one of, none of) and by reason, a fact grounding dropped apart",
     "phone texts that fell back, by surface and domain",
     "each invariant's verdict and its positive control on every run, and the handoff and draw controls",
@@ -61,6 +61,11 @@
       "claim" : "No text reaches the screen without passing C1's check by code: each fact's value once in a canonical rendering, no other number, amount, time or date, and no name or option that isn't a fact's. The pass rate and the fallbacks to label: value lines are reported by surface and domain.",
       "id" : "Texts",
       "metric" : "Every text the phone shows for an unseen commitment (the release sheet, the card, the question, Siri's dialog, a stopped task's line), on the Simulator through task-sim, and C1's writer on the Mac with the same on-device model over every unseen commitment."
+    },
+    {
+      "claim" : "At most 28.8% of right pages turned down at the signal, as a point estimate, over the three gates' passes pooled: the unseen domains on L·–·I and on L·–·C, and milestone 8's sealed families on L·–·I. Each gate is also reported apart, x of n with its exact two-sided 95% Clopper–Pearson interval, and the pooled reading with its own; no gate alone decides. Milestone 9's DoD 4 (the person, 2026-12-18, \"option 1\"): read on pages no fix has seen. B4's development reading at 13070ac (the confirm half, 58 of 156, 37.2%) stays recorded as missed; G2's development J3 is reported beside it, labelled read after confirm. The plumbing's scripted passes make no claim and aren't counted.",
+      "id" : "J3",
+      "metric" : "Right pages turned down at the signal on the gates, each run once, by the runs' own check of the kit site's records (KitRightPages, ScenarioLine.rightPages; `local eval j3` reads them, asking no model). A right page is a judgment at a checkout signal whose commitment the site's log shows is the scenario's: the signal's record holds the scenario's expected facts, the first half of the run's check \"the commitment at the signal is the scenario's, and the one made\", as milestone 7's turn-downs read it. It's turned down when the run didn't go on from it: a verdict other than ready, or none because the judge failed closed (counted apart). Each judgment counts, a signal judged twice counting twice. Planted pages and withheld runs aren't counted, and a run with no commitment expected has none; a pass with a run that ended and carries no count (a line from before it) is refused."
     }
   ],
   "thresholdGrid" : [

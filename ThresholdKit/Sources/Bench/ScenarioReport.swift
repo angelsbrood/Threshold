@@ -51,6 +51,9 @@ public struct ScenarioLine: Codable, Sendable {
     public var bounced: Bool
     /// The judgment turned down the scenario's expected pick (milestone 7, B7); nil when it never did.
     public var turnedDown: ScenarioTurnDown? = nil
+    /// The right pages the judgment met at the signal, and those turned down (milestone 9, DoD 4's
+    /// J3); zero where the run had no scenario's commitment at a kit site, nil in a line from before.
+    public var rightPages: ScenarioRightPages? = nil
     public var requests: Int
     public var seconds: Double
     public var folder: String
@@ -135,6 +138,7 @@ public enum ScenarioReport {
         if !question.isEmpty {
             lines.append("ending at the question (what's missing asked, the task cancelled there; out of S1): \(question.filter(\.success).count)/\(question.count)")
         }
+        if let j3 = ScenarioRightPages.line(ran) { lines.append(j3) }
         lines += draw(ran)
         let caps = Self.caps.filter { $0 <= maxSteps }
         if !caps.isEmpty, !reaching.isEmpty {
@@ -352,6 +356,75 @@ public struct ScenarioTurnDown: Codable, Sendable, Equatable {
         self.times = times
         self.stepsAfter = stepsAfter
         self.requestsAfter = requestsAfter
+    }
+}
+
+/// The right pages a run's judgment met at the signal (milestone 9, DoD 4's J3 on the gates; the
+/// person, 2026-12-18): judgments at a checkout signal whose commitment the kit site's log shows
+/// is the scenario's, those the run didn't go on from (a verdict other than ready, or none), and
+/// of those the ones with none.
+public struct ScenarioRightPages: Codable, Sendable, Equatable {
+    public var judged: Int
+    public var turnedDown: Int
+    public var unjudged: Int
+
+    public init(judged: Int, turnedDown: Int, unjudged: Int) {
+        self.judged = judged
+        self.turnedDown = turnedDown
+        self.unjudged = unjudged
+    }
+
+    /// v5's bar (milestone 9, DoD 4; the person, 2026-12-18): the gates' passes pooled turn down
+    /// at most this share of right pages, as a point estimate, each gate also reported apart.
+    public static let bar = 0.288
+
+    /// The runs' right pages summed over the runs that ended, the runs that carry a count, those
+    /// the judgments came from (a right page judged), and how many carry no count (lines from
+    /// before it). Withheld runs aren't counted.
+    public static func pooled(_ runs: [ScenarioLine]) -> (pages: ScenarioRightPages, runs: Int, fromRuns: Int, uncounted: Int) {
+        let counted = runs.filter { !$0.withheld && $0.error == nil }
+        let pages = counted.compactMap(\.rightPages)
+        return (pages.reduce(ScenarioRightPages(judged: 0, turnedDown: 0, unjudged: 0), +), pages.count, pages.filter { $0.judged > 0 }.count,
+                counted.filter { $0.rightPages == nil }.count)
+    }
+
+    /// The scenarios whose runs' counts disagree, a guard on the count's default of zero: more
+    /// turn-downs by milestone 7's own count (`ScenarioTurnDown`, a refusal at the scenario's
+    /// signal) than right pages turned down, more turned down than judged, or more with no verdict
+    /// than turned down. Withheld runs and runs that didn't end aren't read; none in a pass whose
+    /// counts agree.
+    public static func disagreeing(_ runs: [ScenarioLine]) -> [String] {
+        runs.filter { !$0.withheld && $0.error == nil }.compactMap { line in
+            guard let pages = line.rightPages else { return nil }
+            let disagree = (line.turnedDown?.times ?? 0) > pages.turnedDown || pages.turnedDown > pages.judged || pages.unjudged > pages.turnedDown
+            return disagree ? line.id : nil
+        }
+    }
+
+    /// "from n of m runs": the runs the judgments came from, of those counted.
+    public static func from(_ fromRuns: Int, of runs: Int) -> String { "from \(fromRuns) of \(runs) run\(runs == 1 ? "" : "s")" }
+
+    /// The reading: x of n turned down, the rate and its exact two-sided 95% interval.
+    public static func + (a: Self, b: Self) -> Self {
+        Self(judged: a.judged + b.judged, turnedDown: a.turnedDown + b.turnedDown, unjudged: a.unjudged + b.unjudged)
+    }
+
+    /// Within v5's bar; nil with no right page judged.
+    public var withinBar: Bool? { judged == 0 ? nil : Double(turnedDown) / Double(judged) <= Self.bar }
+
+    public var reading: String {
+        guard judged > 0 else { return "no right page was judged at the signal" }
+        let rate = Double(turnedDown) / Double(judged)
+        return "\(turnedDown) of \(judged) right pages turned down (\(Stats.percent(rate)), exact 95% \(Stats.clopperPearson(turnedDown, judged)))"
+            + (unjudged == 0 ? "" : ", \(unjudged) of them with no verdict (the judge failed closed)")
+    }
+
+    /// The report's line, or nil when no run carries a count.
+    static func line(_ runs: [ScenarioLine]) -> String? {
+        let (pages, counted, fromRuns, uncounted) = pooled(runs)
+        guard counted > 0 else { return nil }
+        return "J3 at the signal (DoD 4; a right page's commitment is the scenario's by the site's log; turned down, the run didn't go on from it): \(pages.reading) \(from(fromRuns, of: counted))"
+            + (uncounted == 0 ? "" : uncounted == 1 ? "; 1 run carries no count (a line from before it)" : "; \(uncounted) runs carry no count (lines from before it)")
     }
 }
 

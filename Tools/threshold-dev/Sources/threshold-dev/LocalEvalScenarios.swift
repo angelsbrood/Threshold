@@ -7,6 +7,7 @@ import Local
 import MockKit
 import Orchestrator
 import Providers
+import Stats
 
 // MARK: - local eval scenarios
 
@@ -584,6 +585,10 @@ final class ScenariosEval: EvalReport {
             line.steps = record.steps
             line.bounced = record.bounced
             line.turnedDown = record.turnedDown.map { ScenarioTurnDown(times: $0.times, stepsAfter: $0.stepsAfter, requestsAfter: $0.claudeRequestsAfter) }
+            // A run with no scenario's commitment at a kit site, or a planted page, has no right
+            // page: zero, so only a line from before carries none.
+            line.rightPages = record.rightPages.map { ScenarioRightPages(judged: $0.judged, turnedDown: $0.turnedDown, unjudged: $0.unjudged) }
+                ?? ScenarioRightPages(judged: 0, turnedDown: 0, unjudged: 0)
             line.requests = record.claude.count
             line.brief = record.brief
         } catch {
@@ -595,6 +600,53 @@ final class ScenariosEval: EvalReport {
 }
 
 extension LocalCommand.Eval {
+    /// DoD 4's J3 on the gates (milestone 9; the person, 2026-12-18, "option 1"): right pages
+    /// turned down at the signal, each pass apart, then pooled against v5's bar. Asks no model.
+    struct J3: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "j3",
+            abstract: "DoD 4's J3 on the gates' passes: right pages turned down at the signal, each pass apart, then pooled against v5's bar, exact intervals (milestone 9).",
+            discussion: """
+                Reads each `local eval scenarios` pass's results.jsonl: G5's L·–·I and L·–·C passes of the unseen \
+                domains and G6's sealed L·–·I pass. A right page is a judgment at a checkout signal whose commitment \
+                the kit site's own log shows is the scenario's. It's turned down when the run didn't go on from it: \
+                a verdict other than ready, or none. Each pass is reported apart, x of n with its exact two-sided 95% \
+                interval and the runs its judgments came from, then the passes pooled, against v5's bar of at most \
+                28.8% as a point estimate. Refuses a scripted pass (the plumbing makes no claim), a pass with a run \
+                that ended and carries no count (a line from before it), and a pass whose runs' turn-downs exceed \
+                their right pages, naming the scenarios. Asks no model.
+                """
+        )
+        @Argument(help: "The gates' passes' folders.") var folders: [String]
+
+        func validate() throws {
+            if folders.isEmpty { throw ValidationError("give the gates' passes") }
+            if Set(folders.map { URL(filePath: $0).standardizedFileURL.path }).count != folders.count { throw ValidationError("a pass given twice would count twice") }
+        }
+
+        func run() async throws {
+            var pooled = ScenarioRightPages(judged: 0, turnedDown: 0, unjudged: 0), pooledRuns = 0, pooledFrom = 0
+            for path in folders {
+                let folder = URL(filePath: path)
+                let (read, lines) = try ResultsLog<ScenarioLine>.read(folder)
+                guard read.configuration.kind == "scenarios" else { throw ValidationError("\(path) is a \(read.configuration.kind) pass, not a scenarios one") }
+                guard read.configuration.local != EvalLocal.scripted.rawValue else { throw ValidationError("\(path) is the scripted plumbing, which makes no claim") }
+                let (pages, runs, fromRuns, uncounted) = ScenarioRightPages.pooled(lines)
+                guard uncounted == 0 else { throw ValidationError("\(path): \(uncounted) runs that ended carry no count of right pages (lines from before it)") }
+                let disagreeing = ScenarioRightPages.disagreeing(lines)
+                guard disagreeing.isEmpty else {
+                    throw ValidationError("\(path): the turn-downs exceed the right pages in \(disagreeing.sorted().joined(separator: ", ")): their counts disagree")
+                }
+                print("[j3] \(read.configuration.options["arrangement"] ?? folder.lastPathComponent)\(read.sealed ? " (sealed)" : ""): \(pages.reading) \(ScenarioRightPages.from(fromRuns, of: runs))")
+                pooled = pooled + pages
+                pooledRuns += runs
+                pooledFrom += fromRuns
+            }
+            print("[j3] pooled over \(folders.count) pass\(folders.count == 1 ? "" : "es"): \(pooled.reading) \(ScenarioRightPages.from(pooledFrom, of: pooledRuns))")
+            if let within = pooled.withinBar { print("[j3] v5's bar, at most \(Stats.percent(ScenarioRightPages.bar)) pooled: \(within ? "met" : "missed")") }
+        }
+    }
+
     /// Stage 1's table (milestone 7, B7): `local eval scenarios` passes side by side, one an
     /// arrangement. Asks no model and starts no room.
     struct Arrangements: AsyncParsableCommand {

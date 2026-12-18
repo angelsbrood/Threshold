@@ -386,13 +386,14 @@ struct HarnessTests {
         }
     }
 
-    @Test("v5's draft (milestone 9, G1): version 5, a draft, the sealed pass seating no Claude, R1, both S1s and the texts; milestone 8's 13 sealed pins carried from v4's draft by hash; the unseen block empty, 6 domains of 30 asks at a cap of 260; written as the encoder writes it")
+    @Test("v5's draft (milestone 9, G1): version 5, a draft, the sealed pass seating no Claude, R1, both S1s, the texts and J3's bar; milestone 8's 13 sealed pins carried from v4's draft by hash; the unseen block empty, 6 domains of 30 asks at a cap of 260; written as the encoder writes it")
     func draftV5() throws {
         let eval = evalFolder
         let data = try Data(contentsOf: Preregistration.file(eval, .m9))
         let pre = try Preregistration.load(eval, .m9), v4 = try Preregistration.load(eval, .m8)
         #expect(pre.version == 5 && pre.frozen == nil && pre.costRatio == nil && pre.j2Tolerance == nil && pre.claudeCap == 0)
-        #expect(pre.targets.map(\.id) == ["R1", "S1 unseen", "S1 sealed", "Texts"] && pre.configurations == nil)
+        #expect(pre.targets.map(\.id) == ["R1", "S1 unseen", "S1 sealed", "Texts", "J3"] && pre.configurations == nil)
+        #expect(ScenarioRightPages.bar == 0.288, "J3's bar, DoD 4 (the person, 2026-12-18), as the target states it")
         #expect(pre.sealedFiles.count == 13 && pre.sealedFiles == v4.sealedFiles && v4.frozen == nil, "carried as v4's draft pinned them, 0b5b511")
         #expect(pre.unseen == Preregistration.Unseen(domains: 6, asks: 30, claudeCap: 260))
         #expect(pre.minimums == v4.minimums)

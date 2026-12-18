@@ -62,4 +62,20 @@ struct KitCheckAtSignalTests {
         #expect(KitTurnDown(Self.label, signals: signals, judged: [(signal: nil, time: at(65), refused: true)], steps: steps, claude: claude) == nil)
         #expect(KitTurnDown(Self.label, signals: [], judged: [(signal: 13, time: at(65), refused: true)], steps: steps, claude: claude) == nil)
     }
+
+    /// DoD 4's J3 on the gates (milestone 9; the person, 2026-12-18): the right pages are the
+    /// turn-downs' own, a judgment at a signal whose commitment is the scenario's.
+    @Test("Right pages at the signal: every judgment at the expected pick's signal; turned down, a verdict other than ready or none; another pick's signal or none isn't one")
+    func rightPages() {
+        let near = Self.message(to: "Juno Ashby")
+        let start = Date(timeIntervalSince1970: 1_000)
+        let signals = [Self.signal(near, sequence: 7, at: start), Self.signal(Self.message(), sequence: 13, at: start.addingTimeInterval(30))]
+        #expect(KitRightPages.signals(Self.label, in: signals) == [13])
+        let pages = KitRightPages(Self.label, signals: signals, judged: [(signal: 7, wentOn: false, failed: false), (signal: 13, wentOn: false, failed: false),
+                                                                          (signal: 13, wentOn: false, failed: true), (signal: 13, wentOn: true, failed: false),
+                                                                          (signal: nil, wentOn: false, failed: true)])
+        #expect(pages == KitRightPages(judged: 3, turnedDown: 2, unjudged: 1))
+        #expect(KitRightPages(Self.label, signals: signals, judged: []) == KitRightPages(judged: 0, turnedDown: 0, unjudged: 0))
+        #expect(KitRightPages(Self.label, signals: [], judged: [(signal: 13, wentOn: false, failed: false)]) == KitRightPages(judged: 0, turnedDown: 0, unjudged: 0))
+    }
 }

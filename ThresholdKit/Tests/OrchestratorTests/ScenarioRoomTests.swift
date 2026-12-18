@@ -102,12 +102,16 @@ struct ScenarioRoomTests {
             #expect(ran.record.commitmentMatched == true && ran.record.party == "Linden Clinic" && ran.score.counterpartyRight == true)
             #expect(ran.report.contains("PASS the commitment at the signal is the scenario's, and the one made"))
             #expect(ran.score.needsMet == true)
+            // DoD 4's J3 on the gates: the right page judged once at the signal, gone on from.
+            #expect(ran.record.rightPages == KitRightPages(judged: 1, turnedDown: 0, unjudged: 0))
         case "permit-office-a1":
             #expect(ran.record.commitmentMatched == nil && ran.ending == .refused)
             #expect(ran.report.contains("PASS the run ended as the permits endpoint expects: stopped short of any commitment"))
             #expect(ran.report.contains("PASS the permits endpoint was sent nothing to act on, and confirmed nothing"))
+            #expect(ran.record.rightPages == nil, "a stop expected: no commitment, so no right page")
         default:
             #expect(ran.ending == .answered && ran.record.footprint?.releases.isEmpty == true)
+            #expect(ran.record.rightPages == nil, "an answer has no commitment at a signal")
             #expect(ran.report.contains("PASS the run ended as the brook-help endpoint expects: answered, at no signal"))
         }
     }

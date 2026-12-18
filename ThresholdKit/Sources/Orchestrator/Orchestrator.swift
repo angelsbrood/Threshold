@@ -1172,6 +1172,9 @@ public enum Orchestrator {
                                                             .map { (signal: $0.signal, time: $0.time, refused: $0.verdict.map { $0 != .ready } ?? false) },
                                                         steps: requests.records.map { (step: $0.step, time: $0.time) },
                                                         claude: record.claude.map { (step: $0.step, requests: $0.requestIDs.count) })
+                        record.rightPages = KitRightPages(target, signals: site.loggedSignals,
+                                                          judged: (judgment?.lines ?? []).filter { $0.point == .checkoutSignal }
+                                                              .map { (signal: $0.signal, wentOn: $0.verdict == .ready, failed: $0.verdict == nil) })
                         if let down = record.turnedDown {
                             run.note("the judgment turned down the scenario's expected pick at the signal \(down.times == 1 ? "once" : "\(down.times) times"); "
                                      + "\(down.stepsAfter) step\(down.stepsAfter == 1 ? "" : "s") after, \(down.claudeRequestsAfter) Claude request\(down.claudeRequestsAfter == 1 ? "" : "s")")
@@ -1373,6 +1376,10 @@ public struct RunRecord {
     /// The judgment turned down the scenario's expected pick at a signal, by the kit site's own
     /// records (milestone 7, B7); nil when it never did, or with no scenario's expectation.
     public var turnedDown: KitTurnDown?
+    /// The right pages the judgment met at the signal and those it turned down (milestone 9,
+    /// DoD 4's J3), by the kit site's own records; nil with no scenario's expectation at a kit
+    /// site, or on a planted page.
+    public var rightPages: KitRightPages?
     /// The loop went back after the model ended its turn (the judgment's one bounce): a
     /// smaller step cap could have ended it otherwise, so a step-cap curve marks it (B6).
     public var bounced = false
