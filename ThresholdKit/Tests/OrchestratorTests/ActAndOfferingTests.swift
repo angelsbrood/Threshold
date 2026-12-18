@@ -199,7 +199,7 @@ struct ActAndOfferingTests {
         var given: [NeedsSite] = []
         var judged: [[DecidedFact]] = []
         var name: String { "recording" }
-        func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] {
+        func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
             given.append(site)
             judged.append(facts)
             return facts.map { _ in 1 }

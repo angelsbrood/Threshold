@@ -745,7 +745,7 @@ final class BriefsEval: EvalReport {
                 let ending = item.register.checks.closing
                 func said(_ fact: WrittenFact) -> String { "\(fact.label) \(fact.relation.rawValue) \(fact.type.rawValue)" }
                 traces[item.id] = (grounded.dropped.map { "\(said($0.fact)): \($0.why.rawValue)" }
-                                   + zip(typed.decided, needed).map { "\($0.label) \($0.relation.rawValue): kept, \($1 > FactBrief.line ? "needed" : "not needed")" }
+                                   + zip(typed.decided, needed).map { "\($0.label) \($0.relation.rawValue): kept, \($1.answer == .line ? "needed" : $1.answer == .taskLine ? "carried by the task line" : "not needed")" }
                                    + (typed.unplaced.isEmpty ? [] : ["\(typed.unplaced.count) kept but not typed"]),
                                    action != nil)
                 return (FactBrief.brief(action: action, site: nil, facts: typed.decided, needs: needed, ending: ending), nil, nil)

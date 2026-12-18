@@ -48,6 +48,9 @@ struct RunBrief {
     /// rule pairs at the signal (B3), and which of them the brief carries. Empty otherwise.
     var decided: [DecidedFact] = []
     var needed: Set<Int> = []
+    /// Of the decided facts, the ones the needs judge answered the brief's task line carries (B4;
+    /// the planner, 2026-12-18): no line of their own, and not left out.
+    var byTaskLine: Set<Int> = []
     /// Of the decided facts, the typed ones the routed site's record has no place for: carried in
     /// the brief, checked at the signal only against a held text they pair with (`RuleCheck.carried`,
     /// the planner's (2) of 2026-12-17, and its fix).
@@ -150,7 +153,7 @@ struct RunBrief {
         /// The action as grounded: a few of the ask's own words, or nil when none was kept.
         var action: String?
         var facts: [DecidedFact]
-        var needs: [Double]
+        var needs: [Need]
         var dropped: Int
         var unplaced: Int
         var chosen: [SiteChoices.Chosen]
@@ -192,7 +195,8 @@ struct RunBrief {
     /// The decided facts, for the rule at the signal, whatever wrote the brief.
     mutating func carry(_ decided: Decided) {
         self.decided = decided.facts + (decided.act.map { [$0] } ?? [])
-        needed = Set(decided.needs.indices.filter { decided.needs[$0] > FactBrief.line && $0 < decided.facts.count })
+        needed = Set(decided.needs.indices.filter { decided.needs[$0].answer == .line && $0 < decided.facts.count })
+        byTaskLine = Set(decided.needs.indices.filter { decided.needs[$0].answer == .taskLine && $0 < decided.facts.count })
         factsDropped = decided.dropped
         factsUnplaced = decided.unplaced
         chosen = decided.chosen
@@ -294,7 +298,8 @@ struct RunBrief {
         let lines = brief.text.components(separatedBy: "\n")
         let neededLines = needed.sorted().map { (label: decided[$0].label, line: FactLines.line(decided[$0])) }
         // The act is the task line itself, never a left-out fact.
-        return decided.indices.filter { decided[$0].source != .act && !needed.contains($0) }.compactMap { index in
+        // A fact the task line carries isn't left out: only a fact truly left out conflicts with a line holding it.
+        return decided.indices.filter { decided[$0].source != .act && !needed.contains($0) && !byTaskLine.contains($0) }.compactMap { index in
             let fact = decided[index]
             let held = fact.values.compactMap(\.words).compactMap(Phrase.detail).filter { holds($0, brief.text) }
             guard !held.isEmpty else { return nil }
@@ -345,6 +350,7 @@ struct RunBrief {
             let picked = chosen.filter { $0.picked != nil }.count
             run.note("     " + (fromFacts ? "from what may cross (milestone 9, B2)" : "the brief by code; the decided facts for the rule (milestone 9, B1)")
                      + ": \(decided.count) decided fact\(decided.count == 1 ? "" : "s") grounded and typed, \(needed.count) " + (fromFacts ? "carried" : "needed")
+                     + (byTaskLine.isEmpty ? "" : ", \(byTaskLine.count) carried by the task line")
                      + "; \(factsDropped) dropped by grounding, \(factsUnplaced) that couldn't be typed or placed; the judge of needs read the facts, not the task"
                      + (chosen.isEmpty ? "" : "; of the site's \(chosen.count) choice\(chosen.count == 1 ? "" : "s"), the person's words picked \(picked) among its own options")
                      + (carried.isEmpty ? "" : "; \(carried.count) the site's record has no place for, carried, at the signal checked only against a text it pairs with, by type: "

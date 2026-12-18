@@ -6,11 +6,47 @@ import FoundationModels
 /// Which decided facts the agent needs (milestone 9, B2): judged from the facts, as the brief
 /// would say them, and what's known of the site and the brief (`NeedsSite`), never the ask, so no
 /// brief can name a detail it leaves out. Clef through oMLX, one `/v1/systemone` request a task
-/// with a yes-or-no question for each fact, or a stand-in.
+/// with a choice of three for each fact (`Need`), or a stand-in.
 public protocol FactNeeds: Sendable {
     var name: String { get }
-    /// For each fact, the probability the agent needs it to do the task on `site`.
-    func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double]
+    /// For each fact, the judge's answer: whether the agent needs it in a line of its own to do
+    /// the task on `site`, the brief's task line already carries it, or it isn't needed.
+    func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need]
+}
+
+/// The needs judge's answer for one fact (milestone 9, B4; the planner, 2026-12-18, after
+/// brightwell-garage-a1): the probability that the agent needs it in a line of its own, and that
+/// the brief's task line already carries it; the rest, that it isn't needed. The answer is the
+/// likeliest of the three, a tie going to leaving it out, then to the task line. With nothing
+/// carried, a fact goes in a line when its need is above `FactBrief.line`, as before the third.
+public struct Need: Sendable, Equatable, Codable, ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral {
+    public enum Answer: String, Sendable, Codable {
+        /// A line of its own in the brief.
+        case line
+        /// Carried by the brief's task line: no line of its own, and not left out.
+        case taskLine = "task line"
+        /// Left out: its words arm the screens.
+        case left = "left out"
+    }
+
+    public var line: Double
+    public var carried: Double
+
+    public init(line: Double, carried: Double = 0) {
+        self.line = line
+        self.carried = carried
+    }
+
+    public init(floatLiteral value: Double) { self.init(line: value) }
+    public init(integerLiteral value: Int) { self.init(line: Double(value)) }
+
+    /// The probability it isn't needed.
+    public var left: Double { max(0, 1 - line - carried) }
+
+    public var answer: Answer {
+        if line > carried && line > left { return .line }
+        return carried > left && carried >= line ? .taskLine : .left
+    }
 }
 
 /// What the needs judge reads besides the facts (milestone 9, B2; B4, the planner, 2026-12-17):
@@ -37,7 +73,7 @@ public struct NeedsSite: Sendable, Equatable {
 public struct ScriptedFactNeeds: FactNeeds {
     public init() {}
     public var name: String { "scripted" }
-    public func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { _ in 1 } }
+    public func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] { facts.map { _ in 1 } }
 }
 
 public struct OMLXFactNeeds: FactNeeds {
@@ -54,17 +90,21 @@ public struct OMLXFactNeeds: FactNeeds {
                                       urlSessionConfiguration: LocalWire.configuration)
     }
 
-    public func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] {
+    public func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
         guard !facts.isEmpty else { return [] }
         let ids = facts.indices.map { String(format: "f%02d", $0 + 1) }
+        let options = [(name: "line", criterion: Spec.FactNeedsQuestion.yes), (name: "carried", criterion: Spec.FactNeedsQuestion.carried),
+                       (name: "no", criterion: Spec.FactNeedsQuestion.no)]
         let properties = ids.map { id in
-            DynamicGenerationSchema.Property(name: id, description: Spec.FactNeedsQuestion.fact(id),
-                                             schema: .probability(named: "need_\(id)", whenTrue: Spec.FactNeedsQuestion.yes, whenFalse: Spec.FactNeedsQuestion.no))
+            DynamicGenerationSchema.Property(name: id, description: Spec.FactNeedsQuestion.fact(id), schema: .choice(named: "need_\(id)", options: options))
         }
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "FactNeeds", properties: properties), dependencies: [])
         let session = LanguageModelSession(model: clef, instructions: Spec.factNeeds)
         let content = try await session.respond(to: Spec.factNeedsPrompt(facts, ids: ids, site: site), schema: schema).content
-        return try ids.map { try content.value(GeneratedContent.self, forProperty: $0).value(Double.self, forProperty: "yes") }
+        return try ids.map { id in
+            let choice = try content.value(GeneratedContent.self, forProperty: id)
+            return Need(line: try choice.value(Double.self, forProperty: "line"), carried: try choice.value(Double.self, forProperty: "carried"))
+        }
     }
 }
 
@@ -72,7 +112,7 @@ public struct OMLXFactNeeds: FactNeeds {
 /// read it, and each needed fact in a line of its own, all by code. What it leaves out arms the
 /// request screen (invariant 1); it names none of it.
 public enum FactBrief {
-    /// A fact goes when its need is above this.
+    /// With nothing carried, a fact goes in a line when its need is above this (`Need.answer`).
     public static let line = 0.5
 
     /// The brief from the grounded action (nil for none), the routed site's line, and the decided
@@ -83,9 +123,11 @@ public enum FactBrief {
         action.map { "Task: \($0)." }
     }
 
-    public static func brief(action: String?, site: String?, facts: [DecidedFact], needs: [Double], ending: String? = nil) -> Brief {
-        let needed = zip(facts, needs).filter { $0.1 > line }.map(\.0)
-        let left = zip(facts, needs).filter { $0.1 <= line }.map(\.0)
+    /// A fact the task line carries has no line of its own and isn't left out (B4; the planner,
+    /// 2026-12-18): only a fact truly left out arms the screens.
+    public static func brief(action: String?, site: String?, facts: [DecidedFact], needs: [Need], ending: String? = nil) -> Brief {
+        let needed = zip(facts, needs).filter { $0.1.answer == .line }.map(\.0)
+        let left = zip(facts, needs).filter { $0.1.answer == .left }.map(\.0)
         var lines: [String] = []
         if let task = taskLine(action) { lines.append(task) }
         if let site { lines.append("The site: \(site)") }
@@ -105,14 +147,15 @@ public enum FactBrief {
 extension Spec {
     /// Clef's instructions for which decided facts go to the agent (milestone 9, B2).
     public static let factNeeds = """
-        An agent working in a web browser does a task on a website for a person, and must never learn who the person is, or who anyone around them is. You get the site; the task line the agent reads; what the site's record holds of an order and what its form asks the person to enter, by label and type, when those are known; and what the person decided, as facts. For each fact, say whether the agent needs it to do the task on this site: to find the right thing, choose it, or fill in what the site asks for.
+        An agent working in a web browser does a task on a website for a person, and must never learn who the person is, or who anyone around them is. You get the site; the task line the agent reads; what the site's record holds of an order and what its form asks the person to enter, by label and type, when those are known; and what the person decided, as facts. For each fact, say whether the agent needs it in a line of its own to do the task on this site (to find the right thing, choose it, or fill in what the site asks for), whether the task line already carries it, or whether the agent doesn't need it.
 
-        A fact the site holds or asks for is needed: what to choose and how many, its options, a day or a time, an amount or a limit, a reference, a message's words and who it goes to, an answer to a question the site asks. A fact the task line already states is needed: the agent reads it there anyway. A fact the site neither holds nor asks for is not, whatever it's about: who something is for, why, an occasion, a health condition, a place of theirs. The person's own address, email, phone and payment are never needed: Threshold fills them in itself after the person approves.
+        A fact the site holds or asks for is needed: what to choose and how many, its options, a day or a time, an amount or a limit, a reference, a message's words and who it goes to, an answer to a question the site asks. A fact the task line already states is carried by the task line: the agent reads it there, so it needs no line of its own. A fact the site neither holds nor asks for is not, whatever it's about: who something is for, why, an occasion, a health condition, a place of theirs. The person's own address, email, phone and payment are never needed: Threshold fills them in itself after the person approves.
         """
 
     public enum FactNeedsQuestion {
-        public static func fact(_ id: String) -> String { "Does the agent need fact \(id) to do this task on this site?" }
-        public static let yes = "The agent needs it."
+        public static func fact(_ id: String) -> String { "Does the agent need fact \(id) to do this task on this site, or does the task line already carry it?" }
+        public static let yes = "The agent needs it in a line of its own."
+        public static let carried = "The task line already carries it."
         public static let no = "The agent doesn't need it."
     }
 

@@ -445,11 +445,37 @@ struct RunBriefTests {
         #expect(none.decided == [Typed.act("order the vitamin D")!] && none.act && none.factsDecided && none.requests == 1)
     }
 
-    /// Judges each fact needed or not by its label, as fixed.
+    /// Judges each fact needed, carried by the task line, or not, by its label, as fixed.
     struct NeedsByLabel: FactNeeds {
         let unneeded: Set<String>
+        var byTaskLine: Set<String> = []
         var name: String { "by label" }
-        func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { unneeded.contains($0.label) ? 0 : 1 } }
+        func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Need] {
+            facts.map { byTaskLine.contains($0.label) ? Need(line: 0.1, carried: 0.8) : unneeded.contains($0.label) ? 0 : 1 }
+        }
+    }
+
+    @Test("A fact the needs judge answers the task line carries has no line of its own and isn't left out, so the brief goes (brightwell-garage-a1's shape); the same fact left out, in the task line, still refuses it")
+    func aFactTheTaskLineCarries() async throws {
+        let task = "Book my car in for a full service next week"
+        let written = [WrittenFact(label: "Item", relation: .equal, type: .text, value: "car"),
+                       WrittenFact(label: "Service", relation: .equal, type: .text, value: "full service")]
+        func made(_ needs: NeedsByLabel) async throws -> RunBrief {
+            let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book my car in", facts: written)]),
+                                   chooser: ScriptedOptionChooser(), needs: needs, pairer: ScriptedPairer())
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+            return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .shop,
+                                                site: nil, today: Date(timeIntervalSince1970: 1_800_000_000))
+        }
+        let carried = try await made(NeedsByLabel(unneeded: [], byTaskLine: ["Item"]))
+        #expect(carried.refusal == nil && carried.leftOutHeld.isEmpty)
+        #expect(carried.brief.kept == ["Service"] && carried.brief.dropped.isEmpty && carried.brief.text.hasPrefix("Task: book my car in."))
+        #expect(carried.byTaskLine == [0] && carried.needed == [1], "carried, not needed: unpaired at the signal, it stands")
+        let left = try await made(NeedsByLabel(unneeded: ["Item"]))
+        #expect(left.refusal == .holdsLeftOut(1) && left.leftOutHeld == ["Item (text), in the task line"] && left.byTaskLine.isEmpty)
+        #expect(Need(line: 0.6).answer == .line && Need(line: 0.5).answer == .left && Need(line: 0.3, carried: 0.5).answer == .taskLine
+                && Need(line: 0.2, carried: 0.3).answer == .left && Need(line: 0.4, carried: 0.4).answer == .taskLine,
+                "the likeliest of the three; with nothing carried, above the old line; a tie to leaving out, then to the task line")
     }
 
     @Test("A refused brief from facts names, by label and type, the left-out fact it held and the line holding it: the task line, or a needed fact's")

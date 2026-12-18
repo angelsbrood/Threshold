@@ -421,7 +421,7 @@ final class RuleEval: EvalReport {
                         let scores = try await needs.needs(judged.map { facts[$0] }, site: NeedsSite(line: site.name + ": " + site.tagline,
                                                                                                      task: FactBrief.taskLine(actions[item.scenario]),
                                                                                                      record: site.recordLabels, form: site.fields))
-                        neededByAsk[item.scenario] = Set(zip(judged, scores).filter { $0.1 > FactBrief.line }.map(\.0)).union(routed)
+                        neededByAsk[item.scenario] = Set(zip(judged, scores).filter { $0.1.answer == .line }.map(\.0)).union(routed)
                     }
                     let needed = neededByAsk[item.scenario]!
                     let (set, types) = carried(facts)
