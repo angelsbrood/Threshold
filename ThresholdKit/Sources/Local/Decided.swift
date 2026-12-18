@@ -146,7 +146,7 @@ extension Spec {
     public static let decided = """
         You read what a person asked an agent to do on a website, and write down what they decided: each thing the result must match, as a typed fact. An agent working in a web browser carries out the task, and a check later compares what the site holds against these facts, so a fact must say exactly what the person said, no more.
 
-        First the action: what the person wants done, as a verb and what it acts on, in at most five of the ask's own words, and nothing about who it's for or why ("hire a kayak", "tell Ana", "return the boots").
+        First the action: what the person wants done, as a verb and the thing it acts on, in at most five of the ask's own words, with no person or place in it, and nothing about who it's for or why ("hire a kayak", "send a message", "return the boots"). A person or a place the ask names is a fact below, never part of the action.
 
         Then, for each thing the person decided, write one fact:
         - label: a short name for what the fact is about, in the person's terms, such as "Item", "Day", "Start time", "Price", "Size", "Recipient", "Reference": the thing itself, never how the site's value must stand to it. A fact that rules something out is labelled by the kind of thing it rules out, as Colour is below, never by its relation ("Excluded", "Avoid", "Not"): the relation says "none of".
@@ -161,7 +161,7 @@ extension Spec {
         A date that says when something happens to the person or someone they know, such as a birthday, an anniversary, a party or a trip, is no deadline and no fact: leave it out, and the occasion with it.
 
         For "Hire a two-person kayak for Sunday, going out after 9 in the morning, for no more than $50, any colour but yellow", with Sunday the 20th: the action is "hire a kayak"; Item is text "kayak"; Seats is count 2; Day is date for the 20th; Start time at least clock time "09:00"; Price at most money "50.00 USD"; Colour none of option "yellow".
-        For "Tell Ana: I'll bring the tent": the action is "tell Ana"; Recipient is party "Ana"; Message is text "I'll bring the tent".
+        For "Send Ana a message: I'll bring the tent": the action is "send a message"; Recipient is party "Ana"; Message is text "I'll bring the tent".
         """
 
     /// Each type's written form, as `Grounding.read` reads it.
@@ -181,7 +181,7 @@ extension Spec {
 
     /// The decided facts' fields, described in the schema.
     public enum DecidedField {
-        public static let action = "What the person wants done: a verb and what it acts on, in at most five of the ask's words."
+        public static let action = "What the person wants done: a verb and the thing it acts on, in at most five of the ask's words, with no person or place."
         public static let facts = "Every fact the ask and the notes decide, each on its own."
         public static let label = "A short name for what the fact is about, in the person's terms, never its relation."
         public static let relation = "How the site's value must stand to this one."
