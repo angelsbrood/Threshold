@@ -122,12 +122,14 @@ extension Spec {
                 + ["The site holds:"] + zip(ids.held, held).map { "\($0) \($1.label): \(FactLines.value($1.value))" }).joined(separator: "\n")
     }
 
-    /// Clef's instructions for the judgment of meaning (milestone 9, B3): the person's reading as
-    /// P4 measured it, and since P5 (the planner, 2026-12-17) the held value read with what the
-    /// site's record says of it, and one general sentence on how a party is named, which B4's
-    /// tune keeps only if every party control still stops.
+    /// Clef's instructions for the judgment of meaning (milestone 9, B3): whether the page's value
+    /// fits what the person said, as the person chose on 2026-12-17 and B3 writes it (the planner,
+    /// 2026-12-17, after B4's tune: asking "the same" was narrower than what was approved, and
+    /// stopped right pages where the person named the thing a service is for). Since P5 the held
+    /// value is read with what the site's record says of it, and one general sentence says how a
+    /// party is named, kept only while every party control still stops.
     public static let same = """
-        For each pair, a person decided the first text and a website holds the second, about the same thing; what the site says of its value may follow. Say whether the site's text is what the person decided: the same thing, named in other words, and not a different one, a different size or kind, or someone else. Read the site's value with what the site says of it. \(sameParty)
+        For each pair, a person decided the first text and a website holds the second, about the same thing; what the site says of its value may follow. Say whether the site's value fits what the person said: consistent with it, whether it names that in other words or is a service or item for the thing they named; not when it's a different thing, a different size or kind, or someone else. Read the site's value with what the site says of it. \(sameParty)
         """
 
     /// The one sentence the planner allowed for the Where stops (2026-12-17); dropped first if any
@@ -135,9 +137,9 @@ extension Spec {
     public static let sameParty = "A person may name a party by part of its name, by its trade or by what it does; it fits when the held party is that one."
 
     public enum SameQuestion {
-        public static func pair(_ id: String) -> String { "Is the site's text in pair \(id) what the person decided?" }
-        public static let yes = "It's what the person decided."
-        public static let no = "It's something else."
+        public static func pair(_ id: String) -> String { "Does the site's value in pair \(id) fit what the person said?" }
+        public static let yes = "It fits what the person said."
+        public static let no = "It doesn't: it's something else."
     }
 
     /// Each pair on its line, the site's value followed by what its record says of it, if anything.
