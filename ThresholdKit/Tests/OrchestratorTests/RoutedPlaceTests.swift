@@ -41,11 +41,12 @@ struct RoutedPlaceTests {
     func theBriefCarriesTheRoutedPlace() async throws {
         let made = try await Self.brief([Self.service], routed: "Brightwell Garage")
         #expect(made.brief.text.contains("Place: Brightwell Garage"))
-        #expect(made.decided.last == DecidedFact("Place", .equal, [.party("Brightwell Garage")], source: .routed))
-        #expect(made.needed.contains(made.decided.count - 1) && made.routedPlace && made.refusal == nil)
+        let place = try #require(made.decided.firstIndex { $0.source == .routed })
+        #expect(made.decided[place] == DecidedFact("Place", .equal, [.party("Brightwell Garage")], source: .routed))
+        #expect(made.needed.contains(place) && made.routedPlace && made.refusal == nil)
         #expect(made.requests == 2, "the writer and the needs judge, for the service alone")
         let alone = try await Self.brief([], routed: "Brightwell Garage")
-        #expect(alone.decided.count == 1 && alone.requests == 1, "with only the routed place, the needs judge isn't asked")
+        #expect(alone.decided.count == 2 && alone.act && alone.requests == 1, "with only the routed place and the act, the needs judge isn't asked")
         let unrouted = try await Self.brief([Self.service], routed: nil)
         #expect(!unrouted.brief.text.contains("Place:") && !unrouted.routedPlace)
     }
@@ -68,7 +69,7 @@ struct RoutedPlaceTests {
              Fact("Where", .party(place), origin: .site)]
         }
         let own = try await RuleCheck.check(made.decided, needed: made.needed, held: held("Brightwell Garage"), pairer: PartyPairer())
-        let recipient = made.decided.firstIndex { $0.label == "Recipient" }!, place = made.decided.count - 1
+        let recipient = made.decided.firstIndex { $0.label == "Recipient" }!, place = made.decided.firstIndex { $0.source == .routed }!
         #expect(own.holds && own.pairs[recipient].held == 1 && own.pairs[place].held == 2)
         let other = try await RuleCheck.check(made.decided, needed: made.needed, held: held("Oakfield Motors"), pairer: PartyPairer())
         #expect(!other.holds && other.failure == .decided(index: place, label: "Place", relation: .equal, paired: true))
@@ -100,7 +101,7 @@ struct RoutedPlaceTests {
         let own = try await RuleCheck.check(made.decided, needed: made.needed, held: held("Brightwell Garage"), pairer: PartyPairer())
         #expect(own.holds)
         let other = try await RuleCheck.check(made.decided, needed: made.needed, held: held("Oakfield Motors"), pairer: PartyPairer())
-        #expect(!other.holds && other.failure == .decided(index: made.decided.count - 1, label: "Place", relation: .equal, paired: true))
+        #expect(!other.holds && other.failure == .decided(index: made.decided.firstIndex { $0.source == .routed }!, label: "Place", relation: .equal, paired: true))
     }
 
     @Test("A routed source reads and writes as the word \"routed\"")

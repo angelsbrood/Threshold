@@ -59,6 +59,18 @@ public enum Typed {
         return named ? nil : DecidedFact("Place", .equal, [.party(party)], source: .routed)
     }
 
+    /// The act the person asked for as a decided fact (milestone 9, B4; the planner, 2026-12-17,
+    /// after ardvane-coast-rail-a1, where the act lived only in the brief's task line and a page
+    /// holding another act was ready): the grounded action, a few of the ask's own words, as text
+    /// from the ask, labelled "Act". Never needed and never judged: the brief says it in its task
+    /// line. At the signal it pairs by meaning like any fact in words and, paired, must fit what
+    /// the person said; a held fact naming the chosen offering that nothing decided pairs with
+    /// stops on its own (`RuleCheck`'s offerings). Nil when no action was kept.
+    public static func act(_ action: String?) -> DecidedFact? {
+        guard let action, !action.isEmpty else { return nil }
+        return DecidedFact("Act", .equal, [.text(action)], source: .act)
+    }
+
     /// A written fact's values: each of a one-of's or a none-of's, or its one.
     static func optionValues(_ fact: WrittenFact) -> [String] {
         [.oneOf, .noneOf].contains(fact.relation) ? fact.value.components(separatedBy: " | ") : [fact.value]

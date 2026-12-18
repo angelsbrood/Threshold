@@ -441,14 +441,15 @@ struct RunBriefTests {
         let some = try await made([WrittenFact(label: "People", relation: .equal, type: .count, value: "2")])
         #expect(!some.decided.isEmpty && some.chosen.isEmpty && some.requests == 2)
         let none = try await made([])
-        #expect(none.decided.isEmpty && none.factsDecided && none.requests == 1)
+        // With no fact written, the act alone (B4): never judged, so the needs judge isn't asked.
+        #expect(none.decided == [Typed.act("order the vitamin D")!] && none.act && none.factsDecided && none.requests == 1)
     }
 
     /// Judges each fact needed or not by its label, as fixed.
     struct NeedsByLabel: FactNeeds {
         let unneeded: Set<String>
         var name: String { "by label" }
-        func needs(_ facts: [DecidedFact], site: String?, entered: [String]) async throws -> [Double] { facts.map { unneeded.contains($0.label) ? 0 : 1 } }
+        func needs(_ facts: [DecidedFact], site: NeedsSite) async throws -> [Double] { facts.map { unneeded.contains($0.label) ? 0 : 1 } }
     }
 
     @Test("A refused brief from facts names, by label and type, the left-out fact it held and the line holding it: the task line, or a needed fact's")

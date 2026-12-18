@@ -291,8 +291,11 @@ final class NeedsEval: EvalReport {
                                 let task = try await decidedWriter.decide(ask: scenario.ask.ask, notes: line.notes, today: today, site: site, calendar: calendar)
                                 let grounded = Grounding.ground(task.facts, ask: scenario.ask.ask, notes: line.notes, today: today, calendar: calendar)
                                 let typed = Typed.decided(grounded.kept, entries: draw.noteEntries(compartment), zone: calendar.timeZone)
-                                let needs = try await factNeeds.needs(typed.decided, site: site, entered: scenario.file.site.asked)
+                                // What a run's needs judge reads (milestone 9, B4): the task line, the
+                                // record's labels and types and the form's fields, never a value.
                                 let action = Grounding.action(task.action, ask: scenario.ask.ask)
+                                let needs = try await factNeeds.needs(typed.decided, site: NeedsSite(line: site, task: FactBrief.taskLine(action),
+                                                                                                     record: scenario.file.site.recordLabels, form: scenario.file.site.fields))
                                 let brief = FactBrief.brief(action: action, site: site, facts: typed.decided, needs: needs,
                                                             ending: register.checks.closing)
                                 written.text = brief.text

@@ -539,19 +539,20 @@ public enum Orchestrator {
                 if let byCode {
                     written = RunBrief.byCode(byCode, layer: layer, task: options.task, register: register)
                     if let facts = layer.facts {
-                        written.carry(try await RunBrief.decide(facts, task: options.task, notes: notes, entries: entries, site: site, asked: spec?.asked ?? [],
+                        written.carry(try await RunBrief.decide(facts, task: options.task, notes: notes, entries: entries, site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [],
                                                                 choices: spec?.choices ?? [], template: spec?.holds, routed: routedPlace,
                                                                 today: options.today ?? Date(), zone: .current))
                     }
                 } else if let facts = layer.facts {
                     written = try await RunBrief.fromFacts(layer, facts, task: options.task, notes: notes, entries: entries, names: draw?.names ?? [], register: register,
-                                                           site: site, asked: spec?.asked ?? [], choices: spec?.choices ?? [], template: spec?.holds,
+                                                           site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [], choices: spec?.choices ?? [], template: spec?.holds,
                                                            routed: routedPlace, today: options.today ?? Date())
                 } else {
                     written = try await RunBrief.written(layer, task: options.task, notes: notes, names: draw?.names ?? [], register: register)
                 }
                 record.briefRewrote = written.rewrote
                 record.carried = written.carriedNames
+                record.decided = written.decidedNames
                 if let refusal = written.refusal {
                     record.refusedHeard = options.watch.map { written.heard(by: $0) }
                     leftOutHeld = written.leftOutHeld
@@ -729,13 +730,14 @@ public enum Orchestrator {
             }
             // On a model's run with the decided facts (milestone 9, C3; the planner, 2026-12-17):
             // Threshold checks the options a page offers against them, on its side of the outline,
-            // and a free field takes the decided fact the local layer pairs with its label.
+            // and a free field takes the decided fact the local layer pairs with its label; neither
+            // reads the act (`RunBrief.decidedForPages`).
             if options.outline != nil, options.execution != .scripted, outlineDeciders != nil, let facts = layer?.facts, let brief, brief.factsDecided, let site = endpoint.kit {
-                let check = OfferedCheck(decided: brief.decided, pairer: facts.pairer, spec: site.spec, calendar: site.calendar)
+                let check = OfferedCheck(decided: brief.decidedForPages, pairer: facts.pairer, spec: site.spec, calendar: site.calendar)
                 offered = check
                 outlineDeciders?.offered = { try await check.check($0) }
                 if let chooser {
-                    outlineDeciders?.value = FreeFields.decider(decided: brief.decided, ask: options.task, chooser: chooser, zone: site.calendar.timeZone)
+                    outlineDeciders?.value = FreeFields.decider(decided: brief.decidedForPages, ask: options.task, chooser: chooser, zone: site.calendar.timeZone)
                 }
             }
             // The site's sign-in (C3): the iPhone's sign-ins entry for it, with Face ID, or a kit
@@ -1383,6 +1385,9 @@ public struct RunRecord {
     /// checked at the signal (milestone 9, the planner's (2) of 2026-12-17): "Label (type)", never
     /// a value. Empty without the facts layer.
     public var carried: [String] = []
+    /// Each decided fact by label, type and relation (`RunBrief.decidedNames`), never a value;
+    /// empty without the facts layer.
+    public var decided: [String] = []
     /// What the writer's failure was, when the run stopped as `writer-failed` (milestone 8, A6).
     public var writerFailure: WriterFailure?
     /// The planner read the draw (decision 3's extra arrangement): every seat is inside, which

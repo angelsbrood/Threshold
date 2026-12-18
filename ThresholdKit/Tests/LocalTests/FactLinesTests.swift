@@ -68,11 +68,15 @@ struct FactBriefTests {
                 == "Task: bid.\nGo on to the review page.", "the ending last, fixed words")
     }
 
-    @Test("The needs judge's prompt: the site, what its form asks for, then the facts by id as the brief says them; never the ask")
+    @Test("The needs judge's prompt: the site, the brief's task line, what its record holds and what its form asks for, by label and type, then the facts by id as the brief says them; never the ask")
     func prompt() async throws {
-        let prompt = Spec.factNeedsPrompt(Array(Self.facts.prefix(2)), ids: ["f01", "f02"], site: "Gavel & Grain: furniture auctions", entered: ["Maximum bid"])
-        #expect(prompt == "The site: Gavel & Grain: furniture auctions\nIts form asks the person for: Maximum bid.\nFacts:\nf01 Lot: walnut writing desk\nf02 Maximum bid: at most $60.00")
-        #expect(try await ScriptedFactNeeds().needs(Self.facts, site: nil, entered: []) == [1, 1, 1, 1, 1])
+        let site = NeedsSite(line: "Gavel & Grain: furniture auctions", task: FactBrief.taskLine("bid on the desk"),
+                             record: ["Lot (text)", "Maximum bid (money)"], form: ["name", "email"])
+        let prompt = Spec.factNeedsPrompt(Array(Self.facts.prefix(2)), ids: ["f01", "f02"], site: site)
+        #expect(prompt == "The site: Gavel & Grain: furniture auctions\nThe task line: Task: bid on the desk.\nIts record holds of an order: Lot (text); Maximum bid (money).\n"
+                + "Its form asks the person for: name; email.\nFacts:\nf01 Lot: walnut writing desk\nf02 Maximum bid: at most $60.00")
+        #expect(Spec.factNeedsPrompt(Array(Self.facts.prefix(1)), ids: ["f01"], site: NeedsSite()) == "Facts:\nf01 Lot: walnut writing desk", "nothing known, the facts alone")
+        #expect(try await ScriptedFactNeeds().needs(Self.facts, site: NeedsSite()) == [1, 1, 1, 1, 1])
     }
 }
 

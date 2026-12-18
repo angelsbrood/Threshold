@@ -130,14 +130,18 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
         case ask
         case entry(UUID)
         case routed
+        /// The act the person asked for (milestone 9, B4), made by code from the ask's own words:
+        /// marked by a source of its own, so what mustn't read it drops it by type, not by place.
+        case act
 
         public init(from decoder: any Decoder) throws {
             if let word = try? decoder.singleValueContainer().decode(String.self) {
                 switch word {
                 case "ask": self = .ask
                 case "routed": self = .routed
+                case "act": self = .act
                 default:
-                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a source is \"ask\", \"routed\" or {\"entry\": id}"))
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a source is \"ask\", \"routed\", \"act\" or {\"entry\": id}"))
                 }
                 return
             }
@@ -153,6 +157,9 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
             case .routed:
                 var container = encoder.singleValueContainer()
                 try container.encode("routed")
+            case .act:
+                var container = encoder.singleValueContainer()
+                try container.encode("act")
             case .entry(let id):
                 var container = encoder.container(keyedBy: AnyKey.self)
                 try container.encode(id, forKey: AnyKey("entry"))
@@ -163,6 +170,7 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
             switch self {
             case .ask: "the ask"
             case .routed: "the routed site"
+            case .act: "the act asked for"
             case .entry(let id): "entry \(id.uuidString.prefix(8))"
             }
         }

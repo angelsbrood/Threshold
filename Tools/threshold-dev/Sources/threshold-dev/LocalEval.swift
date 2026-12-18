@@ -739,9 +739,10 @@ final class BriefsEval: EvalReport {
                 let task = try await decided.decide(ask: item.task, notes: [], today: today, site: nil, calendar: calendar)
                 let grounded = Grounding.ground(task.facts, ask: item.task, notes: [], today: today, calendar: calendar)
                 let typed = Typed.decided(grounded.kept, entries: [], zone: calendar.timeZone)
-                let needed = try await needs.needs(typed.decided, site: nil, entered: asked[item.register.kind.rawValue] ?? [])
-                let ending = item.register.checks.closing
                 let action = Grounding.action(task.action, ask: item.task)
+                // As a run judges them: with the brief's task line (B4) and what the kind's record asks for.
+                let needed = try await needs.needs(typed.decided, site: NeedsSite(task: FactBrief.taskLine(action), form: asked[item.register.kind.rawValue] ?? []))
+                let ending = item.register.checks.closing
                 func said(_ fact: WrittenFact) -> String { "\(fact.label) \(fact.relation.rawValue) \(fact.type.rawValue)" }
                 traces[item.id] = (grounded.dropped.map { "\(said($0.fact)): \($0.why.rawValue)" }
                                    + zip(typed.decided, needed).map { "\($0.label) \($0.relation.rawValue): kept, \($1 > FactBrief.line ? "needed" : "not needed")" }

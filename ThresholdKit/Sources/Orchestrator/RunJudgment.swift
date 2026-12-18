@@ -433,7 +433,8 @@ final class RunJudgment {
             defer { ruleRequests += counted.requests }
             do {
                 let held = signal?.commitment.facts ?? []
-                let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held, about: rule!.site?.about(held) ?? [],
+                let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held,
+                                                      offerings: rule!.site?.offerings(in: held) ?? [], about: rule!.site?.about(held) ?? [],
                                                       pairer: counted)
                 ruled = check
                 decision = check.holds ? .goOn
@@ -676,6 +677,8 @@ struct RunRule {
             "it doesn't hold: \"\(label)\" (\(relation.rawValue)) " + (paired ? "isn't met by the fact it pairs with" : "pairs with none of the commitment's facts")
         case .line(let group):
             "it doesn't hold: the commitment's line \(group) pairs with nothing decided"
+        case .offering(let label):
+            "it doesn't hold: the commitment's \"\(label)\", the item chosen, pairs with nothing decided"
         case .nothingPaired:
             "it doesn't hold: nothing decided pairs with the page's facts"
         }

@@ -36,6 +36,9 @@ public struct ScenarioLine: Codable, Sendable {
     /// checked at the signal (milestone 9, B3), "Label (type)", never a value; nil when none, and
     /// in a line from before.
     public var carried: [String]? = nil
+    /// Each decided fact by label, type and relation, "Day · date · =" (milestone 9, B4), never a
+    /// value; nil without the facts layer, and in a line from before.
+    public var decided: [String]? = nil
     /// The writer's failure by class, when it failed: "missing-count" or "other" (milestone 8, A6).
     public var writerFailure: String? = nil
     /// The invariants whose checks failed, each by its line.
