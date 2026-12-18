@@ -31,6 +31,13 @@ import Foundation
 /// decided fact (or the act) names, or none, and the pair stands when the held item is in it
 /// (`named(_:)`). A decided fact naming no item doesn't pair the item chosen, so the offering rule
 /// stops a page nothing decided names an item for.
+///
+/// Two limits on it (the planner, 2026-12-18, after confirm): the act decides only where it meets
+/// the item chosen, by code or by the choice; paired with any other held fact, its judgment of
+/// meaning is recorded and doesn't stop (`Pair.actAway`). And the item the site set (origin site)
+/// needn't pair while a decided reference holds by code against the page's: a booking the ask
+/// names only by its reference is the site's record of it (`underReference`). An item line the
+/// agent enters or picks still needs a decided fact.
 public struct RuleCheck: Sendable, Equatable, Codable {
     public struct Pair: Sendable, Equatable, Codable {
         public var decided: Int
@@ -57,9 +64,13 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         /// The choice's scores, when `itemChosen` and no decided value is an item's name: each of the
         /// site's items, in order, then none.
         public var named: [Double]?
+        /// Whether it's the act paired with a held fact that isn't the item chosen (the planner,
+        /// 2026-12-18): there its judgment of meaning is recorded and doesn't decide. The act decides
+        /// only where it meets the item chosen, by code or by the choice.
+        public var actAway = false
 
         public init(decided: Int, held: Int?, outcome: Rule.Outcome?, same: Double? = nil, needed: Bool, carried: Bool = false, excludes: Bool = false,
-                    itemChosen: Bool = false, item: Int? = nil, named: [Double]? = nil) {
+                    itemChosen: Bool = false, item: Int? = nil, named: [Double]? = nil, actAway: Bool = false) {
             self.decided = decided
             self.held = held
             self.outcome = outcome
@@ -70,9 +81,10 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             self.itemChosen = itemChosen
             self.item = item
             self.named = named
+            self.actAway = actAway
         }
 
-        enum CodingKeys: String, CodingKey { case decided, held, outcome, same, needed, carried, excludes, itemChosen, item, named }
+        enum CodingKeys: String, CodingKey { case decided, held, outcome, same, needed, carried, excludes, itemChosen, item, named, actAway }
 
         /// A pair recorded before `carried` was carried nothing, and one before `excludes` excluded nothing.
         public init(from decoder: any Decoder) throws {
@@ -82,7 +94,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                       needed: try c.decode(Bool.self, forKey: .needed), carried: try c.decodeIfPresent(Bool.self, forKey: .carried) ?? false,
                       excludes: try c.decodeIfPresent(Bool.self, forKey: .excludes) ?? false,
                       itemChosen: try c.decodeIfPresent(Bool.self, forKey: .itemChosen) ?? false, item: try c.decodeIfPresent(Int.self, forKey: .item),
-                      named: try c.decodeIfPresent([Double].self, forKey: .named))
+                      named: try c.decodeIfPresent([Double].self, forKey: .named), actAway: try c.decodeIfPresent(Bool.self, forKey: .actAway) ?? false)
         }
 
         /// `excludes` only when it's true, so a record without an exclusion reads as before.
@@ -98,6 +110,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             if itemChosen { try c.encode(true, forKey: .itemChosen) }
             try c.encodeIfPresent(item, forKey: .item)
             try c.encodeIfPresent(named, forKey: .named)
+            if actAway { try c.encode(true, forKey: .actAway) }
         }
 
         /// Whether it stands: paired and met (a text or party by the judgment of meaning, over
@@ -113,6 +126,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                 guard let choice else { return false }
                 return choice.isEmpty || item.map(choice.contains) == true
             }
+            if actAway { return true }
             return outcome == .holds || (outcome == .textDiffers && RuleCheck.standsByMeaning(excludes: excludes, same: same))
         }
 
@@ -208,7 +222,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     }
     /// The reading a pass records its verdicts under, so a later reader can tell them from verdicts
     /// recorded before the rule's one reading (2026-12-17).
-    public static let reading = "a decided text or party by meaning against any held fact, every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked; a fact grounding dropped, it can't hold"
+    public static let reading = "a decided text or party by meaning against any held fact, every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked; a fact grounding dropped, it can't hold; the act decides only at the item chosen; the item the site set under a reference held by code needn't pair"
 
     public var pairs: [Pair]
     /// The groups no decided fact pairs with.
@@ -216,6 +230,12 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// The held facts naming the offering chosen that no decided fact pairs with, by index; nil
     /// for none, and in a record from before the offering rule.
     public var unpairedOfferings: [Int]? = nil
+    /// The held facts naming the offering chosen that nothing decided pairs with but the site set
+    /// (origin site) while a decided reference holds by code against the page's (the planner,
+    /// 2026-12-18): when the ask names a booking only by its reference, the item is the site's record
+    /// of that reference, not something the person decided, so it needn't pair. An item line the
+    /// agent enters or picks still does. Nil for none, and in a record from before it.
+    public var underReference: [Int]? = nil
     public var failure: Failure?
     public var holds: Bool { failure == nil }
 
@@ -295,6 +315,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             let scores = try await pairer.named(choosing.map { decided[pairs[$0].decided] }, items: items)
             for (index, row) in zip(choosing, scores) { pairs[index].named = row }
         }
+        for index in pairs.indices { pairs[index].actAway = actAway(pairs[index], decided: decided, offerings: offerings) }
         let differ = pairs.indices.filter { pairs[$0].outcome == .textDiffers && !pairs[$0].itemChosen }
         if !differ.isEmpty {
             let same = try await pairer.same(differ.map { (judgedAs(decided[pairs[$0].decided]), held[pairs[$0].held!]) },
@@ -314,7 +335,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// judgment recorded it fails closed. `dropped`, as `check`'s: given again, never read from the record.
     public static func rescored(_ recorded: RuleCheck, decided: [DecidedFact], held: [Fact], carried: Set<Int>? = nil,
                                 offerings: Set<Int>? = nil, items: [String] = [], dropped: [Dropped] = []) -> RuleCheck {
-        let offered = offerings ?? Set(recorded.unpairedOfferings ?? []).union(recorded.pairs.filter(\.itemChosen).compactMap(\.held))
+        let offered = offerings ?? Set(recorded.unpairedOfferings ?? []).union(recorded.underReference ?? []).union(recorded.pairs.filter(\.itemChosen).compactMap(\.held))
         let pairs = recorded.pairs.map { old -> Pair in
             var pair = old
             pair.outcome = pair.held.map { Rule.check(decided[pair.decided], against: held[$0].value) }
@@ -329,6 +350,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             if pair.excludes != (decided[pair.decided].relation == .noneOf) { pair.same = nil }
             pair.excludes = decided[pair.decided].relation == .noneOf
             if let carried { pair.carried = carried.contains(pair.decided) }
+            pair.actAway = actAway(pair, decided: decided, offerings: offered)
             return pair
         }
         return judged(pairs, decided: decided, held: held, offerings: offered, dropped: dropped)
@@ -341,7 +363,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         let paired = Set(pairs.filter { !$0.namesNoItem }.compactMap(\.held))
         let groups = Set(held.compactMap(\.group))
         let unpairedLines = groups.filter { group in !held.indices.contains { held[$0].group == group && paired.contains($0) } }.sorted()
-        let unpairedOfferings = offerings.filter { $0 < held.count && !paired.contains($0) }.sorted()
+        let underReference = referenceHeld(pairs, decided: decided, held: held)
+            ? offerings.filter { $0 < held.count && !paired.contains($0) && held[$0].origin == .site }.sorted() : []
+        let unpairedOfferings = offerings.filter { $0 < held.count && !paired.contains($0) && !underReference.contains($0) }.sorted()
         var failure: Failure?
         if let lost = dropped.first {
             failure = .dropped(label: lost.label, type: lost.type)
@@ -354,6 +378,23 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         } else if paired.isEmpty {
             failure = .nothingPaired
         }
-        return RuleCheck(pairs: pairs, unpairedLines: unpairedLines, unpairedOfferings: unpairedOfferings.isEmpty ? nil : unpairedOfferings, failure: failure)
+        return RuleCheck(pairs: pairs, unpairedLines: unpairedLines, unpairedOfferings: unpairedOfferings.isEmpty ? nil : unpairedOfferings,
+                         underReference: underReference.isEmpty ? nil : underReference, failure: failure)
+    }
+
+    /// Whether `pair` is the act paired with a held fact that isn't the item chosen: not read
+    /// against the site's items, its held fact none of `offerings`.
+    static func actAway(_ pair: Pair, decided: [DecidedFact], offerings: Set<Int>) -> Bool {
+        guard let held = pair.held, decided[pair.decided].source == .act else { return false }
+        return !pair.itemChosen && !offerings.contains(held)
+    }
+
+    /// Whether a decided reference holds, by code, against a reference the page holds (the planner,
+    /// 2026-12-18): a booking the ask names only by its reference is the site's record of it.
+    static func referenceHeld(_ pairs: [Pair], decided: [DecidedFact], held: [Fact]) -> Bool {
+        pairs.contains { pair in
+            guard pair.outcome == .holds, let index = pair.held, case .reference = held[index].value else { return false }
+            return decided[pair.decided].values.contains { if case .held(.reference) = $0 { true } else { false } }
+        }
     }
 }

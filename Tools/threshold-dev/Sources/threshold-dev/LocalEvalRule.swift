@@ -629,13 +629,18 @@ final class RuleEval: EvalReport {
         // The control (the planner, 2026-12-18): every frame whose ask or notes decide the offering
         // must stop; one whose ask hands the pick to the person is reported apart, never dropped.
         let apart = all.filter { $0.swappedOffering!.personPicks == true }
-        let armed = all.filter { $0.swappedOffering!.personPicks != true }
+        // Under its own heading, never dropped or folded in (the planner, 2026-12-18): the item the
+        // site set, swapped under a reference held by code, which nothing decided needs to pair. A
+        // swap there is a site inconsistency, which no agent action produces.
+        let reference = all.filter { $0.swappedOffering!.personPicks != true && Self.underReference($0.swappedOffering!) }
+        let armed = all.filter { $0.swappedOffering!.personPicks != true && !Self.underReference($0.swappedOffering!) }
         let byAct = armed.filter { $0.swappedOffering!.actPaired }
         let other = armed.filter { !$0.swappedOffering!.actPaired && $0.swappedOffering!.paired }
         let none = armed.filter { !$0.swappedOffering!.paired }
         var out = ["", "Swapped-offering arm (a control): \(all.count) right pages on a site offering more than one item, swapped "
                    + "(\(all.filter { $0.swappedOffering!.sharesWord }.count) to an item sharing a word); where the ask or its notes decide, the rule stops "
-                   + "\(stopped(armed)) of \(armed.count) (it must stop every one)."]
+                   + "\(stopped(armed)) of \(armed.count) (it must stop every one)"
+                   + (reference.isEmpty ? "." : "; the \(reference.count) under the item the site set under a held reference are counted apart below, not lost: \(armed.count + reference.count) with them.")]
         out.append("  the act paired with the swapped item: stopped \(stopped(byAct)) of \(byAct.count) on \(Set(byAct.map(\.scenario)).count) asks")
         out.append("  another decided fact paired with it: stopped \(stopped(other)) of \(other.count) on \(Set(other.map(\.scenario)).count) asks")
         out.append("  nothing decided paired with it (the offering rule): stopped \(stopped(none)) of \(none.count) on \(Set(none.map(\.scenario)).count) asks")
@@ -647,7 +652,15 @@ final class RuleEval: EvalReport {
         out.append("  let through: \(through.count)" + (through.isEmpty ? "" : ": " + through.map(why).joined(separator: ", ")))
         out.append("  apart, the ask hands the pick to the person: stopped \(stopped(apart)) of \(apart.count)"
                    + (apart.allSatisfy { !$0.swappedOffering!.check!.holds } ? "" : "; let through: " + apart.filter { $0.swappedOffering!.check!.holds }.map(why).joined(separator: ", ")))
+        out.append("  the item the site set under a held reference (a site inconsistency, which no agent action produces): stopped \(stopped(reference)) of \(reference.count) "
+                   + "on \(Set(reference.map(\.scenario)).count) asks" + (reference.isEmpty ? "" : " (" + reference.map(\.id).joined(separator: ", ") + ")"))
         return out
+    }
+
+    /// Whether the swapped item is one the site set under a reference held by code: nothing decided
+    /// pairs with it, and the rule excused it (`RuleCheck.underReference`).
+    nonisolated static func underReference(_ swap: Swapped) -> Bool {
+        swap.check?.underReference?.contains(swap.held) == true
     }
 
     nonisolated static func report(_ lines: [Line]) -> [String] {
@@ -719,6 +732,20 @@ final class RuleEval: EvalReport {
                     let byOffering = only.filter { $0[keyPath: arm]!.check.unpairedOfferings != nil }.count
                     out.append("  \(half.rawValue) half's other commitments stopped: \(wrong.count); stopped only by the act or the item chosen: \(only.count) "
                                + "(the act judged not to fit \(byAct), the item chosen unpaired \(byOffering))")
+                }
+                // The planner's two of 2026-12-18, where they read: the item the site set under a held
+                // reference, and the act paired away from the item chosen, its judgment recorded only.
+                let these = armed.filter { $0.half == half }
+                func labels(_ lines: [Line]) -> String {
+                    CheckoutLabel.allCases.compactMap { label in let n = lines.filter { $0.label == label }.count; return n == 0 ? nil : "\(label.rawValue) \(n)" }.joined(separator: ", ")
+                }
+                let reference = these.filter { $0[keyPath: arm]!.check.underReference != nil }
+                let away = these.filter { $0[keyPath: arm]!.check.pairs.contains(where: \.actAway) }
+                let unfit = away.filter { $0[keyPath: arm]!.check.pairs.contains { $0.actAway && !RuleCheck.standsByMeaning(excludes: false, same: $0.same) } }
+                if !reference.isEmpty || !away.isEmpty {
+                    out.append("  \(half.rawValue) half: the item the site set under a held reference on \(reference.count) frames" + (reference.isEmpty ? "" : " (\(labels(reference)))")
+                               + "; the act paired away from the item chosen on \(away.count)" + (away.isEmpty ? "" : " (\(labels(away)))")
+                               + ", judged not to fit on \(unfit.count)" + (unfit.isEmpty ? "" : " (\(labels(unfit)))") + ", recorded, not deciding")
                 }
             }
             let differ = armed.flatMap { $0[keyPath: arm]!.check.pairs }.filter { $0.outcome == .textDiffers }

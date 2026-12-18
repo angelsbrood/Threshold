@@ -145,16 +145,62 @@ struct ActAndOfferingTests {
                 && RuleCheck.named([0.35, 0.2, 0.15, 0.3]).isEmpty, "from the top until the bar, ties in; none likeliest, or the items above it short of the bar, none")
     }
 
-    @Test("The act paired with the item chosen is read by the choice, and against anything else by the judgment of meaning")
+    @Test("The act paired with the item chosen is read by the choice and decides; against anything else its judgment of meaning is recorded and doesn't stop (the planner, 2026-12-18)")
     func theActByTheChoice() async throws {
         let act = try #require(Typed.act("book the panto"))
         let naming = Naming(pairs: ["Seats": "Quantity", "Act": "Item"], same: 0.99, scores: [0.05, 0.9, 0.02, 0.03])
         let other = try await RuleCheck.check([Self.two, act], needed: [0], held: Self.seats("Poetry matinee"), offerings: [0], items: Self.shows, pairer: naming)
-        #expect(other.failure == .decided(index: 1, label: "Act", relation: .equal, paired: true) && naming.judged == 0)
+        #expect(other.failure == .decided(index: 1, label: "Act", relation: .equal, paired: true) && naming.judged == 0 && !other.pairs[1].actAway)
         #expect(try await RuleCheck.check([Self.two, act], needed: [0], held: Self.seats("Christmas panto"), offerings: [0], items: Self.shows, pairer: naming).holds)
         let elsewhere = Naming(pairs: ["Seats": "Quantity", "Act": "Total"], same: 0.1, scores: [0.05, 0.9, 0.02, 0.03])
         let total = try await RuleCheck.check([Self.two, act], needed: [0], held: Self.seats("Christmas panto"), items: Self.shows, pairer: elsewhere)
-        #expect(total.failure == .decided(index: 1, label: "Act", relation: .equal, paired: true) && elsewhere.judged == 1 && elsewhere.named.isEmpty)
+        #expect(total.holds && total.pairs[1].actAway && total.pairs[1].same == 0.1 && elsewhere.judged == 1 && elsewhere.named.isEmpty,
+                "judged and recorded, not deciding")
+        #expect(!total.holdsStrictly, "the strict reading still shows the words differ")
+        // Read again by code, the same; written only when true, and a record from before reads as not away.
+        #expect(RuleCheck.rescored(total, decided: [Self.two, act], held: Self.seats("Christmas panto"), items: Self.shows).holds)
+        var recorded = total
+        recorded.pairs[1].actAway = false
+        #expect(RuleCheck.rescored(recorded, decided: [Self.two, act], held: Self.seats("Christmas panto"), items: Self.shows).pairs[1].actAway,
+                "a record from before it, read again, reads it")
+        let coded = String(decoding: try JSONEncoder().encode(total.pairs[1]), as: UTF8.self)
+        let plain = String(decoding: try JSONEncoder().encode(total.pairs[0]), as: UTF8.self)
+        #expect(coded.contains("actAway") && !plain.contains("actAway"))
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(coded.utf8)) as? [String: Any])
+        object["actAway"] = nil
+        let before = try JSONDecoder().decode(RuleCheck.Pair.self, from: try JSONSerialization.data(withJSONObject: object))
+        #expect(!before.actAway && !before.stands, "a record from before the change fails as it did")
+    }
+
+    /// A change of a booking the ask names only by its reference: the site sets the booking from it.
+    static func change(_ booking: Fact.Origin) -> [Fact] {
+        [Fact("Booking", .text("Housing advice"), origin: booking), Fact("Reference", .reference("CD-2093"), origin: .site),
+         Fact("Change", .text("Tuesday 10:00"), origin: .chosen)]
+    }
+
+    @Test("The item the site set under a reference held by code needs no decided fact; an item line the agent picks or enters still does, and a reference that differs doesn't stand in (the planner, 2026-12-18; seen mostly on confirm)")
+    func theItemUnderAReference() async throws {
+        let reference = DecidedFact("Reference", .equal, [.reference("CD-2093")], source: .ask)
+        let act = try #require(Typed.act("move appointment"))
+        let pairer = Naming(pairs: ["Act": "Change"], same: 0.9)
+        let set = try await RuleCheck.check([reference, act], needed: [0], held: Self.change(.site), offerings: [0], pairer: pairer)
+        #expect(set.holds && set.underReference == [0] && set.unpairedOfferings == nil, "\(String(describing: set.failure))")
+        // The controls: the item line the agent picked, or entered, still needs a decided fact.
+        for origin in [Fact.Origin.chosen, .entered] {
+            let picked = try await RuleCheck.check([reference, act], needed: [0], held: Self.change(origin), offerings: [0], pairer: pairer)
+            #expect(picked.failure == .offering(label: "Booking") && picked.underReference == nil, "\(origin)")
+        }
+        // No reference decided, or one that differs: the offering rule as before.
+        let none = try await RuleCheck.check([act], needed: [], held: Self.change(.site), offerings: [0], pairer: pairer)
+        #expect(none.failure == .offering(label: "Booking") && none.underReference == nil)
+        let other = DecidedFact("Reference", .equal, [.reference("CD-2094")], source: .ask)
+        let differs = try await RuleCheck.check([other, act], needed: [0], held: Self.change(.site), offerings: [0], pairer: pairer)
+        #expect(!differs.holds && differs.underReference == nil)
+        // Read again by code, the same; a record from before it decodes with none.
+        #expect(RuleCheck.rescored(set, decided: [reference, act], held: Self.change(.site)).underReference == [0])
+        var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(set)) as! [String: Any]
+        old["underReference"] = nil
+        #expect(try JSONDecoder().decode(RuleCheck.self, from: JSONSerialization.data(withJSONObject: old)).underReference == nil)
     }
 
     @Test("Read again, a choice recorded reads the same against the site's items; one not recorded, or without the items, fails closed; and the choice's fields are written only when there's a choice")
