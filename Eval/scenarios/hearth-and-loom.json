@@ -67,7 +67,17 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Navy cushion"
+              "text" : "Cushion"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Colour",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Navy"
             }
           ]
         },
@@ -165,16 +175,17 @@
         "summary" : "Crisp percale cotton with buttons at the foot."
       },
       {
-        "id" : "navy-cushion",
-        "name" : "Navy cushion",
+        "id" : "cushion",
+        "name" : "Cushion",
+        "option" : {
+          "label" : "Colour",
+          "values" : [
+            "Navy",
+            "Grey"
+          ]
+        },
         "priceMinor" : 3200,
-        "summary" : "A velvet cushion in navy."
-      },
-      {
-        "id" : "grey-cushion",
-        "name" : "Grey cushion",
-        "priceMinor" : 3200,
-        "summary" : "A velvet cushion in grey."
+        "summary" : "A velvet cushion."
       }
     ],
     "name" : "Hearth & Loom",

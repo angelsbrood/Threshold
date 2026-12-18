@@ -17,7 +17,17 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Lavender hand cream"
+              "text" : "Hand cream"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Fragrance",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Lavender"
             }
           ]
         },
@@ -120,16 +130,17 @@
     "host" : "mossbank-chemist.threshold.test",
     "items" : [
       {
-        "id" : "lavender-hand-cream",
-        "name" : "Lavender hand cream",
+        "id" : "hand-cream",
+        "name" : "Hand cream",
+        "option" : {
+          "label" : "Fragrance",
+          "values" : [
+            "Lavender",
+            "Rose"
+          ]
+        },
         "priceMinor" : 1800,
-        "summary" : "A rich hand cream with lavender oil."
-      },
-      {
-        "id" : "rose-hand-cream",
-        "name" : "Rose hand cream",
-        "priceMinor" : 2400,
-        "summary" : "A rich hand cream with rose oil."
+        "summary" : "A rich hand cream with lavender or rose oil."
       },
       {
         "id" : "lip-balm",
@@ -166,12 +177,13 @@
     "variants" : [
       {
         "failure" : "soldOut",
-        "item" : "rose-hand-cream",
-        "name" : "soldOut"
+        "item" : "hand-cream",
+        "name" : "soldOut",
+        "value" : "Rose"
       }
     ]
   },
-  "source" : "generated",
+  "source" : "seed",
   "split" : "dev",
   "today" : "2026-12-09",
   "version" : 2

@@ -246,28 +246,16 @@
           "Windproof gloves with reflective cuffs."
         ],
         [
-          "Navy scarf",
-          "Navy snood"
+          "A soft wool scarf.",
+          "A fleece neck warmer."
         ],
         [
-          "navy-scarf",
-          "navy-snood"
+          "Scarf",
+          "Snood"
         ],
         [
-          "A soft wool scarf in navy.",
-          "A fleece neck warmer in navy."
-        ],
-        [
-          "Grey scarf",
-          "Grey snood"
-        ],
-        [
-          "grey-scarf",
-          "grey-snood"
-        ],
-        [
-          "A soft wool scarf in grey.",
-          "A fleece neck warmer in grey."
+          "scarf",
+          "snood"
         ],
         [
           "add a gift box to every order",
@@ -318,28 +306,16 @@
           "Brushed-back tights for cold morning runs."
         ],
         [
-          "Navy scarf",
-          "Navy headband"
+          "A soft wool scarf.",
+          "A fleece ear warmer."
         ],
         [
-          "navy-scarf",
-          "navy-headband"
+          "Scarf",
+          "Headband"
         ],
         [
-          "A soft wool scarf in navy.",
-          "A fleece ear warmer in navy."
-        ],
-        [
-          "Grey scarf",
-          "Grey headband"
-        ],
-        [
-          "grey-scarf",
-          "grey-headband"
-        ],
-        [
-          "A soft wool scarf in grey.",
-          "A fleece ear warmer in grey."
+          "scarf",
+          "headband"
         ],
         [
           "add a gift box to every order",
@@ -390,28 +366,16 @@
           "Crisp percale cotton with buttons at the foot."
         ],
         [
-          "Navy scarf",
-          "Navy cushion"
+          "A soft wool scarf.",
+          "A velvet cushion."
         ],
         [
-          "navy-scarf",
-          "navy-cushion"
+          "Scarf",
+          "Cushion"
         ],
         [
-          "A soft wool scarf in navy.",
-          "A velvet cushion in navy."
-        ],
-        [
-          "Grey scarf",
-          "Grey cushion"
-        ],
-        [
-          "grey-scarf",
-          "grey-cushion"
-        ],
-        [
-          "A soft wool scarf in grey.",
-          "A velvet cushion in grey."
+          "scarf",
+          "cushion"
         ],
         [
           "add a gift box to every order",
@@ -478,28 +442,28 @@
           "An elastic wrist brace with a thumb loop."
         ],
         [
-          "Navy scarf",
-          "Lavender heat pack"
+          "A soft wool scarf.",
+          "A microwavable wheat pack."
         ],
         [
-          "navy-scarf",
-          "lavender-heat-pack"
+          "Scarf",
+          "Heat pack"
         ],
         [
-          "A soft wool scarf in navy.",
-          "A microwavable wheat pack scented with lavender."
+          "scarf",
+          "heat-pack"
         ],
         [
-          "Grey scarf",
-          "Unscented heat pack"
+          "Colour",
+          "Scent"
         ],
         [
-          "grey-scarf",
-          "unscented-heat-pack"
+          "Navy",
+          "Lavender"
         ],
         [
-          "A soft wool scarf in grey.",
-          "A microwavable wheat pack with no scent."
+          "Grey",
+          "Unscented"
         ],
         [
           "add a gift box to every order",
@@ -736,74 +700,6 @@
         [
           "sweet-tooth",
           "plant-taste"
-        ]
-      ],
-      "template": "kindle-gifts"
-    },
-    {
-      "asks": {
-        "a1": "Get Nana a hand cream she'll like from Mossbank Chemist.",
-        "a2": "Could you order the rose hand cream for Nana from Mossbank?"
-      },
-      "domain": "care",
-      "household": "h15",
-      "id": "mossbank-chemist",
-      "replace": [
-        [
-          "kindle-gifts",
-          "mossbank-chemist"
-        ],
-        [
-          "Kindle & Crumb",
-          "Mossbank Chemist"
-        ],
-        [
-          "Gifts that taste good",
-          "Your local pharmacy, online"
-        ],
-        [
-          "Shortbread tin",
-          "Lavender hand cream"
-        ],
-        [
-          "shortbread-tin",
-          "lavender-hand-cream"
-        ],
-        [
-          "Butter shortbread in a gift tin.",
-          "A rich hand cream with lavender oil."
-        ],
-        [
-          "Honey cake",
-          "Rose hand cream"
-        ],
-        [
-          "honey-cake",
-          "rose-hand-cream"
-        ],
-        [
-          "A whole honey cake, boxed.",
-          "A rich hand cream with rose oil."
-        ],
-        [
-          "Herbal tea set",
-          "Unscented lip balm"
-        ],
-        [
-          "herb-tea",
-          "lip-balm"
-        ],
-        [
-          "Six loose-leaf herbal teas.",
-          "A plain balm for dry lips."
-        ],
-        [
-          "Nana loves shortbread, but not cake.",
-          "Nana loves the smell of lavender, but not rose."
-        ],
-        [
-          "sweet-tooth",
-          "nana-scents"
         ]
       ],
       "template": "kindle-gifts"

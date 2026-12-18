@@ -67,7 +67,17 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Navy snood"
+              "text" : "Snood"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Colour",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Navy"
             }
           ]
         },
@@ -185,16 +195,17 @@
         "summary" : "Windproof gloves with reflective cuffs."
       },
       {
-        "id" : "navy-snood",
-        "name" : "Navy snood",
+        "id" : "snood",
+        "name" : "Snood",
+        "option" : {
+          "label" : "Colour",
+          "values" : [
+            "Navy",
+            "Grey"
+          ]
+        },
         "priceMinor" : 3200,
-        "summary" : "A fleece neck warmer in navy."
-      },
-      {
-        "id" : "grey-snood",
-        "name" : "Grey snood",
-        "priceMinor" : 3200,
-        "summary" : "A fleece neck warmer in grey."
+        "summary" : "A fleece neck warmer."
       }
     ],
     "name" : "Fellgate Outdoor",
