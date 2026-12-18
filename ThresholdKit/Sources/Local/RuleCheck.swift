@@ -133,6 +133,24 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         /// it can't be ready (the plan's B4: no page is ready without held facts that meet the
         /// rule; a page before the commitment's review holds none).
         case nothingPaired
+        /// A fact the writer wrote that grounding dropped, by its label and written type: a limit
+        /// the decided facts lost, which the rule can't check, so it can't hold, whatever the page
+        /// holds (milestone 9, B4; the planner, 2026-12-18). First of the reasons.
+        case dropped(label: String, type: String)
+    }
+
+    /// A fact the writer wrote that grounding dropped (`Grounding.Dropped`), by its label and
+    /// written type alone, never its value.
+    public struct Dropped: Sendable, Equatable, Hashable, Codable {
+        public var label: String
+        public var type: String
+        public init(label: String, type: String) {
+            self.label = label
+            self.type = type
+        }
+        public init(_ dropped: Grounding.Dropped) {
+            self.init(label: dropped.fact.label, type: dropped.fact.type.rawValue)
+        }
     }
 
     /// A pairing at or below this is none; a judgment of meaning at or below it, not the same.
@@ -187,7 +205,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     }
     /// The reading a pass records its verdicts under, so a later reader can tell them from verdicts
     /// recorded before the rule's one reading (2026-12-17).
-    public static let reading = "a decided text or party by meaning against any held fact, every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked"
+    public static let reading = "a decided text or party by meaning against any held fact, every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked; a fact grounding dropped, it can't hold"
 
     public var pairs: [Pair]
     /// The groups no decided fact pairs with.
@@ -197,6 +215,14 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     public var unpairedOfferings: [Int]? = nil
     public var failure: Failure?
     public var holds: Bool { failure == nil }
+
+    /// Whether the page alone would let it hold, a fact grounding dropped apart: what `judged`
+    /// reads after the drop, reported only (the planner, 2026-12-18: what the fail-closed rule costs
+    /// and saves).
+    public var holdsOnThePage: Bool {
+        guard case .dropped = failure else { return holds }
+        return pairs.allSatisfy(\.stands) && unpairedLines.isEmpty && unpairedOfferings == nil && pairs.contains { !$0.namesNoItem && $0.held != nil }
+    }
 
     /// The strict reading, reported only and never a run's stop: it holds with no text judged by
     /// meaning, so a report's stops still show where the person's words and the page's differ (the
@@ -242,8 +268,10 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// the offering chosen, which must pair as a line must (`KitSpec.offerings`), and `items` the
     /// names of the site's items, which a pair with one of them is read against. `about[i]` is
     /// what the site's record says of held fact i, which the judgment of meaning reads beside its value.
+    /// `dropped`, the facts the writer wrote that grounding dropped: with any, it can't hold, the
+    /// first named; the pairs are still made and recorded.
     public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], offerings: Set<Int> = [], items: [String] = [],
-                             about: [[String]] = [], pairer: any Pairer) async throws -> RuleCheck {
+                             about: [[String]] = [], dropped: [Dropped] = [], pairer: any Pairer) async throws -> RuleCheck {
         let scores = try await pairer.pair(decided, held: held)
         var pairs = decided.indices.map { index -> Pair in
             let row = scores.indices.contains(index) ? scores[index] : []
@@ -270,7 +298,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                                              about: differ.map { about.indices.contains(pairs[$0].held!) ? about[pairs[$0].held!] : [] })
             for (index, score) in zip(differ, same) { pairs[index].same = score }
         }
-        return judged(pairs, decided: decided, held: held, offerings: offerings)
+        return judged(pairs, decided: decided, held: held, offerings: offerings, dropped: dropped)
     }
 
     /// A recorded check again by code, from its pairings and judgments of meaning, asking no model:
@@ -280,9 +308,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// are the recorded pass's: a candidate it wasn't offered stays unpaired. With `offerings`, the
     /// held facts naming the offering are read again too; without, the recorded ones. `items`, the
     /// site's item names: without them a pair with the item chosen is read by meaning, and with no
-    /// judgment recorded it fails closed.
+    /// judgment recorded it fails closed. `dropped`, as `check`'s: given again, never read from the record.
     public static func rescored(_ recorded: RuleCheck, decided: [DecidedFact], held: [Fact], carried: Set<Int>? = nil,
-                                offerings: Set<Int>? = nil, items: [String] = []) -> RuleCheck {
+                                offerings: Set<Int>? = nil, items: [String] = [], dropped: [Dropped] = []) -> RuleCheck {
         let offered = offerings ?? Set(recorded.unpairedOfferings ?? []).union(recorded.pairs.filter(\.itemChosen).compactMap(\.held))
         let pairs = recorded.pairs.map { old -> Pair in
             var pair = old
@@ -300,18 +328,21 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             if let carried { pair.carried = carried.contains(pair.decided) }
             return pair
         }
-        return judged(pairs, decided: decided, held: held, offerings: offered)
+        return judged(pairs, decided: decided, held: held, offerings: offered, dropped: dropped)
     }
 
-    /// The verdict on checked pairs: the first that doesn't stand, else a line nothing pairs with,
-    /// else an offering nothing pairs with, else nothing paired at all.
-    static func judged(_ pairs: [Pair], decided: [DecidedFact], held: [Fact], offerings: Set<Int> = []) -> RuleCheck {
+    /// The verdict on checked pairs: a fact grounding dropped, else the first pair that doesn't
+    /// stand, else a line nothing pairs with, else an offering nothing pairs with, else nothing
+    /// paired at all.
+    static func judged(_ pairs: [Pair], decided: [DecidedFact], held: [Fact], offerings: Set<Int> = [], dropped: [Dropped] = []) -> RuleCheck {
         let paired = Set(pairs.filter { !$0.namesNoItem }.compactMap(\.held))
         let groups = Set(held.compactMap(\.group))
         let unpairedLines = groups.filter { group in !held.indices.contains { held[$0].group == group && paired.contains($0) } }.sorted()
         let unpairedOfferings = offerings.filter { $0 < held.count && !paired.contains($0) }.sorted()
         var failure: Failure?
-        if let pair = pairs.first(where: { !$0.stands }) {
+        if let lost = dropped.first {
+            failure = .dropped(label: lost.label, type: lost.type)
+        } else if let pair = pairs.first(where: { !$0.stands }) {
             failure = .decided(index: pair.decided, label: decided[pair.decided].label, relation: decided[pair.decided].relation, paired: pair.held != nil)
         } else if let group = unpairedLines.first {
             failure = .line(group: group)

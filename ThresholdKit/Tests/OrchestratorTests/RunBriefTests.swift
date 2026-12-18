@@ -478,6 +478,24 @@ struct RunBriefTests {
                 "the likeliest of the three; with nothing carried, above the old line; a tie to leaving out, then to the task line")
     }
 
+    @Test("A fact grounding dropped goes to the rule by label and type, never into the decided facts, and the run's record names it (the planner, 2026-12-18)")
+    func aDroppedFactGoesToTheRule() async throws {
+        let task = "My bike needs a full tune-up next week, can you book it in?"
+        let written = [WrittenFact(label: "Service", relation: .equal, type: .text, value: "full tune-up"),
+                       WrittenFact(label: "Drop-off time", relation: .atMost, type: .clock, value: "11:59", source: "note 1")]
+        let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book", facts: written)]),
+                               chooser: ScriptedOptionChooser(), needs: NeedsByLabel(unneeded: []), pairer: ScriptedPairer())
+        let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+        let brief = try await RunBrief.fromFacts(layer, facts, task: task, notes: ["I can only drop the bike off first thing, before work."], entries: [UUID()], names: [],
+                                                 register: .shop, site: nil, today: Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(brief.droppedFacts == [RuleCheck.Dropped(label: "Drop-off time", type: "clock time")] && brief.factsDropped == 1)
+        #expect(!brief.decided.contains { $0.label == "Drop-off time" })
+        let room = RoomCheck(out: try folder(), tag: "run", host: DemoShop.host)
+        brief.report(room)
+        let text = Self.lines(room)
+        #expect(text.contains("1 dropped by grounding (Drop-off time (clock time); the rule can't hold)") && !text.contains("11:59"))
+    }
+
     @Test("A refused brief from facts names, by label and type, the left-out fact it held and the line holding it: the task line, or a needed fact's")
     func aRefusedBriefNamesTheLeftOutFactItHeld() async throws {
         let task = "Put Rowan down for the beginners' pottery course"

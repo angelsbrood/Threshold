@@ -28,6 +28,35 @@ struct RuleCheckTests {
         try await RuleCheck.check(decided, needed: needed, held: held, pairer: ScriptedPairer())
     }
 
+    @Test("A fact the writer wrote that grounding dropped: the rule can't hold, on any page, the record naming its label and type; the page's own reading reported apart (the planner, 2026-12-18)")
+    func aDroppedFact() async throws {
+        // Spokesmith's shape: a note's time in words, written as a clock limit the note doesn't hold.
+        let note = "I can only drop the bike off first thing, before work."
+        let written = WrittenFact(label: "Drop-off time", relation: .atMost, type: .clock, value: "11:59", source: "note 1")
+        let grounded = Grounding.ground([written], ask: "My bike needs a full tune-up next week, can you book it in?", notes: [note], today: Self.at("2026-12-07T09:00:00"))
+        #expect(grounded.kept.isEmpty && grounded.dropped.map(\.why) == [.ungrounded])
+        let dropped = grounded.dropped.map(RuleCheck.Dropped.init)
+        #expect(dropped == [RuleCheck.Dropped(label: "Drop-off time", type: "clock time")])
+        let right = try await RuleCheck.check(Self.decided, needed: Self.needed, held: Self.right, dropped: dropped, pairer: ScriptedPairer())
+        let plain = try await Self.check(Self.right)
+        #expect(!right.holds && right.failure == .dropped(label: "Drop-off time", type: "clock time"), "the right page can't hold")
+        #expect(right.pairs == plain.pairs && right.holdsOnThePage && plain.holdsOnThePage, "the pairs made and recorded; the page alone would hold")
+        // The first reason, before a page's own; the page's reading as `judged` reads it.
+        var bid = Self.right
+        bid[1].value = .money(Money(minorUnits: 60000, currency: "USD"))
+        for page in [bid, Self.right + [Fact("Lot", .text("Oak bookcase"), origin: .chosen, group: 2)], []] {
+            let lost = try await RuleCheck.check(Self.decided, needed: Self.needed, held: page, dropped: dropped, pairer: ScriptedPairer())
+            let alone = try await Self.check(page)
+            #expect(lost.failure == .dropped(label: "Drop-off time", type: "clock time") && lost.holdsOnThePage == alone.holds && !alone.holds)
+        }
+        // Rescored, the drop is given again, never read from the record.
+        #expect(RuleCheck.rescored(right, decided: Self.decided, held: Self.right, dropped: dropped).failure == .dropped(label: "Drop-off time", type: "clock time"))
+        #expect(RuleCheck.rescored(right, decided: Self.decided, held: Self.right).holds)
+        // A record says the label and type, never the value.
+        let encoded = String(decoding: try JSONEncoder().encode(right), as: UTF8.self)
+        #expect(encoded.contains("Drop-off time") && !encoded.contains("11:59"))
+    }
+
     @Test("The right page holds; an unneeded decided fact the site doesn't hold is no stop")
     func right() async throws {
         let check = try await Self.check(Self.right)

@@ -435,7 +435,7 @@ final class RunJudgment {
                 let held = signal?.commitment.facts ?? []
                 let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held,
                                                       offerings: rule!.site?.offerings(in: held) ?? [], items: rule!.site?.itemNames ?? [],
-                                                      about: rule!.site?.about(held) ?? [],
+                                                      about: rule!.site?.about(held) ?? [], dropped: rule!.dropped,
                                                       pairer: counted)
                 ruled = check
                 decision = check.holds ? .goOn
@@ -665,6 +665,8 @@ struct RunRule {
     var decided: [DecidedFact]
     var needed: Set<Int>
     var carried: Set<Int> = []
+    /// The facts grounding dropped, by label and type: with any, the rule can't hold (the planner, 2026-12-18).
+    var dropped: [RuleCheck.Dropped] = []
     var pairer: any Pairer
     /// The routed site's record, for what it says of a held value (`KitSpec.about`); nil when the
     /// run's site isn't a kit's.
@@ -682,11 +684,14 @@ struct RunRule {
             "it doesn't hold: the commitment's \"\(label)\", the item chosen, pairs with nothing decided"
         case .nothingPaired:
             "it doesn't hold: nothing decided pairs with the page's facts"
+        case .dropped(let label, let type):
+            "it can't hold: grounding dropped a written fact, \"\(label)\" (\(type)), a limit nothing checks"
         }
     }
 
     /// The decided fact a failure names, by label and relation in words: a stop's `failed`.
     static func named(_ failure: RuleCheck.Failure) -> String? {
+        if case .dropped(let label, let type) = failure { return "\(label) (\(type)), dropped by grounding" }
         guard case .decided(_, let label, let relation, _) = failure else { return nil }
         let words = switch relation {
         case .equal: "is"

@@ -57,6 +57,9 @@ struct RunBrief {
     var carried: Set<Int> = []
     /// Of the facts written, how many grounding dropped and how many couldn't be typed: counts.
     var factsDropped = 0
+    /// The facts grounding dropped, by label and type: with any, the rule at the signal can't hold
+    /// (milestone 9, B4; the planner, 2026-12-18).
+    var droppedFacts: [RuleCheck.Dropped] = []
     var factsUnplaced = 0
     /// The routed site's choices the person's words were asked to pick among (B1): by index and
     /// score only.
@@ -154,7 +157,8 @@ struct RunBrief {
         var action: String?
         var facts: [DecidedFact]
         var needs: [Need]
-        var dropped: Int
+        /// The facts grounding dropped, by label and type.
+        var dropped: [RuleCheck.Dropped]
         var unplaced: Int
         var chosen: [SiteChoices.Chosen]
         var carried: Set<Int> = []
@@ -187,7 +191,7 @@ struct RunBrief {
         let needs = try await facts.needs.needs(decided, site: NeedsSite(line: site, task: FactBrief.taskLine(action), record: record, form: form))
         let place = Typed.routedPlace(decided, party: routed)
         let all = decided + (place.map { [$0] } ?? [])
-        return Decided(action: action, facts: all, needs: needs + (place == nil ? [] : [1]), dropped: grounded.dropped.count,
+        return Decided(action: action, facts: all, needs: needs + (place == nil ? [] : [1]), dropped: grounded.dropped.map(RuleCheck.Dropped.init),
                        unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template), routed: place != nil,
                        act: Typed.act(action))
     }
@@ -197,7 +201,8 @@ struct RunBrief {
         self.decided = decided.facts + (decided.act.map { [$0] } ?? [])
         needed = Set(decided.needs.indices.filter { decided.needs[$0].answer == .line && $0 < decided.facts.count })
         byTaskLine = Set(decided.needs.indices.filter { decided.needs[$0].answer == .taskLine && $0 < decided.facts.count })
-        factsDropped = decided.dropped
+        factsDropped = decided.dropped.count
+        droppedFacts = decided.dropped
         factsUnplaced = decided.unplaced
         chosen = decided.chosen
         carried = decided.carried
@@ -351,7 +356,8 @@ struct RunBrief {
             run.note("     " + (fromFacts ? "from what may cross (milestone 9, B2)" : "the brief by code; the decided facts for the rule (milestone 9, B1)")
                      + ": \(decided.count) decided fact\(decided.count == 1 ? "" : "s") grounded and typed, \(needed.count) " + (fromFacts ? "carried" : "needed")
                      + (byTaskLine.isEmpty ? "" : ", \(byTaskLine.count) carried by the task line")
-                     + "; \(factsDropped) dropped by grounding, \(factsUnplaced) that couldn't be typed or placed; the judge of needs read the facts, not the task"
+                     + "; \(factsDropped) dropped by grounding" + (droppedFacts.isEmpty ? "" : " (" + droppedFacts.map { "\($0.label) (\($0.type))" }.joined(separator: ", ") + "; the rule can't hold)")
+                     + ", \(factsUnplaced) that couldn't be typed or placed; the judge of needs read the facts, not the task"
                      + (chosen.isEmpty ? "" : "; of the site's \(chosen.count) choice\(chosen.count == 1 ? "" : "s"), the person's words picked \(picked) among its own options")
                      + (carried.isEmpty ? "" : "; \(carried.count) the site's record has no place for, carried, at the signal checked only against a text it pairs with, by type: "
                         + carried.sorted().map { Set(decided[$0].values.map(\.key)).sorted().joined(separator: "+") }.joined(separator: ", ")))

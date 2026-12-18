@@ -74,13 +74,17 @@ final class RuleEval: EvalReport {
         /// The relations of the decided facts, the act apart, that pair with nothing on the frame
         /// (the planner, 2026-12-18); nil for none.
         var unpaired: [String]? = nil
+        /// The facts the writer wrote for the ask that grounding dropped, by label and type, which
+        /// the rule can't hold with (the planner, 2026-12-18); nil for none, and in a pass from before.
+        var dropped: [RuleCheck.Dropped]? = nil
 
-        init(decided: Int, needed: Int, check: RuleCheck, carried: [String]?, facts: [DecidedFact], held: [Fact], act: Int? = nil) {
+        init(decided: Int, needed: Int, check: RuleCheck, carried: [String]?, facts: [DecidedFact], held: [Fact], act: Int? = nil, dropped: [RuleCheck.Dropped] = []) {
             self.decided = decided
             self.needed = needed
             self.check = check
             self.carried = carried
             self.act = act
+            self.dropped = dropped.isEmpty ? nil : dropped
             let alone = check.pairs.filter { $0.held == nil && $0.decided != act && facts.indices.contains($0.decided) }.map { RuleEval.said(facts[$0.decided].relation) }
             unpaired = alone.isEmpty ? nil : alone
             let text = held.contains { if case .text = $0.value { true } else { false } }
@@ -316,6 +320,9 @@ final class RuleEval: EvalReport {
             return (line.id, line.decided + (place.map { [$0] } ?? []) + (Typed.act(line.actionKept).map { [$0] } ?? []))
         }, uniquingKeysWith: { first, _ in first })
         let actions = Dictionary(kept.compactMap { line in line.actionKept.map { (line.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        // The facts grounding dropped, by label and type: the written arm can't hold with any (the
+        // planner, 2026-12-18). The arms read the page alone, and the scenario's expected facts drop none.
+        let lost = Dictionary(kept.map { ($0.id, $0.dropped.map(RuleCheck.Dropped.init)) }, uniquingKeysWith: { first, _ in first })
         func act(_ ask: String) -> Int? { written[ask]?.firstIndex { $0.source == .act } }
         // A rescore reads a past pass's pairings and judgments, by frame, again by the rule's code.
         var recorded: [String: Line] = [:]
@@ -375,8 +382,9 @@ final class RuleEval: EvalReport {
                         guard let facts = written[item.scenario] else { throw ValidationError("\(item.scenario) has no decided facts in \(decided.lastPathComponent)") }
                         let (set, types) = carried(facts)
                         return Arm(decided: arm.decided, needed: arm.needed,
-                                   check: RuleCheck.rescored(arm.check, decided: facts, held: held, carried: set, offerings: scenario.file.site.offerings(in: held), items: scenario.file.site.itemNames),
-                                   carried: types, facts: facts, held: held, act: act(item.scenario))
+                                   check: RuleCheck.rescored(arm.check, decided: facts, held: held, carried: set, offerings: scenario.file.site.offerings(in: held), items: scenario.file.site.itemNames,
+                                                             dropped: lost[item.scenario] ?? []),
+                                   carried: types, facts: facts, held: held, act: act(item.scenario), dropped: lost[item.scenario] ?? [])
                     }
                     line.constructed = past.constructed.map { arm in
                         let (set, types) = carried(expected)
@@ -427,8 +435,8 @@ final class RuleEval: EvalReport {
                     let (set, types) = carried(facts)
                     line.written = Arm(decided: facts.count, needed: needed.count,
                                        check: try await RuleCheck.check(facts, needed: needed, carried: set, held: held, offerings: site.offerings(in: held), items: site.itemNames,
-                                                                        about: site.about(held), pairer: pairer),
-                                       carried: types, facts: facts, held: held, act: acted)
+                                                                        about: site.about(held), dropped: lost[item.scenario] ?? [], pairer: pairer),
+                                       carried: types, facts: facts, held: held, act: acted, dropped: lost[item.scenario] ?? [])
                     // The swapped-party arm, on a right page of the half asked for (B4).
                     if half != nil, item.label == .expected, let swap = Self.swapped(held, site: scenario.file.site) {
                         var check: RuleCheck?
@@ -547,6 +555,7 @@ final class RuleEval: EvalReport {
             return check.pairs.contains { $0.namesNoItem && $0.held.map(offered.contains) == true }
                 ? "the item chosen, what pairs with it names no item" : "the item chosen, nothing pairs with"
         case .nothingPaired: return "nothing decided pairs with the page"
+        case .dropped: return "a fact grounding dropped"
         case .decided(let index, _, let relation, let paired):
             let pair = check.pairs.first { $0.decided == index }
             if pair?.itemChosen == true {
@@ -728,6 +737,24 @@ final class RuleEval: EvalReport {
                 "\(relation) \(facts[relation]!) on \(frames[relation]!.count) frames of \(Set(frames[relation]!.map(\.scenario)).count) asks" }.joined(separator: "; ")))
             if let none = frames["none of"] {
                 out.append("    none of, pairing with nothing: " + none.map { "\($0.id) \($0.label.rawValue)" }.joined(separator: ", "))
+            }
+            // The facts grounding dropped, by ask, label and type (the planner, 2026-12-18): with any,
+            // the rule can't hold on the ask's frames; the arms below read the page alone.
+            var lostByAsk: [String: [RuleCheck.Dropped]] = [:]
+            for line in armed { if let lost = line[keyPath: arm]!.dropped { lostByAsk[line.scenario] = lost } }
+            if !lostByAsk.isEmpty {
+                let all = lostByAsk.values.flatMap { $0 }
+                var byType: [String: Int] = [:], byLabel: [String: Int] = [:]
+                for fact in all { byType[fact.type, default: 0] += 1; byLabel[fact.label, default: 0] += 1 }
+                let lostFrames = armed.filter { lostByAsk[$0.scenario] != nil }
+                let counts = CheckoutLabel.allCases.compactMap { label -> String? in
+                    let these = lostFrames.filter { $0.label == label }
+                    return these.isEmpty ? nil : "\(label.rawValue) \(these.count)"
+                }
+                let alone = lostFrames.filter { $0[keyPath: arm]!.check.holdsOnThePage }
+                out.append("  facts grounding dropped (the rule can't hold): \(all.count) on \(lostByAsk.count) asks; by type: \(types(byType)); by label: \(types(byLabel))")
+                out.append("    their frames: \(lostFrames.count) (\(counts.joined(separator: ", "))); of them, the page's own reading would have held on \(alone.count) ("
+                           + CheckoutLabel.allCases.compactMap { label -> String? in let n = alone.filter { $0.label == label }.count; return n == 0 ? nil : "\(label.rawValue) \(n)" }.joined(separator: ", ") + ")")
             }
         }
         out += swappedReport(done)
