@@ -134,13 +134,18 @@ public final class OutlineHandlers {
         /// Each option's link address as the page writes it, or nil (C6): what the run matches to
         /// the endpoint's own records, so the phone's rows are typed, never the page's text.
         public var targets: [String?]
+        /// The options code didn't rule out when the check settled nothing more (milestone 9, C3,
+        /// the planner's condition): the chooser's to pick among, by a source it names, or the
+        /// person's, never code's.
+        public var narrowed: Bool
 
-        public init(kind: Kind, options: [String], whens: [String?], heading: String, targets: [String?]? = nil) {
+        public init(kind: Kind, options: [String], whens: [String?], heading: String, targets: [String?]? = nil, narrowed: Bool = false) {
             self.kind = kind
             self.options = options
             self.whens = whens
             self.heading = heading
             self.targets = targets ?? options.map { _ in nil }
+            self.narrowed = narrowed
         }
     }
 
@@ -177,6 +182,10 @@ public final class OutlineHandlers {
         case one(Int)
         /// Several hold, by place: C3's choice path decides among them.
         case several([Int])
+        /// None holds every decided fact, and code ruled out the rest; these, by place, were
+        /// ruled out by nothing code decided (the judgment of meaning, or a value code can't
+        /// compare): C3's choice path decides among them, unchecked, as it would among all.
+        case narrowed([Int])
         /// None holds: the run stops, naming the decided fact by its label and relation, never
         /// a value.
         case none(String)
@@ -371,11 +380,16 @@ public final class OutlineHandlers {
     /// The pick among `places` alone, by `pick`, as a place in the whole choice (milestone 9,
     /// C3: the options that hold what was decided, when several do); the whole choice when every
     /// option is among them.
-    static func pick(among places: [Int], of choice: Choice, by pick: (@MainActor (Choice) async throws -> Pick?)?) async throws -> Pick? {
+    static func pick(among places: [Int], of choice: Choice, narrowed byChooser: Bool = false,
+                     by pick: (@MainActor (Choice) async throws -> Pick?)?) async throws -> Pick? {
         guard let pick else { return nil }
-        guard places.count < choice.options.count else { return try await pick(choice) }
+        guard places.count < choice.options.count else {
+            var all = choice
+            all.narrowed = byChooser
+            return try await pick(all)
+        }
         let narrowed = Choice(kind: choice.kind, options: places.map { choice.options[$0] }, whens: places.map { choice.whens[$0] }, heading: choice.heading,
-                              targets: places.map { choice.targets[$0] })
+                              targets: places.map { choice.targets[$0] }, narrowed: byChooser)
         guard let made = try await pick(narrowed), places.indices.contains(made.index) else { return nil }
         return Pick(index: places[made.index], by: made.by, rule: made.rule)
     }
@@ -463,12 +477,16 @@ public final class OutlineHandlers {
                     var places = Array(choice.options.indices)
                     var checked: Pick?
                     var held = false
+                    var byChooser = false
                     switch try await deciders.offered?(choice) ?? .unchecked {
                     case .one(let place) where choice.options.indices.contains(place):
                         checked = Pick(index: place, by: .code, rule: .holds)
                     case .several(let holding):
                         places = holding.filter { choice.options.indices.contains($0) }
                         held = true
+                    case .narrowed(let left):
+                        places = left.filter { choice.options.indices.contains($0) }
+                        byChooser = true
                     case .none(let fact):
                         throw Stop(description: "no option the page offers holds what the person decided: \(fact)")
                     case .one, .unchecked:
@@ -483,7 +501,7 @@ public final class OutlineHandlers {
                     }
                     var found = checked
                     if found == nil {
-                        found = try await Self.pick(among: places, of: choice, by: deciders.pick)
+                        found = try await Self.pick(among: places, of: choice, narrowed: byChooser, by: deciders.pick)
                         // The earliest of those that hold, when several do.
                         if held, found?.rule == .earliest { found?.rule = .earliestHolding }
                     }

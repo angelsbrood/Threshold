@@ -864,7 +864,7 @@ public enum Orchestrator {
                                                  signInPosts: EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host,
                                                                                       open: endpoint.open, signIns: signIn?.approvals.count ?? 0)),
                         catalog: family.catalog, outline: outline,
-                        chooser: chooser, signIn: signIn, showtimes: showtimes?.asked.first ?? [], offered: offered?.asked ?? 0
+                        chooser: chooser, signIn: signIn, showtimes: showtimes?.asked.first ?? [], offered: offered
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
@@ -1156,10 +1156,6 @@ public enum Orchestrator {
                     }
                     // A cinema's showtimes (C6): to the phone once as the cinema's own rows, the
                     // pick alone back, selected on the real page, and the order made for it.
-                    if let offered {
-                        run.note("offered options checked against the decided facts (milestone 9, C3): \(offered.checked) group\(offered.checked == 1 ? "" : "s"), "
-                                 + "\(offered.asked) request\(offered.asked == 1 ? "" : "s") of the pairing")
-                    }
                     if let showtimes {
                         RunShowtimes.report(showtimes, signalled: endpoint.kit?.loggedSignals.last, into: run)
                     }

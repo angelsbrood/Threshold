@@ -170,9 +170,9 @@ public final class RunInvariants {
         var signIn: RunSignIn?
         /// The cinema's rows sent to the phone (C6), when the run had showtimes.
         var showtimes: [ChoiceOption] = []
-        /// The requests the offered options' check made of the local layer (milestone 9, C3),
-        /// for row 14.
-        var offered = 0
+        /// The offered options' check (milestone 9, C3): its requests of the local layer, for
+        /// row 14, and its note, written here so an early stop keeps it.
+        var offered: OfferedCheck?
     }
 
     /// The asks the run sent the phone: the handoff's, or, when the run stopped before its
@@ -520,14 +520,15 @@ public final class RunInvariants {
         if let judgment = inputs.judgment {
             let drawn = inputs.draw?.requests.count ?? 0
             let routed = inputs.route?.requests ?? 0
-            let boundary = judgment.boundary(drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, offered: inputs.offered)
+            let boundary = judgment.boundary(drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, offered: inputs.offered?.asked ?? 0)
             verdict(Checks.localBoundary(boundary, handoff: inputs.handoff))
             if boundary.wire == nil {
                 run.note("     The scripted stand-ins ask no model, so there's no wire to check.")
             } else {
-                judgment.noteWire(run, drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, offered: inputs.offered)
+                judgment.noteWire(run, drawn: drawn, briefs: inputs.brief?.requests ?? 1, routed: routed, offered: inputs.offered?.asked ?? 0)
                 run.note("     The room's reach to oMLX is row 11's (its port); Threshold's key is the wire's tests', and never logged.")
             }
+            if let offered = inputs.offered { run.note("     " + offered.note) }
         } else if localAgents.isEmpty {
             run.note("     No local layer, so no local model saw anything.")
         } else {

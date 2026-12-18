@@ -454,15 +454,21 @@ extension OutlineHandlers.Deciders {
     /// A model's run (C3): a time by code, from the calendar's free time and the hours to
     /// avoid; a choice the agent can't read by `choose` (the local layer, or the person on the
     /// phone), none when it's nil, which stops the run there. A free date or time field gets the
-    /// first free start outside the hours to avoid.
+    /// first free start outside the hours to avoid. Times the offered check narrowed, code having
+    /// ruled out the rest and settled nothing more, go to `choose` too, never to code, each time
+    /// in its day's words, as the page states it (the planner, 2026-12-17).
     @MainActor
     public static func forRun(free: [DateInterval]?, avoid: HourRange?, timeZone: TimeZone = .current,
                               choose: (@MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick?)? = nil) -> OutlineHandlers.Deciders {
         OutlineHandlers.Deciders(pick: { choice in
-            if choice.kind == .dateAndTime {
+            if choice.kind == .dateAndTime, !choice.narrowed {
                 return OutlineSlots.pick(choice.whens, free: free, avoid: avoid, timeZone: timeZone).map { OutlineHandlers.Pick(index: $0, by: .code, rule: .earliest) }
             }
-            return try await choose?(choice)
+            var asked = choice
+            if choice.kind == .dateAndTime {
+                asked.options = choice.options.indices.map { choice.whens[$0].flatMap(DecidedLine.stated) ?? choice.options[$0] }
+            }
+            return try await choose?(asked)
         })
     }
 }

@@ -27,6 +27,23 @@ final class OfferedCheck {
     /// The groups checked, and the requests they made of the pairing.
     private(set) var checked = 0
     var asked: Int { pairer.requests }
+    /// The groups code didn't settle, narrowed to the options code didn't rule out and left to
+    /// the chooser (or the agent): an outcome left to the judgment of meaning, or a value code
+    /// can't compare (the planner, 2026-12-17: ardvane's Duration; the two weeks of C7's
+    /// diagnostic 12).
+    private(set) var left = 0
+    /// Every option's outcome against each paired decided fact, by kind, across the groups: counts
+    /// only, so a stop or a group left to the pick reads from the run's record.
+    private(set) var outcomes = (holds: 0, fails: 0, notSame: 0, incomparable: 0)
+
+    /// The run's record of the check, counts only: "offered options checked against the decided
+    /// facts (milestone 9, C3): 2 groups, 3 requests of the pairing; 1 not settled by code: left
+    /// to the chooser; outcomes 4 hold, 1 fail by code, 2 not the same, 0 not comparable".
+    var note: String {
+        "offered options checked against the decided facts (milestone 9, C3): \(checked) group\(checked == 1 ? "" : "s"), "
+            + "\(asked) request\(asked == 1 ? "" : "s") of the pairing" + (left > 0 ? "; \(left) not settled by code: left to the chooser" : "")
+            + (checked > 0 ? "; outcomes \(outcomes.holds) hold, \(outcomes.fails) fail by code, \(outcomes.notSame) not the same, \(outcomes.incomparable) not comparable" : "")
+    }
 
     init(decided: [DecidedFact], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar) {
         self.decided = decided
@@ -49,13 +66,29 @@ final class OfferedCheck {
         for option in outcomes.indices {
             for pair in pairs.indices where outcomes[option][pair] == .textDiffers { differing.append((option, pair)) }
         }
+        var byMeaning = outcomes.map { $0.map { _ in false } }
         if !differing.isEmpty {
             let same = try await pairer.same(differing.map { at in
                 (decided: decided[pairs[at.pair].decided], held: facts[at.option].first { $0.label == pairs[at.pair].label }!)
             })
-            for ((option, pair), score) in zip(differing, same) { outcomes[option][pair] = score > RuleCheck.pairLine ? .holds : .fails }
+            for ((option, pair), score) in zip(differing, same) {
+                outcomes[option][pair] = score > RuleCheck.pairLine ? .holds : .fails
+                byMeaning[option][pair] = true
+            }
         }
-        return Self.verdict(outcomes, pairs: pairs.map { decided[$0.decided] })
+        for option in outcomes.indices {
+            for pair in pairs.indices {
+                switch outcomes[option][pair] {
+                case .holds?: self.outcomes.holds += 1
+                case .fails? where byMeaning[option][pair]: self.outcomes.notSame += 1
+                case .fails?, nil: self.outcomes.fails += 1
+                case .incomparable?, .textDiffers?: self.outcomes.incomparable += 1
+                }
+            }
+        }
+        let verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] })
+        if case .narrowed = verdict { left += 1 }
+        return verdict
     }
 
     /// Each option's facts as the site's records type them, or nil when they don't type every
@@ -111,17 +144,36 @@ final class OfferedCheck {
     }
 
     /// The verdict from each option's outcome against each paired decided fact (nil: the option
-    /// holds no fact of that label, so it doesn't hold): one, several or none holds; none names
-    /// the first decided fact no option meets, else the first.
-    static func verdict(_ outcomes: [[Rule.Outcome?]], pairs: [DecidedFact]) -> OutlineHandlers.Offered {
-        let holding = outcomes.indices.filter { option in outcomes[option].allSatisfy { $0 == .holds } }
-        switch holding.count {
-        case 1: return .one(holding[0])
-        case 0:
-            let named = pairs.indices.first { pair in !outcomes.contains { $0[pair] == .holds } } ?? 0
-            return .none(Self.named(pairs[named]))
-        default: return .several(holding)
+    /// holds no fact of that label, so it doesn't hold). Code marks only what code proved: the
+    /// options that hold every paired fact by code, one or several. Code stops only what code
+    /// ruled out: every option failing a fact by its type (another day, a price over the limit),
+    /// or holding no fact of the label; the stop names the first decided fact no option meets
+    /// that code ruled on, or, when each holds somewhere but never together (a week and a clock
+    /// limit), every fact code ruled on, "Day within with Time ≤". Anything else, an outcome left
+    /// to the judgment of meaning or a value code can't compare, is narrowed to the options code
+    /// didn't rule out, for the chooser: never a code pick, never a stop. A decided fact can pair
+    /// with whatever label a group has (ardvane's Duration with its form, a fact of words with a
+    /// time), and the rule at the signal stays the authority (the planner, 2026-12-17). A group
+    /// nothing paired with never reaches here: it goes on unchecked.
+    static func verdict(_ outcomes: [[Rule.Outcome?]], byMeaning: [[Bool]], pairs: [DecidedFact]) -> OutlineHandlers.Offered {
+        let proven = outcomes.indices.filter { option in pairs.indices.allSatisfy { outcomes[option][$0] == .holds && !byMeaning[option][$0] } }
+        switch proven.count {
+        case 1: return .one(proven[0])
+        case 2...: return .several(proven)
+        default: break
         }
+        func ruledOut(_ option: Int, _ pair: Int) -> Bool {
+            switch outcomes[option][pair] {
+            case .fails?: !byMeaning[option][pair]
+            case nil: true
+            case .holds?, .incomparable?, .textDiffers?: false
+            }
+        }
+        let open = outcomes.indices.filter { option in !pairs.indices.contains { ruledOut(option, $0) } }
+        if !open.isEmpty { return .narrowed(open) }
+        let ruled = pairs.indices.filter { pair in outcomes.indices.contains { ruledOut($0, pair) } }
+        if let unmet = ruled.first(where: { pair in !outcomes.contains { $0[pair] == .holds } }) { return .none(Self.named(pairs[unmet])) }
+        return .none(ruled.map { Self.named(pairs[$0]) }.joined(separator: " with "))
     }
 
     /// A decided fact as a stop names it: its label and relation, never a value (the plan's B4).

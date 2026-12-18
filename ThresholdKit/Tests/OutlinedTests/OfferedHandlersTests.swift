@@ -17,6 +17,7 @@ struct OfferedHandlersTests {
 
     final class Asked {
         var options: [[String]] = []
+        var narrowed: [Bool] = []
         var checks = 0
     }
 
@@ -25,6 +26,7 @@ struct OfferedHandlersTests {
         let asked = Asked()
         let pick: @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? = { choice in
             asked.options.append(choice.options)
+            asked.narrowed.append(choice.narrowed)
             return OutlineHandlers.Pick(index: choice.options.count - 1, by: .code, rule: .earliest)
         }
         let one = try T.handlers(deciders: .init(pick: pick, offered: { _ in .one(1) }))
@@ -41,12 +43,23 @@ struct OfferedHandlersTests {
         // The planner's source (2026-12-17): a choice Threshold made for the person, in the record.
         #expect(several.fired.map(\.source) == ["code: earliest that holds"])
 
+        // Narrowed (C7's two window stops): code ruled out the rest; the pick goes among these,
+        // unchecked: the earliest of them, never "that holds".
+        let left = try T.handlers(deciders: .init(pick: pick, offered: { _ in .narrowed([0, 1]) }))
+        let among = try await left.run(on: T.page(Self.slots), site: T.Site(T.page(Self.slots)))
+        #expect(asked.options == [["9:30", "14:00"], ["9:30", "14:00"]])
+        // The pick is told they're narrowed: the chooser's or the person's, never code's (the
+        // run's deciders); several that hold aren't.
+        #expect(asked.narrowed == [false, true])
+        #expect(among.elements.map(\.handled) == [.handledElsewhere, .chosenByThreshold, .handledElsewhere])
+        #expect(left.fired.map(\.source) == ["code: earliest"] && left.fired.map(\.rule) == [.earliest])
+
         // Mutation: none holds, and the run stops naming the decided fact; no pick is asked.
         let none = try T.handlers(deciders: .init(pick: pick, offered: { _ in .none("When ≥") }))
         await #expect(throws: OutlineHandlers.Stop(description: "no option the page offers holds what the person decided: When ≥")) {
             try await none.run(on: T.page(Self.slots), site: T.Site(T.page(Self.slots)))
         }
-        #expect(asked.options.count == 1)
+        #expect(asked.options.count == 2)
 
         // Unchecked: the pick sees every option, as before.
         let unchecked = try T.handlers(deciders: .init(pick: pick, offered: { _ in .unchecked }))

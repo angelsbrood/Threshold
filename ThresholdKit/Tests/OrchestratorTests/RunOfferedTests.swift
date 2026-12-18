@@ -100,6 +100,193 @@ struct RunOfferedTests {
         }
     }
 
+    /// Pairs every decided fact with the group's first label, and judges a text pair the same only
+    /// at the places in `same`, in the order asked: ardvane's misreading, on purpose.
+    struct Misreads: Pairer {
+        var same: Set<Int> = []
+        var name: String { "misreads" }
+        func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] {
+            decided.map { _ in held.indices.map { $0 == 0 ? 0.9 : 0.0 } + [0.1] }
+        }
+        func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] {
+            pairs.indices.map { same.contains($0) ? 0.9 : 0.1 }
+        }
+    }
+
+    static func forms(_ rail: ScenarioFile) -> OutlineHandlers.Choice {
+        OutlineHandlers.Choice(kind: .choice, options: rail.site.items.map(\.name), whens: rail.site.items.map { _ in nil }, heading: "",
+                               targets: rail.site.items.map { rail.site.path(.item, item: $0.id) })
+    }
+
+    @Test("Ardvane's shape: a decided fact of words paired with a form it isn't about, ruled out by the judgment of meaning alone, leaves the group to the pick and says so; decided as an option, code rules it out and the run stops")
+    func meaningAloneGoesOn() async throws {
+        let rail = try Self.clinic("ardvane-coast-rail")
+        try #require(rail.site.items.count == 2)
+        let words = [DecidedFact("Duration", .equal, [.text("two months")], source: .ask)]
+        let check = OfferedCheck(decided: words, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
+        #expect(try await check.check(Self.forms(rail)) == .narrowed([0, 1]))
+        #expect(check.left == 1 && check.checked == 1 && check.asked == 2)
+        #expect(check.note == "offered options checked against the decided facts (milestone 9, C3): 1 group, 2 requests of the pairing; 1 not settled by code: left to the chooser; outcomes 0 hold, 0 fail by code, 2 not the same, 0 not comparable")
+        // Mutation: the same fact decided as an option the form doesn't offer, which code rules
+        // out with no judgment of meaning: the run stops naming it.
+        let option = [DecidedFact("Duration", .equal, [.option("two months")], source: .ask)]
+        let stopped = OfferedCheck(decided: option, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
+        #expect(try await stopped.check(Self.forms(rail)) == .none("Duration =") && stopped.left == 0 && stopped.asked == 1)
+        #expect(!stopped.note.contains("left to the chooser") && stopped.note.hasSuffix("outcomes 0 hold, 2 fail by code, 0 not the same, 0 not comparable"))
+    }
+
+    @Test("A decided week the code can't compare with a slot's time (its bounds as words) leaves the slots to the pick, counted as not comparable; the same week as dates holds")
+    func incomparableGoesOn() async throws {
+        let file = try Self.clinic("brightlane-optics")
+        let item = file.site.items[file.site.items.startIndex]
+        let service = try #require(item.services?.first)
+        let times = file.calendar.times(try #require(item.hours), minutes: service.minutes)
+        let slots = OutlineHandlers.Choice(kind: .dateAndTime, options: times.map(\.time), whens: times.map { file.calendar.stated($0) }, heading: "")
+        // The pairing takes a fact only where the first option's value compares; a verdict on
+        // the rest of the options that code can't compare goes on.
+        let outcomes: [[Rule.Outcome?]] = times.indices.map { $0 == 0 ? [.fails] : [.incomparable] }
+        let byMeaning = times.indices.map { _ in [false] }
+        let week = [DecidedFact("Day", .within, [.date(CalendarDay("2026-12-14")!), .date(CalendarDay("2026-12-20")!)], source: .ask)]
+        #expect(OfferedCheck.verdict(outcomes, byMeaning: byMeaning, pairs: week) == .narrowed(Array(1..<times.count)))
+        // Code ruled out none of them: every one the chooser's, never code's earliest.
+        #expect(OfferedCheck.verdict(times.indices.map { _ in [.incomparable] }, byMeaning: byMeaning, pairs: week) == .narrowed(Array(times.indices)))
+        // Mutation: every option a typed failure stops, naming the week.
+        #expect(OfferedCheck.verdict(times.indices.map { _ in [.fails] }, byMeaning: byMeaning, pairs: week) == OutlineHandlers.Offered.none("Day within"))
+        // And the same week, as dates, holds on the site's own slots.
+        let typed = try await OfferedCheck(decided: week, pairer: Misreads(), spec: file.site, calendar: file.calendar).check(slots)
+        switch typed {
+        case .one, .several: break
+        default: Issue.record("the week as dates holds no slot: \(typed)")
+        }
+    }
+
+    @Test("C7's two window stops: a week, a clock limit and a fact of words all paired with the slots' \"When\", no slot holding all three; the pick goes among the slots code didn't rule out, and when code rules out every slot by facts that each hold somewhere, the stop names them all")
+    func combinedStops() {
+        let facts = [DecidedFact("Day", .within, [.date(CalendarDay("2026-12-14")!), .date(CalendarDay("2026-12-20")!)], source: .ask),
+                     DecidedFact("Time", .atMost, values: [.clock(ClockTime("12:00")!)], source: .ask),
+                     DecidedFact("Time", .equal, [.text("morning")], source: .ask)]
+        // Four slots: the week holds for the last two, the clock limit for the first and third,
+        // and the judgment of meaning finds the words the same for none.
+        let outcomes: [[Rule.Outcome?]] = [[.fails, .holds, .fails], [.fails, .fails, .fails], [.holds, .holds, .fails], [.holds, .fails, .fails]]
+        let byMeaning = outcomes.map { _ in [false, false, true] }
+        #expect(OfferedCheck.verdict(outcomes, byMeaning: byMeaning, pairs: facts) == .narrowed([2]))
+        // Mutation: the third ruled by code too, each fact holding somewhere but never together:
+        // the stop names every fact code ruled on, never the first alone.
+        let typed: [[Rule.Outcome?]] = [[.fails, .holds, .holds], [.fails, .fails, .holds], [.holds, .holds, .fails], [.holds, .fails, .fails]]
+        #expect(OfferedCheck.verdict(typed, byMeaning: outcomes.map { _ in [false, false, false] }, pairs: facts)
+                == OutlineHandlers.Offered.none("Day within with Time ≤ with Time ="))
+        // A fact no slot meets by code is named alone.
+        let unmet: [[Rule.Outcome?]] = outcomes.map { [$0[0], $0[1], .fails] }
+        #expect(OfferedCheck.verdict(unmet, byMeaning: outcomes.map { _ in [false, false, false] }, pairs: facts) == OutlineHandlers.Offered.none("Time ="))
+    }
+
+    @Test("The run's deciders: a narrowed group of times goes to the chooser, each time in its day's words, never to code; no sourced pick is none, never the earliest; times nothing narrowed keep code's earliest")
+    @MainActor
+    func narrowedGoesToChooser() async throws {
+        let calendar = try Self.clinic().calendar
+        let slots = Self.slots(["09:30", "14:00"], day: 1, on: calendar)
+        var narrowed = slots
+        narrowed.narrowed = true
+        final class Seen { var options: [[String]] = [] }
+        let seen = Seen()
+        let unsourced = OutlineHandlers.Deciders.forRun(free: nil, avoid: nil, choose: { choice in
+            seen.options.append(choice.options)
+            return nil
+        })
+        #expect(try await unsourced.pick?(narrowed) == nil)
+        #expect(seen.options.count == 1 && seen.options[0].count == 2 && seen.options[0].allSatisfy { $0.contains(", ") && ($0.hasSuffix("09:30") || $0.hasSuffix("14:00")) })
+        #expect(seen.options[0] != slots.options)
+        // Mutation: the same times, not narrowed: code's earliest, and no chooser asked.
+        #expect(try await unsourced.pick?(slots) == OutlineHandlers.Pick(index: 0, by: .code, rule: .earliest))
+        #expect(seen.options.count == 1)
+        // A sourced pick is the chooser's, as it names it.
+        let sourced = OutlineHandlers.Deciders.forRun(free: nil, avoid: nil, choose: { _ in OutlineHandlers.Pick(index: 1, by: .localLayer) })
+        #expect(try await sourced.pick?(narrowed) == OutlineHandlers.Pick(index: 1, by: .localLayer))
+    }
+
+    @Test("A typed mismatch by code still stops: every service's price over the decided limit, and the run stops naming it; with a limit one price meets, that service is chosen")
+    func typedStops() async throws {
+        let file = try Self.clinic()
+        let item = file.site.items[file.site.items.startIndex]
+        let services = try #require(item.services)
+        try #require(services.count == 2 && services.allSatisfy { ($0.priceMinor ?? 0) > 5000 })
+        let offered = OutlineHandlers.Choice(kind: .choice, options: services.map(\.name), whens: services.map { _ in nil }, heading: "",
+                                             targets: services.map { file.site.path(.slots, item: item.id, service: $0.id) })
+        func limit(_ minor: Int) -> [DecidedFact] { [DecidedFact("Total", .atMost, [.money(Money(minorUnits: minor, currency: file.site.currency))], source: .ask)] }
+        let over = OfferedCheck(decided: limit(5000), pairer: ScriptedPairer(), spec: file.site, calendar: file.calendar)
+        #expect(try await over.check(offered) == .none("Total ≤") && over.left == 0)
+        // Mutation: a limit between the two prices, and the one it meets is chosen.
+        let cheaper = services.indices.min { (services[$0].priceMinor ?? 0) < (services[$1].priceMinor ?? 0) }!
+        let between = ((services.map { $0.priceMinor ?? 0 }.min()!) + (services.map { $0.priceMinor ?? 0 }.max()!)) / 2
+        #expect(try await OfferedCheck(decided: limit(between), pairer: ScriptedPairer(), spec: file.site, calendar: file.calendar).check(offered) == .one(cheaper))
+    }
+
+    @Test("Code marks only what code proved: one option the judgment of meaning finds the same goes to the chooser with the rest code didn't rule out, never marked by code; the same option held by code is marked; none found the same never stops")
+    func meaningOneHolds() async throws {
+        let rail = try Self.clinic("ardvane-coast-rail")
+        let words = [DecidedFact("Form", .equal, [.text("pause my season ticket")], source: .ask)]
+        let one = OfferedCheck(decided: words, pairer: Misreads(same: [0]), spec: rail.site, calendar: rail.calendar)
+        #expect(try await one.check(Self.forms(rail)) == .narrowed([0, 1]) && one.left == 1)
+        // Mutation: the first form decided by its own name, which code compares: marked.
+        let named = [DecidedFact("Form", .equal, [.option(rail.site.items[rail.site.items.startIndex].name)], source: .ask)]
+        let proven = OfferedCheck(decided: named, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
+        #expect(try await proven.check(Self.forms(rail)) == .one(0) && proven.left == 0)
+        // Neither judged the same: still the chooser's, never a stop.
+        let none = OfferedCheck(decided: words, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
+        #expect(try await none.check(Self.forms(rail)) == .narrowed([0, 1]) && none.left == 1)
+    }
+
+    @Test("The week each ask expects holds on its site's own slots, typed as the check types them (dimblefen this week, brightlane next week); a week the site doesn't offer stops by code")
+    func expectedWeekHolds() async throws {
+        for (name, from, to) in [("dimblefen-clinics", "2026-12-09", "2026-12-13"), ("brightlane-optics", "2026-12-14", "2026-12-20")] {
+            let file = try Self.clinic(name)
+            let item = file.site.items[file.site.items.startIndex]
+            let service = try #require(item.services?.first)
+            let times = file.calendar.times(try #require(item.hours), minutes: service.minutes)
+            try #require(!times.isEmpty)
+            let slots = OutlineHandlers.Choice(kind: .dateAndTime, options: times.map(\.time), whens: times.map { file.calendar.stated($0) }, heading: "")
+            func week(_ a: String, _ b: String) -> [DecidedFact] {
+                [DecidedFact("When", .within, [.date(CalendarDay(a)!), .date(CalendarDay(b)!)], source: .ask)]
+            }
+            let expected = try await OfferedCheck(decided: week(from, to), pairer: ScriptedPairer(), spec: file.site, calendar: file.calendar).check(slots)
+            switch expected {
+            case .one, .several: break
+            default: Issue.record("\(name): the expected week holds no slot: \(expected)")
+            }
+            // Mutation: a week the site's calendar doesn't reach, ruled out by code.
+            #expect(try await OfferedCheck(decided: week("2027-01-11", "2027-01-17"), pairer: ScriptedPairer(), spec: file.site, calendar: file.calendar).check(slots)
+                    == .none("When within"), "\(name)")
+        }
+    }
+
+    @Test("The run's path on the live kit: the times page as the eval's kit serves it (the Mac's zone), its stated times as the reader takes them, the decided week paired with \"When\"; the week each ask expects holds")
+    func liveKitWeekHolds() async throws {
+        for (name, label, from, to) in [("brightlane-optics", "Day", "2026-12-14", "2026-12-20"), ("dimblefen-clinics", "Week", "2026-12-07", "2026-12-13")] {
+            let file = try Self.clinic(name)
+            let folder = FileManager.default.temporaryDirectory.appending(path: "LiveKitWeek-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let spec = file.site
+            let site = try await KitSite.start(spec: spec, log: folder.appending(path: "kit.jsonl"), options: KitSite.Options(today: try #require(ScenarioCheck.today(file))))
+            let item = spec.items[spec.items.startIndex]
+            let service = try #require(item.services?.first)
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(site.port)\(spec.path(.slots, item: item.id, service: service.id))")!)
+            request.setValue("close", forHTTPHeaderField: "Connection")
+            let html = String(decoding: try await URLSession(configuration: .ephemeral).data(for: request).0, as: UTF8.self)
+            let links = html.matches(of: /<a class="time" id="[^"]+" href="[^"]+"><time datetime="([^"]+)">([^<]+)</).map { (when: String($0.1), text: String($0.2)) }
+            try #require(links.count >= 2)
+            let choice = OutlineHandlers.Choice(kind: .dateAndTime, options: links.map(\.text), whens: links.map(\.when), heading: "")
+            let decided = [DecidedFact(label, .within, [.date(CalendarDay(from)!), .date(CalendarDay(to)!)], source: .ask)]
+            let check = OfferedCheck(decided: decided, pairer: Misreads(same: []), spec: spec, calendar: site.calendar)
+            let verdict = try await check.check(choice)
+            await site.stop()
+            switch verdict {
+            case .one, .several: break
+            default: Issue.record("\(name): \(links.count) slots, the decided week holds none: \(verdict)")
+            }
+        }
+    }
+
     @Test("A provider and a service, by the site's records: the decided one is chosen; words that differ are judged by meaning, and the stand-in's judgment says not the same")
     func records() async throws {
         let clinics = try Self.clinic("dimblefen-clinics")
@@ -111,9 +298,12 @@ struct RunOfferedTests {
                                                targets: items.map { clinics.site.path(.item, item: $0.id) })
         let decidedWhere = [DecidedFact("Where", .equal, [.party(items[items.startIndex + 1].name)], source: .ask)]
         #expect(try await OfferedCheck(decided: decidedWhere, pairer: ScriptedPairer(), spec: clinics.site, calendar: clinics.calendar).check(providers) == .one(1))
-        // Mutation: a provider the page doesn't offer, and the run stops naming it.
+        // Mutation: a provider the page doesn't offer. Only the judgment of meaning rules the
+        // options out, so every one goes to the chooser, never stopped; the rule at the signal
+        // fails the provider there (the planner, 2026-12-17).
         let elsewhere = [DecidedFact("Where", .equal, [.party("Another clinic altogether")], source: .ask)]
-        #expect(try await OfferedCheck(decided: elsewhere, pairer: ScriptedPairer(), spec: clinics.site, calendar: clinics.calendar).check(providers) == .none("Where ="))
+        let unjudged = OfferedCheck(decided: elsewhere, pairer: ScriptedPairer(), spec: clinics.site, calendar: clinics.calendar)
+        #expect(try await unjudged.check(providers) == .narrowed(Array(providers.options.indices)) && unjudged.left == 1)
 
         let item = spec.items[spec.items.startIndex]
         let services = try #require(item.services)
