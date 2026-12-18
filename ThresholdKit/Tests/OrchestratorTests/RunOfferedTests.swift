@@ -126,7 +126,7 @@ struct RunOfferedTests {
         let check = OfferedCheck(decided: words, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
         #expect(try await check.check(Self.forms(rail)) == .narrowed([0, 1]))
         #expect(check.left == 1 && check.checked == 1 && check.asked == 2)
-        #expect(check.note == "offered options checked against the decided facts (milestone 9, C3): 1 group, 2 requests of the pairing; 1 not settled by code: left to the chooser; outcomes 0 hold, 0 fail by code, 2 not the same, 0 not comparable")
+        #expect(check.note == "offered options checked against the decided facts (milestone 9, C3): 1 group, 2 requests of the pairing; 1 not settled by code: left to the chooser (2 of 2 options); outcomes 0 hold, 0 fail by code, 2 not the same, 0 not comparable")
         // Mutation: the same fact decided as an option the form doesn't offer, which code rules
         // out with no judgment of meaning: the run stops naming it.
         let option = [DecidedFact("Duration", .equal, [.option("two months")], source: .ask)]

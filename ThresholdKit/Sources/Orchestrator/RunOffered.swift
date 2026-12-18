@@ -30,18 +30,20 @@ final class OfferedCheck {
     /// The groups code didn't settle, narrowed to the options code didn't rule out and left to
     /// the chooser (or the agent): an outcome left to the judgment of meaning, or a value code
     /// can't compare (the planner, 2026-12-17: ardvane's Duration; the two weeks of C7's
-    /// diagnostic 12).
-    private(set) var left = 0
+    /// diagnostic 12). Each as its options left and offered, counts only.
+    private(set) var narrowed: [(left: Int, of: Int)] = []
+    var left: Int { narrowed.count }
     /// Every option's outcome against each paired decided fact, by kind, across the groups: counts
     /// only, so a stop or a group left to the pick reads from the run's record.
     private(set) var outcomes = (holds: 0, fails: 0, notSame: 0, incomparable: 0)
 
     /// The run's record of the check, counts only: "offered options checked against the decided
     /// facts (milestone 9, C3): 2 groups, 3 requests of the pairing; 1 not settled by code: left
-    /// to the chooser; outcomes 4 hold, 1 fail by code, 2 not the same, 0 not comparable".
+    /// to the chooser (2 of 3 options); outcomes 4 hold, 1 fail by code, 2 not the same, 0 not
+    /// comparable".
     var note: String {
         "offered options checked against the decided facts (milestone 9, C3): \(checked) group\(checked == 1 ? "" : "s"), "
-            + "\(asked) request\(asked == 1 ? "" : "s") of the pairing" + (left > 0 ? "; \(left) not settled by code: left to the chooser" : "")
+            + "\(asked) request\(asked == 1 ? "" : "s") of the pairing" + (left > 0 ? "; \(left) not settled by code: left to the chooser (" + narrowed.map { "\($0.left) of \($0.of)" }.joined(separator: ", ") + " options)" : "")
             + (checked > 0 ? "; outcomes \(outcomes.holds) hold, \(outcomes.fails) fail by code, \(outcomes.notSame) not the same, \(outcomes.incomparable) not comparable" : "")
     }
 
@@ -90,7 +92,7 @@ final class OfferedCheck {
             }
         }
         let verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] })
-        if case .narrowed = verdict { left += 1 }
+        if case .narrowed(let open) = verdict { narrowed.append((open.count, facts.count)) }
         return verdict
     }
 

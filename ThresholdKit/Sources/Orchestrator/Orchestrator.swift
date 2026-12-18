@@ -1013,6 +1013,12 @@ public enum Orchestrator {
                     } catch {
                         // A refused step ends the run; what each process did is still reported.
                         if gate.sealedAt == nil, stoppedAt == nil { stoppedAt = Date(); stop = "a step ended the run" }
+                        // The outline's log and notes, as at the end (milestone 9, C3): a stop keeps
+                        // its steps, its handlers' firings and its restatements, counts only.
+                        if let outline {
+                            try? outline.writeLog(to: out.appending(path: "outline.jsonl"))
+                            outline.report(run)
+                        }
                         judgment?.close()
                         chooser?.close()
                         if gate.sealedAt == nil { for agent in agents { (agent.local as? any ClosesAtTheSeal)?.close() } }
