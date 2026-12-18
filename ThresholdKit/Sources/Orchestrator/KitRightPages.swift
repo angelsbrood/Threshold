@@ -34,8 +34,9 @@ public struct KitRightPages: Sendable, Equatable, Codable {
 
     /// The sequence numbers of `signals` whose record holds the scenario's expected facts: the
     /// first half of the run's check "the commitment at the signal is the scenario's, and the one
-    /// made", and the set `KitTurnDown` reads its turn-downs at. A judgment of one is a right page.
-    /// `local eval j3` refuses a pass where the turn-downs exceed the right pages turned down.
+    /// made". A judgment of one is a right page, and `KitTurnDown` reads its turn-downs at the same
+    /// set, so a turn-down is always a right page turned down. `local eval j3` still refuses a pass
+    /// where a line's counts disagree.
     public static func signals(_ target: [KitExpected], in signals: [KitSignal]) -> Set<Int> {
         Set(signals.filter { KitExpected.mismatch(target, held: $0.facts) == nil }.map(\.sequence))
     }

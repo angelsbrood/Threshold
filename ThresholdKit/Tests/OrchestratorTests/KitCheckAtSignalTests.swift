@@ -77,5 +77,13 @@ struct KitCheckAtSignalTests {
         #expect(pages == KitRightPages(judged: 3, turnedDown: 2, unjudged: 1))
         #expect(KitRightPages(Self.label, signals: signals, judged: []) == KitRightPages(judged: 0, turnedDown: 0, unjudged: 0))
         #expect(KitRightPages(Self.label, signals: [], judged: [(signal: 13, wentOn: false, failed: false)]) == KitRightPages(judged: 0, turnedDown: 0, unjudged: 0))
+        // One definition: the turn-downs are the right pages refused, over the same judgments.
+        let start2 = Date(timeIntervalSince1970: 2_000)
+        let judged: [(signal: Int?, time: Date, verdict: Bool?)] = [(7, start2, false), (13, start2.addingTimeInterval(1), false), (13, start2.addingTimeInterval(2), nil),
+                                                                    (13, start2.addingTimeInterval(3), true), (nil, start2.addingTimeInterval(4), false)]
+        let down = KitTurnDown(Self.label, signals: signals, judged: judged.map { (signal: $0.signal, time: $0.time, refused: $0.verdict == false) },
+                               steps: [(step: 1, time: start2)], claude: [])
+        let right = KitRightPages(Self.label, signals: signals, judged: judged.map { (signal: $0.signal, wentOn: $0.verdict == true, failed: $0.verdict == nil) })
+        #expect(down?.times == 1 && right.turnedDown - right.unjudged == down?.times, "a refusal at a right page, and only there, is a turn-down")
     }
 }

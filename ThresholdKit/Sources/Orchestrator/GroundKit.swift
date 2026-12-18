@@ -135,7 +135,7 @@ public struct KitTurnDown: Sendable, Equatable {
     /// each Claude step's step and its requests. Nil when no judgment turned the expected pick down.
     public init?(_ target: [KitExpected], signals: [KitSignal], judged: [(signal: Int?, time: Date, refused: Bool)],
                  steps: [(step: Int, time: Date)], claude: [(step: Int, requests: Int)]) {
-        let expected = Set(signals.filter { KitExpected.mismatch(target, held: $0.facts) == nil }.map(\.sequence))
+        let expected = KitRightPages.signals(target, in: signals)
         let down = judged.filter { $0.refused && $0.signal.map(expected.contains) == true }
         guard let first = down.first else { return nil }
         let before = steps.filter { $0.time <= first.time }.map(\.step).max() ?? 0
