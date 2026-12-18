@@ -13,6 +13,28 @@ public struct Preregistration: Codable, Sendable, Equatable {
         public var claim: String
     }
 
+    /// v5's unseen domains (milestone 9, G4–G5): data a session that reads no development file
+    /// writes in its own folder, loaded by path. The block's counts and cap are fixed with the
+    /// rest at the freeze; its files are pinned after it, once, by that session alone, so no
+    /// track sees them before the gate.
+    public struct Unseen: Codable, Sendable, Equatable {
+        /// How many domains, and asks in all, the pins must hold.
+        public var domains: Int
+        public var asks: Int
+        /// The L·–·C arm's Claude requests over the unseen gate; a sealed pass's are `claudeCap`.
+        public var claudeCap: Int
+        /// Each file under the domains' folder (scenarios/<id>.json, households/<id>.json) and its
+        /// SHA-256: empty at the freeze, set once after it.
+        public var files: [String: String]
+
+        public init(domains: Int, asks: Int, claudeCap: Int, files: [String: String] = [:]) {
+            self.domains = domains
+            self.asks = asks
+            self.claudeCap = claudeCap
+            self.files = files
+        }
+    }
+
     public var version: Int
     /// When it was frozen; nil while it's a draft.
     public var frozen: Date?
@@ -46,9 +68,12 @@ public struct Preregistration: Codable, Sendable, Equatable {
     /// that ran them (v4 and later, milestone 8's A7): a sealed pass whose knobs aren't one of
     /// these is refused. Nil before v4, and left out of the file then.
     public var configurations: [String: String]?
+    /// The unseen domains' block (v5 and later); nil before v5, and left out of the file then.
+    public var unseen: Unseen?
 
     enum CodingKeys: String, CodingKey {
-        case version, frozen, costRatio, costMatrix, j2Tolerance, claudeCap, l3Margin, stockPass, targets, metrics, thresholdGrid, gates, minimums, sealedFiles, configurations
+        case version, frozen, costRatio, costMatrix, j2Tolerance, claudeCap, l3Margin, stockPass, targets, metrics, thresholdGrid, gates, minimums, sealedFiles, configurations,
+             unseen
     }
 
     /// Every key written, a draft's nulls too, so the file shows what's still open.
@@ -69,6 +94,7 @@ public struct Preregistration: Codable, Sendable, Equatable {
         try container.encode(minimums, forKey: .minimums)
         try container.encode(sealedFiles, forKey: .sealedFiles)
         try container.encodeIfPresent(configurations, forKey: .configurations)
+        try container.encodeIfPresent(unseen, forKey: .unseen)
     }
 
     /// Milestone 5's is `preregistration.json` (v1); milestone 6's sets have their own beside
@@ -116,7 +142,8 @@ public struct Preregistration: Codable, Sendable, Equatable {
     }
 
     /// Pins sealed `name`'s hash as it is now, while the pre-registration is a draft. A file
-    /// the other milestone's pins is refused: each sealed file is one pre-registration's.
+    /// the other milestone's pins is refused: each sealed file is one pre-registration's. (v5's
+    /// draft carries milestone 8's 13 by hash from v4's, which never froze; nothing pins them again.)
     public static func pinSealed(_ folder: EvalFolder, _ name: String, _ sets: EvalSets = .m5) throws {
         var preregistration = try load(folder, sets)
         guard preregistration.frozen == nil else { throw PreregistrationError.frozen }
@@ -151,6 +178,10 @@ public struct Preregistration: Codable, Sendable, Equatable {
         } else if !configurations.isEmpty {
             throw PreregistrationError.invalid("a pre-registration before v4 holds no configurations")
         }
+        if preregistration.version >= 5 {
+            guard let unseen = preregistration.unseen else { throw PreregistrationError.invalid("v5 holds the unseen domains' block") }
+            guard unseen.files.isEmpty else { throw PreregistrationError.invalid("the unseen domains are pinned after the freeze, by the session that writes them") }
+        }
         for (name, hash) in preregistration.sealedFiles.sorted(by: { $0.key < $1.key }) {
             let url = folder.folder(.test).appending(path: name)
             guard FileManager.default.fileExists(atPath: url.path) else { throw PreregistrationError.invalid("sealed \(name) isn't on this Mac") }
@@ -162,6 +193,44 @@ public struct Preregistration: Codable, Sendable, Equatable {
         if !configurations.isEmpty { preregistration.configurations = configurations.mapValues(\.knobsHash) }
         try (EvalFolder.encoder.encode(preregistration) + Data("\n".utf8)).write(to: file(folder, sets), options: .atomic)
         return try hash(folder, sets)
+    }
+
+    /// Pins the unseen domains (milestone 9, G4): each of `names`, under `folder`, by its hash as
+    /// it is now, all at once, into the frozen pre-registration's block, and returns the new hash.
+    /// Refuses a draft (the block's pins follow the freeze), a block pinned already (once), a name
+    /// outside `scenarios/` and `households/`, a file that isn't there, and fewer domains or asks
+    /// than the block holds. Nothing of a file is printed or kept but its hash and the counts.
+    public static func pinUnseen(_ eval: EvalFolder, _ sets: EvalSets, folder: URL, names: [String]) throws -> String {
+        var preregistration = try load(eval, sets)
+        guard preregistration.frozen != nil else { throw PreregistrationError.invalid("the unseen domains are pinned after the freeze") }
+        guard var unseen = preregistration.unseen else { throw PreregistrationError.invalid("\(sets.rawValue)'s pre-registration holds no unseen block") }
+        guard unseen.files.isEmpty else { throw PreregistrationError.invalid("the unseen domains are pinned already: once") }
+        var files: [String: String] = [:], asks = 0, domains = 0
+        for name in names {
+            let parts = name.split(separator: "/")
+            guard parts.count == 2, ["scenarios", "households"].contains(parts[0]), parts[1].hasSuffix(".json") else {
+                throw PreregistrationError.invalid("\(name): an unseen file is scenarios/<id>.json or households/<id>.json")
+            }
+            guard let data = try? Data(contentsOf: folder.appending(path: name)) else { throw PreregistrationError.invalid("\(name) isn't there") }
+            if parts[0] == "scenarios" {
+                domains += 1
+                asks += try EvalFolder.decoder.decode(UnseenCount.self, from: data).asks.count
+            }
+            files[name] = Digest.sha256(data)
+        }
+        guard domains >= unseen.domains, asks >= unseen.asks else {
+            throw PreregistrationError.invalid("the block holds \(unseen.domains) domains and \(unseen.asks) asks; these are \(domains) and \(asks)")
+        }
+        unseen.files = files
+        preregistration.unseen = unseen
+        try (EvalFolder.encoder.encode(preregistration) + Data("\n".utf8)).write(to: file(eval, sets), options: .atomic)
+        return try hash(eval, sets)
+    }
+
+    /// A domain's asks, counted and nothing else read.
+    struct UnseenCount: Decodable {
+        struct Ask: Decodable {}
+        var asks: [Ask]
     }
 
     /// The minimum of `what` for `set` in `split`, or 0 when none is set.

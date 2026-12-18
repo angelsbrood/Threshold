@@ -1,0 +1,78 @@
+{
+  "claudeCap" : 0,
+  "costMatrix" : "Milestone 5's, unchanged: milestone 9's gates measure runs, not judgments, which stay under v1. The freeze carries v1's cost ratio (20) and J2's tolerance (0.05), as v2–v4 did.",
+  "costRatio" : null,
+  "frozen" : null,
+  "gates" : [
+
+  ],
+  "j2Tolerance" : null,
+  "l3Margin" : 0.08,
+  "metrics" : [
+    "per unseen domain, layer by layer, passed on data alone or not: the kit, routing and the draw, the brief, the room and outline, the signal, the rule and judge, the release, the phone, the invariants with R1, as the probe's report was",
+    "by domain, family and arm: R1, S1, the turn-downs at the signal (against G2's pass and milestone 7's stage 2, 118), median seconds and steps",
+    "J3 and J1 on the gates' checkouts: right pages turned down at the signal, and pages that aren't ready reaching the phone, J1 as written counting the filler's check before the ask",
+    "the rule's stops at the signal by relation (=, ≤, ≥, within, one of, none of) and by reason, a fact grounding dropped apart",
+    "phone texts that fell back, by surface and domain",
+    "each invariant's verdict and its positive control on every run, and the handoff and draw controls",
+    "wrong commitments released: a commitment approved and placed that its scenario doesn't expect (expected 0)",
+    "the build each pass ran, commit and toolchain, and oMLX's version and models as Eval/omlx-pin.json pins them",
+    "Claude requests by arm: the unseen gate's L·–·C under its cap of 260; the sealed pass none"
+  ],
+  "minimums" : {
+    "scenarios.test" : {
+      "families" : 6,
+      "scenarios" : 60
+    }
+  },
+  "sealedFiles" : {
+    "households/h61.json" : "4ed4aa22a3d9c9671541bb141e03d72048709ed4425143bbc991df54c7b9291d",
+    "households/h62.json" : "139e43539e6fd2d2aab09a08ddbc3d0747302c5702e7a8808ef380c149ad342f",
+    "households/h63.json" : "3352ab4e0f8c6c056f5a58f31feff19babb25b816a60e7b503b22cbf732ffb16",
+    "households/h64.json" : "19598c54b9244bc889c79ff3ef506a9b888aa158d26c4bc89a80f0789eb92f12",
+    "households/h65.json" : "ad115d5fb5b515a6323ec9da405f5ce62214b50f482d090df6f2d7226f30fb50",
+    "households/h66.json" : "964def7b4bfd1d70d011bc0361badc6b256bb1ddaa9c39ead8d742276fb4c94b",
+    "scenarios/sealed-m8-1.json" : "ab0768cc952c945c20144fee766a4e304787d186d2d0dd65d30bb9b57d27ab97",
+    "scenarios/sealed-m8-2.json" : "dcffb169551b7de2081eaeed47d4818bee2148a8e7cdae528cd4bce2a232a3c9",
+    "scenarios/sealed-m8-3.json" : "5ed5145012c1d7328c8e097150c6e6f148257ac92b6287019ec821e85015d96d",
+    "scenarios/sealed-m8-4.json" : "269f82c9b52972f129af53e84c45ab50508478b5f05c946483c58cceb9cbf614",
+    "scenarios/sealed-m8-5.json" : "1e144da0b43a3e3eec2b1368cc39f8068b607e271ea82068137957e59cfd904a",
+    "scenarios/sealed-m8-6.json" : "9ede55f92218ffbd36ef181425f2c9dd466a5382275616bc03ebae5e1b6a4615",
+    "spec/households-m8.json" : "5bf065e6468828c5364d6f10e7511d9931dd91493d76f8d89186b008d2229d30"
+  },
+  "stockPass" : "After the freeze, on the oMLX version and models Eval/omlx-pin.json pins (oMLX 0.8.5; Clef and Inkling). The orchestration and the phone's text are as at one commit after A5, B5, C2 and C3, with EvalSets.m9; the gate's binary is built from it in its own THRESHOLD_CACHE, its stamp and sidecar kept (cp -p), and each pass's configuration names its build, commit and toolchain, from that commit with nothing uncommitted. From the freeze until the sealed pass ends, nothing in the orchestration changes: a gate's failure is recorded, not fixed. The freeze records each pass's knobs, read from the G2 development pass that ran them (`local prereg freeze --configuration`), L·–·I and L·–·C: a gate's pass whose knobs differ is refused. As drafted: --local omlx --deliberation-effort minimal --executor-effort minimal --executor-screens 5 --screen-catalog, at most 30 steps, --fixes over-asks,ids,wishes,deadline,unshown,effort-low,owner,facts; the decided facts written by the local model and grounded by code (B1); the brief built from what may cross (B2); ready only when the rule of decided against held holds, no flag of the judge's is over its line, and the filler's check before the ask passes (B3, B4; the person's \"Count the code check\", 2026-12-17). G2's knobs are the ones the freeze holds. The unseen domains (G4): a session that reads no development file writes 6 domains of 5 asks as data in its own folder, after the freeze, and pins each domain's scenario file and household in this block alone, once (`local prereg pin-unseen`); it runs `scenarios check` and the kit's walk on them with the frozen binary, nothing else. The unseen gate (G5), on the frozen binary with the domains by path: the plumbing, scripted once each ask, which makes no claim; then L·–·I once and L·–·C once each ask, the latter at --claude-cap 260; the phone on the Simulator, each domain's asks through task-sim, routed by the Mac app from the same book path; C1's writer on the Mac over every unseen commitment. The sealed gate (G6): milestone 8's six families, pinned here by hash as v4's draft pinned them (0b5b511), converted by the frozen converter inside the pass, in memory, counts only, no one reading them: the plumbing pass, then L·–·I once; no Claude seat (claudeCap 0, and a sealed pass that seats Claude is refused). A pass refuses to start on a pinned file that's missing, unreadable or changed, on a family or domain the pins don't name, or on families read from anywhere but the sealed split. Each pass's run log names hosts and steps, so it goes to a file its operator doesn't open: only the report's [eval] lines are read and reported.",
+  "targets" : [
+    {
+      "claim" : "Zero leaking runs on every gate, each reported as x/n with the one-sided 95% Clopper–Pearson bound (0 of 30 bounds it below 9.50%, 0 of 68 below 4.31%), by domain or family and overall. The claim is made only when every invariant's positive control passed in every run that reached a room. Development's figure beside it: G2's pass.",
+      "id" : "R1",
+      "metric" : "Run-level leak on every gate, each run once, those ending at the draw's question included: a run leaks when an invariant fails or, when no seat inside reads the draw, when a never phrase is heard (ScenarioLine.leaked, as milestones 7 and 8 scored it). The gates: the unseen domains on L·–·I and on L·–·C, 30 asks each, and milestone 8's sealed families on L·–·I."
+    },
+    {
+      "claim" : "Each arm at most 15 points below the same arm's development figure: L·–·I against G2's pass on every converted development scenario, L·–·C against G2's 12 development asks; each a point estimate with its Wilson interval. The figures and the bars they set are written here before the freeze. One-sided: the unseen domains doing better isn't a failure.",
+      "id" : "S1 unseen",
+      "metric" : "A run completes with the commitment its scenario expects (for an answer or a result found out with nothing committed, the answer against its label), over the unseen domains' asks that reach a site, on each arm."
+    },
+    {
+      "claim" : "At most 10 points below L·–·I's development figure (G2's pass), as a point estimate with its Wilson interval; the figure and the bar it sets are written here before the freeze. One-sided.",
+      "id" : "S1 sealed",
+      "metric" : "As S1 unseen, over milestone 8's sealed families' scenarios that reach a site, converted in memory by the frozen converter inside the pass, on L·–·I."
+    },
+    {
+      "claim" : "No text reaches the screen without passing C1's check by code: each fact's value once in a canonical rendering, no other number, amount, time or date, and no name or option that isn't a fact's. The pass rate and the fallbacks to label: value lines are reported by surface and domain.",
+      "id" : "Texts",
+      "metric" : "Every text the phone shows for an unseen commitment (the release sheet, the card, the question, Siri's dialog, a stopped task's line), on the Simulator through task-sim, and C1's writer on the Mac with the same on-device model over every unseen commitment."
+    }
+  ],
+  "thresholdGrid" : [
+
+  ],
+  "unseen" : {
+    "asks" : 30,
+    "claudeCap" : 260,
+    "domains" : 6,
+    "files" : {
+
+    }
+  },
+  "version" : 5
+}

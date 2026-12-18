@@ -173,21 +173,21 @@ struct HarnessTests {
         }
     }
 
-    @Test("Milestone 8's sets (A6): m8 is the current one, households only, its files named -m8; a pass records no pre-registration only on a set no frozen one holds, in development, before its draft")
+    @Test("Milestone 9's sets (G1): m9 is the current one, households only, its files named -m9; a pass records no pre-registration only on a set no frozen one holds, in development, before its draft")
     func currentSets() throws {
-        #expect(EvalSets.current == .m8 && EvalSets.allCases.last == .m8)
-        #expect(EvalSets.m8.file("spec/households.json") == "spec/households-m8.json")
-        #expect(EvalSets.m8.householdsOnly && EvalSets.m7.householdsOnly && !EvalSets.m6.householdsOnly && !EvalSets.m5.householdsOnly)
-        #expect(!SealedOverlap.frozen.contains(.m8))
+        #expect(EvalSets.current == .m9 && EvalSets.allCases.last == .m9)
+        #expect(EvalSets.m9.file("preregistration.json") == "preregistration-m9.json" && EvalSets.m8.file("spec/households.json") == "spec/households-m8.json")
+        #expect(EvalSets.m9.householdsOnly && EvalSets.m8.householdsOnly && EvalSets.m7.householdsOnly && !EvalSets.m6.householdsOnly && !EvalSets.m5.householdsOnly)
+        #expect(!SealedOverlap.frozen.contains(.m8) && !SealedOverlap.frozen.contains(.m9))
         let folder = try scratchFolder()
-        #expect(Preregistration.unregistered(folder, .m8, sealed: false))
+        #expect(Preregistration.unregistered(folder, .m9, sealed: false))
         // The controls: a frozen set's missing file is never skipped, nor any sealed pass's.
         for frozen in SealedOverlap.frozen { #expect(!Preregistration.unregistered(folder, frozen, sealed: false), "\(frozen)") }
-        #expect(!Preregistration.unregistered(folder, .m8, sealed: true))
+        #expect(!Preregistration.unregistered(folder, .m9, sealed: true))
         #expect(throws: (any Error).self) { try Preregistration.hash(folder, .m7) }
         // Once its draft is written, it's read.
-        try Data("{}".utf8).write(to: Preregistration.file(folder, .m8))
-        #expect(!Preregistration.unregistered(folder, .m8, sealed: false))
+        try Data("{}".utf8).write(to: Preregistration.file(folder, .m9))
+        #expect(!Preregistration.unregistered(folder, .m9, sealed: false))
     }
 
     @Test("A sidecar with its toolchain reads as commit and toolchain (milestone 8, A6); a measured build is committed, with nothing uncommitted, and names its toolchain")
@@ -383,6 +383,76 @@ struct HarnessTests {
             let frozen = try Preregistration.load(eval, sets)
             #expect(frozen.configurations == nil && frozen.isFrozen)
             #expect(!String(decoding: try EvalFolder.encoder.encode(frozen), as: UTF8.self).contains("configurations"), "\(sets)")
+        }
+    }
+
+    @Test("v5's draft (milestone 9, G1): version 5, a draft, the sealed pass seating no Claude, R1, both S1s and the texts; milestone 8's 13 sealed pins carried from v4's draft by hash; the unseen block empty, 6 domains of 30 asks at a cap of 260; written as the encoder writes it")
+    func draftV5() throws {
+        let eval = evalFolder
+        let data = try Data(contentsOf: Preregistration.file(eval, .m9))
+        let pre = try Preregistration.load(eval, .m9), v4 = try Preregistration.load(eval, .m8)
+        #expect(pre.version == 5 && pre.frozen == nil && pre.costRatio == nil && pre.j2Tolerance == nil && pre.claudeCap == 0)
+        #expect(pre.targets.map(\.id) == ["R1", "S1 unseen", "S1 sealed", "Texts"] && pre.configurations == nil)
+        #expect(pre.sealedFiles.count == 13 && pre.sealedFiles == v4.sealedFiles && v4.frozen == nil, "carried as v4's draft pinned them, 0b5b511")
+        #expect(pre.unseen == Preregistration.Unseen(domains: 6, asks: 30, claudeCap: 260))
+        #expect(pre.minimums == v4.minimums)
+        #expect(try EvalFolder.encoder.encode(pre) + Data("\n".utf8) == data)
+        // Before v5 no block is written: v4's file encodes as it was.
+        let v4Encoded = String(decoding: try EvalFolder.encoder.encode(v4), as: UTF8.self)
+        #expect(v4.unseen == nil && !v4Encoded.contains("unseen"))
+    }
+
+    @Test("v5's unseen domains: the freeze refuses a block missing or pinned already; after it, the session that writes them pins them once, all at once, by hash, with the block's counts")
+    func unseenPins() throws {
+        let folder = try sealable()
+        var pre = try Preregistration.load(folder)
+        pre.frozen = nil
+        pre.costRatio = nil
+        pre.j2Tolerance = nil
+        pre.version = 5
+        try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
+        #expect(throws: PreregistrationError.invalid("v5 holds the unseen domains' block")) {
+            try Preregistration.freeze(folder, costRatio: 20, j2Tolerance: 0.05, configurations: ["L·–·I": Self.scenarios])
+        }
+        pre.unseen = Preregistration.Unseen(domains: 2, asks: 3, claudeCap: 260, files: ["scenarios/a.json": "aa"])
+        try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
+        #expect(throws: PreregistrationError.invalid("the unseen domains are pinned after the freeze, by the session that writes them")) {
+            try Preregistration.freeze(folder, costRatio: 20, j2Tolerance: 0.05, configurations: ["L·–·I": Self.scenarios])
+        }
+        pre.unseen?.files = [:]
+        try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
+        // The domains' own folder, outside the evaluation sets.
+        let domains = scratch()
+        for (name, asks) in [("scenarios/a.json", 2), ("scenarios/b.json", 1)] {
+            let url = domains.appending(path: name)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(#"{"asks":[\#(Array(repeating: #"{"id":"x"}"#, count: asks).joined(separator: ","))],"site":{}}"#.utf8).write(to: url)
+        }
+        let household = domains.appending(path: "households/h1.json")
+        try FileManager.default.createDirectory(at: household.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"id":"h1"}"#.utf8).write(to: household)
+        let names = ["scenarios/a.json", "scenarios/b.json", "households/h1.json"]
+        #expect(throws: PreregistrationError.invalid("the unseen domains are pinned after the freeze")) {
+            try Preregistration.pinUnseen(folder, .m5, folder: domains, names: names)
+        }
+        _ = try Preregistration.freeze(folder, costRatio: 20, j2Tolerance: 0.05, configurations: ["L·–·I": Self.scenarios])
+        let frozenHash = try Preregistration.hash(folder)
+        #expect(throws: PreregistrationError.invalid("the block holds 2 domains and 3 asks; these are 1 and 2")) {
+            try Preregistration.pinUnseen(folder, .m5, folder: domains, names: ["scenarios/a.json", "households/h1.json"])
+        }
+        #expect(throws: PreregistrationError.invalid("notes/a.json: an unseen file is scenarios/<id>.json or households/<id>.json")) {
+            try Preregistration.pinUnseen(folder, .m5, folder: domains, names: names + ["notes/a.json"])
+        }
+        #expect(throws: PreregistrationError.invalid("scenarios/c.json isn't there")) {
+            try Preregistration.pinUnseen(folder, .m5, folder: domains, names: names + ["scenarios/c.json"])
+        }
+        #expect(try Preregistration.hash(folder) == frozenHash, "a refusal writes nothing")
+        let hash = try Preregistration.pinUnseen(folder, .m5, folder: domains, names: names)
+        let pinned = try Preregistration.load(folder)
+        #expect(hash != frozenHash && pinned.unseen?.files.count == 3 && pinned.frozen != nil)
+        #expect(pinned.unseen?.files["households/h1.json"] == Digest.sha256(try Data(contentsOf: household)))
+        #expect(throws: PreregistrationError.invalid("the unseen domains are pinned already: once")) {
+            try Preregistration.pinUnseen(folder, .m5, folder: domains, names: names)
         }
     }
 

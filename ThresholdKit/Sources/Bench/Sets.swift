@@ -72,17 +72,20 @@ public enum SetError: Error, Equatable, CustomStringConvertible {
 /// its top.
 /// Whose sets: milestone 5's (`asks.json`, pre-registration v1) or milestone 6's
 /// (`asks-m6.json`, pre-registration v2), side by side in each split, each pinned on its own;
-/// and milestone 7's households (`spec/households-m7.json`), which make no asks.
+/// milestone 7's and 8's households (`spec/households-m7.json`), which make no asks; and
+/// milestone 9's (pre-registration v5), which carries milestone 8's sealed families by hash and
+/// pins the unseen domains, written by path, once after its freeze.
 public enum EvalSets: String, Sendable, Codable, CaseIterable {
-    case m5, m6, m7, m8
+    case m5, m6, m7, m8, m9
 
-    /// The milestone whose pre-registration a pass that names no sets is under (milestone 8, A6):
-    /// the scenarios and needs passes, and a draft's commands. Earlier sets are named.
-    public static let current: EvalSets = .m8
+    /// The milestone whose pre-registration a pass that names no sets is under (milestone 8, A6;
+    /// milestone 9, G1): the scenarios, decided, rule and needs passes, and a draft's commands.
+    /// Earlier sets are named.
+    public static let current: EvalSets = .m9
 
-    /// Whether the sets are households alone, with no asks or briefs file: milestone 7's and 8's,
-    /// whose sealed families are scenarios.
-    public var householdsOnly: Bool { self == .m7 || self == .m8 }
+    /// Whether the sets are households alone, with no asks or briefs file: milestone 7's, 8's
+    /// and 9's, whose sealed families are scenarios.
+    public var householdsOnly: Bool { self == .m7 || self == .m8 || self == .m9 }
 
     /// `name` as these sets call it: "asks.json" is milestone 6's "asks-m6.json", and
     /// milestone 7's "asks-m7.json".
