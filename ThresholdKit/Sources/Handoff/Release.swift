@@ -118,6 +118,23 @@ public final class Release {
         values[field]
     }
 
+    /// Each released value's digest, by field, as a form takes it (`ProfileValue.filled`), until
+    /// the release is cleared: `digest` holds its own key, so the run can tell after the handoff
+    /// whether the endpoint took what was released, keeping no value (milestone 9: the
+    /// expectation follows the release).
+    public func digests(_ digest: (String) -> Data) -> [AutofillField: Data] {
+        values.mapValues { digest($0.filled) }
+    }
+
+    /// What on-device text recognition looks for of a released value in a frame, until the
+    /// release is cleared: a text value's leading 16 characters, when it's 8 characters or more,
+    /// as the synthetic profile's canaries are read (`SyntheticProfile.ocrCanaries`). Shorter
+    /// values would match noise; nil for those and for any value that isn't text.
+    public func recognizable(_ field: AutofillField) -> String? {
+        guard case .text(let text)? = values[field], text.count >= 8 else { return nil }
+        return String(text.prefix(16))
+    }
+
     /// Every released value that's text, and each line of the person's own content (milestone 8,
     /// C6), until the release is cleared: what the run's screen of the local judge's input looks
     /// for, in memory, never written. Dates and numbers aren't: a count's line holds digits.

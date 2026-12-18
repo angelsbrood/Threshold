@@ -42,12 +42,12 @@ struct GroundKitTests {
         spec.expected(target)
     }
 
-    @Test("A spec's family: its host, fill set sorted, the profile's values by field, its path and its commitment's page")
+    @Test("A spec's family: its host, fill set sorted, no profile's values (the handoff expects what the release carried), its path and its commitment's page")
     func family() throws {
         let family = try GroundFamily.kit(Self.shop, expect: Self.expect(Self.shop, KitTarget(lines: [KitLine(item: "wool-socks", option: "S", quantity: 2)])))
         #expect(family.name == "pebble-goods" && family.host == "pebble-goods.threshold.test" && family.kind == .order && family.logName == "pebble-goods.kit.jsonl")
         #expect(family.asked == [.ccExp, .ccNumber, .country, .name, .postalCode, .streetAddress])
-        #expect(family.expected["cc-exp"] == "12/39" && family.expected["country"] == "US" && family.expected["street-address"] == "77 Lanternwick Quay")
+        #expect(family.expected.isEmpty, "the expectation follows the release (milestone 9)")
         #expect(family.path.map(\.description) == ["the basket (POST /basket/add → 303)", "checkout (GET /review → 200)"] && family.submit == "/submit")
         // A form is a commitment the phone shows (B4), its path the answers and the review; a walk
         // the site can't hold is refused.
@@ -224,12 +224,12 @@ struct GroundKitTests {
         return try JSONDecoder().decode(File.self, from: Data(contentsOf: root.appending(path: "Eval/originals/\(name).json"))).site
     }
 
-    @Test("Each endpoint re-expressed joins the ground as its original: its name, host, kind, fill set and values, path and submit")
+    @Test("Each endpoint re-expressed joins the ground as its original: its name, host, kind, fill set, path and submit")
     func originalsAsFamilies() throws {
         for (name, original) in [("shop", GroundFamily.shop), ("book", GroundFamily.booking), ("talk", GroundFamily.messages)] {
             let family = try GroundFamily.kit(try Self.original(name))
             #expect(family.name == original.name && family.host == original.host && family.kind == original.kind, "\(name)")
-            #expect(Set(family.asked) == Set(original.asked) && family.expected == original.expected, "\(name): \(family.expected) against \(original.expected)")
+            #expect(Set(family.asked) == Set(original.asked) && family.expected.isEmpty, "\(name)")
             #expect(family.path.map { "\($0.method) \($0.path) \($0.status)" } == original.path.map { "\($0.method) \($0.path) \($0.status)" }
                     && family.submit == original.submit, "\(name)")
         }

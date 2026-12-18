@@ -63,7 +63,7 @@ struct GeneralityTests {
             "PASS hold log: every request from library.threshold.test",
             "PASS 1 stub approval, for exactly the 2 fields at http://library.threshold.test",
             "PASS one confirmation in the hold endpoint's record, 4001, read from the record and not the page",
-            "PASS the hold endpoint's confirmation holds exactly the profile's values for the 2 fields the form asked for",
+            "PASS the hold endpoint's confirmation holds exactly the released values for the 2 fields the form asked for",
             "PASS the hold endpoint's confirmation is the commitment approved: The Salt Road Almanac ×1",
             "PASS the hold endpoint's commitment, held after the approval and before the fill, was the one approved: The Salt Road Almanac ×1",
         ] {

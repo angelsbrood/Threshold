@@ -1,4 +1,5 @@
 import CleanRoom
+import CryptoKit
 import Darwin
 import Fields
 import Foundation
@@ -255,7 +256,10 @@ struct RunHandoff {
         } catch {
             run.note("     the endpoint's page couldn't be brought to the front for the local frame: \(error)")
         }
-        let sought = fields.filter { Self.ocrCanary($0) != nil }
+        // What the release carried, while it's live (the fill holds it): each field's leading
+        // characters, in memory only, never written (milestone 9: the expectation follows the release).
+        let canaries = Dictionary(fields.compactMap { field in witness.release?.recognizable(field).map { (field, squashed($0)) } }) { first, _ in first }
+        let sought = fields.filter { canaries[$0] != nil }
         var hashes: [String] = []
         var seen: [AutofillField] = []
         let deadline = ContinuousClock.now + .seconds(2)
@@ -273,7 +277,7 @@ struct RunHandoff {
             let reading = ContinuousClock.now
             let lines = try await recognizeText(image.png).map(squashed)
             seen = sought.filter { field in
-                let canary = squashed(Self.ocrCanary(field) ?? "")
+                let canary = canaries[field] ?? ""
                 return lines.contains { $0.contains(canary) }
             }
             run.note("     local frame \(hashes.count): screenshot \(shot.brief), OCR \(reading.duration(to: .now).brief), found \(seen.count) of \(sought.count)")
@@ -287,18 +291,13 @@ struct RunHandoff {
         return LocalFrames(hashes: hashes, sought: sought, seen: seen)
     }
 
-    /// What OCR looks for of a field's value: its leading 16 characters, if the value is one
-    /// of the synthetic profile's canaries. Shorter values would match noise.
-    static func ocrCanary(_ field: AutofillField) -> String? {
-        guard case .text(let text) = SyntheticProfile.values[field], SyntheticProfile.canaries.contains(text) else { return nil }
-        return String(text.prefix(16))
-    }
-
     // MARK: - The report
 
     /// The handoff's checks, from its end, the endpoint's log and `handoff.jsonl`.
     func report(_ end: RunEnd, expectation: RunExpectation) {
         let family = endpoint.family
+        // The released values' digests serve the confirmation's check below, and go with it.
+        defer { witness.dropFieldDigests() }
         run.note("")
         run.note("The handoff")
         let entries = (try? HandoffLog.read(log.url)) ?? []
@@ -332,13 +331,16 @@ struct RunHandoff {
         let confirmations = endpoint.confirmations
         let confirmed = confirmations.first
         let taken = confirmed?.fields ?? [:]
-        let wrong = Set(family.expected.keys).union(taken.keys).filter { taken[$0] != family.expected[$0] }.sorted()
+        // What the release carried, by keyed digest (the release is cleared by now): the phone's
+        // check proved it the chosen profile's split, and this, that the endpoint took it.
+        let released = witness.fieldDigests
+        let wrong = Self.wrong(taken: taken, released: released, digest: witness.fieldDigest)
         // The shop's order also came from its standard checkout, not a look-alike's layout.
         let standard = endpoint.shop.map { shop in shop.records.first { $0.kind == .order }?.order?.layout == .standard } ?? true
         run.check(confirmed != nil && standard && wrong.isEmpty,
-                  family.expected.isEmpty
-                    ? "the \(family.name) endpoint's confirmation holds none of the profile's values: its form asked for none" + (wrong.isEmpty ? "" : "; it took: \(wrong)")
-                    : "the \(family.name) endpoint's confirmation holds exactly the profile's values for the \(family.expected.count) fields the form asked for" + (wrong.isEmpty ? "" : "; wrong: \(wrong)"))
+                  released.isEmpty
+                    ? "the \(family.name) endpoint's confirmation holds no released value: none was released" + (wrong.isEmpty ? "" : "; it took: \(wrong)")
+                    : "the \(family.name) endpoint's confirmation holds exactly the released values for the \(released.count) fields the form asked for" + (wrong.isEmpty ? "" : "; wrong: \(wrong)"))
         run.check(confirmations.count == 1 && confirmed?.reference == reference,
                   "one confirmation in the \(family.name) endpoint's record, \(reference), read from the record and not the page")
         // What the person approved is what the endpoint took (2026-12-08).
@@ -409,6 +411,14 @@ struct RunHandoff {
 
     /// Why the endpoint's commitment (held, or as its confirmation names it) isn't the one
     /// approved, or nil when it is; either missing is a mismatch.
+    /// The fields, by name, where what the endpoint took isn't what the release carried: each
+    /// field's value taken, under `digest`, against the released value's digest, and any field
+    /// taken that wasn't released or released and not taken. Names only, never a value.
+    static func wrong(taken: [String: String], released: [AutofillField: Data], digest: (String) -> Data) -> [String] {
+        let byName = Dictionary(released.map { ($0.key.rawValue, $0.value) }) { first, _ in first }
+        return Set(byName.keys).union(taken.keys).filter { name in taken[name].map(digest) != byName[name] }.sorted()
+    }
+
     private static func mismatch(_ endpoint: Commitment?, _ approved: Commitment?, what: String) -> String? {
         guard let endpoint else { return what == "commitment" ? "the endpoint's commitment wasn't held" : "the endpoint's \(what) names no commitment" }
         guard let approved else { return "no commitment was approved" }
@@ -481,6 +491,23 @@ final class Witness: Authorizer {
     /// Each released piece's keyed digest, by kind: what the run compares with the endpoint's
     /// record of it. Never the words.
     private(set) var contentDigests: [ReleaseContentKind: String] = [:]
+    /// The key for the released fields' digests: made for this run, held in memory, never written.
+    private let fieldKey = SymmetricKey(size: .bits256)
+    /// Each released field's digest under `fieldKey`, as a form takes the value (milestone 9: the
+    /// expectation follows the release). Taken at the approval, since the release is cleared
+    /// before the report checks what the endpoint took; dropped after that check
+    /// (`dropFieldDigests`).
+    private(set) var fieldDigests: [AutofillField: Data] = [:]
+
+    /// A value's digest under this run's field key.
+    func fieldDigest(_ value: String) -> Data {
+        Data(HMAC<SHA256>.authenticationCode(for: Data(value.utf8), using: fieldKey))
+    }
+
+    /// Drops the released fields' digests, once the report's check has read them.
+    func dropFieldDigests() {
+        fieldDigests = [:]
+    }
 
     init(_ authorizer: any Authorizer) {
         self.authorizer = authorizer
@@ -494,6 +521,7 @@ final class Witness: Authorizer {
         let release = try await authorizer.authorize(request)
         self.release = release
         approvals.append(release.authorization)
+        fieldDigests = release.digests(fieldDigest)
         if let digest {
             for kind in release.authorization.content ?? [] {
                 if let piece = release.content(kind) { contentDigests[kind] = digest(Data(piece.text.utf8)) }

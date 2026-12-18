@@ -40,8 +40,6 @@ extension GroundFamily {
             throw Refusal(description: "\(error)")
         }
         let asked = Array(Set(spec.fields.compactMap { AutofillField(rawValue: Kit.fieldName($0)) })).sorted { $0.rawValue < $1.rawValue }
-        var expected: [String: String] = [:]
-        for field in asked { expected[field.rawValue] = SyntheticProfile.values[field]?.filled }
         let review = spec.path(.review)
         // The commitment's path, by the parts the site lists: the last choice or entry before its
         // review, then the review.
@@ -55,7 +53,7 @@ extension GroundFamily {
         let name = String(spec.host.prefix { $0 != "." })
         // The site's calendar, once it starts: a time's spelling, by month and day, needs its today.
         let calendar = KitMoves.Calendar()
-        var family = GroundFamily(name: name, host: spec.host, kind: kind, asked: asked, expected: expected, path: path, submit: spec.path(.submit),
+        var family = GroundFamily(name: name, host: spec.host, kind: kind, asked: asked, expected: [:], path: path, submit: spec.path(.submit),
                             walk: KitMoves.moves(steps, host: spec.host, calendar: calendar),
                             walls: KitWalk.walls(spec, target: target, variant: chosen).map { ScriptedWall(id: $0.id, says: $0.says) }) { family, log, start in
             // The scenario's variant, unless the run names one.
@@ -168,20 +166,6 @@ extension ThresholdSignal {
         commitment.site = site
         commitment.action = signal.action.isEmpty ? nil : signal.action
         self.init(sequence: signal.sequence, time: signal.time, session: signal.session, commitment: commitment)
-    }
-}
-
-extension ProfileValue {
-    /// The value as a form takes it: text as it is, a country by its code, an expiry as MM/YY,
-    /// a date as YYYY-MM-DD.
-    var filled: String {
-        switch self {
-        case .text(let text): text
-        case .country(let code, _): code
-        case .month(let year, let month): String(format: "%02d/%02d", month, year % 100)
-        case .date(let year, let month, let day): ProfileValue.isoDate(year, month, day)
-        case .integer(let value): String(value)
-        }
     }
 }
 

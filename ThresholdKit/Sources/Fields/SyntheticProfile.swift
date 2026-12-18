@@ -82,6 +82,18 @@ public enum SyntheticProfile {
 }
 
 extension ProfileValue {
+    /// The value as a form takes it: text as it is, a country by its code, an expiry as MM/YY,
+    /// a date as YYYY-MM-DD. What the filler types and an endpoint's record keeps.
+    public var filled: String {
+        switch self {
+        case .text(let text): text
+        case .country(let code, _): code
+        case .month(let year, let month): String(format: "%02d/%02d", month, year % 100)
+        case .date(let year, let month, let day): ProfileValue.isoDate(year, month, day)
+        case .integer(let value): String(value)
+        }
+    }
+
     /// The value as the iPhone's sheet shows it before a release (the person, 2026-12-04):
     /// whole, except a card number, which shows only its last four digits.
     public func shown(as field: AutofillField) -> String {

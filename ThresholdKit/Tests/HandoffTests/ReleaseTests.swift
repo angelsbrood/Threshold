@@ -13,6 +13,20 @@ private final class Holder {
 struct ReleaseTests {
     private let endpoint = "http://shop.threshold.test"
 
+    /// Milestone 9, the expectation follows the release: each released value's digest as a form
+    /// takes it, and what text recognition looks for, both until the release is cleared.
+    @Test func aReleaseGivesItsDigestsAndWhatOCRLooksForUntilItsCleared() async throws {
+        let release = Release(authorization: try await StubAuthorizer().authorize(AuthorizationRequest(endpoint: endpoint, fields: [.name])).authorization,
+                              values: [.name: .text("Wilhelmina Quaxby"), .ccCSC: .text("737"), .ccExp: .month(year: 2039, month: 12), .country: .country(code: "US", name: "United States")])
+        let digests = release.digests { Data($0.utf8.reversed()) }
+        #expect(digests[.name] == Data("Wilhelmina Quaxby".utf8.reversed()) && digests[.ccExp] == Data("12/39".utf8.reversed()) && digests[.country] == Data("US".utf8.reversed()))
+        #expect(release.recognizable(.name) == "Wilhelmina Quaxb", "a text's leading 16 characters")
+        #expect(release.recognizable(.ccCSC) == nil && release.recognizable(.ccExp) == nil, "too short, or not text")
+        release.clear()
+        #expect(release.digests { Data($0.utf8) }.isEmpty && release.recognizable(.name) == nil)
+        #expect(ProfileValue.date(year: 1937, month: 8, day: 19).filled == "1937-08-19" && ProfileValue.integer(12).filled == "12")
+    }
+
     @Test func theStubReleasesExactlyTheRequestedFields() async throws {
         let stub = StubAuthorizer()
         let release = try await stub.authorize(AuthorizationRequest(endpoint: endpoint, fields: [.name, .ccNumber]))

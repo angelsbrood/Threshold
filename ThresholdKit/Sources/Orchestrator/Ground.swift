@@ -106,8 +106,10 @@ public struct GroundFamily: Sendable {
     /// The fields its standard commitment page asks for, sorted as an `AuthorizationRequest`
     /// sorts them: what one approval should name.
     public var asked: [AutofillField]
-    /// What the endpoint should take for each field, by its form's name: the synthetic
-    /// profile's values, written out.
+    /// What a fill of the synthetic profile types into the endpoint's form, by its form's name:
+    /// a fixture for the endpoint's own tests and the shop's dev command. Never a run's
+    /// expectation: the handoff expects what the release carried (milestone 9), so a kit family
+    /// has none.
     public var expected: [String: String]
     /// The requests any walk to the commitment makes, in order, the last the signal's.
     public var path: [GroundRequest]
