@@ -273,18 +273,17 @@ struct PhoneAuthorizerTests {
         await #expect(throws: AuthorizationError.unverified("the ask it answers isn't this request")) { try await authorizer.authorize(Self.request) }
     }
 
-    /// The order is the person's to see before Face ID: with none the sheet could show, the
-    /// Mac doesn't ask.
+    /// The commitment is the person's to see before Face ID: with none the phone could show
+    /// whole, the Mac doesn't ask. Since milestone 9 that's read from its facts
+    /// (`Commitment.isShowable`), not its kind's shape: a fact the person couldn't see would be
+    /// signed unseen.
     @Test(arguments: [
         nil,
-        Commitment.order([], total: Commitment.shirt.total),
-        Commitment.order([.init(what: "Plain white t-shirt", detail: "M", quantity: 0)]),
+        Commitment(facts: []),
         Commitment.order([.init(what: " \n", detail: "M", quantity: 1)]),
-        // A part its kind's sheet doesn't show would be signed unseen (milestone 6 breadth).
-        Commitment(kind: .order, lines: Commitment.shirt.lines, to: "Ash", total: Commitment.shirt.total),
-        Commitment(kind: .message, to: "Ash"),
+        Commitment(facts: [Fact("Lot", .text("Walnut writing desk"), origin: .site), Fact("Seller", .party(""), origin: .site)]),
     ])
-    func itNeverAsksWithoutAnOrderThePhoneCanShow(commitment: Commitment?) async throws {
+    func itNeverAsksWithoutACommitmentThePhoneCanShow(commitment: Commitment?) async throws {
         let (authorizer, asks) = authorizer { Self.answer([.name]) }
         await #expect(throws: AuthorizationError.noCommitment) {
             try await authorizer.authorize(AuthorizationRequest(endpoint: Self.endpoint, fields: [.name], commitment: commitment))

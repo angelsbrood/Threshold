@@ -14,8 +14,8 @@ import Foundation
 /// write the parts of those roles, as the three first kinds hold them.
 public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible {
     /// A kind of commitment, by its descriptor's id (B4): data, not a closed list. Any id
-    /// decodes; only a registered kind's commitment is showable (`isShowable`), so the phone
-    /// never reviews one it can't show.
+    /// decodes. Whether the phone can show a commitment is read from its facts, never its kind
+    /// (`isShowable`, milestone 9, ahead of A5).
     public struct Kind: RawRepresentable, Hashable, Sendable, Codable, CustomStringConvertible, ExpressibleByStringLiteral {
         public let rawValue: String
 
@@ -56,8 +56,8 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         /// A visit booked on a patient portal behind an outline (milestone 8, C5).
         public static let visit: Kind = "visit"
         /// No kind (milestone 9, A1, until A5 takes the kinds away): a commitment of facts alone,
-        /// as a site's record holds it. It has no descriptor, so the sheet before C2's doesn't
-        /// show it, and the phone declines it, failing closed.
+        /// as a site's record holds it. It has no descriptor; it's showable by its facts
+        /// (`isShowable`), which C2's sheet shows.
         public static let factsOnly: Kind = ""
 
         /// Its registered descriptor, or nil.
@@ -453,17 +453,22 @@ public struct Commitment: Sendable, Equatable, Codable, CustomStringConvertible 
         if !made.isEmpty { try container.encode(made, forKey: AnyKey("made")) }
     }
 
-    // MARK: - Through the kind's descriptor
-
-    /// Whether the sheet can show it whole, so the person sees everything the proof signs: its
-    /// kind is registered and admits it (`CommitmentKind.admits(_:)`). An order: at least one
-    /// line, each with a name and a quantity of one or more, and a total or none; a booking: its
-    /// service, by a name, its time, a place or none, a total or none; a message: its recipient
-    /// and a text. The Mac asks the phone only with such a commitment, and the phone reviews
-    /// nothing else.
+    /// Whether the phone can show it whole, so the person sees everything the proof signs, read
+    /// from its facts alone, with no kind looked up (milestone 9: the planner took this piece of
+    /// A5 ahead, since C2's sheet, which shows facts, waited on it). It holds a fact, and each is
+    /// well formed (`Fact.problem`) and renders by its type in words that aren't blank
+    /// (`Fact.Value.shown`, which has a form for every one of the 13 types). A commitment with no
+    /// facts isn't showable, nor one holding a fact the person couldn't see, since the release
+    /// signs them all. The Mac asks the phone only with such a commitment (`PhoneAuthorizer`,
+    /// `FieldCheck`, `RunHandoff`), and the phone reviews nothing else (`PhoneLink`). A kind's
+    /// shape is its descriptor's (`CommitmentKind.admits(_:)`), until A5.
     public var isShowable: Bool {
-        kind.descriptor?.admits(self) ?? false
+        !facts.isEmpty && facts.allSatisfy { fact in
+            fact.problem == nil && !fact.value.shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
+
+    // MARK: - Through the kind's descriptor
 
     /// What the commitment counts, for the count check against the brief's: an order's
     /// quantities, one slot for a booking, one message. Nil when there's nothing to count: an

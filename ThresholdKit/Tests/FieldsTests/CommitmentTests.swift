@@ -14,16 +14,51 @@ struct CommitmentTests {
                                     at: "Studio Fennick", total: usd(4000))
     static let note = Commitment(kind: .message, to: "Ash", text: "Running ten minutes late.")
 
+    /// The probe's bid (C2): a site's record as facts, with no kind.
+    static let bid = Commitment(site: "Quillmoor Auctions", action: "Place bid", facts: [
+        Fact("Lot", .text("Walnut writing desk"), origin: .site),
+        Fact("Maximum bid", .money(Money(minorUnits: 6000, currency: "GBP")), origin: .chosen),
+        Fact("Bidding ends", .time(Date(timeIntervalSince1970: 1_797_613_200), zone: "Europe/London"), origin: .site),
+    ])
+
+    @Test("Showable by its facts, with no kind looked up (milestone 9, ahead of A5): a bid with no kind is, a commitment with no facts isn't, a development one still is; every type renders; a fact the person couldn't see makes it unshowable")
+    func showableByFacts() throws {
+        #expect(Self.bid.kind == .factsOnly && Self.bid.isShowable)
+        // The mutation, a kind lookup as before: the bid's kind has no descriptor, so it would refuse it.
+        #expect(Self.bid.kind.descriptor == nil && !Self.bid.admitted)
+        #expect(!Commitment(facts: []).isShowable, "no facts")
+        #expect(!Commitment(site: "Quillmoor Auctions", action: "Place bid", facts: []).isShowable, "a site and an action are no facts")
+        #expect(Self.haircut.isShowable && Self.note.isShowable && Commitment.order([Self.tee], total: Self.usd(1800)).isShowable, "development commitments")
+        // Every one of the 13 types renders by its type, alone.
+        let start = Date(timeIntervalSince1970: 1_797_613_200)
+        let values: [Fact.Value] = [
+            .text("Walnut writing desk"), .number(4.5), .quantity(2, unit: "months"), .money(Money(minorUnits: 6000, currency: "GBP")), .count(0),
+            .time(start, zone: "Europe/London"), .date(try #require(CalendarDay(year: 2026, month: 12, day: 18))),
+            .window(from: start, to: start.addingTimeInterval(3600), zone: "Europe/London"), .duration(seconds: 0), .party("Quillmoor Auctions"),
+            .reference("QM-4417"), .yesNo(false), .option("Large"),
+        ]
+        #expect(Set(values.map(\.type)) == Set(Fact.ValueType.allCases))
+        for value in values {
+            #expect(Commitment(facts: [Fact("Fact", value, origin: .site)]).isShowable, "\(value.type)")
+        }
+        // A fact the person couldn't see, beside one they could: the release would sign it unseen.
+        let lot = Self.bid.facts[0]
+        #expect(!Commitment(facts: [lot, Fact("Note", .text(" \n"), origin: .entered)]).isShowable, "blank words")
+        #expect(!Commitment(facts: [lot, Fact("Seller", .party(""), origin: .site)]).isShowable, "a fact that isn't well formed")
+        #expect(!Commitment(facts: [lot, Fact(" ", .count(1), origin: .site)]).isShowable, "no label")
+        #expect(Commitment(facts: [lot, Fact("Note", .text("Collect Friday"), origin: .entered)]).isShowable)
+    }
+
     /// Each case breaks one rule and keeps the others, so each rule is the only one that can
     /// refuse it.
     @Test func onlyAnOrderTheSheetCanShowWholeIsShowable() {
-        #expect(Commitment.order([Self.tee]).isShowable)
-        #expect(Commitment.order([Self.tee, Commitment.Line(what: "Cap", quantity: 3)]).isShowable, "no size is fine")
-        #expect(!Commitment.order([]).isShowable, "no lines")
-        #expect(!Commitment.order([Self.tee, Commitment.Line(what: "Cap", detail: "M", quantity: 0)]).isShowable, "a quantity of none")
-        #expect(!Commitment.order([Commitment.Line(what: "Cap", detail: "M", quantity: -1), Self.tee]).isShowable, "a quantity under none")
-        #expect(!Commitment.order([Commitment.Line(what: "Cap", detail: "M"), Self.tee]).isShowable, "no quantity")
-        #expect(!Commitment.order([Self.tee, Commitment.Line(what: " \n", detail: "M", quantity: 1)]).isShowable, "a blank name")
+        #expect(Commitment.order([Self.tee]).admitted)
+        #expect(Commitment.order([Self.tee, Commitment.Line(what: "Cap", quantity: 3)]).admitted, "no size is fine")
+        #expect(!Commitment.order([]).admitted, "no lines")
+        #expect(!Commitment.order([Self.tee, Commitment.Line(what: "Cap", detail: "M", quantity: 0)]).admitted, "a quantity of none")
+        #expect(!Commitment.order([Commitment.Line(what: "Cap", detail: "M", quantity: -1), Self.tee]).admitted, "a quantity under none")
+        #expect(!Commitment.order([Commitment.Line(what: "Cap", detail: "M"), Self.tee]).admitted, "no quantity")
+        #expect(!Commitment.order([Self.tee, Commitment.Line(what: " \n", detail: "M", quantity: 1)]).admitted, "a blank name")
     }
 
     /// The sheet shows a commitment by kind, so a part its kind's sheet doesn't show would be
@@ -31,61 +66,61 @@ struct CommitmentTests {
     @Test func aPartTheKindsSheetDoesntShowIsNeverSigned() {
         var order = Commitment.order([Self.tee], total: Self.usd(1800))
         order.when = Self.slot
-        #expect(!order.isShowable, "an order with a time")
+        #expect(!order.admitted, "an order with a time")
         order = Commitment.order([Self.tee]); order.at = "Studio Fennick"
-        #expect(!order.isShowable, "an order with a place")
+        #expect(!order.admitted, "an order with a place")
         order = Commitment.order([Self.tee]); order.to = "Ash"
-        #expect(!order.isShowable, "an order with a recipient")
+        #expect(!order.admitted, "an order with a recipient")
         order = Commitment.order([Self.tee]); order.text = "Hello"
-        #expect(!order.isShowable, "an order with a text")
+        #expect(!order.admitted, "an order with a text")
         var booking = Self.haircut
         booking.to = "Ash"
-        #expect(!booking.isShowable, "a booking with a recipient")
+        #expect(!booking.admitted, "a booking with a recipient")
         booking = Self.haircut; booking.text = "See you then"
-        #expect(!booking.isShowable, "a booking with a text")
+        #expect(!booking.admitted, "a booking with a text")
         var message = Self.note
         message.lines = [Self.tee]
-        #expect(!message.isShowable, "a message with lines")
+        #expect(!message.admitted, "a message with lines")
         message = Self.note; message.when = Self.slot
-        #expect(!message.isShowable, "a message with a time")
+        #expect(!message.admitted, "a message with a time")
         message = Self.note; message.at = "Studio Fennick"
-        #expect(!message.isShowable, "a message with a place")
+        #expect(!message.admitted, "a message with a place")
         message = Self.note; message.total = Self.usd(100)
-        #expect(!message.isShowable, "a message with a total")
+        #expect(!message.admitted, "a message with a total")
     }
 
     @Test func aBookingIsShowableWithItsServiceAndTime() {
-        #expect(Self.haircut.isShowable)
+        #expect(Self.haircut.admitted)
         var booking = Self.haircut
         booking.at = nil
-        #expect(booking.isShowable, "no place is fine")
+        #expect(booking.admitted, "no place is fine")
         booking = Self.haircut; booking.total = nil; booking.lines[0].unitMinor = nil
-        #expect(booking.isShowable, "no price is fine")
+        #expect(booking.admitted, "no price is fine")
         booking = Self.haircut; booking.when = nil
-        #expect(!booking.isShowable, "no time")
+        #expect(!booking.admitted, "no time")
         booking = Self.haircut; booking.lines = []
-        #expect(!booking.isShowable, "no service")
+        #expect(!booking.admitted, "no service")
         booking = Self.haircut; booking.lines.append(Commitment.Line(what: "Shave"))
-        #expect(!booking.isShowable, "two services")
+        #expect(!booking.admitted, "two services")
         booking = Self.haircut; booking.lines[0].what = " "
-        #expect(!booking.isShowable, "a blank service")
+        #expect(!booking.admitted, "a blank service")
         booking = Self.haircut; booking.lines[0].quantity = 2
-        #expect(!booking.isShowable, "a service with a quantity")
+        #expect(!booking.admitted, "a service with a quantity")
         booking = Self.haircut; booking.at = " "
-        #expect(!booking.isShowable, "a blank place")
+        #expect(!booking.admitted, "a blank place")
     }
 
     @Test func aMessageIsShowableWithItsRecipientAndText() {
-        #expect(Self.note.isShowable)
+        #expect(Self.note.admitted)
         var message = Self.note
         message.to = nil
-        #expect(!message.isShowable, "no recipient")
+        #expect(!message.admitted, "no recipient")
         message = Self.note; message.to = "  "
-        #expect(!message.isShowable, "a blank recipient")
+        #expect(!message.admitted, "a blank recipient")
         message = Self.note; message.text = nil
-        #expect(!message.isShowable, "no text")
+        #expect(!message.admitted, "no text")
         message = Self.note; message.text = "\n"
-        #expect(!message.isShowable, "a blank text")
+        #expect(!message.admitted, "a blank text")
     }
 
     /// The count check's side: an order's quantities, one slot, one message.
@@ -215,7 +250,7 @@ struct CommitmentTests {
         let bidJSON = String(decoding: try encoder.encode(bid), as: UTF8.self)
         #expect(bidJSON == #"{"action":"Place bid","facts":[{"label":"Lot","origin":"site","text":"Walnut writing desk"},{"label":"Maximum bid","money":{"currency":"GBP","minorUnits":6000},"origin":"chosen"},{"label":"Bidding ends","origin":"site","time":{"at":"2026-12-18T17:00:00Z","zone":"Europe\/London"}}],"made":[{"label":"A note for the seller","made":"note"}],"site":"Quillmoor Auctions"}"#)
         let read = try JSONDecoder().decode(Commitment.self, from: Data(bidJSON.utf8))
-        #expect(read == bid && read.kind == .factsOnly && !read.isShowable, "no kind: the old sheet can't show it, so the phone declines it until C2")
+        #expect(read == bid && read.kind == .factsOnly && read.isShowable && !read.admitted, "no kind: showable by its facts, which C2's sheet shows")
         #expect(bid.description == "Lot: Walnut writing desk, Maximum bid: £60.00, Bidding ends: 2026-12-18 17:00 Europe/London")
         // A key it doesn't know, at any level, is refused with its path; and a released value.
         for (broken, path) in [
@@ -246,10 +281,10 @@ struct CommitmentTests {
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"message","parts":[{"role":"to","party":"Ash","text":"Ash"}]}"#.utf8))
         }
-        // A kind this build holds no descriptor for decodes, and isn't showable, so the phone
-        // never reviews it.
+        // A kind this build holds no descriptor for decodes; no descriptor admits it, and it's
+        // showable by its facts alone (milestone 9).
         let lease = try JSONDecoder().decode(Commitment.self, from: Data(#"{"kind":"lease","parts":[{"party":"Ash","role":"to"}]}"#.utf8))
-        #expect(lease.kind == "lease" && !lease.isShowable && lease.count == nil)
+        #expect(lease.kind == "lease" && !lease.admitted && lease.isShowable && lease.count == nil)
     }
 
     /// Two commitments of facts alone (milestone 9, A1) differ by the first fact either holds

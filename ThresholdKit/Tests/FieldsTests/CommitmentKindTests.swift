@@ -2,6 +2,13 @@ import Fields
 import Foundation
 import Testing
 
+extension Commitment {
+    /// Whether its kind's descriptor admits it (`CommitmentKind.admits(_:)`): a kind's shape,
+    /// which A5 deletes with the kinds. Whether the phone can show it is `isShowable`, from its
+    /// facts (milestone 9).
+    var admitted: Bool { kind.descriptor?.admits(self) ?? false }
+}
+
 /// Commitment kinds as data (milestone 7, B4): the registry, a descriptor read from JSON, what
 /// a descriptor admits, counts and says, and the templates the phone builds its keys from.
 @Suite("Commitment kinds as data")
@@ -38,9 +45,9 @@ struct CommitmentKindTests {
         #expect(CommitmentKinds.signIn.fills == AutofillField.signIn && AutofillField.signIn == [.username, .currentPassword, .oneTimeCode])
         #expect(AutofillField.signIn.isDisjoint(with: AutofillField.fulfilment), "no task's fill set holds a sign-in's field")
         let site = Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic"))
-        #expect(Commitment(kind: .signIn, parts: [site]).isShowable)
-        #expect(Commitment(kind: .signIn, parts: [site, Commitment.Part(Commitment.Role.subject, .text("a reason, a doctor and a time"))]).isShowable)
-        #expect(!Commitment(kind: .signIn, parts: []).isShowable, "a sign-in that names no site isn't shown")
+        #expect(Commitment(kind: .signIn, parts: [site]).admitted)
+        #expect(Commitment(kind: .signIn, parts: [site, Commitment.Part(Commitment.Role.subject, .text("a reason, a doctor and a time"))]).admitted)
+        #expect(!Commitment(kind: .signIn, parts: []).admitted, "a sign-in that names no site isn't shown")
     }
 
     @Test("The first kinds are registered, and their descriptors survive JSON whole")
@@ -66,7 +73,7 @@ struct CommitmentKindTests {
             .init(Commitment.Role.answer, .text("Change in income"), label: "What's changed?"),
             .init(Commitment.Role.answer, .text("3"), label: "For how many months?"),
         ])
-        #expect(form.isShowable && form.count == 1)
+        #expect(form.admitted && form.count == 1)
         #expect(form.description == "Ask for a payment break, to Brook Energy, 17 characters", "the answers are counted, never quoted")
         var other = form
         other.parts[3].value = .text("6")
@@ -75,10 +82,10 @@ struct CommitmentKindTests {
         other.parts[0].value = .text("Report a meter fault")
         #expect(form.mismatch(other) == "the endpoint's form was Report a meter fault")
         var broken = form; broken.parts.removeFirst()
-        #expect(!broken.isShowable, "a form names itself")
+        #expect(!broken.admitted, "a form names itself")
         broken = form; broken.parts[2].label = nil
-        #expect(!broken.isShowable, "an answer carries its question")
-        #expect(Commitment(kind: .form, parts: [.init(Commitment.Role.subject, .text("Join the list"))]).isShowable, "a form with no questions")
+        #expect(!broken.admitted, "an answer carries its question")
+        #expect(Commitment(kind: .form, parts: [.init(Commitment.Role.subject, .text("Join the list"))]).admitted, "a form with no questions")
 
         let start = Date(timeIntervalSince1970: 1_796_997_600)
         let change = Commitment(kind: .change, parts: [
@@ -87,16 +94,16 @@ struct CommitmentKindTests {
             .init(Commitment.Role.action, .text("Move it")),
             .init(Commitment.Role.when, .time(DateInterval(start: start, duration: 3000))),
         ])
-        #expect(change.isShowable && change.count == 1)
+        #expect(change.admitted && change.count == 1)
         #expect(change.description == "Saturday 08:00 to Fennwick, reference FR-4821, Move it, to 2026-12-11 14:00–14:50 UTC")
         other = change
         other.parts[1].value = .reference("FR-7310")
         #expect(change.mismatch(other) == "the endpoint's reference was FR-7310")
         broken = change; broken.parts.remove(at: 1)
-        #expect(!broken.isShowable, "a change names its reference")
+        #expect(!broken.admitted, "a change names its reference")
         broken = change; broken.parts[1].value = .text("FR-4821")
-        #expect(!broken.isShowable, "a reference is typed as one")
-        #expect(Commitment(kind: .change, parts: Array(change.parts.prefix(3))).isShowable, "a cancellation has no new time")
+        #expect(!broken.admitted, "a reference is typed as one")
+        #expect(Commitment(kind: .change, parts: Array(change.parts.prefix(3))).admitted, "a cancellation has no new time")
     }
 
     @Test("A kind read from JSON is showable, counted and described as its descriptor says; before it registers, it's none of these")
@@ -108,9 +115,9 @@ struct CommitmentKindTests {
             .init("signers", .count(1)),
             .init("answer", .text("I walk there daily"), label: "Why it matters to you"),
         ])
-        #expect(!petition.isShowable && petition.count == nil, "unregistered")
+        #expect(!petition.admitted && petition.count == nil, "unregistered")
         try CommitmentKinds.register(json: Data(Self.petitionJSON.utf8))
-        #expect(petition.isShowable)
+        #expect(petition.admitted)
         #expect(petition.count == 1)
         #expect(petition.description == "A crossing on Elm Row, signers 1, 18 characters")
         #expect(kind.article == "a petition")
@@ -122,34 +129,34 @@ struct CommitmentKindTests {
         #expect(petition.mismatch(other) == "the endpoint's answer was another, of 7 characters", "the person's words aren't quoted")
         // Each rule refuses alone.
         var broken = petition; broken.parts.removeFirst()
-        #expect(!broken.isShowable, "a required part missing")
+        #expect(!broken.admitted, "a required part missing")
         broken = petition; broken.parts.swapAt(0, 1)
-        #expect(!broken.isShowable, "out of the slots' order")
+        #expect(!broken.admitted, "out of the slots' order")
         broken = petition; broken.parts[2].label = nil
-        #expect(!broken.isShowable, "a labelled slot's part without its label")
+        #expect(!broken.admitted, "a labelled slot's part without its label")
         broken = petition; broken.parts[0].label = "Reason"
-        #expect(!broken.isShowable, "a label on an unlabelled slot's part")
+        #expect(!broken.admitted, "a label on an unlabelled slot's part")
         // Kept as facts (milestone 9, A1), a part in an unlabelled slot is labelled by the slot,
         // as the sheet shows it: its own label there is no other.
         broken = petition; broken.parts[0].label = "Cause"
-        #expect(broken.isShowable && broken.parts[0].label == nil, "the slot's own label")
+        #expect(broken.admitted && broken.parts[0].label == nil, "the slot's own label")
         broken = petition; broken.parts[0].value = .party("A crossing on Elm Row")
-        #expect(!broken.isShowable, "the slot's type, not another")
+        #expect(!broken.admitted, "the slot's type, not another")
         broken = petition; broken.parts[0].value = .text("  ")
-        #expect(!broken.isShowable, "blank words in a named slot")
+        #expect(!broken.admitted, "blank words in a named slot")
         broken = petition; broken.parts.insert(.init("signers", .count(3)), at: 2)
-        #expect(!broken.isShowable, "a second part in a slot that doesn't repeat")
+        #expect(!broken.admitted, "a second part in a slot that doesn't repeat")
         broken = petition; broken.parts.append(.init("total", .money(.init(minorUnits: 100, currency: "USD"))))
-        #expect(!broken.isShowable, "a part no slot holds")
+        #expect(!broken.admitted, "a part no slot holds")
         broken = petition; broken.parts.append(.init("answer", .text("Twice a day"), label: "How often"))
-        #expect(broken.isShowable, "a repeating slot takes more")
+        #expect(broken.admitted, "a repeating slot takes more")
     }
 
     @Test("An answer commits to nothing: the phone shows no commitment of its kind, and its result is typed rows")
     func answer() throws {
         #expect(!CommitmentKinds.answer.commits && CommitmentKinds.builtIn.filter { $0.kind != .answer }.allSatisfy(\.commits))
-        #expect(!Commitment(kind: .answer, parts: []).isShowable, "no commitment of an answer is shown, even an empty one")
-        #expect(!Commitment(kind: .answer, parts: [.init(Commitment.Role.text, .text("x"))]).isShowable)
+        #expect(!Commitment(kind: .answer, parts: []).admitted, "no commitment of an answer is shown, even an empty one")
+        #expect(!Commitment(kind: .answer, parts: [.init(Commitment.Role.text, .text("x"))]).admitted)
         #expect(Commitment(kind: .answer, parts: []).count == nil)
         let answer = Answer(kind: .answer, host: "brook-help.threshold.test", subject: "Direct debit",
                             rows: [TypedRow(label: "Payment day", value: "The 1st of each month")])
@@ -164,14 +171,14 @@ struct CommitmentKindTests {
         booking.at = "Studio Fennick"
         booking.when = DateInterval(start: Date(timeIntervalSince1970: 1_796_893_200), duration: 1800)
         #expect(booking.parts.map(\.role) == ["line", "when", "at", "total"])
-        #expect(booking.isShowable)
+        #expect(booking.admitted)
         booking.at = nil
         #expect(booking.parts.map(\.role) == ["line", "when", "total"])
         booking.lines = [.init(what: "Colour"), .init(what: "Cut")]
         #expect(booking.parts.map(\.role) == ["line", "line", "when", "total"] && booking.lines.map(\.what) == ["Colour", "Cut"])
         var message = Commitment(kind: .message, text: "Hi")
         message.to = "Ash"
-        #expect(message.parts.map(\.role) == ["to", "text"] && message.isShowable)
+        #expect(message.parts.map(\.role) == ["to", "text"] && message.admitted)
     }
 
     @Test("A template's pieces: its words, each slot, and a slot's fallback")

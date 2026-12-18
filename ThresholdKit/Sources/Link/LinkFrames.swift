@@ -168,8 +168,8 @@ extension LinkWire {
     /// 6 breadth, in dialect 2; as its kind's id and typed parts since milestone 7, B4, in dialect
     /// 3; as the site's facts, with what the phone makes, since milestone 9, A1, in dialect 5).
     /// An ask without one doesn't decode, and the phone declines one it can't show
-    /// (`Commitment.isShowable`, until C2's sheet reads facts), so it never reviews a commitment
-    /// it can't show.
+    /// (`Commitment.isShowable`, read from its facts since milestone 9), so it never reviews a
+    /// commitment it can't show.
     public struct AuthorizationAsk: WireFrame, Equatable {
         public static let frameType = FrameType.authorizationAsk
         public var request: UUID

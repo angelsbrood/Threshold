@@ -2,7 +2,7 @@ import Foundation
 
 /// Transitional (milestone 9, A1 to A5): a kind path's parts as facts, and back. A commitment's
 /// facts are its one stored truth from A1 on; the readers that still take parts (`lines`,
-/// `when`, `to`, `total`, `isShowable`, the descriptors, the phone's sheet until C2) get them from
+/// `when`, `to`, `total`, the descriptors, the phone's sheet until C2) get them from
 /// the facts by this converter, and a part they set rewrites the facts. A5 deletes it with the
 /// kinds.
 ///

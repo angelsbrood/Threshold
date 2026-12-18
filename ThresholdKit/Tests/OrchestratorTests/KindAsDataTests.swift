@@ -8,6 +8,13 @@ import MockKit
 @testable import Orchestrator
 import Testing
 
+extension Commitment {
+    /// Whether its kind's descriptor admits it (`CommitmentKind.admits(_:)`): a kind's shape,
+    /// which A5 deletes with the kinds. Whether the phone can show it is `isShowable`, from its
+    /// facts (milestone 9).
+    var admitted: Bool { kind.descriptor?.admits(self) ?? false }
+}
+
 /// Milestone 7, B4: a commitment kind added as data alone. A donation, which only this file
 /// knows: its descriptor and its register are JSON, and its site is a kit spec riding an
 /// order's shape. No orchestration file and no view of the phone names it; the commit that
@@ -157,12 +164,12 @@ struct KindAsDataTests {
         #expect(family.kind == Self.kind && family.asked == [.email, .name])
         #expect(family.path.map(\.method) == ["POST", "GET"] && family.path.first?.what == "the basket")
         let gift = try await Self.walked()
-        #expect(gift.kind == Self.kind && gift.isShowable && gift.count == 1)
+        #expect(gift.kind == Self.kind && gift.admitted && gift.count == 1)
         #expect(gift.description == "A gift Monthly ×1, to Harbour Shelter, total $20.00", "\(gift.description)")
         #expect(gift.mismatch(gift) == nil)
         var other = gift
         other.parts = gift.parts.filter { $0.role != Commitment.Role.to }
-        #expect(!other.isShowable, "a donation names its charity")
+        #expect(!other.admitted, "a donation names its charity")
         #expect(descriptorAdmits(gift, fields: [.name, .email]) && !descriptorAdmits(gift, fields: [.ccNumber]))
     }
 

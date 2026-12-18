@@ -396,7 +396,7 @@ struct OrchestratorTests {
         let plain = Commitment(cart: try Self.lines([(name: "Canvas tote bag", size: "", quantity: 1, cents: 1800)])).lines[0]
         #expect(plain.detail == nil && plain.detailLabel == nil)
         // A signal with nothing in it gives an order the phone can't show, so the run doesn't ask.
-        #expect(!ThresholdSignal(shop: try Self.signal([], totalCents: 0)).commitment.isShowable)
+        #expect(!ThresholdSignal(shop: try Self.signal([], totalCents: 0)).commitment.admitted, "an order's descriptor wants a line")
     }
 
     /// The report's check that the shop took the order approved: each part of a line, the

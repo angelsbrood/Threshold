@@ -41,7 +41,7 @@ struct CommitmentPartsTests {
         for (kind, parts) in Self.samples {
             let commitment = Commitment(kind: kind, parts: parts)
             #expect(commitment.parts == parts, "\(kind)")
-            #expect(commitment.isShowable, "\(kind)")
+            #expect(commitment.admitted, "\(kind)")
             #expect(commitment.facts.allSatisfy { $0.problem == nil }, "\(kind)")
         }
         // Every kind this build ships with slots is sampled, with every role its descriptor has.
@@ -85,7 +85,7 @@ struct CommitmentPartsTests {
         let form = Commitment(kind: .form, facts: [Fact("Form", .text("Room hire"), origin: .site), Fact("To", .party("Hall Desk"), origin: .chosen),
                                                    Fact("Which room", .option("Big hall"), origin: .entered), Fact("How many people", .count(12), origin: .entered)])
         #expect(form.parts.suffix(2) == [Part(Role.answer, .text("Big hall"), label: "Which room"), Part(Role.answer, .text("12"), label: "How many people")])
-        #expect(form.isShowable)
+        #expect(form.admitted)
         #expect(!form.description.contains("Big hall") && !form.description.contains("12"), "\(form.description)")
         #expect(form.facts.suffix(2).map(\.value) == [.option("Big hall"), .count(12)], "the facts keep their types")
         // Setting its parts as they are, or another part anew, keeps the answers' types.
@@ -119,13 +119,13 @@ struct CommitmentPartsTests {
     @Test("A commitment the kind doesn't admit still isn't admitted once kept as facts: a part in no slot, or a label on an unlabelled slot")
     func unadmittedStaysUnadmitted() {
         let stray = Commitment(kind: .message, parts: [Part(Role.to, .party("Ash")), Part(Role.text, .text("Hi")), Part("bogus", .text("x"))])
-        #expect(!stray.isShowable && stray.parts.last?.role == "bogus")
+        #expect(!stray.admitted && stray.parts.last?.role == "bogus")
         let labelled = Commitment(kind: .message, parts: [Part(Role.to, .party("Ash"), label: "Recipient"), Part(Role.text, .text("Hi"))])
-        #expect(!labelled.isShowable)
+        #expect(!labelled.admitted)
         // A labelled slot's part with no label keeps none.
         let unasked = Commitment(kind: .form, parts: [Part(Role.subject, .text("Join")), Part(Role.answer, .text("Yes"))])
-        #expect(!unasked.isShowable && unasked.parts.last?.label == nil)
+        #expect(!unasked.admitted && unasked.parts.last?.label == nil)
         // Its control: the same message, unlabelled, is admitted.
-        #expect(Commitment(kind: .message, parts: [Part(Role.to, .party("Ash")), Part(Role.text, .text("Hi"))]).isShowable)
+        #expect(Commitment(kind: .message, parts: [Part(Role.to, .party("Ash")), Part(Role.text, .text("Hi"))]).admitted)
     }
 }
