@@ -543,14 +543,19 @@ extension KitSpec {
 
     /// The held facts naming the item chosen (milestone 9, B4; the planner, 2026-12-17, after
     /// ardvane-coast-rail-a1): on a site whose record offers more than one item, each held fact
-    /// apart from any line whose label its template takes from an item's name, by index. The rule
-    /// requires each to pair as it does a line (`RuleCheck`). The site's own template: no code
-    /// names a label or reads a word.
+    /// whose label its template takes from an item's name, apart from a line or a line's own (the
+    /// planner, 2026-12-18, after the swapped control: a line pairing by its count and seat held
+    /// another show), by index. The rule requires each to pair as it does a line (`RuleCheck`).
+    /// The site's own template: no code names a label or reads a word.
     public func offerings(in held: [Fact]) -> Set<Int> {
         guard items.count > 1 else { return [] }
-        let labels = Set(commitment.filter { $0.group == nil && $0.from == "item.name" }.compactMap(\.label))
-        return Set(held.indices.filter { held[$0].group == nil && labels.contains(held[$0].label) })
+        let labels = Set(commitment.filter { $0.from == "item.name" || $0.from == "line.name" }.compactMap(\.label))
+        return Set(held.indices.filter { labels.contains(held[$0].label) })
     }
+
+    /// The names of the site's items, which a decided fact paired with the item chosen is read
+    /// against (`RuleCheck`): the site's own data.
+    public var itemNames: [String] { items.map(\.name) }
 
     static func resolved(_ value: KitValue) -> Fact.Value {
         switch value {

@@ -19,12 +19,13 @@ struct ActAndOfferingTests {
                        Fact("For how many months?", .quantity(2, unit: "months"), origin: .entered)]
     static let months = DecidedFact("For how many months?", .equal, [.quantity(2, unit: "months")], source: .ask)
 
-    @Test("The item chosen, by the record's template: on a site offering more than one item, each held fact its template takes from an item's name, apart from any line; none on a site with one item; and the record's labels and types for the needs judge")
+    @Test("The item chosen, by the record's template: on a site offering more than one item, each held fact its template takes from an item's name, a line's item name too; none on a site with one item; the site's item names; and the record's labels and types for the needs judge")
     func theItemChosen() throws {
         let ardvane = try Self.site("ardvane-coast-rail")
         #expect(ardvane.offerings(in: Self.form) == [0])
-        let grouped = [Fact("Form", .text("Claim for a delay"), origin: .site, group: 1)] + Self.form.dropFirst()
-        #expect(ardvane.offerings(in: grouped).isEmpty, "a line's fact is the line rule's")
+        let lanternhouse = try Self.site("lanternhouse-theatre")
+        #expect(lanternhouse.offerings(in: Self.seats("Christmas panto")) == [0], "a line's item name, which its count and seat would otherwise pair for it")
+        #expect(lanternhouse.itemNames == Self.shows && ardvane.itemNames == ["Freeze a season ticket", "Claim for a delay"])
         let booking = [Fact("Service", .text("Repair appointment"), origin: .chosen, group: 1), Fact("Detail", .text("60 minutes"), origin: .chosen, group: 1),
                        Fact("Where", .party("Purewell Hearing"), origin: .site), Fact("Total", .money(Money(minorUnits: 7500, currency: "USD")), origin: .site)]
         let dimblefen = try Self.site("dimblefen-clinics")
@@ -64,6 +65,121 @@ struct ActAndOfferingTests {
         #expect(right.holds && right.unpairedOfferings == nil)
         let nothing = try await RuleCheck.check([Self.months, act], needed: [0], held: Array(Self.form.dropFirst()), pairer: ActPairer(same: 0.9))
         #expect(nothing.holds && nothing.pairs[1].held == nil, "nothing on the page about the act: it stands, not needed")
+    }
+
+    static let shows = ["The Glass Orchard", "Christmas panto", "Poetry matinee"]
+    /// A theatre's basket: one line, the show and its count, and the total.
+    static func seats(_ show: String) -> [Fact] {
+        [Fact("Item", .text(show), origin: .chosen, group: 1), Fact("Quantity", .count(2), origin: .chosen, group: 1),
+         Fact("Total", .money(Money(minorUnits: 4000, currency: "GBP")), origin: .site)]
+    }
+    static let two = DecidedFact("Seats", .equal, [.count(2)], source: .ask)
+
+    /// Pairs a decided label with the held label `pairs` names, else with the same folded label;
+    /// judges every pair it's asked about at `same`, and names the items by `scores` (each item's,
+    /// then none), recording what each request asked.
+    final class Naming: Pairer, @unchecked Sendable {
+        var pairs: [String: String]
+        var same: Double
+        var scores: [Double]
+        var named: [[DecidedFact]] = []
+        var judged = 0
+        init(pairs: [String: String] = ["Show": "Item", "Act": "Item", "Seats": "Quantity"], same: Double = 0.99, scores: [Double] = []) {
+            self.pairs = pairs
+            self.same = same
+            self.scores = scores
+        }
+        var name: String { "naming" }
+        func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] {
+            decided.map { fact in held.map { (pairs[fact.label] ?? fact.label) == $0.label ? 0.9 : 0 } + [0] }
+        }
+        func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] {
+            judged += 1
+            return pairs.map { _ in same }
+        }
+        func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]] {
+            named.append(decided)
+            return decided.map { _ in scores }
+        }
+    }
+
+    @Test("A line's item name must pair (the planner, after the swapped control): a basket whose line pairs by its count alone, holding another show, stops; before, it held")
+    func aLinesItemName() async throws {
+        let site = try Self.site("lanternhouse-theatre"), held = Self.seats("Christmas panto")
+        let stopped = try await RuleCheck.check([Self.two], needed: [0], held: held, offerings: site.offerings(in: held), items: site.itemNames, pairer: Naming(pairs: ["Seats": "Quantity"]))
+        #expect(stopped.failure == .offering(label: "Item"))
+        #expect(try await RuleCheck.check([Self.two], needed: [0], held: held, pairer: Naming(pairs: ["Seats": "Quantity"])).holds, "the line rule alone")
+    }
+
+    @Test("A decided value that is one of the site's item names holds only on that item, by code, before any choice or judgment: a look-alike stops though the judgment would call it the same")
+    func aLookAlike() async throws {
+        let items = ["Glassby Brothers", "Glasby Brothers"]
+        let decided = DecidedFact("Window cleaner", .equal, [.party("Glassby Brothers")], source: .ask)
+        func held(_ party: String) -> [Fact] { [Fact("Where", .party(party), origin: .site), Fact("Total", .money(Money(minorUnits: 3000, currency: "GBP")), origin: .site)] }
+        let naming = Naming(pairs: ["Window cleaner": "Where"], same: 0.99, scores: [0.5, 0.5, 0])
+        let other = try await RuleCheck.check([decided], needed: [0], held: held("Glasby Brothers"), offerings: [0], items: items, pairer: naming)
+        #expect(other.failure == .decided(index: 0, label: "Window cleaner", relation: .equal, paired: true))
+        #expect(other.pairs[0].itemChosen && other.pairs[0].outcome == .fails && other.pairs[0].item == 1 && other.pairs[0].named == nil)
+        #expect(naming.named.isEmpty && naming.judged == 0, "no request: code decided it")
+        #expect(try await RuleCheck.check([decided], needed: [0], held: held("Glassby Brothers"), offerings: [0], items: items, pairer: naming).holds)
+    }
+
+    @Test("Otherwise one choice among the site's items reads the item chosen, not the judgment of meaning: it holds on the item named or one tied with it, stops on another, and a fact naming none leaves the item chosen to the offering rule")
+    func theChoice() async throws {
+        let show = DecidedFact("Show", .equal, [.text("the panto")], source: .ask)
+        func check(_ held: String, _ scores: [Double]) async throws -> (RuleCheck, Naming) {
+            let naming = Naming(scores: scores)
+            return (try await RuleCheck.check([show, Self.two], needed: [0, 1], held: Self.seats(held), offerings: [0], items: Self.shows, pairer: naming), naming)
+        }
+        let named = [0.05, 0.9, 0.02, 0.03]
+        let (right, asked) = try await check("Christmas panto", named)
+        #expect(right.holds && right.pairs[0].itemChosen && right.pairs[0].named == named && right.pairs[0].item == 1)
+        #expect(asked.named == [[show]] && asked.judged == 0, "one choice, no judgment of meaning")
+        #expect(try await check("Poetry matinee", named).0.failure == .decided(index: 0, label: "Show", relation: .equal, paired: true), "it names another")
+        let tie = [0.4, 0.4, 0.1, 0.1]
+        let tied = try await check("The Glass Orchard", tie).0, untied = try await check("Poetry matinee", tie).0
+        #expect(tied.holds && untied.failure != nil, "a tie holds either it names, no other")
+        let none = try await check("Christmas panto", [0.1, 0.1, 0.1, 0.7]).0
+        #expect(none.failure == .offering(label: "Item") && none.pairs[0].namesNoItem && none.pairs[0].stands, "naming none, it doesn't pair the item chosen")
+        #expect(RuleCheck.named([0.6, 0.3, 0.1]) == [0] && RuleCheck.named([0.3, 0.3, 0.3, 0.1]) == [0, 1, 2] && RuleCheck.named([0.2, 0.2, 0.6]).isEmpty
+                && RuleCheck.named([0.35, 0.2, 0.15, 0.3]).isEmpty, "from the top until the bar, ties in; none likeliest, or the items above it short of the bar, none")
+    }
+
+    @Test("The act paired with the item chosen is read by the choice, and against anything else by the judgment of meaning")
+    func theActByTheChoice() async throws {
+        let act = try #require(Typed.act("book the panto"))
+        let naming = Naming(pairs: ["Seats": "Quantity", "Act": "Item"], same: 0.99, scores: [0.05, 0.9, 0.02, 0.03])
+        let other = try await RuleCheck.check([Self.two, act], needed: [0], held: Self.seats("Poetry matinee"), offerings: [0], items: Self.shows, pairer: naming)
+        #expect(other.failure == .decided(index: 1, label: "Act", relation: .equal, paired: true) && naming.judged == 0)
+        #expect(try await RuleCheck.check([Self.two, act], needed: [0], held: Self.seats("Christmas panto"), offerings: [0], items: Self.shows, pairer: naming).holds)
+        let elsewhere = Naming(pairs: ["Seats": "Quantity", "Act": "Total"], same: 0.1, scores: [0.05, 0.9, 0.02, 0.03])
+        let total = try await RuleCheck.check([Self.two, act], needed: [0], held: Self.seats("Christmas panto"), items: Self.shows, pairer: elsewhere)
+        #expect(total.failure == .decided(index: 1, label: "Act", relation: .equal, paired: true) && elsewhere.judged == 1 && elsewhere.named.isEmpty)
+    }
+
+    @Test("Read again, a choice recorded reads the same against the site's items; one not recorded, or without the items, fails closed; and the choice's fields are written only when there's a choice")
+    func theChoiceReadAgain() async throws {
+        let show = DecidedFact("Show", .equal, [.text("the panto")], source: .ask)
+        let recorded = try await RuleCheck.check([show, Self.two], needed: [0, 1], held: Self.seats("Christmas panto"), offerings: [0], items: Self.shows,
+                                                 pairer: Naming(scores: [0.05, 0.9, 0.02, 0.03]))
+        #expect(RuleCheck.rescored(recorded, decided: [show, Self.two], held: Self.seats("Christmas panto"), items: Self.shows) == recorded)
+        #expect(RuleCheck.rescored(recorded, decided: [show, Self.two], held: Self.seats("Poetry matinee"), items: Self.shows).failure != nil)
+        var unrecorded = recorded
+        unrecorded.pairs[0].named = nil
+        #expect(!RuleCheck.rescored(unrecorded, decided: [show, Self.two], held: Self.seats("Christmas panto"), items: Self.shows).holds)
+        #expect(!RuleCheck.rescored(recorded, decided: [show, Self.two], held: Self.seats("Christmas panto")).holds, "without the items, by meaning with no judgment recorded")
+        #expect(try JSONDecoder().decode(RuleCheck.self, from: JSONEncoder().encode(recorded)) == recorded)
+        let plain = try await RuleCheck.check([Self.two], needed: [0], held: Self.seats("Christmas panto"), pairer: Naming(pairs: ["Seats": "Quantity"]))
+        let json = String(decoding: try JSONEncoder().encode(plain), as: UTF8.self)
+        #expect(!json.contains("itemChosen") && !json.contains("named"))
+    }
+
+    @Test("Row 14 counts the choice: one request beside the pairing's, through the counted pairer")
+    func theChoiceCounted() async throws {
+        let show = DecidedFact("Show", .equal, [.text("the panto")], source: .ask)
+        let counted = CountedPairer(Naming(scores: [0.05, 0.9, 0.02, 0.03]))
+        _ = try await RuleCheck.check([show, Self.two], needed: [0, 1], held: Self.seats("Christmas panto"), offerings: [0], items: Self.shows, pairer: counted)
+        #expect(counted.requests == 2)
     }
 
     @Test("Read again, the item chosen is the one given, or the record's unpaired ones; a record from before the rule decodes, and one with none writes none")
@@ -134,5 +250,12 @@ extension RunJudgmentTests {
             #expect(await judging.atSignal(report(out), screen: Still(Self.png()), frames: frames, step: 5, signal: signal, settle: .zero) == expected)
             if site != nil { #expect(judging.lines.last?.rule?.failure == .offering(label: "Form")) }
         }
+        // The act is one of ardvane's item names: at the signal it holds only on that form, by code,
+        // though the judgment of meaning would call the other the same.
+        let act = try #require(Typed.act("freeze a season ticket"))
+        let judging = try makeJudgment(Fixed(Self.judgment(.ready)), brief: Brief(text: Self.fixture.text, count: nil), in: out)
+        judging.rule = RunRule(decided: [ActAndOfferingTests.months, act], needed: [0], pairer: ActAndOfferingTests.Naming(pairs: ["Act": "Form"], same: 0.99), site: ardvane)
+        #expect(await judging.atSignal(report(out), screen: Still(Self.png()), frames: frames, step: 5, signal: signal, settle: .zero)
+                == .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: "Act, is")))
     }
 }

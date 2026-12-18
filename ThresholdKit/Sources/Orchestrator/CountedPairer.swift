@@ -34,4 +34,9 @@ final class CountedPairer: Pairer {
         if !pairs.isEmpty { made.withLock { $0 += 1 } }
         return try await base.same(pairs, about: about)
     }
+
+    func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]] {
+        if !decided.isEmpty { made.withLock { $0 += 1 } }
+        return try await base.named(decided, items: items)
+    }
 }

@@ -23,8 +23,14 @@ import Foundation
 /// after ardvane-coast-rail-a1 completed another form than the one asked for): every held line
 /// pairs with a decided fact, a line being a group of facts the record repeats (a basket's line, a
 /// service), and, on a site whose record offers more than one item, the held fact naming the item
-/// chosen among them (`offerings`, by the record's template, never by words). A page whose
-/// offering nothing decided names isn't ready: a wrong act is a wrong order.
+/// chosen among them (`offerings`, by the record's template, never by words), a line's item name
+/// too (the planner, after the swapped control). A page whose offering nothing decided names isn't
+/// ready: a wrong act is a wrong order. The item chosen is read against the site's own items, not
+/// by the judgment of meaning: when a decided value is one of the site's item names after folding,
+/// only that item holds, by code; else one scored choice says which of the site's items the
+/// decided fact (or the act) names, or none, and the pair stands when the held item is in it
+/// (`named(_:)`). A decided fact naming no item doesn't pair the item chosen, so the offering rule
+/// stops a page nothing decided names an item for.
 public struct RuleCheck: Sendable, Equatable, Codable {
     public struct Pair: Sendable, Equatable, Codable {
         public var decided: Int
@@ -43,8 +49,17 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         /// brief carries it; paired with a held text, the judgment of meaning decides it, and
         /// unpaired it isn't checked.
         public var carried = false
+        /// Whether its held fact is the item chosen and the pair is read against the site's items
+        /// (B4): by code when the decided value is one of their names, else by `named`.
+        public var itemChosen = false
+        /// The held value's index among the site's items, when `itemChosen`; nil when it's none of them.
+        public var item: Int?
+        /// The choice's scores, when `itemChosen` and no decided value is an item's name: each of the
+        /// site's items, in order, then none.
+        public var named: [Double]?
 
-        public init(decided: Int, held: Int?, outcome: Rule.Outcome?, same: Double? = nil, needed: Bool, carried: Bool = false, excludes: Bool = false) {
+        public init(decided: Int, held: Int?, outcome: Rule.Outcome?, same: Double? = nil, needed: Bool, carried: Bool = false, excludes: Bool = false,
+                    itemChosen: Bool = false, item: Int? = nil, named: [Double]? = nil) {
             self.decided = decided
             self.held = held
             self.outcome = outcome
@@ -52,9 +67,12 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             self.needed = needed
             self.carried = carried
             self.excludes = excludes
+            self.itemChosen = itemChosen
+            self.item = item
+            self.named = named
         }
 
-        enum CodingKeys: String, CodingKey { case decided, held, outcome, same, needed, carried, excludes }
+        enum CodingKeys: String, CodingKey { case decided, held, outcome, same, needed, carried, excludes, itemChosen, item, named }
 
         /// A pair recorded before `carried` was carried nothing, and one before `excludes` excluded nothing.
         public init(from decoder: any Decoder) throws {
@@ -62,7 +80,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             self.init(decided: try c.decode(Int.self, forKey: .decided), held: try c.decodeIfPresent(Int.self, forKey: .held),
                       outcome: try c.decodeIfPresent(Rule.Outcome.self, forKey: .outcome), same: try c.decodeIfPresent(Double.self, forKey: .same),
                       needed: try c.decode(Bool.self, forKey: .needed), carried: try c.decodeIfPresent(Bool.self, forKey: .carried) ?? false,
-                      excludes: try c.decodeIfPresent(Bool.self, forKey: .excludes) ?? false)
+                      excludes: try c.decodeIfPresent(Bool.self, forKey: .excludes) ?? false,
+                      itemChosen: try c.decodeIfPresent(Bool.self, forKey: .itemChosen) ?? false, item: try c.decodeIfPresent(Int.self, forKey: .item),
+                      named: try c.decodeIfPresent([Double].self, forKey: .named))
         }
 
         /// `excludes` only when it's true, so a record without an exclusion reads as before.
@@ -75,14 +95,30 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             try c.encode(needed, forKey: .needed)
             try c.encode(carried, forKey: .carried)
             if excludes { try c.encode(true, forKey: .excludes) }
+            if itemChosen { try c.encode(true, forKey: .itemChosen) }
+            try c.encodeIfPresent(item, forKey: .item)
+            try c.encodeIfPresent(named, forKey: .named)
         }
 
         /// Whether it stands: paired and met (a text or party by the judgment of meaning, over
         /// `pairLine`; an exclusion's, below it), or unpaired and either not needed or carried.
         public var stands: Bool {
             guard held != nil, let outcome else { return !needed || carried }
+            if itemChosen && outcome == .textDiffers {
+                // Read by the choice: one recorded before it fails closed; naming no item, it stands
+                // apart from the item chosen (`namesNoItem`).
+                guard let choice else { return false }
+                return choice.isEmpty || item.map(choice.contains) == true
+            }
             return outcome == .holds || (outcome == .textDiffers && RuleCheck.standsByMeaning(excludes: excludes, same: same))
         }
+
+        /// The site's items the choice names (`RuleCheck.named`), when read by the choice.
+        public var choice: Set<Int>? { named.map(RuleCheck.named) }
+
+        /// Whether the choice says the decided fact names none of the site's items: it doesn't pair
+        /// the item chosen, nor anything else.
+        public var namesNoItem: Bool { itemChosen && outcome == .textDiffers && choice?.isEmpty == true }
     }
 
     /// Why it didn't hold, the first reason found.
@@ -101,6 +137,36 @@ public struct RuleCheck: Sendable, Equatable, Codable {
 
     /// A pairing at or below this is none; a judgment of meaning at or below it, not the same.
     public static let pairLine = 0.5
+
+    /// The site's items a choice names, from its scores (each item's, in order, then none's): the
+    /// likeliest items above none, from the top, until together they reach the chooser's bar
+    /// (`OptionChoice.least`), with any scoring the same as the last one taken (a tie). Empty, the
+    /// choice is none: when none is at least as likely as every item, or the items above it don't
+    /// reach the bar together.
+    public static func named(_ scores: [Double]) -> Set<Int> {
+        guard let none = scores.last else { return [] }
+        let ranked = scores.dropLast().indices.filter { scores[$0] > none }.sorted { scores[$0] > scores[$1] }
+        var taken: [Int] = []
+        var total = 0.0
+        for index in ranked {
+            if total >= OptionChoice.least && scores[index] < scores[taken.last!] { break }
+            taken.append(index)
+            total += scores[index]
+        }
+        return total >= OptionChoice.least ? Set(taken) : []
+    }
+
+    /// For a pair whose held fact is the item chosen: the held value's index among the site's
+    /// `items`, and, when a decided value is one of their names after folding, the verdict by
+    /// code, holding only on that item (the planner: it settles a look-alike). Nil for a decided
+    /// exclusion or a fact whose relation isn't equal or one of, which the judgment of meaning reads.
+    static func itemReading(_ fact: DecidedFact, held: Fact.Value, items: [String]) -> (item: Int?, byCode: Rule.Outcome?)? {
+        guard !items.isEmpty, fact.relation == .equal || fact.relation == .oneOf else { return nil }
+        func index(_ words: String) -> Int? { items.firstIndex { Rule.folded($0) == Rule.folded(words) } }
+        let item = held.words.flatMap(index)
+        let decided = Set(fact.values.compactMap(\.words).compactMap(index))
+        return (item, decided.isEmpty ? nil : (item.map(decided.contains) == true ? .holds : .fails))
+    }
 
     /// Whether a pair the judgment of meaning decides stands on its score: over the line, the same;
     /// for an exclusion, asked whether the held value is one of the excluded values, below the line,
@@ -173,10 +239,11 @@ public struct RuleCheck: Sendable, Equatable, Codable {
 
     /// Pairs `decided` (the brief carried those in `needed`; those in `carried` the site's record
     /// has no place for) with `held`, and checks each pair. `offerings` are the held facts naming
-    /// the offering chosen, which must pair as a line must (`KitSpec.offerings`). `about[i]` is
+    /// the offering chosen, which must pair as a line must (`KitSpec.offerings`), and `items` the
+    /// names of the site's items, which a pair with one of them is read against. `about[i]` is
     /// what the site's record says of held fact i, which the judgment of meaning reads beside its value.
-    public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], offerings: Set<Int> = [], about: [[String]] = [],
-                             pairer: any Pairer) async throws -> RuleCheck {
+    public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], offerings: Set<Int> = [], items: [String] = [],
+                             about: [[String]] = [], pairer: any Pairer) async throws -> RuleCheck {
         let scores = try await pairer.pair(decided, held: held)
         var pairs = decided.indices.map { index -> Pair in
             let row = scores.indices.contains(index) ? scores[index] : []
@@ -185,7 +252,19 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             return Pair(decided: index, held: chosen, outcome: chosen.map { Rule.check(decided[index], against: held[$0].value) }, needed: needed.contains(index),
                         carried: carried.contains(index), excludes: decided[index].relation == .noneOf)
         }
-        let differ = pairs.indices.filter { pairs[$0].outcome == .textDiffers }
+        // The item chosen, against the site's items: by code, else one choice for every such pair.
+        var choosing: [Int] = []
+        for index in pairs.indices where pairs[index].outcome == .textDiffers && offerings.contains(pairs[index].held!) {
+            guard let reading = itemReading(decided[pairs[index].decided], held: held[pairs[index].held!].value, items: items) else { continue }
+            pairs[index].itemChosen = true
+            pairs[index].item = reading.item
+            if let byCode = reading.byCode { pairs[index].outcome = byCode } else { choosing.append(index) }
+        }
+        if !choosing.isEmpty {
+            let scores = try await pairer.named(choosing.map { decided[pairs[$0].decided] }, items: items)
+            for (index, row) in zip(choosing, scores) { pairs[index].named = row }
+        }
+        let differ = pairs.indices.filter { pairs[$0].outcome == .textDiffers && !pairs[$0].itemChosen }
         if !differ.isEmpty {
             let same = try await pairer.same(differ.map { (judgedAs(decided[pairs[$0].decided]), held[pairs[$0].held!]) },
                                              about: differ.map { about.indices.contains(pairs[$0].held!) ? about[pairs[$0].held!] : [] })
@@ -199,26 +278,35 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// pair now judged by meaning with no judgment recorded doesn't stand, so it fails closed.
     /// With `carried`, what's carried is read again too; without, it's as recorded. The pairings
     /// are the recorded pass's: a candidate it wasn't offered stays unpaired. With `offerings`, the
-    /// held facts naming the offering are read again too; without, the recorded unpaired ones.
+    /// held facts naming the offering are read again too; without, the recorded ones. `items`, the
+    /// site's item names: without them a pair with the item chosen is read by meaning, and with no
+    /// judgment recorded it fails closed.
     public static func rescored(_ recorded: RuleCheck, decided: [DecidedFact], held: [Fact], carried: Set<Int>? = nil,
-                                offerings: Set<Int>? = nil) -> RuleCheck {
+                                offerings: Set<Int>? = nil, items: [String] = []) -> RuleCheck {
+        let offered = offerings ?? Set(recorded.unpairedOfferings ?? []).union(recorded.pairs.filter(\.itemChosen).compactMap(\.held))
         let pairs = recorded.pairs.map { old -> Pair in
             var pair = old
             pair.outcome = pair.held.map { Rule.check(decided[pair.decided], against: held[$0].value) }
-            if pair.outcome != .textDiffers { pair.same = nil }
+            // The item chosen read again against the site's items; a choice not recorded fails closed.
+            let reading = pair.outcome == .textDiffers && offered.contains(pair.held!) ? itemReading(decided[pair.decided], held: held[pair.held!].value, items: items) : nil
+            pair.itemChosen = reading != nil
+            pair.item = reading?.item
+            if let byCode = reading?.byCode { pair.outcome = byCode }
+            if !pair.itemChosen || pair.outcome != .textDiffers { pair.named = nil }
+            if pair.outcome != .textDiffers || pair.itemChosen { pair.same = nil }
             // A judgment recorded for the other reading doesn't stand: it fails closed.
             if pair.excludes != (decided[pair.decided].relation == .noneOf) { pair.same = nil }
             pair.excludes = decided[pair.decided].relation == .noneOf
             if let carried { pair.carried = carried.contains(pair.decided) }
             return pair
         }
-        return judged(pairs, decided: decided, held: held, offerings: offerings ?? Set(recorded.unpairedOfferings ?? []))
+        return judged(pairs, decided: decided, held: held, offerings: offered)
     }
 
     /// The verdict on checked pairs: the first that doesn't stand, else a line nothing pairs with,
     /// else an offering nothing pairs with, else nothing paired at all.
     static func judged(_ pairs: [Pair], decided: [DecidedFact], held: [Fact], offerings: Set<Int> = []) -> RuleCheck {
-        let paired = Set(pairs.compactMap(\.held))
+        let paired = Set(pairs.filter { !$0.namesNoItem }.compactMap(\.held))
         let groups = Set(held.compactMap(\.group))
         let unpairedLines = groups.filter { group in !held.indices.contains { held[$0].group == group && paired.contains($0) } }.sorted()
         let unpairedOfferings = offerings.filter { $0 < held.count && !paired.contains($0) }.sorted()

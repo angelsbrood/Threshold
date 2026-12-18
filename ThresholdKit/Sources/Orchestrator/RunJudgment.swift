@@ -434,7 +434,8 @@ final class RunJudgment {
             do {
                 let held = signal?.commitment.facts ?? []
                 let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held,
-                                                      offerings: rule!.site?.offerings(in: held) ?? [], about: rule!.site?.about(held) ?? [],
+                                                      offerings: rule!.site?.offerings(in: held) ?? [], items: rule!.site?.itemNames ?? [],
+                                                      about: rule!.site?.about(held) ?? [],
                                                       pairer: counted)
                 ruled = check
                 decision = check.holds ? .goOn

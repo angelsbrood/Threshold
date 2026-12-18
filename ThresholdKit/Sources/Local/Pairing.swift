@@ -18,12 +18,26 @@ public protocol Pairer: Sendable {
     /// The same, each held value read with what the site's record says of it (`about[i]` for pair
     /// i, possibly empty): the planner's reading of 2026-12-17, after P5's Where stops.
     func same(_ pairs: [(decided: DecidedFact, held: Fact)], about: [[String]]) async throws -> [Double]
+    /// For each decided fact, the probability that it names each of the site's `items`, in order,
+    /// then that it names none of them (milestone 9, B4: the item chosen, read against the site's
+    /// own items; the planner, 2026-12-18). One request for them all.
+    func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]]
 }
 
 extension Pairer {
     /// A pairer with no use for what the site says reads the pairs alone.
     public func same(_ pairs: [(decided: DecidedFact, held: Fact)], about: [[String]]) async throws -> [Double] {
         try await same(pairs)
+    }
+
+    /// A pairer with no choice of its own names an item only by its words, equal after folding,
+    /// else none: the stand-in's reading, which sends nothing anywhere.
+    public func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]] {
+        decided.map { fact in
+            let words = Set(fact.values.compactMap(\.words).map(Rule.folded))
+            let named = items.map { words.contains(Rule.folded($0)) ? 1.0 : 0 }
+            return named + [named.contains(1) ? 0 : 1]
+        }
     }
 }
 
@@ -93,6 +107,22 @@ public struct OMLXPairer: Pairer {
         let content = try await session.respond(to: Spec.samePrompt(pairs, ids: ids, about: about), schema: schema).content
         return try ids.map { try content.value(GeneratedContent.self, forProperty: $0).value(Double.self, forProperty: "yes") }
     }
+
+    public func named(_ decided: [DecidedFact], items: [String]) async throws -> [[Double]] {
+        guard !decided.isEmpty else { return [] }
+        let ids = Spec.namingIDs(decided: decided.count, items: items.count)
+        let options = ids.items.map { (name: $0, criterion: Spec.NamingQuestion.item($0)) } + [(name: "none", criterion: Spec.NamingQuestion.none)]
+        let properties = ids.decided.map { id in
+            DynamicGenerationSchema.Property(name: id, description: Spec.NamingQuestion.decided(id), schema: .choice(named: "item_\(id)", options: options))
+        }
+        let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Naming", properties: properties), dependencies: [])
+        let session = LanguageModelSession(model: clef, instructions: Spec.naming)
+        let content = try await session.respond(to: Spec.namingPrompt(decided, items: items), schema: schema).content
+        return try ids.decided.map { id in
+            let choice = try content.value(GeneratedContent.self, forProperty: id)
+            return try (ids.items + ["none"]).map { try choice.value(Double.self, forProperty: $0) }
+        }
+    }
 }
 
 extension Spec {
@@ -135,6 +165,31 @@ extension Spec {
     /// The one sentence the planner allowed for the Where stops (2026-12-17); dropped first if any
     /// party control gets through.
     public static let sameParty = "A person may name a party by part of its name, by its trade or by what it does; it fits when the held party is that one."
+
+    /// Clef's instructions for the item chosen (milestone 9, B4; the planner, 2026-12-18): which of
+    /// the site's own items a decided fact names, shaped like the option chooser's, in place of the
+    /// judgment of meaning for a pair whose held fact is the item chosen.
+    public static let naming = """
+        A person decided some things about a task on a website. The site offers several items. For each decided fact, choose the one item the person's words name or point to, or none when they name or point to none of the items.
+        """
+
+    public enum NamingQuestion {
+        public static func decided(_ id: String) -> String { "Which of the site's items does decided fact \(id) name?" }
+        public static func item(_ id: String) -> String { "The site's item \(id)." }
+        public static let none = "None: the decided fact names none of the items."
+    }
+
+    /// "d01", "d02"… and "i01", "i02"….
+    static func namingIDs(decided: Int, items: Int) -> (decided: [String], items: [String]) {
+        ((0..<decided).map { String(format: "d%02d", $0 + 1) }, (0..<items).map { String(format: "i%02d", $0 + 1) })
+    }
+
+    /// The decided facts as the brief says them, then the site's items by name.
+    public static func namingPrompt(_ decided: [DecidedFact], items: [String]) -> String {
+        let ids = namingIDs(decided: decided.count, items: items.count)
+        return (["Decided:"] + zip(ids.decided, decided).map { "\($0) \(FactLines.line($1))" }
+                + ["The site offers:"] + zip(ids.items, items).map { "\($0) \($1)" }).joined(separator: "\n")
+    }
 
     public enum SameQuestion {
         public static func pair(_ id: String) -> String { "Does the site's value in pair \(id) fit what the person said?" }
