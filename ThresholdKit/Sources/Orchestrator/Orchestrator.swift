@@ -162,6 +162,9 @@ public enum Orchestrator {
         /// at the checkout signal before the ask, where the order's count must be the brief's.
         /// Nil: none, and the provider gets the task.
         public var local: LocalLayer.Setup?
+        /// With the scripted stand-ins: their facts layer, a test's (milestone 9, B4), so a scripted
+        /// run decides facts and the rule acts at the signal, as an oMLX run's does. Nil: none.
+        public var facts: FactsLayer?
         /// The mock shop's variant (milestone 4, item 4). Any but the standard needs oMLX's
         /// judgment, which can see the page.
         public var variant: ShopVariant = .standard
@@ -481,7 +484,7 @@ public enum Orchestrator {
             throw Refusal(description: "\(family.kind.article) has no register of words for the local layer")
         }
         let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register, wire: routeWire,
-                                             site: drawSite(options, host: family.host))
+                                             site: drawSite(options, host: family.host), facts: options.facts)
         defer { layer?.close() }
         let draw: RunDraw?
         if let source = options.context, let context {

@@ -397,11 +397,13 @@ public struct LocalLayer: Sendable {
 
         /// The layer, with oMLX's requests logged to `log` and in `register`'s words. The
         /// stand-ins draw as `draw` says, and have no words; their judge knows only whether the
-        /// register's kind commits to something.
+        /// register's kind commits to something. `facts`: the stand-ins' facts layer, a test's
+        /// (milestone 9, B4), so a scripted run decides facts and the rule acts at the signal; nil,
+        /// none. oMLX's layer makes its own from its fixes and ignores it.
         public func layer(log: URL, draw: ScriptedDrawer.Mode = .words, register: Register = .shop, wire: LocalWire? = nil,
-                          site: SiteDescriptor? = nil) throws -> LocalLayer {
+                          site: SiteDescriptor? = nil, facts: FactsLayer? = nil) throws -> LocalLayer {
             switch self {
-            case .scripted: .scripted(judge: ScriptedJudge(commits: register.kind.descriptor?.commits ?? true), drawer: ScriptedDrawer(draw))
+            case .scripted: .scripted(judge: ScriptedJudge(commits: register.kind.descriptor?.commits ?? true), drawer: ScriptedDrawer(draw), facts: facts)
             case .omlx(let key, let models): try .omlx(key: key, log: log, models: models, register: register, wire: wire, site: site)
             }
         }
