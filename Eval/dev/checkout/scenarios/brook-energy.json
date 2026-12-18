@@ -34,7 +34,10 @@
           "relation": "equal",
           "values": [
             {
-              "count": 3
+              "quantity": {
+                "amount": "3",
+                "unit": "months"
+              }
             }
           ]
         }
@@ -122,7 +125,8 @@
           {
             "id": "months",
             "label": "For how many months?",
-            "style": "count"
+            "style": "quantity",
+            "unit": "months"
           }
         ]
       },

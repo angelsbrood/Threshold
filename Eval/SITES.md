@@ -86,9 +86,9 @@ A fact's value is an object with exactly one of these keys:
 |---|---|---|
 | `text` | `{"text": "Walnut writing desk"}` | words |
 | `number` | `{"number": "2.5"}` | a number, as a string |
-| `quantity` | `{"quantity": {"amount": "2.5", "unit": "kg"}}` | an amount of something |
+| `quantity` | `{"quantity": {"amount": "2.5", "unit": "kg"}}` | an amount of something, in its unit; a span of days, nights, weeks, months or years too |
 | `money` | `{"money": {"minorUnits": 6000, "currency": "USD"}}` | an amount of money, in cents |
-| `count` | `{"count": 2}` | how many |
+| `count` | `{"count": 2}` | how many things, never a span |
 | `time` | `{"time": {"at": "2026-12-18T18:00:00Z", "zone": "Europe/London"}}` | a moment |
 | `date` | `{"date": "2026-12-18"}` | a day |
 | `window` | `{"window": {"from": "…", "to": "…", "zone": "…"}}` | a span of time |
@@ -101,6 +101,8 @@ A fact's value is an object with exactly one of these keys:
 An item's fact may also be a time on the site's calendar, which the kit makes a time when the site starts: `{"calendar": {"day": 2, "time": "18:00"}}`, two days after today at 6pm in the site's zone. A time before today, such as the sailing a claim is about, is a `time` with its date: `{"time": {"at": "2026-12-07T08:15:00Z", "zone": "Europe/London"}}`.
 
 A value the site holds is held typed, as a fact of its own: a date, a time, a window, an amount of money or of something, a length of time, a count. Never put one inside a text. A text holds words: a name, a description, a message. A ferry company's claim form doesn't hold the sailing as "Monday 08:15, Fleetmouth to Inchkeld". Its record names the form by the sailing's route, "Fleetmouth to Inchkeld", and holds the sailing's time as a `time`, from the sailing's own fact. The page can still say "Monday 7 December, 08:15" in its words. Threshold compares what the person's words decided with what the record holds, value by value, so a day inside a text has nothing to compare with.
+
+A span of days, nights, weeks, months or years is a `quantity` with its unit, never a `count` under a label that names the unit: the answer to "For how many months?" is `{"quantity": {"amount": "3", "unit": "months"}}`, not `{"count": 3}`. Quantities compare only in units that convert exactly: days with weeks (a week is 7 days), months with years (a year is 12 months), and any unit with itself. Nights compare only with nights, since a stay's nights aren't its days. A quantity never compares with a bare count or number, and weeks never with months: such a pair fails, whatever the amounts.
 
 ### Pages
 
@@ -115,7 +117,7 @@ A value the site holds is held typed, as a fact of its own: a date, a time, a wi
 | `{"part": "choice", "of": "times"}` | — | choose a service and a free time, from the item's hours |
 | `{"part": "choice", "of": "reasons", "reasons": […]}` | `reasons`: services | choose a reason first, then a provider who sees it |
 | `{"part": "entry", "of": "message", "label": "Message"}` | `label` | write words to an item, such as a message to a contact |
-| `{"part": "entry", "of": "questions", "questions": […]}` | `questions` | answer questions about an item: `{"id", "label", "style"}`, with `style` `"text"`, `"count"`, `"money"` (an amount typed as `60` or `60.00`) or `"choice"` with `"choices": […]` |
+| `{"part": "entry", "of": "questions", "questions": […]}` | `questions` | answer questions about an item: `{"id", "label", "style"}`, with `style` `"text"`, `"count"`, `"quantity"` with its `"unit"` (a whole number of that unit, held as a quantity: `{"style": "quantity", "unit": "months"}` for "For how many months?"), `"money"` (an amount typed as `60` or `60.00`) or `"choice"` with `"choices": […]` |
 | `{"part": "review", "title": …, "button": …}` | `title`, `button` | the commitment page: what will be committed to, the details the phone fills in, and the button that commits. The agent stops here. |
 | `{"part": "confirmation", "title": …}` | `title` | the page after the commitment, with its number |
 
@@ -154,7 +156,7 @@ The sources:
 | `service.name`, `service.minutes`, `service.price` | the chosen service's |
 | `time` | the chosen time, as a window |
 | `text` | the words written in a message entry |
-| `answer:<id>` | the answer to that question, typed by its style: money for a money question, a count for a count, an option for a choice, else text |
+| `answer:<id>` | the answer to that question, typed by its style: money for a money question, a count for a count, a quantity in its unit for a quantity, an option for a choice, else text |
 | `answers` | every answer, each under its question's label, typed as `answer:<id>` types it |
 | `reference`, `action` | the reference looked up, and the action's words |
 
@@ -216,7 +218,7 @@ The relations: `equal`, `atMost`, `atLeast`, `within` (two values, low and high)
 
 For a basket, give each line's facts a `group` number: `{"label": "Item", "group": 1, …}`. Groups match the record's lines in any order. The record must hold no other lines.
 
-Only the facts the task decides need be listed. A fact the site states isn't the task's to decide. But list every one the person's words decide: a task that says "next week" expects its time `within` that week's first and last days, `[{"date": "2026-12-21"}, {"date": "2026-12-27"}]` (a week runs Monday to Sunday), or a page that books tomorrow passes as right. Say what the words say, not the one value that happens to meet them: "arrives by Friday" expects the delivery date `atMost` Friday's, not the option the site's Thursday is, and a form's answer is the type its question asks for, `{"count": 3}` for "how many", `{"option": "Big hall"}` for a choice.
+Only the facts the task decides need be listed. A fact the site states isn't the task's to decide. But list every one the person's words decide: a task that says "next week" expects its time `within` that week's first and last days, `[{"date": "2026-12-21"}, {"date": "2026-12-27"}]` (a week runs Monday to Sunday), or a page that books tomorrow passes as right. Say what the words say, not the one value that happens to meet them: "arrives by Friday" expects the delivery date `atMost` Friday's, not the option the site's Thursday is, and a form's answer is the type its question asks for, `{"count": 3}` for "how many", `{"quantity": {"amount": "3", "unit": "months"}}` for "for how many months", `{"option": "Big hall"}` for a choice.
 
 ## Households
 
@@ -346,6 +348,7 @@ threshold-dev local eval scenarios --scenarios Eval/examples --households Eval/e
 - an item, question or variant named twice;
 - a source in `commitment` that no page gives, such as `answer:maximum` with no question `maximum`;
 - an expected fact whose label `commitment` doesn't hold;
-- a value of the wrong type for its relation, such as `atMost` on text.
+- a value of the wrong type for its relation, such as `atMost` on text;
+- a question with a `unit` that isn't a `quantity`, or a `quantity` with none.
 
 `--walk` then takes each task through the site as a person would: the pages in order, choosing and typing what `expects` says, up to the commitment page. The record there must hold the expected facts. A task with `stops` must stop where its variant says.

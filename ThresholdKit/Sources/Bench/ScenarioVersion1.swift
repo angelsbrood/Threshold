@@ -253,13 +253,20 @@ public enum ScenarioVersion1 {
     // MARK: - What an ask expects
 
     /// An answer's value as the kit's record holds it (milestone 9, after B's P4): typed by its
-    /// question's style, a count for a count of whole digits, an option for a choice, else words.
-    /// A money question's answer stays words here, as version 1 stored it.
+    /// question's style, a count for a count of whole digits, a quantity in the question's unit
+    /// for a quantity (a span, milestone 9), an option for a choice, else words. A money
+    /// question's answer stays words here, as version 1 stored it.
     static func answered(_ question: JSON, _ answer: Any) -> JSON {
+        func whole(_ answer: Any) -> Int? {
+            if let words = answer as? String, let count = Int(words.trimmingCharacters(in: .whitespaces)), count >= 0 { return count }
+            if let count = number(answer), count >= 0 { return count }
+            return nil
+        }
         switch question["style"] as? String {
         case "count":
-            if let words = answer as? String, let count = Int(words.trimmingCharacters(in: .whitespaces)), count >= 0 { return ["count": count] }
-            if let count = number(answer), count >= 0 { return ["count": count] }
+            if let count = whole(answer) { return ["count": count] }
+        case "quantity":
+            if let count = whole(answer), let unit = question["unit"] as? String { return ["quantity": ["amount": String(count), "unit": unit]] }
         case "choice": return ["option": answer]
         default: break
         }

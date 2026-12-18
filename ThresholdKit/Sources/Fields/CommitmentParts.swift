@@ -160,14 +160,17 @@ enum CommitmentParts {
             index += 1
             let named = { (slot: CommitmentKind.Slot) in label(slot) == fact.label || slot.role == fact.label }
             // A form's answer to a choice or a count is held as an option or a count (milestone 9,
-            // after B's P4). As a part it's still the answer's words in the labelled slot for
-            // words, where no slot of its own type is named for it: reported by its length, as the
-            // person's words are, never by its value.
+            // after B's P4), and a span as a quantity in its unit (spans are quantities). As a part
+            // it's still the answer's words in the labelled slot for words, where no slot of its
+            // own type is named for it: reported by its length, as the person's words are, never
+            // by its value.
             var typed = value(fact.value)
             switch fact.value {
             case .option(let words) where slots.contains { $0.type == .text && $0.labelled }:
                 typed = .text(words)
             case .count where slots.contains { $0.type == .text && $0.labelled } && !slots.contains { $0.type == .count && named($0) }:
+                typed = .text(fact.value.shown)
+            case .quantity where slots.contains { $0.type == .text && $0.labelled }:
                 typed = .text(fact.value.shown)
             default:
                 break

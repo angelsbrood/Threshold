@@ -956,6 +956,10 @@ public struct KitQuestion: Sendable, Codable, Equatable {
         case choice
         /// A whole number, from 1.
         case count
+        /// A whole number, from 1, of `unit`: held as a quantity in that unit (milestone 9: a span
+        /// of days, nights, weeks, months or years is a quantity, never a count under a label that
+        /// names its unit).
+        case quantity
         /// A short line of text.
         case text
         /// An amount in the site's currency, typed as "60" or "60.00", held as money
@@ -967,27 +971,32 @@ public struct KitQuestion: Sendable, Codable, Equatable {
     public var label: String
     public var style: Style
     public var choices: [String]?
+    /// A quantity's unit, as the site writes it: "months".
+    public var unit: String?
 
-    public init(id: String, label: String, style: Style, choices: [String]? = nil) {
+    public init(id: String, label: String, style: Style, choices: [String]? = nil, unit: String? = nil) {
         self.id = id
         self.label = label
         self.style = style
         self.choices = choices
+        self.unit = unit
     }
 
     public init(from decoder: any Decoder) throws {
-        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices"])
+        let c = try Strict.container(decoder, known: ["id", "label", "style", "choices", "unit"])
         id = try c.get("id")
         label = try c.get("label")
         style = try c.get("style")
         choices = try c.maybe("choices")
+        unit = try c.maybe("unit")
     }
 
-    /// Whether `answer` answers it: one of its choices, a count from 1, some words, or an amount.
+    /// Whether `answer` answers it: one of its choices, a whole number from 1, some words, or an
+    /// amount.
     public func admits(_ answer: String) -> Bool {
         switch style {
         case .choice: choices?.contains(answer) ?? false
-        case .count: (Int(answer) ?? 0) >= 1
+        case .count, .quantity: (Int(answer) ?? 0) >= 1
         case .text: !answer.isEmpty
         case .money: Self.minorUnits(answer) != nil
         }

@@ -183,6 +183,8 @@ extension KitSpec {
         for question in questions {
             check(Kit.isSlug(question.id) && !question.label.isEmpty, "the question \(question.id) is malformed")
             check((question.style == .choice) == !(question.choices ?? []).isEmpty, "the question \(question.id)'s choices don't match its style")
+            check((question.style == .quantity) == !(question.unit ?? "").trimmingCharacters(in: .whitespaces).isEmpty,
+                  "the question \(question.id)'s unit doesn't match its style: a quantity has one, nothing else does")
         }
         if let clock {
             check(Kit.minutes(clock.startsAt) != nil && clock.minutesPerRequest >= 1, "the clock is malformed")

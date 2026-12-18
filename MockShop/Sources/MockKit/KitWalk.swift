@@ -130,7 +130,7 @@ public enum KitWalk {
                 guard let answer = target.answers?[question.id] else { continue }
                 switch question.style {
                 case .choice: steps.append(.click("q-\(question.id)-\(KitPages.slug(answer))", on: page))
-                case .count, .text, .money: steps.append(.type(answer, into: "q-\(question.id)", on: page))
+                case .count, .quantity, .text, .money: steps.append(.type(answer, into: "q-\(question.id)", on: page))
                 }
             }
             return steps + [.click("continue", on: page, to: review)] + again
@@ -201,7 +201,7 @@ public enum KitWalk {
             let answers = spec.questions.map { question -> (String, String) in
                 switch question.style {
                 case .choice: (question.id, question.choices?.first ?? "")
-                case .count: (question.id, "1")
+                case .count, .quantity: (question.id, "1")
                 case .text: (question.id, "Yes")
                 case .money: (question.id, "1.00")
                 }

@@ -184,7 +184,8 @@ struct BriefDetailsTests {
         var (frame, s, w) = try frame("elmstead-lettings-a1/b8-none-I/2")
         let label = try #require(s.file.site.question("months")?.label)
         let months = try #require(frame.held?.firstIndex { $0.label == label })
-        frame.held?[months].value = .text("3")
+        // As the record holds a span (spans are quantities): 3 months where 2 are expected.
+        frame.held?[months].value = .quantity(3, unit: "months")
         #expect(try details(frame, s, w).map { [$0.field.rawValue, "\($0.carried)"] } == ["answer", "true"])
         frame.brief = "Open the rent break request form and go on to the review page."
         #expect(try details(frame, s, w)?.carried == false)

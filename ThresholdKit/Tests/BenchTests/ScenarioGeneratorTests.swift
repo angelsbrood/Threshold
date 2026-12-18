@@ -62,17 +62,21 @@ struct ScenarioGeneratorTests {
     }
 
     /// Milestone 9, after B's P4: a form's count answer is held as a count, and a skin's digits
-    /// reword it as they did when the answer was words ("3" months to "2").
-    @Test("A count answer is reworded by a skin's digits, and nothing else that's a number is")
+    /// reword it as they did when the answer was words; a span is a quantity in its unit (spans
+    /// are quantities), and the skin rewords its amount the same way ("3" months to "2").
+    @Test("A count or a span's amount is reworded by a skin's digits, and nothing else that's a number is")
     func countAnswer() throws {
         let seed = try seed("brook-energy")
         let months = "For how many months?"
-        #expect(seed.asks[0].expects?.first { $0.label == months }?.values == [.held(.count(3))])
+        #expect(seed.asks[0].expects?.first { $0.label == months }?.values == [.held(.quantity(3, unit: "months"))])
         let skin = try #require(try ScenarioSkinFolder.load(Self.skins).first { $0.id == "rillstone-water" })
         #expect(skin.replace.contains(["3", "2"]))
         let file = try ScenarioGenerator.make(skin, from: seed)
-        #expect(file.asks[0].expects?.first { $0.label == months }?.values == [.held(.count(2))])
+        #expect(file.asks[0].expects?.first { $0.label == months }?.values == [.held(.quantity(2, unit: "months"))])
         #expect(file.asks[0].expects?.map(\.group) == seed.asks[0].expects?.map(\.group), "a group's number isn't a count")
+        // A count by its words, as a seed's count of things holds it.
+        let count = ScenarioGenerator.replacing(["count": NSNumber(value: 3), "group": NSNumber(value: 3)], key: nil, with: [("3", "2")]) as? [String: Any]
+        #expect(count?["count"] as? Int == 2 && count?["group"] as? Int == 3)
     }
 
     @Test("Rewritten and dropped asks keep their numbers and labels")

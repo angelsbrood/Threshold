@@ -190,7 +190,7 @@ enum KitPages {
                     "<label class=\"choice\" id=\"q-\(question.id)-\(slug(choice))\"><input type=\"radio\" name=\"\(question.id)\" value=\"\(escape(choice))\" required><span>\(escape(choice))</span></label>"
                 }.joined()
                 return "<fieldset><legend>\(escape(question.label))</legend>\(choices)</fieldset>"
-            case .count:
+            case .count, .quantity:
                 return "<label for=\"q-\(question.id)\">\(escape(question.label))</label><input id=\"q-\(question.id)\" name=\"\(question.id)\" type=\"number\" min=\"1\" required>"
             case .text:
                 return "<label for=\"q-\(question.id)\">\(escape(question.label))</label><input id=\"q-\(question.id)\" name=\"\(question.id)\" type=\"text\" required>"

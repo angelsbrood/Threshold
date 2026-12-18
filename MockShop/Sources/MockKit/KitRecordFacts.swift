@@ -142,13 +142,16 @@ struct KitRecordFacts {
     }
 
     /// An answer's value, typed as its question asks (milestone 9, after B's P4): an amount for
-    /// a money question, a count for a count, one of a choice's values as an option, else words.
+    /// a money question, a count for a count, a quantity in its unit for a quantity, one of a
+    /// choice's values as an option, else words.
     func answer(_ question: KitQuestion, _ value: String) -> Fact.Value {
         switch question.style {
         case .money:
             if let minor = KitQuestion.minorUnits(value) { return .money(Money(minorUnits: minor, currency: spec.currency)) }
         case .count:
             if let count = Int(value.trimmingCharacters(in: .whitespaces)), count >= 0 { return .count(count) }
+        case .quantity:
+            if let count = Int(value.trimmingCharacters(in: .whitespaces)), count >= 0, let unit = question.unit { return .quantity(Decimal(count), unit: unit) }
         case .choice:
             return .option(value)
         case .text:

@@ -244,6 +244,15 @@ extension KitSpec {
             }
             return String(format: "%d.%02d", money.minorUnits / 100, money.minorUnits % 100)
         }
+        if question.style == .quantity {
+            // A span the page asks for in its own unit: the expected amount in that unit, whole.
+            guard case .held(.quantity(let amount, let unit)) = value, let asked = question.unit,
+                  let typed = Rule.converted(amount, from: unit, to: asked), case let whole = NSDecimalNumber(decimal: typed).intValue,
+                  Decimal(whole) == typed, whole >= 1 else {
+                throw KitWalk.Refusal(description: "\(question.label) is a whole number of \(question.unit ?? "a unit")")
+            }
+            return String(whole)
+        }
         return KitExpected.words(value)
     }
 

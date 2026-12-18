@@ -459,6 +459,7 @@ extension KitSpec {
             switch question.style {
             case .money: money
             case .count: .count(0)
+            case .quantity: .quantity(0, unit: question.unit ?? "")
             case .choice: .option(question.choices?.first ?? "x")
             case .text: .text("x")
             }

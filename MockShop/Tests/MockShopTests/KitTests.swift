@@ -204,6 +204,39 @@ struct KitSelfCheckTests {
         #expect(gone.met.contains(.slotGone) && gone.confirmed != nil && gone.problems.isEmpty, "\(gone.problems)")
     }
 
+    /// A form asking a span as a quantity (milestone 9: spans are quantities), with its question's
+    /// unit and style as given.
+    static func span(unit: String? = "months", style: String = "quantity") -> KitSpec {
+        let unitKey = unit.map { #", "unit": "\#($0)""# } ?? ""
+        return KitSpecs.spec(#"""
+            {"commitment": [{"from": "item.name", "label": "Form", "origin": "site"}, {"as": "party", "from": "site.party", "label": "To", "origin": "chosen"}, {"from": "answers", "origin": "entered"}], "currency": "USD", "description": "Payment breaks.", "fields": ["name", "email"], "host": "brook-test.threshold.test", "items": [{"id": "payment-break", "name": "Payment break", "summary": "A pause in payments"}], "name": "Brook Test", "pages": [{"part": "listing", "style": "cards"}, {"part": "detail"}, {"of": "questions", "part": "entry", "questions": [{"choices": ["Illness", "Something else"], "id": "reason", "label": "What's changed?", "style": "choice"}, {"id": "months", "label": "For how many months?", "style": "\#(style)"\#(unitKey)}]}, {"button": "Submit", "part": "review", "title": "Review and submit"}, {"part": "confirmation", "title": "Submitted"}], "party": "Brook Test", "tagline": "Payment breaks", "variants": []}
+            """#)
+    }
+
+    @Test("A span asked as a quantity (milestone 9): held in its unit; the walk types the expected span in the page's unit, a year as 12 months, and can't type weeks; a unit on a count, or a quantity with none, is refused")
+    func spans() async throws {
+        let spec = Self.span()
+        #expect(spec.problems.isEmpty, "\(spec.problems)")
+        func expect(_ value: Fact.Value) -> [KitExpected] {
+            [KitExpected("Form", .text("Payment break")), KitExpected("What's changed?", .option("Illness")), KitExpected("For how many months?", value)]
+        }
+        let two = try await KitSpecs.check(spec, facts: expect(.quantity(2, unit: "months")))
+        #expect(two.signalled?.facts.value("For how many months?") == .quantity(2, unit: "months") && two.problems.isEmpty, "\(two.problems)")
+        #expect(two.confirmed != nil)
+        // A year, asked in months: 12 typed, and the record's 12 months holds the expected year.
+        let year = try await KitSpecs.check(spec, facts: expect(.quantity(1, unit: "year")))
+        #expect(year.signalled?.facts.value("For how many months?") == .quantity(12, unit: "months") && year.problems.isEmpty, "\(year.problems)")
+        // Weeks don't convert to months, and a bare count isn't a span: the walk can't answer either.
+        #expect(throws: KitWalk.Refusal.self) { try spec.target(expect(.quantity(2, unit: "weeks"))) }
+        #expect(throws: KitWalk.Refusal.self) { try spec.target(expect(.count(2))) }
+        // The mutation: the record's 2 months doesn't hold an expected 3.
+        #expect(KitExpected.mismatch(expect(.quantity(3, unit: "months")), held: two.signalled?.facts ?? []) != nil)
+        // The unit goes with the style, both ways.
+        #expect(Self.span(unit: nil).problems.contains { $0.contains("unit") })
+        #expect(Self.span(style: "count").problems.contains { $0.contains("unit") })
+        #expect(Self.span(unit: nil, style: "count").problems.isEmpty)
+    }
+
     @Test("A message, a form, a change both ways, and an answer")
     func otherKinds() async throws {
         let message = try await KitSpecs.check(KitSpecs.message, expect: KitTarget(item: "juno", text: "I'm running ten minutes late."))
