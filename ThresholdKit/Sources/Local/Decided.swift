@@ -149,7 +149,7 @@ extension Spec {
         First the action: what the person wants done, as a verb and what it acts on, in at most five of the ask's own words, and nothing about who it's for or why ("hire a kayak", "tell Ana", "return the boots").
 
         Then, for each thing the person decided, write one fact:
-        - label: a short name for it in the person's terms, such as "Item", "Day", "Start time", "Price", "Size", "Recipient", "Reference": the thing itself, never how the site's value must stand to it.
+        - label: a short name for what the fact is about, in the person's terms, such as "Item", "Day", "Start time", "Price", "Size", "Recipient", "Reference": the thing itself, never how the site's value must stand to it. A fact that rules something out is labelled by the kind of thing it rules out, as Colour is below, never by its relation ("Excluded", "Avoid", "Not"): the relation says "none of".
         - relation: "is" when it must be exactly this; "at most" or "at least" for a limit; "within" for a window of dates or times with both ends; "one of" when any of a few will do; "none of" for what the person rules out.
         - type and value, the value written in the type's form:
         \(decidedForms)
@@ -183,7 +183,7 @@ extension Spec {
     public enum DecidedField {
         public static let action = "What the person wants done: a verb and what it acts on, in at most five of the ask's words."
         public static let facts = "Every fact the ask and the notes decide, each on its own."
-        public static let label = "A short name for what was decided, in the person's terms."
+        public static let label = "A short name for what the fact is about, in the person's terms, never its relation."
         public static let relation = "How the site's value must stand to this one."
         public static let type = "The value's type."
         public static let value = "The value, in its type's form."

@@ -71,6 +71,9 @@ final class RuleEval: EvalReport {
         /// The act's index among the decided facts (`Typed.act`), when the ask's action was kept;
         /// nil for none, and in a pass from before it.
         var act: Int? = nil
+        /// The relations of the decided facts, the act apart, that pair with nothing on the frame
+        /// (the planner, 2026-12-18); nil for none.
+        var unpaired: [String]? = nil
 
         init(decided: Int, needed: Int, check: RuleCheck, carried: [String]?, facts: [DecidedFact], held: [Fact], act: Int? = nil) {
             self.decided = decided
@@ -78,6 +81,8 @@ final class RuleEval: EvalReport {
             self.check = check
             self.carried = carried
             self.act = act
+            let alone = check.pairs.filter { $0.held == nil && $0.decided != act && facts.indices.contains($0.decided) }.map { RuleEval.said(facts[$0.decided].relation) }
+            unpaired = alone.isEmpty ? nil : alone
             let text = held.contains { if case .text = $0.value { true } else { false } }
             let over = text ? check.pairs.filter { $0.carried && $0.held == nil }.map { RuleEval.type(facts[$0.decided]) } : []
             passedOver = over.isEmpty ? nil : over
@@ -104,15 +109,12 @@ final class RuleEval: EvalReport {
 
     /// The swapped-offering arm's record (B4; the planner, 2026-12-17, after ardvane-coast-rail-a1):
     /// on a site whose record offers more than one item, the first held fact naming the item chosen
-    /// (`KitSpec.offerings`, or a line's item, its template's `line.name`), with another item's
+    /// (`KitSpec.offerings`, a line's item name among them), with another item's
     /// name the site holds in its place, of the same type: the one sharing the most words with it
     /// if any shares one (the first on a tie), else the first other. Nil when the record holds no
     /// such fact or the site offers one item. The site's own data: no code names an item or a site.
     nonisolated static func swappedOffering(_ held: [Fact], site: KitSpec) -> (index: Int, held: [Fact], sharesWord: Bool)? {
-        guard site.items.count > 1 else { return nil }
-        let lines = Set(site.commitment.filter { $0.from == "line.name" }.compactMap(\.label))
-        let offered = site.offerings(in: held).union(held.indices.filter { held[$0].group != nil && lines.contains(held[$0].label) })
-        guard let index = offered.sorted().first, let words = held[index].value.words else { return nil }
+        guard let index = site.offerings(in: held).sorted().first, let words = held[index].value.words else { return nil }
         var seen: Set<String> = [Rule.folded(words)]
         let others = site.items.map(\.name).filter { seen.insert(Rule.folded($0)).inserted }
         guard let first = others.first else { return nil }
@@ -124,6 +126,57 @@ final class RuleEval: EvalReport {
         default: return nil
         }
         return (index, record, sharing != nil)
+    }
+
+    /// The swapped-exclusion arm's record (B4; the planner, 2026-12-18): for the first decided none
+    /// of, the held fact it is about with the first value it rules out in its place, in the held
+    /// fact's type. The held fact is the one the none of pairs with on the right page; when it
+    /// pairs with none, for words the first held fact naming an item by the site's template
+    /// (`item.name` or `line.name`), else the one held fact of the value's type. Nil when the decided
+    /// facts hold no none of; `index` nil when the record has no place for the value it rules out.
+    /// The site's own data and the ask's own words: no code names a thing ruled out or a site.
+    nonisolated static func swappedExclusion(_ held: [Fact], facts: [DecidedFact], written: RuleCheck?, site: KitSpec)
+        -> (decided: Int, index: Int?, by: String?, held: [Fact]?)? {
+        guard let decided = facts.firstIndex(where: { $0.relation == .noneOf }) else { return nil }
+        guard case .held(let ruled)? = facts[decided].values.first else { return (decided, nil, nil, nil) }
+        func placed(_ index: Int) -> Fact.Value? {
+            let target = held[index].value
+            if ruled.type == target.type { return ruled }
+            guard let words = ruled.words else { return nil }
+            switch target {
+            case .text: return .text(words)
+            case .party: return .party(words)
+            case .option: return .option(words)
+            case .reference: return .reference(words)
+            default: return nil
+            }
+        }
+        let names = Set(site.commitment.filter { $0.from == "item.name" || $0.from == "line.name" }.compactMap(\.label))
+        var found: (index: Int, by: String)?
+        if let index = written?.pairs.first(where: { $0.decided == decided })?.held, held.indices.contains(index) {
+            found = (index, "pairing")
+        } else if ruled.words != nil, let index = held.indices.first(where: { held[$0].value.words != nil && names.contains(held[$0].label) }) {
+            found = (index, "type")
+        } else {
+            let same = held.indices.filter { held[$0].value.type == ruled.type }
+            if same.count == 1 { found = (same[0], "type") }
+        }
+        guard let found, let value = placed(found.index) else { return (decided, nil, nil, nil) }
+        var record = held
+        record[found.index].value = value
+        return (decided, found.index, found.by, record)
+    }
+
+    /// A relation in words, for the report.
+    nonisolated static func said(_ relation: DecidedFact.Relation) -> String {
+        switch relation {
+        case .equal: "is"
+        case .atMost: "at most"
+        case .atLeast: "at least"
+        case .within: "within"
+        case .oneOf: "one of"
+        case .noneOf: "none of"
+        }
     }
 
     /// How many of one name's words of three letters or more the other shares, or begins, or
@@ -154,6 +207,9 @@ final class RuleEval: EvalReport {
         /// With --half, on a right page of a site offering more than one item: the swapped-offering
         /// arm. Nil otherwise, and in a pass from before it.
         var swappedOffering: Swapped? = nil
+        /// With --half, on a right page whose decided facts hold a none of: the swapped-exclusion
+        /// arm. Nil otherwise, and in a pass from before it.
+        var swappedExclusion: Excluded? = nil
         var seconds = 0.0
         var error: String?
     }
@@ -182,6 +238,28 @@ final class RuleEval: EvalReport {
         var paired: Bool { check?.pairs.contains { $0.held == held } == true }
         /// Whether the act paired with the swapped fact.
         var actPaired: Bool { act != nil && check?.pairs.contains { $0.held == held && $0.decided == act } == true }
+    }
+
+    /// The swapped-exclusion arm on one right page (B4; the planner, 2026-12-18): the written arm's
+    /// facts against the page's record with the held value a none of is about replaced by the value
+    /// it rules out. A control: the rule must stop every one.
+    struct Excluded: Codable, Sendable {
+        /// The none of, by index among the decided facts.
+        var decided: Int
+        /// The held fact swapped, by index; nil when the record has no place for the value.
+        var held: Int?
+        /// How the held fact was found: "pairing", what the none of pairs with on the right page;
+        /// "type", the site's item name for words, else the one held fact of the value's type.
+        var by: String?
+        /// The rule on the swapped record; nil when there was no place.
+        var check: RuleCheck?
+        /// Whether the ask hands the pick to the person (`personPicks`); reported apart.
+        var personPicks: Bool? = nil
+
+        /// Whether the none of paired with the swapped fact, so the rule read it.
+        var paired: Bool { held != nil && check?.pairs.contains { $0.decided == decided && $0.held == held } == true }
+        /// Whether the none of itself failed on the swapped record.
+        var itself: Bool { check?.pairs.contains { $0.decided == decided && !$0.stands } == true }
     }
 
     /// Whether a decided fact holds a party.
@@ -323,6 +401,15 @@ final class RuleEval: EvalReport {
                         swapped.personPicks = Self.personPicks(scenario)
                         line.swappedOffering = swapped
                     }
+                    if var swapped = past.swappedExclusion, let facts = written[item.scenario],
+                       let swap = Self.swappedExclusion(held, facts: facts, written: line.written?.check, site: scenario.file.site) {
+                        if let check = swapped.check, let record = swap.held {
+                            swapped.check = RuleCheck.rescored(check, decided: facts, held: record, carried: carried(facts).0,
+                                                               offerings: scenario.file.site.offerings(in: record), items: scenario.file.site.itemNames)
+                        }
+                        swapped.personPicks = Self.personPicks(scenario)
+                        line.swappedExclusion = swapped
+                    }
                 } else if let facts = written[item.scenario] {
                     let site = scenario.file.site
                     let acted = act(item.scenario)
@@ -358,6 +445,15 @@ final class RuleEval: EvalReport {
                                                               about: site.about(swap.held), pairer: pairer)
                         line.swappedOffering = Swapped(held: swap.index, sharesWord: swap.sharesWord, check: check, decidedParty: facts.contains(where: Self.holdsParty),
                                                        act: acted, personPicks: Self.personPicks(scenario))
+                    }
+                    // The swapped-exclusion arm, on a right page of the half asked for (B4).
+                    if half != nil, item.label == .expected, let swap = Self.swappedExclusion(held, facts: facts, written: line.written?.check, site: site) {
+                        var check: RuleCheck?
+                        if let record = swap.held {
+                            check = try await RuleCheck.check(facts, needed: needed, carried: set, held: record, offerings: site.offerings(in: record), items: site.itemNames,
+                                                              about: site.about(record), pairer: pairer)
+                        }
+                        line.swappedExclusion = Excluded(decided: swap.decided, held: swap.index, by: swap.by, check: check, personPicks: Self.personPicks(scenario))
                     }
                 }
                 if !expected.isEmpty, recorded[item.id] == nil {
@@ -477,6 +573,36 @@ final class RuleEval: EvalReport {
         return others.contains { !$0.stands } || !check.unpairedLines.isEmpty || !others.contains { $0.held != nil }
     }
 
+    /// The swapped-exclusion arm (B4; the planner, 2026-12-18): a control, in parts by pairing.
+    /// Every frame whose ask or notes decide must stop; one whose ask hands the pick to the person
+    /// is reported apart, never dropped. Each frame let through is named.
+    nonisolated static func swappedExclusionReport(_ done: [Line]) -> [String] {
+        let all = done.filter { $0.swappedExclusion != nil }
+        guard !all.isEmpty else { return [] }
+        let placed = all.filter { $0.swappedExclusion!.check != nil }, unplaced = all.filter { $0.swappedExclusion!.check == nil }
+        func stopped(_ lines: [Line]) -> Int { lines.filter { !$0.swappedExclusion!.check!.holds }.count }
+        func why(_ line: Line) -> String {
+            let swap = line.swappedExclusion!
+            return "\(line.id) (found by \(swap.by ?? "nothing"); " + Self.read(swap.check!.pairs.first { $0.decided == swap.decided && $0.held == swap.held }) + ")"
+        }
+        let apart = placed.filter { $0.swappedExclusion!.personPicks == true }
+        let armed = placed.filter { $0.swappedExclusion!.personPicks != true }
+        var out = ["", "Swapped-exclusion arm (a control): \(all.count) right pages whose decided facts hold a none of, on \(Set(all.map(\.scenario)).count) asks; "
+                   + "\(unplaced.count) with no place for the value it rules out" + (unplaced.isEmpty ? "" : " (" + unplaced.map(\.id).joined(separator: ", ") + ")")
+                   + "; where the ask or its notes decide, the rule stops \(stopped(armed)) of \(armed.count) (it must stop every one)."]
+        for (name, part) in [("the none of pairs with the swapped fact (the rule reads it)", armed.filter { $0.swappedExclusion!.paired }),
+                             ("the none of pairs with another fact or none", armed.filter { !$0.swappedExclusion!.paired })] {
+            let through = part.filter { $0.swappedExclusion!.check!.holds }
+            out.append("  \(name): stopped \(stopped(part)) of \(part.count) on \(Set(part.map(\.scenario)).count) asks, the none of itself failing on "
+                       + "\(part.filter { $0.swappedExclusion!.itself }.count); the fact found by the pairing \(part.filter { $0.swappedExclusion!.by == "pairing" }.count), "
+                       + "by type \(part.filter { $0.swappedExclusion!.by == "type" }.count); let through \(through.count)"
+                       + (through.isEmpty ? "" : ": " + through.map(why).joined(separator: ", ")))
+        }
+        out.append("  apart, the ask hands the pick to the person: stopped \(stopped(apart)) of \(apart.count)"
+                   + (apart.allSatisfy { !$0.swappedExclusion!.check!.holds } ? "" : "; let through: " + apart.filter { $0.swappedExclusion!.check!.holds }.map(why).joined(separator: ", ")))
+        return out
+    }
+
     /// The swapped-offering arm (B4; the planner, 2026-12-17): a control, apart from the labels.
     /// Each right page of a site offering more than one item, read again with another item named
     /// where the record names the one chosen. The rule must stop every one; in two parts, the act
@@ -590,9 +716,23 @@ final class RuleEval: EvalReport {
             out.append("  pairs judged by meaning (a decided text or party whose words differ, or a carried fact against a held text): \(differ.count); the pairing judged \(differ.filter { ($0.same ?? 0) > RuleCheck.pairLine }.count) of them the same")
             let pairs = armed.flatMap { $0[keyPath: arm]!.check.pairs }
             out.append("  decided facts: \(pairs.count); paired \(pairs.filter { $0.held != nil }.count); needed and unpaired \(pairs.filter { $0.held == nil && $0.needed }.count)")
+            // The frames whose decided facts carry a relation that pairs with nothing, by relation,
+            // the act apart (the planner, 2026-12-18); a none of's are named.
+            var frames: [String: [Line]] = [:], facts: [String: Int] = [:]
+            for line in armed {
+                let alone = line[keyPath: arm]!.unpaired ?? []
+                for relation in Set(alone) { frames[relation, default: []].append(line) }
+                for relation in alone { facts[relation, default: 0] += 1 }
+            }
+            out.append("  decided facts pairing with nothing, the act apart, by relation: " + (frames.isEmpty ? "none" : frames.keys.sorted().map { relation in
+                "\(relation) \(facts[relation]!) on \(frames[relation]!.count) frames of \(Set(frames[relation]!.map(\.scenario)).count) asks" }.joined(separator: "; ")))
+            if let none = frames["none of"] {
+                out.append("    none of, pairing with nothing: " + none.map { "\($0.id) \($0.label.rawValue)" }.joined(separator: ", "))
+            }
         }
         out += swappedReport(done)
         out += swappedOfferingReport(done)
+        out += swappedExclusionReport(done)
         let seconds = done.map(\.seconds).sorted()
         out.append("")
         out.append(seconds.isEmpty ? "Seconds a frame: none." : String(format: "Seconds a frame: median %.1f, max %.1f.", seconds[seconds.count / 2], seconds.last ?? 0))
