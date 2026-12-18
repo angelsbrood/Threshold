@@ -233,7 +233,7 @@ struct LocalWireTests {
         alone.unsureBelow = 0
         #expect(OMLXJudge(models: OMLXModels(), key: "k", wire: wire).name == "clef-oQ4e, then Inkling-2-Mini-oQ4e-mtp below 0.7")
         #expect(OMLXJudge(models: .run, key: "k", wire: wire).name
-            == "clef-oQ4e with fixes over-asks,ids,wishes,deadline,unshown,effort-low,owner, then Inkling-2-Mini-oQ4e-mtp below 0.55, decided by Bayes at r 20")
+            == "clef-oQ4e with fixes over-asks,ids,wishes,deadline,unshown,effort-low,facts,owner, then Inkling-2-Mini-oQ4e-mtp below 0.55, decided by Bayes at r 20")
         #expect(OMLXJudge(models: alone, key: "k", wire: wire).name == "clef-oQ4e alone")
     }
 
@@ -403,5 +403,15 @@ struct ScriptedLocalTests {
         for shown in ["\(omlx)", String(reflecting: omlx), dumped, "\(Optional(omlx) as Any)"] {
             #expect(!shown.contains("sk-test") && shown.contains("omlx"), "\(shown)")
         }
+    }
+}
+
+extension OMLXModels {
+    /// A run's models before milestone 9's facts fix: the judge at the signal asked the order
+    /// question. The tests of that judge's knobs, and its requests' pins, read it.
+    static var runBeforeFacts: OMLXModels {
+        var models = OMLXModels.run
+        models.fixes.brief.remove(.facts)
+        return models
     }
 }

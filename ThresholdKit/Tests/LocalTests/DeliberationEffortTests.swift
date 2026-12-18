@@ -26,7 +26,7 @@ struct DeliberationEffortTests {
             #expect(NSDictionary(dictionary: body).isEqual(to: plain), "\(effort)")
         }
         #expect(OMLXModels.run.deliberationEffort == nil)
-        #expect(try await RequestSkeleton.pin(.judgmentInkling, models: .run) == PromptPinTests.runPins[.judgmentInkling])
+        #expect(try await RequestSkeleton.pin(.judgmentInkling, models: .run) == PromptPinTests.factsPins[.judgmentInkling])
     }
 
     @Test("A configuration names the effort only when it's set")

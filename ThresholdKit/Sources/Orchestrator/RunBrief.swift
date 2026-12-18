@@ -175,7 +175,9 @@ struct RunBrief {
 
     /// The brief from what may cross (milestone 9, B2): the decided facts (`decide`); the brief
     /// rendered by code from the action, `site` and the needed facts. The run's check reads it as
-    /// any brief.
+    /// any brief. The provider's text takes `unshown`'s fixed sentence under the writer's path's
+    /// condition, the draw having sent a wish (the planner, 2026-12-17: B2 had dropped it as a
+    /// side effect).
     static func fromFacts(_ layer: LocalLayer, _ facts: FactsLayer, task: String, notes: [String], entries: [UUID], names: [String],
                           register: Register, site: String?, asked: [String] = [], choices: [SiteChoice] = [], template: [Fact.Value]? = nil, today: Date,
                           zone: TimeZone = .current) async throws -> RunBrief {
@@ -185,7 +187,7 @@ struct RunBrief {
         let brief = FactBrief.brief(action: Grounding.action(decided.action, ask: task), site: site, facts: decided.facts, needs: decided.needs,
                                     ending: register.checks.closing)
         var made = RunBrief(brief: brief, mode: layer.mode, writer: facts.name, took: started.duration(to: .now), task: task, notes: notes.count, names: names,
-                            register: register)
+                            unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief, register: register), register: register)
         made.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
         made.conditions = Condition.words(notes: notes, task: task)
         made.checks = layer.fixes.brief.intersection(BriefFix.checks)

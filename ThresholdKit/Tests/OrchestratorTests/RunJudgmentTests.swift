@@ -777,7 +777,7 @@ struct RunJudgmentTests {
     @Test("A run's judge escalates twice at most: past the cap, an unsure judgment fails closed after Clef's request, and row 14 counts every request")
     func escalationCap() async throws {
         let out = try folder()
-        let (layer, wire) = try Self.omlx(out, models: .run, clef: { (Self.unsureClef, 200) })
+        let (layer, wire) = try Self.omlx(out, models: .runBeforeFacts, clef: { (Self.unsureClef, 200) })
         let written = try await RunBrief.write(layer, task: Self.task)
         let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
         let run = report(out)
@@ -800,7 +800,7 @@ struct RunJudgmentTests {
 
     @Test("Inkling's answer at its token cap is cut short and fails closed, though its JSON is whole; under the cap it stands")
     func cutShort() async throws {
-        var models = OMLXModels.run
+        var models = OMLXModels.runBeforeFacts
         models.deliberationTokens = 900
         for (tokens, cut) in [(900, true), (899, false)] {
             let out = try folder()
@@ -820,7 +820,7 @@ struct RunJudgmentTests {
     @Test("Clef's failed request is a failed judgment of one request, counted in row 14; the run stops cleanly before any ask")
     func clefFails() async throws {
         let out = try folder()
-        let (layer, wire) = try Self.omlx(out, models: .run, clef: { (Data(#"{"error":"busy"}"#.utf8), 500) })
+        let (layer, wire) = try Self.omlx(out, models: .runBeforeFacts, clef: { (Data(#"{"error":"busy"}"#.utf8), 500) })
         let written = try await RunBrief.write(layer, task: Self.task)
         let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
         let run = report(out)
@@ -1116,5 +1116,16 @@ struct EndpointLogTests {
         let text = run.report.joined(separator: "\n")
         #expect(text.contains("FAIL the browser sent the endpoint no personal detail before the seal: 6 requests"))
         for named in ["@", "digit", "email", "phone", "example"] { #expect(!text.lowercased().contains(named), "\(named)") }
+    }
+}
+
+extension OMLXModels {
+    /// A run's models before milestone 9's facts fix: `omlx(_:models:clef:)` builds a layer with
+    /// the brief writer and no facts layer, so the run's `facts` fix, which changes the judge's
+    /// question at the signal, comes off.
+    static var runBeforeFacts: OMLXModels {
+        var models = OMLXModels.run
+        models.fixes.brief.remove(.facts)
+        return models
     }
 }

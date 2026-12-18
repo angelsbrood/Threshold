@@ -17,8 +17,10 @@ import Providers
 /// changes its leader (pre-registration v4's judge, track A) changes it here, and both follow.
 public enum Leader {
     public static let arrangement = "L·–·I"
-    /// The writer's and the matcher's fixes on the chosen set's judge and draw: stage 2's.
-    public static let fixes = LocalFixes(judge: [.overAsks, .ids], brief: [.wishes, .deadline, .unshown, .effortMedium, .needs], draw: [.owner])
+    /// A run's fixes, `chosen` (milestone 9, the planner, 2026-12-17): the brief from the decided
+    /// facts and the rule at the signal. Before it, stage 2's writer fixes (effort-medium, needs)
+    /// with no `facts`, so the suite and the Mac app ran the writer and the old checks.
+    public static let fixes = LocalFixes.chosen
     /// Inkling's thinking effort for a judgment (decision 2, 2026-12-12).
     public static let deliberationEffort = DeliberationEffort.minimal
     /// A local executor's reasoning effort and the screens each of its requests carries.

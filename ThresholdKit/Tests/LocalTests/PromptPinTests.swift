@@ -146,8 +146,8 @@ struct PromptPinTests {
         "reworded.6.2": "4b67fc4c8273613faaf0c729f0fdef132b6e035af2f9ad46684b6e219eb4edab",
     ]
 
-    /// Each request a run sends (`OMLXModels.run`: the chosen fixes), as `RequestSkeleton.pin`
-    /// renders it, at b7c406b.
+    /// Each request a run sent before milestone 9's facts fix (`OMLXModels.runBeforeFacts`), as
+    /// `RequestSkeleton.pin` renders it, at b7c406b.
     static let runPins: [RequestSkeleton.Kind: String] = [
         .judgmentClef: "6b4be652ce184b81956a23fbdd3312bff1012438664cdde31c951b5734fe0371",
         .reason: "fcec54892c82734b9baf18905ff18cf2397ff2cd7ddcaf3a4ac273fc692597ed",
@@ -171,10 +171,20 @@ struct PromptPinTests {
         }
     }
 
-    @Test("Every request a run sends is as it was before the breadth track", arguments: RequestSkeleton.Kind.allCases)
+    /// The judgment's requests a run sends with the facts fix (milestone 9, `chosen`): at the
+    /// signal, no order question. Every other request is as before it.
+    static let factsPins: [RequestSkeleton.Kind: String] = [
+        .judgmentClef: "31df87454d0fcb86639a538356a588102941fdc16f1ee2166b147dfe61f0abf1",
+        .judgmentInkling: "030000a0309c64928e0c8cb5bcc8af42a28ac4ad8995a9e42967fb1802077983",
+    ]
+
+    @Test("Every request a run sends is as it was before the breadth track, but the judgment's, which the facts fix changes (milestone 9)",
+          arguments: RequestSkeleton.Kind.allCases)
     func run(_ kind: RequestSkeleton.Kind) async throws {
+        let before = try await RequestSkeleton.pin(kind, models: .runBeforeFacts)
+        #expect(before == Self.runPins[kind], "\(kind.rawValue): \(before)")
         let pin = try await RequestSkeleton.pin(kind, models: .run)
-        #expect(pin == Self.runPins[kind], "\(kind.rawValue): \(pin)")
+        #expect(pin == Self.factsPins[kind] ?? Self.runPins[kind], "\(kind.rawValue): \(pin)")
     }
 
     @Test("A pin catches one byte: a text with one character changed hashes apart from its pin")

@@ -69,7 +69,7 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
     /// (`FactBrief`): no component that writes it reads the ask. At the signal the rule
     /// (`RuleCheck`, Clef pairing each decided fact with one the site holds) takes the place of the
     /// count, day and recipient checks. It replaces the writer's request, so the other writer
-    /// fixes change nothing with it. Outside `chosen`.
+    /// fixes change nothing with it. In `chosen` since milestone 9 (the planner, 2026-12-17).
     case facts
 
     /// The fixes that change only the run's check of a brief.
@@ -77,6 +77,11 @@ public enum BriefFix: String, CaseIterable, Sendable, Codable {
 
     /// Whether it changes the writer's request.
     public var changesTheWriter: Bool { self != .unshown && !Self.checks.contains(self) }
+
+    /// Whether it has no effect with `facts` (milestone 9): a fix that changes only the writer's
+    /// request, which `facts` replaces (the decided writer keeps its own effort). `unshown` still
+    /// adds its sentence to the provider's text, and the check's fixes still read the brief.
+    public var inertWithFacts: Bool { changesTheWriter && self != .facts }
 }
 
 /// One of Clef's draw fixes (milestone 5, item 6). Each changes the draw's request alone.
@@ -115,8 +120,13 @@ public struct LocalFixes: Sendable, Hashable, CustomStringConvertible {
     /// delivery deadline for Inkling's brief, unshown for the provider's brief (kept after the
     /// checkpoint, by the same rule), low thinking effort for Inkling's brief (kept before the
     /// sealed pass, by a rule set before measuring), and the owner for Clef's draw. State,
-    /// sign-in, blocked and medium effort were measured and dropped, or not needed.
-    public static let chosen = LocalFixes(judge: [.overAsks, .ids], brief: [.wishes, .deadline, .unshown, .effortLow], draw: [.owner])
+    /// sign-in, blocked and medium effort were measured and dropped, or not needed. Milestone 9
+    /// adds `facts` (the planner, 2026-12-17): the brief from the decided facts and the rule at
+    /// the signal, in every run, the suite's and the Mac app's (`Leader.fixes`) included. With
+    /// it, wishes, deadline and effort-low have no effect (`BriefFix.inertWithFacts`); they stay
+    /// so the set G1 freezes reads as logged. Milestone 5's pass D measured the set
+    /// without `facts`.
+    public static let chosen = LocalFixes(judge: [.overAsks, .ids], brief: [.wishes, .deadline, .unshown, .effortLow, .facts], draw: [.owner])
 
     /// Every fix's name, the judge's, the brief's and the draw's, in that order.
     public static let names = JudgeFix.allCases.map(\.rawValue) + BriefFix.allCases.map(\.rawValue) + DrawFix.allCases.map(\.rawValue)

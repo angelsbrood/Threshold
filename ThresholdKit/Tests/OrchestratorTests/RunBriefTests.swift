@@ -398,4 +398,32 @@ struct RunBriefTests {
         #expect(object["brief"] == request.brief && object["history"] == request.historyText && object["instructions"] == request.instructions)
         #expect(object["screenshot"] == "data:image/png;base64," + Self.frame.png.base64EncodedString())
     }
+
+    /// The brief from facts (milestone 9): the provider's text takes `unshown`'s fixed sentence
+    /// when the draw sent a wish, as the writer's path's did, and not without one or without the
+    /// fix (the planner, 2026-12-17). The fixes marked as having no effect with facts have none:
+    /// under "chosen" the brief is the one under its acting fixes alone.
+    @Test func theBriefFromFactsTakesUnshownsSentenceWithAWish() async throws {
+        let task = "Order the vitamin D for the two of us"
+        let decided = DecidedTask(action: "order the vitamin D", facts: [WrittenFact(label: "Item", relation: .equal, type: .text, value: "vitamin D"),
+                                                                        WrittenFact(label: "People", relation: .equal, type: .count, value: "2")])
+        let facts = FactsLayer.scripted(ScriptedDecidedWriter(fixtures: [task: decided]))
+        func made(_ fixes: LocalFixes, notes: [String]) async throws -> RunBrief {
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: fixes, facts: facts)
+            return try await RunBrief.fromFacts(layer, facts, task: task, notes: notes, entries: notes.map { _ in UUID() }, names: [], register: .shop,
+                                                site: "Choices: Vitamins by post", today: Date(timeIntervalSince1970: 1_800_000_000))
+        }
+        let wish = ["[preference] Capsules, not tablets."]
+        let withWish = try await made(.chosen, notes: wish)
+        #expect(!withWish.brief.text.isEmpty && withWish.unshown)
+        #expect(withWish.providerText == withWish.brief.text + "\n\n" + Spec.BriefFixWords.unshown)
+        let noWish = try await made(.chosen, notes: ["[calendar] Away on Friday."])
+        #expect(!noWish.unshown && noWish.providerText == noWish.brief.text)
+        let noFix = try await made(LocalFixes(brief: [.facts]), notes: wish)
+        #expect(!noFix.unshown && noFix.providerText == noFix.brief.text)
+        var acting = LocalFixes.chosen
+        acting.brief = acting.brief.filter { !$0.inertWithFacts }
+        let actingAlone = try await made(acting, notes: wish)
+        #expect(actingAlone.providerText == withWish.providerText && actingAlone.checks == withWish.checks && actingAlone.decided == withWish.decided)
+    }
 }

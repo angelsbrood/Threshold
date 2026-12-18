@@ -19,8 +19,8 @@ struct PhoneTaskTests {
     /// models stay pass D's.
     @Test func theLeadersModelsAreTheSuitesAndARunsStayPassDs() throws {
         let models = Leader.models, run = OMLXModels.run
-        // The suite gave these as text before they moved here: the same set, by its canonical name.
-        let named = try LocalFixes("over-asks,ids,wishes,deadline,unshown,effort-medium,owner,needs")
+        // The set G1 freezes, as logged (milestone 9): "chosen", facts included.
+        let named = try LocalFixes("over-asks,ids,wishes,deadline,unshown,effort-low,owner,facts")
         #expect(Leader.fixes == named)
         #expect(models.fixes == Leader.fixes && models.deliberationEffort == .minimal)
         #expect(models.escalationCap == run.escalationCap && models.deliberationTokens == run.deliberationTokens
@@ -28,6 +28,25 @@ struct PhoneTaskTests {
         #expect(models.engine == run.engine, "the same orchestration seat: Clef and Inkling")
         #expect(run.fixes == .chosen && run.deliberationEffort == nil, "OMLXModels.run is pass D's, untouched")
         #expect(Leader.arrangement == "L·–·I" && Leader.executorEffort == "minimal" && Leader.executorScreens == 5 && Leader.maxSteps == 30)
+    }
+
+    /// Every default is "chosen", with facts (milestone 9, the planner, 2026-12-17): the suite's
+    /// set (by name, as `threshold-dev suite` passes it), the Mac app's (the leader's switch
+    /// applied to a run's options), a plain run's (`OMLXModels.run`, the oMLX setup's default)
+    /// and "chosen" are one set, so every run on the defaults has the decided facts and the rule
+    /// at the signal. Of its brief fixes, those with no effect with facts are named, so nobody
+    /// reads them as tuned.
+    @Test func everyDefaultIsChosenWithFacts() throws {
+        let logged = try LocalFixes("over-asks,ids,wishes,deadline,unshown,effort-low,owner,facts")
+        #expect(LocalFixes.chosen == logged && LocalFixes.chosen.brief.contains(.facts))
+        #expect(try LocalFixes(Leader.fixes.name) == .chosen, "the suite's")
+        var options = Self.options()
+        try TaskArrangement.leader.apply(to: &options, key: { "not-a-key" })
+        guard case .omlx(_, let app)? = options.local else { Issue.record("the leader's layer isn't oMLX's"); return }
+        #expect(app.fixes == .chosen, "the Mac app's")
+        guard case .omlx(_, let plain) = LocalLayer.Setup.omlx(key: "not-a-key") else { Issue.record("not oMLX"); return }
+        #expect(plain.fixes == .chosen && OMLXModels.run.fixes == .chosen, "a plain run's")
+        #expect(LocalFixes.chosen.brief.filter(\.inertWithFacts) == Set<BriefFix>([.wishes, .deadline, .effortLow]))
     }
 
     /// Unset switches give the leader; the Claude switch and the local layer's switch change one

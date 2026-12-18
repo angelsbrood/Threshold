@@ -15,7 +15,8 @@ struct TodayLineTests {
 
     /// The bodies a judgment sends, Clef's, then Inkling's: the pair a run sends when Clef is unsure.
     func bodies(today: Date?, on: Bool, typed: Bool = false, holding: Commitment? = nil) async throws -> [URLRequest] {
-        var models = OMLXModels.run
+        // The day is a knob of the judge before the rule, which asked the order question.
+        var models = OMLXModels.runBeforeFacts
         models.todayLine = on
         models.typedLines = typed
         let forwarded = Forwarded { request in

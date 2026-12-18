@@ -103,7 +103,10 @@ struct RequestPinTests {
         }
         var body = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.judgmentInkling, models: run)) as? [String: Any])
         #expect(body.removeValue(forKey: "max_completion_tokens") as? Int == 12_288)
-        let stock = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.judgmentInkling)) as? [String: Any])
+        // Stock but for the facts fix's question at the signal (milestone 9: with facts, no order question).
+        var facts = OMLXModels()
+        facts.fixes = LocalFixes(brief: [.facts])
+        let stock = try #require(try JSONSerialization.jsonObject(with: try await RequestSkeleton.body(.judgmentInkling, models: facts)) as? [String: Any])
         #expect(NSDictionary(dictionary: body).isEqual(to: stock))
         guard case .omlx(_, let models) = LocalLayer.Setup.omlx(key: "k") else { Issue.record("not oMLX"); return }
         #expect(models == .run)

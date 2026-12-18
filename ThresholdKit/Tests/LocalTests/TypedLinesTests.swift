@@ -25,7 +25,8 @@ struct TypedLinesTests {
                           total: .init(minorUnits: 4000, currency: "USD"))
 
     func models(typedLines: Bool) -> OMLXModels {
-        var models = OMLXModels.run
+        // Typed lines are a knob of the judge before the rule, which asked the order question.
+        var models = OMLXModels.runBeforeFacts
         models.typedLines = typedLines
         return models
     }
