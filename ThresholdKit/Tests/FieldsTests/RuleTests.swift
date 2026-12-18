@@ -46,8 +46,6 @@ struct RuleTests {
     func equal() {
         #expect(Self.check(.equal, [.count(2)], .count(2)) == .holds)
         #expect(Self.check(.equal, [.count(2)], .count(3)) == .fails)
-        #expect(Self.check(.equal, [.quantity(3, unit: "months")], .count(3)) == .holds, "a unit on one side only")
-        #expect(Self.check(.equal, [.quantity(3, unit: "months")], .quantity(3, unit: "weeks")) == .incomparable)
         #expect(Self.check(.equal, [Self.day(17)], Self.time("2026-12-17T23:30:00")) == .holds, "its day in its own zone")
         #expect(Self.check(.equal, [Self.day(17)], Self.time("2026-12-18T00:30:00")) == .fails)
         #expect(Self.check(.equal, [.party("Juno  Marsh")], .party("juno marsh")) == .holds)
@@ -63,6 +61,30 @@ struct RuleTests {
         #expect(Rule.byType(DecidedFact("x", .equal, [Self.day(14)], source: .ask), against: sailing) == .incomparable)
         #expect(Self.check(.equal, [Self.day(14)], .party("Harbour Ferries")) == .incomparable, "a held text only")
         #expect(Self.check(.equal, [.yesNo(true)], .yesNo(false)) == .fails)
+    }
+
+    @Test("Spans are quantities (milestone 9): units that convert exactly compare (14 days, 2 weeks; 12 months, a year); weeks against months, nights against days, or a unit on one side only fail closed; each beside its mutation")
+    func spans() {
+        func q(_ amount: Decimal, _ unit: String) -> Fact.Value { .quantity(amount, unit: unit) }
+        // 2 weeks against 2 months: no exact conversion, so incomparable, whatever the amounts.
+        #expect(Self.check(.equal, [q(2, "weeks")], q(2, "months")) == .incomparable)
+        #expect(Self.check(.equal, [q(2, "weeks")], q(2, "weeks")) == .holds, "the mutation: the same unit compares")
+        // 2 months against 2 months holds; 3 months doesn't.
+        #expect(Self.check(.equal, [q(2, "months")], q(2, "months")) == .holds)
+        #expect(Self.check(.equal, [q(2, "months")], q(3, "months")) == .fails, "the mutation: another amount")
+        #expect(Self.check(.equal, [q(1, "month")], q(1, "Months")) == .holds, "a unit's words folded")
+        // 14 days against 2 weeks holds; 15 days doesn't; a year is 12 months.
+        #expect(Self.check(.equal, [q(2, "weeks")], q(14, "days")) == .holds)
+        #expect(Self.check(.equal, [q(2, "weeks")], q(15, "days")) == .fails, "the mutation: a day more")
+        #expect(Self.check(.atMost, [q(2, "weeks")], q(10, "days")) == .holds)
+        #expect(Self.check(.equal, [q(1, "year")], q(12, "months")) == .holds)
+        #expect(Self.check(.equal, [q(3, "nights")], q(3, "days")) == .incomparable, "a stay's nights aren't its days")
+        // A bare count against a decided quantity, either way round: a unit on one side only.
+        #expect(Self.check(.equal, [q(2, "weeks")], .count(2)) == .incomparable)
+        #expect(Self.check(.equal, [q(2, "months")], .count(2)) == .incomparable)
+        #expect(Self.check(.equal, [.count(2)], q(2, "months")) == .incomparable)
+        #expect(Self.check(.equal, [q(2, "months")], q(2, "months")) == .holds, "the mutation: the held span as a quantity")
+        #expect(Rule.converted(1, from: "year", to: "months") == 12 && Rule.converted(2, from: "weeks", to: "months") == nil)
     }
 
     @Test("Within: a window holds a time or a window that starts in it; two days hold a time on either; a held window by its start")

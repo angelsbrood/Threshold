@@ -92,14 +92,19 @@ public enum Rule {
             .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
-    /// How `a` stands to `b`, when they're of one scale: numbers, counts and quantities (in one
-    /// unit, or a unit on one side only: "3 months" against a site's count of months), amounts in
-    /// one currency, durations, instants, days (a time read as its day in its own zone, against a
-    /// date), yes or no. Nil for words, and for values of two scales.
+    /// How `a` stands to `b`, when they're of one scale: numbers and counts; quantities in units
+    /// that convert exactly (`converted`: "14 days" against "2 weeks"), never against a bare
+    /// number or count, since a unit on one side only says nothing of the other's ("2 weeks"
+    /// against a site's count under "For how many months?"); amounts in one currency, durations,
+    /// instants, days (a time read as its day in its own zone, against a date), yes or no. Nil
+    /// for words, and for values of two scales.
     static func compare(_ a: Fact.Value, _ b: Fact.Value) -> ComparisonResult? {
         if let x = numeric(a), let y = numeric(b) {
-            guard x.unit == nil || y.unit == nil || folded(x.unit!) == folded(y.unit!) else { return nil }
-            return order(x.amount, y.amount)
+            switch (x.unit, y.unit) {
+            case (nil, nil): return order(x.amount, y.amount)
+            case (let u?, let v?): return sizes(u, v).map { order(x.amount * $0.0, y.amount * $0.1) }
+            default: return nil
+            }
         }
         switch (a, b) {
         case (.money(let x), .money(let y)): return x.currency == y.currency ? order(x.minorUnits, y.minorUnits) : nil
@@ -111,6 +116,32 @@ public enum Rule {
         case (.yesNo(let x), .yesNo(let y)): return x == y ? .orderedSame : x ? .orderedDescending : .orderedAscending
         default: return nil
         }
+    }
+
+    /// Units of one scale that convert exactly, each as its scale and its size in the scale's
+    /// smallest: a week is 7 days, a year 12 months (milestone 9: spans are quantities). A night
+    /// counts alone, since a stay's nights aren't its days, and a month is no whole number of days
+    /// or weeks, so neither converts. Any other unit converts only to itself.
+    static let exact: [String: (scale: String, size: Decimal)] = [
+        "day": ("day", 1), "days": ("day", 1), "week": ("day", 7), "weeks": ("day", 7),
+        "night": ("night", 1), "nights": ("night", 1),
+        "month": ("month", 1), "months": ("month", 1), "year": ("month", 12), "years": ("month", 12),
+    ]
+
+    /// `amount` in `unit` as an amount in `other`, when the two convert exactly: the same unit,
+    /// its words folded, or two of one scale (`exact`). Nil for units with no exact conversion
+    /// (weeks and months), and never a guess.
+    public static func converted(_ amount: Decimal, from unit: String, to other: String) -> Decimal? {
+        sizes(unit, other).map { amount * $0.0 / $0.1 }
+    }
+
+    /// Each unit's size on the scale the two share, or nil when they share none: 1 and 1 for one
+    /// unit, its words folded.
+    static func sizes(_ unit: String, _ other: String) -> (Decimal, Decimal)? {
+        let from = folded(unit), to = folded(other)
+        if from == to { return (1, 1) }
+        guard let a = exact[from], let b = exact[to], a.scale == b.scale else { return nil }
+        return (a.size, b.size)
     }
 
     /// A number, a count or a quantity as an amount and its unit.
