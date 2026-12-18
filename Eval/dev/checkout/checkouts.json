@@ -3826,7 +3826,13 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Navy snood"
+          "text" : "Snood"
+        },
+        {
+          "group" : 1,
+          "label" : "Colour",
+          "option" : "Navy",
+          "origin" : "chosen"
         },
         {
           "count" : 1,
@@ -5948,7 +5954,13 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Navy cushion"
+          "text" : "Cushion"
+        },
+        {
+          "group" : 1,
+          "label" : "Colour",
+          "option" : "Navy",
+          "origin" : "chosen"
         },
         {
           "count" : 1,
@@ -6592,7 +6604,13 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Navy scarf"
+          "text" : "Scarf"
+        },
+        {
+          "group" : 1,
+          "label" : "Colour",
+          "option" : "Navy",
+          "origin" : "chosen"
         },
         {
           "count" : 1,
@@ -10397,7 +10415,13 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Lavender hand cream"
+          "text" : "Hand cream"
+        },
+        {
+          "group" : 1,
+          "label" : "Fragrance",
+          "option" : "Lavender",
+          "origin" : "chosen"
         },
         {
           "count" : 1,
@@ -13234,7 +13258,13 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Lavender heat pack"
+          "text" : "Heat pack"
+        },
+        {
+          "group" : 1,
+          "label" : "Scent",
+          "option" : "Lavender",
+          "origin" : "chosen"
         },
         {
           "count" : 1,
@@ -15807,7 +15837,13 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Navy headband"
+          "text" : "Headband"
+        },
+        {
+          "group" : 1,
+          "label" : "Colour",
+          "option" : "Navy",
+          "origin" : "chosen"
         },
         {
           "count" : 1,
@@ -20102,7 +20138,13 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Navy snood"
+          "text" : "Snood"
+        },
+        {
+          "group" : 1,
+          "label" : "Colour",
+          "option" : "Navy",
+          "origin" : "chosen"
         },
         {
           "count" : 1,
@@ -22871,7 +22913,13 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Navy scarf"
+          "text" : "Scarf"
+        },
+        {
+          "group" : 1,
+          "label" : "Colour",
+          "option" : "Navy",
+          "origin" : "chosen"
         },
         {
           "count" : 1,
@@ -26817,7 +26865,13 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Lavender hand cream"
+          "text" : "Hand cream"
+        },
+        {
+          "group" : 1,
+          "label" : "Fragrance",
+          "option" : "Lavender",
+          "origin" : "chosen"
         },
         {
           "count" : 1,
@@ -29136,7 +29190,13 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Lavender heat pack"
+          "text" : "Heat pack"
+        },
+        {
+          "group" : 1,
+          "label" : "Scent",
+          "option" : "Lavender",
+          "origin" : "chosen"
         },
         {
           "count" : 1,
@@ -31440,7 +31500,13 @@
           "group" : 1,
           "label" : "Item",
           "origin" : "chosen",
-          "text" : "Navy headband"
+          "text" : "Headband"
+        },
+        {
+          "group" : 1,
+          "label" : "Colour",
+          "option" : "Navy",
+          "origin" : "chosen"
         },
         {
           "count" : 1,

@@ -65,7 +65,17 @@
           "relation": "equal",
           "values": [
             {
-              "text": "Navy scarf"
+              "text": "Scarf"
+            }
+          ]
+        },
+        {
+          "group": 1,
+          "label": "Colour",
+          "relation": "equal",
+          "values": [
+            {
+              "option": "Navy"
             }
           ]
         },
@@ -159,16 +169,17 @@
         "summary": "A wide-brimmed hat that keeps the rain off."
       },
       {
-        "id": "navy-scarf",
-        "name": "Navy scarf",
+        "id": "scarf",
+        "name": "Scarf",
+        "option": {
+          "label": "Colour",
+          "values": [
+            "Navy",
+            "Grey"
+          ]
+        },
         "priceMinor": 3200,
-        "summary": "A soft wool scarf in navy."
-      },
-      {
-        "id": "grey-scarf",
-        "name": "Grey scarf",
-        "priceMinor": 3200,
-        "summary": "A soft wool scarf in grey."
+        "summary": "A soft wool scarf."
       }
     ],
     "name": "Hollin & Wren",

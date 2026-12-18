@@ -67,7 +67,17 @@
           "relation" : "equal",
           "values" : [
             {
-              "text" : "Lavender heat pack"
+              "text" : "Heat pack"
+            }
+          ]
+        },
+        {
+          "group" : 1,
+          "label" : "Scent",
+          "relation" : "equal",
+          "values" : [
+            {
+              "option" : "Lavender"
             }
           ]
         },
@@ -165,16 +175,17 @@
         "summary" : "An elastic wrist brace with a thumb loop."
       },
       {
-        "id" : "lavender-heat-pack",
-        "name" : "Lavender heat pack",
+        "id" : "heat-pack",
+        "name" : "Heat pack",
+        "option" : {
+          "label" : "Scent",
+          "values" : [
+            "Lavender",
+            "Unscented"
+          ]
+        },
         "priceMinor" : 3200,
-        "summary" : "A microwavable wheat pack scented with lavender."
-      },
-      {
-        "id" : "unscented-heat-pack",
-        "name" : "Unscented heat pack",
-        "priceMinor" : 3200,
-        "summary" : "A microwavable wheat pack with no scent."
+        "summary" : "A microwavable wheat pack."
       }
     ],
     "name" : "Saltmarsh Pharmacy",
