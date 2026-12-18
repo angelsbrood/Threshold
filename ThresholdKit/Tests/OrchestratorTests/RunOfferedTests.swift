@@ -126,13 +126,15 @@ struct RunOfferedTests {
         let check = OfferedCheck(decided: words, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
         #expect(try await check.check(Self.forms(rail)) == .narrowed([0, 1]))
         #expect(check.left == 1 && check.checked == 1 && check.asked == 2)
-        #expect(check.note == "offered options checked against the decided facts (milestone 9, C3): 1 group, 2 requests of the pairing; 1 not settled by code: left to the chooser (2 of 2 options); outcomes 0 hold, 0 fail by code, 2 not the same, 0 not comparable")
+        // The group's label, as the site's records give an item's option.
+        let form = try #require(rail.site.offered(.item(rail.site.items[0]), calendar: rail.calendar).first?.label)
+        #expect(check.note == "offered options checked against the decided facts (milestone 9, C3): 1 group, 2 requests of the pairing; 1 not settled by code: left to the chooser (2 of 2 options); outcomes 0 hold, 0 fail by code, 2 not the same, 0 not comparable; paired Duration → \(form) by meaning")
         // Mutation: the same fact decided as an option the form doesn't offer, which code rules
         // out with no judgment of meaning: the run stops naming it.
         let option = [DecidedFact("Duration", .equal, [.option("two months")], source: .ask)]
         let stopped = OfferedCheck(decided: option, pairer: Misreads(), spec: rail.site, calendar: rail.calendar)
         #expect(try await stopped.check(Self.forms(rail)) == .none("Duration =") && stopped.left == 0 && stopped.asked == 1)
-        #expect(!stopped.note.contains("left to the chooser") && stopped.note.hasSuffix("outcomes 0 hold, 2 fail by code, 0 not the same, 0 not comparable"))
+        #expect(!stopped.note.contains("left to the chooser") && stopped.note.hasSuffix("outcomes 0 hold, 2 fail by code, 0 not the same, 0 not comparable; paired Duration → \(form) by code"))
     }
 
     @Test("A decided week the code can't compare with a slot's time (its bounds as words) leaves the slots to the pick, counted as not comparable; the same week as dates holds")

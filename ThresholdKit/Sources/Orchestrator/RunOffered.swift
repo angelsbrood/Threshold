@@ -40,12 +40,18 @@ final class OfferedCheck {
     /// The run's record of the check, counts only: "offered options checked against the decided
     /// facts (milestone 9, C3): 2 groups, 3 requests of the pairing; 1 not settled by code: left
     /// to the chooser (2 of 3 options); outcomes 4 hold, 1 fail by code, 2 not the same, 0 not
-    /// comparable".
+    /// comparable; paired Day → When by code, Time → When by meaning".
     var note: String {
         "offered options checked against the decided facts (milestone 9, C3): \(checked) group\(checked == 1 ? "" : "s"), "
             + "\(asked) request\(asked == 1 ? "" : "s") of the pairing" + (left > 0 ? "; \(left) not settled by code: left to the chooser (" + narrowed.map { "\($0.left) of \($0.of)" }.joined(separator: ", ") + " options)" : "")
             + (checked > 0 ? "; outcomes \(outcomes.holds) hold, \(outcomes.fails) fail by code, \(outcomes.notSame) not the same, \(outcomes.incomparable) not comparable" : "")
+            + (paired.isEmpty ? "" : "; paired " + paired.joined(separator: ", "))
     }
+
+    /// Each decided fact's pairing with a group's label, by labels alone, each once in the order
+    /// first seen, and whether it was read by code or left to meaning (milestone 9, C3; the
+    /// planner, 2026-12-18): "Week → Appointment by code", "Availability → Appointment by meaning".
+    private(set) var paired: [String] = []
 
     init(decided: [DecidedFact], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar) {
         self.decided = decided
@@ -90,6 +96,10 @@ final class OfferedCheck {
                 case .incomparable?, .textDiffers?: self.outcomes.incomparable += 1
                 }
             }
+        }
+        for (place, pair) in pairs.enumerated() {
+            let line = "\(decided[pair.decided].label) → \(pair.label) " + (outcomes.indices.contains { byMeaning[$0][place] } ? "by meaning" : "by code")
+            if !paired.contains(line) { paired.append(line) }
         }
         let verdict = Self.verdict(outcomes, byMeaning: byMeaning, pairs: pairs.map { decided[$0.decided] })
         if case .narrowed(let open) = verdict { narrowed.append((open.count, facts.count)) }

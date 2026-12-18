@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Grants
 import Link
@@ -11,7 +12,8 @@ import Outlined
 ///   matched by their links' addresses; the phone's trigger check marks rows on the phone alone.
 /// - Any other choice the local layer can't clearly pick (milestone 9, C3), when the site's
 ///   records account for every option: links to its items, or one of its form questions'
-///   choices. Without such records the run stops there, as before.
+///   choices; or times its calendar types (C2), each the facts the time puts in the record, past
+///   twelve by their days first. Without such records the run stops there, as before.
 @MainActor
 final class RunShowtimes {
     let chooser: any Chooser
@@ -24,6 +26,9 @@ final class RunShowtimes {
     /// Any other choice's rows the phone was sent (C3), and the person's pick of each, in order.
     private(set) var others: [[ChoiceOption]] = []
     private(set) var otherPicks: [ChoiceOption.ID] = []
+    /// The times the person picked by a narrower ask first (milestone 9, C2): their days, or runs
+    /// of them, each ask counted in `others`.
+    private(set) var narrowedFirst = 0
 
     /// The brief by code on a cinema (C6), in listed words: the count, the ticket type and the
     /// showing are Threshold's and the person's, never the agent's.
@@ -90,12 +95,87 @@ final class RunShowtimes {
                 return OutlineHandlers.Pick(index: index, by: .person)
             }
             if let picked = try await decided?(choice) { return picked }
+            if let times = Self.timeRows(choice, site: site) { return try await pickTime(times) }
             guard let rows = Self.recordRows(choice, site: site) else { return nil }
             others.append(rows)
             guard let index = try await person(rows) else { return nil }
             otherPicks.append(rows[index].id)
             return OutlineHandlers.Pick(index: index, by: .person)
         }
+    }
+
+    /// A time group's rows from the site's own records (milestone 9, C2): for each option, the
+    /// facts the time alone puts in the commitment's record, typed as the record types them (a
+    /// window, a time), so the phone says each in its own words, the day's included; and its start.
+    struct TimeRows {
+        var rows: [ChoiceOption]
+        var starts: [Date]
+        /// The label of the record's fact for the time: a day's row and a run's carry it too.
+        var label: String
+    }
+
+    /// Nil unless the choice is of times and the site's calendar types every one, each once, to a
+    /// fact of the record's that's a time or a window.
+    static func timeRows(_ choice: OutlineHandlers.Choice, site: KitSite) -> TimeRows? {
+        let spec = site.spec
+        guard choice.kind == .dateAndTime, !choice.options.isEmpty, choice.whens.count == choice.options.count else { return nil }
+        let whens = choice.whens.compactMap(\.self)
+        guard whens.count == choice.options.count, Set(whens).count == whens.count else { return nil }
+        var times = TimeRows(rows: [], starts: [], label: "")
+        for when in whens {
+            guard let time = site.calendar.time(stated: when) else { return nil }
+            let facts = spec.offered(.time(time), calendar: site.calendar)
+            guard let timed = facts.first(where: { [.time, .window].contains($0.value.type) }) else { return nil }
+            if times.label.isEmpty { times.label = timed.label }
+            times.rows.append(ChoiceOption(id: when, host: spec.host, facts: facts))
+            times.starts.append(site.calendar.start(time))
+        }
+        return times
+    }
+
+    /// The person's pick of a time (C2): among the times themselves when they fit one ask; past
+    /// `most`, among their days first, then the times of the day picked; on one day, or on more
+    /// days than fit, among consecutive runs of them first, each a window from its first start to
+    /// its last. Every ask is the person's, recorded as any other choice's; nothing is dropped and
+    /// nothing is picked for them.
+    private func pickTime(_ times: TimeRows) async throws -> OutlineHandlers.Pick? {
+        let most = LinkWire.ChoiceAsk.most
+        let zone = site.calendar.timeZone
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        var open = Array(times.rows.indices)
+        if open.count > most { narrowedFirst += 1 }
+        while open.count > most {
+            var days: [(day: CalendarDay, places: [Int])] = []
+            for place in open {
+                let parts = calendar.dateComponents([.year, .month, .day], from: times.starts[place])
+                guard let day = CalendarDay(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0) else { return nil }
+                if let at = days.firstIndex(where: { $0.day == day }) { days[at].places.append(place) } else { days.append((day, [place])) }
+            }
+            let groups: [[Int]]
+            let rows: [ChoiceOption]
+            if (2...most).contains(days.count) {
+                groups = days.map { $0.places }
+                rows = days.map { ChoiceOption(id: "day=\($0.day)", host: site.spec.host, facts: [Fact(times.label, .date($0.day), origin: .site)]) }
+            } else {
+                let count = min(most, (open.count + most - 1) / most)
+                let size = (open.count + count - 1) / count
+                groups = stride(from: 0, to: open.count, by: size).map { Array(open[$0..<min($0 + size, open.count)]) }
+                rows = groups.enumerated().map { run, places in
+                    ChoiceOption(id: "run=\(run)", host: site.spec.host,
+                                 facts: [Fact(times.label, .window(from: times.starts[places[0]], to: times.starts[places[places.count - 1]], zone: zone.identifier), origin: .site)])
+                }
+            }
+            others.append(rows)
+            guard let index = try await person(rows) else { return nil }
+            otherPicks.append(rows[index].id)
+            open = groups[index]
+        }
+        let rows = open.map { times.rows[$0] }
+        others.append(rows)
+        guard let index = try await person(rows) else { return nil }
+        otherPicks.append(rows[index].id)
+        return OutlineHandlers.Pick(index: open[index], by: .person)
     }
 
     /// The person's pick among `rows`, by its place; nil for none.
@@ -149,6 +229,12 @@ extension RunShowtimes {
                       "\(rows.count) choice\(rows.count == 1 ? "" : "s") the local layer didn't pick went to the phone (frames 72–73) as \(rows.map(String.init).joined(separator: ", ")) rows, "
                       + "each typed from the site's own records, none of the page's text, and the person picked \(showtimes.otherPicks.count == rows.count ? "one each" : "\(showtimes.otherPicks.count)")")
         }
+        if showtimes.narrowedFirst > 0 {
+            run.note("\(showtimes.narrowedFirst) of them a choice of more times than one ask holds: the person picked a day, or a run of times, first, then among those (milestone 9, C2), each ask counted above")
+        }
+        if let phone = showtimes.chooser as? ScriptedPhoneChooser, phone.byExpectations > 0 {
+            run.note("\(phone.byExpectations) of the phone's picks were the stand-in's, the first row the scenario's expectations hold: a development run's aid for the person, never the product's pick")
+        }
         guard showtimes.site.spec.isCinema else { return }
         let rows = showtimes.asked.first?.count ?? 0
         run.check(showtimes.asked.count == 1 && (2...LinkWire.ChoiceAsk.most).contains(rows),
@@ -195,20 +281,49 @@ public final class ScriptedPhoneChooser: Chooser {
     public private(set) var marked: Set<ChoiceOption.ID> = []
     /// The answer as it crossed the frame: what the Mac decoded.
     public private(set) var sent: LinkWire.ChoiceAnswer?
+    /// The scenario's expected facts, for a row no id names (milestone 9, C2), and the picks
+    /// made by them: the stand-in's, never the product's.
+    let expects: [KitExpected]
+    public private(set) var byExpectations = 0
 
     public convenience init(pick: ChoiceOption.ID?, now: Date, timeZone: TimeZone = .current, labels: Set<String>? = nil) {
         self.init(picks: Set([pick].compactMap(\.self)), now: now, timeZone: timeZone, labels: labels)
     }
 
-    public init(picks: Set<ChoiceOption.ID>, now: Date, timeZone: TimeZone = .current, labels: Set<String>? = nil) {
+    public init(picks: Set<ChoiceOption.ID>, now: Date, timeZone: TimeZone = .current, labels: Set<String>? = nil, expects: [KitExpected] = []) {
         self.picks = picks
         self.now = now
         self.timeZone = timeZone
         self.labels = labels
+        self.expects = expects
+    }
+
+    /// Whether the scenario's expectations hold `row`: each expected fact outside a group that
+    /// the rule can compare with the row's fact of its label holds, and one at least does (a day
+    /// against a window, by its day; a time against it, by its start).
+    static func holds(_ row: ChoiceOption, _ expects: [KitExpected]) -> Bool {
+        var held = false
+        for fact in row.facts {
+            for expected in expects where expected.group == nil && expected.label == fact.label {
+                guard let decided = expected.decided else { continue }
+                switch Rule.check(decided, against: fact.value) {
+                case .holds: held = true
+                case .fails: return false
+                case .incomparable, .textDiffers: continue
+                }
+            }
+        }
+        return held
     }
 
     public func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? {
-        let expected = options.first { picks.contains($0.id) }?.id
+        var expected = options.first { picks.contains($0.id) }?.id
+        // No row by id (a time, a day): the first the scenario's expectations hold (milestone 9,
+        // C2; the planner, 2026-12-18), counted as the stand-in's.
+        if expected == nil, let row = options.first(where: { Self.holds($0, expects) }) {
+            expected = row.id
+            byExpectations += 1
+        }
         let chosen: ChoiceOption.ID?
         if options.contains(where: { $0.showing != nil }) {
             rows = options
