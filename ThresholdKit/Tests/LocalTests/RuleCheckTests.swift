@@ -303,4 +303,40 @@ struct RuleCheckTests {
             #expect(Rule.check(decided[0], against: slot(outside)) == .fails, "\(ask): a slot outside")
         }
     }
+
+    @Test("A day of the week the ask names, written as text, types as a date: Friday next week the window's Friday, not Monday this week none of its Monday, Friday with no window the next one; each holds a slot on the day and fails one off it")
+    func aWeekday() throws {
+        let zone = TimeZone(identifier: Self.zone)!
+        let calendar = Grounding.calendar(in: zone)
+        func at(_ day: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: 10))! }
+        func slot(_ day: Int) -> Fact.Value { .time(at(day), zone: Self.zone) }
+        func decided(_ written: [WrittenFact], ask: String, today: Int) -> [DecidedFact] {
+            let grounded = Grounding.ground(written, ask: ask, notes: [], today: at(today), calendar: calendar)
+            return Typed.decided(grounded.kept, entries: [], zone: zone).decided.filter { $0.label != "Week" }
+        }
+        let week = { (window: String) in WrittenFact(label: "Week", relation: .within, type: .window, value: window) }
+        // Wednesday the 9th; next week is the 14th to the 20th.
+        let friday = decided([week("2026-12-14 to 2026-12-20"), WrittenFact(label: "Availability", relation: .equal, type: .text, value: "Friday")],
+                             ask: "Book a check-up on Friday next week", today: 9)
+        #expect(friday.map(\.relation) == [.equal] && friday.first?.values == [.held(.date(CalendarDay(year: 2026, month: 12, day: 18)!))])
+        let fridayFact = try #require(friday.first)
+        #expect(Rule.check(fridayFact, against: slot(18)) == .holds && Rule.check(fridayFact, against: slot(17)) == .fails)
+        // Monday the 7th; this week from today is the 7th to the 13th.
+        let notMonday = decided([week("2026-12-07 to 2026-12-13"), WrittenFact(label: "Day", relation: .noneOf, type: .text, value: "Monday")],
+                                ask: "Book a haircut this week, but not Monday", today: 7)
+        #expect(notMonday.map(\.relation) == [.noneOf] && notMonday.first?.values == [.held(.date(CalendarDay(year: 2026, month: 12, day: 7)!))])
+        let notMondayFact = try #require(notMonday.first)
+        #expect(Rule.check(notMondayFact, against: slot(8)) == .holds && Rule.check(notMondayFact, against: slot(7)) == .fails)
+        // No window: the next Friday from Wednesday the 9th, the 11th.
+        let next = decided([WrittenFact(label: "Day", relation: .equal, type: .text, value: "friday")], ask: "Collect the parcel on Friday", today: 9)
+        #expect(next.first?.values == [.held(.date(CalendarDay(year: 2026, month: 12, day: 11)!))])
+        let nextFact = try #require(next.first)
+        #expect(Rule.check(nextFact, against: slot(11)) == .holds && Rule.check(nextFact, against: slot(18)) == .fails)
+        // Three Fridays left this month: one of them. A recurrence, or a time of day with no clock, stays the person's words.
+        let three = decided([week("2026-12-09 to 2026-12-31"), WrittenFact(label: "Day", relation: .equal, type: .text, value: "Friday")], ask: "Any Friday this month", today: 9)
+        #expect(three.first?.relation == .oneOf && three.first?.values.count == 3)
+        let words = decided([WrittenFact(label: "Open day", relation: .equal, type: .text, value: "Saturdays"),
+                             WrittenFact(label: "Drop-off", relation: .equal, type: .text, value: "first thing")], ask: "A vet open Saturdays, drop-off first thing", today: 9)
+        #expect(words.map(\.values) == [[.held(.text("Saturdays"))], [.held(.text("first thing"))]])
+    }
 }

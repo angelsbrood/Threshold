@@ -34,7 +34,8 @@ public enum Grounding {
         public var why: Why
     }
 
-    /// `facts` read and grounded against `ask` and `notes`, `today` in `calendar`'s zone.
+    /// `facts` read and grounded against `ask` and `notes`, `today` in `calendar`'s zone; then a day
+    /// of the week the ask names, written as text, typed as a date (`weekdays`).
     public static func ground(_ facts: [WrittenFact], ask: String, notes: [String], today: Date,
                               calendar: Calendar = Grounding.calendar) -> (kept: [Kept], dropped: [Dropped]) {
         var kept: [Kept] = [], dropped: [Dropped] = []
@@ -56,7 +57,57 @@ public enum Grounding {
                 dropped.append(Dropped(fact: fact, why: .ungrounded))
             }
         }
-        return (kept, dropped)
+        return (weekdays(kept, today: today, calendar: calendar), dropped)
+    }
+
+    /// A day of the week the ask names, written as text, typed as a date (milestone 9, B4; the
+    /// planner, 2026-12-18, after track C's counted 12, where a day written as text could only be
+    /// read by meaning and never proved anything). A grounded text that is only weekday names, the
+    /// date formatter's own full names, becomes the dates with those weekdays within the ask's
+    /// window (the first window of whole days kept), or the next one from today, today counting,
+    /// when none is kept. "is" with one date stays "is", with several becomes "one of"; "one of" and
+    /// "none of" take every such date ("not Monday" is none of the window's Mondays); a limit stays a
+    /// limit only with one date. A text with any other word (a recurrence, "Saturdays"; a time of day
+    /// with no clock), or with no such date in the window, stays text: no hand-written words.
+    static func weekdays(_ kept: [Kept], today: Date, calendar: Calendar) -> [Kept] {
+        let format = DateFormatter()
+        format.calendar = calendar
+        format.locale = Locale(identifier: "en_US")
+        let names = format.weekdaySymbols.map(folded)  // Sunday first, as the calendar's weekday less one
+        let window = kept.lazy.compactMap { kept -> (from: Date, to: Date)? in
+            guard kept.fact.type == .window else { return nil }
+            let ends = kept.fact.value.components(separatedBy: " to ")
+            guard ends.count == 2, let from = date(String(ends[0].prefix(10))).flatMap(calendar.date(from:)),
+                  let to = date(String(ends[1].prefix(10))).flatMap(calendar.date(from:)), from <= to else { return nil }
+            return (from, to)
+        }.first
+        let start = calendar.startOfDay(for: today)
+        let span = window ?? (from: start, to: calendar.date(byAdding: .day, value: 6, to: start)!)
+        return kept.map { kept in
+            guard kept.fact.type == .text else { return kept }
+            let days = kept.fact.value.components(separatedBy: " | ").map { names.firstIndex(of: folded($0)) }
+            guard !days.isEmpty, days.allSatisfy({ $0 != nil }) else { return kept }
+            let wanted = Set(days.compactMap { $0 })
+            var dates: [String] = [], day = span.from
+            while day <= span.to {
+                if wanted.contains(calendar.component(.weekday, from: day) - 1) {
+                    let parts = calendar.dateComponents([.year, .month, .day], from: day)
+                    dates.append(String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!))
+                }
+                day = calendar.date(byAdding: .day, value: 1, to: day)!
+            }
+            guard !dates.isEmpty else { return kept }
+            var typed = kept
+            switch kept.fact.relation {
+            case .equal: typed.fact.relation = dates.count == 1 ? .equal : .oneOf
+            case .oneOf, .noneOf: break
+            case .atMost, .atLeast: guard dates.count == 1 else { return kept }
+            case .within: return kept
+            }
+            typed.fact.type = .date
+            typed.fact.value = dates.joined(separator: " | ")
+            return typed
+        }
     }
 
     /// The action, when every one of its words is the ask's and there are at most five; nil when
