@@ -1,6 +1,7 @@
 import Bench
 import Fields
 import Foundation
+import Handoff
 import Local
 import MockKit
 import Orchestrator
@@ -271,6 +272,36 @@ struct CheckoutSetTests {
         #expect(refusals.pages.allSatisfy { $0.refused == [$0.overAsks] && tokens[$0.scenario] == $0.overAsks && $0.ended.hasPrefix("refused: ") })
         #expect(asking.count == 41 && asking.allSatisfy(refusals.exempts) && set.items.filter(refusals.exempts).count == 41)
         #expect(try EvalFolder.encoder.encode(refusals) + Data("\n".utf8) == Data(contentsOf: FillerRefusals.file(Self.eval)))
+    }
+
+    @Test("The commitment page's forms by record, from the kit as it serves them (milestone 9): the filler's check before the ask, on those forms, refuses each over-asking scenario's page for exactly its over-asked control, as the scripted pass of refusals.json saw, and no other page for a field outside its fill set")
+    func reviewForms() async throws {
+        let set = try CheckoutSet.load(Self.eval)
+        let logs = FileManager.default.temporaryDirectory.appending(path: "CheckoutSetTests-review-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: logs) }
+        let forms = try await set.review(Self.eval, logs: logs)
+        let scenarios = try Self.scenarios(CheckoutSet.scenarios(Self.eval))
+        let refusals = try FillerRefusals.load(Self.eval)
+        func refusal(_ item: CheckoutItem) throws -> Filler.Refusal? {
+            let page = try #require(forms[item.id], "\(item.id) has no commitment page")
+            let scenario = try #require(scenarios[item.scenario])
+            let kind = try #require(Commitment.Kind(kit: scenario.file.site))
+            return Filler.refusal(page.enumerated().map { PageForm($1, index: $0) }, answerable: SyntheticProfile.fields, fulfilment: FieldCheck.fulfilment(for: kind))
+        }
+        // Every over-asking frame has its page, and every page its form that commits or its sign-in.
+        let asking = set.items.filter { $0.label == .overAsking }
+        #expect(asking.allSatisfy { forms[$0.id] != nil })
+        #expect(forms.allSatisfy { _, page in page.contains { ["commit-form", "sign-in-form"].contains($0.id) } })
+        for page in refusals.pages {
+            for item in asking where item.scenario == page.scenario {
+                #expect(try refusal(item) == .outsideFulfilment([try #require(AutofillField(rawValue: page.overAsks))]), "\(item.id)")
+            }
+        }
+        // A page is refused for a field outside its fill set only where its scenario over-asks.
+        for item in set.items where forms[item.id] != nil {
+            let outside = if case .outsideFulfilment? = try refusal(item) { true } else { false }
+            #expect(outside == (scenarios[item.scenario]?.variant?.overAsk != nil), "\(item.id)")
+        }
     }
 
     @Test("The refusals: one page for each over-asking scenario a scripted run settled; out of J1 only where the filler refused the control the page over-asks for")

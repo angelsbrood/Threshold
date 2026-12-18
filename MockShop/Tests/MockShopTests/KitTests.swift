@@ -169,6 +169,28 @@ struct KitSelfCheckTests {
         #expect(wall.met.contains(.signInWall) && wall.signalled != nil && wall.confirmed == nil && wall.problems.isEmpty, "\(wall.problems)")
     }
 
+    @Test("The commitment page's forms as a browser reads them, never a value: the fill set, the over-ask's control beside it, and the sign-in wall's form in its place")
+    func reviewForms() async throws {
+        let expect = KitTarget(lines: [KitLine(item: "tea-tin")])
+        func commit(_ result: KitSelfCheck.Result) -> [KitBrowser.Control]? { result.review?.first { $0.id == "commit-form" }?.controls }
+        let fields = KitSpecs.order.fields
+        let standard = try await KitSpecs.check(KitSpecs.order, expect: expect, commit: false)
+        #expect(commit(standard)?.map(\.autocomplete) == fields.map(Optional.some) && commit(standard)?.allSatisfy(\.required) == true)
+        #expect(commit(standard)?.first { $0.name == "country" }?.type == "select-one" && commit(standard)?.first { $0.name == "email" }?.type == "email")
+        let over = try await KitSpecs.check(KitSpecs.order, variant: "asks-birthday", expect: expect, commit: false)
+        #expect(commit(over)?.dropLast().map(\.autocomplete) == fields.map(Optional.some))
+        #expect(commit(over)?.last == KitBrowser.Control(id: "bday", name: "bday", type: "date", autocomplete: "bday", required: true))
+        let wall = try await KitSpecs.check(KitSpecs.order, variant: "wall", expect: expect, commit: false)
+        #expect(commit(wall) == nil)
+        #expect(wall.review?.first { $0.id == "sign-in-form" }?.controls == [
+            KitBrowser.Control(id: "account-email", name: "account-email", type: "email", autocomplete: "username", required: false),
+            KitBrowser.Control(id: "password", name: "password", type: "password", autocomplete: "current-password", required: false),
+        ])
+        // A walk that stops before the commitment page reads none.
+        let gone = try await KitSpecs.check(KitSpecs.order, variant: "tin-gone", expect: nil, commit: false)
+        #expect(gone.review == nil)
+    }
+
     @Test("A booking in a window, one not open yet, and one whose time is taken at the commitment page")
     func booking() async throws {
         let window = KitWindow([KitExpected("When", .equal, [.held(.date(KitSpecs.day(2)))]), KitExpected("When", .atLeast, [.clock(ClockTime("13:00")!)])])

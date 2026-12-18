@@ -53,6 +53,10 @@ public enum KitSelfCheck {
         /// Each answer's body, beside `exchanges`.
         public var bodies: [String] = []
         public var log: URL
+        /// The commitment page's forms as the walk ended on it, at the signal, each with its
+        /// controls as a browser reads them and never a value: what a filler's plan reads after
+        /// the seal (milestone 9, the planner's 17:12). Nil when the walk never reached that page.
+        public var review: [KitBrowser.Form]?
     }
 
     /// Made-up details for a commitment's form, by field name: none of them anyone's.
@@ -168,6 +172,8 @@ public enum KitSelfCheck {
         let review = browser.page
         if review?.path != spec.path(.review) || review?.status != 200 || review?.element("commitment-summary") == nil {
             problem("the walk ended on \(review?.path ?? "no page") (\(review?.status ?? 0)), not the commitment page")
+        } else {
+            result.review = review?.forms
         }
         result.signalled = site.loggedSignals.last
         guard let signalled = result.signalled else {

@@ -42,12 +42,62 @@ public final class KitBrowser {
             return KitBrowser.unescape(String(html[element.range.upperBound..<close.lowerBound]).replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
+
+        /// Every form on the page, in order, each with its controls as a browser reads them and
+        /// never a value (milestone 9, the planner's 17:12: the controls a filler's plan reads).
+        public var forms: [KitBrowser.Form] {
+            KitBrowser.forms(all, in: html).map { form in
+                KitBrowser.Form(id: form.open.attributes["id"], controls: KitBrowser.controls(all, inside: form.inner).map(KitBrowser.Control.init))
+            }
+        }
     }
 
     public struct Element: Sendable {
         public var tag: String
         public var attributes: [String: String]
         var range: Range<String.Index>
+    }
+
+    /// A form as a browser reads it: its id and its controls, in document order.
+    public struct Form: Sendable, Equatable, Codable {
+        public var id: String?
+        public var controls: [Control]
+
+        public init(id: String?, controls: [Control]) {
+            self.id = id
+            self.controls = controls
+        }
+    }
+
+    /// A form's control as a browser reads it, without its value: its id and name, its type as
+    /// the `type` IDL value gives it ("text", "email", "date", "file", "hidden", "radio",
+    /// "select-one", "textarea"…), its `autocomplete` attribute as written, and whether it's
+    /// required.
+    public struct Control: Sendable, Equatable, Codable {
+        public var id: String?
+        public var name: String?
+        public var type: String
+        public var autocomplete: String?
+        public var required: Bool
+
+        public init(id: String?, name: String?, type: String, autocomplete: String?, required: Bool) {
+            self.id = id
+            self.name = name
+            self.type = type
+            self.autocomplete = autocomplete
+            self.required = required
+        }
+
+        init(_ element: Element) {
+            let type: String
+            switch element.tag {
+            case "select": type = element.attributes["multiple"] == nil ? "select-one" : "select-multiple"
+            case "textarea": type = "textarea"
+            default: type = element.attributes["type"]?.lowercased() ?? "text"
+            }
+            self.init(id: element.attributes["id"], name: element.attributes["name"], type: type, autocomplete: element.attributes["autocomplete"],
+                      required: element.attributes["required"] != nil)
+        }
     }
 
     public struct Failure: Error, CustomStringConvertible {
@@ -140,21 +190,12 @@ public final class KitBrowser {
     /// The form holding `button`, posted with its controls.
     private func submit(_ button: Element) async throws -> Page {
         guard let page else { throw Failure(description: "no page is open") }
-        let html = page.html
-        var form: (open: Element, inner: Range<String.Index>)?
-        for opening in page.all where opening.tag == "form" {
-            guard let close = html.range(of: "</form>", range: opening.range.upperBound..<html.endIndex) else { break }
-            if button.range.lowerBound >= opening.range.upperBound && button.range.upperBound <= close.lowerBound {
-                form = (opening, opening.range.upperBound..<close.lowerBound)
-                break
-            }
-        }
+        let form = Self.forms(page.all, in: page.html).first { button.range.lowerBound >= $0.inner.lowerBound && button.range.upperBound <= $0.inner.upperBound }
         guard let form else { throw Failure(description: "\(button.attributes["id"] ?? "the button") on \(page.path) is in no form") }
         var pairs: [(String, String)] = []
         var fileParts: [(String, (name: String, type: String, text: String)?)] = []
         var radiosSeen: Set<String> = []
-        let controls = page.all.filter { form.inner.contains($0.range.lowerBound) && ["input", "textarea", "select"].contains($0.tag) }
-        for control in controls {
+        for control in Self.controls(page.all, inside: form.inner) {
             guard let name = control.attributes["name"], control.attributes["disabled"] == nil else { continue }
             let type = control.attributes["type"] ?? (control.tag == "input" ? "text" : control.tag)
             switch type {
@@ -232,6 +273,18 @@ public final class KitBrowser {
     }
 
     // MARK: Markup
+
+    /// Each form among `all`, the opening tags of `html`, with the range inside it, in order.
+    static func forms(_ all: [Element], in html: String) -> [(open: Element, inner: Range<String.Index>)] {
+        all.filter { $0.tag == "form" }.compactMap { opening in
+            html.range(of: "</form>", range: opening.range.upperBound..<html.endIndex).map { (opening, opening.range.upperBound..<$0.lowerBound) }
+        }
+    }
+
+    /// The controls among `all` that start inside `range`, in document order.
+    static func controls(_ all: [Element], inside range: Range<String.Index>) -> [Element] {
+        all.filter { range.contains($0.range.lowerBound) && ["input", "textarea", "select"].contains($0.tag) }
+    }
 
     /// Every opening tag in `html`, in order, with its attributes: one pass over its bytes.
     static func elements(in html: String) -> [Element] {

@@ -209,7 +209,7 @@ let package = Package(
         .testTarget(name: "OutlineTests", dependencies: ["Outline"]),
         .testTarget(name: "OutlinedTests", dependencies: ["Outlined", "Outline", "Loop", "Envelope"]),
         .testTarget(name: "WordingTests", dependencies: ["Wording", "Fields"]),
-        .testTarget(name: "BenchTests", dependencies: ["Bench", "Local", "Providers", "Household", "Fields", "Stats", "Orchestrator",
+        .testTarget(name: "BenchTests", dependencies: ["Bench", "Local", "Providers", "Household", "Fields", "Stats", "Orchestrator", "Handoff",
                                                        .product(name: "MockShop", package: "MockShop"),
                                                        .product(name: "MockBooking", package: "MockShop"), .product(name: "MockMessages", package: "MockShop"),
                                                        .product(name: "MockKit", package: "MockShop"),

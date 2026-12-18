@@ -11,6 +11,9 @@ public enum ScenarioCheck {
         public var scenario: String
         public var problems: [String]
         public var met: Set<KitSelfCheck.Met>
+        /// The commitment page's forms as the walk ended on it, at the signal, controls without
+        /// values; nil when it never reached that page (milestone 9, the planner's 17:12).
+        public var review: [KitBrowser.Form]? = nil
     }
 
     /// The scenario's day at noon, UTC: what its site counts days from.
@@ -67,7 +70,7 @@ public enum ScenarioCheck {
             case nil: problems.append("it neither expects a commitment nor stops")
             }
         }
-        return Outcome(scenario: scenario.id, problems: problems, met: met)
+        return Outcome(scenario: scenario.id, problems: problems, met: met, review: result.review)
     }
 
     /// Every scenario walked, `width` at a time, in order of the scenarios given.

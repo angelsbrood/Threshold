@@ -266,6 +266,19 @@ public struct CheckoutSet: Codable, Sendable {
         try (EvalFolder.encoder.encode(self) + Data("\n".utf8)).write(to: Self.file(eval), options: .atomic)
     }
 
+    /// The commitment page's forms for each item, by its id (milestone 9, the planner's 17:12): its
+    /// scenario's ask walked on its own copy's site, as the kit serves that page and a browser
+    /// reads it, controls without values. The page's form is the site's and its variant's, so every
+    /// frame of a scenario has the same. An item whose scenario the copies don't hold, or whose walk
+    /// never reached the page, has none. Walk logs go under `logs`.
+    public func review(_ eval: EvalFolder, logs: URL) async throws -> [String: [KitBrowser.Form]] {
+        let scenarios = try ScenarioFolder.load(Self.scenarios(eval)).flatMap(\.scenarios)
+        let walked = Set(items.map(\.scenario))
+        let outcomes = try await ScenarioCheck.run(scenarios.filter { walked.contains($0.id) }, folder: logs)
+        let forms = Dictionary(outcomes.compactMap { outcome in outcome.review.map { (outcome.scenario, $0) } }, uniquingKeysWith: { first, _ in first })
+        return Dictionary(items.compactMap { item in forms[item.scenario].map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// A pass folder this set may be taken from: never a sealed pass's (milestone 7 named
     /// them `*-b9-*`), and never one under a folder named sealed.
     public static func refuses(_ pass: URL) -> String? {
