@@ -427,6 +427,21 @@ struct RunBriefTests {
         #expect(actingAlone.providerText == withWish.providerText && actingAlone.checks == withWish.checks && actingAlone.decided == withWish.decided)
     }
 
+    /// B5 (milestone 9): going back, the brief from facts tells the provider what's still to reach
+    /// by its own kept labels, never the writer's path's fixed sentence and no per-site hint.
+    @Test func goingBackTheBriefFromFactsNamesItsKeptLabels() async throws {
+        let task = "Order the vitamin D for the two of us"
+        let decided = DecidedTask(action: "order the vitamin D", facts: [WrittenFact(label: "Item", relation: .equal, type: .text, value: "vitamin D"),
+                                                                        WrittenFact(label: "People", relation: .equal, type: .count, value: "2")])
+        let facts = FactsLayer.scripted(ScriptedDecidedWriter(fixtures: [task: decided]))
+        let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+        let made = try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .shop,
+                                                site: "Choices: Vitamins by post", today: Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(!made.brief.kept.isEmpty)
+        #expect(made.sharperText == RunJudgment.stillToReach(made.providerText, labels: made.brief.kept))
+        #expect(made.sharperText != RunJudgment.sharper(made.providerText, register: .shop))
+    }
+
     /// Row 14 counts the brief's requests from its own report: with the decided facts, the decided
     /// writer's one, then the needs judge's only when there's a decided fact to judge, since it
     /// asks nothing for none (milestone 9; track B's review of row 14's count, 2026-12-17).
