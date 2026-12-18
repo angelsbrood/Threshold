@@ -166,6 +166,13 @@ struct OutlineScreenTests {
         await #expect(throws: Door.ActionError("the click landed on a button, which Threshold handles: click the link chosen to go on, at \(link.x), \(link.y)")) {
             try await screen.act(.click(x: button.x, y: button.y, button: .left, count: 1))
         }
+        // A click on nothing points there too (the planner's (i), 2026-12-17: Inkling clicked
+        // empty space on chipstead's, fernhollow's and brightnest's pages); with nothing chosen,
+        // the bare refusal (`refusals`).
+        let heading = try Self.point(screen, 0)
+        await #expect(throws: Door.ActionError("there's nothing there to click: click the link chosen to go on, at \(link.x), \(link.y)")) {
+            try await screen.act(.click(x: heading.x, y: heading.y, button: .left, count: 1))
+        }
         #expect(site.calls.isEmpty)
         try await screen.act(.click(x: link.x, y: link.y, button: .left, count: 1))
         #expect(site.calls == ["click 2"] && site.path == "/review")

@@ -44,6 +44,10 @@ public final class OutlineHandlers {
         /// A group of options the agent can read, found only for the offered options' check
         /// (milestone 9, C3): marked when exactly one holds what was decided, else the agent's.
         public var readable = false
+        /// A lone link, in no group of two or more, found only for the offered options' check
+        /// (milestone 9, C3; the planner's (i), 2026-12-17): a group of one, marked only on a code
+        /// proof, else left as it was.
+        public var lone = false
     }
 
     /// One firing, as the outline's log keeps it: counts and kinds, never a string.
@@ -255,6 +259,8 @@ public final class OutlineHandlers {
     private var restatedKeys: Set<String> = []
     private var pages = 0
     private var lastPath: String?
+    /// The paths of the pages the run has been on: a lone link to one is never marked.
+    private var visited: Set<String> = []
     /// What's been decided, by page, kind and first element, so a page read again isn't asked
     /// again: an option's index, or a field filled.
     private var decided: [String: Pick] = [:]
@@ -362,6 +368,14 @@ public final class OutlineHandlers {
                 take(.choice, holder, options: options, readable: true)
             }
         }
+        // A lone link, in no group or alone in its own (milestone 9, C3; the planner's (i),
+        // 2026-12-17): the check may prove it as a group of one, so it's found only with the check.
+        if deciders.offered != nil {
+            for index in elements.indices where !taken.contains(index) && elements[index].kind == .link && elements[index].structure.target != nil {
+                found.append(Found(kind: .choice, elements: [], options: [index], readable: true, lone: true))
+                taken.insert(index)
+            }
+        }
         // A number field the agent can't read is a count's.
         for index in fields where !taken.contains(index) && elements[index].kind == .field(.number) && !readable(elements[index].text) {
             take(.count, [index])
@@ -398,13 +412,19 @@ public final class OutlineHandlers {
     /// and returns the page read again with the handlers' marks, for the builder.
     public func run(on page: PageRead, site: any OutlineSite) async throws -> PageRead {
         if page.path != lastPath { (pages, lastPath) = (pages + 1, page.path) }
+        visited.insert(page.path)
         let found = try find(page)
         guard !found.isEmpty || !checkedValues.isEmpty else { return page }
         var changed = false
         var signedIn = false
         var marks: [Int: PageElement.Handling] = [:]
+        var lone: [(key: String, item: Found)] = []
         for item in found {
             let key = "\(page.path)#\(item.kind.rawValue)#\((item.elements + item.options).min() ?? 0)"
+            if item.lone {
+                lone.append((key, item))
+                continue
+            }
             switch item.kind {
             case .note, .attachment, .details:
                 for index in item.elements { marks[index] = .filledByThreshold }
@@ -527,6 +547,7 @@ public final class OutlineHandlers {
                 for index in item.elements { marks[index] = .handledElsewhere }
             }
         }
+        try await markLone(lone, on: page, marks: &marks)
         // Signed in, the site goes on to its next page: its handlers run there, and it's what
         // the agent first sees. The same page back (a refused sign-in) isn't asked again.
         if signedIn {
@@ -555,6 +576,45 @@ public final class OutlineHandlers {
         }
         for (index, mark) in marks where marked.elements.indices.contains(index) { marked.elements[index].handled = mark }
         return marked
+    }
+
+    /// Lone links (milestone 9, C3; the planner's (i), 2026-12-17): each a group of one for the
+    /// offered options' check, when it leads to a page the run hasn't been on, so never back the
+    /// way it came (a list's link back to its item, a time's link to other times). Marked chosen
+    /// only when code proves it, it's the page's only one proven, and nothing else on the page is
+    /// chosen to go on. Anything else leaves it as it was, the agent's: never a stop, never the
+    /// chooser, and no other link marked.
+    private func markLone(_ lone: [(key: String, item: Found)], on page: PageRead, marks: inout [Int: PageElement.Handling]) async throws {
+        guard !lone.isEmpty else { return }
+        let goingOn = marks.contains { index, mark in
+            Self.isChosen(mark) && (page.elements[index].kind == .link || page.elements[index].kind == .button)
+        }
+        guard !goingOn else { return }
+        var proven: [(key: String, item: Found)] = []
+        for (key, item) in lone where decided[key] == nil && !leftToAgent.contains(key) {
+            let index = item.options[0]
+            let element = page.elements[index]
+            guard let target = element.structure.target, !visited.contains(Self.path(target, on: page)) else { continue }
+            let choice = Choice(kind: .choice, options: [element.text], whens: [element.structure.when], heading: Self.heading(above: index, in: page), targets: [target])
+            if case .one(0)? = try await deciders.offered?(choice) { proven.append((key, item)) } else { leftToAgent.insert(key) }
+        }
+        if proven.count == 1 {
+            decided[proven[0].key] = Pick(index: 0, by: .code, rule: .holds)
+            log(proven[0].item, by: .code, rule: .holds, .draft)
+        } else {
+            for (key, _) in proven { leftToAgent.insert(key) }
+        }
+        for (key, item) in lone where decided[key] != nil { marks[item.options[0]] = .chosenByThreshold }
+    }
+
+    static func isChosen(_ mark: PageElement.Handling) -> Bool {
+        mark == .chosenByThreshold || mark == .chosenByYou
+    }
+
+    /// A link's target as a path on the page's own site: what tells a page the run has been on.
+    static func path(_ target: String, on page: PageRead) -> String {
+        guard let base = URL(string: page.origin + page.path), let url = URL(string: target, relativeTo: base) else { return target }
+        return url.path.isEmpty ? "/" : url.path
     }
 
     private func log(_ item: Found, by: Decider, rule: Pick.Rule? = nil, _ disclosure: Disclosure) {

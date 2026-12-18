@@ -105,7 +105,11 @@ public final class OutlineScreen: Screen {
             case .click(let x, let y, let button, let count):
                 guard button == .left, count == 1 else { throw Door.ActionError("Threshold's outline takes single left clicks only") }
                 guard let element = OutlineLayout.hit(outline, x: x, y: y), let index = handles[element.id] else {
-                    throw Door.ActionError("there's nothing there to click")
+                    // A click on nothing, and where the element chosen on the page is, as for a click
+                    // on a handled one (milestone 9, C3; the planner's (i), 2026-12-17).
+                    let refusal = "there's nothing there to click"
+                    guard let pointer = try pointToChosen() else { throw Door.ActionError(refusal) }
+                    throw Door.ActionError(refusal + ": " + pointer)
                 }
                 row = OutlineLayout.rows(outline).firstIndex { $0.element.id == element.id }
                 try clickable(read?.elements[index])
