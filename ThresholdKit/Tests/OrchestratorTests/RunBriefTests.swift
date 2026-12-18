@@ -443,4 +443,33 @@ struct RunBriefTests {
         let none = try await made([])
         #expect(none.decided.isEmpty && none.factsDecided && none.requests == 1)
     }
+
+    /// Judges each fact needed or not by its label, as fixed.
+    struct NeedsByLabel: FactNeeds {
+        let unneeded: Set<String>
+        var name: String { "by label" }
+        func needs(_ facts: [DecidedFact], site: String?, entered: [String]) async throws -> [Double] { facts.map { unneeded.contains($0.label) ? 0 : 1 } }
+    }
+
+    @Test("A refused brief from facts names, by label and type, the left-out fact it held and the line holding it: the task line, or a needed fact's")
+    func aRefusedBriefNamesTheLeftOutFactItHeld() async throws {
+        let task = "Put Rowan down for the beginners' pottery course"
+        let written = [WrittenFact(label: "Recipient", relation: .equal, type: .party, value: "Rowan"),
+                       WrittenFact(label: "Course", relation: .equal, type: .text, value: "beginners' pottery course"),
+                       WrittenFact(label: "Class", relation: .equal, type: .text, value: "pottery course")]
+        func made(unneeded: Set<String>) async throws -> RunBrief {
+            let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "put Rowan down", facts: written)]),
+                                   chooser: ScriptedOptionChooser(), needs: NeedsByLabel(unneeded: unneeded), pairer: ScriptedPairer())
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+            return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .shop,
+                                                site: nil, today: Date(timeIntervalSince1970: 1_800_000_000))
+        }
+        let byAction = try await made(unneeded: ["Recipient"])
+        #expect(byAction.refusal == .holdsLeftOut(1) && byAction.leftOutHeld == ["Recipient (party), in the task line"])
+        let byFact = try await made(unneeded: ["Class"])
+        #expect(byFact.refusal == .holdsLeftOut(1) && byFact.leftOutHeld == ["Class (text), in Course's line"])
+        let none = try await made(unneeded: [])
+        #expect(none.refusal == nil && none.leftOutHeld.isEmpty)
+        #expect(!byAction.leftOutHeld.joined().contains("Rowan"), "labels and types alone, never a value")
+    }
 }

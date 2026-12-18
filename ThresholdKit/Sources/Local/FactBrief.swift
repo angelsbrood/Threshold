@@ -102,7 +102,7 @@ extension Spec {
 
 extension DecidedFact.Value {
     /// The words a held value says, for the screen and the rule's text; a time of day says none.
-    var words: String? {
+    public var words: String? {
         if case .held(let value) = self { value.words } else { nil }
     }
 }

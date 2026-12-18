@@ -244,6 +244,32 @@ struct RunBrief {
         return nil
     }
 
+    /// With the brief from facts, each left-out fact whose words the brief holds, as the check finds
+    /// them, by label and type, and the lines holding them: the task line, the site line, or a
+    /// needed fact's, by its label. Labels and types alone, never a value: the run's record of why
+    /// a brief was refused (the planner, 2026-12-17). Empty for any other brief.
+    var leftOutHeld: [String] {
+        guard fromFacts else { return [] }
+        let forms = checks.contains(.leftOutForms)
+        func holds(_ word: String, _ text: String) -> Bool { forms ? Phrase.forms(word, in: text) : Phrase.words(word, in: text) }
+        let lines = brief.text.components(separatedBy: "\n")
+        let neededLines = needed.sorted().map { (label: decided[$0].label, line: FactLines.line(decided[$0])) }
+        return decided.indices.filter { !needed.contains($0) }.compactMap { index in
+            let fact = decided[index]
+            let held = fact.values.compactMap(\.words).compactMap(Phrase.detail).filter { holds($0, brief.text) }
+            guard !held.isEmpty else { return nil }
+            var where_: [String] = []
+            for word in held {
+                if lines.contains(where: { $0.hasPrefix("Task: ") && holds(word, $0) }) { where_.append("the task line") }
+                if lines.contains(where: { $0.hasPrefix("The site: ") && holds(word, $0) }) { where_.append("the site line") }
+                where_ += neededLines.filter { holds(word, $0.line) }.map { "\($0.label)'s line" }
+            }
+            let places = where_.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            let types = Set(fact.values.map(\.key)).sorted().joined(separator: "+")
+            return "\(fact.label) (\(types)), in \(places.isEmpty ? "another line" : places.joined(separator: " and "))"
+        }
+    }
+
     /// The details the brief left out, trimmed: all of them, for the brief's own check. The
     /// screens look for those Threshold's own words don't hold (`RunScreen`).
     var screen: [String] { brief.dropped.compactMap(Phrase.detail) }
