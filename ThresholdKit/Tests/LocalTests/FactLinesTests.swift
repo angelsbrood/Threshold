@@ -33,6 +33,8 @@ struct FactLinesTests {
         #expect(Self.line("Stay", .within, [.window(from: Self.at("2026-12-17T15:00:00"), to: Self.at("2026-12-18T11:00:00"), zone: Self.zone)])
                 == "Stay: between 15:00 on Thursday 17 December and 11:00 on Friday 18 December")
         #expect(Self.line("Size", .oneOf, [.option("S"), .option("M"), .option("L")]) == "Size: S, M or L")
+        #expect(Self.line("Colour", .noneOf, [.option("yellow")]) == "Colour: not yellow", "what the person rules out (milestone 9)")
+        #expect(Self.line("Colour", .noneOf, [.option("yellow"), .option("red")]) == "Colour: not yellow or red")
         #expect(Self.line("Length", .equal, [.duration(seconds: 5400)]) == "Length: 90 minutes")
         #expect(Self.line("Length", .equal, [.duration(seconds: 7200)]) == "Length: 2 hours")
         #expect(Self.line("  Gift   wrap ", .equal, [.yesNo(true)]) == "Gift wrap: yes")

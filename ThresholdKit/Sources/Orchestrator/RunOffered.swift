@@ -68,11 +68,14 @@ final class OfferedCheck {
         }
         var byMeaning = outcomes.map { $0.map { _ in false } }
         if !differing.isEmpty {
+            // An exclusion is asked whether the offered value is one of the excluded, and holds only
+            // below the line, as the rule reads it at the signal (milestone 9, `RuleCheck.judgedAs`).
             let same = try await pairer.same(differing.map { at in
-                (decided: decided[pairs[at.pair].decided], held: facts[at.option].first { $0.label == pairs[at.pair].label }!)
+                (decided: RuleCheck.judgedAs(decided[pairs[at.pair].decided]), held: facts[at.option].first { $0.label == pairs[at.pair].label }!)
             })
             for ((option, pair), score) in zip(differing, same) {
-                outcomes[option][pair] = score > RuleCheck.pairLine ? .holds : .fails
+                let excludes = decided[pairs[pair].decided].relation == .noneOf
+                outcomes[option][pair] = RuleCheck.standsByMeaning(excludes: excludes, same: score) ? .holds : .fails
                 byMeaning[option][pair] = true
             }
         }

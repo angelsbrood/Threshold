@@ -204,4 +204,84 @@ struct RuleCheckTests {
         #expect(again.pairs[0].outcome == .fails && again.pairs[0].same == nil)
         #expect(again.failure == .decided(index: 0, label: "Lot", relation: .equal, paired: true))
     }
+
+    /// What the person rules out (milestone 9; the planner, 2026-12-17): an exclusion has a form
+    /// of its own, `noneOf`, checked by code on typed values, and never sits in a label.
+    static let excluded = DecidedFact("Fragrance", .noneOf, [.option("rose")], source: .ask)
+    static func page(_ fragrance: String) -> [Fact] {
+        [Fact("Item", .text("Hand cream"), origin: .chosen, group: 1), Fact("Fragrance", .option(fragrance), origin: .chosen, group: 1),
+         Fact("Quantity", .count(1), origin: .chosen, group: 1)]
+    }
+
+    @Test("A page holding Rose stops on none of rose, by code: it pairs with the held fragrance and fails")
+    func roseStopsNoneOfRose() async throws {
+        let check = try await RuleCheck.check([Self.excluded], needed: [0], held: Self.page("Rose"), pairer: ScriptedPairer())
+        #expect(check.pairs[0].held == 1 && check.pairs[0].outcome == .fails && check.pairs[0].excludes)
+        #expect(check.failure == .decided(index: 0, label: "Fragrance", relation: .noneOf, paired: true))
+    }
+
+    @Test("A page holding Lavender holds none of rose")
+    func lavenderHoldsNoneOfRose() async throws {
+        let check = try await RuleCheck.check([Self.excluded], needed: [0], held: Self.page("Lavender"), pairer: ScriptedPairer())
+        #expect(check.pairs[0].outcome == .holds && check.holds)
+    }
+
+    @Test("The shape of a note's chosen and ruled-out fragrance, as typed from what the writer wrote: Lavender holds both, Rose stops")
+    func chosenAndRuledOutFragrance() async throws {
+        let written = [Grounding.Kept(fact: WrittenFact(label: "Item", relation: .equal, type: .text, value: "hand cream"), note: nil),
+                       Grounding.Kept(fact: WrittenFact(label: "Fragrance", relation: .equal, type: .option, value: "lavender", source: "note 1"), note: 0),
+                       Grounding.Kept(fact: WrittenFact(label: "Fragrance", relation: .noneOf, type: .option, value: "rose", source: "note 1"), note: 0)]
+        let decided = Typed.decided(written, entries: [UUID()], zone: TimeZone(identifier: Self.zone)!, options: ["Lavender", "Rose", "Unscented"]).decided
+        #expect(decided.map(\.relation) == [.equal, .equal, .noneOf])
+        let lavender = try await RuleCheck.check(decided, needed: [0, 1, 2], held: Self.page("Lavender"), pairer: ScriptedPairer())
+        #expect(lavender.holds && lavender.pairs.map(\.held) == [0, 1, 1])
+        let rose = try await RuleCheck.check(decided, needed: [0, 1, 2], held: Self.page("Rose"), pairer: ScriptedPairer())
+        #expect(!rose.holds)
+    }
+
+    /// Records what the judgment of meaning was asked, and answers with a fixed score.
+    final class Asked: Pairer, @unchecked Sendable {
+        let score: Double
+        var asked: [DecidedFact] = []
+        init(_ score: Double) { self.score = score }
+        var name: String { "asked" }
+        func pair(_ decided: [DecidedFact], held: [Fact]) async throws -> [[Double]] { try await ScriptedPairer().pair(decided, held: held) }
+        func same(_ pairs: [(decided: DecidedFact, held: Fact)]) async throws -> [Double] {
+            asked += pairs.map(\.decided)
+            return pairs.map { _ in score }
+        }
+    }
+
+    @Test("An exclusion meaning decides: the judgment is asked whether the held value is one of the excluded, and the exclusion holds only below the line; read again, it keeps its reading")
+    func anExclusionByMeaning() async throws {
+        let excluded = DecidedFact("Fragrance", .noneOf, [.text("rose")], source: .ask)
+        let held = [Fact("Fragrance", .text("Rose-scented"), origin: .chosen, group: 1)]
+        for score in [0.9, 0.5, 0.2] {
+            let asked = Asked(score)
+            let check = try await RuleCheck.check([excluded], needed: [0], held: held, pairer: asked)
+            #expect(check.pairs[0].outcome == .textDiffers && check.pairs[0].same == score && check.pairs[0].excludes)
+            #expect(check.holds == (score < RuleCheck.pairLine), "it holds only when judged not one of them; at the line it fails closed")
+            #expect(asked.asked.map(\.relation) == [.oneOf] && asked.asked.map(\.values) == [excluded.values], "asked in the positive form")
+            let again = RuleCheck.rescored(check, decided: [excluded], held: held)
+            #expect(again.holds == check.holds && again.pairs[0].same == score)
+            // The same record read as an inclusion: the judgment was asked the other way, so it doesn't stand.
+            let flipped = RuleCheck.rescored(check, decided: [DecidedFact("Fragrance", .equal, [.text("rose")], source: .ask)], held: held)
+            #expect(flipped.pairs[0].same == nil && !flipped.holds)
+        }
+        let encoded = try JSONEncoder().encode(try await RuleCheck.check([excluded], needed: [0], held: held, pairer: Asked(0.2)))
+        #expect(try JSONDecoder().decode(RuleCheck.self, from: encoded).pairs[0].excludes)
+        #expect(!String(decoding: try JSONEncoder().encode(try await Self.check(Self.right)), as: UTF8.self).contains("excludes"), "no key without an exclusion")
+    }
+
+    @Test("A span of months, written as the form names it (a quantity), is typed and checked by code against a span the site holds in months: the same holds, another fails")
+    func aSpanOfMonths() async throws {
+        let written = [Grounding.Kept(fact: WrittenFact(label: "Freeze length", relation: .equal, type: .quantity, value: "2 months"), note: nil)]
+        let decided = Typed.decided(written, entries: [], zone: TimeZone(identifier: Self.zone)!).decided
+        #expect(decided.map(\.values) == [[.held(.quantity(2, unit: "months"))]])
+        for (held, holds) in [(2, true), (3, false)] {
+            let page = [Fact("Freeze length", .quantity(Decimal(held), unit: "months"), origin: .entered, group: 1)]  // the stand-in pairs by label
+            let check = try await RuleCheck.check(decided, needed: [0], held: page, pairer: ScriptedPairer())
+            #expect(check.pairs[0].held == 0 && check.holds == holds)
+        }
+    }
 }

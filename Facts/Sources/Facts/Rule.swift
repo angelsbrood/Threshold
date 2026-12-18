@@ -12,7 +12,10 @@ import Foundation
 /// is judged by meaning there too, when the pairing offers it that text (`RuleCheck`: only a fact
 /// the site's record has no typed place for, the planner's fix to (2)). A day or a time of day
 /// decided against a time held reads it in the held fact's own zone, and a held window stands as
-/// its start. Nothing here is per kind or per site: the comparisons are the types'.
+/// its start. An exclusion (`noneOf`, the planner's of 2026-12-17) is one of's mirror: it holds
+/// when the held value is none of its values, by code on typed values; where only meaning can
+/// tell, the judgment is asked whether the held value is one of them, and the exclusion holds only
+/// below the line (`RuleCheck`). Nothing here is per kind or per site: the comparisons are the types'.
 public enum Rule {
     public enum Outcome: String, Sendable, Codable, Equatable {
         /// The held value meets the relation.
@@ -54,6 +57,14 @@ public enum Rule {
             if outcomes.contains(.holds) { return .holds }
             if outcomes.contains(.textDiffers) { return .textDiffers }
             return outcomes.allSatisfy { $0 == .incomparable } ? .incomparable : .fails
+        case .noneOf:
+            // The mirror of one of: a held value equal to any value fails; one the code can't tell
+            // from a value in words is for the judgment of meaning, read the other way round
+            // (`RuleCheck`); one it can't compare with a value fails closed, as incomparable.
+            let outcomes = decided.values.map { value in stands(held, to: value).map { $0 == .orderedSame ? Outcome.holds : .fails } ?? text(value, held) }
+            if outcomes.contains(.holds) { return .fails }
+            if outcomes.contains(.textDiffers) { return .textDiffers }
+            return outcomes.contains(.incomparable) ? .incomparable : .holds
         }
     }
 

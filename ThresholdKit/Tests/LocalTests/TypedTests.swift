@@ -98,4 +98,17 @@ struct TypedTests {
         #expect(Typed.decided([Self.kept(.option, "Large")], entries: [], zone: Self.zone, options: []).decided.first?.values == [.held(.text("Large"))],
                 "a site with no options of its own")
     }
+
+    /// What the person rules out (milestone 9; the planner, 2026-12-17): a written "none of" is a
+    /// decided `noneOf`, its values split as one of's, typed by the same rules (an option outside
+    /// the site's words is the person's words), and never folded into another relation.
+    @Test func aWrittenNoneOfIsDecidedNoneOf() {
+        let kept = [Self.kept(.option, "rose", .noneOf, label: "Fragrance"), Self.kept(.option, "rose | jasmine", .noneOf, label: "Fragrance"),
+                    Self.kept(.option, "musk", .noneOf, label: "Fragrance"), Self.kept(.count, "2", .noneOf, label: "Seats")]
+        let typed = Typed.decided(kept, entries: [], zone: Self.zone, options: ["Rose", "Jasmine", "Lavender"])
+        #expect(typed.unplaced.isEmpty && typed.decided.allSatisfy { $0.relation == .noneOf && $0.problem == nil })
+        #expect(typed.decided.map(\.values) == [[.held(.option("rose"))], [.held(.option("rose")), .held(.option("jasmine"))], [.held(.text("musk"))], [.held(.count(2))]])
+        #expect(typed.optionsAsText == 1)
+        #expect(WrittenFact.Relation(rawValue: "none of") == .noneOf && WrittenFact.Relation.allCases.contains(.noneOf), "in the writer's closed set")
+    }
 }

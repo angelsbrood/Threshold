@@ -48,9 +48,9 @@ public enum Typed {
         return facts
     }
 
-    /// A written fact's values: each of a one-of's, or its one.
+    /// A written fact's values: each of a one-of's or a none-of's, or its one.
     static func optionValues(_ fact: WrittenFact) -> [String] {
-        fact.relation == .oneOf ? fact.value.components(separatedBy: " | ") : [fact.value]
+        [.oneOf, .noneOf].contains(fact.relation) ? fact.value.components(separatedBy: " | ") : [fact.value]
     }
 
     /// One fact's relation and values, or nil when they can't be read.
@@ -61,6 +61,7 @@ public enum Typed {
         case .atLeast: .atLeast
         case .within: .within
         case .oneOf: .oneOf
+        case .noneOf: .noneOf
         }
         if fact.type == .window {
             let ends = fact.value.components(separatedBy: " to ")

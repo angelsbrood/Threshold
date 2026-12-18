@@ -128,6 +128,20 @@ struct RuleTests {
         #expect(Self.check(.oneOf, [Self.day(17), Self.day(18)], Self.time("2026-12-18T10:00:00")) == .holds)
     }
 
+    @Test("None of, one of's mirror: a held value equal to any value fails, one that is none of them holds; a text off by more than folding goes to the judgment of meaning; one it can't compare fails closed")
+    func noneOf() {
+        #expect(Self.check(.noneOf, [.option("rose")], .option("Rose")) == .fails, "the excluded option, by code, folded")
+        #expect(Self.check(.noneOf, [.option("rose")], .option("Lavender")) == .holds)
+        #expect(Self.check(.noneOf, [.option("rose"), .option("jasmine")], .option("Jasmine")) == .fails)
+        #expect(Self.check(.noneOf, [.count(2)], .count(3)) == .holds)
+        #expect(Self.check(.noneOf, [Self.day(18)], Self.time("2026-12-18T10:00:00")) == .fails, "a day against a time's own day")
+        #expect(Self.check(.noneOf, [.text("rose")], .text("Rose-scented hand cream")) == .textDiffers)
+        #expect(Self.check(.noneOf, [.count(2)], Self.day(18)) == .incomparable)
+        #expect(Self.check(.noneOf, [.count(2), Self.day(18)], .count(3)) == .incomparable, "values of two types aren't well formed")
+        #expect(DecidedFact("x", .noneOf, [], source: .ask).problem == "none of takes one value or more")
+        #expect(DecidedFact.Relation.noneOf.symbol == "none of")
+    }
+
     @Test("A decided fact or held value that isn't well formed can't be checked")
     func malformed() {
         #expect(Rule.check(DecidedFact("x", .atMost, [.text("cheap")], source: .ask), against: .text("cheap")) == .incomparable)

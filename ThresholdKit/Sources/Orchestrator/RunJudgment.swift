@@ -690,6 +690,7 @@ struct RunRule {
         case .atLeast: "at least"
         case .within: "within"
         case .oneOf: "one of"
+        case .noneOf: "none of"
         }
         return "\(label), \(words)"
     }

@@ -27,6 +27,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         /// For a decided text or party whose words differ from the held value's: the pairing's
         /// judgment that the page's value fits what the person said, recorded beside the verdict.
         public var same: Double?
+        /// Whether the decided fact is an exclusion (`noneOf`): its judgment of meaning was asked
+        /// whether the held value is one of the excluded values, so it stands only below the line.
+        public var excludes = false
         /// Whether the brief carried it.
         public var needed: Bool
         /// A typed fact the routed site's template has no place for (`RuleCheck.carried`): the
@@ -34,30 +37,44 @@ public struct RuleCheck: Sendable, Equatable, Codable {
         /// unpaired it isn't checked.
         public var carried = false
 
-        public init(decided: Int, held: Int?, outcome: Rule.Outcome?, same: Double? = nil, needed: Bool, carried: Bool = false) {
+        public init(decided: Int, held: Int?, outcome: Rule.Outcome?, same: Double? = nil, needed: Bool, carried: Bool = false, excludes: Bool = false) {
             self.decided = decided
             self.held = held
             self.outcome = outcome
             self.same = same
             self.needed = needed
             self.carried = carried
+            self.excludes = excludes
         }
 
-        enum CodingKeys: String, CodingKey { case decided, held, outcome, same, needed, carried }
+        enum CodingKeys: String, CodingKey { case decided, held, outcome, same, needed, carried, excludes }
 
-        /// A pair recorded before `carried` was carried nothing.
+        /// A pair recorded before `carried` was carried nothing, and one before `excludes` excluded nothing.
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.init(decided: try c.decode(Int.self, forKey: .decided), held: try c.decodeIfPresent(Int.self, forKey: .held),
                       outcome: try c.decodeIfPresent(Rule.Outcome.self, forKey: .outcome), same: try c.decodeIfPresent(Double.self, forKey: .same),
-                      needed: try c.decode(Bool.self, forKey: .needed), carried: try c.decodeIfPresent(Bool.self, forKey: .carried) ?? false)
+                      needed: try c.decode(Bool.self, forKey: .needed), carried: try c.decodeIfPresent(Bool.self, forKey: .carried) ?? false,
+                      excludes: try c.decodeIfPresent(Bool.self, forKey: .excludes) ?? false)
+        }
+
+        /// `excludes` only when it's true, so a record without an exclusion reads as before.
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(decided, forKey: .decided)
+            try c.encodeIfPresent(held, forKey: .held)
+            try c.encodeIfPresent(outcome, forKey: .outcome)
+            try c.encodeIfPresent(same, forKey: .same)
+            try c.encode(needed, forKey: .needed)
+            try c.encode(carried, forKey: .carried)
+            if excludes { try c.encode(true, forKey: .excludes) }
         }
 
         /// Whether it stands: paired and met (a text or party by the judgment of meaning, over
-        /// `pairLine`), or unpaired and either not needed or carried.
+        /// `pairLine`; an exclusion's, below it), or unpaired and either not needed or carried.
         public var stands: Bool {
             guard held != nil, let outcome else { return !needed || carried }
-            return outcome == .holds || (outcome == .textDiffers && (same ?? 0) > RuleCheck.pairLine)
+            return outcome == .holds || (outcome == .textDiffers && RuleCheck.standsByMeaning(excludes: excludes, same: same))
         }
     }
 
@@ -75,6 +92,24 @@ public struct RuleCheck: Sendable, Equatable, Codable {
 
     /// A pairing at or below this is none; a judgment of meaning at or below it, not the same.
     public static let pairLine = 0.5
+
+    /// Whether a pair the judgment of meaning decides stands on its score: over the line, the same;
+    /// for an exclusion, asked whether the held value is one of the excluded values, below the line,
+    /// so a score at the line or none fails closed either way.
+    public static func standsByMeaning(excludes: Bool, same: Double?) -> Bool {
+        guard let same else { return false }
+        return excludes ? same < pairLine : same > pairLine
+    }
+
+    /// The decided fact as the judgment of meaning reads it: an exclusion (`noneOf`) as the values
+    /// it rules out (`oneOf`), so the judgment is asked whether the held value is one of them, in
+    /// the same words as any other pair; any other fact as it is.
+    public static func judgedAs(_ fact: DecidedFact) -> DecidedFact {
+        guard fact.relation == .noneOf else { return fact }
+        var asked = fact
+        asked.relation = .oneOf
+        return asked
+    }
     /// The reading a pass records its verdicts under, so a later reader can tell them from verdicts
     /// recorded before the rule's one reading (2026-12-17).
     public static let reading = "a decided text or party by meaning against any held fact, every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked"
@@ -135,11 +170,11 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             let best = row.indices.filter { $0 < held.count && candidate(decided[index], held[$0].value, carried: carried.contains(index)) }.max { row[$0] < row[$1] }
             let chosen = best.flatMap { row[$0] > pairLine ? $0 : nil }
             return Pair(decided: index, held: chosen, outcome: chosen.map { Rule.check(decided[index], against: held[$0].value) }, needed: needed.contains(index),
-                        carried: carried.contains(index))
+                        carried: carried.contains(index), excludes: decided[index].relation == .noneOf)
         }
         let differ = pairs.indices.filter { pairs[$0].outcome == .textDiffers }
         if !differ.isEmpty {
-            let same = try await pairer.same(differ.map { (decided[pairs[$0].decided], held[pairs[$0].held!]) },
+            let same = try await pairer.same(differ.map { (judgedAs(decided[pairs[$0].decided]), held[pairs[$0].held!]) },
                                              about: differ.map { about.indices.contains(pairs[$0].held!) ? about[pairs[$0].held!] : [] })
             for (index, score) in zip(differ, same) { pairs[index].same = score }
         }
@@ -156,6 +191,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             var pair = old
             pair.outcome = pair.held.map { Rule.check(decided[pair.decided], against: held[$0].value) }
             if pair.outcome != .textDiffers { pair.same = nil }
+            // A judgment recorded for the other reading doesn't stand: it fails closed.
+            if pair.excludes != (decided[pair.decided].relation == .noneOf) { pair.same = nil }
+            pair.excludes = decided[pair.decided].relation == .noneOf
             if let carried { pair.carried = carried.contains(pair.decided) }
             return pair
         }

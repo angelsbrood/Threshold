@@ -23,8 +23,14 @@ public enum FactLines {
         case .atMost: return (instant ? "no later than " : "at most ") + (values.first ?? "")
         case .atLeast: return (instant ? "no earlier than " : "at least ") + (values.first ?? "")
         case .within: return values.count == 2 ? "between \(values[0]) and \(values[1])" : values.first ?? ""
-        case .oneOf: return values.count < 2 ? values.first ?? "" : values.dropLast().joined(separator: ", ") + " or " + values[values.count - 1]
+        case .oneOf: return list(values)
+        case .noneOf: return "not " + list(values)
         }
+    }
+
+    /// "a", "a or b", "a, b or c".
+    static func list(_ values: [String]) -> String {
+        values.count < 2 ? values.first ?? "" : values.dropLast().joined(separator: ", ") + " or " + values[values.count - 1]
     }
 
     /// One decided value in words: a held type's, or a time of day, "16:00".

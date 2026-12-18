@@ -42,6 +42,9 @@ struct GroundingTests {
         }
         #expect(Grounding.read(Self.fact(.option, "S | M", .oneOf)) == "S | M")
         #expect(Grounding.read(Self.fact(.option, "M", .oneOf)) == nil, "one of takes two or more")
+        #expect(Grounding.read(Self.fact(.option, "rose", .noneOf)) == "rose", "none of takes one or more (milestone 9)")
+        #expect(Grounding.read(Self.fact(.option, "rose |  jasmine", .noneOf)) == "rose | jasmine")
+        #expect(Grounding.read(Self.fact(.count, "two", .noneOf)) == nil)
         #expect(Grounding.read(Self.fact(.clock, "09:00", .within)) == nil, "within takes a window")
         #expect(Grounding.read(Self.fact(.text, "until the spring", .atLeast)) == nil, "a limit takes values in order")
         #expect(Grounding.read(Self.fact(.option, "M", .atMost)) == nil)
@@ -62,6 +65,7 @@ struct GroundingTests {
         #expect(Self.kept(Self.fact(.quantity, "2 lb"), ask: "a 2kg bag of flour") == nil)
         #expect(Self.kept(Self.fact(.quantity, "3 months"), ask: "a three-month payment break") != nil, "one of a unit, or many")
         #expect(Self.kept(Self.fact(.quantity, "3 month"), ask: "for 3 months") != nil)
+        #expect(Self.kept(Self.fact(.quantity, "2 months"), ask: "freeze my season ticket for two months") != nil, "a span in words, as the writer's form now names it")
         #expect(Self.kept(Self.fact(.quantity, "3 months"), ask: "a three-week break") == nil)
         #expect(Self.kept(Self.fact(.duration, "90"), ask: "for an hour and a half, 1.5 hours") != nil)
         #expect(Self.kept(Self.fact(.duration, "120"), ask: "for two hours") != nil)

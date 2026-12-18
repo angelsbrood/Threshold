@@ -314,6 +314,23 @@ struct RunOfferedTests {
         #expect(try await OfferedCheck(decided: decidedService, pairer: ScriptedPairer(), spec: spec, calendar: calendar).check(offered) == .one(1))
     }
 
+    @Test("A provider the person rules out: code rules out the one named, and the other, held by the judgment of meaning read the other way round, is left to the chooser; ruling out both stops, naming the exclusion")
+    func ruledOut() async throws {
+        let clinics = try Self.clinic("dimblefen-clinics")
+        let items = Array(clinics.site.items.prefix(2))
+        try #require(items.count == 2)
+        let providers = OutlineHandlers.Choice(kind: .choice, options: items.map(\.name), whens: items.map { _ in nil }, heading: "",
+                                               targets: items.map { clinics.site.path(.item, item: $0.id) })
+        // The first fails by code (its own name); the second's words differ, and the stand-in judges it not
+        // the first: it holds by meaning, which code didn't prove, so the chooser picks among it alone.
+        let notFirst = [DecidedFact("Where", .noneOf, [.party(items[0].name)], source: .ask)]
+        let first = OfferedCheck(decided: notFirst, pairer: ScriptedPairer(), spec: clinics.site, calendar: clinics.calendar)
+        #expect(try await first.check(providers) == .narrowed([1]))
+        #expect(first.outcomes.holds == 1 && first.outcomes.fails == 1 && first.outcomes.notSame == 0, "the second holds by meaning, the first fails by code")
+        let neither = [DecidedFact("Where", .noneOf, [.party(items[0].name), .party(items[1].name)], source: .ask)]
+        #expect(try await OfferedCheck(decided: neither, pairer: ScriptedPairer(), spec: clinics.site, calendar: clinics.calendar).check(providers) == .none("Where none of"))
+    }
+
     @Test("Unchecked: options the site's records don't type, or nothing decided that pairs with them, go on as before, asking the pairing nothing when untyped")
     func unchecked() async throws {
         let file = try Self.clinic()

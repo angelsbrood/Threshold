@@ -15,6 +15,8 @@ public struct WrittenFact: Sendable, Equatable, Hashable, Codable {
         case atLeast = "at least"
         case within
         case oneOf = "one of"
+        /// What the person rules out (milestone 9; the planner, 2026-12-17).
+        case noneOf = "none of"
     }
 
     /// The value's type: the plan's closed set, with a clock time (a time of day) beside a date.
@@ -147,8 +149,8 @@ extension Spec {
         First the action: what the person wants done, as a verb and what it acts on, in at most five of the ask's own words, and nothing about who it's for or why ("hire a kayak", "tell Ana", "return the boots").
 
         Then, for each thing the person decided, write one fact:
-        - label: a short name for it in the person's terms, such as "Item", "Day", "Start time", "Price", "Size", "Recipient", "Reference".
-        - relation: "is" when it must be exactly this; "at most" or "at least" for a limit; "within" for a window of dates or times with both ends; "one of" when any of a few will do.
+        - label: a short name for it in the person's terms, such as "Item", "Day", "Start time", "Price", "Size", "Recipient", "Reference": the thing itself, never how the site's value must stand to it.
+        - relation: "is" when it must be exactly this; "at most" or "at least" for a limit; "within" for a window of dates or times with both ends; "one of" when any of a few will do; "none of" for what the person rules out.
         - type and value, the value written in the type's form:
         \(decidedForms)
         - source: "ask" when the ask says it, or "note N" when the person's note N says it.
@@ -158,7 +160,7 @@ extension Spec {
         The person's own name, address, email, phone and payment are filled in later from their vault, after they approve: never write them as facts.
         A date that says when something happens to the person or someone they know, such as a birthday, an anniversary, a party or a trip, is no deadline and no fact: leave it out, and the occasion with it.
 
-        For "Hire a two-person kayak for Sunday, going out after 9 in the morning, for no more than $50", with Sunday the 20th: the action is "hire a kayak"; Item is text "kayak"; Seats is count 2; Day is date for the 20th; Start time at least clock time "09:00"; Price at most money "50.00 USD".
+        For "Hire a two-person kayak for Sunday, going out after 9 in the morning, for no more than $50, any colour but yellow", with Sunday the 20th: the action is "hire a kayak"; Item is text "kayak"; Seats is count 2; Day is date for the 20th; Start time at least clock time "09:00"; Price at most money "50.00 USD"; Colour none of option "yellow".
         For "Tell Ana: I'll bring the tent": the action is "tell Ana"; Recipient is party "Ana"; Message is text "I'll bring the tent".
         """
 
@@ -167,14 +169,14 @@ extension Spec {
         - text, party (a person, a business or a place), reference (a booking or order number), option (one of a site's choices, such as a size, even one named as a range, "age 7–8"): the words as the ask or the note says them;
         - count: a whole number, "2";
         - number: a number, "2.5";
-        - quantity: a number and its unit, "2 kg";
+        - quantity: a number and its unit, "2 kg", or a span of days, nights, weeks, months or years, "2 months";
         - money: an amount and its currency code, "50.00 USD";
         - date: "2026-12-20";
         - clock time: on a 24-hour clock, "13:30";
         - window: two dates, two clock times, or two of a date and a clock time ("2026-12-20 09:00"), joined by " to ";
-        - duration: minutes, "90";
+        - duration: minutes, "90", for a length of time on the clock;
         - yes or no: "yes" or "no".
-        For "one of", the values joined by " | ".
+        For "one of" and "none of", the values joined by " | ".
         """
 
     /// The decided facts' fields, described in the schema.

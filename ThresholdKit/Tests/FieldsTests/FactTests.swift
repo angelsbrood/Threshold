@@ -223,7 +223,7 @@ struct FactTests {
             #expect(try JSONDecoder().decode(DecidedFact.self, from: JSONEncoder().encode(decided)) == decided)
         }
         #expect(Self.ceiling.description == "Maximum bid ≤ $60.00, from the ask")
-        #expect(DecidedFact.Relation.allCases.map(\.symbol) == ["=", "≤", "≥", "within", "one of"])
+        #expect(DecidedFact.Relation.allCases.map(\.symbol) == ["=", "≤", "≥", "within", "one of", "none of"])
     }
 
     /// A time of day with no day is a decided value only (milestone 9, for track B): "after 4 on

@@ -106,8 +106,11 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
         case within
         /// One of these values.
         case oneOf
+        /// None of these values: what the person rules out, the mirror of `oneOf` (milestone 9;
+        /// the planner, 2026-12-17), so an exclusion has a form of its own and never sits in a label.
+        case noneOf
 
-        /// "=", "≤", "≥", "within", "one of".
+        /// "=", "≤", "≥", "within", "one of", "none of".
         public var symbol: String {
             switch self {
             case .equal: "="
@@ -115,6 +118,7 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
             case .atLeast: "≥"
             case .within: "within"
             case .oneOf: "one of"
+            case .noneOf: "none of"
             }
         }
     }
@@ -157,7 +161,7 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
 
     /// Why it isn't well formed, or nil. = takes one value; ≤ and ≥ one of an ordered type;
     /// `within` one window, one date, or two values of one ordered type (a quantity's in one
-    /// unit, money's in one currency); `oneOf` one or more of one type. Each value is well formed,
+    /// unit, money's in one currency); `oneOf` and `noneOf` one or more of one type. Each value is well formed,
     /// and the label isn't blank.
     public var problem: String? {
         if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "a decided fact with no label" }
@@ -175,9 +179,9 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
                 return "within takes a window, a date, or two values of one type with an order"
             }
             return Self.oneScale(values) ? nil : "within takes two values in one unit or currency"
-        case .oneOf:
-            guard !values.isEmpty else { return "one of takes one value or more" }
-            return keys.count == 1 ? nil : "one of takes values of one type"
+        case .oneOf, .noneOf:
+            guard !values.isEmpty else { return "\(relation.symbol) takes one value or more" }
+            return keys.count == 1 ? nil : "\(relation.symbol) takes values of one type"
         }
     }
 

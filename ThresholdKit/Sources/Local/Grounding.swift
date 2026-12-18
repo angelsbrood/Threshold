@@ -108,9 +108,10 @@ public enum Grounding {
 
     /// `fact`'s value in its canonical form, or nil when it doesn't read in its type's form.
     public static func read(_ fact: WrittenFact) -> String? {
-        if fact.relation == .oneOf {
+        // One of takes two values or more; none of, one or more (milestone 9: what the person rules out).
+        if fact.relation == .oneOf || fact.relation == .noneOf {
             let parts = fact.value.components(separatedBy: "|").map { read(fact.type, $0) }
-            guard parts.count > 1, parts.allSatisfy({ $0 != nil }) else { return nil }
+            guard parts.count > (fact.relation == .oneOf ? 1 : 0), parts.allSatisfy({ $0 != nil }) else { return nil }
             return parts.compactMap(\.self).joined(separator: " | ")
         }
         if fact.relation == .within, fact.type != .window { return nil }
@@ -218,7 +219,7 @@ public enum Grounding {
 
     /// Whether `fact`'s canonical value is in `text`.
     public static func grounded(_ fact: WrittenFact, in text: String, label: String, today: Date, calendar: Calendar = Grounding.calendar) -> Bool {
-        let values = fact.relation == .oneOf ? fact.value.components(separatedBy: " | ") : [fact.value]
+        let values = [.oneOf, .noneOf].contains(fact.relation) ? fact.value.components(separatedBy: " | ") : [fact.value]
         return values.allSatisfy { value in
             found(fact.type, value, in: text, label: label, today: today, calendar: calendar)
                 || (fact.type == .clock && clock(value).map { partOfDay($0, fact.relation, in: folded(text)) } == true)
