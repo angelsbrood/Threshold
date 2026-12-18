@@ -19,17 +19,18 @@ import Outlined
 @MainActor
 final class OfferedCheck {
     let decided: [DecidedFact]
-    let pairer: any Pairer
+    /// The local layer's pairing, counted: row 14 reads the requests it made from here.
+    let pairer: CountedPairer
     let spec: KitSpec
     /// The site's calendar as it runs: a slot's stated time is read on it.
     let calendar: KitCalendar
     /// The groups checked, and the requests they made of the pairing.
     private(set) var checked = 0
-    private(set) var asked = 0
+    var asked: Int { pairer.requests }
 
     init(decided: [DecidedFact], pairer: any Pairer, spec: KitSpec, calendar: KitCalendar) {
         self.decided = decided
-        self.pairer = pairer
+        self.pairer = CountedPairer(pairer)
         self.spec = spec
         self.calendar = calendar
     }
@@ -37,7 +38,6 @@ final class OfferedCheck {
     func check(_ choice: OutlineHandlers.Choice) async throws -> OutlineHandlers.Offered {
         guard !decided.isEmpty, let facts = Self.typed(choice, spec: spec, calendar: calendar) else { return .unchecked }
         checked += 1
-        asked += 1
         let held = Self.labels(facts)
         let scores = try await pairer.pair(decided, held: held)
         let pairs = Self.pairs(decided, held: held, scores: scores)
@@ -50,7 +50,6 @@ final class OfferedCheck {
             for pair in pairs.indices where outcomes[option][pair] == .textDiffers { differing.append((option, pair)) }
         }
         if !differing.isEmpty {
-            asked += 1
             let same = try await pairer.same(differing.map { at in
                 (decided: decided[pairs[at.pair].decided], held: facts[at.option].first { $0.label == pairs[at.pair].label }!)
             })

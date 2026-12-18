@@ -47,6 +47,59 @@ struct RunOfferedTests {
         #expect(check.checked == 4)
     }
 
+    /// Reads one page; clicks and keys change nothing.
+    final class StillSite: OutlineSite {
+        let page: PageRead
+        init(_ page: PageRead) { self.page = page }
+        func read() async throws -> PageRead { page }
+        func click(_ element: Int) async throws {}
+        func focus(_ element: Int) async throws {}
+        func insert(_ text: String) async throws {}
+        func press(_ key: OutlineKey) async throws {}
+        func settle() async throws -> Bool { false }
+    }
+
+    @Test("Fernhollow: the time Threshold's check chose on the slots is chosen again on the time's own page, which restates it; a different time there isn't; with nothing checked, nothing is")
+    func restatedTime() async throws {
+        let file = try Self.clinic()
+        let calendar = file.calendar
+        let decided = [DecidedFact("When", .equal, [.date(Self.day(1, on: calendar))], source: .ask),
+                       DecidedFact("When", .atLeast, values: [.clock(ClockTime("17:00")!)], source: .ask)]
+        let origin = "http://\(file.site.host)"
+        let times = ["16:00", "17:00"]
+        let slots = PageRead(origin: origin, path: "/slots", elements: times.map { time in
+            PageElement(kind: .link, text: time, structure: PageStructure(group: 0, when: calendar.stated(KitCalendar.Time(dayOffset: 1, time: time))))
+        })
+        // The time's own page, as the kit writes it: "When", the time restated in its words with
+        // its `datetime`, then the button that books it.
+        func timePage(_ time: String) -> PageRead {
+            let stated = calendar.stated(KitCalendar.Time(dayOffset: 1, time: time))
+            return PageRead(origin: origin, path: "/time/\(time)", elements: [
+                PageElement(kind: .text, text: "When"), PageElement(kind: .text, text: "\(calendar.dayName(1)), \(time)", structure: PageStructure(when: stated)),
+                PageElement(kind: .button, text: "Choose this time")])
+        }
+        for checking in [true, false] {
+            let check = OfferedCheck(decided: decided, pairer: ScriptedPairer(), spec: file.site, calendar: calendar)
+            var deciders = OutlineHandlers.Deciders(pick: { _ in OutlineHandlers.Pick(index: 0, by: .code, rule: .earliest) })
+            if checking { deciders.offered = { try await check.check($0) } }
+            let handlers = OutlineHandlers(list: try WordList(id: .probe, text: "choose\ntime\n"), signInOrigin: nil, deciders: deciders)
+            let marked = try await handlers.run(on: slots, site: StillSite(slots))
+            #expect(marked.elements.map(\.handled) == (checking ? [.handledElsewhere, .chosenByThreshold] : [.chosenByThreshold, .handledElsewhere]))
+            let chosen = try await handlers.run(on: timePage("17:00"), site: StillSite(timePage("17:00")))
+            let other = try await handlers.run(on: timePage("16:00"), site: StillSite(timePage("16:00")))
+            if checking {
+                #expect(chosen.elements.map(\.handled) == [nil, .chosenByThreshold, nil])
+                #expect(handlers.restated == [OutlineHandlers.Restatement(value: .dateAndTime, page: 2)])
+                // Mutation: another time's page restates a time Threshold didn't choose.
+                #expect(other.elements.allSatisfy { $0.handled == nil })
+            } else {
+                // Mutation: the check off, the code's earliest is chosen but not checked, and its
+                // own page gets no chip.
+                #expect(other.elements.allSatisfy { $0.handled == nil } && chosen.elements.allSatisfy { $0.handled == nil } && handlers.restated.isEmpty)
+            }
+        }
+    }
+
     @Test("A provider and a service, by the site's records: the decided one is chosen; words that differ are judged by meaning, and the stand-in's judgment says not the same")
     func records() async throws {
         let clinics = try Self.clinic("dimblefen-clinics")

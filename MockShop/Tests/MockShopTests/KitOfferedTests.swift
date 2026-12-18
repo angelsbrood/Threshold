@@ -26,6 +26,27 @@ struct KitOfferedTests {
         #expect(byTime.first?.value == .window(from: start, to: start, zone: Self.calendar.timeZone.identifier))
     }
 
+    @Test("A time's own page restates the time machine-readably, as the slots page links it: the same datetime; another time's page states its own")
+    func restatedTime() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "KitOfferedTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let site = try await KitSite.start(spec: KitSpecs.booking, log: folder.appending(path: "kit.jsonl"), options: KitSite.Options(today: KitSpecs.today, timeZone: KitSpecs.utc))
+        func get(_ path: String) async throws -> String {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(site.port)\(path)")!)
+            request.setValue("close", forHTTPHeaderField: "Connection")
+            return String(decoding: try await URLSession(configuration: .ephemeral).data(for: request).0, as: UTF8.self)
+        }
+        let slots = try await get(site.path(.slots, item: "north-bay", service: "mot"))
+        let links = slots.matches(of: /<a class="time" id="[^"]+" href="([^"]+)"><time datetime="([^"]+)">/).map { (href: String($0.1), datetime: String($0.2)) }
+        try #require(links.count >= 2)
+        let first = try await get(links[0].href), second = try await get(links[1].href)
+        await site.stop()
+        #expect(first.contains("<dd id=\"slot-when\"><time datetime=\"\(links[0].datetime)\">"))
+        // Mutation: the next time's page states its own time, not the first's.
+        #expect(second.contains("<dd id=\"slot-when\"><time datetime=\"\(links[1].datetime)\">") && !second.contains("datetime=\"\(links[0].datetime)\""))
+    }
+
     @Test("A form question's answer gives its answer's fact; the site's own party, which every option shares, is left out")
     func form() throws {
         let spec = KitSpecs.form

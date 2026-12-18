@@ -243,6 +243,8 @@ final class RunJudgment {
     /// carried, and who pairs them with what the site holds. At the signal the rule takes the
     /// place of the count, day and recipient checks.
     var rule: RunRule?
+    /// The requests the rule made at the signal, for row 14 (milestone 9, C3).
+    private(set) var ruleRequests = 0
     /// On an outlined site (milestone 8, C6), what Threshold's handlers decided on its pages, by
     /// the local layer, by code or by the person on the phone: the judge is told these with the
     /// brief, which, written by code, names none of them.
@@ -426,10 +428,13 @@ final class RunJudgment {
             // With the rule (milestone 9, B3 and B4), ready is the rule held: what the site holds is
             // what was decided. The judge's standing doesn't decide it. A pairing that fails is no
             // judgment: the run stops.
+            // The rule's requests, counted for row 14 (milestone 9, C3), whether it holds or fails.
+            let counted = CountedPairer(rule!.pairer)
+            defer { ruleRequests += counted.requests }
             do {
                 let held = signal?.commitment.facts ?? []
                 let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held, about: rule!.site?.about(held) ?? [],
-                                                      pairer: rule!.pairer)
+                                                      pairer: counted)
                 ruled = check
                 decision = check.holds ? .goOn
                     : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: check.failure.flatMap(RunRule.named)))
@@ -530,24 +535,27 @@ final class RunJudgment {
     /// (through the wire before the room started), and one for each judgment (Clef),
     /// escalation (Inkling) and done reason, each with one frame.
     /// With the rewrite (milestone 8, A4), the brief took two (`briefs`); a phone's routed
-    /// task (milestone 8, B2), the route's first (`routed`).
-    func boundary(drawn: Int = 0, briefs: Int = 1, routed: Int = 0) -> LocalBoundary {
+    /// task (milestone 8, B2), the route's first (`routed`). With the decided facts (milestone 9,
+    /// C3), the offered check's pairing on the outline (`offered`) and the rule's at the signal,
+    /// each as its component reported it.
+    func boundary(drawn: Int = 0, briefs: Int = 1, routed: Int = 0, offered: Int = 0) -> LocalBoundary {
         guard let wire = layer.wire else { return LocalBoundary(wire: nil, closedAt: closedAt) }
         let records = wire.records
         let framed = lines.map(\.made).reduce(0, +) + reasonsAsked
         return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
-                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: routed + drawn + briefs + framed, framesSent: framed),
+                                         isClosed: wire.isClosed, control: wire.control()?.rawValue, made: routed + drawn + briefs + framed + offered + ruleRequests,
+                                         framesSent: framed),
                              closedAt: closedAt)
     }
 
     /// With oMLX: the wire's totals, by shape.
-    func noteWire(_ run: RoomCheck, drawn: Int = 0, briefs: Int = 1, routed: Int = 0) {
+    func noteWire(_ run: RoomCheck, drawn: Int = 0, briefs: Int = 1, routed: Int = 0, offered: Int = 0) {
         guard let records = layer.wire?.records else { return }
         let judgments = lines.filter { $0.made >= 1 }.count, escalations = lines.filter { $0.made >= 2 }.count
         let failed = lines.filter { $0.failure != nil && $0.checkpoint == nil }.count
         let wentOn = lines.filter { $0.failure != nil && $0.checkpoint != nil }.count
         let images = records.map(\.images).reduce(0, +)
-        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")\(offered > 0 ? ", the offered check's \(offered)" : "")\(ruleRequests > 0 ? ", the rule's \(ruleRequests)" : "")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
             + (failed > 0 ? "; \(failed) judgment\(failed == 1 ? "" : "s") failed closed" : "")
             + (wentOn > 0 ? "; \(wentOn) overseeing judgment\(wentOn == 1 ? "" : "s") failed, and the run went on" : ""))
     }

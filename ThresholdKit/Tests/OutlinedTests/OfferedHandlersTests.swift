@@ -60,6 +60,54 @@ struct OfferedHandlersTests {
         #expect(all.fired.map(\.rule) == [.earliestHolding])
     }
 
+    /// A time's own page, as the kit writes it: its heading, the time restated (`<time
+    /// datetime>`), another time, the button that books it, and the way back.
+    static func timePage(_ restated: String?, other: String? = nil, text: String = "Tuesday, 14:00") -> [PageElement] {
+        [PageElement(kind: .heading(level: 1), text: "Gentle sports at Fernhollow"), PageElement(kind: .text, text: "When"),
+         PageElement(kind: .text, text: text, structure: PageStructure(when: restated)),
+         PageElement(kind: .text, text: "Wednesday, 17:00", structure: PageStructure(when: other)),
+         PageElement(kind: .button, text: "Choose this time"), PageElement(kind: .link, text: "Other times", structure: PageStructure(when: restated))]
+    }
+
+    @Test("A value Threshold chose and checked, restated on a later page, typed, gets the same chip, recorded with its shape and page; a different time, a control, a near match, an unchecked pick or nothing chosen gets none")
+    func restatement() async throws {
+        let pick: @MainActor (OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? = { _ in OutlineHandlers.Pick(index: 0, by: .code, rule: .earliest) }
+        let handlers = try T.handlers(deciders: .init(pick: pick, offered: { _ in .one(1) }))
+        _ = try await handlers.run(on: T.page(Self.slots, path: "/slots"), site: T.Site(T.page(Self.slots, path: "/slots")))
+        // The restated time, its text in another form ("…:00" seconds): typed, the same value.
+        let page = T.page(Self.timePage("2026-12-16T14:00:00", other: "2026-12-16T17:00"), path: "/time/d0-1400")
+        let marked = try await handlers.run(on: page, site: T.Site(page))
+        // Mutation: the other time on the same page, the button and the link stating the same
+        // time, and the heading are left as they were.
+        #expect(marked.elements.map(\.handled) == [nil, nil, .chosenByThreshold, nil, nil, nil])
+        #expect(handlers.restated == [OutlineHandlers.Restatement(value: .dateAndTime, page: 2)])
+        // The page read again after a step is recorded once.
+        _ = try await handlers.run(on: page, site: T.Site(page))
+        #expect(handlers.restated.count == 1)
+        // Mutation: a near match, the time of day alone in the visible text, is another value.
+        let near = T.page(Self.timePage(nil, text: "14:00"), path: "/time/near")
+        #expect(try await handlers.run(on: near, site: T.Site(near)).elements.allSatisfy { $0.handled == nil })
+
+        // Mutation: the code's earliest, not checked against anything decided, is no source.
+        let unchecked = try T.handlers(deciders: .init(pick: pick, offered: { _ in .unchecked }))
+        _ = try await unchecked.run(on: T.page(Self.slots, path: "/slots"), site: T.Site(T.page(Self.slots, path: "/slots")))
+        let earliest = T.page(Self.timePage("2026-12-16T09:30"), path: "/time/d0-0930")
+        #expect(try await unchecked.run(on: earliest, site: T.Site(earliest)).elements.allSatisfy { $0.handled == nil } && unchecked.restated.isEmpty)
+        // Mutation: nothing chosen in the run, and the page is untouched.
+        let fresh = try T.handlers(deciders: .init(pick: pick, offered: { _ in .one(1) }))
+        #expect(try await fresh.run(on: page, site: T.Site(page)) == page && fresh.restated.isEmpty)
+    }
+
+    @Test("A stated value is typed by the facts' parsers: a day, a time of day, both; seconds of zero are the same minute; anything else isn't one")
+    func stated() {
+        typealias S = OutlineHandlers.Stated
+        #expect(S("2026-12-16T14:00") == S("2026-12-16T14:00:00") && S("2026-12-16T14:00")?.shape == .dateAndTime)
+        #expect(S("2026-12-16")?.shape == .date && S(" 14:00 ")?.shape == .time)
+        #expect(S("14:00") != S("2026-12-16T14:00") && S("2026-12-16") != S("2026-12-16T14:00"))
+        // Mutation: a zone, seconds past the minute, a day name or words are no stated value.
+        #expect([S("2026-12-16T14:00Z"), S("2026-12-16T14:00:30"), S("Tuesday, 14:00"), S("2pm"), S("2026-12-32")].allSatisfy { $0 == nil })
+    }
+
     @Test("A group the agent can read is found only for the check; one that holds is marked chosen, else it stays the agent's, unmarked and not checked again")
     func readable() async throws {
         let links = [T.option("Next", group: 0, kind: .link), T.option("Book", group: 0, kind: .link)]

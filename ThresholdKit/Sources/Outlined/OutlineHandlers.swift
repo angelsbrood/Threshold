@@ -59,6 +59,61 @@ public final class OutlineHandlers {
         public var source: String { decidedBy == .code ? "code" + (rule.map { ": \($0.rawValue)" } ?? "") : decidedBy.rawValue }
     }
 
+    /// A date or time as a page states it, typed by the facts' own parsers (`CalendarDay`,
+    /// `ClockTime`): "2026-12-18", "18:00", "2026-12-18T18:00". Two are the same value when their
+    /// types are, whatever their text: "18:00:00" is "18:00" (milestone 9, C3).
+    public struct Stated: Sendable, Hashable {
+        public enum Shape: String, Sendable, Codable {
+            case date, time, dateAndTime
+        }
+
+        public let day: CalendarDay?
+        public let clock: ClockTime?
+
+        public var shape: Shape { day == nil ? .time : clock == nil ? .date : .dateAndTime }
+
+        public init?(_ text: String) {
+            let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "T", omittingEmptySubsequences: false).map(String.init)
+            switch parts.count {
+            case 1:
+                if let day = CalendarDay(parts[0]) { (self.day, clock) = (day, nil) }
+                else if let clock = Self.clock(parts[0]) { (day, self.clock) = (nil, clock) }
+                else { return nil }
+            case 2:
+                guard let day = CalendarDay(parts[0]), let clock = Self.clock(parts[1]) else { return nil }
+                (self.day, self.clock) = (day, clock)
+            default:
+                return nil
+            }
+        }
+
+        /// "HH:mm", or "HH:mm:00": a time of day holds minutes.
+        static func clock(_ text: String) -> ClockTime? {
+            if let clock = ClockTime(text) { return clock }
+            guard text.count == 8, text.hasSuffix(":00") else { return nil }
+            return ClockTime(String(text.dropLast(3)))
+        }
+
+        /// An element's stated value: a machine-readable one (a `datetime`, a stated `value`),
+        /// else its visible text, whole.
+        static func of(_ element: PageElement) -> Stated? {
+            element.structure.when.flatMap(Stated.init) ?? Stated(element.text)
+        }
+    }
+
+    /// A restatement Threshold chipped (milestone 9, C3): the shape of the value it restates and
+    /// the page's number among those the handlers ran on, the first 1. Never a string: a page's
+    /// path can hold the value.
+    public struct Restatement: Sendable, Equatable, Codable {
+        public var value: Stated.Shape
+        public var page: Int
+
+        public init(value: Stated.Shape, page: Int) {
+            self.value = value
+            self.page = page
+        }
+    }
+
     /// Ends the run: nothing is disclosed beyond what the log shows.
     public struct Stop: Error, CustomStringConvertible, Equatable {
         public var description: String
@@ -183,6 +238,14 @@ public final class OutlineHandlers {
     public let signInOrigin: String?
     public var deciders: Deciders
     public private(set) var fired: [Firing] = []
+    /// Each restatement chipped, once an element of a page.
+    public private(set) var restated: [Restatement] = []
+    /// The values Threshold chose and checked against what the person decided, earlier in the
+    /// run: an element outside every handler that states one of them, typed, is chipped as chosen.
+    private var checkedValues: Set<Stated> = []
+    private var restatedKeys: Set<String> = []
+    private var pages = 0
+    private var lastPath: String?
     /// What's been decided, by page, kind and first element, so a page read again isn't asked
     /// again: an option's index, or a field filled.
     private var decided: [String: Pick] = [:]
@@ -320,8 +383,9 @@ public final class OutlineHandlers {
     /// Finds each handler's structure on the page, has it decided and applied on the real page,
     /// and returns the page read again with the handlers' marks, for the builder.
     public func run(on page: PageRead, site: any OutlineSite) async throws -> PageRead {
+        if page.path != lastPath { (pages, lastPath) = (pages + 1, page.path) }
         let found = try find(page)
-        guard !found.isEmpty else { return page }
+        guard !found.isEmpty || !checkedValues.isEmpty else { return page }
         var changed = false
         var signedIn = false
         var marks: [Int: PageElement.Handling] = [:]
@@ -429,6 +493,8 @@ public final class OutlineHandlers {
                     pick = made
                     decided[key] = made
                     log(item, by: made.by, rule: made.rule, .draft)
+                    // Chosen and checked: the check found it holds what the person decided.
+                    if checked != nil || held, let value = choice.whens[made.index].flatMap(Stated.init) { checkedValues.insert(value) }
                     // A select's option or a radio is chosen here; a link or button is the
                     // agent's to follow, marked.
                     let chosen = item.options[made.index]
@@ -449,6 +515,16 @@ public final class OutlineHandlers {
             _ = try await site.settle()
             return try await run(on: try await site.read(), site: site)
         }
+        // A restatement (milestone 9, C3): an element outside every handler, not a control, whose
+        // stated value is one Threshold chose and checked, typed, gets the same chip. A time's own
+        // page restating the time chosen on the list before it is chosen there too. Nothing else:
+        // no word, no kind, no near match.
+        let handled = Set(found.flatMap { $0.elements + $0.options })
+        for (index, element) in page.elements.enumerated() where !handled.contains(index) && marks[index] == nil && !Self.isControl(element.kind) {
+            guard let value = Stated.of(element), checkedValues.contains(value) else { continue }
+            marks[index] = .chosenByThreshold
+            if restatedKeys.insert("\(page.path)#\(index)").inserted { restated.append(Restatement(value: value.shape, page: pages)) }
+        }
         var marked = page
         if changed {
             _ = try await site.settle()
@@ -465,6 +541,15 @@ public final class OutlineHandlers {
 
     private func log(_ item: Found, by: Decider, rule: Pick.Rule? = nil, _ disclosure: Disclosure) {
         fired.append(Firing(kind: item.kind, elements: item.elements.count + item.options.count, decidedBy: by, disclosure: disclosure, rule: rule))
+    }
+
+    /// A control the agent acts on: a restatement's chip never lands on one, so it never names a
+    /// link or button to follow.
+    static func isControl(_ kind: OutlineKind) -> Bool {
+        switch kind {
+        case .button, .link, .field, .checkbox, .option: true
+        case .heading, .text, .listItem, .row, .cell, .padding: false
+        }
     }
 
     /// The nearest heading before the element: the choice's question, on Threshold's side.

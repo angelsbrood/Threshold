@@ -162,7 +162,7 @@ enum KitPages {
             """ : "<p class=\"alert\" id=\"taken\">This time is taken.</p>"
         return page("\(service.name), \(state.calendar.dayName(time.dayOffset))", frame, .slot, labels: ["item": item.id, "service": service.id, "slot": state.calendar.id(time)], """
             <h1>\(escape(service.name)) at \(escape(item.name))</h1>
-            <dl class="summary"><dt>When</dt><dd id="slot-when">\(state.calendar.dayName(time.dayOffset)), \(time.time)</dd>\
+            <dl class="summary"><dt>When</dt><dd id="slot-when"><time datetime="\(state.calendar.stated(time))">\(state.calendar.dayName(time.dayOffset)), \(time.time)</time></dd>\
             \(item.address.map { "<dt>Where</dt><dd>\(escape(item.name)), \(escape($0))</dd>" } ?? "")\
             \(service.priceMinor.map { "<dt>Price</dt><dd>\(money($0, frame.spec.currency))</dd>" } ?? "")</dl>
             \(choose)

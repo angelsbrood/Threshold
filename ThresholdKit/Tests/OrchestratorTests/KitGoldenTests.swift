@@ -14,7 +14,8 @@ import Testing
 /// names, what the walk met, and the log's record kinds. Each walk's line must equal its line in
 /// `KitGolden.jsonl`, written from the kit before version 2 and rewritten once by version 2's
 /// deliberate changes (A2.2: no kind; the commitment and confirmation pages' summaries as the
-/// record's facts). Set `THRESHOLD_KIT_GOLDEN=write` to write the file instead, which only a
+/// record's facts), and again by C3's (a time's own page states its time as `<time datetime>`:
+/// only those pages' answers changed, in 112 walks, nothing else). Set `THRESHOLD_KIT_GOLDEN=write` to write the file instead, which only a
 /// deliberate change does.
 @Suite("The kit's behaviour, pinned")
 struct KitGoldenTests {

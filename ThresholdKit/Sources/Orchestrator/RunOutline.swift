@@ -148,12 +148,14 @@ public final class RunOutline {
         closed = true
     }
 
-    /// The outline's log: each step's kinds and counts, then each handler's firing, never a string.
+    /// The outline's log: each step's kinds and counts, then each handler's firing, then each
+    /// restatement chipped (milestone 9, C3), never a string.
     public func writeLog(to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let lines = try screen.steps.map { String(decoding: try encoder.encode($0), as: UTF8.self) }
             + (screen.handlers?.fired ?? []).map { String(decoding: try encoder.encode(["handler": $0]), as: UTF8.self) }
+            + (screen.handlers?.restated ?? []).map { String(decoding: try encoder.encode(["restated": $0]), as: UTF8.self) }
         try (lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")).write(to: url, atomically: true, encoding: .utf8)
     }
 
@@ -170,6 +172,19 @@ public final class RunOutline {
         if let handlers = screen.handlers {
             let fired = handlers.fired.map { "\($0.kind.rawValue) (\($0.elements) elements, by \($0.source), the site learns it \($0.disclosure.rawValue))" }
             run.note("outline: the handlers fired \(fired.count) time\(fired.count == 1 ? "" : "s")" + (fired.isEmpty ? "" : ": " + fired.joined(separator: "; ")))
+            if !handlers.restated.isEmpty {
+                let restated = handlers.restated.map { "a \(Self.named($0.value)) on page \($0.page)" }
+                run.note("outline: \(restated.count) restatement\(restated.count == 1 ? "" : "s") of a value Threshold chose and checked, chipped as chosen: "
+                         + restated.joined(separator: "; "))
+            }
+        }
+    }
+
+    static func named(_ shape: OutlineHandlers.Stated.Shape) -> String {
+        switch shape {
+        case .date: "date"
+        case .time: "time of day"
+        case .dateAndTime: "date and time"
         }
     }
 

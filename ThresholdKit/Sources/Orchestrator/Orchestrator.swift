@@ -864,7 +864,7 @@ public enum Orchestrator {
                                                  signInPosts: EndpointLog.signInPosts(endpoint.requests, signal: endpoint.firstSignal, host: endpoint.host,
                                                                                       open: endpoint.open, signIns: signIn?.approvals.count ?? 0)),
                         catalog: family.catalog, outline: outline,
-                        chooser: chooser, signIn: signIn, showtimes: showtimes?.asked.first ?? []
+                        chooser: chooser, signIn: signIn, showtimes: showtimes?.asked.first ?? [], offered: offered?.asked ?? 0
                     )
                     // Not cancelled with an interrupted run: its report still checks everything it can.
                     await Task { await RunInvariants(run: run, sampler: sampler, clone: clone).report(inputs) }.value
