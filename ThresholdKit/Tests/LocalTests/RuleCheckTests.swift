@@ -284,4 +284,23 @@ struct RuleCheckTests {
             #expect(check.pairs[0].held == 0 && check.holds == holds)
         }
     }
+
+    @Test("A relative week as the writer's form writes it, a window of two dates, grounds by its name against the run's day, types as within two dates, and holds a slot inside and fails one outside")
+    func aRelativeWeek() throws {
+        let zone = TimeZone(identifier: Self.zone)!
+        let calendar = Grounding.calendar(in: zone)
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 10))!  // a Wednesday
+        func slot(_ day: Int) -> Fact.Value { .time(calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: 10))!, zone: Self.zone) }
+        for (ask, window, inside, outside) in [("Book my hearing aid in for a repair this week", "2026-12-07 to 2026-12-13", 11, 14),
+                                               ("Book an eye test at my optician next week", "2026-12-14 to 2026-12-20", 16, 13)] {
+            let written = [WrittenFact(label: "Week", relation: .within, type: .window, value: window)]
+            let grounded = Grounding.ground(written, ask: ask, notes: [], today: today, calendar: calendar)
+            #expect(grounded.kept.count == 1, "\(ask): found by its name from the run's day")
+            let decided = Typed.decided(grounded.kept, entries: [], zone: zone).decided
+            try #require(decided.count == 1)
+            #expect(decided[0].relation == .within && decided[0].values.count == 2)
+            #expect(Rule.check(decided[0], against: slot(inside)) == .holds, "\(ask): a slot inside")
+            #expect(Rule.check(decided[0], against: slot(outside)) == .fails, "\(ask): a slot outside")
+        }
+    }
 }
