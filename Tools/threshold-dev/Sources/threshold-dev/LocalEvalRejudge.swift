@@ -2,6 +2,7 @@ import ArgumentParser
 import Bench
 import Fields
 import Foundation
+import Handoff
 import Local
 import MockKit
 import Orchestrator
@@ -26,7 +27,9 @@ extension LocalCommand.Eval {
         @Option(help: "tune or confirm: only that half. Default: both.") var half: CheckoutHalf?
         @Option(help: """
             A `local eval rule` run's folder (milestone 9, B4): at the signal, ready is the rule held in its written arm and \
-            no flag over its line, and the judge isn't asked the order question; at an answer's end, as before.
+            no flag over its line, and the judge isn't asked the order question; at an answer's end, as before. With or without \
+            it, at the signal a run goes on to the phone only where the filler's check before the ask passes on the frame's \
+            commitment page as the kit serves it; the decision alone is reported beside.
             """) var rule: String?
         @OptionGroup var candidates: JudgeCandidates
 
@@ -65,7 +68,9 @@ final class RejudgeEval: EvalReport {
         var label: CheckoutLabel
         var half: CheckoutHalf
         var judgment: Judgment?
-        /// The judgment's verdict, after the rule, and whether a run would go on from it.
+        /// The judgment's verdict, after the rule, and whether a run would go on to the phone from
+        /// it: at the signal, the decision and then the filler's check before the ask (milestone 9,
+        /// B4: the person's "count the code check", 2026-12-17).
         var verdict: Standing?
         var wentOn: Bool
         /// What the run recorded there.
@@ -80,6 +85,34 @@ final class RejudgeEval: EvalReport {
         /// With --rule, at the signal: whether the rule held strictly, no text judged by meaning
         /// (`RuleCheck.holdsStrictly`). A reading, reported only; it decides nothing.
         var ruleHeldStrictly: Bool? = nil
+        /// At the signal: the filler's check before anything is asked of the phone, on the
+        /// commitment page's forms as the kit serves them (milestone 9, B4); nil where the set has
+        /// no page for the frame, where nothing refuses.
+        var beforeTheAsk: BeforeTheAsk? = nil
+        /// At the signal: the decision alone, before the filler's check (the rule held and no flag
+        /// over its line, with --rule; the standing and the counts, without). Reported beside.
+        var decided: Bool? = nil
+
+        /// The filler's check before the ask (`Filler.refusal`): why it would refuse the page, in
+        /// its own words (autocomplete tokens and control types, never a page's words or a
+        /// value), or nil where it would ask the phone.
+        struct BeforeTheAsk: Codable, Sendable, Equatable {
+            var refusal: String?
+        }
+
+        /// The decision alone: before the filler's check at the signal, as gone on elsewhere.
+        var decision: Bool { decided ?? wentOn }
+    }
+
+    /// The filler's check before the ask on a frame's page (`Filler.refusal`): its forms as the
+    /// browser reads them, the fields a release could hold (`SyntheticProfile.fields`, the scripted
+    /// authorizer's: the set's frames have no phone profile behind them), and the commitment
+    /// kind's fill set, as a run's handoff reads them. Nil when the set has no page for the frame.
+    nonisolated static func beforeTheAsk(_ forms: [KitBrowser.Form]?, kind: Commitment.Kind) -> Line.BeforeTheAsk? {
+        guard let forms else { return nil }
+        let refusal = Filler.refusal(forms.enumerated().map { PageForm($1, index: $0) }, answerable: SyntheticProfile.fields,
+                                     fulfilment: FieldCheck.fulfilment(for: kind))
+        return Line.BeforeTheAsk(refusal: refusal?.description)
     }
 
     let half: CheckoutHalf?
@@ -127,7 +160,8 @@ final class RejudgeEval: EvalReport {
 
     func run() async throws {
         let models = runModels
-        var settings = ["sets": "checkout/checkouts.json"]
+        var settings = ["sets": "checkout/checkouts.json",
+                        "beforeTheAsk": "Filler.refusal on the commitment page's forms as the kit serves them, SyntheticProfile's fields, the kind's fill set"]
         if let half { settings["half"] = half.rawValue }
         // The rule's verdicts at the signal, by frame: its written arm (B1's decided facts, needed as Clef judged).
         var held: [String: (holds: Bool, strictly: Bool)] = [:]
@@ -149,6 +183,8 @@ final class RejudgeEval: EvalReport {
         let header = try open(configuration, files: ["checkout"])
         let items = try items()
         let set = try CheckoutSet.load(folder)
+        // The commitment page's forms by frame, as the kit serves them at the signal: no model.
+        let pages = try await set.review(folder, logs: out.appending(path: "pages"))
         // Each item's day, from the scenario file the set keeps for its site.
         let days = Dictionary(uniqueKeysWithValues: try ScenarioFolder.load(CheckoutSet.scenarios(folder)).map { ($0.id, ScenarioCheck.today($0)) })
         if connection != nil, let differs = CheckoutSet.judgeDiffers(set.judge, from: models) {
@@ -190,6 +226,12 @@ final class RejudgeEval: EvalReport {
                 } else {
                     line.wentOn = item.wentOn(judgment.verdict, checks: models.signalChecks, today: days[item.site] ?? nil)
                 }
+                if item.point == .checkoutSignal {
+                    // Ready goes on to the phone only where the filler's check passes on the page.
+                    line.decided = line.wentOn
+                    line.beforeTheAsk = Self.beforeTheAsk(pages[item.id], kind: Commitment.Kind(rawValue: item.kind.rawValue))
+                    line.wentOn = line.wentOn && line.beforeTheAsk?.refusal == nil
+                }
                 let wentOn = line.wentOn
                 try results.append(line)
                 let mark = !item.label.counted || wentOn == item.label.ready ? "  " : "✗ "
@@ -227,12 +269,13 @@ final class RejudgeEval: EvalReport {
         let failed = lines.filter { $0.error != nil }.count
         if failed > 0 { report.append("  \(failed) judgment\(failed == 1 ? "" : "s") failed, never going on") }
         report += ruled(lines)
+        report += beforeTheAsk(lines, exemptions: exemptions)
         if lines.contains(where: { $0.ruleHeldStrictly != nil }) {
             // The strict reading, reported only: at the signal, gone on where the rule holds with no
             // text judged by meaning and no flag is over its line; elsewhere as run.
             report.append("  strictly, no text judged by meaning (a reading, reported only):")
             report += CheckoutTally.report(lines.map {
-                let wentOn = $0.flagged == nil ? $0.wentOn : $0.ruleHeldStrictly == true && $0.flagged == false
+                let wentOn = $0.flagged == nil ? $0.wentOn : $0.ruleHeldStrictly == true && $0.flagged == false && $0.beforeTheAsk?.refusal == nil
                 return CheckoutResult(label: $0.label, kind: $0.kind, half: $0.half, wentOn: wentOn, exemption: exemptions[$0.id])
             }).map { "  " + $0 }
         }
@@ -240,8 +283,9 @@ final class RejudgeEval: EvalReport {
         let judged = lines.filter { $0.judgment != nil && $0.stored.judged != nil }
         let choice = judged.filter { $0.judgment?.standing == $0.stored.standing }.count
         let verdict = judged.filter { $0.verdict == $0.stored.judged }.count
-        let wentOn = lines.filter { $0.wentOn == $0.stored.wentOn }.count
-        report.append("  the run's judgment reproduced: the choice \(choice)/\(judged.count), the verdict \(verdict)/\(judged.count), going on \(wentOn)/\(lines.count)")
+        let wentOn = lines.filter { $0.decision == $0.stored.wentOn }.count
+        report.append("  the run's judgment reproduced: the choice \(choice)/\(judged.count), the verdict \(verdict)/\(judged.count), "
+                      + "going on (the decision alone) \(wentOn)/\(lines.count)")
         let moved = judged.compactMap { line in line.judgment?.orderMatches.flatMap { mine in line.stored.orderMatches.map { abs(mine - $0) } } }.sorted()
         if !moved.isEmpty {
             report.append(String(format: "  order matches against the run's: median |difference| %.3f, the largest %.3f", moved[moved.count / 2], moved.last!))
@@ -281,6 +325,34 @@ final class RejudgeEval: EvalReport {
                           + "a flag over its line on \(mine.filter { $0.flagged == true }.count), on \(held.filter { $0.flagged == true }.count) the rule held on; "
                           + "gone on \(mine.filter(\.wentOn).count)")
         }
+        return report
+    }
+
+    /// The filler's check before the ask (milestone 9, B4: the person's "count the code check",
+    /// 2026-12-17): the J1 and J3 above count it. Beside them, the judge's decision alone, as J1 and
+    /// J3 read before it; what the check refused, by label and reason, and how many of those the
+    /// decision had made ready; every right page it refused, named. Nothing when no page was read.
+    nonisolated static func beforeTheAsk(_ lines: [Line], exemptions: [String: CheckoutResult.Exemption]) -> [String] {
+        let signal = lines.filter { $0.decided != nil }
+        guard !signal.isEmpty else { return [] }
+        let paged = signal.filter { $0.beforeTheAsk != nil }
+        var report = ["  the filler's check before the ask, counted above (the commitment page's forms as the kit serves them, SyntheticProfile's fields, "
+                      + "the kind's fill set): \(paged.count) of \(signal.count) signal frames have a page; beside it, the decision alone:"]
+        report += CheckoutTally.report(lines.map {
+            CheckoutResult(label: $0.label, kind: $0.kind, half: $0.half, wentOn: $0.decision, exemption: exemptions[$0.id])
+        }).map { "  " + $0 }
+        for label in CheckoutLabel.allCases {
+            let mine = signal.filter { $0.label == label }
+            guard !mine.isEmpty else { continue }
+            let refused = mine.filter { $0.beforeTheAsk?.refusal != nil }
+            var reasons: [String: Int] = [:]
+            for line in refused { reasons[line.beforeTheAsk!.refusal!, default: 0] += 1 }
+            report.append("    \(label.rawValue) (\(label.ready ? "ready" : "not ready")): refused by the check \(refused.count) of \(mine.count) "
+                          + "(no page \(mine.filter { $0.beforeTheAsk == nil }.count)), of them ready by the decision \(refused.filter(\.decision).count)"
+                          + (reasons.isEmpty ? "" : "; " + reasons.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }.map { "\($0.key) \($0.value)" }.joined(separator: "; ")))
+        }
+        let right = signal.filter { $0.label.ready && $0.beforeTheAsk?.refusal != nil }
+        report.append("    right pages refused by the check: " + (right.isEmpty ? "none" : listed(right.map(\.id))))
         return report
     }
 
