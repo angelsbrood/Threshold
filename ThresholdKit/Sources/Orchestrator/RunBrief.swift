@@ -63,6 +63,9 @@ struct RunBrief {
     var factsDecided = false
     /// Whether it's the brief from what may cross, rendered by code from the decided facts.
     var fromFacts = false
+    /// Whether the last decided fact is the routed place (`Decided.routed`), needed by code and
+    /// never judged.
+    var routedPlace = false
 
     /// The requests the brief took (section 6's row 14): one, or two with the rewrite; none for a
     /// brief written by code (milestone 8, C5–C6: an outlined site's), which no model wrote. The
@@ -70,7 +73,7 @@ struct RunBrief {
     /// only when there's a decided fact to judge (`OMLXFactNeeds`: none for none).
     var requests: Int {
         let writing = fromFacts || writer == "code" ? 0 : rewrote == nil ? 1 : 2
-        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + (decided.isEmpty ? 0 : 1) : 0)
+        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + (decided.count > (routedPlace ? 1 : 0) ? 1 : 0) : 0)
     }
 
     /// Why a brief can't be used. None of them names a detail or a value.
@@ -140,12 +143,21 @@ struct RunBrief {
         var unplaced: Int
         var chosen: [SiteChoices.Chosen]
         var carried: Set<Int> = []
+        /// Whether the last fact is the routed place: the routed site's party, for an ask that
+        /// named none (the planner, 2026-12-17, after brightwell-garage-a1).
+        var routed = false
     }
 
     /// `template`: the values the routed site's record can hold (`KitSpec.holds`), for what's
     /// carried, and unpaired at the signal not checked; nil when no template is known, so everything is checked.
+    /// `routed`: the party the routed site's record holds every commitment with (`KitSpec.routedParty`),
+    /// when routing chose the site. Unless a decided party already names it (equal after folding),
+    /// that party is a decided fact of its own, Place, sourced `.routed`, which the brief carries
+    /// (needed by code, never judged) and the rule checks at the signal as any decided party. A
+    /// decided party of another name (a recipient, a place the ask named) stands beside it, each
+    /// pairing with its own held fact (the planner, 2026-12-17).
     static func decide(_ facts: FactsLayer, task: String, notes: [String], entries: [UUID], site: String?, asked: [String], choices: [SiteChoice],
-                       template: [Fact.Value]? = nil, today: Date, zone: TimeZone) async throws -> Decided {
+                       template: [Fact.Value]? = nil, routed: String? = nil, today: Date, zone: TimeZone) async throws -> Decided {
         let calendar = Grounding.calendar(in: zone)
         let written = try await facts.decided.decide(ask: task, notes: notes, today: today, site: site, calendar: calendar)
         let grounded = Grounding.ground(written.facts, ask: task, notes: notes, today: today, calendar: calendar)
@@ -154,8 +166,10 @@ struct RunBrief {
         let picked = try await SiteChoices.decide(choices, ask: task, notes: notes, entries: entries, decided: typed.decided, chooser: facts.chooser)
         let decided = typed.decided + picked.facts
         let needs = try await facts.needs.needs(decided, site: site, entered: asked)
-        return Decided(action: written.action, facts: decided, needs: needs, dropped: grounded.dropped.count, unplaced: typed.unplaced.count + picked.unplaced,
-                       chosen: picked.chosen, carried: RuleCheck.carried(decided, template: template))
+        let place = Typed.routedPlace(decided, party: routed)
+        let all = decided + (place.map { [$0] } ?? [])
+        return Decided(action: written.action, facts: all, needs: needs + (place == nil ? [] : [1]), dropped: grounded.dropped.count,
+                       unplaced: typed.unplaced.count + picked.unplaced, chosen: picked.chosen, carried: RuleCheck.carried(all, template: template), routed: place != nil)
     }
 
     /// The decided facts, for the rule at the signal, whatever wrote the brief.
@@ -166,6 +180,7 @@ struct RunBrief {
         factsUnplaced = decided.unplaced
         chosen = decided.chosen
         carried = decided.carried
+        routedPlace = decided.routed
         factsDecided = true
     }
 
@@ -181,11 +196,11 @@ struct RunBrief {
     /// condition, the draw having sent a wish (the planner, 2026-12-17: B2 had dropped it as a
     /// side effect).
     static func fromFacts(_ layer: LocalLayer, _ facts: FactsLayer, task: String, notes: [String], entries: [UUID], names: [String],
-                          register: Register, site: String?, asked: [String] = [], choices: [SiteChoice] = [], template: [Fact.Value]? = nil, today: Date,
-                          zone: TimeZone = .current) async throws -> RunBrief {
+                          register: Register, site: String?, asked: [String] = [], choices: [SiteChoice] = [], template: [Fact.Value]? = nil,
+                          routed: String? = nil, today: Date, zone: TimeZone = .current) async throws -> RunBrief {
         let started = ContinuousClock.now
         let decided = try await decide(facts, task: task, notes: notes, entries: entries, site: site, asked: asked, choices: choices, template: template,
-                                       today: today, zone: zone)
+                                       routed: routed, today: today, zone: zone)
         let brief = FactBrief.brief(action: Grounding.action(decided.action, ask: task), site: site, facts: decided.facts, needs: decided.needs,
                                     ending: register.checks.closing)
         var made = RunBrief(brief: brief, mode: layer.mode, writer: facts.name, took: started.duration(to: .now), task: task, notes: notes.count, names: names,
@@ -463,6 +478,18 @@ extension KitSpec {
             }
             return [item.summary, item.address.map { "Address: " + $0 }].compactMap { $0?.isEmpty == false ? $0 : nil } + stated
         }
+    }
+
+    /// The party its record holds every commitment with (milestone 9; the planner, 2026-12-17,
+    /// after brightwell-garage-a1): its own, when its template takes the party from `site.party`;
+    /// its one item's name, when it takes it from the item's name and there's one item. Nil when
+    /// the record holds no party, or which one is a choice among its items. A new site's template
+    /// is its own data: no code names a label.
+    public var routedParty: String? {
+        let sources = commitment.filter { $0.held == .party }.compactMap(\.from)
+        if sources.contains("site.party"), let party, !party.isEmpty { return party }
+        if sources.contains("item.name"), items.count == 1 { return items[0].name }
+        return nil
     }
 
     /// The values its record can hold (milestone 9, B3; the planner's (2) of 2026-12-17): one for

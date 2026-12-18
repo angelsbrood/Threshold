@@ -48,6 +48,17 @@ public enum Typed {
         return facts
     }
 
+    /// The routed place (milestone 9; the planner, 2026-12-17, after brightwell-garage-a1): the
+    /// party the routed site's record holds every commitment with, `party`, as a decided fact of its
+    /// own, Place, sourced `.routed`, unless a decided party already names it (equal after
+    /// folding). Nil with no party. A run's brief carries it, needed by code and never judged; the
+    /// rule pass reads it the same way.
+    public static func routedPlace(_ decided: [DecidedFact], party: String?) -> DecidedFact? {
+        guard let party else { return nil }
+        let named = decided.contains { $0.values.contains { if case .held(.party(let name)) = $0 { Rule.folded(name) == Rule.folded(party) } else { false } } }
+        return named ? nil : DecidedFact("Place", .equal, [.party(party)], source: .routed)
+    }
+
     /// A written fact's values: each of a one-of's or a none-of's, or its one.
     static func optionValues(_ fact: WrittenFact) -> [String] {
         [.oneOf, .noneOf].contains(fact.relation) ? fact.value.components(separatedBy: " | ") : [fact.value]

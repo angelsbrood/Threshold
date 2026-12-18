@@ -123,17 +123,22 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
         }
     }
 
-    /// Where the decided value came from: the ask's own words, or a vault entry the draw sent.
+    /// Where the decided value came from: the ask's own words, a vault entry the draw sent, or the
+    /// site routing chose, for the place an ask that named none goes to (milestone 9; the planner,
+    /// 2026-12-17).
     public enum Source: Sendable, Hashable, Codable, CustomStringConvertible {
         case ask
         case entry(UUID)
+        case routed
 
         public init(from decoder: any Decoder) throws {
             if let word = try? decoder.singleValueContainer().decode(String.self) {
-                guard word == "ask" else {
-                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a source is \"ask\" or {\"entry\": id}"))
+                switch word {
+                case "ask": self = .ask
+                case "routed": self = .routed
+                default:
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a source is \"ask\", \"routed\" or {\"entry\": id}"))
                 }
-                self = .ask
                 return
             }
             let container = try Strict.container(decoder, known: ["entry"])
@@ -145,6 +150,9 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
             case .ask:
                 var container = encoder.singleValueContainer()
                 try container.encode("ask")
+            case .routed:
+                var container = encoder.singleValueContainer()
+                try container.encode("routed")
             case .entry(let id):
                 var container = encoder.container(keyedBy: AnyKey.self)
                 try container.encode(id, forKey: AnyKey("entry"))
@@ -154,6 +162,7 @@ public struct DecidedFact: Sendable, Hashable, Codable, CustomStringConvertible 
         public var description: String {
             switch self {
             case .ask: "the ask"
+            case .routed: "the routed site"
             case .entry(let id): "entry \(id.uuidString.prefix(8))"
             }
         }

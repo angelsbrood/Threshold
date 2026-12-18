@@ -533,17 +533,20 @@ public enum Orchestrator {
                 let entries = draw.map { $0.draw.noteEntries($0.compartment) } ?? []
                 let site = drawSite(options, host: family.host).map { "\($0.name): \($0.line)" }
                 let spec = (options.routing?.book ?? options.siteBook)?.sites.first { $0.descriptor.host == family.host }?.spec
+                // The routed place: only when routing chose the site (the planner, 2026-12-17).
+                let routedPlace = route == nil ? nil : spec?.routedParty
                 var written: RunBrief
                 if let byCode {
                     written = RunBrief.byCode(byCode, layer: layer, task: options.task, register: register)
                     if let facts = layer.facts {
                         written.carry(try await RunBrief.decide(facts, task: options.task, notes: notes, entries: entries, site: site, asked: spec?.asked ?? [],
-                                                                choices: spec?.choices ?? [], template: spec?.holds, today: options.today ?? Date(), zone: .current))
+                                                                choices: spec?.choices ?? [], template: spec?.holds, routed: routedPlace,
+                                                                today: options.today ?? Date(), zone: .current))
                     }
                 } else if let facts = layer.facts {
                     written = try await RunBrief.fromFacts(layer, facts, task: options.task, notes: notes, entries: entries, names: draw?.names ?? [], register: register,
                                                            site: site, asked: spec?.asked ?? [], choices: spec?.choices ?? [], template: spec?.holds,
-                                                           today: options.today ?? Date())
+                                                           routed: routedPlace, today: options.today ?? Date())
                 } else {
                     written = try await RunBrief.written(layer, task: options.task, notes: notes, names: draw?.names ?? [], register: register)
                 }

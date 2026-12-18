@@ -175,7 +175,13 @@ final class RuleEval: EvalReport {
         guard decidedHeader.configuration.options["asks"]?.hasSuffix("the checkout set's") == true else {
             throw ValidationError("\(decided.lastPathComponent) isn't a decided pass over the checkout set (`local eval decided --checkouts`)")
         }
-        let written = Dictionary(decidedLines.filter { $0.error == nil }.map { ($0.id, $0.decided) }, uniquingKeysWith: { first, _ in first })
+        // Each ask's decided facts as a run decides them: the written and chosen facts, then the routed
+        // place (`Typed.routedPlace`: the record's party, unless a decided party names it), which the
+        // run's brief carries needed by code, and the needs judge never reads.
+        let written = Dictionary(decidedLines.filter { $0.error == nil }.map { line -> (String, [DecidedFact]) in
+            let place = Typed.routedPlace(line.decided, party: scenarios[line.id]?.file.site.routedParty)
+            return (line.id, line.decided + (place.map { [$0] } ?? []))
+        }, uniquingKeysWith: { first, _ in first })
         // A rescore reads a past pass's pairings and judgments, by frame, again by the rule's code.
         var recorded: [String: Line] = [:]
         var recordedPairer: String?
@@ -251,8 +257,9 @@ final class RuleEval: EvalReport {
                 } else if let facts = written[item.scenario] {
                     if neededByAsk[item.scenario] == nil {
                         let site = scenario.file.site
-                        let scores = try await needs.needs(facts, site: site.name + ": " + site.tagline, entered: site.asked)
-                        neededByAsk[item.scenario] = Set(scores.indices.filter { scores[$0] > FactBrief.line })
+                        let routed = facts.indices.filter { facts[$0].source == .routed }
+                        let scores = try await needs.needs(facts.filter { $0.source != .routed }, site: site.name + ": " + site.tagline, entered: site.asked)
+                        neededByAsk[item.scenario] = Set(scores.indices.filter { scores[$0] > FactBrief.line }).union(routed)
                     }
                     let needed = neededByAsk[item.scenario]!
                     let (set, types) = carried(facts)
