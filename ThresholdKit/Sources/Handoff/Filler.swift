@@ -323,9 +323,7 @@ public final class Filler {
             let forms = try await page.forms()
             await page.close()
             guard origin == endpoint else { return .pageMoved(origin: origin) }
-            let asking = committing(forms)
-            guard asking.count == 1, let form = asking.first else { return asking.isEmpty ? .noForm : .forms(asking.count) }
-            return check(form, FieldPlan(controls: form.controls, answerable: authorizer.answerable, fulfilment: fulfilment))
+            return Self.refusal(forms, answerable: authorizer.answerable, fulfilment: fulfilment)
         } catch {
             await page.close()
             throw error
@@ -333,16 +331,29 @@ public final class Filler {
     }
 
     /// The forms that ask for a field.
-    private static func asking(_ forms: [PageForm]) -> [PageForm] {
+    private nonisolated static func asking(_ forms: [PageForm]) -> [PageForm] {
         forms.filter { form in
             form.controls.contains { if case .detail = AutofillAttribute.parse($0.autocomplete) { true } else { false } }
         }
     }
 
+    /// Why a handoff would refuse a page's `forms` before anything is asked of the phone, or nil
+    /// where it would ask: the one form that makes the commitment, its plan for the fields a
+    /// release could hold (`answerable`) and the commitment may be filled with (`fulfilment`),
+    /// and the checks on that plan. It reads the forms' controls, never a value. The handoff's
+    /// read before the ask calls it, and the fill makes the same checks by the same parts on
+    /// the form it plans (milestone 9, B4: a rejudge calls it with a frame's forms as the kit
+    /// serves them).
+    public nonisolated static func refusal(_ forms: [PageForm], answerable: Set<AutofillField>, fulfilment: Set<AutofillField>) -> Refusal? {
+        let asking = committing(forms, fulfilment: fulfilment)
+        guard asking.count == 1, let form = asking.first else { return asking.isEmpty ? .noForm : .forms(asking.count) }
+        return check(form, FieldPlan(controls: form.controls, answerable: answerable, fulfilment: fulfilment), fulfilment: fulfilment)
+    }
+
     /// The forms that make the commitment: those that ask for a field, or, for a commitment
     /// that may be filled with nothing (a message), the page's forms when none asks, since its
     /// one form is the act itself and the person's approval all it needs.
-    private func committing(_ forms: [PageForm]) -> [PageForm] {
+    nonisolated static func committing(_ forms: [PageForm], fulfilment: Set<AutofillField>) -> [PageForm] {
         let asking = Self.asking(forms)
         return asking.isEmpty && fulfilment.isEmpty ? forms : asking
     }
@@ -350,7 +361,7 @@ public final class Filler {
     /// The checks on the form's plan before anything is asked: the field check, then whether
     /// it can be submitted, then whether there's anything to fill, unless the commitment may be
     /// filled with nothing.
-    private func check(_ form: PageForm, _ plan: FieldPlan) -> Refusal? {
+    nonisolated static func check(_ form: PageForm, _ plan: FieldPlan, fulfilment: Set<AutofillField>) -> Refusal? {
         if let refusal = FieldCheck.refusal(form.controls, plan: plan) { return refusal }
         guard plan.canSubmit else { return .cannotSubmit(plan.blocking.map(Self.describe)) }
         guard !plan.entries.isEmpty || fulfilment.isEmpty else { return .nothingToFill }
@@ -362,7 +373,7 @@ public final class Filler {
         let origin = try await page.origin()
         guard origin == endpoint else { return .refused(.pageMoved(origin: origin)) }
         let forms = try await page.forms()
-        let asking = committing(forms)
+        let asking = Self.committing(forms, fulfilment: fulfilment)
         guard asking.count == 1, let form = asking.first else {
             var noted = entry(.form)
             noted.forms = forms.count
@@ -377,8 +388,8 @@ public final class Filler {
         planned.fields = plan.fields
         planned.unanswered = plan.unanswered
         log.append(planned)
-        // The field check, before anything is asked or released.
-        if let refusal = check(form, plan) { return .refused(refusal) }
+        // The field check, before anything is asked or released: the checks `refusal` makes.
+        if let refusal = Self.check(form, plan, fulfilment: fulfilment) { return .refused(refusal) }
 
         let content = contentControls(form)
         do {
@@ -519,11 +530,11 @@ public final class Filler {
         }
     }
 
-    private static func describe(_ skip: FieldPlan.Skip) -> String {
+    private nonisolated static func describe(_ skip: FieldPlan.Skip) -> String {
         "\(skip.control.autocomplete ?? skip.control.type): \(describe(skip.reason))"
     }
 
-    private static func describe(_ reason: FieldPlan.SkipReason) -> String {
+    private nonisolated static func describe(_ reason: FieldPlan.SkipReason) -> String {
         switch reason {
         case .hidden: "hidden"
         case .notAField(.absent): "no token"
