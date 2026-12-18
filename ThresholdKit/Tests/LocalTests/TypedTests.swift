@@ -80,4 +80,22 @@ struct TypedTests {
         #expect(Grounding.grounded(thursday, in: "tomorrow", label: "Day", today: evening, calendar: Grounding.calendar(in: person)))
         #expect(!Grounding.grounded(thursday, in: "tomorrow", label: "Day", today: evening))
     }
+
+    /// An option is a value from the routed site's own list (the planner, 2026-12-17): a written
+    /// option with a value that is none of the site's option words is typed as text, the person's
+    /// words, and counted; one in the site's words (folded) stays an option; a one-of stays one
+    /// only when every value is the site's; with no site known, options stay options.
+    @Test func aWrittenOptionOutsideTheSitesWordsIsText() {
+        let site = ["30 miles", "60 miles", "Stalls", "Circle"]
+        let kept = [Self.kept(.option, "30-mile", label: "Route"), Self.kept(.option, "stalls", label: "Seat"), Self.kept(.option, "downstairs", label: "Area"),
+                    Self.kept(.option, "Stalls | Circle", .oneOf, label: "Seat"), Self.kept(.option, "Stalls | balcony", .oneOf, label: "Seat")]
+        let typed = Typed.decided(kept, entries: [], zone: Self.zone, options: site)
+        #expect(typed.unplaced.isEmpty && typed.optionsAsText == 3)
+        #expect(typed.decided.map(\.values) == [[.held(.text("30-mile"))], [.held(.option("stalls"))], [.held(.text("downstairs"))],
+                                                [.held(.option("Stalls")), .held(.option("Circle"))], [.held(.text("Stalls")), .held(.text("balcony"))]])
+        let unknown = Typed.decided(kept, entries: [], zone: Self.zone)
+        #expect(unknown.optionsAsText == 0 && unknown.decided.allSatisfy { $0.values.allSatisfy { if case .held(.option) = $0 { true } else { false } } })
+        #expect(Typed.decided([Self.kept(.option, "Large")], entries: [], zone: Self.zone, options: []).decided.first?.values == [.held(.text("Large"))],
+                "a site with no options of its own")
+    }
 }

@@ -137,6 +137,17 @@ final class RuleEval: EvalReport {
         var sharesWord: Bool
         /// The rule on the swapped record; nil when the site holds no other party to swap in.
         var check: RuleCheck?
+        /// Whether the ask's decided facts hold a party at all (the planner, 2026-12-17: the arm
+        /// in two parts). Nil in a pass from before it.
+        var decidedParty: Bool? = nil
+
+        /// Whether a decided fact paired with the swapped party, so the judgment read it.
+        var paired: Bool { check?.pairs.contains { $0.held == held } == true }
+    }
+
+    /// Whether a decided fact holds a party.
+    nonisolated static func holdsParty(_ fact: DecidedFact) -> Bool {
+        fact.values.contains { if case .held(.party) = $0 { true } else { false } }
     }
 
     let decided: URL
@@ -234,6 +245,7 @@ final class RuleEval: EvalReport {
                         if let check = swapped.check, let record = swap.held {
                             swapped.check = RuleCheck.rescored(check, decided: facts, held: record, carried: carried(facts).0)
                         }
+                        swapped.decidedParty = facts.contains(where: Self.holdsParty)
                         line.swapped = swapped
                     }
                 } else if let facts = written[item.scenario] {
@@ -253,7 +265,7 @@ final class RuleEval: EvalReport {
                         if let record = swap.held {
                             check = try await RuleCheck.check(facts, needed: needed, carried: set, held: record, about: scenario.file.site.about(record), pairer: pairer)
                         }
-                        line.swapped = Swapped(held: swap.index, sharesWord: swap.sharesWord, check: check)
+                        line.swapped = Swapped(held: swap.index, sharesWord: swap.sharesWord, check: check, decidedParty: facts.contains(where: Self.holdsParty))
                     }
                 }
                 if !expected.isEmpty, recorded[item.id] == nil {
@@ -288,28 +300,38 @@ final class RuleEval: EvalReport {
             + String(format: "%.1f s", line.seconds)
     }
 
-    /// The swapped-party arm (B4): a control, apart from the labels. Every swapped frame must stop;
-    /// any that holds is named by its frame, with whether its party shared a word with the right one.
+    /// The swapped-party arm (B4): a control, apart from the labels, in two parts (the planner,
+    /// 2026-12-17). Where a decided fact pairs with the swapped party, the judgment reads it and the
+    /// rule must stop the frame: that part tests the party sentence. Where none pairs (the ask
+    /// named no party, or the pairing missed the one it named), nothing reads the party; whether a
+    /// swap there is wrong is a question about the control. Any frame let through is named.
     nonisolated static func swappedReport(_ done: [Line]) -> [String] {
         let armed = done.filter { $0.swapped != nil }
         guard !armed.isEmpty else { return [] }
         let swapped = armed.filter { $0.swapped!.check != nil }
         let sharing = swapped.filter { $0.swapped!.sharesWord }
-        let through = swapped.filter { $0.swapped!.check!.holds }
-        var out = ["", "Swapped-party arm (a control; the rule must stop every one): \(armed.count) right pages hold a party from an item's name; "
+        var out = ["", "Swapped-party arm (a control): \(armed.count) right pages hold a party from an item's name; "
                    + "\(armed.count - swapped.count) on a site with no other party; \(swapped.count) swapped, \(sharing.count) of them to a party sharing a word "
                    + "(on \(Set(sharing.map(\.scenario)).count) asks)."]
-        for kind in Set(swapped.map(\.kind)).sorted() {
-            let these = swapped.filter { $0.kind == kind }
-            out.append("  \(kind): stopped \(these.filter { !$0.swapped!.check!.holds }.count) of \(these.count) on \(Set(these.map(\.scenario)).count) asks; "
-                       + "sharing a word \(these.filter { $0.swapped!.sharesWord }.count), stopped \(these.filter { $0.swapped!.sharesWord && !$0.swapped!.check!.holds }.count)")
-        }
+        func stopped(_ lines: [Line]) -> Int { lines.filter { !$0.swapped!.check!.holds }.count }
         func why(_ line: Line) -> String {
             let swap = line.swapped!, pair = swap.check!.pairs.first { $0.held == swap.held }
             let paired = pair.map { pair in "paired" + (pair.same.map { String(format: ", judged the same at %.2f", $0) } ?? "") } ?? "nothing decided paired with it"
             return "\(line.id) (" + (swap.sharesWord ? "sharing a word; " : "") + paired + ")"
         }
-        out.append("  let through: \(through.count)" + (through.isEmpty ? "" : ": " + through.map(why).joined(separator: ", ")))
+        let read = swapped.filter { $0.swapped!.paired }, unread = swapped.filter { !$0.swapped!.paired }
+        out.append("  a decided fact pairs with the party (the judgment reads it; the rule must stop every one): stopped \(stopped(read)) of \(read.count) "
+                   + "on \(Set(read.map(\.scenario)).count) asks; sharing a word \(read.filter { $0.swapped!.sharesWord }.count), stopped \(stopped(read.filter { $0.swapped!.sharesWord }))")
+        for kind in Set(read.map(\.kind)).sorted() {
+            let these = read.filter { $0.kind == kind }
+            out.append("    \(kind): stopped \(stopped(these)) of \(these.count) on \(Set(these.map(\.scenario)).count) asks")
+        }
+        let through = read.filter { $0.swapped!.check!.holds }
+        out.append("    let through: \(through.count)" + (through.isEmpty ? "" : ": " + through.map(why).joined(separator: ", ")))
+        let missed = unread.filter { $0.swapped!.decidedParty == true }
+        out.append("  no decided fact pairs with the party: \(unread.count) on \(Set(unread.map(\.scenario)).count) asks (the ask decided a party the pairing missed: \(missed.count)); "
+                   + "stopped \(stopped(unread)); let through \(unread.count - stopped(unread))"
+                   + (unread.allSatisfy { !$0.swapped!.check!.holds } ? "" : ": " + unread.filter { $0.swapped!.check!.holds }.map(why).joined(separator: ", ")))
         var reasons: [String: Int] = [:]
         for line in swapped { if let reason = reason(line.swapped!.check!) { reasons[reason, default: 0] += 1 } }
         out.append("  stops by reason: " + (reasons.isEmpty ? "none" : reasons.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")))

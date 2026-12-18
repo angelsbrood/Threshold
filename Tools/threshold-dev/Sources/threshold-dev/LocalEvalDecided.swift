@@ -91,6 +91,9 @@ final class DecidedEval: EvalReport {
         /// which the rule pass still reads.
         var chosen: [SiteChoices.Chosen]?
         var choicesUnplaced: Int?
+        /// Written options typed as text, none of the routed site's option words (the planner,
+        /// 2026-12-17). Nil in a pass from before it.
+        var optionsAsText: Int?
         var notes = 0
         var seconds = 0.0
         var error: String?
@@ -221,13 +224,15 @@ final class DecidedEval: EvalReport {
                 line.labels = DecidedLabel.labels(scenario.ask.expects ?? [], commitment: scenario.file.site.commitment, ask: scenario.ask.ask,
                                                   needed: neededTexts, today: today)
                 line.score = DecidedScore(labels: line.labels, kept: line.kept.map(\.fact))
-                let typed = Typed.decided(line.kept, entries: draw.noteEntries(compartment), zone: calendar.timeZone)
+                let typed = Typed.decided(line.kept, entries: draw.noteEntries(compartment), zone: calendar.timeZone,
+                                          options: scenario.file.site.choices.flatMap(\.options))
                 let picked = try await SiteChoices.decide(scenario.file.site.choices, ask: scenario.ask.ask, notes: notes, entries: draw.noteEntries(compartment),
                                                           decided: typed.decided, chooser: chooser)
                 line.decided = typed.decided + picked.facts
                 line.unplaced = typed.unplaced
                 line.chosen = picked.chosen
                 line.choicesUnplaced = picked.unplaced
+                line.optionsAsText = typed.optionsAsText
             } catch let error as ValidationError {
                 throw error
             } catch {
@@ -269,7 +274,8 @@ final class DecidedEval: EvalReport {
             "Facts: written \(written), kept \(kept), dropped \(unread + ungrounded) (unread \(unread), ungrounded \(ungrounded)); kept from notes \(done.flatMap(\.kept).filter { $0.note != nil }.count).",
             "Invented after grounding: 0 by construction; kept of a value type writing no label: \(done.map(\.score.extraByValue).reduce(0, +)).",
             "Dropped facts whose value is in an entry the draw didn't send: \(done.map(\.fromUnsent).reduce(0, +)).",
-            "As A1's DecidedFact: \(done.map(\.decided.count).reduce(0, +)) of \(kept) kept facts; \(done.map(\.unplaced.count).reduce(0, +)) couldn't be typed (a note with no entry behind it, or a value A1 refuses); a time of day with no single day is a decided clock time.",
+            "As A1's DecidedFact: \(done.map(\.decided.count).reduce(0, +)) of \(kept) kept facts; \(done.map(\.unplaced.count).reduce(0, +)) couldn't be typed (a note with no entry behind it, or a value A1 refuses); a time of day with no single day is a decided clock time; "
+                + "written options typed as text, none of the site's option words: \(done.map { $0.optionsAsText ?? 0 }.reduce(0, +)) on \(done.filter { ($0.optionsAsText ?? 0) > 0 }.count) asks.",
             "Action: written in \(done.filter { $0.action?.isEmpty == false }.count) of \(done.count) asks, kept (the ask's words, at most five) in \(done.filter { $0.actionKept != nil }.count).",
             "Choices (the site's own options, B1; one call): \(chosen.count) asked on \(done.filter { $0.chosen?.isEmpty == false }.count) asks; picked "
                 + "\(chosen.filter { $0.from == "ask" }.count) from the ask, \(chosen.filter { $0.from == "note" }.count) from a note, "

@@ -12,17 +12,28 @@ public enum Typed {
     public struct Facts: Sendable, Equatable {
         public var decided: [DecidedFact] = []
         public var unplaced: [WrittenFact] = []
+        /// Written options typed as text: none of the routed site's option words.
+        public var optionsAsText = 0
     }
 
     /// `kept` as decided facts. `entries[i]` is the vault entry behind the draw's note i, in the
-    /// order the writer got them (`DrawRules.noteEntries`). Times are read in `zone`.
-    public static func decided(_ kept: [Grounding.Kept], entries: [UUID], zone: TimeZone) -> Facts {
+    /// order the writer got them (`DrawRules.noteEntries`). Times are read in `zone`. `options`
+    /// are the routed site's own option words (the planner, 2026-12-17): an option is a value
+    /// from the site's own list, so a written option with a value that is none of them is typed
+    /// as text, the person's words, which the rule reads by meaning; one in the site's own words
+    /// stays an option, checked by code. Nil when no site is known: options stay options.
+    public static func decided(_ kept: [Grounding.Kept], entries: [UUID], zone: TimeZone, options: [String]? = nil) -> Facts {
         var facts = Facts()
         // The one day the facts decide, when there's one: a time of day is read on it.
         let days = Set(kept.compactMap { $0.fact.type == .date && $0.fact.relation == .equal ? $0.fact.value : nil })
         let day = days.count == 1 ? days.first.flatMap(Grounding.date) : nil
+        let siteOptions = options.map { Set($0.map(Rule.folded)) }
         for item in kept {
-            let fact = item.fact
+            var fact = item.fact
+            if fact.type == .option, let siteOptions, !optionValues(fact).allSatisfy({ siteOptions.contains(Rule.folded($0)) }) {
+                fact.type = .text
+                facts.optionsAsText += 1
+            }
             let source: DecidedFact.Source
             if let note = item.note {
                 guard entries.indices.contains(note) else { facts.unplaced.append(fact); continue }
@@ -35,6 +46,11 @@ public enum Typed {
             if decided.problem == nil { facts.decided.append(decided) } else { facts.unplaced.append(fact) }
         }
         return facts
+    }
+
+    /// A written fact's values: each of a one-of's, or its one.
+    static func optionValues(_ fact: WrittenFact) -> [String] {
+        fact.relation == .oneOf ? fact.value.components(separatedBy: " | ") : [fact.value]
     }
 
     /// One fact's relation and values, or nil when they can't be read.
@@ -58,7 +74,7 @@ public enum Typed {
             guard day == nil, let from = clockTime(ends[0]), let to = clockTime(ends[1]) else { return nil }
             return (.within, [.clock(from), .clock(to)])
         }
-        let raw = fact.relation == .oneOf ? fact.value.components(separatedBy: " | ") : [fact.value]
+        let raw = optionValues(fact)
         let values = raw.map { text -> DecidedFact.Value? in
             if fact.type == .clock, day == nil { return clockTime(text).map(DecidedFact.Value.clock) }
             return value(fact.type, text, day: day, zone: zone).map(DecidedFact.Value.held)

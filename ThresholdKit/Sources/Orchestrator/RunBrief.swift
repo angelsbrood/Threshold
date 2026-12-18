@@ -148,7 +148,8 @@ struct RunBrief {
         let calendar = Grounding.calendar(in: zone)
         let written = try await facts.decided.decide(ask: task, notes: notes, today: today, site: site, calendar: calendar)
         let grounded = Grounding.ground(written.facts, ask: task, notes: notes, today: today, calendar: calendar)
-        let typed = Typed.decided(grounded.kept, entries: entries, zone: zone)
+        // The routed site's option words, when its template is known: a written option outside them is the person's words.
+        let typed = Typed.decided(grounded.kept, entries: entries, zone: zone, options: template == nil ? nil : choices.flatMap(\.options))
         let picked = try await SiteChoices.decide(choices, ask: task, notes: notes, entries: entries, decided: typed.decided, chooser: facts.chooser)
         let decided = typed.decided + picked.facts
         let needs = try await facts.needs.needs(decided, site: site, entered: asked)
