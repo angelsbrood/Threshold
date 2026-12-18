@@ -222,7 +222,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     }
     /// The reading a pass records its verdicts under, so a later reader can tell them from verdicts
     /// recorded before the rule's one reading (2026-12-17).
-    public static let reading = "a decided text or party by meaning against any held fact, every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked; a fact grounding dropped, it can't hold; the act decides only at the item chosen; the item the site set under a reference held by code needn't pair"
+    public static let reading = "a decided text or party by meaning against any held fact, every other type by code; a typed fact the site's template has no place for carried, by meaning against a held text it pairs with, else not checked; a fact grounding dropped, it can't hold; the act decides only at the item chosen; the item the site set under a reference held by code needn't pair; nor the item chosen the run recorded a sourced pick of"
 
     public var pairs: [Pair]
     /// The groups no decided fact pairs with.
@@ -236,6 +236,10 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// of that reference, not something the person decided, so it needn't pair. An item line the
     /// agent enters or picks still does. Nil for none, and in a record from before it.
     public var underReference: [Int]? = nil
+    /// The held facts naming the offering chosen that nothing decided pairs with but that equal, by
+    /// code, an item the run recorded a sourced pick of (`Pick`; the planner, 2026-12-18): the
+    /// person's pick on the phone. Nil for none, and in a record from before it.
+    public var byPick: [Int]? = nil
     public var failure: Failure?
     public var holds: Bool { failure == nil }
 
@@ -252,9 +256,23 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// when it holds, and for a needed fact paired with nothing, a fact grounding dropped, a line
     /// or the item chosen nothing pairs with, or nothing paired: the card's general line is true
     /// of those, and "the site's X wasn't what you asked for" isn't where the site has no X.
-    public var failedRelation: (label: String, relation: DecidedFact.Relation)? {
-        guard case .decided(_, let label, let relation, true) = failure else { return nil }
+    /// The act (`Source.act`) names none: "Act" isn't a label in the person's terms (track C, 2026-12-18).
+    public func failedRelation(_ decided: [DecidedFact]) -> (label: String, relation: DecidedFact.Relation)? {
+        guard case .decided(let index, let label, let relation, true) = failure, decided.indices.contains(index), decided[index].source != .act else { return nil }
         return (label, relation)
+    }
+
+    /// A pick of the item chosen the run recorded (the planner, 2026-12-18): the item's name as the
+    /// site's record names it, and who picked it. A pick with no source is none: it goes to the
+    /// person. A sourced pick of the local chooser at the brief is a decided fact already.
+    public struct Pick: Sendable, Equatable {
+        public enum Source: String, Sendable, Equatable { case person }
+        public var item: String
+        public var source: Source?
+        public init(item: String, source: Source?) {
+            self.item = item
+            self.source = source
+        }
     }
 
     /// The strict reading, reported only and never a run's stop: it holds with no text judged by
@@ -304,7 +322,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// `dropped`, the facts the writer wrote that grounding dropped: with any, it can't hold, the
     /// first named; the pairs are still made and recorded.
     public static func check(_ decided: [DecidedFact], needed: Set<Int>, carried: Set<Int> = [], held: [Fact], offerings: Set<Int> = [], items: [String] = [],
-                             about: [[String]] = [], dropped: [Dropped] = [], pairer: any Pairer) async throws -> RuleCheck {
+                             about: [[String]] = [], dropped: [Dropped] = [], picks: [Pick] = [], pairer: any Pairer) async throws -> RuleCheck {
         let scores = try await pairer.pair(decided, held: held)
         var pairs = decided.indices.map { index -> Pair in
             let row = scores.indices.contains(index) ? scores[index] : []
@@ -332,7 +350,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
                                              about: differ.map { about.indices.contains(pairs[$0].held!) ? about[pairs[$0].held!] : [] })
             for (index, score) in zip(differ, same) { pairs[index].same = score }
         }
-        return judged(pairs, decided: decided, held: held, offerings: offerings, dropped: dropped)
+        return judged(pairs, decided: decided, held: held, offerings: offerings, dropped: dropped, picks: picks)
     }
 
     /// A recorded check again by code, from its pairings and judgments of meaning, asking no model:
@@ -344,8 +362,9 @@ public struct RuleCheck: Sendable, Equatable, Codable {
     /// site's item names: without them a pair with the item chosen is read by meaning, and with no
     /// judgment recorded it fails closed. `dropped`, as `check`'s: given again, never read from the record.
     public static func rescored(_ recorded: RuleCheck, decided: [DecidedFact], held: [Fact], carried: Set<Int>? = nil,
-                                offerings: Set<Int>? = nil, items: [String] = [], dropped: [Dropped] = []) -> RuleCheck {
-        let offered = offerings ?? Set(recorded.unpairedOfferings ?? []).union(recorded.underReference ?? []).union(recorded.pairs.filter(\.itemChosen).compactMap(\.held))
+                                offerings: Set<Int>? = nil, items: [String] = [], dropped: [Dropped] = [], picks: [Pick] = []) -> RuleCheck {
+        let offered = offerings ?? Set(recorded.unpairedOfferings ?? []).union(recorded.underReference ?? []).union(recorded.byPick ?? [])
+            .union(recorded.pairs.filter(\.itemChosen).compactMap(\.held))
         let pairs = recorded.pairs.map { old -> Pair in
             var pair = old
             pair.outcome = pair.held.map { Rule.check(decided[pair.decided], against: held[$0].value) }
@@ -363,19 +382,24 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             pair.actAway = actAway(pair, decided: decided, offerings: offered)
             return pair
         }
-        return judged(pairs, decided: decided, held: held, offerings: offered, dropped: dropped)
+        return judged(pairs, decided: decided, held: held, offerings: offered, dropped: dropped, picks: picks)
     }
 
     /// The verdict on checked pairs: a fact grounding dropped, else the first pair that doesn't
     /// stand, else a line nothing pairs with, else an offering nothing pairs with, else nothing
     /// paired at all.
-    static func judged(_ pairs: [Pair], decided: [DecidedFact], held: [Fact], offerings: Set<Int> = [], dropped: [Dropped] = []) -> RuleCheck {
+    static func judged(_ pairs: [Pair], decided: [DecidedFact], held: [Fact], offerings: Set<Int> = [], dropped: [Dropped] = [], picks: [Pick] = []) -> RuleCheck {
         let paired = Set(pairs.filter { !$0.namesNoItem }.compactMap(\.held))
         let groups = Set(held.compactMap(\.group))
         let unpairedLines = groups.filter { group in !held.indices.contains { held[$0].group == group && paired.contains($0) } }.sorted()
         let underReference = referenceHeld(pairs, decided: decided, held: held)
             ? offerings.filter { $0 < held.count && !paired.contains($0) && held[$0].origin == .site }.sorted() : []
-        let unpairedOfferings = offerings.filter { $0 < held.count && !paired.contains($0) && !underReference.contains($0) }.sorted()
+        // The item chosen the run recorded a sourced pick of, equal by code after folding; a pick
+        // with no source is none.
+        let picked = Set(picks.filter { $0.source != nil }.map { Rule.folded($0.item) })
+        let byPick = offerings.filter { $0 < held.count && !paired.contains($0) && !underReference.contains($0)
+            && held[$0].value.words.map { picked.contains(Rule.folded($0)) } == true }.sorted()
+        let unpairedOfferings = offerings.filter { $0 < held.count && !paired.contains($0) && !underReference.contains($0) && !byPick.contains($0) }.sorted()
         var failure: Failure?
         if let lost = dropped.first {
             failure = .dropped(label: lost.label, type: lost.type)
@@ -389,7 +413,7 @@ public struct RuleCheck: Sendable, Equatable, Codable {
             failure = .nothingPaired
         }
         return RuleCheck(pairs: pairs, unpairedLines: unpairedLines, unpairedOfferings: unpairedOfferings.isEmpty ? nil : unpairedOfferings,
-                         underReference: underReference.isEmpty ? nil : underReference, failure: failure)
+                         underReference: underReference.isEmpty ? nil : underReference, byPick: byPick.isEmpty ? nil : byPick, failure: failure)
     }
 
     /// Whether `pair` is the act paired with a held fact that isn't the item chosen: not read

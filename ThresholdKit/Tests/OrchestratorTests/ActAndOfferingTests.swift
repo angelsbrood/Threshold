@@ -172,6 +172,42 @@ struct ActAndOfferingTests {
         #expect(!before.actAway && !before.stands, "a record from before the change fails as it did")
     }
 
+    @Test("The item chosen the run recorded a sourced pick of needs no decided fact; a swapped item against the pick stops, a pick with no source is none, and a decided fact naming another item still stops (the planner, 2026-12-18)")
+    func theRecordedPick() async throws {
+        let person = RuleCheck.Pick(item: "Christmas panto", source: .person)
+        let bare = try await RuleCheck.check([Self.two], needed: [0], held: Self.seats("Christmas panto"), offerings: [0], items: Self.shows, pairer: Naming())
+        #expect(bare.failure == .offering(label: "Item"), "nothing decided names the show: as before")
+        let picked = try await RuleCheck.check([Self.two], needed: [0], held: Self.seats("Christmas panto"), offerings: [0], items: Self.shows, picks: [person], pairer: Naming())
+        #expect(picked.holds && picked.byPick == [0] && picked.unpairedOfferings == nil, "\(String(describing: picked.failure))")
+        let swapped = try await RuleCheck.check([Self.two], needed: [0], held: Self.seats("Poetry matinee"), offerings: [0], items: Self.shows, picks: [person], pairer: Naming())
+        #expect(swapped.failure == .offering(label: "Item") && swapped.byPick == nil, "the page holds another show than the person picked")
+        let unsourced = try await RuleCheck.check([Self.two], needed: [0], held: Self.seats("Christmas panto"), offerings: [0], items: Self.shows,
+                                                  picks: [RuleCheck.Pick(item: "Christmas panto", source: nil)], pairer: Naming())
+        #expect(unsourced.failure == .offering(label: "Item") && unsourced.byPick == nil, "a pick with no source is none")
+        let show = DecidedFact("Show", .equal, [.text("Poetry matinee")], source: .ask)
+        let named = try await RuleCheck.check([Self.two, show], needed: [0, 1], held: Self.seats("Christmas panto"), offerings: [0], items: Self.shows, picks: [person], pairer: Naming())
+        #expect(named.failure == .decided(index: 1, label: "Show", relation: .equal, paired: true), "a decided fact naming another item fails closed")
+        #expect(RuleCheck.rescored(picked, decided: [Self.two], held: Self.seats("Christmas panto"), items: Self.shows, picks: [person]).byPick == [0])
+        #expect(RuleCheck.rescored(picked, decided: [Self.two], held: Self.seats("Christmas panto"), items: Self.shows).failure == .offering(label: "Item"),
+                "read again without the run's picks, it fails closed")
+        // The person's picks on the phone that are the site's items, by the site's own ids: a time's or a form answer's id is none.
+        let theatre = try Self.site("lanternhouse-theatre")
+        let item = try #require(theatre.items.dropFirst().first)
+        #expect(RunRule.picks(["day=2026-12-17", item.id, "Seat=Stalls"], site: theatre) == [RuleCheck.Pick(item: item.name, source: .person)])
+        #expect(RunRule.picks([item.id], site: nil).isEmpty)
+    }
+
+    @Test("The stop card names no act: \"Act\" isn't a label in the person's terms; a paired fact that fails by code names its label and relation (track C, 2026-12-18)")
+    func theStopCardNamesNoAct() async throws {
+        let act = try #require(Typed.act("book the panto"))
+        let naming = Naming(pairs: ["Seats": "Quantity", "Act": "Item"], same: 0.99, scores: [0.05, 0.9, 0.02, 0.03])
+        let other = try await RuleCheck.check([Self.two, act], needed: [0], held: Self.seats("Poetry matinee"), offerings: [0], items: Self.shows, pairer: naming)
+        #expect(other.failure == .decided(index: 1, label: "Act", relation: .equal, paired: true) && other.failedRelation([Self.two, act]) == nil)
+        let three = DecidedFact("Seats", .equal, [.count(3)], source: .ask)
+        let count = try await RuleCheck.check([three, act], needed: [0], held: Self.seats("Christmas panto"), offerings: [0], items: Self.shows, pairer: naming)
+        #expect(count.failedRelation([three, act]).map { "\($0.label) \($0.relation.rawValue)" } == "Seats \(DecidedFact.Relation.equal.rawValue)")
+    }
+
     /// A change of a booking the ask names only by its reference: the site sets the booking from it.
     static func change(_ booking: Fact.Origin) -> [Fact] {
         [Fact("Booking", .text("Housing advice"), origin: booking), Fact("Reference", .reference("CD-2093"), origin: .site),

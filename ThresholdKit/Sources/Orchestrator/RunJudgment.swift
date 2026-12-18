@@ -286,7 +286,10 @@ final class RunJudgment {
     var lines: [Line] { log.records }
     /// The decided fact the rule stopped the run on at the signal, for the stop card: one whose
     /// held value fails its relation (`RuleCheck.failedRelation`), else nil.
-    var stopped: (label: String, relation: DecidedFact.Relation)? { lines.last { $0.point == .checkoutSignal }?.rule?.failedRelation }
+    var stopped: (label: String, relation: DecidedFact.Relation)? {
+        guard let decided = rule?.decided else { return nil }
+        return lines.last { $0.point == .checkoutSignal }?.rule?.failedRelation(decided)
+    }
 
     /// A line Threshold's handler decided on an outlined page; for the same question, the latest
     /// stands.
@@ -439,7 +442,7 @@ final class RunJudgment {
                 let check = try await RuleCheck.check(rule!.decided, needed: rule!.needed, carried: rule!.carried, held: held,
                                                       offerings: rule!.site?.offerings(in: held) ?? [], items: rule!.site?.itemNames ?? [],
                                                       about: rule!.site?.about(held) ?? [], dropped: rule!.dropped,
-                                                      pairer: counted)
+                                                      picks: rule!.picks(), pairer: counted)
                 ruled = check
                 decision = check.holds ? .goOn
                     : .stop(Judged(point: .checkoutSignal, verdict: .notYet, reason: .ruleDidNotHold, failed: check.failure.flatMap(RunRule.named)))
@@ -674,6 +677,16 @@ struct RunRule {
     /// The routed site's record, for what it says of a held value (`KitSpec.about`); nil when the
     /// run's site isn't a kit's.
     var site: KitSpec? = nil
+    /// The run's recorded picks of an item when the signal comes (the planner, 2026-12-18): the
+    /// person's on the phone. None by default.
+    var picks: @MainActor () -> [RuleCheck.Pick] = { [] }
+
+    /// The person's picks on the phone that are the site's items, by its own item ids, named as
+    /// its record names them (track C, 2026-12-18): a time's or a form answer's id is none.
+    static func picks(_ ids: [String], site: KitSpec?) -> [RuleCheck.Pick] {
+        guard let site else { return [] }
+        return ids.compactMap { id in site.items.first { $0.id == id }.map { RuleCheck.Pick(item: $0.name, source: .person) } }
+    }
 
     /// Why it didn't hold, in the report's words: a label and a relation (the plan's B4), never a
     /// value.
