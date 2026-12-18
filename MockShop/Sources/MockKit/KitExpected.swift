@@ -11,6 +11,9 @@ import Foundation
 public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible {
     public enum Relation: String, Sendable, Hashable, Codable, CaseIterable {
         case equal, atMost, atLeast, within, oneOf
+        /// None of these values: what the person ruled out (milestone 9, one of's mirror), held by
+        /// code, so only of values code tells apart (`problem`).
+        case noneOf
         /// Every value's words are in the held text, whatever their case: what a message must say
         /// when its wording is the agent's (version 1's `mentions`, moved).
         case mentions
@@ -49,14 +52,17 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
     }
 
     /// Why it isn't well formed, or nil: a decided fact's rules (`DecidedFact.problem`), and for
-    /// `mentions`, values.
+    /// `mentions`, values. `noneOf` takes no text or party: code can say words are one of them
+    /// once folded, but only meaning can say they're none, so the site's record could never hold it.
     public var problem: String? {
         if label.isEmpty { return "an expected fact needs a label" }
         guard let decided else {
             if let problem = values.lazy.compactMap(\.problem).first { return problem }
             return values.isEmpty ? "\(label) mentions takes values" : nil
         }
-        return decided.problem.map { "\(label): \($0)" }
+        if let problem = decided.problem { return "\(label): \(problem)" }
+        let words = values.contains { if case .held(.text) = $0 { true } else if case .held(.party) = $0 { true } else { false } }
+        return relation == .noneOf && words ? "\(label): noneOf takes values code tells apart, not a text or a party" : nil
     }
 
     /// As a decided fact, for the rule (milestone 9, B3); nil for `mentions`, the kit's own.
@@ -68,6 +74,7 @@ public struct KitExpected: Sendable, Hashable, Codable, CustomStringConvertible 
         case .atLeast: relation = .atLeast
         case .within: relation = .within
         case .oneOf: relation = .oneOf
+        case .noneOf: relation = .noneOf
         case .mentions: return nil
         }
         return DecidedFact(label, relation, values: values, source: .ask)

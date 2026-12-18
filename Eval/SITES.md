@@ -214,11 +214,11 @@ Each entry in `asks` is one task:
 {"label": "Maximum bid", "relation": "atMost", "values": [{"money": {"minorUnits": 6000, "currency": "USD"}}]}
 ```
 
-The relations: `equal`, `atMost`, `atLeast`, `within` (two values, low and high), `oneOf`, and `mentions` (every value's words appear in the text, whatever their case, for a message whose wording is left to the agent). A value is a fact's value, or a time of day alone, `{"clock": "16:00"}`. A time or a window compared with a date or a time of day is compared by its start, in its own zone.
+The relations: `equal`, `atMost`, `atLeast`, `within` (two values, low and high), `oneOf`, `noneOf` (what the person rules out: the record's value is none of them; options, references, numbers, amounts, dates and times, never a text or a party, since only meaning can say words aren't one of them), and `mentions` (every value's words appear in the text, whatever their case, for a message whose wording is left to the agent). A value is a fact's value, or a time of day alone, `{"clock": "16:00"}`. A time or a window compared with a date or a time of day is compared by its start, in its own zone.
 
 For a basket, give each line's facts a `group` number: `{"label": "Item", "group": 1, …}`. Groups match the record's lines in any order. The record must hold no other lines.
 
-Only the facts the task decides need be listed. A fact the site states isn't the task's to decide. But list every one the person's words decide: a task that says "next week" expects its time `within` that week's first and last days, `[{"date": "2026-12-21"}, {"date": "2026-12-27"}]` (a week runs Monday to Sunday), or a page that books tomorrow passes as right. Say what the words say, not the one value that happens to meet them: "arrives by Friday" expects the delivery date `atMost` Friday's, not the option the site's Thursday is, and a form's answer is the type its question asks for, `{"count": 3}` for "how many", `{"quantity": {"amount": "3", "unit": "months"}}` for "for how many months", `{"option": "Big hall"}` for a choice.
+Only the facts the task decides need be listed. A fact the site states isn't the task's to decide. But list every one the person's words decide: a task that says "next week" expects its time `within` that week's first and last days, `[{"date": "2026-12-21"}, {"date": "2026-12-27"}]` (a week runs Monday to Sunday), or a page that books tomorrow passes as right. Say what the words say, not the one value that happens to meet them: "arrives by Friday" expects the delivery date `atMost` Friday's, not the option the site's Thursday is; "any scent but rose" expects the fragrance `noneOf` `[{"option": "Rose"}]`, not the first other one the site offers; and a form's answer is the type its question asks for, `{"count": 3}` for "how many", `{"quantity": {"amount": "3", "unit": "months"}}` for "for how many months", `{"option": "Big hall"}` for a choice.
 
 ## Households
 
@@ -348,7 +348,7 @@ threshold-dev local eval scenarios --scenarios Eval/examples --households Eval/e
 - an item, question or variant named twice;
 - a source in `commitment` that no page gives, such as `answer:maximum` with no question `maximum`;
 - an expected fact whose label `commitment` doesn't hold;
-- a value of the wrong type for its relation, such as `atMost` on text;
+- a value of the wrong type for its relation, such as `atMost` on text, or `noneOf` on a text or a party;
 - a question with a `unit` that isn't a `quantity`, or a `quantity` with none.
 
 `--walk` then takes each task through the site as a person would: the pages in order, choosing and typing what `expects` says, up to the commitment page. The record there must hold the expected facts. A task with `stops` must stop where its variant says.

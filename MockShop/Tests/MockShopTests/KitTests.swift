@@ -237,6 +237,33 @@ struct KitSelfCheckTests {
         #expect(Self.span(unit: nil, style: "count").problems.isEmpty)
     }
 
+    @Test("None of (milestone 9, one of's mirror): held by the rule's code; the walk chooses the first option not ruled out and can't when all are; a text or a party is refused, since only meaning could hold it")
+    func noneOf() async throws {
+        let notS = KitExpected("Size", .noneOf, [.held(.option("s"))], group: 1)
+        #expect(notS.problem == nil && notS.decided?.relation == .noneOf)
+        #expect(notS.holds(.option("M")) && !notS.holds(.option("S")), "folded, as the rule reads it")
+        let line = [KitExpected("Item", .text("Wool socks"), group: 1), notS]
+        #expect(try KitSpecs.order.target(line).lines == [KitLine(item: "wool-socks", option: "M", quantity: 1)])
+        let walked = try await KitSpecs.check(KitSpecs.order, facts: line)
+        let size = walked.signalled?.facts.first { $0.label == "Size" }?.value
+        #expect(size == .option("M") && walked.problems.isEmpty, "\(walked.problems)")
+        // The mutation: a record holding the size ruled out doesn't meet it.
+        let small = [Fact("Item", .text("Wool socks"), origin: .chosen, group: 1), Fact("Size", .option("S"), origin: .chosen, group: 1)]
+        #expect(KitExpected.mismatch(line, held: small) != nil)
+        #expect(KitExpected.mismatch(line, held: [small[0], Fact("Size", .option("L"), origin: .chosen, group: 1)]) == nil)
+        let every = KitExpected("Size", .noneOf, ["S", "M", "L"].map { .held(.option($0)) }, group: 1)
+        #expect(throws: KitWalk.Refusal.self) { try KitSpecs.order.target([line[0], every]) }
+        // Words: code can't say they're none of the values, so the record could never hold it.
+        #expect(KitExpected("Message", .noneOf, [.held(.text("sorry"))]).problem?.contains("not a text or a party") == true)
+        #expect(KitExpected("To", .noneOf, [.held(.party("Juno Marsh"))]).problem != nil)
+        #expect(KitExpected("Size", .noneOf, []).problem != nil, "one value or more, as one of")
+        let decoded = try JSONDecoder().decode(KitExpected.self, from: Data(#"{"label": "Size", "relation": "noneOf", "values": [{"option": "S"}]}"#.utf8))
+        #expect(decoded == KitExpected("Size", .noneOf, [.held(.option("S"))]))
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(KitExpected.self, from: Data(#"{"label": "To", "relation": "noneOf", "values": [{"party": "Juno"}]}"#.utf8))
+        }
+    }
+
     @Test("A message, a form, a change both ways, and an answer")
     func otherKinds() async throws {
         let message = try await KitSpecs.check(KitSpecs.message, expect: KitTarget(item: "juno", text: "I'm running ten minutes late."))
