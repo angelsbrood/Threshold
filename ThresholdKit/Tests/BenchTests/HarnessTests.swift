@@ -456,6 +456,90 @@ struct HarnessTests {
         }
     }
 
+    /// A frozen v5 here whose unseen block pins two domains' files and a household in their own folder.
+    func pinnedUnseen() throws -> (folder: EvalFolder, domains: URL, names: [String]) {
+        let folder = try sealable()
+        var pre = try Preregistration.load(folder)
+        pre.frozen = nil
+        pre.costRatio = nil
+        pre.j2Tolerance = nil
+        pre.version = 5
+        pre.unseen = Preregistration.Unseen(domains: 2, asks: 3, claudeCap: 260)
+        try EvalFolder.encoder.encode(pre).write(to: Preregistration.file(folder))
+        let domains = scratch()
+        let names = ["scenarios/a.json", "scenarios/b.json", "households/h1.json"]
+        for (name, body) in zip(names, [#"{"asks":[{"id":"x"},{"id":"y"}],"site":{}}"#, #"{"asks":[{"id":"z"}],"site":{}}"#, #"{"id":"h1"}"#]) {
+            let url = domains.appending(path: name)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(body.utf8).write(to: url)
+        }
+        _ = try Preregistration.freeze(folder, costRatio: 20, j2Tolerance: 0.05, configurations: ["L·–·I": Self.scenarios])
+        _ = try Preregistration.pinUnseen(folder, .m5, folder: domains, names: names)
+        return (folder, domains, names)
+    }
+
+    @Test("G5's pass of the unseen domains opens only on the block's pins exactly, each as pinned, under its Claude cap, oMLX's pin, a measured build and pre-registered knobs (the scripted plumbing apart), once")
+    func unseenPass() throws {
+        let (folder, domains, names) = try pinnedUnseen()
+        var built = Self.scenarios
+        built.build = "9e450c7 xcode-27C47/swift-6.4.4"
+        func open(_ configuration: Configuration, read: [String]? = nil, out: URL? = nil, resume: Bool = false, cap: Int? = nil, plumbing: Bool = false) throws -> SealedPass {
+            try Seal.openUnseen(configuration, folder: folder, unseen: domains, read: read ?? names, out: out ?? scratch(), resume: resume, pin: Self.pin, sets: .m5,
+                                claudeCap: cap, plumbing: plumbing)
+        }
+        #expect(throws: SealError.unseenUnread(["households/h1.json"])) { try open(built, read: Array(names.prefix(2))) }
+        #expect(throws: SealError.unseenUnpinned(["scenarios/c.json"])) { try open(built, read: names + ["scenarios/c.json"]) }
+        #expect(throws: SealError.unseenCapOver(261, 260)) { try open(built, cap: 261) }
+        #expect(throws: SealError.buildUnmeasurable("9e450c7+uncommitted xcode-27C47/swift-6.4.4")) {
+            var dirty = built
+            dirty.build = "9e450c7+uncommitted xcode-27C47/swift-6.4.4"
+            return try open(dirty)
+        }
+        var other = built
+        other.options["unsureBelow"] = "0.8"
+        #expect(throws: SealError.knobsNotPreregistered) { try open(other) }
+        let original = try Data(contentsOf: domains.appending(path: "scenarios/b.json"))
+        try Data(#"{"asks":[{"id":"w"}],"site":{}}"#.utf8).write(to: domains.appending(path: "scenarios/b.json"))
+        #expect(throws: SealError.unseenChanged("scenarios/b.json")) { try open(built) }
+        try original.write(to: domains.appending(path: "scenarios/b.json"))
+        #expect(throws: SealError.pinMismatch(Self.pin.differences(from: OMLXPin(omlx: "0.8.6", models: Self.pin.models)))) {
+            try Seal.openUnseen(built, folder: folder, unseen: domains, read: names, out: scratch(), resume: false,
+                                pin: OMLXPin(omlx: "0.8.6", models: Self.pin.models), sets: .m5, claudeCap: nil, plumbing: false)
+        }
+        // Pins written by hand into a block not frozen: no pass.
+        let frozen = try Data(contentsOf: Preregistration.file(folder))
+        var thawed = try Preregistration.load(folder)
+        thawed.frozen = nil
+        try EvalFolder.encoder.encode(thawed).write(to: Preregistration.file(folder))
+        #expect(throws: SealError.unseenNotFrozen("preregistration.json")) { try open(built) }
+        #expect(SealError.unseenNotFrozen("preregistration-m9.json").description == "the pre-registration (Eval/preregistration-m9.json) isn't frozen: no pass of the unseen domains before it is")
+        try frozen.write(to: Preregistration.file(folder))
+        #expect(try Seal.read(Seal.unseenLog(domains)).isEmpty, "a refusal uses up nothing")
+        // The folder's count is outside the knobs, as a set is: the pass's knobs are development's.
+        var counted = built
+        counted.options["unseen"] = "2 scenario files, 1 households, read by path"
+        #expect(counted.knobsHash == built.knobsHash && counted.hash != built.hash)
+        // The pass, once; it resumes only its own folder; the plumbing's stand-in needs no recorded knobs.
+        let out = scratch()
+        let pass = try open(built, out: out, cap: 260)
+        let preregistrationHash = try Preregistration.hash(folder)
+        #expect(pass.configurationHash == built.hash && pass.preregistrationHash == preregistrationHash)
+        #expect(throws: SealError.alreadyRun(try Seal.read(Seal.unseenLog(domains))[0].time)) { try open(built) }
+        _ = try open(built, out: out, resume: true)
+        var plumbing = Configuration(kind: "scenarios", local: "scripted", specHash: "texts", options: ["provider": "scripted"])
+        plumbing.build = built.build
+        #expect(throws: SealError.knobsNotPreregistered) { try open(plumbing) }
+        _ = try open(plumbing, plumbing: true)
+        try Seal.finish(pass, configuration: built, items: 3)
+        #expect(try Seal.read(Seal.unseenLog(domains)).map(\.event) == ["started", "started", "started", "finished"], "the pass, its resumption, the plumbing, the pass's end")
+        #expect(try Seal.log(folder).isEmpty, "the sealed split's log is another")
+        // Before the pins, none opens; nor under v4.
+        let draft = try sealable()
+        #expect(throws: SealError.unseenNotPinned) {
+            try Seal.openUnseen(built, folder: draft, unseen: domains, read: names, out: scratch(), resume: false, pin: Self.pin, sets: .m5, claudeCap: nil, plumbing: false)
+        }
+    }
+
     @Test("A development pass carries on across a rebuild: the build, like the source, is outside sameAs")
     func resumeAcrossBuilds() throws {
         var first = Self.configuration, second = Self.configuration

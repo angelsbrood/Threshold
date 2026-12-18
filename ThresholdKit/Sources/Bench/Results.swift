@@ -110,8 +110,9 @@ public struct Configuration: Codable, Sendable, Equatable {
         return knobs.hash
     }
 
-    /// A scenarios pass's options that say which scenarios and how fast, not how it judges.
-    public static let paceAndSet = ["scenarios", "parallel", "stratified", "suite"]
+    /// A scenarios pass's options that say which scenarios and how fast, not how it judges: the
+    /// unseen domains' too (milestone 9, G5), so their pass's knobs are development's.
+    public static let paceAndSet = ["scenarios", "parallel", "stratified", "suite", "unseen"]
 
     /// This configuration as a pass on `sets` runs it: with `build` under pre-registration v4 and
     /// later, whose configuration names its code; as it is under earlier ones, or with no

@@ -71,7 +71,10 @@ extension LocalCommand.Eval {
         @Flag(help: "Also run each scenario that needs an entry with its needed entries left out of its household.")
         var withholdNeeds = false
 
-        @Option(help: "Whose pre-registration the pass is under: m8 (v4, the default) or m7 (v3, frozen), whose sealed families a sealed pass reads.")
+        @Option(help: "The unseen domains' own folder (milestone 9, G5), its scenarios/ and households/ read by path: the pass opens only on v5's pinned block exactly, each file as pinned, under the block's Claude cap, at a measured build with knobs the freeze recorded (the scripted stand-in's plumbing apart, --local scripted with no --arrangement), once a configuration. Not with --scenarios, --households, --only or --stratified.")
+        var unseen: String?
+
+        @Option(help: "Whose pre-registration the pass is under: m9 (v5, the default), m8 (v4, a draft) or m7 (v3, frozen), whose sealed families a sealed pass reads.")
         var sets: EvalSets = .current
 
         @Flag(help: "v4's screen (milestone 8, A6): no screen looks for a left-out detail the site's own catalog names, as row 18 doesn't. The draw's names stay looked for. Off in every earlier configuration.")
@@ -139,19 +142,26 @@ extension LocalCommand.Eval {
             // The runs judge, so Inkling's deliberation effort is theirs to set (B7: decision 2's
             // minimal); its token cap stays the run's.
             if options.deliberationTokens != nil { throw ValidationError("--deliberation-tokens: a run caps Inkling's judgment at the run's own 12,288 tokens") }
+            if unseen != nil {
+                if options.sealed || options.split != .dev { throw ValidationError("--unseen reads the unseen domains' own folder, development files by path: no --sealed") }
+                if scenarios != ScenariosCommand.folder.path || !householdPaths.isEmpty { throw ValidationError("--unseen reads its folder's scenarios/ and households/: no --scenarios or --households") }
+                if options.only != nil || stratified != nil { throw ValidationError("--unseen reads every pinned domain: no --only or --stratified") }
+            }
         }
 
         func run() async throws {
             let options = options, provider = provider, maxSteps = maxSteps, parallel = parallel, room = room.settings
-            let scenarios = URL(filePath: scenarios), households = householdPaths.map { URL(filePath: $0) }, withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens,
+            let unseen = unseen.map { URL(filePath: $0) }
+            let scenarios = unseen?.appending(path: "scenarios") ?? URL(filePath: scenarios), withholdNeeds = withholdNeeds, executorEffort = executorEffort, executorScreens = executorScreens,
                 overseeEvery = overseeEvery, plannerEffort = plannerEffort, screenCatalog = screenCatalog, sets = sets, knobs = try candidates.knobs()
+            let households = try unseen.map(ScenariosEval.unseenHouseholds) ?? householdPaths.map { URL(filePath: $0) }
             let outline = outline.map { OutlineOptions(list: $0, kindChips: kindChips == .on, account: account, keepJudged: keepJudged.map { URL(filePath: $0) }) }
             let stratified = stratified.map { (least: $0, count: stratifiedCount) }
             let arrangement = try arrangement.map { try Self.arrangement($0, local: options.local) }
             try await Interrupt.cancelling(tag: "eval") {
                 try await ScenariosEval(options, provider: provider, arrangement: arrangement, executorEffort: executorEffort, executorScreens: executorScreens, overseeEvery: overseeEvery,
                                         plannerEffort: plannerEffort, maxSteps: maxSteps, parallel: parallel, room: room, scenarios: scenarios, withholdNeeds: withholdNeeds, stratified: stratified, screenCatalog: screenCatalog, sets: sets,
-                                        knobs: knobs, outline: outline, households: households).run()
+                                        knobs: knobs, outline: outline, households: households, unseen: unseen).run()
             }
         }
 
@@ -193,6 +203,8 @@ final class ScenariosEval: EvalReport {
     let scenarios: URL
     /// Households by path, beside the set's (milestone 9, A4).
     let households: [URL]
+    /// The unseen domains' own folder (milestone 9, G5); nil for every other pass.
+    let unseenFolder: URL?
     let withholdNeeds: Bool
     /// v4's screen (milestone 8, A6): catalog-named left-out details aren't looked for.
     let screenCatalog: Bool
@@ -211,8 +223,9 @@ final class ScenariosEval: EvalReport {
 
     init(_ options: LocalCommand.Eval.Options, provider: Orchestrator.Provider, arrangement: Arrangement? = nil, executorEffort: String? = nil, executorScreens: Int? = nil, overseeEvery: Int? = nil, plannerEffort: String? = nil, maxSteps: Int,
          parallel: Int, room: RoomManager.Settings, scenarios: URL, withholdNeeds: Bool, stratified: (least: Int, count: Int)? = nil, suite: SuiteSample? = nil,
-         screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = []) {
+         screenCatalog: Bool = false, sets: EvalSets = .current, knobs: JudgeKnobs = JudgeKnobs(), outline: OutlineOptions? = nil, households: [URL] = [], unseen: URL? = nil) {
         self.households = households
+        self.unseenFolder = unseen
         self.stratified = stratified
         self.outline = outline
         self.knobs = knobs
@@ -231,6 +244,14 @@ final class ScenariosEval: EvalReport {
         self.withholdNeeds = withholdNeeds
         super.init(options, kind: "scenarios")
         self.sets = sets
+    }
+
+    /// The unseen domains' households (G5): every file in the folder's households/, by path,
+    /// in name order; none when it has none.
+    nonisolated static func unseenHouseholds(_ folder: URL) throws -> [URL] {
+        let households = folder.appending(path: "households")
+        guard FileManager.default.fileExists(atPath: households.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: households.path).filter { $0.hasSuffix(".json") }.sorted().map { households.appending(path: $0) }
     }
 
     /// The local layer each run draws, briefs and judges with: a run's (`OMLXModels.run`: its
@@ -263,8 +284,13 @@ final class ScenariosEval: EvalReport {
         if let overseeEvery { settings["overseeEvery"] = "\(overseeEvery)" }
         if let plannerEffort { settings["plannerEffort"] = plannerEffort }
         if withholdNeeds { settings["withholdNeeds"] = "on" }
-        // Only with some, so every earlier configuration keeps its hash.
-        if !self.households.isEmpty {
+        // The unseen domains (G5): their files by count, outside the knobs, as a set is.
+        if let unseenFolder {
+            settings["unseen"] = "\(files.count) scenario files, \(self.households.count) households, read by path"
+            unseen = (unseenFolder, files.map { "scenarios/\($0.id).json" } + self.households.map { "households/\($0.lastPathComponent)" },
+                      arrangement == nil && local == .scripted)
+        } else if !self.households.isEmpty {
+            // Only with some, so every earlier configuration keeps its hash.
             let read = try self.households.map { String(decoding: try Data(contentsOf: $0), as: UTF8.self) }
             settings["households"] = self.households.map(\.lastPathComponent).joined(separator: ", ") + " (\(Self.specHash(read).prefix(12)))"
         }

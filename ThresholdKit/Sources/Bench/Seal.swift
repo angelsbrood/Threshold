@@ -64,16 +64,59 @@ public enum Seal {
         if preregistration.version >= 4, !(preregistration.configurations ?? [:]).values.contains(configuration.knobsHash) {
             throw SealError.knobsNotPreregistered
         }
+        return try start(configuration, out: out, resume: resume, log: logFile(folder), preregistrationHash: try Preregistration.hash(folder, sets))
+    }
+
+    /// Logs a pass of `configuration` as started in `log`, once: another of the same measured
+    /// configuration is refused, unless it's resuming its own folder at its own build.
+    static func start(_ configuration: Configuration, out: URL, resume: Bool, log: URL, preregistrationHash: String) throws -> SealedPass {
         let hash = configuration.hash, measured = configuration.measuredHash
-        let entries = try log(folder)
-        if let earlier = entries.first(where: { $0.configuration.measuredHash == measured && $0.event == "started" }) {
+        if let earlier = try read(log).first(where: { $0.configuration.measuredHash == measured && $0.event == "started" }) {
             guard resume, earlier.out == out.path else { throw SealError.alreadyRun(earlier.time) }
             guard earlier.configuration.build == configuration.build else { throw SealError.resumedAtAnotherBuild(earlier.configuration.build) }
         }
-        let preregistrationHash = try Preregistration.hash(folder, sets)
         try append(Entry(time: Date(), event: "started", configurationHash: hash, configuration: configuration, out: out.path,
-                         preregistrationHash: preregistrationHash), to: logFile(folder))
-        return SealedPass(configurationHash: hash, out: out.path, preregistrationHash: preregistrationHash, log: logFile(folder))
+                         preregistrationHash: preregistrationHash), to: log)
+        return SealedPass(configurationHash: hash, out: out.path, preregistrationHash: preregistrationHash, log: log)
+    }
+
+    /// The unseen domains' log (milestone 9, G5): in their own folder, beside the files.
+    public static func unseenLog(_ unseen: URL) -> URL { unseen.appending(path: "passes.jsonl") }
+
+    /// Opens a pass of the unseen domains (milestone 9, G5) in their own folder `unseen`, reading
+    /// `read` there (each `scenarios/<id>.json` or `households/<id>.json`). It opens only when:
+    /// - the pre-registration is v5 or later and frozen, and its unseen block is pinned;
+    /// - the files read are the block's pins exactly, none unpinned and none left unread, each as
+    ///   it was pinned;
+    /// - a pass that seats Claude asks no more of it than the block's cap;
+    /// - for a pass with local models, oMLX's files are the pinned ones;
+    /// - the configuration names a measurable build, and its knobs are ones the freeze recorded,
+    ///   unless it's the scripted stand-in's plumbing (`plumbing`), which measures nothing;
+    /// - this configuration has no pass of the domains logged, unless it's resuming its own.
+    /// It's logged in the folder's `passes.jsonl`, when it starts and when it ends.
+    public static func openUnseen(_ configuration: Configuration, folder: EvalFolder, unseen: URL, read: [String], out: URL, resume: Bool, pin: OMLXPin?,
+                                  sets: EvalSets, claudeCap: Int?, plumbing: Bool) throws -> SealedPass {
+        let preregistration = try Preregistration.load(folder, sets)
+        guard preregistration.version >= 5, let block = preregistration.unseen else { throw SealError.unseenNotPinned }
+        guard preregistration.isFrozen else { throw SealError.unseenNotFrozen(sets.file("preregistration.json")) }
+        guard !block.files.isEmpty else { throw SealError.unseenNotPinned }
+        let pinned = Set(block.files.keys), names = Set(read)
+        let unpinned = names.subtracting(pinned).sorted(), unread = pinned.subtracting(names).sorted()
+        guard unpinned.isEmpty else { throw SealError.unseenUnpinned(unpinned) }
+        guard unread.isEmpty else { throw SealError.unseenUnread(unread) }
+        for (name, hash) in block.files.sorted(by: { $0.key < $1.key }) {
+            guard let data = try? Data(contentsOf: unseen.appending(path: name)) else { throw SealError.unseenMissing(name) }
+            guard Digest.sha256(data) == hash else { throw SealError.unseenChanged(name) }
+        }
+        if let claudeCap, claudeCap > block.claudeCap { throw SealError.unseenCapOver(claudeCap, block.claudeCap) }
+        if let pin {
+            guard let pinnedOMLX = try OMLXPin.load(folder) else { throw SealError.noPin }
+            let differences = pinnedOMLX.differences(from: pin)
+            guard differences.isEmpty else { throw SealError.pinMismatch(differences) }
+        }
+        guard BuildSource.isMeasurable(configuration.build) else { throw SealError.buildUnmeasurable(configuration.build) }
+        if !plumbing, !(preregistration.configurations ?? [:]).values.contains(configuration.knobsHash) { throw SealError.knobsNotPreregistered }
+        return try start(configuration, out: out, resume: resume, log: unseenLog(unseen), preregistrationHash: try Preregistration.hash(folder, sets))
     }
 
     /// A sealed pass of scenarios (item B9) reads the sealed split's `scenarios/`, and there
@@ -96,8 +139,11 @@ public enum Seal {
                          preregistrationHash: pass.preregistrationHash, items: items), to: pass.log)
     }
 
-    public static func log(_ folder: EvalFolder) throws -> [Entry] {
-        guard let data = try? Data(contentsOf: logFile(folder)) else { return [] }
+    public static func log(_ folder: EvalFolder) throws -> [Entry] { try read(logFile(folder)) }
+
+    /// A log's entries, none when it isn't there.
+    public static func read(_ log: URL) throws -> [Entry] {
+        guard let data = try? Data(contentsOf: log) else { return [] }
         return try data.split(separator: UInt8(ascii: "\n")).map { try EvalFolder.decoder.decode(Entry.self, from: Data($0)) }
     }
 
@@ -127,6 +173,14 @@ public enum SealError: Error, Equatable, CustomStringConvertible {
     case buildUnmeasurable(String?)
     case resumedAtAnotherBuild(String?)
     case knobsNotPreregistered
+    case unseenNotPinned
+    /// The pre-registration file the unseen domains' pass is under, by name in Eval/.
+    case unseenNotFrozen(String)
+    case unseenUnpinned([String])
+    case unseenUnread([String])
+    case unseenMissing(String)
+    case unseenChanged(String)
+    case unseenCapOver(Int, Int)
 
     public var description: String {
         switch self {
@@ -148,6 +202,13 @@ public enum SealError: Error, Equatable, CustomStringConvertible {
             "the pre-registration (v4 or later) holds no pass with these knobs: a sealed pass runs a configuration the freeze recorded from its development pass"
         case .resumedAtAnotherBuild(let build):
             "this sealed pass started at \(build.map { "build \($0)" } ?? "no recorded build"): it carries on only at the build it started at"
+        case .unseenNotPinned: "the pre-registration (v5 or later) has no pinned unseen domains: they're pinned after the freeze, by the session that writes them"
+        case .unseenNotFrozen(let file): "the pre-registration (Eval/\(file)) isn't frozen: no pass of the unseen domains before it is"
+        case .unseenUnpinned(let names): "the unseen block doesn't pin \(names.joined(separator: ", ")): a file written after the pins isn't measured"
+        case .unseenUnread(let names): "the unseen block pins \(names.joined(separator: ", ")), which this pass doesn't read: it reads every pinned domain"
+        case .unseenMissing(let name): "\(name) is missing from the unseen domains' folder: the block pins it"
+        case .unseenChanged(let name): "\(name) isn't the file the unseen block pins"
+        case .unseenCapOver(let cap, let block): "--claude-cap \(cap) is over the unseen block's cap of \(block) Claude requests"
         }
     }
 }

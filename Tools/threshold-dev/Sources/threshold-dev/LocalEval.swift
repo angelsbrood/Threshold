@@ -424,6 +424,10 @@ class EvalReport {
     var report: [String] = []
     private(set) var access: SetAccess = .development
     private(set) var sealedPass: SealedPass?
+    /// Milestone 9, G5: the unseen domains' folder, the files the pass reads there, and whether
+    /// it's the scripted stand-in's plumbing; set before the pass opens. Nil for every other pass.
+    var unseen: (folder: URL, read: [String], plumbing: Bool)?
+    private(set) var unseenPass: SealedPass?
     /// Whether the results log carries on lines already written (`--resume`). A sealed pass the
     /// seal logged as started in its folder that stopped before writing anything has none: its
     /// folder is empty, and its results start there (2026-12-10: three sealed passes failed
@@ -473,8 +477,14 @@ class EvalReport {
             access = .sealed(pass)
             note("sealed pass of \(configuration.hash.prefix(12)), logged in sealed/passes.jsonl")
         }
+        if let unseen {
+            let pass = try Seal.openUnseen(configuration, folder: folder, unseen: unseen.folder, read: unseen.read, out: out, resume: options.resume != nil, pin: pin,
+                                           sets: sets, claudeCap: options.claudeCap, plumbing: unseen.plumbing)
+            unseenPass = pass
+            note("the unseen domains' pass of \(configuration.hash.prefix(12)): \(unseen.read.count) pinned files read, logged in \(Seal.unseenLog(unseen.folder).path)")
+        }
         resuming = options.resume != nil
-        if resuming, sealedPass != nil, (try FileManager.default.contentsOfDirectory(atPath: out.path)).isEmpty {
+        if resuming, sealedPass != nil || unseenPass != nil, (try FileManager.default.contentsOfDirectory(atPath: out.path)).isEmpty {
             resuming = false
             note("the seal logged this pass as started here, and its folder is empty: it wrote nothing, so its results start now")
         }
@@ -504,6 +514,7 @@ class EvalReport {
 
     func finish(_ configuration: Configuration, items: Int) throws {
         if let sealedPass { try Seal.finish(sealedPass, configuration: configuration, items: items) }
+        if let unseenPass { try Seal.finish(unseenPass, configuration: configuration, items: items) }
     }
 
     nonisolated static func describe(_ header: ResultHeader) -> [String] {
