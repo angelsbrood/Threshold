@@ -66,10 +66,11 @@ struct RunBrief {
 
     /// The requests the brief took (section 6's row 14): one, or two with the rewrite; none for a
     /// brief written by code (milestone 8, C5–C6: an outlined site's), which no model wrote. The
-    /// decided facts add two, the decided writer's and the needs judge's, and the choices' own.
+    /// decided facts add the decided writer's, the choices' own, and the needs judge's, which asks
+    /// only when there's a decided fact to judge (`OMLXFactNeeds`: none for none).
     var requests: Int {
         let writing = fromFacts || writer == "code" ? 0 : rewrote == nil ? 1 : 2
-        return writing + (factsDecided ? 2 + chosen.map(\.requests).reduce(0, +) : 0)
+        return writing + (factsDecided ? 1 + chosen.map(\.requests).reduce(0, +) + (decided.isEmpty ? 0 : 1) : 0)
     }
 
     /// Why a brief can't be used. None of them names a detail or a value.

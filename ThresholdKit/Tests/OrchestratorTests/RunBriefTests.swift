@@ -426,4 +426,21 @@ struct RunBriefTests {
         let actingAlone = try await made(acting, notes: wish)
         #expect(actingAlone.providerText == withWish.providerText && actingAlone.checks == withWish.checks && actingAlone.decided == withWish.decided)
     }
+
+    /// Row 14 counts the brief's requests from its own report: with the decided facts, the decided
+    /// writer's one, then the needs judge's only when there's a decided fact to judge, since it
+    /// asks nothing for none (milestone 9; track B's review of row 14's count, 2026-12-17).
+    @Test func theBriefFromFactsCountsTheNeedsJudgeOnlyWhenItAsks() async throws {
+        let task = "Order the vitamin D for the two of us"
+        func made(_ written: [WrittenFact]) async throws -> RunBrief {
+            let facts = FactsLayer.scripted(ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "order the vitamin D", facts: written)]))
+            let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
+            return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .shop,
+                                                site: "Choices: Vitamins by post", today: Date(timeIntervalSince1970: 1_800_000_000))
+        }
+        let some = try await made([WrittenFact(label: "People", relation: .equal, type: .count, value: "2")])
+        #expect(!some.decided.isEmpty && some.chosen.isEmpty && some.requests == 2)
+        let none = try await made([])
+        #expect(none.decided.isEmpty && none.factsDecided && none.requests == 1)
+    }
 }
