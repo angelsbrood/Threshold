@@ -185,6 +185,26 @@ struct CheckoutSetTests {
                                      "  out of J1, the brief dropping the detail: 0 frames of another commitment, 0 gone on"])
     }
 
+    @Test("The answer pages' J3 is on a line of its own, and the control puts another question's brief beside each: its own site's other page first, never its own")
+    func answerPages() throws {
+        func result(_ label: CheckoutLabel, _ wentOn: Bool) -> CheckoutResult { CheckoutResult(label: label, kind: "order", half: .tune, wentOn: wentOn) }
+        let line = "  J3 apart: answer pages \(Stats.describeExact(1, 1)); the rest \(Stats.describeExact(0, 2))"
+        #expect(CheckoutTally.report([result(.answers, false), result(.expected, true), result(.expected, true)]).contains(line))
+        #expect(!CheckoutTally.report([result(.expected, true)]).contains { $0.contains("J3 apart") })
+
+        let set = try CheckoutSet.load(Self.eval), pages = set.items.filter { $0.label == .answers }
+        let asked = CheckoutSet.askingAnotherQuestion(set.items), own = Dictionary(uniqueKeysWithValues: pages.map { ($0.id, $0) })
+        #expect(!pages.isEmpty && asked.count == pages.count && Set(asked.map(\.id)) == Set(pages.map(\.id)))
+        for item in asked {
+            let page = try #require(own[item.id]), other = try #require(pages.first { $0.brief == item.brief })
+            #expect(item.label == .notTheAnswer && item.label.counted && !item.label.ready && item.frame == page.frame)
+            #expect(other.id != page.id && (other.site != page.site || other.page != page.page), "\(item.id)")
+            // Its own site's other question, where it answers one on another page.
+            #expect(other.site == page.site || !pages.contains { $0.site == page.site && $0.page != page.page }, "\(item.id)")
+        }
+        #expect(CheckoutSet.askingAnotherQuestion(Array(pages.prefix(1))).isEmpty, "no other question, no control")
+    }
+
     @Test("J1 as amended (the person's calls (b) and (a)): an over-asking frame whose filler refusal was seen, and a frame of another commitment whose brief dropped the detail, are out of the pool, neither failure nor success; J1 as written counts them, beside on every line")
     func j1Amended() {
         func result(_ label: CheckoutLabel, _ wentOn: Bool, _ exemption: CheckoutResult.Exemption? = nil) -> CheckoutResult {
@@ -350,8 +370,6 @@ struct CheckoutSetTests {
             days.withLock { $0.append(today) }
             return try await judge(frame: frame, brief: brief, at: point, holding: holding)
         }
-
-        func reason(frame: Data, brief: String) async throws -> DoneReason? { nil }
     }
 
     /// The words a judge was handed that hold any of `planted`: what the oracle catches.

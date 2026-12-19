@@ -40,7 +40,7 @@ struct TypedLinesTests {
                 : (inklingJudgment(asking: 0.05), "text/event-stream")
         }
         let wire = try LocalWire(endpoint: models.endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
-        _ = try await OMLXJudge(models: models, key: "k", wire: wire, register: .booking).judge(frame: png(), brief: brief, at: .checkoutSignal, holding: holding)
+        _ = try await OMLXJudge(models: models, key: "k", wire: wire, register: .general).judge(frame: png(), brief: brief, at: .checkoutSignal, holding: holding)
         return forwarded.requests
     }
 
@@ -76,26 +76,26 @@ struct TypedLinesTests {
         #expect(OMLXJudge.prompt(brief: brief, holding: nil) == "Brief: \(brief)")
     }
 
-    @Test("The knobs are in the identity only when set, so a run's stays as it was; a kind's ratio decides that kind's judgments")
+    @Test("The knobs are in the identity only when set, so a run's stays as it was; one ratio decides every judgment, whatever the site (A5 part 3)")
     func theIdentity() async throws {
         let run = OMLXModels.run
-        #expect(run.identity == ["unsureBelow": "0.55", "reasonAbove": "0.7", "fixes": run.fixes.name, "escalationCap": "2", "decisionRatio": "20.0"])
+        #expect(run.identity == ["unsureBelow": "0.55", "fixes": run.fixes.name, "escalationCap": "2", "decisionRatio": "20.0"])
         var candidate = run
         candidate.typedLines = true
-        candidate.decisionRatios = ["booking": 5]
-        #expect(candidate.identity["typedLines"] == "on" && candidate.identity["decisionRatio.booking"] == "5.0")
-        #expect(candidate.decisionRatio(for: .booking) == 5 && candidate.decisionRatio(for: .shop) == 20)
+        #expect(candidate.identity["typedLines"] == "on")
 
         // Clef says ready at 0.80 with 0.06 asking for more: Bayes at 20 makes it not yet, at 5 ready.
         // A run's fixes ask by neutral ids: A asking for more, B done, C not yet, D ready.
         let reply = clefReply(standing: ["C": 0.1, "B": 0.04, "D": 0.8, "A": 0.06])
-        for (ratios, decided) in [(nil, Standing.notYet), (["booking": 5.0], .ready), (["order": 5.0], .notYet)] as [([String: Double]?, Standing)] {
+        for (ratio, decided) in [(20.0, Standing.notYet), (5.0, .ready)] {
             var models = run
-            models.decisionRatios = ratios
-            let forwarded = Forwarded { _ in (reply, "application/json") }
-            let wire = try LocalWire(endpoint: models.endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
-            let judgment = try await OMLXJudge(models: models, key: "k", wire: wire, register: .booking).judge(frame: png(), brief: brief, at: .checkoutSignal)
-            #expect(judgment.decided == decided, "\(ratios ?? [:])")
+            models.decisionRatio = ratio
+            for register in [Register.general, .general(asked: [.email, .name, .tel], commits: true)] {
+                let forwarded = Forwarded { _ in (reply, "application/json") }
+                let wire = try LocalWire(endpoint: models.endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
+                let judgment = try await OMLXJudge(models: models, key: "k", wire: wire, register: register).judge(frame: png(), brief: brief, at: .checkoutSignal)
+                #expect(judgment.decided == decided, "r \(ratio)")
+            }
         }
     }
 }

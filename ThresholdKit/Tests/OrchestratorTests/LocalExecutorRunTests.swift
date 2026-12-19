@@ -103,7 +103,7 @@ struct LocalExecutorRunTests {
             options.overseeEvery = every
             options.planners = { request in
                 let wire = try LocalWire(endpoint: OMLXModels.run.endpoint, log: request.folder.appending(path: OMLXPlanner.logName), transport: Self.planning(answers))
-                return OMLXPlanner(model: Engine.inkling, register: .shop, endpoint: OMLXModels.run.endpoint, key: "k", wire: wire)
+                return OMLXPlanner(model: Engine.inkling, register: .general, endpoint: OMLXModels.run.endpoint, key: "k", wire: wire)
             }
         }
     }
@@ -177,7 +177,7 @@ struct LocalExecutorRunTests {
             options.planners = { request in
                 let wire = try LocalWire(endpoint: OMLXModels.run.endpoint, log: request.folder.appending(path: OMLXPlanner.logName),
                                          transport: Self.planning(["STEP IN: Go on to the checkout.", "STEP IN: Go on to the checkout."]))
-                return OMLXPlanner(model: Engine.inkling, register: .shop, endpoint: OMLXModels.run.endpoint, key: "k", wire: wire)
+                return OMLXPlanner(model: Engine.inkling, register: .general, endpoint: OMLXModels.run.endpoint, key: "k", wire: wire)
             }
             options.executors = { _ in EndsItsTurn() }
         }
@@ -213,7 +213,7 @@ struct LocalExecutorRunTests {
             options.overseeEvery = 2
             options.planners = { request in
                 let wire = try LocalWire(endpoint: OMLXModels.run.endpoint, log: request.folder.appending(path: OMLXPlanner.logName), transport: Self.planning(["STOP"]))
-                return OMLXPlanner(model: Engine.inkling, register: .shop, endpoint: OMLXModels.run.endpoint, key: "k", wire: wire)
+                return OMLXPlanner(model: Engine.inkling, register: .general, endpoint: OMLXModels.run.endpoint, key: "k", wire: wire)
             }
             options.executors = { request in
                 let transport = try Self.fakeOMLX(standIn: request.standIn, folder: request.folder, invalidAt: nil)

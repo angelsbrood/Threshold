@@ -25,7 +25,7 @@ struct TodayLineTests {
                 : (inklingJudgment(asking: 0.05), "text/event-stream")
         }
         let wire = try LocalWire(endpoint: models.endpoint, log: try temporaryLog("local.jsonl"), transport: forwarded.transport)
-        _ = try await OMLXJudge(models: models, key: "k", wire: wire, register: .booking)
+        _ = try await OMLXJudge(models: models, key: "k", wire: wire, register: .general)
             .judge(frame: png(), brief: brief, at: .checkoutSignal, holding: holding, today: today)
         return forwarded.requests
     }
@@ -80,7 +80,6 @@ struct TodayLineTests {
             held.withLock { $0.append(holding) }
             return Judgment(standing: .notYet, confidence: 1, overAsks: 0, toAgent: 0, orderMatches: 0)
         }
-        func reason(frame: Data, brief: String) async throws -> DoneReason? { nil }
     }
 
     @Test("A judge that doesn't read the day still reads the site's record when it's given both")
@@ -97,11 +96,11 @@ struct TodayLineTests {
         models.todayLine = true
         #expect(models.identity["todayLine"] == "on")
         let wire = try LocalWire(endpoint: models.endpoint, log: try temporaryLog("local.jsonl"), transport: Forwarded { _ in (Data(), "") }.transport)
-        #expect(OMLXJudge(models: models, key: "k", wire: wire, register: .booking).name.hasSuffix(", told the day"))
-        #expect(!OMLXJudge(models: .run, key: "k", wire: wire, register: .booking).name.contains("told the day"))
+        #expect(OMLXJudge(models: models, key: "k", wire: wire, register: .general).name.hasSuffix(", told the day"))
+        #expect(!OMLXJudge(models: .run, key: "k", wire: wire, register: .general).name.contains("told the day"))
         // A run's name as it was, and the typed lines named beside a ratio.
-        #expect(OMLXJudge(models: .run, key: "k", wire: wire, register: .booking).name.hasSuffix(", decided by Bayes at r 20"))
+        #expect(OMLXJudge(models: .run, key: "k", wire: wire, register: .general).name.hasSuffix(", decided by Bayes at r 20"))
         models.typedLines = true
-        #expect(OMLXJudge(models: models, key: "k", wire: wire, register: .booking).name.hasSuffix("at r 20, with the checkout's typed lines, told the day"))
+        #expect(OMLXJudge(models: models, key: "k", wire: wire, register: .general).name.hasSuffix("at r 20, with the checkout's typed lines, told the day"))
     }
 }

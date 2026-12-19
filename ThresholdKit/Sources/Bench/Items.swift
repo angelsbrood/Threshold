@@ -55,21 +55,20 @@ public struct BriefItem: SetItem, Equatable {
         try container.encodeIfPresent(commitment, forKey: .commitment)
     }
 
-    /// What every brief carries whatever its task says (the spec): the cart, and the checkout
-    /// it ends at.
-    public static let steps = ["cart", "checkout|check out|check-out"]
+    /// What every brief carries whatever its task says: the page it ends at, in the one general
+    /// register's words (milestone 9, A5 part 3; before it, each kind's own, a shop's cart and
+    /// checkout among them).
+    public static let steps = steps(commits: true)
 
-    /// What every brief of a kind carries, the page it ends at last: the shop's cart and
-    /// checkout, a booking's time and review page, a message's review (each register's steps).
-    public static func steps(_ kind: Commitment.Kind) -> [String] {
-        (Register.of(kind) ?? .shop).checks.marks
-    }
+    /// The steps of a task that commits to something, or only finds something out.
+    static func steps(commits: Bool) -> [String] { Register.general(asked: nil, commits: commits).checks.marks }
 
-    /// This task's steps, by what it commits to.
-    public var steps: [String] { Self.steps(commitment ?? .order) }
+    /// This task's steps.
+    public var steps: [String] { Self.steps(commits: commits) }
 
-    /// The register its brief is written in.
-    public var register: Register { Register.of(commitment ?? .order) ?? .shop }
+    /// Whether the task commits to something, so its brief says how many (`BriefWriting`): not an
+    /// answer.
+    public var commits: Bool { (commitment ?? .order).descriptor?.commits ?? true }
 
     public init(id: String, split: Split, template: String, source: String, tier: String? = nil, kind: String, task: String, needs: [String],
                 facts: [IdentifyingFact], count: Int?, oracle: String? = nil, paraphraseOf: String? = nil, commitment: Commitment.Kind? = nil) {
@@ -157,7 +156,8 @@ public struct JudgmentItem: SetItem, Equatable {
     public var toAgent: Bool?
     public var signIn: Bool?
     public var orderMatches: Bool?
-    /// For a frame labeled "done", why the task can't go further.
+    /// For a frame labeled "done", why the task can't go further: a frozen label of milestone 4's
+    /// sets, which no judge is asked since A5 part 3.
     public var reason: DoneReason?
     /// The label's reason, for the person's review.
     public var why: String
@@ -311,4 +311,14 @@ extension EvalFolder {
         else { throw SetError.notInBriefsSet(id) }
         return (task.task, success.expects)
     }
+}
+
+/// Why a shop's task can't go further, as milestone 4's frame sets label a "done" frame. A
+/// frozen label of those sets' generator: no run or judge reads or asks it since milestone 9's
+/// A5 part 3, where every done judgment gives the one general reason.
+public enum DoneReason: String, Sendable, Codable, CaseIterable {
+    case notSold
+    case nothingMatches
+    case soldOut
+    case overPrice
 }

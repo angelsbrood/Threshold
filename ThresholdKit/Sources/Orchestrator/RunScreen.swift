@@ -66,7 +66,7 @@ struct RunScreen: Equatable {
     /// The run's: the details its brief left out, its draw's names and a buyer's other options,
     /// against Threshold's own words for a run that starts at `startURL`, in `register`'s words.
     @MainActor
-    init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .shop, catalog: [String] = []) {
+    init(brief: RunBrief?, draw: RunDraw? = nil, part: TaskPart? = nil, startURL: String?, register: Register = .general, catalog: [String] = []) {
         self.init(leftOut: brief?.screen ?? [], drawn: draw?.names ?? [], others: part?.others ?? [],
                   own: Self.own(startURL: startURL, part: part?.words, register: register), catalog: catalog)
     }

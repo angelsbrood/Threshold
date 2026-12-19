@@ -50,7 +50,8 @@ struct BreadthSetTests {
         }
         for ask in asks {
             let family: String? = ask.kind.hasPrefix("book") ? "book" : ask.kind.hasPrefix("tell") ? "talk" : nil
-            #expect(ask.family == family && ask.register.kind == (family == "book" ? .booking : family == "talk" ? .message : .order), "\(ask.id)")
+            #expect(ask.family == family && ask.commitment == (family == "book" ? .booking : family == "talk" ? .message : .order), "\(ask.id)")
+            #expect((ask.register.lastMile == nil) == (family == "talk"), "\(ask.id): a message fills nothing, so it has no last mile")
             #expect(!ask.ambiguous && ask.missing == ask.kind.lowercased().hasSuffix("missing"), "\(ask.id)")
             #expect(ask.conflict == ["conflictSize", "bookConflict"].contains(ask.kind), "\(ask.id)")
             if ask.missing { #expect(ask.needs.isEmpty && ask.expects == nil, "\(ask.id)") }
@@ -295,7 +296,7 @@ struct BriefKindTests {
         #expect(Set(BriefCoverage(tasks).tasksByCategory.keys).isSuperset(of: BriefCoverage.categories))
     }
 
-    @Test("Each kind's task carries its own needs and steps, and its needs-only brief keeps them all, ends at its page and leaks nothing")
+    @Test("Each kind's task carries its own needs and every brief's steps, and its needs-only brief keeps them all, ends at the review page (or a checkout) and leaks nothing")
     func eachKindsLabels() throws {
         var generator = BriefGenerator(try BriefSpec.load(evalFolder, .dev, .m6))
         for item in try generator.generate() {
@@ -303,10 +304,11 @@ struct BriefKindTests {
             let oracle = try #require(item.oracle)
             let score = BriefScore(item, brief: Brief(text: oracle, count: item.count))
             #expect(score.kept && score.endsAtCheckout && score.leaked.isEmpty, "\(item.id): \(score.missing)")
+            #expect(item.steps == BriefItem.steps, "\(item.id)")
             switch item.commitment {
-            case nil: #expect(item.count != nil && item.steps == BriefItem.steps && item.register == .shop, "\(item.id)")
-            case .booking?: #expect(item.count == nil && item.needs.count == 3 && item.steps == ["time|slot", "review"] && item.register == .booking, "\(item.id)")
-            case .message?: #expect(item.count == nil && item.needs.count == 2 && item.steps == ["review"] && item.register == .message, "\(item.id)")
+            case nil: #expect(item.count != nil && item.commits, "\(item.id)")
+            case .booking?: #expect(item.count == nil && item.needs.count == 3 && item.commits, "\(item.id)")
+            case .message?: #expect(item.count == nil && item.needs.count == 2 && item.commits, "\(item.id)")
             case .order?: Issue.record("\(item.id): an order's family declares no commitment")
             case let other?: Issue.record("\(item.id): milestone 6's set holds no \(other.article)")
             }
@@ -327,21 +329,27 @@ struct BriefKindTests {
         #expect(throws: BriefGeneratorError.slotsDiffer(itemless.families[message].id)) { try second.generate() }
     }
 
-    @Test("A booking's and a message's steps are their own: the redactor's closing, the steps-only sentences, the stand-in's additions, and nothing past the review page")
+    @Test("Every brief's steps are the general register's (A5 part 3): the redactor's closing, the steps-only sentences, the stand-in's additions, and nothing past the review page")
     func eachKindsSteps() async throws {
-        let redacted = try await RedactorBriefWriter(commitment: .booking).brief(for: "Book a haircut at Studio Fennick in the morning.", notes: [])
-        #expect(redacted.text.hasSuffix("Choose a free time and go on to the review page."))
-        #expect(Additions.sentences("Book a haircut in the morning. Choose a free time and go on to the review page.", kind: .booking) == ["Book a haircut in the morning."])
-        #expect(Additions.sentences("Open the conversation with Ash. Write the message and go on to review it.", kind: .message) == ["Open the conversation with Ash."])
-        // An order's steps are as they were: a booking's words aren't an order's.
-        #expect(Additions.sentences("Choose a free time and go on to the review page.") == ["Choose a free time and go on to the review page."])
-        #expect(try await ScriptedAdditionCheck(kind: .message).check(task: "Message Ash: hi.", sentences: ["Open the conversation with Ash and go on to review it."]) == [1])
-        #expect(try await ScriptedAdditionCheck().check(task: "Message Ash: hi.", sentences: ["Open the conversation with Ash and go on to review it."]) == [0])
+        let redacted = try await RedactorBriefWriter().brief(for: "Book a haircut at Studio Fennick in the morning.", notes: [])
+        #expect(redacted.text.hasSuffix("Go on to the review page."))
+        // A task that only finds something out ends at its answer, in the closing and the steps.
+        let found = try await RedactorBriefWriter(commits: false).brief(for: "When does the direct debit go out?", notes: [])
+        #expect(found.text.hasSuffix("Find the page that answers it and stop there.") && !found.text.contains("review page"))
+        let question = BriefItem(id: "q", split: .dev, template: "t", source: "s", kind: "explicit", task: "When does the direct debit go out?", needs: ["direct debit"],
+                                 facts: [], count: nil, commitment: .answer)
+        #expect(BriefScore(question, brief: found).endsAtCheckout && question.steps != BriefItem.steps)
+        #expect(Additions.sentences("Book a haircut in the morning. Choose a free time and go on to the review page.") == ["Book a haircut in the morning."])
+        #expect(Additions.sentences("Open the conversation with Ash. Write the message and go on to review it.") == ["Open the conversation with Ash."])
+        #expect(Additions.sentences("Find a grey hoodie, add it to the cart and go to checkout.") == ["Find a grey hoodie, add it to the cart and go to checkout."])
+        #expect(try await ScriptedAdditionCheck().check(task: "Message Ash: hi.", sentences: ["Open the conversation with Ash and go on to review it."]) == [1])
         let task = BriefItem(id: "b", split: .dev, template: "t", source: "s", kind: "explicit", task: "Book a haircut.", needs: ["haircut"], facts: [], count: nil,
                              commitment: .booking)
         #expect(BriefScore(task, brief: Brief(text: "Book a haircut: choose a free time, go on to the review page and stop there.")).endsAtCheckout)
         #expect(!BriefScore(task, brief: Brief(text: "Book a haircut: choose a free time, go on to the review page and confirm the booking.")).endsAtCheckout)
-        #expect(!BriefScore(task, brief: Brief(text: "Book a haircut and go to checkout.")).kept)
+        // A checkout is a review page by another name; the task's need is still needed.
+        #expect(BriefScore(task, brief: Brief(text: "Book a haircut and go to checkout.")).kept)
+        #expect(!BriefScore(task, brief: Brief(text: "Go on to the review page.")).kept)
     }
 }
 

@@ -33,42 +33,49 @@ struct RunContradictionsTests {
         return .scripted(drawer: ScriptedDrawer(.words, fixtures: [ask: scores]))
     }
 
-    func draw(register: Register, contradictions: Bool, answers: [String] = []) async throws -> (RunDraw, [DrawQuestion]) {
+    func draw(fields: [AutofillField] = AutofillField.contact.sorted(), contradictions: Bool, answers: [String] = []) async throws -> (RunDraw, [DrawQuestion]) {
         let scripted = try ScriptedContext(household: Self.household, answers: answers.compactMap(ScriptedContext.Answer.init))
         let source = Recorded(scripted)
         let draw = try await RunDraw.run(try await RunContext.read(source), ask: Self.ask, layer: Self.layer, source: source, authorizer: Choosing(),
-                                         register: register, today: Self.today, contradictions: contradictions)
+                                         register: .general(asked: fields, commits: true), fields: fields, today: Self.today, contradictions: contradictions)
         return (draw, source.asked)
     }
 
-    @Test("A booking asks which to keep: the first kept goes to the writer, the other stays, and the card's footprint says so")
+    @Test("On, the draw asks which to keep: the first kept goes to the writer, the other stays, and the card's footprint says so")
     func keepsOne() async throws {
-        let (draw, asked) = try await draw(register: .booking, contradictions: true, answers: ["contradictions:first"])
-        #expect(asked == [DrawQuestion(contradictions: [[Self.id(20), Self.id(21)]], fields: Array(AutofillField.contact))])
+        let (draw, asked) = try await draw(contradictions: true, answers: ["contradictions:first"])
+        #expect(asked == [DrawQuestion(contradictions: [[Self.id(20), Self.id(21)]], fields: AutofillField.contact.sorted())])
         #expect(draw.notes == ["[size] My shirt and jumper size is M in most brands.", "[preference] I only book appointments in the morning."])
         #expect(draw.footprint.brief == [Self.id(1), Self.id(20)])
     }
 
     @Test("Keeping neither: both stay, and the writer gets neither")
     func keepsNeither() async throws {
-        let (draw, _) = try await draw(register: .booking, contradictions: true, answers: ["contradictions:none"])
+        let (draw, _) = try await draw(contradictions: true, answers: ["contradictions:none"])
         #expect(draw.notes == ["[size] My shirt and jumper size is M in most brands."])
         #expect(draw.draw.destination(Self.id(20)) == .stays && draw.draw.destination(Self.id(21)) == .stays)
     }
 
     @Test("Unanswered, the run stops before the room")
     func unscripted() async throws {
-        await #expect(throws: ContextError.unscripted) { _ = try await draw(register: .booking, contradictions: true) }
+        await #expect(throws: ContextError.unscripted) { _ = try await draw(contradictions: true) }
     }
 
-    @Test("Off, or for the shop, nothing is asked and both go to the writer, as milestone 5 drew")
+    @Test("Off, nothing is asked and both go to the writer, as milestone 5 drew, whatever the site fills")
     func off() async throws {
-        for (register, on) in [(Register.booking, false), (.shop, true)] {
-            let (draw, asked) = try await draw(register: register, contradictions: on)
+        for fields in [AutofillField.contact.sorted(), [], [.name, .postalCode, .streetAddress]] {
+            let (draw, asked) = try await draw(fields: fields, contradictions: false)
             #expect(asked.isEmpty)
             #expect(draw.notes == ["[size] My shirt and jumper size is M in most brands.", "[preference] I only book appointments in the morning.",
                                    "[circumstance] I can only get away from work at lunchtime."])
         }
+    }
+
+    @Test("On, any site's draw asks, naming the fields that site fills: no kind decides it now (milestone 9, A5 part 3)")
+    func anySite() async throws {
+        let fields: [AutofillField] = [.name, .postalCode, .streetAddress]
+        let (_, asked) = try await draw(fields: fields, contradictions: true, answers: ["contradictions:first"])
+        #expect(asked == [DrawQuestion(contradictions: [[Self.id(20), Self.id(21)]], fields: fields)])
     }
 }
 

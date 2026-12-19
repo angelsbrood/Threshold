@@ -31,8 +31,8 @@ struct RunBrief {
     var calendarNotes = 0
     /// Whether the provider's brief carries `unshown`'s sentence (item 6's open issues).
     var unshown = false
-    /// The words of the task's kind (milestone 6 breadth): the go-on sentence's page.
-    var register = Register.shop
+    /// The register's words (one general register per run, A5 part 3): the go-on sentence's page.
+    var register = Register.general
     /// The words the draw's health and circumstance notes give for the condition behind a need
     /// (`Condition`), which the brief must hold none of (milestone 7). Looked for in every run,
     /// whatever the fixes: the check changes no request, so milestone 5's pins hold, and pass D
@@ -124,20 +124,22 @@ struct RunBrief {
 
     /// Writes the brief for `task`, with the draw's notes, and throws a `Refusal` for one the run
     /// can't use. `names` are the draw's screen's.
-    static func write(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .shop) async throws -> RunBrief {
-        let written = try await written(layer, task: task, notes: notes, names: names, register: register)
+    static func write(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .general,
+                      commits: Bool = true) async throws -> RunBrief {
+        let written = try await written(layer, task: task, notes: notes, names: names, register: register, commits: commits)
         if let refusal = written.refusal { throw refusal }
         return written
     }
 
     /// The brief for `task`, checked by no one yet: `write` and the run check it before it goes.
     /// With `BriefFix.rewrite`, a first brief the check refuses, or one with no count where the
-    /// kind commits to something, gets one more request (milestone 8, A4).
-    static func written(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .shop) async throws -> RunBrief {
+    /// site commits to something (`commits`), gets one more request (milestone 8, A4).
+    static func written(_ layer: LocalLayer, task: String, notes: [String] = [], names: [String] = [], register: Register = .general,
+                        commits: Bool = true) async throws -> RunBrief {
         let started = ContinuousClock.now
-        let wrote = try await BriefWriting.write(layer.briefs, fixes: layer.fixes.brief, kind: register.kind, task: task, notes: notes, names: names)
+        let wrote = try await BriefWriting.write(layer.briefs, fixes: layer.fixes.brief, commits: commits, task: task, notes: notes, names: names)
         var written = RunBrief(brief: wrote.brief, mode: layer.mode, writer: layer.briefs.name, took: started.duration(to: .now), task: task,
-                               notes: notes.count, names: names, unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief, register: register),
+                               notes: notes.count, names: names, unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief),
                                register: register)
         written.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
         written.conditions = Condition.words(notes: notes, task: task)
@@ -237,7 +239,7 @@ struct RunBrief {
         let brief = FactBrief.brief(action: decided.action, site: site, facts: decided.facts, needs: decided.needs,
                                     ending: register.checks.closing)
         var made = RunBrief(brief: brief, mode: layer.mode, writer: facts.name, took: started.duration(to: .now), task: task, notes: notes.count, names: names,
-                            unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief, register: register), register: register)
+                            unshown: Spec.unshown(notes: notes, fixes: layer.fixes.brief), register: register)
         made.calendarNotes = notes.filter { $0.hasPrefix("[calendar]") }.count
         made.conditions = Condition.words(notes: notes, task: task)
         made.checks = layer.fixes.brief.intersection(BriefFix.checks)
@@ -246,9 +248,12 @@ struct RunBrief {
         return made
     }
 
-    /// The brief by code on an outlined site (milestone 8, C5): the register's own sentence in
-    /// listed words, counting one, with no writer and nothing of the draw's or the ask's. The
-    /// run's check still reads it.
+    /// The sentence of the brief by code on an outlined site carrying the person's own content or
+    /// listing showtimes (milestone 8, C5–C6; one general sentence since A5 part 3): `Spec.outlined`.
+    nonisolated static let outlined = Spec.outlined
+
+    /// The brief by code on an outlined site (milestone 8, C5): a fixed sentence, counting one,
+    /// with no writer and nothing of the draw's or the ask's. The run's check still reads it.
     static func byCode(_ text: String, layer: LocalLayer, task: String, register: Register) -> RunBrief {
         var brief = RunBrief(brief: Brief(text: text, count: 1), mode: layer.mode, writer: "code", took: .zero, task: task, register: register)
         brief.checks = layer.fixes.brief.intersection(BriefFix.checks)
@@ -403,7 +408,7 @@ struct RunBrief {
 
 /// The brief as a run writes it and the evals measure it (milestone 8, A4): the writer's brief,
 /// and with `BriefFix.rewrite`, one more request when the run's check refuses it or it has no
-/// count where the kind commits to something. The second is the brief; a writer with no second
+/// count where the site commits to something. The second is the brief; a writer with no second
 /// request leaves the first.
 public enum BriefWriting {
     public struct Written: Sendable {
@@ -421,11 +426,11 @@ public enum BriefWriting {
         }
     }
 
-    public static func write(_ writer: any BriefWriter, fixes: Set<BriefFix>, kind: Commitment.Kind, task: String, notes: [String] = [],
+    public static func write(_ writer: any BriefWriter, fixes: Set<BriefFix>, commits: Bool = true, task: String, notes: [String] = [],
                              names: [String] = []) async throws -> Written {
         let first = try await writer.brief(for: task, notes: notes)
         guard fixes.contains(.rewrite),
-              let (reason, avoid) = Self.reason(first, kind: kind, task: task, notes: notes, names: names, fixes: fixes) else {
+              let (reason, avoid) = Self.reason(first, commits: commits, task: task, notes: notes, names: names, fixes: fixes) else {
             return Written(brief: first)
         }
         do {
@@ -436,15 +441,15 @@ public enum BriefWriting {
     }
 
     /// Why `brief` gets a second request, and the words it must not hold, or nil: the run's
-    /// check's refusal first, then a missing count where the kind commits to something. The check
+    /// check's refusal first, then a missing count where the site commits to something. The check
     /// reads with `fixes`' check fixes, as the run's does.
-    public static func reason(_ brief: Brief, kind: Commitment.Kind, task: String, notes: [String] = [], names: [String] = [],
+    public static func reason(_ brief: Brief, commits: Bool = true, task: String, notes: [String] = [], names: [String] = [],
                               fixes: Set<BriefFix> = []) -> (BriefRewrite, [String])? {
         if let (refusal, held) = RunBrief.check(brief, names: names, conditions: Condition.words(notes: notes, task: task), task: task,
                                                 fixes: fixes.intersection(BriefFix.checks)) {
             return (refusal.rewrite, held)
         }
-        if brief.count == nil, kind != .answer { return (.noCount, []) }
+        if brief.count == nil, commits { return (.noCount, []) }
         return nil
     }
 }

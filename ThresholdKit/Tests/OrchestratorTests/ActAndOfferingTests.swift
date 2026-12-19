@@ -356,7 +356,7 @@ struct ActAndOfferingTests {
         let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book my car in", facts: written)]), needs: recording,
                                pairer: ScriptedPairer())
         let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
-        let made = try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .shop, site: "Brightwell Garage: car servicing",
+        let made = try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .general, site: "Brightwell Garage: car servicing",
                                                 record: ["Service (text)", "When (window)"], form: ["name", "email"], today: Date(timeIntervalSince1970: 1_800_000_000))
         #expect(made.decided.last == Typed.act("book my car in") && made.act && !made.needed.contains(made.decided.count - 1))
         #expect(made.refusal == nil && made.brief.text.hasPrefix("Task: book my car in.") && made.requests == 2)
@@ -370,7 +370,7 @@ struct ActAndOfferingTests {
         // An action not kept (a word not the ask's): no act.
         let other = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book my van in", facts: written)]), needs: recording,
                                pairer: ScriptedPairer())
-        let unkept = try await RunBrief.fromFacts(layer, other, task: task, notes: [], entries: [], names: [], register: .shop, site: nil,
+        let unkept = try await RunBrief.fromFacts(layer, other, task: task, notes: [], entries: [], names: [], register: .general, site: nil,
                                                   today: Date(timeIntervalSince1970: 1_800_000_000))
         #expect(!unkept.act && !unkept.decided.contains { $0.label == "Act" } && unkept.decidedForPages == unkept.decided, "no act: the pages read every decided fact")
     }

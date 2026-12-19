@@ -45,10 +45,13 @@ struct RunDraw {
 
     /// Draws on `context` for `ask`. Throws what stops the run before the room: the drawer's
     /// error, the person's cancel, an answer the question didn't offer, a breach, or a profile
-    /// the authorizer refuses. With `contradictions`, a booking's entries that disagree about
-    /// the time of day are asked about too.
+    /// the authorizer refuses. With `contradictions`, entries that disagree about the time of
+    /// day are asked about too, on any site. `fields` are those the site will fill from the
+    /// person's profile, which the question names (milestone 9, A5 part 3: the site's own, not a
+    /// kind's).
     static func run(_ context: RunContext, ask: String, layer: LocalLayer?, source: any ContextSource, authorizer: any Authorizer,
-                    register: Register = .shop, today: Date = Date(), contradictions: Bool = false) async throws -> RunDraw {
+                    register: Register = .general, fields: [AutofillField] = [], today: Date = Date(),
+                    contradictions: Bool = false) async throws -> RunDraw {
         let compartment = context.compartment
         let started = ContinuousClock.now
         let before = layer?.wire?.records.count ?? 0
@@ -56,17 +59,17 @@ struct RunDraw {
         if let layer {
             let scores = try await layer.drawer.draw(ask: ask, compartment: compartment, today: today)
             draw = DrawRules.decide(scores, compartment: compartment, today: today, lastMile: register.lastMile != nil,
-                                    contradictions: contradictions && register.drawsContradictions)
+                                    contradictions: contradictions)
         } else {
             draw = DrawRules.nothing(compartment)
         }
         let took = started.duration(to: .now)
         let requests = (layer?.wire?.records.dropFirst(before) ?? []).map { LocalBoundary.Request(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) }
         // The fields the site will ask for go with the question, so the phone words which profile
-        // to use by what it'll give (milestone 8, B3; by fields since milestone 9, A1). Transitional
-        // until A3 routes from the ask: the register's kind's fill set.
+        // to use by what it'll give (milestone 8, B3; by fields since milestone 9, A1; the site's
+        // own since A5 part 3).
         var asked = draw.question
-        asked.fields = (register.kind.descriptor?.fills ?? []).sorted()
+        asked.fields = fields
         var answering: Duration?
         if !asked.isEmpty {
             let waited = ContinuousClock.now

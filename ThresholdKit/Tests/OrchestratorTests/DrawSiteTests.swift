@@ -42,7 +42,7 @@ struct DrawSiteTests {
     static let compartment = HouseholdFile.synthetic.compartment
 
     /// What a draw's requests carry, with `fixes`, in `register`'s words, knowing `site`.
-    static func request(fixes: LocalFixes, register: Register = .shop, site: SiteDescriptor?) async throws -> String {
+    static func request(fixes: LocalFixes, register: Register = .general, site: SiteDescriptor?) async throws -> String {
         var models = OMLXModels()
         models.fixes = fixes
         let fake = Bodies()
@@ -115,10 +115,9 @@ struct DrawSiteTests {
         var forms = 0
         for descriptor in book.descriptors {
             #expect(descriptor == entries[descriptor.host], "\(descriptor.host)")
-            let register = try #require(Register.of(Commitment.Kind(rawValue: descriptor.kind)), "\(descriptor.host)")
-            let request = try await Self.request(fixes: LocalFixes(draw: [.formAsks]), register: register, site: book.descriptor(host: descriptor.host))
+            let request = try await Self.request(fixes: LocalFixes(draw: [.formAsks]), register: .general, site: book.descriptor(host: descriptor.host))
             let lines = request.components(separatedBy: "\n").filter { $0.hasPrefix("Site: ") }
-            #expect(lines == ["Site: \(descriptor.name), \(descriptor.kind), \(descriptor.domain). \(descriptor.line)"], "\(descriptor.host)")
+            #expect(lines == ["Site: \(descriptor.name), \(descriptor.domain). \(descriptor.line)"], "\(descriptor.host)")
             #expect(request.contains(Spec.DrawFixWords.formAsks), "\(descriptor.host)")
             #expect(!request.contains(token), "\(descriptor.host)")
             #expect(labels.allSatisfy { !request.contains($0) }, "\(descriptor.host)")
@@ -128,8 +127,7 @@ struct DrawSiteTests {
         // The control: a token in the site's line, which the book reads, reaches every request.
         let lined = try Self.plantedBook(token, line: true).book
         for descriptor in lined.descriptors.prefix(5) {
-            let register = try #require(Register.of(Commitment.Kind(rawValue: descriptor.kind)))
-            #expect(try await Self.request(fixes: LocalFixes(draw: [.formAsks]), register: register, site: lined.descriptor(host: descriptor.host)).contains(token))
+            #expect(try await Self.request(fixes: LocalFixes(draw: [.formAsks]), register: .general, site: lined.descriptor(host: descriptor.host)).contains(token))
         }
     }
 
@@ -158,7 +156,7 @@ struct DrawSiteTests {
         let book = RoutedRunTests.book
         let site = try #require(book.descriptor(host: "linden-clinic.threshold.test"))
         #expect(book.descriptor(host: "nowhere.threshold.test") == nil)
-        for register in Register.builtIn {
+        for register in [Register.general, .general(asked: [], commits: true)] {
             let stock = try await Self.request(fixes: .stock, register: register, site: nil)
             // A site without the fix, and the fix without a site: byte for byte the stock request.
             #expect(try await Self.request(fixes: .stock, register: register, site: site) == stock)
@@ -170,7 +168,7 @@ struct DrawSiteTests {
             let today = try #require(fixed.firstIndex { $0.hasPrefix("Today: ") })
             #expect(fixed[today + 1] == Spec.DrawFixWords.site(site) && fixed.filter { $0.hasPrefix("Site: ") }.count == 1)
         }
-        #expect(Spec.DrawFixWords.site(site) == "Site: \(site.name), \(site.kind), \(site.domain). \(site.line)")
+        #expect(Spec.DrawFixWords.site(site) == "Site: \(site.name), \(site.domain). \(site.line)")
         // Every register's words: none of the shop's.
         #expect(["checkout", "cart", "shop", "delivery"].allSatisfy { !Spec.DrawFixWords.formAsks.lowercased().contains($0) })
         // Off in a run's configuration and in pass D's.

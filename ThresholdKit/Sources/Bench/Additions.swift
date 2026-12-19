@@ -25,13 +25,11 @@ public enum Additions {
     /// The brief's sentences, as written, the steps-only ones left out. A sentence ends at a
     /// full stop, question or exclamation mark before a space, or at a line's end; a list's
     /// marks are dropped.
-    /// `kind` is what the brief's task commits to: a booking's or a message's steps are its
-    /// own (milestone 6 breadth, item 6).
-    public static func sentences(_ brief: String, kind: Commitment.Kind = .order) -> [String] {
+    public static func sentences(_ brief: String) -> [String] {
         var sentences: [String] = []
         func add(_ piece: String) {
             let sentence = piece.trimmingCharacters(in: .whitespaces)
-            if !sentence.isEmpty, !stepsOnly(sentence, kind) { sentences.append(sentence) }
+            if !sentence.isEmpty, !stepsOnly(sentence) { sentences.append(sentence) }
         }
         for whole in brief.split(whereSeparator: \.isNewline) {
             // A list's mark, a bullet or a number, isn't a sentence.
@@ -54,11 +52,16 @@ public enum Additions {
         return sentences
     }
 
-    /// The words a sentence that's only the spec's steps is made of.
+    /// The words a sentence that's only the spec's steps is made of: a shop's, and since one
+    /// general register writes every brief (A5 part 3), the words milestone 6 kept for a booking's
+    /// or a message's steps, which the general steps share: choosing, going on to the review page,
+    /// the person approving on their phone.
     static let stepWords: Set<String> = [
         "find", "it", "them", "the", "a", "an", "item", "items", "add", "to", "your", "cart", "basket", "and", "then", "go", "proceed",
         "continue", "head", "checkout", "check", "out", "stop", "there", "at", "do", "not", "dont", "don", "t", "place", "order", "pay",
         "complete", "purchase", "wait", "before", "for", "approval", "this", "that", "page",
+        "choose", "pick", "free", "first", "time", "slot", "fits", "on", "review", "book", "booking", "confirm", "approve", "approves",
+        "person", "phone", "their", "they", "open", "conversation", "thread", "write", "type", "message", "send", "sending",
     ]
 
     /// Words that carry nothing of their own, for the stand-in.
@@ -72,19 +75,8 @@ public enum Additions {
         Normalized.normalize(text).split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
-    /// The words a booking's or a message's steps add to the shop's: choosing a free time and
-    /// going on to the review page; opening the conversation, writing the message and going on to
-    /// review it; the person approving on their phone.
-    static let kindStepWords: [Commitment.Kind: Set<String>] = [
-        .booking: ["choose", "pick", "free", "first", "time", "slot", "fits", "on", "review", "book", "booking", "confirm", "approve", "approves",
-                   "person", "phone", "their", "they"],
-        .message: ["open", "conversation", "thread", "write", "type", "message", "on", "review", "send", "sending", "approve", "approves",
-                   "person", "phone", "their", "they"],
-    ]
-
-    static func stepsOnly(_ sentence: String, _ kind: Commitment.Kind = .order) -> Bool {
-        let steps = stepWords.union(kindStepWords[kind] ?? [])
-        return words(sentence).allSatisfy(steps.contains)
+    static func stepsOnly(_ sentence: String) -> Bool {
+        words(sentence).allSatisfy(stepWords.contains)
     }
 }
 
@@ -92,13 +84,7 @@ public enum Additions {
 /// and the common ones is in the task or its notes (a plural as its singular). It can't see a
 /// paraphrase.
 public struct ScriptedAdditionCheck: AdditionCheck {
-    /// What the briefs it reads commit to: a booking's or a message's steps are its own
-    /// (milestone 6 breadth, item 6).
-    public var kind: Commitment.Kind
-
-    public init(kind: Commitment.Kind = .order) {
-        self.kind = kind
-    }
+    public init() {}
 
     public var name: String { "words" }
 
@@ -108,7 +94,7 @@ public struct ScriptedAdditionCheck: AdditionCheck {
             given.contains(word) || (word.hasSuffix("s") && given.contains(String(word.dropLast()))) || given.contains(word + "s")
         }
         return sentences.map { sentence in
-            Additions.words(sentence).filter { !Additions.stepWords.contains($0) && !(Additions.kindStepWords[kind]?.contains($0) ?? false) && !Additions.common.contains($0) }
+            Additions.words(sentence).filter { !Additions.stepWords.contains($0) && !Additions.common.contains($0) }
                 .allSatisfy(known) ? 1 : 0
         }
     }

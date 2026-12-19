@@ -69,8 +69,11 @@ struct RunDrawTests {
         return folder
     }
 
+    /// The draw for a site that fills a delivery, as an order's checkout does: the fields its
+    /// question names are the site's (A5 part 3).
     func draw(_ ask: String, layer: LocalLayer = .scripted(), source: any ContextSource, authorizer: any Authorizer) async throws -> RunDraw {
-        try await RunDraw.run(try await RunContext.read(source), ask: ask, layer: layer, source: source, authorizer: authorizer, today: Self.today)
+        try await RunDraw.run(try await RunContext.read(source), ask: ask, layer: layer, source: source, authorizer: authorizer,
+                              fields: AutofillField.fulfilment.sorted(), today: Self.today)
     }
 
     /// Everything to the brief, Home and Studio even, the ask disagreeing and something missing.
@@ -222,6 +225,27 @@ struct RunDrawTests {
         #expect(!Checks.drawFromTheAskAndContext(record, firstFrame: later, firstRequest: later, approvals: [SyntheticHousehold.studio],
                                                  asked: RunInvariants.profilesAsked([signIn, elsewhere]), screenTrips: 0).passed,
                 "a release's ask from another profile still fails")
+    }
+
+    @Test("Orchestrator: a run's draw asks as its site fills and its options say: the question names the site's own fields, and entries that disagree are asked about only with the option on (milestone 9, A5 part 3)")
+    func orchestratorAsksAsTheSiteFills() async throws {
+        #expect(GroundFamily.shop.fills != GroundFamily.hold.fills, "two sites' fields: neither stands for the other")
+        for (family, contradictions) in [(GroundFamily.shop, false), (GroundFamily.hold, false), (GroundFamily.shop, true)] {
+            var options = Orchestrator.Options(task: RunBriefTests.task, provider: .scripted, out: try folder(),
+                                               room: RoomManager.Settings(golden: URL(filePath: "/nowhere/golden.raw"), rooms: URL(filePath: "/nowhere/rooms")))
+            options.ground = Ground.standard.adding(.hold)
+            options.family = family.name
+            options.local = .scripted
+            options.draw = .everything
+            options.contradictions = contradictions
+            // The household whose two entries disagree about the time of day; nothing answers, so the run stops at the question.
+            let source = StandIn(RunContradictionsTests.household.compartment)
+            options.context = source
+            _ = try await Orchestrator.run(options, authorizer: StubAuthorizer())
+            let asked = try #require(source.asked.withLock { $0 }.first, "\(family.name)")
+            #expect(asked.fields == family.fills.sorted(), "\(family.name)")
+            #expect(asked.contradictions.isEmpty == !contradictions, "\(family.name)")
+        }
     }
 
     @Test("Orchestrator: the draw runs before the brief and any room, and a question it can't answer stops the run there")

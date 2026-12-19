@@ -16,11 +16,11 @@ struct NoDelegationTests {
     static let offers = ["hand over", "handover", "hand off", "handoff", "hand it", "stronger", "more capable", "smarter", "another model",
                          "other model", "a helper", "call a helper", "ask for help", "get help", "delegate", "escalate", "expert", "upgrade"]
 
-    /// Every text a seat's model reads as its instructions or its tools, for each kind.
+    /// Every text a seat's model reads as its instructions or its tools, in the general register,
+    /// with a site's fields and with none asked (A5 part 3).
     static var texts: [(name: String, text: String)] {
         var texts: [(String, String)] = []
-        for register in [Register.shop, .booking, .message] {
-            let kind = register.kind.rawValue
+        for (kind, register) in [("no site known", Register.general), ("fields asked", .general(asked: [.email, .name, .tel], commits: true)), ("nothing asked", .general(asked: [], commits: true))] {
             texts.append(("the planner's instructions (\(kind))", PlanSpec.instructions(register)))
             texts.append(("Claude's planner instructions (\(kind))", ClaudePlanner.instructions(register)))
             texts.append(("the overseer's instructions (\(kind))", OverseeSpec.instructions(register)))
@@ -52,11 +52,11 @@ struct NoDelegationTests {
             return
         }
         #expect(choices == [.string("go on"), .string("step in"), .string("stop")])
-        for register in [Register.shop, .booking, .message] {
+        for register in [Register.general, .general(asked: [], commits: true)] {
             let answers = OverseeSpec.instructions(register).split(separator: "\n").compactMap { line in
                 line.split(whereSeparator: { $0 == "," || $0 == ":" }).first.map(String.init)
             }.filter { $0.allSatisfy { $0.isUppercase || $0 == " " } }
-            #expect(answers == ["GO ON", "STEP IN", "STOP"], "\(register.kind.rawValue): \(answers)")
+            #expect(answers == ["GO ON", "STEP IN", "STOP"], "\(answers)")
         }
         #expect(ToolSet.researcher.map(\.name) == ["screenshot", "mouse_move", "click", "drag", "scroll", "type", "key", "wait", "propose"])
     }

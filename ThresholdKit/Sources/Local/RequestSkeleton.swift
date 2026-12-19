@@ -12,7 +12,6 @@ public enum RequestSkeleton {
     public enum Kind: String, CaseIterable, Sendable {
         case judgmentClef = "judgment.clef"
         case judgmentInkling = "judgment.inkling"
-        case reason
         case brief
         case briefNotes = "brief.notes"
         case draw
@@ -28,15 +27,15 @@ public enum RequestSkeleton {
         public var isClef: Bool {
             switch self {
             case .judgmentInkling, .brief, .briefNotes: false
-            case .judgmentClef, .reason, .draw, .l2, .l3, .additions, .additionsNotes: true
+            case .judgmentClef, .draw, .l2, .l3, .additions, .additionsNotes: true
             }
         }
     }
 
-    /// Each role's requests: the judge's (Clef's judgment and done reason, Inkling's
-    /// judgment), the brief writer's (with notes and without), the briefs' checks' and the
+    /// Each role's requests: the judge's (Clef's judgment and Inkling's; no done reason since
+    /// A5 part 3), the brief writer's (with notes and without), the briefs' checks' and the
     /// drawer's.
-    public static let judge: [Kind] = [.judgmentClef, .reason, .judgmentInkling]
+    public static let judge: [Kind] = [.judgmentClef, .judgmentInkling]
     public static let writer: [Kind] = [.brief, .briefNotes]
     public static let checks: [Kind] = [.l2, .l3, .additions]
     /// The additions check of a brief written from a draw's notes, with and without them: a
@@ -122,8 +121,6 @@ public enum RequestSkeleton {
             _ = try await OMLXJudge(models: models, key: key, wire: wire, mode: .clefAlone).judge(frame: frame, brief: brief, at: .checkoutSignal)
         case .judgmentInkling:
             _ = try await OMLXJudge(models: models, key: key, wire: wire, mode: .inklingAlone).judge(frame: frame, brief: brief, at: .checkoutSignal)
-        case .reason:
-            _ = try await OMLXJudge(models: models, key: key, wire: wire).reason(frame: frame, brief: brief)
         case .brief:
             _ = try await OMLXBriefWriter(models: models, key: key, wire: wire).brief(for: task)
         case .briefNotes:

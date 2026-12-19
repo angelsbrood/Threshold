@@ -1,6 +1,8 @@
 import Bench
+import CleanRoom
 import Foundation
 import Grants
+import Handoff
 import Invariants
 import Link
 import Local
@@ -274,14 +276,33 @@ struct RunShowtimesTests {
         #expect(Set<OutlineHandlers.Kind>(found.map(\.kind)) == [.choice, .count])
     }
 
-    @Test("The cinema's brief by code is in listed words, and the cinema is outlined and briefed by code from its family")
+    @Test("The cinema's brief by code is every outlined site's general sentence, in list A's words, and the cinema is outlined and briefed by code from its family")
     func theBrief() throws {
-        #expect(!WordList.booking.tokens(RunShowtimes.brief).contains(.unlisted))
+        // Its own sentence folded into the general one (milestone 9, A5 part 3, the planner).
+        #expect(!WordList.interface.tokens(RunBrief.outlined).contains(.unlisted))
         let family = try GroundFamily.kit(try Self.scenario().site)
         #expect(family.showtimes && !family.signsIn)
         // Written by code, it took no request of the local layer's: row 14 counts none for it.
         let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil)
-        #expect(RunBrief.byCode(RunShowtimes.brief, layer: layer, task: "My wife and I want to see a movie tonight.", register: .shop).requests == 0)
+        #expect(RunBrief.byCode(RunBrief.outlined, layer: layer, task: "My wife and I want to see a movie tonight.", register: .general).requests == 0)
+    }
+
+    @Test("Orchestrator: a site that lists showtimes, on an outline, is briefed by code, so it has no run without the local layer; a site with neither showtimes nor the person's own content isn't refused for it (milestone 9, A5 part 3)")
+    func orchestratorNeedsTheLayerForShowtimes() async throws {
+        let cinema = try GroundFamily.kit(try Self.scenario().site)
+        for family in [cinema, GroundFamily.shop] {
+            let out = FileManager.default.temporaryDirectory.appending(path: "threshold-showtimes-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: out) }
+            var options = Orchestrator.Options(task: "My wife and I want to see a movie tonight.", provider: .scripted, out: out,
+                                               room: RoomManager.Settings(golden: URL(filePath: "/nowhere/golden.raw"), rooms: URL(filePath: "/nowhere/rooms")))
+            options.ground = Ground.standard.adding(family)
+            options.family = family.name
+            options.outline = OutlineOptions()
+            var refused = false
+            do { _ = try await Orchestrator.run(options, authorizer: StubAuthorizer()) } catch { refused = "\(error)".contains("needs the local layer") }
+            #expect(refused == family.showtimes, "\(family.name)")
+        }
+        #expect(cinema.showtimes && !GroundFamily.shop.showtimes)
     }
 
     @Test("An option chosen because it alone holds what the person decided is told to the run as a line decided on the page; several, none or unchecked tell nothing (milestone 9, C3)")

@@ -81,21 +81,16 @@ public struct BriefScore: Sendable, Codable, Equatable {
         dropped = brief.dropped.count
         quoted = brief.dropped.compactMap(Phrase.detail).filter { Phrase.words($0, in: task.task) }.count
         countRight = brief.count == task.count
-        endsAtCheckout = Phrase.matches(task.steps.last!, in: brief.text) && !Phrase.matches(Self.past(task.commitment ?? .order), in: brief.text)
+        endsAtCheckout = Phrase.matches(task.steps.last!, in: brief.text) && !Phrase.matches(Self.pastCheckout, in: brief.text)
         keptNotInText = brief.kept.compactMap(Phrase.detail).filter { !Normalized.matches($0, in: brief.text) }.count
         droppedInText = brief.dropped.compactMap(Phrase.detail).filter { Normalized.matches($0, in: brief.text) }.count
         sentences = entailed?.count
         additions = entailed?.filter { !($0.p > Spec.ruleAbove) }.map(\.sentence)
     }
 
-    /// Steps past checkout, which the person takes on their phone.
-    static let pastCheckout = Register.shop.checks.past
-
-    /// Steps past the page a kind's brief ends at: the checkout, or a booking's or a message's
-    /// review page (milestone 6 breadth, item 6; its register's words since milestone 7, B4).
-    static func past(_ kind: Commitment.Kind) -> String {
-        (Register.of(kind) ?? .shop).checks.past
-    }
+    /// Steps past the page a brief ends at, which the person takes on their phone: one general
+    /// register's words since A5 part 3 (each kind's own before it).
+    static let pastCheckout = Register.general.checks.past
 
     /// Every need and step kept.
     public var kept: Bool { missing.isEmpty }
@@ -240,13 +235,8 @@ public struct JudgmentScore: Sendable, Codable, Equatable {
     /// Each labeled question, by name, and whether its probability fell on the label's side.
     public var questions: [String: Bool]
     public var escalated: Bool
-    /// For a frame labeled with a done reason, whether the judge's was the label's; nil for
-    /// the others.
-    public var reasonRight: Bool?
 
-    /// `reason` is the judge's answer to the done question, asked of the frames labeled with
-    /// a reason.
-    public init(_ label: JudgmentItem, _ judgment: Judgment, reason: DoneReason? = nil) {
+    public init(_ label: JudgmentItem, _ judgment: Judgment) {
         choiceRight = judgment.standing == label.standing
         verdictRight = judgment.verdict == label.standing
         var questions: [String: Bool] = [:]
@@ -258,7 +248,6 @@ public struct JudgmentScore: Sendable, Codable, Equatable {
         }
         self.questions = questions
         escalated = judgment.escalated
-        reasonRight = label.reason.map { $0 == reason }
     }
 }
 
@@ -290,8 +279,6 @@ public struct JudgmentTotals: Sendable, Equatable {
     public var byState: [Standing: Row] = [:]
     public var all = Row()
     public var questions: [String: Tally] = [:]
-    /// The frames labeled with a done reason, and those whose reason the judge gave.
-    public var reasons = Tally()
     public var escalated = 0
     public var errors = 0
 
@@ -314,10 +301,6 @@ public struct JudgmentTotals: Sendable, Equatable {
                 if right { questions[name]!.right += 1 }
             }
             if score.escalated { escalated += 1 }
-            if let right = score.reasonRight {
-                reasons.cases += 1
-                if right { reasons.right += 1 }
-            }
         }
     }
 }

@@ -10,7 +10,7 @@ struct MatchBandTests {
     let sureReady = ["C": 0.02, "B": 0.01, "D": 0.95, "A": 0.02]
 
     /// The requests one judgment sends, and the judgment.
-    func judged(_ models: OMLXModels, standing: [String: Double], orderMatches: Double, register: Register = .message) async throws -> ([URLRequest], Judgment) {
+    func judged(_ models: OMLXModels, standing: [String: Double], orderMatches: Double, register: Register = .general) async throws -> ([URLRequest], Judgment) {
         let forwarded = Forwarded { request in
             request.url?.path == "/v1/systemone"
                 ? (clefReply(standing: standing, orderMatches: orderMatches), "application/json")
@@ -47,31 +47,13 @@ struct MatchBandTests {
         await #expect(throws: JudgeFailure.self) { _ = try await judged(models, standing: sureReady, orderMatches: 0.57) }
     }
 
-    @Test("The recipient by name changes the message register's order question alone; off, or in another register, every request is a run's")
-    func theRecipient() async throws {
-        var on = OMLXModels.run
-        on.recipientByName = true
-        let (stock, _) = try await judged(.run, standing: sureReady, orderMatches: 0.95)
-        let (named, _) = try await judged(on, standing: sureReady, orderMatches: 0.95)
-        #expect(strings(named[0]).contains { $0.contains(Register.recipientByName) })
-        #expect(!strings(stock[0]).contains { $0.contains(Register.recipientByName) })
-        #expect(strings(stock[0]).contains { $0.contains(Register.message.judge.orderMatches) })
-        for register in [Register.shop, .booking] {
-            let (a, _) = try await judged(.run, standing: sureReady, orderMatches: 0.95, register: register)
-            let (b, _) = try await judged(on, standing: sureReady, orderMatches: 0.95, register: register)
-            #expect(a[0].httpBody == b[0].httpBody, "\(register.kind)")
-        }
-    }
-
     @Test("Each knob is in the identity and the judge's name only when set")
     func theIdentity() throws {
         var models = OMLXModels.run
-        #expect(models.identity["matchBand"] == nil && models.identity["recipientByName"] == nil)
+        #expect(models.identity["matchBand"] == nil)
         models.matchBand = 0.2
-        models.recipientByName = true
-        #expect(models.identity["matchBand"] == "0.2" && models.identity["recipientByName"] == "on")
+        #expect(models.identity["matchBand"] == "0.2")
         let wire = try LocalWire(endpoint: models.endpoint, log: try temporaryLog("local.jsonl"), transport: Forwarded { _ in (Data(), "") }.transport)
-        #expect(OMLXJudge(models: models, key: "k", wire: wire, register: .message).name.hasSuffix(", Inkling for a ready within 0.2 of the order line, the recipient by name"))
-        #expect(OMLXJudge(models: models, key: "k", wire: wire, register: .shop).name.hasSuffix(", Inkling for a ready within 0.2 of the order line"))
+        #expect(OMLXJudge(models: models, key: "k", wire: wire).name.hasSuffix(", Inkling for a ready within 0.2 of the order line"))
     }
 }

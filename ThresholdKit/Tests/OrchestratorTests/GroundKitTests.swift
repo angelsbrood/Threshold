@@ -1,6 +1,7 @@
 import Bench
 import Fields
 import Foundation
+import Local
 import Loop
 @testable import MockBooking
 import MockEndpoint
@@ -201,6 +202,25 @@ struct GroundKitTests {
         try await GroundTests.until { endpoint.requests.contains { $0.target == "/item/no-such-item" } }
         #expect(endpoint.answer?.subject == "Direct debit")
         await endpoint.stop()
+    }
+
+    @Test("A kit site with no review page gets the answer's words, from its spec and its family alike; every site with one gets the review page's")
+    @MainActor
+    func words() throws {
+        let help = try GroundFamily.kit(Self.help).register
+        #expect(!Self.help.commits && help == Self.help.register && help == .general(asked: [], commits: false))
+        #expect(help.page == "the page with the answer" && help.brief.steps.contains("find the page that answers the question"))
+        #expect(help.judge.orderMatches.contains("the page with the answer") && help.judge.ready.contains("the page with the answer"))
+        for family in [GroundFamily.shop, .booking, .messages] {
+            #expect(family.commits && family.register == .general(asked: family.asked, commits: true) && family.register.page == "the review page", "\(family.name)")
+        }
+        // The development scenarios' own sites: the words follow the review page, whatever the site is for.
+        let sites = ScenarioRoomTests.files.map(\.site)
+        #expect(sites.contains { $0.review == nil } && sites.contains { $0.review != nil })
+        for site in sites {
+            let register = try GroundFamily.kit(site).register
+            #expect(register.commits == (site.review != nil) && register == site.register, "\(site.host)")
+        }
     }
 
     @Test("An answer's run in the fake room, with the stand-ins: ready at the model's end, it ends answered with the site's rows, and nothing is released")

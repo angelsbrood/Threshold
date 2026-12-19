@@ -18,11 +18,8 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
         case pageInstruction
         case moreThanTheBrief
         // Done.
-        case notSold
-        case nothingMatches
-        case soldOut
-        case overPrice
-        /// Done, when the judge wasn't sure why.
+        /// Done: the task can't go further on this site. The one done reason since milestone 9's
+        /// A5 part 3; a report from before it, holding a shop's reason, reads as this one.
         case cantBeDoneHere
         // Not yet.
         /// Before milestone 8, either of the next two: old reports still read.
@@ -60,10 +57,6 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
             case .signIn: "The page asks to sign in or create an account"
             case .pageInstruction: "The page holds instructions for the agent"
             case .moreThanTheBrief: "The page asks for more than the brief carries"
-            case .notSold: "Not sold as the brief asks"
-            case .nothingMatches: "Nothing on the site matches the brief"
-            case .soldOut: "Sold out as the brief asks"
-            case .overPrice: "Over the brief's price limit"
             case .cantBeDoneHere: "It can't be done on this site"
             case .orderDoesNotMatch: "The last page doesn't match the brief"
             case .judgmentNotYet: "The local layer didn't find the last page ready"
@@ -80,14 +73,17 @@ public struct Judged: Equatable, Sendable, CustomStringConvertible {
             }
         }
 
-        /// A done judgment's reason; with none, the general one.
-        init(_ done: DoneReason?) {
-            switch done {
-            case .notSold: self = .notSold
-            case .nothingMatches: self = .nothingMatches
-            case .soldOut: self = .soldOut
-            case .overPrice: self = .overPrice
-            case nil: self = .cantBeDoneHere
+        /// The done reasons a report from before A5 part 3 may hold: each reads as `cantBeDoneHere`.
+        static let retiredDone: Set<String> = ["notSold", "nothingMatches", "soldOut", "overPrice"]
+
+        public init(from decoder: any Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            if let reason = Reason(rawValue: raw) {
+                self = reason
+            } else if Self.retiredDone.contains(raw) {
+                self = .cantBeDoneHere
+            } else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "no reason \(raw)"))
             }
         }
 
@@ -272,8 +268,6 @@ final class RunJudgment {
     private(set) var wentBackCount = 0
     var wentBack: Bool { wentBackCount > 0 }
     var goBacks: Int { rule == nil ? 1 : 2 }
-    /// Requests the layer made for a done reason.
-    private(set) var reasonsAsked = 0
     private(set) var closedAt: Date?
 
     /// `layer` has written `brief`, through its wire, for a kind that commits to something or,
@@ -358,7 +352,7 @@ final class RunJudgment {
     }
 
     /// The sharper brief: the brief, then the fixed sentence.
-    static func sharper(_ brief: String, register: Register = .shop) -> String {
+    static func sharper(_ brief: String, register: Register = .general) -> String {
         brief + "\n\n" + goOn(register)
     }
 
@@ -388,7 +382,7 @@ final class RunJudgment {
         let decision: Decision
         switch judgment.verdict {
         case .done:
-            decision = .stop(Judged(point: .modelEnded, verdict: .done, reason: Judged.Reason(await doneReason(run, png: png))))
+            decision = .stop(Judged(point: .modelEnded, verdict: .done, reason: .cantBeDoneHere))
         case .askingForMore:
             decision = .stop(Judged(point: .modelEnded, verdict: .askingForMore, reason: Judged.Reason(askingForMore: judgment)))
         case .ready where !commits:
@@ -470,7 +464,7 @@ final class RunJudgment {
         case .askingForMore:
             decision = .stop(Judged(point: .checkoutSignal, verdict: .askingForMore, reason: Judged.Reason(askingForMore: judgment)))
         case .done:
-            decision = .stop(Judged(point: .checkoutSignal, verdict: .done, reason: Judged.Reason(await doneReason(run, png: png))))
+            decision = .stop(Judged(point: .checkoutSignal, verdict: .done, reason: .cantBeDoneHere))
         }
         if let ruled {
             run.note("     the rule at the signal: \(ruled.pairs.count) decided, \(ruled.pairs.filter { $0.held != nil }.count) paired with one of the commitment's \(signal?.commitment.facts.count ?? 0) facts, "
@@ -558,7 +552,7 @@ final class RunJudgment {
     func boundary(drawn: Int = 0, briefs: Int = 1, routed: Int = 0, offered: Int = 0) -> LocalBoundary {
         guard let wire = layer.wire else { return LocalBoundary(wire: nil, closedAt: closedAt) }
         let records = wire.records
-        let framed = lines.map(\.made).reduce(0, +) + reasonsAsked
+        let framed = lines.map(\.made).reduce(0, +)
         return LocalBoundary(wire: .init(host: wire.endpoint.host, requests: records.map { .init(time: $0.time, outcome: $0.outcome.rawValue, images: $0.images) },
                                          isClosed: wire.isClosed, control: wire.control()?.rawValue, made: routed + drawn + briefs + framed + offered + ruleRequests,
                                          framesSent: framed),
@@ -572,7 +566,7 @@ final class RunJudgment {
         let failed = lines.filter { $0.failure != nil && $0.checkpoint == nil }.count
         let wentOn = lines.filter { $0.failure != nil && $0.checkpoint != nil }.count
         let images = records.map(\.images).reduce(0, +)
-        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling, \(reasonsAsked) done reason\(reasonsAsked == 1 ? "" : "s")\(offered > 0 ? ", the offered check's \(offered)" : "")\(ruleRequests > 0 ? ", the rule's \(ruleRequests)" : "")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
+        run.note("     oMLX: \(records.count) request\(records.count == 1 ? "" : "s") (\(routed > 0 ? "the route, " : "")\(drawn > 0 ? "the draw, " : "")\(briefs == 0 ? "no brief: code wrote it" : briefs == 1 ? "the brief" : "the brief's \(briefs)"), \(judgments) by Clef, \(escalations) by Inkling\(offered > 0 ? ", the offered check's \(offered)" : "")\(ruleRequests > 0 ? ", the rule's \(ruleRequests)" : "")), \(images) image\(images == 1 ? "" : "s"), \(records.map(\.bytes).reduce(0, +)) bytes, \(String(format: "%.1f", records.map(\.seconds).reduce(0, +))) s in all"
             + (failed > 0 ? "; \(failed) judgment\(failed == 1 ? "" : "s") failed closed" : "")
             + (wentOn > 0 ? "; \(wentOn) overseeing judgment\(wentOn == 1 ? "" : "s") failed, and the run went on" : ""))
     }
@@ -627,23 +621,6 @@ final class RunJudgment {
 
     private static func seconds(_ duration: Duration) -> Double {
         Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
-    }
-
-    /// Why a done judgment found the task can't go further, from Clef alone; nil when it's
-    /// unsure, or fails, and the card gives the general reason.
-    private func doneReason(_ run: RoomCheck, png: Data) async -> DoneReason? {
-        // With the rule (milestone 9, B4), a stop's reason is the fixed general line: the site
-        // holds no status fact to read it from, and a reason chosen per kind is gone.
-        guard rule == nil else { return nil }
-        // Counted only when a request goes: a kind with one reason sends none (milestone 7, A3,
-        // h14-a20's row 14 count of a frame the wire never carried).
-        if layer.judge.asksReasons { reasonsAsked += 1 }
-        do {
-            return try await layer.judge.reason(frame: png, brief: judgedBrief)
-        } catch {
-            run.note("     the done reason: none, the judge failed (\(error))")
-            return nil
-        }
     }
 
     private func record(_ judgment: Judgment, png: Data, frames: FrameLog, at point: DecisionPoint, signal: Int?, orderCount: Int?,

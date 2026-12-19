@@ -61,13 +61,13 @@ struct RunVisitTests {
     }
 
     @Test func aVisitsBriefOnAnOutlineIsByCodeInTheRunsListedWords() throws {
-        let register = try #require(Register.of(.visit))
-        let brief = try #require(register.outlinedBrief)
-        #expect(brief == "Book a new appointment here.")
-        // Every token a listed word of the run's list (list B and the cinema's), none unlisted.
-        #expect(!WordList.booking.tokens(brief).isEmpty && !WordList.booking.tokens(brief).contains(.unlisted))
-        // No other kind's register has one, and the built-in registers are unchanged.
-        #expect(Register.builtIn.allSatisfy { $0.outlinedBrief == nil } && !Register.builtIn.map(\.kind).contains(.visit))
-        #expect(Register.outlined.map(\.kind) == [.visit])
+        // One general sentence for every outlined site that carries the person's own content or
+        // lists showtimes (milestone 9, A5 part 3, the planner's decision 5, worded by track C):
+        // no kind's register holds one now, and it names nothing of the ask.
+        let brief = RunBrief.outlined
+        #expect(brief == "Do each step here, then go on to the review page.")
+        // Every token a word of list A itself, so it adds nothing to a run's list.
+        #expect(!WordList.interface.tokens(brief).isEmpty && !WordList.interface.tokens(brief).contains(.unlisted))
+        #expect(WordList.run(brief: brief).words == WordList.interface.words)
     }
 }

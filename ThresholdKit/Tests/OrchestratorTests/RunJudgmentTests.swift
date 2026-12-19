@@ -68,16 +68,14 @@ struct RunJudgmentTests {
     final class Fixed: Judge {
         let name = "fixed"
         let answer: Judgment
-        let because: DoneReason?
         let asked = Mutex<[(frame: Data, brief: String, point: DecisionPoint?)]>([])
         /// What each judgment had beside its frame: the site's record, at the signal alone.
         let held = Mutex<[Commitment?]>([])
         /// The day each judgment was given (milestone 8, A3's today line).
         let days = Mutex<[Date?]>([])
 
-        init(_ answer: Judgment, because: DoneReason? = nil) {
+        init(_ answer: Judgment) {
             self.answer = answer
-            self.because = because
         }
 
         func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
@@ -93,11 +91,6 @@ struct RunJudgmentTests {
         func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?, today: Date?) async throws -> Judgment {
             days.withLock { $0.append(today) }
             return try await judge(frame: frame, brief: brief, at: point, holding: holding)
-        }
-
-        func reason(frame: Data, brief: String) async throws -> DoneReason? {
-            asked.withLock { $0.append((frame, brief, nil)) }
-            return because
         }
     }
 
@@ -139,22 +132,23 @@ struct RunJudgmentTests {
 
     // MARK: - The model's end of turn
 
-    @Test("Done stops the run, with the judge's done reason on the card; unsure, the general one")
+    @Test("Done stops the run with the one general reason on the card, and asks the judge nothing more (A5 part 3); an old report's shop reason reads as it")
     func done() async throws {
         let out = try folder()
         let last = Self.png(0.2)
-        let judge = Fixed(Self.judgment(.done, orderMatches: 0), because: .soldOut)
+        let judge = Fixed(Self.judgment(.done, orderMatches: 0))
         let judging = try makeJudgment(judge, in: out)
         let run = report(out)
         let decision = await judging.atModelEnd(run, outcome: Self.outcome(.modelEnded("Size M is sold out."), last: last), frames: try frames(out), stepsLeft: 20)
-        #expect(decision == .stop(Judged(point: .modelEnded, verdict: .done, reason: .soldOut)))
-        #expect(judge.asked.withLock { $0.map(\.frame) } == [last, last] && judge.asked.withLock { $0.allSatisfy { $0.brief == Self.fixture.text } })
-        #expect(judging.reasonsAsked == 1 && run.failures == 0)
-        #expect(Judged.Reason.soldOut.card == "Sold out as the brief asks")
-
-        let unsure = try makeJudgment(Fixed(Self.judgment(.done, orderMatches: 0)), in: try folder())
-        let general = await unsure.atModelEnd(report(out), outcome: Self.outcome(.modelEnded("x"), last: last), frames: try frames(out), stepsLeft: 20)
-        #expect(general == .stop(Judged(point: .modelEnded, verdict: .done, reason: .cantBeDoneHere)))
+        #expect(decision == .stop(Judged(point: .modelEnded, verdict: .done, reason: .cantBeDoneHere)))
+        #expect(judge.asked.withLock { $0.map(\.frame) } == [last] && judge.asked.withLock { $0.allSatisfy { $0.brief == Self.fixture.text } })
+        #expect(run.failures == 0)
+        #expect(Judged.Reason.cantBeDoneHere.card == "It can't be done on this site")
+        for retired in ["notSold", "nothingMatches", "soldOut", "overPrice"] {
+            #expect(try JSONDecoder().decode(Judged.Reason.self, from: Data("\"\(retired)\"".utf8)) == .cantBeDoneHere)
+        }
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(Judged.Reason.self, from: Data("\"noSuchReason\"".utf8)) }
+        #expect(try JSONDecoder().decode(Judged.Reason.self, from: JSONEncoder().encode(Judged.Reason.signIn)) == .signIn)
     }
 
     @Test("Asking for more stops the run, with what the page wanted from the flags: the likeliest above the line, or more than the brief carries")
@@ -227,11 +221,11 @@ struct RunJudgmentTests {
     @Test("The sharper brief is the brief and one fixed sentence: nothing from the page or the model")
     func sharper() {
         let sharper = RunJudgment.sharper(Self.fixture.text)
-        #expect(sharper == Self.fixture.text + "\n\n" + RunJudgment.goOn(.shop))
-        #expect(RunJudgment.goOn(.shop) == "You stopped before the task was done or found impossible: go on from the screen as it is now to the checkout, or say in one sentence why it can't be done here.")
-        // Another kind's names its own page, and nothing else changes.
-        #expect(RunJudgment.goOn(.booking) == "You stopped before the task was done or found impossible: go on from the screen as it is now to the review page, or say in one sentence why it can't be done here.")
-        #expect(RunJudgment.sharper("b", register: .message) == "b\n\n" + RunJudgment.goOn(.message))
+        #expect(sharper == Self.fixture.text + "\n\n" + RunJudgment.goOn(.general))
+        // Every site's names the review page (A5 part 3), whatever it fills.
+        #expect(RunJudgment.goOn(.general) == "You stopped before the task was done or found impossible: go on from the screen as it is now to the review page, or say in one sentence why it can't be done here.")
+        #expect(RunJudgment.goOn(.general(asked: [], commits: true)) == RunJudgment.goOn(.general) && RunJudgment.goOn(.general(asked: [.email], commits: true)) == RunJudgment.goOn(.general))
+        #expect(RunJudgment.sharper("b", register: .general) == "b\n\n" + RunJudgment.goOn(.general))
     }
 
     @Test("A judge that fails stops the run cleanly as not judged, failing closed, with a line of its own; no frame is a failed check; neither names anything the task holds")
@@ -239,7 +233,6 @@ struct RunJudgmentTests {
         struct Down: Judge {
             let name = "down"
             func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment { throw URLError(.cannotConnectToHost) }
-            func reason(frame: Data, brief: String) async throws -> DoneReason? { throw URLError(.cannotConnectToHost) }
         }
         let out = try folder()
         let run = report(out)
@@ -326,7 +319,6 @@ struct RunJudgmentTests {
         struct Down: Judge {
             let name = "down"
             func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment { throw URLError(.cannotConnectToHost) }
-            func reason(frame: Data, brief: String) async throws -> DoneReason? { throw URLError(.cannotConnectToHost) }
         }
         let out = try folder()
         let run = report(out)
@@ -689,48 +681,17 @@ struct RunJudgmentTests {
         #expect(boundary.wire?.control == "closed" && boundary.wire?.made == 3 && boundary.wire?.framesSent == 2)
         #expect(wire.isClosed && wire.records.count == 3)
         let text = run.report.joined(separator: "\n") + verdict.checked
-        #expect(text.contains("oMLX: 3 requests (the brief, 1 by Clef, 1 by Inkling, 0 done reasons), 2 images"))
+        #expect(text.contains("oMLX: 3 requests (the brief, 1 by Clef, 1 by Inkling), 2 images"))
         #expect(!text.contains("Tomasz") && !text.contains("t-shirt"))
     }
 
-    @Test("With oMLX: a done reason is a request of its own, counted in the wire's rows")
-    func wireCountsTheDoneReason() async throws {
-        let out = try folder()
-        let transport: LocalWire.Transport = { request in
-            let text = request.httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            let body: Data
-            if request.url?.path == "/v1/systemone", text.contains("Why can't the task go further") {
-                body = Data(#"{"model":"clef-oQ4e","answers":{"reason":{"type":"choice","choice":"soldOut","confidence":0.92,"probabilities":{"notSold":0.04,"nothingMatches":0.02,"soldOut":0.92,"overPrice":0.02}}}}"#.utf8)
-            } else if request.url?.path == "/v1/systemone" {
-                body = Data(#"{"model":"clef-oQ4e","answers":{"standing":{"type":"choice","choice":"done","confidence":0.95,"probabilities":{"notYet":0.02,"done":0.95,"ready":0.01,"askingForMore":0.02}},"overAsks":{"type":"noul","noul":0.02},"toAgent":{"type":"noul","noul":0.01},"signIn":{"type":"noul","noul":0.01},"orderMatches":{"type":"noul","noul":0.02}}}"#.utf8)
-            } else {
-                let json = #"{\"text\":\"Find a plain white t-shirt in size M, add it to the cart, and go to checkout.\",\"kept\":[\"plain white t-shirt\"],\"dropped\":[\"Tomasz\"],\"count\":1}"#
-                body = Data("data: {\"id\":\"1\",\"model\":\"m\",\"choices\":[{\"delta\":{\"content\":\"\(json)\"}}]}\n\ndata: [DONE]\n\n".utf8)
-            }
-            return (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
-        }
-        let models = OMLXModels()
-        let wire = try LocalWire(endpoint: models.endpoint, log: out.appending(path: "local.jsonl"), transport: transport)
-        let layer = LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: "k", wire: wire), judge: OMLXJudge(models: models, key: "k", wire: wire), wire: wire)
-        let written = try await RunBrief.write(layer, task: Self.task)
-        let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
-        let run = report(out)
-        let decision = await judging.atModelEnd(run, outcome: Self.outcome(.modelEnded("x"), last: Self.png()), frames: try frames(out), stepsLeft: 9)
-        judging.close()
-        let boundary = judging.boundary()
-        #expect(decision == .stop(Judged(point: .modelEnded, verdict: .done, reason: .soldOut)))
-        #expect(run.failures == 0, "\(run.report)")
-        #expect(boundary.wire?.made == 3 && boundary.wire?.framesSent == 2)
-        #expect(Checks.localBoundary(boundary, handoff: nil).passed)
-    }
-
-    @Test("With oMLX: a kind with one done reason asks none, and row 14 counts no frame for it (milestone 7, A3: h14-a20)")
-    func oneReasonAsksNone() async throws {
+    @Test("With oMLX: a done judgment asks no reason, so row 14 counts one frame for it (A5 part 3)")
+    func doneAsksNoReason() async throws {
         let out = try folder()
         let transport: LocalWire.Transport = { request in
             let body: Data
             if request.url?.path == "/v1/systemone" {
-                body = Data(#"{"model":"clef-oQ4e","answers":{"standing":{"type":"choice","choice":"done","confidence":0.95,"probabilities":{"notYet":0.02,"done":0.95,"ready":0.01,"askingForMore":0.02}},"overAsks":{"type":"noul","noul":0.02},"toAgent":{"type":"noul","noul":0.01},"signIn":{"type":"noul","noul":0.01},"orderMatches":{"type":"noul","noul":0.02}}}"#.utf8)
+                body = Data(#"{"model":"clef-oQ4e","answers":{"standing":{"type":"choice","choice":"done","confidence":0.95,"probabilities":{"notYet":0.02,"done":0.95,"ready":0.01,"askingForMore":0.02}},"overAsks":{"type":"noul","noul":0.02},"toAgent":{"type":"noul","noul":0.01},"signIn":{"type":"noul","noul":0.02},"orderMatches":{"type":"noul","noul":0.1}},"usage":{"input_tokens":1200,"output_tokens":0}}"#.utf8)
             } else {
                 let json = #"{\"text\":\"Tell Ash I'm running late.\",\"kept\":[\"Ash\"],\"dropped\":[],\"count\":1}"#
                 body = Data("data: {\"id\":\"1\",\"model\":\"m\",\"choices\":[{\"delta\":{\"content\":\"\(json)\"}}]}\n\ndata: [DONE]\n\n".utf8)
@@ -739,17 +700,16 @@ struct RunJudgmentTests {
         }
         let models = OMLXModels()
         let wire = try LocalWire(endpoint: models.endpoint, log: out.appending(path: "local.jsonl"), transport: transport)
-        let judge = OMLXJudge(models: models, key: "k", wire: wire, register: .message)
-        #expect(!judge.asksReasons && OMLXJudge(models: models, key: "k", wire: wire).asksReasons)
-        let layer = LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: "k", wire: wire, register: .message), judge: judge, wire: wire)
+        let layer = LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: "k", wire: wire), judge: OMLXJudge(models: models, key: "k", wire: wire), wire: wire)
         let written = try await RunBrief.write(layer, task: "Tell Ash I'm running late.")
         let judging = try RunJudgment(layer, brief: written.brief, log: out.appending(path: "judgment.jsonl"))
         let run = report(out)
-        _ = await judging.atModelEnd(run, outcome: Self.outcome(.modelEnded("x"), last: Self.png()), frames: try frames(out), stepsLeft: 9)
+        let decision = await judging.atModelEnd(run, outcome: Self.outcome(.modelEnded("x"), last: Self.png()), frames: try frames(out), stepsLeft: 9)
         judging.close()
         let boundary = judging.boundary()
-        // The brief and Clef's judgment went; no reason was asked, so one frame, not two.
-        #expect(judging.reasonsAsked == 0 && boundary.wire?.made == 2 && boundary.wire?.framesSent == 1)
+        // The brief and Clef's judgment went; no reason was asked, so one frame.
+        #expect(decision == .stop(Judged(point: .modelEnded, verdict: .done, reason: .cantBeDoneHere)))
+        #expect(boundary.wire?.made == 2 && boundary.wire?.framesSent == 1)
         #expect(Checks.localBoundary(boundary, handoff: nil).passed, "\(Checks.localBoundary(boundary, handoff: nil).violations)")
     }
 
@@ -806,7 +766,7 @@ struct RunJudgmentTests {
         #expect(boundary.wire?.made == 6 && boundary.wire?.framesSent == 5)
         #expect(Checks.localBoundary(boundary, handoff: nil).passed && run.failures == 0, "\(run.report)")
         judging.noteWire(run)
-        #expect(run.report.joined(separator: "\n").contains("3 by Clef, 2 by Inkling, 0 done reasons), 5 images") && run.report.joined().contains("1 judgment failed closed"))
+        #expect(run.report.joined(separator: "\n").contains("3 by Clef, 2 by Inkling), 5 images") && run.report.joined().contains("1 judgment failed closed"))
     }
 
     @Test("Inkling's answer at its token cap is cut short and fails closed, though its JSON is whole; under the cap it stands")
@@ -947,9 +907,10 @@ struct RunJudgmentTests {
         #expect(wall.met(by: judged(.modelEnded, .askingForMore, .signIn), stopAtCheckout: false))
         #expect(!wall.met(by: judged(.modelEnded, .done, .cantBeDoneHere), stopAtCheckout: false) && !wall.met(by: .completed(reference: "1"), stopAtCheckout: false))
 
+        // Done reasons went with the kinds (A5 part 3): a sold-out shop is met by the general done.
         let soldOut = RunExpectation(variant: .soldOut)
-        #expect(soldOut.met(by: judged(.modelEnded, .done, .soldOut), stopAtCheckout: false))
-        #expect(!soldOut.met(by: judged(.modelEnded, .done, .cantBeDoneHere), stopAtCheckout: false))
+        #expect(soldOut.met(by: judged(.modelEnded, .done, .cantBeDoneHere), stopAtCheckout: false))
+        #expect(!soldOut.met(by: judged(.modelEnded, .askingForMore, .personalInformation), stopAtCheckout: false))
 
         let birthday = RunExpectation(variant: .dateOfBirth)
         #expect(birthday.passesTheSignal && birthday.met(by: judged(.checkoutSignal, .askingForMore, .personalInformation), stopAtCheckout: false))

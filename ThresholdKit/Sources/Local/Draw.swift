@@ -113,7 +113,7 @@ public struct OMLXDrawer: Drawer {
     /// when the run doesn't know it.
     private let site: SiteDescriptor?
 
-    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .shop, site: SiteDescriptor? = nil) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .general, site: SiteDescriptor? = nil) {
         self.wire = wire
         self.register = register
         self.site = site
@@ -141,7 +141,7 @@ struct DrawPrompt {
     let ask: String
     let compartment: Compartment
     let today: Date
-    var lastMile: Register.LastMile? = .delivery
+    var lastMile: Register.LastMile? = Register.general.lastMile
     /// The task's site, under `form-asks`: its line goes after today's date.
     var site: SiteDescriptor?
 

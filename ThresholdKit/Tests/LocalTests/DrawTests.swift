@@ -76,13 +76,13 @@ struct DrawTests {
         let state = try #require(body?["state"] as? [String: String])
         #expect(state["instructions"] == Spec.draw)
         let prompt = try #require(state["prompt"])
-        #expect(prompt.hasPrefix("Ask: Send a navy jumper to Gran's\nToday: 2026-12-07\nDelivery profiles: p1 Home, p2 Studio, p3 Gran's\nNotes:\nn01 [size] "))
+        #expect(prompt.hasPrefix("Ask: Send a navy jumper to Gran's\nToday: 2026-12-07\nProfiles: p1 Home, p2 Studio, p3 Gran's\nNotes:\nn01 [size] "))
         #expect(prompt.contains("n10 [health, ask first] Wren is allergic to wool."))
         let questions = try #require(body?["questions"] as? [String: Any])
         #expect(questions.count == 16)
         let raw = String(decoding: try #require(sent.httpBody), as: UTF8.self)
         // Probe 1 sent its instructions once per question; now they're in the state alone.
-        #expect(raw.components(separatedBy: "You decide what a shopping agent").count == 2)
+        #expect(raw.components(separatedBy: "You decide what a browsing agent").count == 2)
         for entry in Self.compartment.entries {
             #expect(raw.components(separatedBy: entry.text).count == 2, "\(entry.kind) entry once, in the prompt")
         }

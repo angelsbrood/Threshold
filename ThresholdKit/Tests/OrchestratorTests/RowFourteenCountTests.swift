@@ -61,7 +61,7 @@ extension RunJudgmentTests {
         #expect(boundary.wire?.made == 4)
         #expect(Checks.localBoundary(boundary, handoff: nil).passed, "\(Checks.localBoundary(boundary, handoff: nil).violations)")
         judging.noteWire(run, offered: check.asked)
-        #expect(run.report.joined(separator: "\n").contains("1 by Clef, 0 by Inkling, 0 done reasons, the offered check's 1, the rule's 1)"))
+        #expect(run.report.joined(separator: "\n").contains("1 by Clef, 0 by Inkling, the offered check's 1, the rule's 1)"))
         // The control: the offered check's report left out, and row 14 fails naming the gap.
         let dropped = Checks.localBoundary(judging.boundary(), handoff: nil)
         #expect(!dropped.passed && dropped.violations.contains("the wire's log holds 4 sent requests, against the 3 the layer made"), "\(dropped.violations)")

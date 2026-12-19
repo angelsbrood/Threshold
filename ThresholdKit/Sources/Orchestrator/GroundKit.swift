@@ -1,5 +1,6 @@
 import Fields
 import Foundation
+import Local
 import Loop
 import MockEndpoint
 import MockKit
@@ -17,6 +18,12 @@ extension KitSpec {
     public var autofillFields: [AutofillField] {
         Array(Set(fields.compactMap { AutofillField(rawValue: Kit.fieldName($0)) })).sorted { $0.rawValue < $1.rawValue }
     }
+
+    /// Whether it commits to anything: whether it has a review page. Its family's `commits`.
+    public var commits: Bool { review != nil }
+
+    /// The local layer's words for it, as its family's (`GroundFamily.register`).
+    public var register: Register { .general(asked: autofillFields, commits: commits) }
 }
 
 extension GroundFamily {
@@ -82,7 +89,7 @@ extension GroundFamily {
             }
         }
         family.fromKit = true
-        family.commits = spec.review != nil
+        family.commits = spec.commits
         family.made = Set((spec.review?.made?.things ?? []).compactMap { ReleaseContentKind(rawValue: $0.kind.rawValue) })
         family.replies = spec.items.contains { !($0.status ?? []).isEmpty }
         family.signsIn = spec.account != nil

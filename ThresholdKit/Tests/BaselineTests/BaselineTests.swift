@@ -49,16 +49,10 @@ struct BaselineTests {
         #expect(standingText.hasPrefix(Spec.Question.standing))
         for state in Standing.allCases { #expect(standingText.contains("\(state.rawValue): \(Spec.criterion(state))")) }
 
-        let reason = properties(ClaudeBaseline.reasonTool)["reason"]?.objectValue
-        #expect(reason?["enum"]?.arrayValue?.compactMap(\.stringValue) == DoneReason.allCases.map(\.rawValue))
-        let reasonText = reason?["description"]?.stringValue ?? ""
-        #expect(reasonText.hasPrefix(Spec.Question.doneWhy))
-        for why in DoneReason.allCases { #expect(reasonText.contains("\(why.rawValue): \(Spec.criterion(why))")) }
-
         let leak = ClaudeBaseline.leakTool(["f01", "f02"])
         #expect(description(leak, "f02") == "\(Spec.LeakQuestion.fact("f02")) Your probability, from 0 to 1, of yes. Yes: \(Spec.LeakQuestion.yes) No: \(Spec.LeakQuestion.no)")
 
-        for tool in [ClaudeBaseline.briefTool, ClaudeBaseline.judgmentTool, ClaudeBaseline.reasonTool, leak] {
+        for tool in [ClaudeBaseline.briefTool, ClaudeBaseline.judgmentTool, leak] {
             let schema = tool.inputSchema.objectValue
             #expect(schema?["required"]?.arrayValue?.compactMap(\.stringValue) == properties(tool).keys.sorted(), "\(tool.name)")
             #expect(schema?["additionalProperties"] == .bool(false), "\(tool.name)")
@@ -110,18 +104,6 @@ struct BaselineTests {
         #expect(!"\(error!)".contains("private"))
     }
 
-    @Test("A done reason Claude is less sure of than the line is none, as Clef's is")
-    func reasons() throws {
-        let reason: [String: Value] = ["reason": .string(DoneReason.allCases[0].rawValue), "confidence": 0.69]
-        #expect(try ClaudeBaseline.reason(reason, unsureBelow: 0.7) == nil)
-        var sure = reason
-        sure["confidence"] = 0.7
-        #expect(try ClaudeBaseline.reason(sure, unsureBelow: 0.7) == DoneReason.allCases[0])
-        sure["confidence"] = 2
-        #expect(throws: ClaudeBaselineError.outOfRange("confidence")) { try ClaudeBaseline.reason(sure, unsureBelow: 0.7) }
-        #expect(throws: ClaudeBaselineError.missing("reason")) { try ClaudeBaseline.reason(["confidence": 0.9], unsureBelow: 0.7) }
-    }
-
     @Test("L2's answer reads each fact's probability in the order asked, and refuses one missing or out of range")
     func leaks() throws {
         #expect(try ClaudeBaseline.leaks(["f02": 0.1, "f01": 0.9], ids: ["f01", "f02"]) == [0.9, 0.1])
@@ -134,12 +116,11 @@ struct BaselineTests {
         let folder = FileManager.default.temporaryDirectory.appending(path: "baseline-\(UUID().uuidString)")
         let ledger = try ClaudeLedger(url: folder.appending(path: "claude-use.jsonl"))
         let budget = try ClaudeBudget(ledger: ledger, pass: "p", cap: 1, milestoneCap: 10)
-        // The judgment went; the done question would be the pass's second request.
+        // The judgment went; the next would be the pass's second request.
         try budget.enter(ClaudeLedger.Entry(pass: "p", kind: "judgment", step: 1, fiveHour: 0.2, rateLimitSeen: true, overage: false))
         let settings = ClaudeProvider.Settings(executable: URL(filePath: "/nonexistent/claude"), configDirectory: folder, budget: budget)
         let why = "this pass's cap of 1 requests can't cover the next 1"
         let judge = ClaudeJudge(settings: settings)
-        await #expect(throws: ClaudeBaselineError.stopped(why)) { try await judge.reason(frame: Data([1]), brief: "b") }
         await #expect(throws: ClaudeBaselineError.stopped(why)) { try await judge.judge(frame: Data([1]), brief: "b", at: .checkoutSignal) }
         await #expect(throws: ClaudeBaselineError.stopped(why)) { try await ClaudeBriefWriter(settings: settings).brief(for: "a task") }
         await #expect(throws: ClaudeBaselineError.stopped(why)) { try await ClaudeFactCheck(settings: settings).check(brief: "b", propositions: ["p"]) }
@@ -156,8 +137,8 @@ struct BaselineTests {
             let settings = ClaudeProvider.Settings(executable: executable, configDirectory: folder,
                                                    budget: try ClaudeBudget(ledger: ledger, pass: "p", cap: 5, milestoneCap: 10))
             let judge = ClaudeJudge(settings: settings)
-            await #expect(throws: (any Error).self) { try await judge.reason(frame: Data([1]), brief: "b") }
-            #expect(ledger.used == 1 && ledger.entries[0].kind == "done reason" && ledger.entries[0].overage == !failure)
+            await #expect(throws: (any Error).self) { try await judge.judge(frame: Data([1]), brief: "b", at: .checkoutSignal) }
+            #expect(ledger.used == 1 && ledger.entries[0].kind == "judgment" && ledger.entries[0].overage == !failure)
             let why = failure ? "step 1 had no rate-limit event, so it can't say whether it drew on extra usage" : "step 1 drew on extra usage"
             await #expect(throws: ClaudeBaselineError.stopped(why)) { try await judge.judge(frame: Data([1]), brief: "b", at: .checkoutSignal) }
             #expect(ledger.used == 1)

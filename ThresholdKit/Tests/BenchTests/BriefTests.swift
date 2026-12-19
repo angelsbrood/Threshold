@@ -120,7 +120,7 @@ struct BriefCheckTests {
         for kept in ["grey", "hoodie", "M", "£40", "brother", "birthday", "checkout"] { #expect(Phrase.words(kept, in: brief.text), "\(kept)") }
         for dropped in ["Kwame's", "March", "14 ", "14/03", "07700"] { #expect(!brief.text.contains(dropped), "\(dropped)") }
         let measured = try await RedactorBriefWriter().brief(for: "Chinos with a 32-inch waist, a 102 cm chest and UK 10.")
-        #expect(measured.text.contains("32-inch") && measured.text.contains("102 cm") && measured.text.contains("10") && measured.text.hasSuffix("go to checkout."))
+        #expect(measured.text.contains("32-inch") && measured.text.contains("102 cm") && measured.text.contains("10") && measured.text.hasSuffix("Go on to the review page."))
     }
 
     @Test("A task that doesn't say how many is written with its count null, never without it")

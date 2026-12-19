@@ -11,13 +11,12 @@ struct PlanningTests {
     static let brief = "Find a plain white t-shirt in size M, add it to the cart, and go to checkout."
     static let reply = Data(#"{"id":"chatcmpl-5","object":"chat.completion","model":"Inkling-2-Mini-oQ4e-mtp","choices":[{"index":0,"message":{"role":"assistant","reasoning_content":"Short plan.","content":"Here is the plan:\n1. Search for a plain white t-shirt.\n2. Open it and choose size M.\n3. Add it to the cart.\n4. Go to checkout.\n5. Stop at the checkout, and type nothing into it.\n6. An extra step.\nGood luck!"},"finish_reason":"stop"}]}"#.utf8)
 
-    @Test("The prompt says each kind's act and its last page, and nothing pinned")
+    @Test("The prompt says the general register's act and its last page, whatever the site asks for, and nothing pinned")
     func instructions() {
-        let shop = PlanSpec.instructions(.shop), booking = PlanSpec.instructions(.booking), message = PlanSpec.instructions(.message)
-        #expect(shop.hasPrefix("You plan a task for a shopping agent") && shop.contains("The last step is to stop at the checkout, and type nothing into it."))
-        #expect(booking.hasPrefix("You plan a task for a booking agent") && booking.contains("stop at the review page"))
-        #expect(message.hasPrefix("You plan a task for a messaging agent") && message.contains("stop at the review page"))
-        for text in [shop, booking, message] {
+        let texts = [PlanSpec.instructions(.general), PlanSpec.instructions(.general(asked: [.email, .name, .tel], commits: true)), PlanSpec.instructions(.general(asked: [], commits: true))]
+        #expect(Set(texts).count == 1)
+        for text in texts {
+            #expect(text.hasPrefix("You plan a task for a browsing agent") && text.contains("The last step is to stop at the review page, and type nothing into it."))
             #expect(text.contains("You read only the agent's brief.") && text.contains("at most 5 numbered steps") && !text.contains("\\("))
         }
         #expect(PlanSpec.prompt(brief: Self.brief) == "The agent's brief:\n\n" + Self.brief)
@@ -55,7 +54,7 @@ struct PlanningTests {
         let endpoint = OMLXModels.run.endpoint
         let wire = try LocalWire(endpoint: endpoint, log: try temporaryLog("planner-omlx.jsonl"), transport: transport, unloadPause: .milliseconds(10))
         let log = try RequestLog(url: try temporaryLog("requests-planner.jsonl"), tripwire: ["CANARY-7f3a"], screen: ["Tobin"], brief: brief)
-        return (OMLXPlanner(model: "Inkling-2-Mini-oQ4e-mtp", register: .shop, effort: effort, endpoint: endpoint, key: "k", wire: wire), log)
+        return (OMLXPlanner(model: "Inkling-2-Mini-oQ4e-mtp", register: .general, effort: effort, endpoint: endpoint, key: "k", wire: wire), log)
     }
 
     @Test("The local planner: one request with the planner's instructions and the brief, no tools and no image, through its own wire; the plan is its numbered lines")
@@ -67,7 +66,7 @@ struct PlanningTests {
         let body = try #require(try JSONSerialization.jsonObject(with: fake.bodies.withLock { $0[0] }) as? [String: Any])
         let messages = try #require(body["messages"] as? [[String: Any]])
         #expect(messages.map { $0["role"] as? String } == ["system", "user"] && body["tools"] == nil)
-        #expect(messages[0]["content"] as? String == PlanSpec.instructions(.shop) && messages[1]["content"] as? String == PlanSpec.prompt(brief: Self.brief))
+        #expect(messages[0]["content"] as? String == PlanSpec.instructions(.general) && messages[1]["content"] as? String == PlanSpec.prompt(brief: Self.brief))
         #expect(body["enable_thinking"] as? Bool == true && body["reasoning_effort"] as? String == "low")
         #expect(log.records.count == 1 && log.records[0].step == 1 && log.records[0].frames.isEmpty && log.records[0].carriesBrief == true)
         #expect(planner.wire.records.map(\.outcome) == [.sent] && planner.wire.records[0].images == 0 && planner.answered?.status == 200)
@@ -96,11 +95,11 @@ struct PlanningTests {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let made = try OMLXPlanner.make(model: Engine.inkling, register: .shop, effort: "minimal", layer: .omlx(key: "k"), log: folder.appending(path: "a.jsonl"))
+        let made = try OMLXPlanner.make(model: Engine.inkling, register: .general, effort: "minimal", layer: .omlx(key: "k"), log: folder.appending(path: "a.jsonl"))
         #expect(made.effort == "minimal")
-        let body = try #require(try JSONSerialization.jsonObject(with: OMLXPlanner.body(model: made.model, register: .shop, brief: Self.brief, effort: made.effort)) as? [String: Any])
+        let body = try #require(try JSONSerialization.jsonObject(with: OMLXPlanner.body(model: made.model, register: .general, brief: Self.brief, effort: made.effort)) as? [String: Any])
         #expect(body["enable_thinking"] as? Bool == true && body["reasoning_effort"] as? String == "minimal")
-        let plain = try OMLXPlanner.make(model: Engine.inkling, register: .shop, layer: .omlx(key: "k"), log: folder.appending(path: "b.jsonl"))
+        let plain = try OMLXPlanner.make(model: Engine.inkling, register: .general, layer: .omlx(key: "k"), log: folder.appending(path: "b.jsonl"))
         #expect(plain.effort == nil)
         made.close(); plain.close()
     }
@@ -127,11 +126,11 @@ struct PlanningTests {
         OversightRequest(point: point, step: 5, brief: brief, given: "A plan for the task:\n1. Find it.", report: report, frame: frame)
     }
 
-    @Test("The overseer's prompt: each kind's act and last page, the three answers, and where it is asked")
+    @Test("The overseer's prompt: the general register's act and last page, the three answers, and where it is asked")
     func overseeSpec() {
-        for (register, act) in [(Register.shop, "shopping"), (.booking, "booking"), (.message, "messaging")] {
+        for register in [Register.general, .general(asked: [], commits: true)] {
             let text = OverseeSpec.instructions(register)
-            #expect(text.hasPrefix("You oversee a \(act) agent") && !text.contains("\\("))
+            #expect(text.hasPrefix("You oversee a browsing agent") && text.contains("the review page") && !text.contains("\\("))
             #expect(text.contains("\nGO ON,") && text.contains("\nSTEP IN: and one short sentence") && text.contains("\nSTOP,"))
             #expect(text.contains("never tell it to type personal information"))
         }
@@ -149,7 +148,7 @@ struct PlanningTests {
         let body = try #require(try JSONSerialization.jsonObject(with: fake.bodies.withLock { $0[0] }) as? [String: Any])
         let messages = try #require(body["messages"] as? [[String: Any]])
         #expect(messages.map { $0["role"] as? String } == ["system", "user"] && body["tools"] == nil && body["enable_thinking"] as? Bool == false)
-        #expect(messages[0]["content"] as? String == OverseeSpec.instructions(.shop))
+        #expect(messages[0]["content"] as? String == OverseeSpec.instructions(.general))
         let content = try #require(messages[1]["content"] as? [[String: Any]])
         #expect(content.map { $0["type"] as? String } == ["text", "image_url"] && content[0]["text"] as? String == OverseeSpec.prompt(Self.oversight()))
         #expect(log.records.map(\.step) == [2] && log.records[0].frames == [Self.frame.sha256] && log.records[0].carriesBrief == true)

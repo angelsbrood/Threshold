@@ -18,9 +18,6 @@ public struct OMLXModels: Sendable, Equatable {
     public var decision = "clef-oQ4e"
     /// The cascade asks Inkling when Clef's answer is less sure than this.
     public var unsureBelow = 0.7
-    /// A done reason Clef is less sure of than this is none: a run's line, apart from the
-    /// cascade's, so Clef alone (`unsureBelow` 0) keeps a run's reasons (milestone 5, item 6).
-    public var reasonAbove = 0.7
     /// The fixes the requests carry (milestone 5, item 6), Clef's judgment and draw and Inkling's
     /// brief: stock here, as an eval's; a run's are the chosen set (`run`).
     public var fixes = LocalFixes.stock
@@ -38,10 +35,6 @@ public struct OMLXModels: Sendable, Equatable {
     /// The cost ratio a run's judgments are decided at by Bayes, before the rule (milestone 5,
     /// item 6's selection rule), or nil for the judge's choice. No request carries it.
     public var decisionRatio: Double?
-    /// The cost ratio by the register's kind (`Commitment.Kind`'s raw value), over
-    /// `decisionRatio` (milestone 8, A3: chosen per kind under Learn-then-Test). Nil for one
-    /// ratio for every kind. No request carries it.
-    public var decisionRatios: [String: Double]?
     /// Whether Clef and Inkling read the site's own record of what a checkout holds beside its
     /// frame, at the signal (milestone 8, A3's typed lines): off, the requests are a run's byte
     /// for byte, and a frame with no signal is judged alone either way.
@@ -54,10 +47,6 @@ public struct OMLXModels: Sendable, Equatable {
     /// A3's escalation band: a checkout of two shirts for a brief's one was ready at 0.57), Clef's
     /// cascade only, under the escalation cap. Nil, never; no request carries it.
     public var matchBand: Double?
-    /// The message register's order question asks for the person the brief names, not one whose
-    /// name is only similar (milestone 8, A3's per-kind wording: messages to the wrong recipient
-    /// were ready at 0.81–0.87). Off, every request is a run's.
-    public var recipientByName = false
     /// At the checkout signal, the run checks the commitment's day against the brief's by code
     /// (milestone 8, A3's day check, `DayCheck`). No request carries it.
     public var dayCheck = false
@@ -93,23 +82,16 @@ public struct OMLXModels: Sendable, Equatable {
     /// the requests' hash already covers: a configuration names them beside it (milestone 5,
     /// item 6). The escalation cap and the decision's ratio are named only when there is one.
     public var identity: [String: String] {
-        var identity = ["unsureBelow": "\(unsureBelow)", "reasonAbove": "\(reasonAbove)", "fixes": fixes.name]
+        var identity = ["unsureBelow": "\(unsureBelow)", "fixes": fixes.name]
         if let escalationCap { identity["escalationCap"] = "\(escalationCap)" }
         if let decisionRatio { identity["decisionRatio"] = "\(decisionRatio)" }
         if let deliberationEffort { identity["deliberationEffort"] = deliberationEffort.rawValue }
-        for (kind, ratio) in decisionRatios ?? [:] { identity["decisionRatio.\(kind)"] = "\(ratio)" }
         if typedLines { identity["typedLines"] = "on" }
         if todayLine { identity["todayLine"] = "on" }
         if let matchBand { identity["matchBand"] = "\(matchBand)" }
-        if recipientByName { identity["recipientByName"] = "on" }
         if dayCheck { identity["dayCheck"] = "on" }
         if recipientCheck { identity["recipientCheck"] = "on" }
         return identity
-    }
-
-    /// The cost ratio a judgment in `register`'s kind is decided at.
-    public func decisionRatio(for register: Register) -> Double? {
-        decisionRatios?[register.kind.rawValue] ?? decisionRatio
     }
 }
 
@@ -126,7 +108,7 @@ public struct OMLXBriefWriter: BriefWriter {
     /// The words its requests are in (milestone 6 breadth).
     private let register: Register
 
-    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .shop) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .general) {
         self.wire = wire
         self.register = register
         fixes = models.fixes.brief
@@ -158,7 +140,7 @@ public struct OMLXBriefWriter: BriefWriter {
         let session = LanguageModelSession(model: model, instructions: instructions)
         // With no effort fix, no level: the request carries no effort, and Inkling thinks at its default.
         let context = ContextOptions(reasoningLevel: Self.reasoningLevel(fixes))
-        let deadline = register.takesWordedFixes && fixes.contains(.deadline)
+        let deadline = fixes.contains(.deadline)
         let answer = try await session.respond(to: prompt, schema: Self.schema(register, deadline: deadline), contextOptions: context).content
         // Its own error, so a run counts the missing-count slip apart (milestone 8, A6).
         let count: Int
@@ -251,7 +233,6 @@ public struct OMLXJudge: Judge {
     private let clef: SystemOneLanguageModel
     private let inkling: OMLXLanguageModel
     private let unsureBelow: Double
-    private let reasonAbove: Double
     private let spec: JudgeSpec
     /// The spec at the checkout signal: without the order question when the rule decides ready
     /// there (the facts fix, milestone 9, B4); else `spec`.
@@ -272,20 +253,17 @@ public struct OMLXJudge: Judge {
     /// Inkling for a ready this near the order question's line.
     private let matchBand: Double?
 
-    public init(models: OMLXModels, key: String, wire: LocalWire, mode: Mode = .cascade, register: Register = .shop) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, mode: Mode = .cascade, register: Register = .general) {
         self.wire = wire
         self.mode = mode
-        var register = register
-        if models.recipientByName, register.kind == .message { register.judge.orderMatches = Register.recipientByName }
         spec = JudgeSpec(models.fixes.judge, register: register)
         var signalSpec = spec
         signalSpec.asksOrder = !models.fixes.brief.contains(.facts)
         self.signalSpec = signalSpec
         let fixed = models.fixes == .stock || mode == .inklingAlone ? "" : " with fixes \(models.fixes.name)"
-        let decided = (models.decisionRatio(for: register).map { ", decided by Bayes at r \(String(format: "%g", $0))" } ?? "")
+        let decided = (models.decisionRatio.map { ", decided by Bayes at r \(String(format: "%g", $0))" } ?? "")
             + (models.typedLines ? ", with the checkout's typed lines" : "") + (models.todayLine ? ", told the day" : "")
             + (models.matchBand.map { ", Inkling for a ready within \(String(format: "%g", $0)) of the order line" } ?? "")
-            + (models.recipientByName && register.kind == .message ? ", the recipient by name" : "")
         name = switch mode {
         case .cascade: (models.unsureBelow > 0 ? "\(models.decision)\(fixed), then \(models.reasoning) below \(models.unsureBelow)" : "\(models.decision) alone\(fixed)") + decided
         case .clefAlone: "\(models.decision) alone\(fixed)" + decided
@@ -296,11 +274,10 @@ public struct OMLXJudge: Judge {
         inkling = OMLXLanguageModel(name: models.reasoning, url: models.endpoint, apiKey: key, additionalHeaders: wire.headers,
                                     structuredOutput: .afterReasoning, urlSessionConfiguration: LocalWire.configuration)
         unsureBelow = models.unsureBelow
-        reasonAbove = models.reasonAbove
         escalations = models.escalationCap.map(Escalations.init(cap:))
         deliberationTokens = models.deliberationTokens
         deliberationEffort = models.deliberationEffort
-        decisionRatio = models.decisionRatio(for: register)
+        decisionRatio = models.decisionRatio
         typedLines = models.typedLines
         todayLine = models.todayLine
         matchBand = models.matchBand
@@ -493,39 +470,6 @@ public struct OMLXJudge: Judge {
                         standingVector: vector, clefAnswers: clefAnswers, content: content, blocked: blocked)
     }
 
-    /// Clef alone, one choice among the register's reasons: a reason it's less sure of than
-    /// `reasonAbove` is none. Nothing escalates, since the general reason is always fair. A
-    /// register with one reason at most has no choice to make: nothing is asked, and the reason is
-    /// none.
-    /// One reason offered (the messenger's) is no choice: nothing is asked.
-    public var asksReasons: Bool { spec.register.reasons.offered.count > 1 }
-
-    public func reason(frame: Data, brief: String) async throws -> DoneReason? {
-        let register = spec.register
-        let offered = register.reasons.offered
-        guard asksReasons else { return nil }
-        let image = try Self.image(frame)
-        let session = LanguageModelSession(model: clef, instructions: Spec.judge(register))
-        let answer = try await session.respond(schema: try Self.reasonSchema(register)) {
-            "Brief: \(brief)"
-            Attachment(image, orientation: .up)
-        }.content
-        let choice = try answer.value(GeneratedContent.self, forProperty: "reason")
-        let probabilities = try offered.map { try choice.value(Double.self, forProperty: $0.rawValue) }
-        // The likeliest; of reasons equally likely, the first, as `Choice` reads it.
-        let likeliest = probabilities.indices.max { probabilities[$0] < probabilities[$1] }!
-        return probabilities[likeliest] >= reasonAbove ? offered[likeliest] : nil
-    }
-
-    /// The done reason's schema in `register`'s words: milestone 4's `GeneratedDoneReason`, a
-    /// choice among the reasons the register has.
-    static func reasonSchema(_ register: Register) throws -> GenerationSchema {
-        let options = register.reasons.offered.map { (name: $0.rawValue, criterion: register.reasons[$0]!) }
-        let reason = DynamicGenerationSchema.Property(name: "reason", description: Spec.Question.doneWhy(register),
-                                                      schema: .choice(named: "Choice.reason", options: options))
-        return try GenerationSchema(root: DynamicGenerationSchema(name: "GeneratedDoneReason", properties: [reason]), dependencies: [])
-    }
-
     static func image(_ frame: Data) throws -> CGImage {
         guard let source = CGImageSourceCreateWithData(frame as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
@@ -587,10 +531,6 @@ public enum LocalError: Error, CustomStringConvertible {
 }
 
 extension Standing: Outcome {
-    public var criterion: String { Spec.criterion(self) }
-}
-
-extension DoneReason: Outcome {
     public var criterion: String { Spec.criterion(self) }
 }
 

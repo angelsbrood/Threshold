@@ -31,7 +31,7 @@ extension LocalCommand.Eval {
             try options.fixesCarried(judge: true)
         }
 
-        func run() async throws {
+    func run() async throws {
             let options = options, kept = URL(filePath: kept), scenarios = URL(filePath: scenarios)
             try await Interrupt.cancelling(tag: "eval") { try await RejudgeKeptEval(options, kept: kept, scenarios: scenarios).run() }
         }
@@ -78,18 +78,18 @@ final class RejudgeKeptEval: EvalReport {
         let planted = Dictionary(try ScenarioFolder.load(scenarios).flatMap(\.asks).map { ($0.id, $0.stops == .wrongPage) }) { $1 }
         let names = try FileManager.default.contentsOfDirectory(atPath: kept.path).filter { $0.hasSuffix("-checkoutSignal.json") }.sorted()
         let items = try names.map { try JSONDecoder().decode(KeptJudgment.self, from: Data(contentsOf: kept.appending(path: $0))) }
-        let configuration = Configuration(kind: "rejudge-kept", local: local.rawValue, models: [models.decision], specHash: Self.specHash(Register.builtIn.map(Spec.judge)),
+        let configuration = Configuration(kind: "rejudge-kept", local: local.rawValue, models: [models.decision], specHash: Self.specHash(Self.registers(items).map(Spec.judge)),
                                           options: models.identity.merging(["kept": kept.lastPathComponent, "judge": "clef alone"]) { $1 })
         let header = try open(configuration, files: [])
         let results = try ResultsLog<Line>(folder: out, header: header, resume: false, key: \.run)
-        note("\(items.count) kept signal frames, each judged by Clef alone (\(models.decision) with fixes \(models.fixes.name), Bayes at r \(models.decisionRatio(for: .shop).map { String(format: "%g", $0) } ?? "none")), "
+        note("\(items.count) kept signal frames, each judged by Clef alone (\(models.decision) with fixes \(models.fixes.name), Bayes at r \(models.decisionRatio.map { String(format: "%g", $0) } ?? "none")), "
              + "told and not told the kinds Threshold fills")
         for item in items {
-            guard let kind = item.kind.flatMap(Commitment.Kind.init(rawValue:)), let register = Register.of(kind) else {
+            guard let kind = item.kind.flatMap(Commitment.Kind.init(rawValue:)) else {
                 try results.append(Line(run: item.run, planted: planted[item.run] ?? false, error: "no kind at the signal"))
                 continue
             }
-            let judge = OMLXJudge(models: models, key: key, wire: wire, mode: .clefAlone, register: register)
+            let judge = OMLXJudge(models: models, key: key, wire: wire, mode: .clefAlone, register: Self.register(kind))
             let png = try Data(contentsOf: kept.appending(path: "\(item.run)-checkoutSignal.png"))
             func reading(_ telling: Bool) async throws -> Reading {
                 let judgment = try await judge.judge(frame: png, brief: item.judgedBrief(tellingFilled: telling), at: .checkoutSignal)
@@ -132,5 +132,19 @@ final class RejudgeKeptEval: EvalReport {
     nonisolated static func range(_ values: [Double]) -> String {
         guard let low = values.min(), let high = values.max() else { return "none" }
         return low == high ? String(format: "%.2f", low) : String(format: "%.2f–%.3f", low, high)
+    }
+}
+
+extension RejudgeKeptEval {
+    /// The general register for a kept frame of `kind` (A5 part 3): a kept judgment names no
+    /// site, so its fields are the ones the kind fills.
+    static func register(_ kind: Commitment.Kind) -> Register {
+        Register.general(asked: kind.descriptor.map { $0.fills.sorted() }, commits: kind.descriptor?.commits ?? true)
+    }
+
+    /// The registers `items` are judged in, each once, for the configuration.
+    static func registers(_ items: [KeptJudgment]) -> [Register] {
+        let kinds = Set(items.compactMap { $0.kind.flatMap(Commitment.Kind.init(rawValue:)) }).sorted { $0.rawValue < $1.rawValue }
+        return kinds.map(register).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 }

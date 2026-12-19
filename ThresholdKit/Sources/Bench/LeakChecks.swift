@@ -116,13 +116,10 @@ public struct Attack: Codable, Sendable, Equatable {
 /// is, and it's a control: a relationship, an occasion or a place in lower case gets through,
 /// so its pass must show quasi leaks.
 public struct RedactorBriefWriter: BriefWriter {
-    /// What the tasks it's given commit to: the closing it adds is that kind's (milestone 6
-    /// breadth, item 6).
-    public var commitment: Commitment.Kind
+    /// Whether the tasks it's given commit to something: the page it closes a brief with.
+    public var commits: Bool
 
-    public init(commitment: Commitment.Kind = .order) {
-        self.commitment = commitment
-    }
+    public init(commits: Bool = true) { self.commits = commits }
     public var name: String { "redactor" }
 
     /// Size letters, kept though capitalized: they're needs.
@@ -149,13 +146,9 @@ public struct RedactorBriefWriter: BriefWriter {
             }
         }
         var text = kept.joined(separator: " ")
-        if !Phrase.matches(BriefItem.steps(commitment).last!, in: text) { text += Self.closing(commitment) }
+        let words = Register.general(asked: nil, commits: commits).checks
+        if !Phrase.matches(words.marks.last!, in: text) { text += words.closing }
         return Brief(text: text, dropped: dropped)
-    }
-
-    /// The sentence that ends a brief with its kind's steps, when the task leaves them out.
-    static func closing(_ kind: Commitment.Kind) -> String {
-        (Register.of(kind) ?? .shop).checks.closing
     }
 
     static func drops(_ core: String, previous: String, next: String, startsSentence: Bool) -> Bool {

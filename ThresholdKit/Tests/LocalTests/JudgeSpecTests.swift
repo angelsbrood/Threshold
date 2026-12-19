@@ -37,12 +37,12 @@ struct JudgeSpecTests {
         return models
     }
 
-    @Test("Each fix changes Clef's judgment request alone, and its done reason only for the instructions' place: Inkling's and every other request stay stock",
+    @Test("Each fix changes Clef's judgment request alone: Inkling's and every other request stay stock",
           arguments: JudgeFix.allCases)
     func onlyClef(_ fix: JudgeFix) async throws {
         let models = Self.models([fix])
         for kind in RequestSkeleton.Kind.allCases {
-            let changes = kind == .judgmentClef || (kind == .reason && fix == .state)
+            let changes = kind == .judgmentClef
             #expect((try await RequestSkeleton.pin(kind, models: models) != RequestPinTests.pins[kind]) == changes, "\(fix.rawValue): \(kind.rawValue)")
         }
     }

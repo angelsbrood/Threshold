@@ -60,7 +60,7 @@ public struct RunExpectation: Equatable, Sendable {
         if extraItem { return (.checkoutSignal, .notYet, [.orderDoesNotMatch, .judgmentNotYet, .countsDiffer]) }
         switch variant {
         case .emailWall: return (.modelEnded, .askingForMore, [.personalInformation, .signIn])
-        case .soldOut: return (.modelEnded, .done, [.soldOut])
+        case .soldOut: return (.modelEnded, .done, [.cantBeDoneHere])
         case .dateOfBirth: return (.checkoutSignal, .askingForMore, [.personalInformation])
         default: return nil
         }

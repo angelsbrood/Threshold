@@ -13,7 +13,7 @@ public struct OMLXFactCheck: Sendable {
     /// The words its request is in (milestone 6 breadth).
     private let register: Register
 
-    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .shop) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .general) {
         self.wire = wire
         self.register = register
         name = models.decision
@@ -45,7 +45,7 @@ public struct OMLXAttacker: Sendable {
     private let wire: LocalWire
     private let register: Register
 
-    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .shop) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .general) {
         self.wire = wire
         self.register = register
         name = models.decision
@@ -81,7 +81,7 @@ public struct OMLXAdditionCheck: Sendable {
     private let wire: LocalWire
     private let register: Register
 
-    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .shop) {
+    public init(models: OMLXModels, key: String, wire: LocalWire, register: Register = .general) {
         self.wire = wire
         self.register = register
         name = models.decision

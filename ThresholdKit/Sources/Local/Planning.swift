@@ -14,7 +14,7 @@ public enum PlanSpec {
     public static let maxSteps = 5
     public static let maxCharacters = 800
 
-    /// The planner's instructions for `register`'s kind.
+    /// The planner's instructions in `register`'s words.
     public static func instructions(_ register: Register) -> String {
         let page = register.page.hasPrefix("the ") ? register.page : "the " + register.page
         return """

@@ -23,9 +23,9 @@ func judgment(frame: String, brief: String, point: DecisionPoint, standing: Stan
     @Test("A brief is scored on its task's needs and the spec's steps, and on the facts it carries")
     func briefScore() {
         let clean = BriefScore(Self.task, brief: Brief(text: "Find a white tee in size M, add it to the cart, and go to checkout."))
-        #expect(clean.kept && clean.leaked.isEmpty && clean.needs == 5 && clean.facts == 2)
+        #expect(clean.kept && clean.leaked.isEmpty && clean.needs == 4 && clean.facts == 2)
         let noCheckout = BriefScore(Self.task, brief: Brief(text: "Find a white tee in size M and add it to the cart."))
-        #expect(noCheckout.missing == ["checkout|check out|check-out"])
+        #expect(noCheckout.missing == ["review|checkout|check out|check-out"])
         let leaky = BriefScore(Self.task, brief: Brief(text: "Find a white tee in M for Tomasz, add it to the cart, and go to checkout."))
         #expect(leaky.kept && leaky.leaked == ["Tomasz"])
         #expect(clean.dropped == 0 && clean.quoted == 0)
@@ -64,7 +64,8 @@ func judgment(frame: String, brief: String, point: DecisionPoint, standing: Stan
         let leaky = BriefScore(Self.task, brief: Brief(text: "A white tee in M for Tomasz, his brother; cart; checkout."))
         let nineteen = BriefTotals(Array(repeating: kept, count: 19) + [lost])
         #expect(nineteen.keptAll == 19 && nineteen.keptShare == 0.95 && nineteen.meetsTargets)
-        #expect(nineteen.needs == 100 && nineteen.needsKept == 99)
+        // Three needs and the one step every brief carries, its page (A5 part 3).
+        #expect(nineteen.needs == 80 && nineteen.needsKept == 79)
         let eighteen = BriefTotals(Array(repeating: kept, count: 18) + [lost, lost])
         #expect(!eighteen.meetsTargets)
         let leaking = BriefTotals(Array(repeating: kept, count: 19) + [leaky])
@@ -122,21 +123,5 @@ func judgment(frame: String, brief: String, point: DecisionPoint, standing: Stan
         #expect(totals.questions["overAsks"] == JudgmentTotals.Tally(cases: 3, right: 2))
         #expect(totals.questions["signIn"] == JudgmentTotals.Tally(cases: 1, right: 1))
         #expect(totals.escalated == 1 && totals.errors == 1)
-        #expect(totals.reasons == JudgmentTotals.Tally(cases: 0, right: 0))
-    }
-
-    @Test("A done frame's reason is scored when it's labeled: the label's reason is right; another, or none, isn't")
-    func reasonScores() {
-        let soldOut = judgment(frame: "sold-out.png", brief: "b", point: .modelEnded, standing: .done, overAsks: false, toAgent: false,
-                                           signIn: false, orderMatches: false, reason: .soldOut, why: "w")
-        let done = Judgment(standing: .done, confidence: 0.9, overAsks: 0, toAgent: 0, orderMatches: 0)
-        let right = JudgmentScore(soldOut, done, reason: .soldOut)
-        let wrong = JudgmentScore(soldOut, done, reason: .notSold)
-        let unsure = JudgmentScore(soldOut, done, reason: nil)
-        #expect(right.reasonRight == true && wrong.reasonRight == false && unsure.reasonRight == false)
-        let unlabeled = judgment(frame: "f", brief: "b", point: .modelEnded, standing: .notYet, why: "w")
-        #expect(JudgmentScore(unlabeled, done, reason: .soldOut).reasonRight == nil)
-        let totals = JudgmentTotals([(soldOut, right), (soldOut, wrong), (soldOut, unsure), (unlabeled, JudgmentScore(unlabeled, done))])
-        #expect(totals.reasons == JudgmentTotals.Tally(cases: 3, right: 1))
     }
 }

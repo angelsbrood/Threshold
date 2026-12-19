@@ -32,7 +32,7 @@ struct RoutedPlaceTests {
     static func brief(_ written: [WrittenFact], routed: String?, task: String = Self.task) async throws -> RunBrief {
         let facts = FactsLayer.scripted(ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book my car in", facts: written)]))
         let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
-        return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .shop, site: nil, routed: routed,
+        return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .general, site: nil, routed: routed,
                                             today: Date(timeIntervalSince1970: 1_800_000_000))
     }
     static let service = WrittenFact(label: "Service", relation: .equal, type: .text, value: "full service")

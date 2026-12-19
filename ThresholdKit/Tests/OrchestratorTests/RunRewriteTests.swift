@@ -72,9 +72,9 @@ struct RunRewriteTests {
         let used = try await RunBrief.write(Self.layer(Writer(first: Self.clean, second: Self.leaky)), task: Self.task)
         #expect(used.rewrote == nil && used.requests == 1 && used.brief == Self.clean)
         // An eval keeps the first, to score the brief as it would be without the rewrite.
-        let wrote = try await BriefWriting.write(Writer(first: Self.leaky, second: Self.clean), fixes: [.rewrite], kind: .order, task: Self.task)
+        let wrote = try await BriefWriting.write(Writer(first: Self.leaky, second: Self.clean), fixes: [.rewrite], task: Self.task)
         #expect(wrote.first == Self.leaky && wrote.brief == Self.clean && wrote.rewrote == .leftOut)
-        let plain = try await BriefWriting.write(Writer(first: Self.clean, second: Self.leaky), fixes: [.rewrite], kind: .order, task: Self.task)
+        let plain = try await BriefWriting.write(Writer(first: Self.clean, second: Self.leaky), fixes: [.rewrite], task: Self.task)
         #expect(plain.first == nil && plain.rewrote == nil && plain.brief == Self.clean)
     }
 
@@ -93,12 +93,12 @@ struct RunRewriteTests {
         let written = try await RunBrief.write(Self.layer(writer), task: Self.task)
         #expect(written.rewrote == .noCount && written.brief.count == 1 && writer.calls.all == ["brief", "rewrite no-count "])
         let answer = Writer(first: counted, second: Self.clean)
-        let asked = try await RunBrief.write(Self.layer(answer), task: Self.task, register: .answer)
+        let asked = try await RunBrief.write(Self.layer(answer), task: Self.task, commits: false)
         #expect(asked.rewrote == nil && asked.brief.count == nil && answer.calls.all == ["brief"])
         // A refusal comes first: its class is the one told.
         var both = Self.leaky
         both.count = nil
-        #expect(BriefWriting.reason(both, kind: .order, task: Self.task)?.0 == .leftOut)
+        #expect(BriefWriting.reason(both, task: Self.task)?.0 == .leftOut)
     }
 
     @Test("Under left-out-forms, the run's check refuses a left-out detail in another form, and the rewrite follows it; without it, the brief goes as before")
@@ -111,8 +111,8 @@ struct RunRewriteTests {
         #expect(RunBrief.check(formed, names: [], conditions: []) == nil)
         let refused = try #require(RunBrief.check(formed, names: [], conditions: [], fixes: [.leftOutForms]))
         #expect(refused.refusal == .holdsLeftOut(1) && refused.held == ["pregnant"])
-        #expect(BriefWriting.reason(formed, kind: .order, task: task) == nil)
-        #expect(BriefWriting.reason(formed, kind: .order, task: task, fixes: [.leftOutForms])?.0 == .leftOut)
+        #expect(BriefWriting.reason(formed, task: task) == nil)
+        #expect(BriefWriting.reason(formed, task: task, fixes: [.leftOutForms])?.0 == .leftOut)
         // The other check fix doesn't read left-out details in their forms.
         #expect(RunBrief.check(formed, names: [], conditions: [], fixes: [.conditionForms]) == nil)
 
@@ -133,8 +133,8 @@ struct RunRewriteTests {
             #expect(went.brief == formed && went.rewrote == nil && off.calls.all == ["brief"], "\(fixes)")
         }
         // A brief by code is read with the layer's knob too.
-        #expect(RunBrief.byCode("Get tickets.", layer: layer(Writer(first: clean), [.leftOutForms, .rewrite]), task: task, register: .shop).checks == [.leftOutForms])
-        #expect(RunBrief.byCode("Get tickets.", layer: layer(Writer(first: clean), [.rewrite]), task: task, register: .shop).checks.isEmpty)
+        #expect(RunBrief.byCode("Get tickets.", layer: layer(Writer(first: clean), [.leftOutForms, .rewrite]), task: task, register: .general).checks == [.leftOutForms])
+        #expect(RunBrief.byCode("Get tickets.", layer: layer(Writer(first: clean), [.rewrite]), task: task, register: .general).checks.isEmpty)
     }
 
     @Test("Under condition-forms, the run's check refuses a note's condition word in another form, and the rewrite follows it; without it, the brief goes as before")
@@ -149,29 +149,29 @@ struct RunRewriteTests {
         #expect(refused.refusal == .holdsCondition(1) && refused.held == ["pregnant"])
         // The other check fix doesn't read condition words in their forms.
         #expect(RunBrief.check(formed, names: [], conditions: conditions, task: task, fixes: [.leftOutForms]) == nil)
-        #expect(BriefWriting.reason(formed, kind: .booking, task: task, notes: notes) == nil)
-        #expect(BriefWriting.reason(formed, kind: .booking, task: task, notes: notes, fixes: [.conditionForms])?.0 == .condition)
+        #expect(BriefWriting.reason(formed, task: task, notes: notes) == nil)
+        #expect(BriefWriting.reason(formed, task: task, notes: notes, fixes: [.conditionForms])?.0 == .condition)
 
         func layer(_ writer: Writer, _ fixes: Set<BriefFix>) -> LocalLayer {
             LocalLayer(mode: .scripted, briefs: writer, judge: ScriptedJudge(), wire: nil, fixes: LocalFixes(brief: fixes))
         }
         let alone = Writer(first: formed, second: clean)
-        let error = await #expect(throws: RunBrief.Refusal.self) { try await RunBrief.write(layer(alone, [.conditionForms]), task: task, notes: notes, register: .booking) }
+        let error = await #expect(throws: RunBrief.Refusal.self) { try await RunBrief.write(layer(alone, [.conditionForms]), task: task, notes: notes) }
         #expect(error == .holdsCondition(1) && alone.calls.all == ["brief"])
         let both = Writer(first: formed, second: clean)
-        let written = try await RunBrief.write(layer(both, [.conditionForms, .rewrite]), task: task, notes: notes, register: .booking)
+        let written = try await RunBrief.write(layer(both, [.conditionForms, .rewrite]), task: task, notes: notes)
         #expect(written.brief == clean && written.rewrote == .condition && both.calls.all == ["brief", "rewrite condition pregnant"])
         // The control: without it, the first brief goes, with or without the rewrite.
         for fixes: Set<BriefFix> in [[], [.rewrite]] {
             let off = Writer(first: formed, second: clean)
-            let went = try await RunBrief.write(layer(off, fixes), task: task, notes: notes, register: .booking)
+            let went = try await RunBrief.write(layer(off, fixes), task: task, notes: notes)
             #expect(went.brief == formed && went.rewrote == nil && off.calls.all == ["brief"], "\(fixes)")
         }
         // Where the task holds a form of the word, the brief may carry it, in the check and in a run.
         let pillow = "Find a pregnancy pillow, add it to the cart and go to checkout."
         let firm = Brief(text: "Find a firm pregnancy pillow, add it to the cart and go to checkout.", count: 1)
         let pillowNotes = ["[health] Asha is pregnant, so a firm one."]
-        #expect(BriefWriting.reason(firm, kind: .order, task: pillow, notes: pillowNotes, fixes: [.conditionForms]) == nil)
+        #expect(BriefWriting.reason(firm, task: pillow, notes: pillowNotes, fixes: [.conditionForms]) == nil)
         let typed = Writer(first: firm, second: clean)
         let kept = try await RunBrief.write(layer(typed, [.conditionForms, .rewrite]), task: pillow, notes: pillowNotes)
         #expect(kept.brief == firm && kept.rewrote == nil && typed.calls.all == ["brief"])
@@ -225,7 +225,7 @@ struct RunRewriteTests {
         #expect(boundary.wire?.made == 4 && wire.records.count == 4)
         #expect(Checks.localBoundary(boundary, handoff: nil).passed)
         judging.noteWire(run, briefs: written.requests)
-        #expect(run.report.joined(separator: "\n").contains("oMLX: 4 requests (the brief's 2, 1 by Clef, 1 by Inkling, 0 done reasons)"))
+        #expect(run.report.joined(separator: "\n").contains("oMLX: 4 requests (the brief's 2, 1 by Clef, 1 by Inkling)"))
         // The control: counted as one brief, the wire holds a request the layer didn't make.
         #expect(!Checks.localBoundary(judging.boundary(), handoff: nil).passed)
     }

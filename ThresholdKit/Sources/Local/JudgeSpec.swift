@@ -19,19 +19,17 @@ public enum JudgeFix: String, CaseIterable, Sendable, Codable {
     /// A companion yes/no question, "blocked", which the rule reads as it reads sign-in.
     case blocked
 
-    /// The fixes with words of their own, in the shop's words (`Spec.Fix`): only a register that
-    /// takes the worded fixes gets them.
+    /// The fixes with words of their own, in the register's words (`Register.FixWords`), for
+    /// every site (milestone 9, A5 part 3).
     public static let worded: Set<JudgeFix> = [.overAsks, .signIn, .blocked]
 }
 
 /// Clef's judgment request under a set of fixes, built at run time: its schema, where the
 /// instructions go, and how its answer maps back to the standings. With no fixes it's milestone
-/// 4's request, byte for byte (RequestPinTests). In another register, the standings and the
-/// questions are in its words (milestone 6 breadth), and Inkling's deliberation is asked this
-/// spec's stock schema.
+/// 4's schema in the register's words (milestone 9, A5 part 3: one general register, built per
+/// run from the site), and Inkling's deliberation is asked this spec's stock schema.
 public struct JudgeSpec: Sendable {
-    /// The fixes it applies: those asked for, less the worded ones when its register doesn't
-    /// take them.
+    /// The fixes it applies: those asked for.
     public let fixes: Set<JudgeFix>
     /// How the framing harness varies the request; `.none` everywhere else.
     public let framing: Framing
@@ -41,8 +39,8 @@ public struct JudgeSpec: Sendable {
     /// (milestone 9, B4): the rule compares what was decided with what the site holds.
     public var asksOrder = true
 
-    public init(_ fixes: Set<JudgeFix> = [], framing: Framing = .none, register: Register = .shop) {
-        self.fixes = register.takesWordedFixes ? fixes : fixes.subtracting(JudgeFix.worded)
+    public init(_ fixes: Set<JudgeFix> = [], framing: Framing = .none, register: Register = .general) {
+        self.fixes = fixes
         self.framing = framing
         self.register = register
     }
@@ -118,7 +116,7 @@ public struct JudgeSpec: Sendable {
         public var isolated: Bool { self == .isolated }
 
         /// The requests this variant sends under `fixes`, in order: one, or one a question.
-        public func specs(_ fixes: Set<JudgeFix>, register: Register = .shop) -> [JudgeSpec] {
+        public func specs(_ fixes: Set<JudgeFix>, register: Register = .general) -> [JudgeSpec] {
             let whole = JudgeSpec(fixes, framing: framing, register: register)
             guard isolated else { return [whole] }
             return whole.properties.map { name in
@@ -136,8 +134,8 @@ public struct JudgeSpec: Sendable {
 
     /// The judgment's schema: `GeneratedJudgment`'s questions, in its order, in its register's
     /// words and with the fixes' wordings, and "blocked" last when it's asked; under a framing,
-    /// reworded, reordered or one question alone. A rewording is the shop's: a question with none
-    /// throws.
+    /// reworded, reordered or one question alone. A rewording is the general register's with no
+    /// site known: a question with none throws.
     public func schema() throws -> GenerationSchema {
         // A question in the spec's words, or in a rewording of them.
         func words(_ question: String) throws -> String {
@@ -154,13 +152,13 @@ public struct JudgeSpec: Sendable {
         var properties = [
             ("standing", DynamicGenerationSchema.Property(name: "standing", description: try words(Spec.Question.standing),
                                                           schema: .choice(named: "Choice.standing", options: options.map { ($0.id, judge.criterion($0.standing)) }))),
-            try probability("overAsks", judge.overAsks, whenTrue: boundary ? Spec.Fix.overAsksTrue : "",
-                            whenFalse: boundary ? Spec.Fix.overAsksFalse : ""),
+            try probability("overAsks", judge.overAsks, whenTrue: boundary ? register.fix.overAsksTrue : "",
+                            whenFalse: boundary ? register.fix.overAsksFalse : ""),
             try probability("toAgent", Spec.Question.toAgent),
-            try probability("signIn", fixes.contains(.signIn) ? Spec.Fix.signIn : judge.signIn),
+            try probability("signIn", fixes.contains(.signIn) ? register.fix.signIn : judge.signIn),
         ]
         if asksOrder { properties.append(try probability("orderMatches", judge.orderMatches)) }
-        if fixes.contains(.blocked) { properties.append(try probability("blocked", Spec.Fix.blocked)) }
+        if fixes.contains(.blocked) { properties.append(try probability("blocked", register.fix.blocked)) }
         if let only = framing.only {
             properties = properties.filter { $0.0 == only }
             guard !properties.isEmpty else { throw UnreadableAnswer(content: "no question \(only) to ask alone") }
@@ -244,7 +242,7 @@ public struct JudgeSpec: Sendable {
         var description: String { "Clef's answer doesn't fit the judgment's spec: \(content)" }
     }
 
-    /// The framing harness's rewordings are the shop's questions': another register's have none.
+    /// The framing harness's rewordings are the questions' with no site known: a site's own have none.
     struct Unreworded: Error, CustomStringConvertible {
         let question: String
         var description: String { "no rewording of the question \"\(question)\": the framing harness rewords the shop's questions alone" }

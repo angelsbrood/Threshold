@@ -14,7 +14,7 @@ extension LocalCommand.Eval {
         static let configuration = CommandConfiguration(
             abstract: "Judge the checkout set's frames again, with no room, keeping each whole judgment, and score J1 and J3 by half and kind (milestone 8, A2).",
             discussion: """
-                Each frame of Eval/dev/checkout/ is judged against its brief at its point, in its kind's register, by a run's \
+                Each frame of Eval/dev/checkout/ is judged against its brief at its point, in the general register with its site's fields, by a run's \
                 judge (`OMLXModels.run`, with --deliberation-effort as a run's pass sets it) with the escalations the run had \
                 left there, a judge of its own for each frame. A run's decision follows: at the signal, a ready goes on only \
                 when the brief's count is the commitment's; at an answer's end, a ready is the answer. A judgment that fails \
@@ -31,6 +31,10 @@ extension LocalCommand.Eval {
             it, at the signal a run goes on to the phone only where the filler's check before the ask passes on the frame's \
             commitment page as the kit serves it; the decision alone is reported beside.
             """) var rule: String?
+        @Flag(help: """
+            The control on answer pages: only them, each beside another question's brief, its own site's where the site answers \
+            one on another page. None may go on.
+            """) var anotherQuestion = false
         @OptionGroup var candidates: JudgeCandidates
 
         func validate() throws {
@@ -51,8 +55,8 @@ extension LocalCommand.Eval {
 
 
         func run() async throws {
-            let options = options, half = half, knobs = try candidates.knobs(), rule = rule.map { URL(filePath: $0) }
-            try await Interrupt.cancelling(tag: "eval") { try await RejudgeEval(options, half: half, knobs: knobs, rule: rule).run() }
+            let options = options, half = half, knobs = try candidates.knobs(), rule = rule.map { URL(filePath: $0) }, another = anotherQuestion
+            try await Interrupt.cancelling(tag: "eval") { try await RejudgeEval(options, half: half, knobs: knobs, rule: rule, anotherQuestion: another).run() }
         }
     }
 }
@@ -122,8 +126,11 @@ final class RejudgeEval: EvalReport {
     let knobs: JudgeKnobs
     /// A `local eval rule` run's folder: the rule's verdicts at the signal (B4).
     let rule: URL?
+    /// The control on answer pages: each beside another question's brief.
+    let anotherQuestion: Bool
 
-    init(_ options: LocalCommand.Eval.Options, half: CheckoutHalf?, knobs: JudgeKnobs = JudgeKnobs(), rule: URL? = nil) {
+    init(_ options: LocalCommand.Eval.Options, half: CheckoutHalf?, knobs: JudgeKnobs = JudgeKnobs(), rule: URL? = nil, anotherQuestion: Bool = false) {
+        self.anotherQuestion = anotherQuestion
         self.half = half
         self.knobs = knobs
         self.rule = rule
@@ -141,6 +148,7 @@ final class RejudgeEval: EvalReport {
                 throw ValidationError("checkout/frames/\(item.frame) isn't the frame checkouts.json pins for \(item.id): nothing was judged")
             }
         }
+        if anotherQuestion { items = CheckoutSet.askingAnotherQuestion(items) }
         guard let only = options.only else { return items }
         let wanted = only.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         if let unknown = wanted.first(where: { id in !items.contains { $0.id == id } }) { throw ValidationError("--only: \(unknown) isn't in the set") }
@@ -165,6 +173,7 @@ final class RejudgeEval: EvalReport {
         var settings = ["sets": "checkout/checkouts.json",
                         "beforeTheAsk": "Filler.refusal on the commitment page's forms as the kit serves them, SyntheticProfile's fields, the site's fill set (the groups of what its spec asks for)"]
         if let half { settings["half"] = half.rawValue }
+        if anotherQuestion { settings["briefs"] = "another question's, on the answer pages alone" }
         // The rule's verdicts at the signal, by frame: its written arm (B1's decided facts, needed as Clef judged).
         var held: [String: (holds: Bool, strictly: Bool)] = [:]
         if let rule {
@@ -179,7 +188,14 @@ final class RejudgeEval: EvalReport {
         }
         let connection = try omlx()
         if connection != nil { settings.merge(models.identity) { $1 } }
-        let spec = Register.builtIn.map(Spec.judge)
+        // Each site's register, from the site's own data (A5 part 3): the scenario files the set
+        // keeps, read as a run's ground reads them.
+        let files = try ScenarioFolder.load(CheckoutSet.scenarios(folder))
+        let registers = Dictionary(files.map { ($0.id, $0.site.register) }, uniquingKeysWith: { first, _ in first })
+        // The judge's words for each register the sites speak in, the fixes' among them.
+        let spec = Register.each(Array(registers.values)).map { register in
+            ([Spec.judge(register), register.fix.overAsksTrue, register.fix.overAsksFalse, register.fix.signIn, register.fix.blocked]).joined(separator: "\n")
+        }
         let configuration = Configuration(kind: "rejudge", local: local.rawValue, models: connection == nil ? [] : [models.decision, models.reasoning],
                                           specHash: Self.specHash(spec), options: settings)
         let header = try open(configuration, files: ["checkout"])
@@ -188,9 +204,8 @@ final class RejudgeEval: EvalReport {
         // The commitment page's forms by frame, as the kit serves them at the signal: no model.
         let pages = try await set.review(folder, logs: out.appending(path: "pages"))
         // Each item's day, from the scenario file the set keeps for its site.
-        let copies = try ScenarioFolder.load(CheckoutSet.scenarios(folder))
-        let days = Dictionary(uniqueKeysWithValues: copies.map { ($0.id, ScenarioCheck.today($0)) })
-        let fills = Dictionary(uniqueKeysWithValues: copies.map { ($0.id, FieldCheck.fulfilment(asked: $0.site.autofillFields)) })
+        let days = Dictionary(uniqueKeysWithValues: files.map { ($0.id, ScenarioCheck.today($0)) })
+        let fills = Dictionary(uniqueKeysWithValues: files.map { ($0.id, FieldCheck.fulfilment(asked: $0.site.autofillFields)) })
         if connection != nil, let differs = CheckoutSet.judgeDiffers(set.judge, from: models) {
             note("this judge isn't the one the set's passes ran: \(differs)")
         }
@@ -206,7 +221,7 @@ final class RejudgeEval: EvalReport {
             do {
                 let judge: any Judge
                 if let (key, wire) = connection {
-                    guard let register = Register.of(Commitment.Kind(rawValue: item.kind)) else { throw ValidationError("\(item.kind) has no register") }
+                    guard let register = registers[item.site] else { throw ValidationError("\(item.id)'s site \(item.site) has no scenario file in the set") }
                     var mine = models
                     // A judge of its own, with the escalations the run's judge had left here.
                     mine.escalationCap = models.escalationCap.map { max(0, $0 - item.escalationsBefore) }

@@ -175,8 +175,9 @@ final class RunsEval: EvalReport {
         if shopDetails { settings["shopDetails"] = "on" }
         if local == .omlx {
             spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer + RequestSkeleton.writer + RequestSkeleton.judge, models: omlxModels)]
-            // The skeleton is the shop's: a booking's and a message's instructions are hashed beside it.
-            for register in [Register.booking, .message] {
+            // The skeleton is the general register's: each family's, with the fields its review page
+            // asks for (A5 part 3), is hashed beside it.
+            for register in [GroundFamily.shop, .booking, .messages].map(\.register) {
                 spec.append(Spec.draw(omlxModels.fixes.draw, register: register) + Spec.brief(omlxModels.fixes.brief, register: register)
                             + Spec.briefNotes(omlxModels.fixes.brief, register: register) + Spec.judge(register))
             }

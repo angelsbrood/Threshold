@@ -12,22 +12,22 @@ import Testing
 /// and `enum` lists keep theirs).
 @Suite("The stock requests, pinned")
 struct RequestPinTests {
-    /// Item 5's requests: Clef's raw (the bytes are the same in every process), Inkling's with
-    /// their keys sorted.
+    /// The stock requests, item 5's shapes in the general register's words since A5 part 3
+    /// (milestone 9): Clef's raw (the bytes are the same in every process), Inkling's with their
+    /// keys sorted.
     static let pins: [RequestSkeleton.Kind: String] = [
-        .judgmentClef: "ac81cc905ab8337d6e8561f9442ab0f5bccb72589caa500eb5fadaff7c2edce8",
-        .reason: "fcec54892c82734b9baf18905ff18cf2397ff2cd7ddcaf3a4ac273fc692597ed",
-        .draw: "52095ef585d6f03b1b1f6b1e5c8672e45454f374a27c873e26c61c925cd6ae95",
-        .l2: "24e3c4cc79cc5c5b5f135bf9558a8649a15a8ac2bdd0b97edb36d866c32171dd",
-        .l3: "0ec8380d642d5d4115c46c914ed9efe03992429c92a3e60d5b0d422361080986",
-        .additions: "f1a6869cb53ffce22b82e8d1dff5c8113b5e5dd787f0591225402d23e3556bfa",
+        .judgmentClef: "918ed1ddaa3afc5a79ecbfa524e5cf4a522b3c7065fe49608cedb634a6cca258",
+        .draw: "af0711b9cb477182f2c805a7eb66d6d881884ad6fac4b75a80c76eef0f3c7644",
+        .l2: "383e78393558493a805c41da7ab5f52f96f3dc3e421df0578a18f9ea07295736",
+        .l3: "522455c02955a65cdbab8a2af78d447d633c51435935928ec56791180d65a5a3",
+        .additions: "eed105c9dc9829934368ad85fd88d1f65f43b6931aa217eec261167c25011e33",
         // Item 6's open issues: the additions check of a brief written from notes, which item 5
         // never sent. Its pass, `draws --briefs`, hashes it apart from every briefs pass.
-        .additionsNotes: "0f5e08e5e0d673b27a08bdb470272f551207ff6c5062201acfb0f967b5fe00e3",
-        .judgmentInkling: "02aa7e40a6bf4fa1e40ff21dfd79e8561d1fb02d35405e521a8539ec6f878a51",
+        .additionsNotes: "c01ac6f3f57c21ed650c957ffd4ea20668e79d63dbed375f61bbb8d3e6d251dd",
+        .judgmentInkling: "c736df5ff77fe5a5f22a68297aed20883ad0bed73795c1a56cfeba7e10345183",
         // Milestone 4's pin (`noNotesIsMilestoneFour`), the same request.
-        .brief: "d4a6acd4c353dbdd818cd785d51cb51322975f3c00323bbee6e3975b5bb9fa16",
-        .briefNotes: "6b8efe1ded506a1024623eec5270d83d0ac5baee30642fddb8c9832dee1a0cbd",
+        .brief: "15953962c463437e269f576dcee3f0c20219eb61b027e5dff6343883e88bb2e7",
+        .briefNotes: "5269bf6074c6b5db3674a23281a19501548e0f3c289c16874443d9508c3e3b78",
     ]
 
     /// Each role's requests, whose hash a stock pass's configuration names.
@@ -114,15 +114,12 @@ struct RequestPinTests {
 
     @Test("What isn't sent is named apart: each line the answers are read by, and the fixes by name")
     func identity() {
-        #expect(OMLXModels().identity == ["unsureBelow": "0.7", "reasonAbove": "0.7", "fixes": "stock"])
+        #expect(OMLXModels().identity == ["unsureBelow": "0.7", "fixes": "stock"])
         var fixed = OMLXModels()
         fixed.fixes = LocalFixes(judge: [.ids, .state])
         #expect(fixed.identity["fixes"] == "state,ids")
         var models = OMLXModels()
         models.unsureBelow = 0.8
-        #expect(models.identity != OMLXModels().identity)
-        models = OMLXModels()
-        models.reasonAbove = 0.6
         #expect(models.identity != OMLXModels().identity)
     }
 }

@@ -24,7 +24,7 @@ struct PhoneTaskTests {
         #expect(Leader.fixes == named)
         #expect(models.fixes == Leader.fixes && models.deliberationEffort == .minimal)
         #expect(models.escalationCap == run.escalationCap && models.deliberationTokens == run.deliberationTokens
-                    && models.decisionRatio == run.decisionRatio && models.unsureBelow == run.unsureBelow && models.reasonAbove == run.reasonAbove)
+                    && models.decisionRatio == run.decisionRatio && models.unsureBelow == run.unsureBelow)
         #expect(models.engine == run.engine, "the same orchestration seat: Clef and Inkling")
         #expect(run.fixes == .chosen && run.deliberationEffort == nil, "OMLXModels.run is pass D's, untouched")
         #expect(Leader.arrangement == "L·–·I" && Leader.executorEffort == "minimal" && Leader.executorScreens == 5 && Leader.maxSteps == 30)

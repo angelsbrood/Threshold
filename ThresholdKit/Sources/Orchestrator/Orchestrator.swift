@@ -475,23 +475,23 @@ public enum Orchestrator {
         if let source = options.context {
             do { context = try await RunContext.read(source) } catch { return stopped(error, otherwise: .contextUnavailable) }
         }
-        // The task's family, from the ground: its kind is the local layer's register.
+        // The task's family, from the ground.
         let family = try options.ground.family(options.family)
         // A site whose page carries the person's own content, on an outline (C5, a visit), chooses
         // its time outside the journal's hours to avoid: asked when the phone offers Health.
-        if options.outline != nil, !family.made.isEmpty { options.healthHours = true }
-        guard let register = Register.of(family.kind) else {
-            throw Refusal(description: "\(family.kind.article) has no register of words for the local layer")
-        }
-        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register, wire: routeWire,
-                                             site: drawSite(options, host: family.host), facts: options.facts)
+        let carriesContent = options.outline != nil && !family.made.isEmpty
+        if carriesContent { options.healthHours = true }
+        // The local layer's words: one general register, from the site's own data (A5 part 3).
+        let register = family.register
+        let layer = try options.local?.layer(log: out.appending(path: "local.jsonl"), draw: options.draw, register: register,
+                                             wire: routeWire, site: drawSite(options, host: family.host), facts: options.facts)
         defer { layer?.close() }
         let draw: RunDraw?
         if let source = options.context, let context {
             do {
                 draw = options.wholeContext ? try await RunDraw.whole(context, ask: options.task, source: source, authorizer: authorizer)
                     : try await RunDraw.run(context, ask: options.task, layer: layer, source: source, authorizer: authorizer, register: register,
-                                            today: options.today ?? Date(), contradictions: options.contradictions)
+                                            fields: family.fills.sorted(), today: options.today ?? Date(), contradictions: options.contradictions)
             } catch { return stopped(error, otherwise: .drawFailed) }
         } else {
             draw = nil
@@ -516,10 +516,11 @@ public enum Orchestrator {
         // An outlined run's brief names no address: Threshold opens the site itself (C2).
         let startURL: String? = options.outline == nil ? siteStart : nil
         let brief: RunBrief?
-        // A kind with a brief by code on an outline (C5, a visit) has no run without the local
-        // layer, whose absence would send the ask itself.
-        // A cinema's (C6) is its own: the shop's register stays as milestone 5 measured it.
-        let byCode = options.outline != nil ? register.outlinedBrief ?? (family.showtimes ? RunShowtimes.brief : nil) : nil
+        // A site with a brief by code on an outline (C5–C6: one carrying the person's own content,
+        // or listing showtimes) has no run without the local layer, whose absence would send the
+        // ask itself; its brief is one general sentence that says nothing of the ask
+        // (`RunBrief.outlined`, since A5 part 3).
+        let byCode = carriesContent || (options.outline != nil && family.showtimes) ? RunBrief.outlined : nil
         if byCode != nil, layer == nil {
             throw Refusal(description: "a site on an outline needs the local layer: its brief is by code and its judge is the layer's")
         }
@@ -551,7 +552,8 @@ public enum Orchestrator {
                                                            site: site, record: spec?.recordLabels ?? [], form: spec?.fields ?? [], choices: spec?.choices ?? [], template: spec?.holds,
                                                            routed: routedPlace, today: options.today ?? Date())
                 } else {
-                    written = try await RunBrief.written(layer, task: options.task, notes: notes, names: draw?.names ?? [], register: register)
+                    written = try await RunBrief.written(layer, task: options.task, notes: notes, names: draw?.names ?? [], register: register,
+                                                         commits: family.commits)
                 }
                 record.briefRewrote = written.rewrote
                 record.carried = written.carriedNames
@@ -823,7 +825,7 @@ public enum Orchestrator {
             // The judgment, acting at the model's end of turn and at the signal (item 4).
             var judgment: RunJudgment?
             if let layer, let brief {
-                judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.kind.descriptor?.commits ?? true,
+                judgment = try RunJudgment(layer, brief: brief.brief, log: out.appending(path: "judgment.jsonl"), commits: family.commits,
                                            today: options.today ?? startedAt)
                 if let facts = layer.facts, brief.factsDecided {
                     judgment?.rule = RunRule(decided: brief.decided, needed: brief.needed, carried: brief.carried, dropped: brief.droppedFacts, pairer: facts.pairer, site: endpoint.kit?.spec)

@@ -84,7 +84,7 @@ struct BriefRewriteTests {
 
     @Test("needs-words says the need in words the note doesn't use in needs' line alone, only with needs; needs alone is as it was")
     func needsWords() throws {
-        for register in Register.builtIn {
+        for register in RegisterTests.registers {
             let needs = Spec.brief([.needs], register: register), words = Spec.brief([.needs, .needsWords], register: register)
             #expect(needs.contains(Spec.BriefFixWords.needs) && !needs.contains(Spec.BriefFixWords.needsWords))
             #expect(words.contains(Spec.BriefFixWords.needsWords) && !words.contains(Spec.BriefFixWords.needs))

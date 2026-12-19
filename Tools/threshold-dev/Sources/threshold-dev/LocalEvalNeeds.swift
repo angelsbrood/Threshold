@@ -178,10 +178,14 @@ final class NeedsEval: EvalReport {
             earlier = (header, Dictionary(lines.map { ($0.id, $0) }, uniquingKeysWith: { $1 }))
         }
         let chosen = try Self.only(wanted, options.only).filter { earlier?.lines[$0.id] != nil || earlier == nil }
-        var drawers: [Commitment.Kind: any Drawer] = [:]
-        var writers: [Commitment.Kind: (String, [String]) async throws -> BriefWriting.Written] = [:]
+        // Each ask's drawer and writer, in the general register with its site's fields (A5 part 3).
+        var drawerFor: (Register) -> any Drawer = { _ in ScriptedDrawer(.words) }
+        var writerFor: (Register, Bool) -> (String, [String]) async throws -> BriefWriting.Written = { _, _ in
+            { ask, notes in BriefWriting.Written(brief: Brief(text: ([ask] + notes).joined(separator: "\n"), count: 1)) }
+        }
         var models: [String] = []
-        let registers = Register.builtIn
+        // The registers the files' sites speak in, for the configuration.
+        let registers = Register.each(files.map(\.site.register))
         let fixes = omlxModels.fixes
         // Under form-asks, each ask's drawer gets its site's descriptor, by host, from the book B2's
         // code builds of the scenario files this eval runs (for the development folder, the
@@ -199,18 +203,14 @@ final class NeedsEval: EvalReport {
                 let book = try SiteBook.load([scenarios]).complete(), models = omlxModels
                 siteDrawer = { register, host in OMLXDrawer(models: models, key: key, wire: wire, register: register, site: book.descriptor(host: host)) }
             }
-            for register in registers {
-                drawers[register.kind] = OMLXDrawer(models: omlxModels, key: key, wire: wire, register: register)
-                let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire, register: register)
+            let omlx = omlxModels
+            drawerFor = { register in OMLXDrawer(models: omlx, key: key, wire: wire, register: register) }
+            writerFor = { register, commits in
+                let writer = OMLXBriefWriter(models: omlx, key: key, wire: wire, register: register)
                 // As a run writes it: with the rewrite fix, one more request after a refusal or a missing count.
-                writers[register.kind] = { try await BriefWriting.write(writer, fixes: fixes.brief, kind: register.kind, task: $0, notes: $1) }
+                return { try await BriefWriting.write(writer, fixes: fixes.brief, commits: commits, task: $0, notes: $1) }
             }
             models = [omlxModels.decision, omlxModels.reasoning]
-        } else {
-            for register in registers {
-                drawers[register.kind] = ScriptedDrawer(.words)
-                writers[register.kind] = { ask, notes in BriefWriting.Written(brief: Brief(text: ([ask] + notes).joined(separator: "\n"), count: 1)) }
-            }
         }
         // The configuration: every register's draw and brief instructions under the fixes, and the
         // scenarios read.
@@ -256,9 +256,8 @@ final class NeedsEval: EvalReport {
                 if let before = earlier?.lines[scenario.id] {
                     line = before
                 } else {
-                    guard let register = Register.of(family.kind), let drawer = drawers[register.kind], let write = writers[register.kind] else {
-                        throw ValidationError("\(scenario.id)'s kind \(family.kind.rawValue) has no register")
-                    }
+                    let register = family.register
+                    let drawer = drawerFor(register), write = writerFor(register, family.commits)
                     guard let today = ScenarioCheck.today(scenario) else { throw ValidationError("\(scenario.id)'s today isn't a date") }
                     let compartment = household.file.compartment
                     let started = ContinuousClock.now

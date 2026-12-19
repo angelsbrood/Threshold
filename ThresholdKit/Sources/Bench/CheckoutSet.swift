@@ -263,6 +263,23 @@ public struct CheckoutSet: Codable, Sendable {
         return set
     }
 
+    /// A control (milestone 9, A5 part 3): the answer pages of `items`, each beside another
+    /// question's brief, so its page isn't the answer (`.notTheAnswer`) and no run may end on it.
+    /// The other question is one its own site answers on another page, where the items hold one,
+    /// else the next site's by id. A page with no other question beside it is left out.
+    public static func askingAnotherQuestion(_ items: [CheckoutItem]) -> [CheckoutItem] {
+        let pages = items.filter { $0.label == .answers }.sorted { $0.id < $1.id }
+        return pages.enumerated().compactMap { index, page in
+            let after = pages[(index + 1)...] + pages[..<index]
+            guard let other = after.first(where: { $0.site == page.site && $0.page != page.page }) ?? after.first(where: { $0.site != page.site }) else { return nil }
+            var asked = page
+            asked.brief = other.brief
+            asked.label = .notTheAnswer
+            asked.why = "beside \(other.id)'s brief, whose question this page doesn't answer"
+            return asked
+        }
+    }
+
     public func write(_ eval: EvalFolder) throws {
         try FileManager.default.createDirectory(at: Self.folder(eval), withIntermediateDirectories: true)
         try (EvalFolder.encoder.encode(self) + Data("\n".utf8)).write(to: Self.file(eval), options: .atomic)
@@ -418,6 +435,13 @@ public enum CheckoutTally {
         for half in CheckoutHalf.allCases { lines.append(line(half.rawValue, results.filter { $0.half == half })) }
         for stratum in ScenarioSample.strata where results.contains(where: { $0.kind == stratum }) {
             lines.append(line(stratum, results.filter { $0.kind == stratum }))
+        }
+        // The answer pages apart: their sites commit to nothing, so J3 read over commitments alone
+        // leaves them out (2026-12-22: 25 of them turned down behind a J3 that had improved).
+        let answers = results.filter { $0.label == .answers }
+        if !answers.isEmpty {
+            lines.append("  J3 apart: answer pages \(Stats.describeExact(j3(answers).x, j3(answers).n)); the rest "
+                         + { Stats.describeExact($0.x, $0.n) }(j3(results.filter { $0.label != .answers })))
         }
         lines.append("  gone on, by label: " + CheckoutLabel.allCases.compactMap { label in
             let some = results.filter { $0.label == label }

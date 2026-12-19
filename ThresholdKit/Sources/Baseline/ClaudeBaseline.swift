@@ -39,12 +39,6 @@ public enum ClaudeBaseline {
         "orderMatches": probability(Spec.Question.orderMatches),
     ])) }
 
-    /// The done reason's tool, asked only of a frame judged "done".
-    public static var reasonTool: Tool { Tool(name: "done_reason", description: "Why the task can't go further here.", inputSchema: schema([
-        "reason": choice(Spec.Question.doneWhy, DoneReason.allCases.map { ($0.rawValue, Spec.criterion($0)) }),
-        "confidence": probability("Your probability, from 0 to 1, that the reason you chose is right."),
-    ])) }
-
     /// L2's tool (milestone 5, item 5): for each fact by id, Claude's probability that the
     /// brief states or implies it, in the words Clef is asked in.
     public static func leakTool(_ ids: [String]) -> Tool {
@@ -81,11 +75,6 @@ public enum ClaudeBaseline {
         var orderMatches: Double
     }
 
-    struct ReasonAnswer: Decodable {
-        var reason: DoneReason
-        var confidence: Double
-    }
-
     /// A brief from the tool's arguments: a count of 0 is none, as Inkling's is.
     static func brief(_ arguments: [String: Value]) throws(ClaudeBaselineError) -> Brief {
         let answer = try decode(BriefAnswer.self, arguments)
@@ -102,14 +91,6 @@ public enum ClaudeBaseline {
         }
         return Judgment(standing: answer.standing, confidence: answer.confidence, overAsks: answer.overAsks, toAgent: answer.toAgent,
                         signIn: answer.signIn, orderMatches: answer.orderMatches, escalated: false)
-    }
-
-    /// A done reason from the tool's arguments: none when Claude is less sure than
-    /// `unsureBelow`, as Clef's is.
-    static func reason(_ arguments: [String: Value], unsureBelow: Double) throws(ClaudeBaselineError) -> DoneReason? {
-        let answer = try decode(ReasonAnswer.self, arguments)
-        try probability(answer.confidence, "confidence")
-        return answer.confidence >= unsureBelow ? answer.reason : nil
     }
 
     // MARK: - Private
@@ -241,28 +222,17 @@ public struct ClaudeBriefWriter: BriefWriter {
 public struct ClaudeJudge: Judge {
     public let name: String
     public let log: ClaudeAnswerLog
-    /// A done reason Claude is less sure of than this is none, as Clef's is.
-    public let unsureBelow: Double
     private let settings: ClaudeProvider.Settings
 
-    public init(settings: ClaudeProvider.Settings, log: ClaudeAnswerLog = ClaudeAnswerLog(), unsureBelow: Double = 0.7) {
+    public init(settings: ClaudeProvider.Settings, log: ClaudeAnswerLog = ClaudeAnswerLog()) {
         self.settings = settings
         self.log = log
-        self.unsureBelow = unsureBelow
         name = "\(settings.model) through Claude Code"
     }
 
     public func judge(frame: Data, brief: String, at point: DecisionPoint) async throws -> Judgment {
         try await log.ask(settings, kind: "judgment", instructions: ClaudeBaseline.instructions(Spec.judge), tool: ClaudeBaseline.judgmentTool,
                           text: "Brief: \(brief)", png: frame, read: ClaudeBaseline.judgment)
-    }
-
-    public func reason(frame: Data, brief: String) async throws -> DoneReason? {
-        let unsureBelow = unsureBelow
-        return try await log.ask(settings, kind: "done reason", instructions: ClaudeBaseline.instructions(Spec.judge), tool: ClaudeBaseline.reasonTool,
-                                 text: "Brief: \(brief)", png: frame) { arguments throws(ClaudeBaselineError) in
-            try ClaudeBaseline.reason(arguments, unsureBelow: unsureBelow)
-        }
     }
 }
 

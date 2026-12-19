@@ -64,7 +64,7 @@ struct RunBriefTests {
         let sentence = Spec.BriefFixWords.unshown
         #expect(told.unshown && told.providerText == Self.fixture.text + "\n\n" + sentence && told.brief == Self.fixture)
         #expect(told.requestBrief(startURL: Self.startURL).contains(sentence))
-        #expect(told.sharperText == Self.fixture.text + "\n\n" + sentence + "\n\n" + RunJudgment.goOn(.shop))
+        #expect(told.sharperText == Self.fixture.text + "\n\n" + sentence + "\n\n" + RunJudgment.goOn(.general))
         let run = RoomCheck(out: try folder(), tag: "run", host: DemoShop.host)
         told.report(run)
         #expect(Self.lines(run).contains("the provider's brief adds the fixed sentence on details a page doesn't show"))
@@ -85,7 +85,7 @@ struct RunBriefTests {
             let brief = Brief(text: text, kept: [], dropped: ["Ravi", "Friday"], count: 1)
             let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(fixtures: [task: brief]), judge: ScriptedJudge(), wire: nil,
                                    fixes: LocalFixes(brief: fixes))
-            return try await RunBrief.write(layer, task: task, notes: notes, register: .booking)
+            return try await RunBrief.write(layer, task: task, notes: notes)
         }
         let leaking = "Book a table at the bistro for someone who uses crutches: no stairs. Go to the booking page."
         let error = await #expect(throws: RunBrief.Refusal.self) { try await written(leaking) }
@@ -429,7 +429,7 @@ struct RunBriefTests {
         let facts = FactsLayer.scripted(ScriptedDecidedWriter(fixtures: [task: decided]))
         func made(_ fixes: LocalFixes, notes: [String]) async throws -> RunBrief {
             let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: fixes, facts: facts)
-            return try await RunBrief.fromFacts(layer, facts, task: task, notes: notes, entries: notes.map { _ in UUID() }, names: [], register: .shop,
+            return try await RunBrief.fromFacts(layer, facts, task: task, notes: notes, entries: notes.map { _ in UUID() }, names: [], register: .general,
                                                 site: "Choices: Vitamins by post", today: Date(timeIntervalSince1970: 1_800_000_000))
         }
         let wish = ["[preference] Capsules, not tablets."]
@@ -454,11 +454,11 @@ struct RunBriefTests {
                                                                         WrittenFact(label: "People", relation: .equal, type: .count, value: "2")])
         let facts = FactsLayer.scripted(ScriptedDecidedWriter(fixtures: [task: decided]))
         let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
-        let made = try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .shop,
+        let made = try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .general,
                                                 site: "Choices: Vitamins by post", today: Date(timeIntervalSince1970: 1_800_000_000))
         #expect(!made.brief.kept.isEmpty)
         #expect(made.sharperText == RunJudgment.stillToReach(made.providerText, labels: made.brief.kept))
-        #expect(made.sharperText != RunJudgment.sharper(made.providerText, register: .shop))
+        #expect(made.sharperText != RunJudgment.sharper(made.providerText, register: .general))
     }
 
     /// Row 14 counts the brief's requests from its own report: with the decided facts, the decided
@@ -469,7 +469,7 @@ struct RunBriefTests {
         func made(_ written: [WrittenFact]) async throws -> RunBrief {
             let facts = FactsLayer.scripted(ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "order the vitamin D", facts: written)]))
             let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
-            return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .shop,
+            return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .general,
                                                 site: "Choices: Vitamins by post", today: Date(timeIntervalSince1970: 1_800_000_000))
         }
         let some = try await made([WrittenFact(label: "People", relation: .equal, type: .count, value: "2")])
@@ -498,7 +498,7 @@ struct RunBriefTests {
             let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "book my car in", facts: written)]),
                                    chooser: ScriptedOptionChooser(), needs: needs, pairer: ScriptedPairer())
             let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
-            return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .shop,
+            return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .general,
                                                 site: nil, today: Date(timeIntervalSince1970: 1_800_000_000))
         }
         let carried = try await made(NeedsByLabel(unneeded: [], byTaskLine: ["Item"]))
@@ -521,7 +521,7 @@ struct RunBriefTests {
                                chooser: ScriptedOptionChooser(), needs: NeedsByLabel(unneeded: []), pairer: ScriptedPairer())
         let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
         let brief = try await RunBrief.fromFacts(layer, facts, task: task, notes: ["I can only drop the bike off first thing, before work."], entries: [UUID()], names: [],
-                                                 register: .shop, site: nil, today: Date(timeIntervalSince1970: 1_800_000_000))
+                                                 register: .general, site: nil, today: Date(timeIntervalSince1970: 1_800_000_000))
         #expect(brief.droppedFacts == [RuleCheck.Dropped(label: "Drop-off time", type: "clock time")] && brief.factsDropped == 1)
         #expect(!brief.decided.contains { $0.label == "Drop-off time" })
         let room = RoomCheck(out: try folder(), tag: "run", host: DemoShop.host)
@@ -540,7 +540,7 @@ struct RunBriefTests {
             let facts = FactsLayer(decided: ScriptedDecidedWriter(fixtures: [task: DecidedTask(action: "put Rowan down", facts: written)]),
                                    chooser: ScriptedOptionChooser(), needs: NeedsByLabel(unneeded: unneeded), pairer: ScriptedPairer())
             let layer = LocalLayer(mode: .scripted, briefs: ScriptedBriefWriter(), judge: ScriptedJudge(), wire: nil, fixes: .chosen, facts: facts)
-            return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .shop,
+            return try await RunBrief.fromFacts(layer, facts, task: task, notes: [], entries: [], names: [], register: .general,
                                                 site: nil, today: Date(timeIntervalSince1970: 1_800_000_000))
         }
         let byAction = try await made(unneeded: ["Recipient"])

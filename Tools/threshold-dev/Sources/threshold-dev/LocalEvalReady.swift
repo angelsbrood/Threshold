@@ -2,6 +2,7 @@ import ArgumentParser
 import Bench
 import Foundation
 import Local
+import Orchestrator
 
 // MARK: - local eval ready
 
@@ -125,6 +126,8 @@ final class ReadyEval: EvalReport {
 
     func run() async throws {
         let judges: [String: any Judge]
+        // Each family in the general register, with the fields its review page asks for (A5 part 3).
+        let registers = ["shop": GroundFamily.shop, "book": GroundFamily.booking, "talk": GroundFamily.messages].mapValues(\.register)
         var models: [String] = []
         var settings = ["sets": "judgments.json, signal/scenes.json", "point": DecisionPoint.modelEnded.rawValue]
         if let (key, wire) = try omlx() {
@@ -133,15 +136,13 @@ final class ReadyEval: EvalReport {
             run.escalationCap = nil
             // Inkling's effort as a run's pass sets it (milestone 8, A3: stage 2's runs had minimal).
             run.deliberationEffort = options.deliberationEffort
-            judges = ["shop": OMLXJudge(models: run, key: key, wire: wire, register: .shop),
-                      "book": OMLXJudge(models: run, key: key, wire: wire, register: .booking),
-                      "talk": OMLXJudge(models: run, key: key, wire: wire, register: .message)]
+            judges = registers.mapValues { OMLXJudge(models: run, key: key, wire: wire, register: $0) }
             models = [run.decision, run.reasoning]
             settings.merge(run.identity) { $1 }
         } else {
             judges = ["shop": ScriptedJudge(), "book": ScriptedJudge(), "talk": ScriptedJudge()]
         }
-        let spec = [Spec.judge(.shop), Spec.judge(.booking), Spec.judge(.message)]
+        let spec = ["shop", "book", "talk"].map { Spec.judge(registers[$0]!) }
         let configuration = Configuration(kind: "ready", local: local.rawValue, models: models, specHash: Self.specHash(spec), options: settings)
         let header = try open(configuration, files: ["judgments.json", "frames", "signal"])
         let cases = try cases()

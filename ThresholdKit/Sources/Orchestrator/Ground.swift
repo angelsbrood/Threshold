@@ -127,6 +127,9 @@ public struct GroundFamily: Sendable {
     /// review, never a kind's): a site with none, where a task only finds something out, ends
     /// answered, and its judge is never asked whether a commitment is ready.
     public var commits = true
+    /// The local layer's words for it: the one general register, from the fields it asks for and
+    /// whether it commits to anything.
+    public var register: Register { .general(asked: asked, commits: commits) }
     /// What the phone makes for its commitment page and the form carries beside the details
     /// (milestone 8, C5; milestone 9, A5: the site's review page's own `made`): a note, a
     /// summary from a grant. None for most sites.

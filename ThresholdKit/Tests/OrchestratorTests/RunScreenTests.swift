@@ -39,7 +39,7 @@ struct RunScreenTests {
         let read = try #require(try ScenarioHouseholds.load(EvalFolder(ScenarioRoomTests.eval), split: .dev, ids: [scenario.file.household])[scenario.file.household])
         let source = ScenarioContext(ScenarioHousehold(scenario.file, household: read.file, never: read.never, domains: read.domains), scenario: scenario)
         let family = try GroundFamily.kit(scenario.file.site, expect: scenario.ask.expects, variant: scenario.ask.variant)
-        let register = try #require(Register.of(family.kind))
+        let register = family.register
         let out = FileManager.default.temporaryDirectory.appending(path: "threshold-screen-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: out) }
@@ -167,7 +167,7 @@ struct RunScreenTests {
     /// one-letter name, a name inside the host or a fixed sentence, and one with its "'s" stay.
     @Test("Of the draw's names and the other options, a one-letter one, one Threshold's words hold only inside a word, and one with its 's stay looked for; a whole word comes off")
     func partWordsStayLookedFor() {
-        let own = RunScreen.own(startURL: "http://fernhollow-learning.threshold.test/", part: nil, register: .booking)
+        let own = RunScreen.own(startURL: "http://fernhollow-learning.threshold.test/", part: nil, register: .general)
         let screen = RunScreen(leftOut: ["Fern"], drawn: ["S", "Fern", "Thing", "Fernhollow's", "Learning", "Fernhollow"], others: ["Hollow", "Threshold"], own: own)
         #expect(screen.leftOut == ["Fern"] && screen.drawn == ["S", "Fern", "Thing", "Fernhollow's"] && screen.others == ["Hollow"], "\(screen)")
         #expect(screen.setAside == RunScreen.SetAside(drawn: 2, others: 1))
@@ -189,7 +189,7 @@ struct RunScreenTests {
                        HistoryEntry(step: 2, call: ToolCall(name: "screenshot", arguments: [:]), outcome: TaskLoop.actionDone, screenshot: Self.frame)]
         let report = StepRequest(step: 3, instructions: "", brief: "", history: history, screenshot: Self.frame).historyText
         let texts = [
-            settings.brief, RunJudgment.sharper(settings.brief + "\n\n" + Spec.BriefFixWords.unshown, register: .booking),
+            settings.brief, RunJudgment.sharper(settings.brief + "\n\n" + Spec.BriefFixWords.unshown, register: .general),
             StepRequest(step: 1, instructions: "", brief: settings.brief, history: [], screenshot: Self.frame).historyText, report,
             PlanSpec.prompt(brief: settings.brief, notes: [""]),
             OversightRequest(point: .checkpoint, step: 3, brief: settings.brief, given: TaskLoop.Settings.planHeading + "\n\n" + TaskLoop.Settings.noteHeading,
@@ -199,7 +199,7 @@ struct RunScreenTests {
         let words = Set(texts.flatMap { $0.split { !$0.isLetter && $0 != "'" && $0 != "’" } }.map(String.init).filter { !$0.allSatisfy(\.isNumber) })
         #expect(words.count > 60)
         let screen = RunScreen(leftOut: Array(words), drawn: Array(words), others: Array(words),
-                               own: RunScreen.own(startURL: Self.pick.url, part: part.words, register: .booking))
+                               own: RunScreen.own(startURL: Self.pick.url, part: part.words, register: .general))
         #expect(screen.all.isEmpty, "\(screen.all)")
     }
 

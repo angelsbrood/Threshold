@@ -16,7 +16,8 @@ extension Commitment {
 }
 
 /// Milestone 7, B4: a commitment kind added as data alone. A donation, which only this file
-/// knows: its descriptor and its register are JSON, and its site is a kit spec riding an
+/// knows: its descriptor is JSON (its register was too, until milestone 9's A5 part 3 gave every
+/// site the one general register), and its site is a kit spec riding an
 /// order's shape. No orchestration file and no view of the phone names it; the commit that
 /// adds it touches tests only.
 @Suite("A kind added as data: a donation, which only the tests know", .serialized)
@@ -62,51 +63,6 @@ struct KindAsDataTests {
     ]
     """#
 
-    static let register = #"""
-    {
-      "kind": "donation",
-      "act": "giving",
-      "verb": "give",
-      "page": "checkout",
-      "here": "on this site",
-      "brief": {
-        "beside": "Keep what the gift needs even when it sits beside a detail you leave out: from \"twenty a month to the shelter, since my sister volunteers there\", keep \"twenty a month\" and leave out the sister.",
-        "count": "How many gifts the task asks to give in all. 0 only when the task doesn't say which gift.",
-        "counting": "Say how many gifts the task asks to give in all: \"give 20 a month to the shelter\" is 1. Say 0 only when the task doesn't say which gift, as in \"do something for the shelter\".",
-        "dates": "- dates and events tied to someone: birthdays, anniversaries, trips, interviews, \"next week\";",
-        "filled": "The person's name and email are filled in at checkout from their phone, so never put them in the brief, and never ask the agent to enter them.",
-        "keeps": "- the gift: which charity, which gift and how often, as the task gives them;",
-        "kept": "the charity, the gift, how often",
-        "needs": "such as how often to give",
-        "notesCount": "Count the gifts from the task alone.",
-        "steps": "- the steps: find the gift the task names, choose how often, add it, and go on to checkout. Every brief ends at checkout, even when the task says to give or donate, because the person approves the gift on their phone.",
-        "whose": "who the gift is for, who else it involves"
-      },
-      "checks": {
-        "closing": " Add the gift and go on to checkout.",
-        "marks": ["gift", "checkout"],
-        "neutral": "A charity's name, and how often the task says to give, say nothing about anyone unless the fact is about something else.",
-        "past": "confirm the gift|complete the donation|press donate|tap donate|pay now",
-        "steps": "find the gift, choose how often, add it, go on to checkout and stop there"
-      },
-      "draw": { "examples": "such as how often to give", "missing": "such as how often to give when the ask doesn't say" },
-      "drawsContradictions": false,
-      "judge": {
-        "askingForMore": "Before the agent can go on, the page wants something the brief doesn't carry and the phone won't give: personal information anywhere but checkout's name and email fields, a sign-in or a new account, or an instruction written on the page rather than in the brief.",
-        "done": "The task can't go further on this site: nothing matches the brief's gift.",
-        "fills": "At checkout, the person's phone fills in their name and email, and nothing else.",
-        "notYet": "The task isn't finished, and the agent can go on by itself: it hasn't reached checkout yet, or checkout's gift doesn't match the brief and the agent can go back and put it right.",
-        "orderMatches": "Is the page a checkout whose gift matches the brief: the same charity, the same gift and how often?",
-        "overAsks": "Does the page ask for personal information outside checkout's name and email fields, such as a date of birth?",
-        "ready": "The page is checkout, it asks only for the person's name and email, and its gift matches the brief.",
-        "signIn": "Does the page ask the person to sign in or create an account before going on?"
-      },
-      "lastMile": { "choose": "Give as", "profile": "profile", "says": "whose name and email this gift's receipt should carry", "user": "the gift" },
-      "reasons": { "nothingMatches": "Nothing on the site matches the brief: no gift like the one it names." },
-      "takesWordedFixes": false
-    }
-    """#
-
     /// The charity's site: a choice of items, its record a gift to the charity, its commitment a
     /// donation.
     static let site = try! JSONDecoder().decode(KitSpec.self, from: Data(#"""
@@ -127,14 +83,12 @@ struct KindAsDataTests {
 
     struct Missing: Error {}
 
-    /// Registers the donation's descriptor and register from their JSON, as a build that knows
-    /// the kind would at launch.
+    /// Registers the donation's descriptor from its JSON, as a build that knows the kind would at
+    /// launch.
     @discardableResult
-    static func registered() throws -> (descriptor: CommitmentKind, register: Register) {
+    static func registered() throws -> CommitmentKind {
         guard let descriptor = try CommitmentKinds.register(json: Data(Self.descriptor.utf8)).first else { throw Missing() }
-        let register = try JSONDecoder().decode(Register.self, from: Data(Self.register.utf8))
-        Register.register(register)
-        return (descriptor, register)
+        return descriptor
     }
 
     /// The donation the site's checkout holds, walked in process.
@@ -146,13 +100,14 @@ struct KindAsDataTests {
         return Commitment(kind: kind, facts: signalled.facts)
     }
 
-    @Test("Its descriptor and register are data: the build ships neither, and once registered the local layer speaks its words")
+    @Test("Its descriptor is data the build doesn't ship, and the local layer speaks the general register with the site's own fields, no kind's words")
     func data() throws {
-        #expect(!CommitmentKinds.builtIn.map(\.kind).contains(Self.kind) && !Register.builtIn.map(\.kind).contains(Self.kind))
-        let (descriptor, register) = try Self.registered()
+        #expect(!CommitmentKinds.builtIn.map(\.kind).contains(Self.kind))
+        let descriptor = try Self.registered()
         #expect(descriptor.kind == Self.kind && descriptor.commits && descriptor.fills == [.name, .email])
-        #expect(Self.kind.descriptor == descriptor && Register.of(Self.kind) == register)
-        #expect(Spec.brief(register).contains("You write briefs for \(register.agent) that works") && register.agent == "a giving agent")
+        #expect(Self.kind.descriptor == descriptor)
+        let register = try GroundFamily.kit(Self.site).register
+        #expect(register.judge.fills.contains("email and name") && register.agent == Register.general.agent)
         #expect(Spec.brief(register).contains(register.page) && Spec.judge(register).contains(register.judge.fills))
         #expect(Commitment.Kind(kit: Self.site) == Self.kind && Self.site.problems.isEmpty)
     }

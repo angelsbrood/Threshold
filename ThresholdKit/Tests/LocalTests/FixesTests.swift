@@ -31,19 +31,19 @@ struct FixesTests {
 
     /// Each fix's bodies as its pass measured them: Clef's raw, Inkling's with their keys sorted.
     static let pins: [String: String] = [
-        "facts judgment.clef": "72e4c0e65ba18d063e2594893a87efe6ca8bfce398223a61195aa9163ed05092",
-        "facts judgment.inkling": "dd4283367e361a63e7366a22b3917759ff5ed37a79367d15e893f34edfd7e37e",
-        "wishes brief.notes": "0001c6559dcc7a8c52111240fcd079fd50caa515f019d97a35e003512516d77b",
-        "deadline brief": "43960f35d9fd477b9982b104bf2b2a3aa2ad6b5aef92a6b61111d4fa31a3b747",
-        "deadline brief.notes": "98a55fcd6b658312188b5a05878039c191a4d949101632e40db4c4455bf06fa0",
-        "owner draw": "6b0227dc841c5782c45067d03d47998ada3e5521dce99728195e553d0d3837c4",
-        "effort-medium brief": "e5c969b19e3c043e2564ad5f29e231bff5a98d0e02e7637e11501f920f3734ec",
-        "effort-medium brief.notes": "da3c04f28759d324a63edfc70ac4ab181aa82475cb2907ebaa194c6b653e3587",
-        "effort-low brief": "b91a0ebf2c36e43a8e5239e9cbb3d5d8b4d823db88d9671115c940e21d9ae9bc",
-        "effort-low brief.notes": "9f62ea498e08bc4282e2cf1b796e2594bad0699e8dad30c729203e9fa3dcf278",
+        "facts judgment.clef": "ff3522ac414de53d71c62eb5ca3698aa086bd7e8f5b590ef1fdb0a7d64097097",
+        "facts judgment.inkling": "a7a920d082ad37b4d22119786c77cd998bc79408c3d8593c560c9e6cad987c4e",
+        "wishes brief.notes": "9f8c6cbf4ba4f47ffbe1d4e63b489afeac630c148e1cd3ef0c8e9a2e793bcd45",
+        "deadline brief": "42173fc16a6cf91f742180eee9efd9f4ffeffc27a47e2fba7ae6c03b82646b35",
+        "deadline brief.notes": "6a3e833e6450adb7cb92922440ad46677b493fd2143a908276821832acf96dbf",
+        "owner draw": "e598df21c7b6933594a9a3ff86ae2019e9260cb25282c8f8b2e8728e7ffe22f3",
+        "effort-medium brief": "5535ae284a96fc2a8d93e36dc756734554e2cc14225f4e2578c7afeb3a9dbd22",
+        "effort-medium brief.notes": "84bd1e4316440c65a62f98234c800112291e3b2e51c55ee7078aaf84e531ae9e",
+        "effort-low brief": "cadd8344bbaff36b811ed230d822df173416f7e27e328dcd52a1a2ed7f35a1dd",
+        "effort-low brief.notes": "edf536a7ea35f9874c7b189a712a7ebd9044c7c418d894b8d3af08139e418631",
         // Milestone 7's, as its development pass measured them.
-        "needs brief": "7703bc67838c0ab16294f5957b1f3a0dc284df4987d74c7e8d2c20083f614879",
-        "needs brief.notes": "e2f14d224ae17758768a272dd91ca94d60a8fed827b16c661192927aef13e3ae",
+        "needs brief": "07eeb6ddca25da4bd77cc1b0c4c2cbd9f9b4bf9c3eef8001434f2fe82690f17c",
+        "needs brief.notes": "bf14556afbc7ab5044b5febe6a48ff8ddc110d5f9b53dc954515751268544ec2",
     ]
 
     @Test("unshown goes to the provider only when the draw sent the writer a preference or an avoid, and changes no request of the writer's")
@@ -65,7 +65,7 @@ struct FixesTests {
         }
         let layer = try LocalLayer.omlx(key: "k", log: try temporaryLog("local.jsonl"), models: Self.models(LocalFixes(brief: [.unshown])))
         #expect(layer.fixes == LocalFixes(brief: [.unshown]) && LocalLayer.scripted().fixes == .stock)
-        #expect(Spec.BriefFixWords.unshown == "Only what a page shows can rule an item out: a detail the page doesn't mention is no reason to stop or to keep looking, so go on to the checkout with the item that matches what the page does show.")
+        #expect(Spec.BriefFixWords.unshown == "Only what a page shows can rule an item out: a detail the page doesn't mention is no reason to stop or to keep looking, so go on to the review page with what matches what the page does show.")
     }
 
     @Test("The effort fixes send the writer's thinking effort, medium or low, and nothing else; one effort at most")
@@ -186,13 +186,13 @@ struct FixesTests {
     @Test("The needs (milestone 7): in every register, the health line becomes the needs line and the notes gain their sentence, before the wishes; without it, every register's words are as before")
     func needs() async throws {
         let fixes: Set<BriefFix> = [.needs]
-        for register in Register.builtIn {
+        for register in RegisterTests.registers {
             let stock = Spec.brief(register), notes = Spec.briefNotes(register)
-            #expect(stock.components(separatedBy: Spec.healthLine).count == 2 && notes.components(separatedBy: Spec.briefNotesKeep).count == 2, "\(register.kind)")
-            #expect(Spec.brief(fixes, register: register) == stock.replacingOccurrences(of: Spec.healthLine, with: Spec.BriefFixWords.needs), "\(register.kind)")
+            #expect(stock.components(separatedBy: Spec.healthLine).count == 2 && notes.components(separatedBy: Spec.briefNotesKeep).count == 2, "\(register.testDescription)")
+            #expect(Spec.brief(fixes, register: register) == stock.replacingOccurrences(of: Spec.healthLine, with: Spec.BriefFixWords.needs), "\(register.testDescription)")
             #expect(Spec.briefNotes(fixes, register: register)
-                    == notes.replacingOccurrences(of: Spec.briefNotesKeep, with: Spec.briefNotesKeep + " " + Spec.BriefFixWords.needsNotes), "\(register.kind)")
-            #expect(Spec.brief([], register: register) == stock && Spec.briefNotes([], register: register) == notes, "\(register.kind)")
+                    == notes.replacingOccurrences(of: Spec.briefNotesKeep, with: Spec.briefNotesKeep + " " + Spec.BriefFixWords.needsNotes), "\(register.testDescription)")
+            #expect(Spec.brief([], register: register) == stock && Spec.briefNotes([], register: register) == notes, "\(register.testDescription)")
         }
         #expect(Spec.briefNotes([.needs, .wishes]).contains(Spec.briefNotesKeep + " " + Spec.BriefFixWords.needsNotes + " " + Spec.BriefFixWords.wishes))
         // The request: the fix's words, and the rest stock's.
@@ -231,11 +231,11 @@ struct FixesTests {
 
     @Test("The details (milestone 8, A3's second J1 amendment): its line after what the brief keeps (and the deadline), before the steps, in every register; its examples in no development file; outside chosen; the rest of the request stock's")
     func details() async throws {
-        for register in Register.builtIn {
+        for register in RegisterTests.registers {
             let fixed = Spec.brief([.details], register: register)
-            #expect(fixed.contains(register.brief.keeps + "\n" + Spec.BriefFixWords.details + "\n" + register.brief.steps), "\(register.kind)")
-            #expect(fixed.components(separatedBy: Spec.BriefFixWords.details).count == 2, "\(register.kind)")
-            #expect(fixed.replacingOccurrences(of: Spec.BriefFixWords.details + "\n", with: "") == Spec.brief([], register: register), "\(register.kind)")
+            #expect(fixed.contains(register.brief.keeps + "\n" + Spec.BriefFixWords.details + "\n" + register.brief.steps), "\(register.testDescription)")
+            #expect(fixed.components(separatedBy: Spec.BriefFixWords.details).count == 2, "\(register.testDescription)")
+            #expect(fixed.replacingOccurrences(of: Spec.BriefFixWords.details + "\n", with: "") == Spec.brief([], register: register), "\(register.testDescription)")
             #expect(Spec.briefNotes([.details], register: register) == Spec.briefNotes([], register: register))
         }
         #expect(Spec.brief([.deadline, .details]).contains(Spec.briefItemLine + "\n" + Spec.BriefFixWords.deadline + "\n" + Spec.BriefFixWords.details + "\n- the steps:"))
@@ -269,7 +269,7 @@ struct FixesTests {
         #expect(Spec.draw.contains(Spec.drawExamples) && Spec.draw.contains(Spec.drawOnlyNeeds) && !Spec.DrawFixWords.examples.contains("colour"))
         let fixed = Spec.draw(fixes.draw)
         #expect(fixed.contains(Spec.DrawFixWords.examples) && !fixed.contains(Spec.drawExamples))
-        #expect(fixed.contains("Send a note to the brief only for a need of this ask. " + Spec.DrawFixWords.owner.dropLast() + ";\n- which delivery profile"))
+        #expect(fixed.contains("Send a note to the brief only for a need of this ask. " + Spec.DrawFixWords.owner.dropLast() + ";\n- which profile the review page should use"))
         // Clef's bodies are the same bytes in every process: put back, the fixed body is the stock one.
         let body = String(decoding: try await RequestSkeleton.body(.draw, models: Self.models(fixes)), as: UTF8.self)
         let stock = String(decoding: try await RequestSkeleton.body(.draw), as: UTF8.self)

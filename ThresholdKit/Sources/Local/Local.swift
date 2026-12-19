@@ -112,19 +112,6 @@ extension Standing {
     }
 }
 
-/// Why the task can't go further in a shop: what a "done" judgment found (milestone 4, item 4).
-/// The card gives it from this fixed set, never in a model's words.
-public enum DoneReason: String, Sendable, Codable, CaseIterable {
-    /// The shop doesn't sell the item as the brief asks: another size, colour or material.
-    case notSold
-    /// Nothing in the shop matches the brief: a search with no results.
-    case nothingMatches
-    /// Sold out in the brief's size or colour.
-    case soldOut
-    /// It costs more than the brief's price limit.
-    case overPrice
-}
-
 /// When a judgment is made (decided 2026-12-06): never at every step.
 public enum DecisionPoint: String, Sendable, Codable {
     /// The provider's model ended its turn.
@@ -266,17 +253,9 @@ public protocol Judge: Sendable {
     /// The same, with the day the task runs on (milestone 8, A3's today line), so "tomorrow" in
     /// a brief can be read against the page. A judge that doesn't read it judges as above.
     func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?, today: Date?) async throws -> Judgment
-    /// Why the task can't go further, asked only of a frame judged "done". Nil when the judge
-    /// isn't sure, and the card gives the general reason.
-    func reason(frame: Data, brief: String) async throws -> DoneReason?
-    /// Whether `reason` asks a model (milestone 7, A3): not when the kind offers one reason, so
-    /// there's nothing to choose and nothing is sent. Row 14 counts a frame only for a reason asked.
-    var asksReasons: Bool { get }
 }
 
 extension Judge {
-    public var asksReasons: Bool { true }
-
     public func judge(frame: Data, brief: String, at point: DecisionPoint, holding: Commitment?) async throws -> Judgment {
         try await judge(frame: frame, brief: brief, at: point)
     }
@@ -361,7 +340,7 @@ public struct LocalLayer: Sendable {
     /// `register`'s words (milestone 6 breadth). Or through `wire`, when the run opened it first
     /// (milestone 8, B2: the route's request goes through it before the register is known). Its
     /// drawer gets the run's site as the site book describes it, for `form-asks`.
-    public static func omlx(key: String, log: URL, models: OMLXModels = OMLXModels(), register: Register = .shop, wire: LocalWire? = nil,
+    public static func omlx(key: String, log: URL, models: OMLXModels = OMLXModels(), register: Register = .general, wire: LocalWire? = nil,
                             site: SiteDescriptor? = nil) throws -> LocalLayer {
         let wire = try wire ?? LocalWire(endpoint: models.endpoint, log: log)
         return LocalLayer(mode: .omlx, briefs: OMLXBriefWriter(models: models, key: key, wire: wire, register: register),
@@ -396,14 +375,14 @@ public struct LocalLayer: Sendable {
         }
 
         /// The layer, with oMLX's requests logged to `log` and in `register`'s words. The
-        /// stand-ins draw as `draw` says, and have no words; their judge knows only whether the
-        /// register's kind commits to something. `facts`: the stand-ins' facts layer, a test's
+        /// stand-ins draw as `draw` says, and have no words; their judge reads only whether the
+        /// site commits to something, from the register. `facts`: the stand-ins' facts layer, a test's
         /// (milestone 9, B4), so a scripted run decides facts and the rule acts at the signal; nil,
         /// none. oMLX's layer makes its own from its fixes and ignores it.
-        public func layer(log: URL, draw: ScriptedDrawer.Mode = .words, register: Register = .shop, wire: LocalWire? = nil,
+        public func layer(log: URL, draw: ScriptedDrawer.Mode = .words, register: Register = .general, wire: LocalWire? = nil,
                           site: SiteDescriptor? = nil, facts: FactsLayer? = nil) throws -> LocalLayer {
             switch self {
-            case .scripted: .scripted(judge: ScriptedJudge(commits: register.kind.descriptor?.commits ?? true), drawer: ScriptedDrawer(draw), facts: facts)
+            case .scripted: .scripted(judge: ScriptedJudge(commits: register.commits), drawer: ScriptedDrawer(draw), facts: facts)
             case .omlx(let key, let models): try .omlx(key: key, log: log, models: models, register: register, wire: wire, site: site)
             }
         }

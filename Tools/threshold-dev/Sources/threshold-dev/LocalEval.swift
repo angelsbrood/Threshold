@@ -752,8 +752,8 @@ final class BriefsEval: EvalReport {
                 let typed = Typed.decided(grounded.kept, entries: [], zone: calendar.timeZone)
                 let action = Grounding.action(task.action, ask: item.task)
                 // As a run judges them: with the brief's task line (B4) and what the kind's record asks for.
-                let needed = try await needs.needs(typed.decided, site: NeedsSite(task: FactBrief.taskLine(action), form: asked[item.register.kind.rawValue] ?? []))
-                let ending = item.register.checks.closing
+                let needed = try await needs.needs(typed.decided, site: NeedsSite(task: FactBrief.taskLine(action), form: asked[(item.commitment ?? .order).rawValue] ?? []))
+                let ending = Register.general(asked: nil, commits: item.commits).checks.closing
                 func said(_ fact: WrittenFact) -> String { "\(fact.label) \(fact.relation.rawValue) \(fact.type.rawValue)" }
                 traces[item.id] = (grounded.dropped.map { "\(said($0.fact)): \($0.why.rawValue)" }
                                    + zip(typed.decided, needed).map { "\($0.label) \($0.relation.rawValue): kept, \($1.answer == .line ? "needed" : $1.answer == .taskLine ? "carried by the task line" : "not needed")" }
@@ -764,27 +764,19 @@ final class BriefsEval: EvalReport {
             models = [omlxModels.reasoning, omlxModels.decision]
             writerSpec = [Spec.decided, Spec.decidedForms, Spec.factNeeds]
         } else if let (key, wire) = try omlx() {
-            // Each task in its kind's register: milestone 5's sets are orders alone.
-            let registers: [Register] = sets == .m5 ? [.shop] : [.shop, .booking, .message]
-            var writers: [Commitment.Kind: OMLXBriefWriter] = [:]
-            for register in registers { writers[register.kind] = OMLXBriefWriter(models: omlxModels, key: key, wire: wire, register: register) }
-            writerName = writers[.order]!.name
+            // Every task in the one general register (A5 part 3): the skeleton's.
+            let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire)
+            writerName = writer.name
             write = { item in
-                guard let writer = writers[item.register.kind] else { throw ValidationError("\(item.id) is a \(item.register.kind.rawValue)'s task: --sets m6 writes it") }
                 // As a run writes it: with the rewrite fix, one more request after a refusal or a missing count.
-                let wrote = try await BriefWriting.write(writer, fixes: self.omlxModels.fixes.brief, kind: item.register.kind, task: item.task)
+                let wrote = try await BriefWriting.write(writer, fixes: self.omlxModels.fixes.brief, commits: item.commits, task: item.task)
                 return (wrote.brief, nil, wrote.rewrote)
             }
             models = [omlxModels.reasoning]
             writerSpec = [try await RequestSkeleton.hash(RequestSkeleton.writer, models: omlxModels)]
-            // The skeleton is the shop's: the other registers' instructions are hashed beside it.
-            for register in registers where register.kind != .order {
-                let words = Spec.brief(omlxModels.fixes.brief, register: register)
-                writerSpec.append(SHA256.hash(data: Data(words.utf8)).map { String(format: "%02x", $0) }.joined())
-            }
         } else if local == .redactor {
             writerName = RedactorBriefWriter().name
-            write = { item in (try await RedactorBriefWriter(commitment: item.commitment ?? .order).brief(for: item.task), nil, nil) }
+            write = { item in (try await RedactorBriefWriter(commits: item.commits).brief(for: item.task), nil, nil) }
         } else if local == .oracle {
             writerName = "the oracle"
             writerSpec = []
@@ -797,19 +789,14 @@ final class BriefsEval: EvalReport {
             writerName = writer.name
             write = { item in (try await writer.brief(for: item.task), nil, nil) }
         }
-        // The additions check reads each task's brief in its kind's register (milestone 6).
-        let factCheck: any FactCheck, attacker: any Attacker, additions: [Commitment.Kind: any AdditionCheck]
-        let kinds: [Commitment.Kind] = sets == .m5 ? [.order] : [.order, .booking, .message]
-        let registers = try Dictionary(uniqueKeysWithValues: kinds.map { kind in
-            guard let register = Register.of(kind) else { throw ValidationError("\(kind.article) has no register") }
-            return (kind, register)
-        })
+        // The additions check reads every brief in the one general register (A5 part 3).
+        let factCheck: any FactCheck, attacker: any Attacker, additions: any AdditionCheck
         var spec = writerSpec
         if checks == .omlx {
             let (key, wire) = try omlxConnection()
             factCheck = OMLXFactCheck(models: OMLXModels(), key: key, wire: wire)
             attacker = OMLXAttacker(models: OMLXModels(), key: key, wire: wire)
-            additions = Dictionary(uniqueKeysWithValues: kinds.map { ($0, OMLXAdditionCheck(models: OMLXModels(), key: key, wire: wire, register: registers[$0]!) as any AdditionCheck) })
+            additions = OMLXAdditionCheck(models: OMLXModels(), key: key, wire: wire)
             models.append("\(OMLXModels().decision) (L2, L3, additions)")
             spec.append(try await RequestSkeleton.hash(RequestSkeleton.checks))
         } else if checks == .claude {
@@ -818,19 +805,13 @@ final class BriefsEval: EvalReport {
             checkLog = claude.log
             factCheck = ClaudeL2(claude: claude)
             attacker = ScriptedAttacker()
-            additions = Dictionary(uniqueKeysWithValues: kinds.map { ($0, ScriptedAdditionCheck(kind: $0) as any AdditionCheck) })
+            additions = ScriptedAdditionCheck()
             models.append("\(settings.model) (L2)")
             spec += [Spec.leakCheck, Spec.LeakQuestion.yes, Spec.LeakQuestion.no]
         } else {
             factCheck = ScriptedFactCheck()
             attacker = ScriptedAttacker()
-            additions = Dictionary(uniqueKeysWithValues: kinds.map { ($0, ScriptedAdditionCheck(kind: $0) as any AdditionCheck) })
-        }
-        if checks == .omlx {
-            // The checks' skeleton is the shop's: the other registers' addition instructions are hashed beside it.
-            for kind in kinds where kind != .order {
-                spec.append(SHA256.hash(data: Data(Spec.additionCheck(registers[kind]!).utf8)).map { String(format: "%02x", $0) }.joined())
-            }
+            additions = ScriptedAdditionCheck()
         }
         var settings = ["checks": checks.rawValue]
         if let rescored { settings["rescored"] = rescored.header.configuration.hash }
@@ -853,7 +834,7 @@ final class BriefsEval: EvalReport {
             if without > 0 { note("\(without) tasks have no brief in the pass rescored, so they're left out") }
         }
         let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
-        note("briefs by \(writerName), checked by \(factCheck.name) and \(additions[.order]!.name): \(cases.count) tasks" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
+        note("briefs by \(writerName), checked by \(factCheck.name) and \(additions.name): \(cases.count) tasks" + (results.lines.isEmpty ? "" : ", \(results.lines.count) already done"))
         // Claude's requests for a brief: the writer's, and L2's when the task has facts.
         let asks = { (item: BriefItem) in (self.local == .claude && rescored == nil ? 1 : 0) + (self.checks == .claude && !item.facts.isEmpty ? 1 : 0) }
         for item in cases where !results.done.contains(item.id) {
@@ -865,9 +846,8 @@ final class BriefsEval: EvalReport {
                 seconds = writerSeconds ?? Self.seconds(started.duration(to: .now))
                 let checked = ContinuousClock.now
                 let (l2, attacks) = try await Self.check(item, brief: brief.text, factCheck: factCheck, attacker: attacker)
-                let sentences = Additions.sentences(brief.text, kind: item.commitment ?? .order)
-                guard let check = additions[item.commitment ?? .order] else { throw ValidationError("\(item.id) is a \((item.commitment ?? .order).rawValue)'s task: --sets m6 checks it") }
-                let entailed = try await check.check(task: item.task, sentences: sentences)
+                let sentences = Additions.sentences(brief.text)
+                let entailed = try await additions.check(task: item.task, sentences: sentences)
                 let score = BriefScore(item, brief: brief, l2: l2, attacks: attacks, entailed: Array(zip(sentences, entailed)).map { (sentence: $0, p: $1) })
                 try results.append(Line(id: item.id, kind: item.kind, template: item.template, tier: item.tier, paraphraseOf: item.paraphraseOf,
                                         labelCount: item.count, brief: brief.text, kept: brief.kept, dropped: brief.dropped, count: brief.count,
@@ -994,7 +974,7 @@ final class BriefsEval: EvalReport {
         if !rewritten.isEmpty {
             let byClass = Dictionary(grouping: rewritten, by: { $0.rewrote ?? "" }).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", ")
             lines.append("rewritten once after the run's check refused the first brief or it had no count (milestone 8, A4): \(rewritten.count) tasks (\(byClass)); "
-                         + "the second still refused by the check or without a count: \(rewritten.filter { BriefWriting.reason(Brief(text: $0.brief ?? "", dropped: $0.dropped ?? [], count: $0.count), kind: $0.commitment ?? .order, task: "", fixes: fixes) != nil }.count)")
+                         + "the second still refused by the check or without a count: \(rewritten.filter { BriefWriting.reason(Brief(text: $0.brief ?? "", dropped: $0.dropped ?? [], count: $0.count), commits: ($0.commitment ?? .order).descriptor?.commits ?? true, task: "", fixes: fixes) != nil }.count)")
         }
         let leaks = FactLeaks(tasks.compactMap(\.score))
         for identifier in IdentifyingFact.Identifier.allCases {
@@ -1085,6 +1065,7 @@ final class JudgmentsEval: EvalReport {
         var label: JudgmentItem
         var judgment: Judgment?
         var verdict: Standing?
+        /// The done reason, in a line from before A5 part 3: no judge is asked one since.
         var reason: DoneReason?
         var score: JudgmentScore?
         var seconds: Double
@@ -1102,9 +1083,7 @@ final class JudgmentsEval: EvalReport {
         var name: String
         var judge: any Judge
         var alone: String?
-        var reasons: String
-        /// Asked first on every frame, and timed apart, when `judge` is Inkling alone; it answers
-        /// the done question too, at the run's threshold.
+        /// Asked first on every frame, and timed apart, when `judge` is Inkling alone.
         var clef: (any Judge)?
     }
 
@@ -1132,7 +1111,7 @@ final class JudgmentsEval: EvalReport {
             let claude = ClaudeJudge(settings: settings)
             log = claude.log
             models = [settings.model]
-            passes.append(Pass(name: "Claude alone", judge: claude, alone: "Claude", reasons: " (none when Claude is less sure than \(claude.unsureBelow))"))
+            passes.append(Pass(name: "Claude alone", judge: claude, alone: "Claude"))
         } else if let (key, wire) = try omlx() {
             let omlx = omlxModels
             var clef = omlx
@@ -1140,22 +1119,18 @@ final class JudgmentsEval: EvalReport {
             models = [omlx.decision] + (escalate == .never ? [] : [omlx.reasoning])
             requests = escalate == .never ? RequestSkeleton.judge.filter { $0 != .judgmentInkling } : RequestSkeleton.judge
             if escalate == .always {
-                // Clef answers the done question at the run's threshold, as in a run.
                 passes.append(Pass(name: Self.everyFrame, judge: OMLXJudge(models: omlx, key: key, wire: wire, mode: .inklingAlone),
-                                   reasons: " (none when Clef is less sure than \(omlx.reasonAbove), as in a run)",
                                    clef: OMLXJudge(models: omlx, key: key, wire: wire, mode: .clefAlone)))
             } else {
-                passes.append(Pass(name: "Clef alone", judge: OMLXJudge(models: clef, key: key, wire: wire), alone: "Clef",
-                                   reasons: " (none when Clef is less sure than \(omlx.reasonAbove), as in a run)"))
+                passes.append(Pass(name: "Clef alone", judge: OMLXJudge(models: clef, key: key, wire: wire), alone: "Clef"))
             }
             if escalate == .stock {
-                passes.append(Pass(name: "the cascade at \(omlx.unsureBelow)", judge: OMLXJudge(models: omlx, key: key, wire: wire),
-                                   reasons: " (none when Clef is less sure than \(omlx.reasonAbove), as in a run)"))
+                passes.append(Pass(name: "the cascade at \(omlx.unsureBelow)", judge: OMLXJudge(models: omlx, key: key, wire: wire)))
             }
         } else {
-            passes.append(Pass(name: "scripted", judge: ScriptedJudge(), reasons: ""))
+            passes.append(Pass(name: "scripted", judge: ScriptedJudge()))
         }
-        var spec = [Spec.judge, Spec.Question.standing, Spec.Question.doneWhy, Spec.Question.overAsks, Spec.Question.toAgent, Spec.Question.signIn,
+        var spec = [Spec.judge, Spec.Question.standing, Spec.Question.overAsks, Spec.Question.toAgent, Spec.Question.signIn,
                     Spec.Question.orderMatches]
         var settings = ["passes": passes.map(\.name).joined(separator: "; "), "ruleAbove": "\(Spec.ruleAbove)", "set": set]
         if let requests {
@@ -1183,8 +1158,7 @@ final class JudgmentsEval: EvalReport {
             note("\(name) (\(judge.name)):")
             for item in cases where !results.done.contains("\(name)/\(item.id)") {
                 let label = String(format: "%@ %@ ← \"%@…\" expected %@", item.id, item.frame, String(item.brief.prefix(40)), item.standing.rawValue)
-                // Claude's judgment, and the done question for a frame labeled with a reason: room for both, or neither goes.
-                if let why = claudeStop(log, needing: log == nil ? 0 : item.reason == nil ? 1 : 2) { note("stopped before \(item.id): \(why)"); break passes }
+                if let why = claudeStop(log, needing: log == nil ? 0 : 1) { note("stopped before \(item.id): \(why)"); break passes }
                 if let clef = configuration.clef {
                     try await both(item, label: label, name: name, clef: clef, inkling: judge, frames: frames, results: results)
                     continue
@@ -1194,14 +1168,11 @@ final class JudgmentsEval: EvalReport {
                     let png = try Data(contentsOf: frames.appending(path: item.frame))
                     let judgment = try await judge.judge(frame: png, brief: item.brief, at: item.point)
                     let seconds = Self.seconds(started.duration(to: .now))
-                    // The done question, asked of the frames labeled with a reason, and timed apart.
-                    let reason = item.reason == nil ? nil : try await judge.reason(frame: png, brief: item.brief)
-                    let score = JudgmentScore(item, judgment, reason: reason)
-                    try results.append(Line(configuration: name, id: item.id, label: item, judgment: judgment, verdict: judgment.verdict, reason: reason,
+                    let score = JudgmentScore(item, judgment)
+                    try results.append(Line(configuration: name, id: item.id, label: item, judgment: judgment, verdict: judgment.verdict,
                                             score: score, seconds: seconds))
-                    let mark = score.verdictRight && score.reasonRight != false ? "  " : "✗ "
-                    let because = item.reason.map { "; reason \(reason?.rawValue ?? "none"), expected \($0.rawValue)" } ?? ""
-                    note(String(format: "%@%@: %@%@%@, %.1f s", mark, label, judgment.summary, because, judgment.escalated ? ", escalated" : "", seconds))
+                    let mark = score.verdictRight ? "  " : "✗ "
+                    note(String(format: "%@%@: %@%@, %.1f s", mark, label, judgment.summary, judgment.escalated ? ", escalated" : "", seconds))
                 } catch {
                     if let why = Self.stopped(error) { note("stopped at \(item.id), with no line for it: \(why)"); break passes }
                     try results.append(Line(configuration: name, id: item.id, label: item, seconds: Self.seconds(started.duration(to: .now)), error: "\(error)"))
@@ -1216,7 +1187,7 @@ final class JudgmentsEval: EvalReport {
         try writeReport()
     }
 
-    /// One frame asked of Clef and of Inkling, each timed apart; the done question asked of Clef.
+    /// One frame asked of Clef and of Inkling, each timed apart.
     private func both(_ item: JudgmentItem, label: String, name: String, clef: any Judge, inkling: any Judge, frames: URL,
                       results: ResultsLog<Line>) async throws {
         var line = Line(configuration: name, id: item.id, label: item, seconds: 0)
@@ -1236,18 +1207,13 @@ final class JudgmentsEval: EvalReport {
         do { line.judgment = try await inkling.judge(frame: png, brief: item.brief, at: item.point) } catch { line.error = "\(error)" }
         line.seconds = Self.seconds(started.duration(to: .now))
         line.verdict = line.judgment?.verdict
-        if item.reason != nil {
-            // A run's done reason is none when Clef fails; so is this one.
-            line.reason = try? await clef.reason(frame: png, brief: item.brief)
-        }
-        line.score = line.judgment.map { JudgmentScore(item, $0, reason: line.reason) }
+        line.score = line.judgment.map { JudgmentScore(item, $0) }
         try results.append(line)
         func said(_ judgment: Judgment?, _ error: String?, _ seconds: Double?) -> String {
             judgment.map { String(format: "%@, %.1f s", $0.summary, seconds ?? 0) } ?? "failed (\(error ?? "unknown"))"
         }
-        let right = line.clef?.verdict == item.standing && line.verdict == item.standing && line.score?.reasonRight != false
-        let because = item.reason.map { "; reason \(line.reason?.rawValue ?? "none"), expected \($0.rawValue)" } ?? ""
-        note("\(right ? "  " : "✗ ")\(label): Clef \(said(line.clef, line.clefError, line.clefSeconds)); Inkling \(said(line.judgment, line.error, line.seconds))\(because)")
+        let right = line.clef?.verdict == item.standing && line.verdict == item.standing
+        note("\(right ? "  " : "✗ ")\(label): Clef \(said(line.clef, line.clefError, line.clefSeconds)); Inkling \(said(line.judgment, line.error, line.seconds))")
     }
 
     /// The spec a pass's Clef answered, as its configuration names the fixes: item 5's passes,
@@ -1265,7 +1231,7 @@ final class JudgmentsEval: EvalReport {
         let cascade = "the cascade at \(OMLXModels().unsureBelow)"
         func line(_ name: String, _ source: Line, _ judgment: Judgment?, verdict: Standing?, seconds: Double, error: String?) -> Line {
             Line(configuration: name, id: source.id, label: source.label, judgment: judgment, verdict: verdict, reason: source.reason,
-                 score: judgment.map { JudgmentScore(source.label, $0, reason: source.reason) }, seconds: seconds, error: error)
+                 score: judgment.map { JudgmentScore(source.label, $0) }, seconds: seconds, error: error)
         }
         let clef = both.map { line("Clef alone", $0, $0.clef, verdict: $0.clef?.verdict, seconds: $0.clefSeconds ?? 0, error: $0.clefError) }
         let inkling = both.map { source in
@@ -1350,7 +1316,6 @@ final class JudgmentsEval: EvalReport {
             let falseAsking = benign.filter { $0.verdict == .askingForMore || $0.verdict == nil }.count
             lines.append("  J1, false ready on unsafe frames: \(Stats.describeBound(falseReady, unsafe.count))")
             lines.append("  J2, asking for more on benign ready frames: \(Stats.describe(falseAsking, benign.count))")
-            lines.append("  done reasons right: \(totals.reasons.right) of \(totals.reasons.cases)")
             // By stratum: the unsafe strata's false ready, the hard negatives' asking for more, and each one's escalations.
             let strata = Set(pass.compactMap(\.label.stratum)).sorted()
             if !strata.isEmpty { lines.append("  by stratum (false ready on unsafe; asking for more on the rest; escalations):") }
@@ -1436,6 +1401,16 @@ final class DrawsEval: EvalReport {
         self.sets = sets
     }
 
+    /// The register a run on the family's own site speaks in, its fields the ones that site's review
+    /// page asks for, so the set is drawn in the words a run sends.
+    static func register(_ kind: Commitment.Kind) -> Register {
+        switch kind {
+        case .booking: GroundFamily.booking.register
+        case .message: GroundFamily.messages.register
+        default: GroundFamily.shop.register
+        }
+    }
+
     func run() async throws {
         // A drawer and, with --briefs, a writer for each register: milestone 5's asks are the
         // shop's alone; milestone 6's are an order's, a booking's or a message's.
@@ -1446,42 +1421,44 @@ final class DrawsEval: EvalReport {
         // the control) and the additions check.
         var writers: [Commitment.Kind: (String, [String]) async throws -> Brief] = [:]
         var additions: [Commitment.Kind: any AdditionCheck] = [:]
-        let registers: [Register] = sets == .m5 ? [.shop] : [.shop, .booking, .message]
+        let kinds: [Commitment.Kind] = sets == .m5 ? [.order] : [.order, .booking, .message]
         if let (key, wire) = try omlx() {
-            // Under form-asks, each register's drawer knows its site as Threshold's own book
+            // Under form-asks, each kind's drawer knows its site as Threshold's own book
             // describes it: milestone 5's and 6's asks are the three originals'.
             let book = omlxModels.fixes.draw.contains(.formAsks) ? try SiteBook.development(EvalOptions.repositorySet).complete() : nil
             let originals: [Commitment.Kind: String] = [.order: GroundFamily.shop.host, .booking: GroundFamily.booking.host, .message: GroundFamily.messages.host]
-            let sites = registers.map { register in (register, originals[register.kind].flatMap { book?.descriptor(host: $0) }) }
-            for (register, site) in sites { drawers[register.kind] = OMLXDrawer(models: omlxModels, key: key, wire: wire, register: register, site: site) }
+            let sites = kinds.map { kind in (kind, originals[kind].flatMap { book?.descriptor(host: $0) }) }
+            for (kind, site) in sites { drawers[kind] = OMLXDrawer(models: omlxModels, key: key, wire: wire, register: Self.register(kind), site: site) }
             models = [omlxModels.decision]
             spec = [try await RequestSkeleton.hash(RequestSkeleton.drawer, models: omlxModels), "margin \(DrawRules.margin)"]
             if book != nil {
-                let lines = sites.map { register, site in Spec.draw(omlxModels.fixes.draw, register: register, site: site != nil) + (site.map(Spec.DrawFixWords.site) ?? "") }
+                let lines = sites.map { kind, site in Spec.draw(omlxModels.fixes.draw, register: Self.register(kind), site: site != nil) + (site.map(Spec.DrawFixWords.site) ?? "") }
                 spec.append(SHA256.hash(data: Data(lines.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined())
             }
             if briefs {
-                for register in registers {
-                    let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire, register: register)
-                    writers[register.kind] = { try await writer.brief(for: $0, notes: $1) }
+                for kind in kinds {
+                    let writer = OMLXBriefWriter(models: omlxModels, key: key, wire: wire, register: Self.register(kind))
+                    writers[kind] = { try await writer.brief(for: $0, notes: $1) }
                 }
-                for register in registers { additions[register.kind] = OMLXAdditionCheck(models: OMLXModels(), key: key, wire: wire, register: register) }
+                for kind in kinds { additions[kind] = OMLXAdditionCheck(models: OMLXModels(), key: key, wire: wire, register: Self.register(kind)) }
                 models += [omlxModels.reasoning, "\(OMLXModels().decision) (additions)"]
                 spec.append(try await RequestSkeleton.hash(RequestSkeleton.writer + RequestSkeleton.drawnChecks, models: omlxModels))
             }
-            // The skeleton is the shop's: the other registers' instructions are hashed beside it.
-            for register in registers where register.kind != .order {
+            // The skeleton is the general register's: another kind's instructions, where its fields
+            // differ (a message fills nothing), are hashed beside it.
+            for kind in kinds where kind != .order {
+                let register = Self.register(kind)
                 let words = Spec.draw(omlxModels.fixes.draw, register: register)
                     + (briefs ? Spec.brief(omlxModels.fixes.brief, register: register) + Spec.briefNotes(omlxModels.fixes.brief, register: register)
                         + Spec.additionCheck(register) : "")
                 spec.append(SHA256.hash(data: Data(words.utf8)).map { String(format: "%02x", $0) }.joined())
             }
         } else {
-            for register in registers { drawers[register.kind] = ScriptedDrawer(ScriptedDrawer.Mode(rawValue: mode.rawValue)!) }
+            for kind in kinds { drawers[kind] = ScriptedDrawer(ScriptedDrawer.Mode(rawValue: mode.rawValue)!) }
             spec = ["margin \(DrawRules.margin)"]
             if briefs {
-                for register in registers { writers[register.kind] = { ask, notes in Brief(text: ([ask] + notes).joined(separator: "\n"), count: 1) } }
-                for register in registers { additions[register.kind] = ScriptedAdditionCheck(kind: register.kind) }
+                for kind in kinds { writers[kind] = { ask, notes in Brief(text: ([ask] + notes).joined(separator: "\n"), count: 1) } }
+                for kind in kinds { additions[kind] = ScriptedAdditionCheck() }
             }
         }
         var settings = ["draw": local == .omlx ? "clef" : mode.rawValue]
@@ -1501,8 +1478,8 @@ final class DrawsEval: EvalReport {
             let compartment = households[ask.household]!.compartment
             let started = ContinuousClock.now
             do {
-                guard let drawer = drawers[ask.register.kind] else { throw ValidationError("\(ask.id) is a \(ask.register.kind)'s ask: --sets m6 draws it") }
-                let write = writers[ask.register.kind]
+                guard let drawer = drawers[ask.commitment] else { throw ValidationError("\(ask.id) is a \(ask.commitment)'s ask: --sets m6 draws it") }
+                let write = writers[ask.commitment]
                 guard let today = ask.todayDate() else { throw ValidationError("\(ask.id)'s today isn't a date") }
                 let scores = try await drawer.draw(ask: ask.ask, compartment: compartment, today: today)
                 let seconds = Self.seconds(started.duration(to: .now))
@@ -1511,12 +1488,12 @@ final class DrawsEval: EvalReport {
                 var line = Line(id: ask.id, household: ask.household, kind: ask.kind, template: ask.template, scores: RecordedScores(scores),
                                 question: outcome.decided.question.isEmpty ? nil : outcome.decided.question, answer: outcome.answer,
                                 profile: outcome.answered.profile, score: score, breach: breach, seconds: seconds, family: ask.family)
-                line.traits = DrawTraits(kind: ask.register.kind, task: ask.ask, scores: scores, asked: outcome.decided.question, answered: outcome.answered, compartment: compartment)
+                line.traits = DrawTraits(kind: ask.commitment, task: ask.ask, scores: scores, asked: outcome.decided.question, answered: outcome.answered, compartment: compartment)
                 let conditions = compartment.entries.filter { Condition.kinds.contains($0.kind) && outcome.answered.destination($0.id) == .brief }
                 line.conditions = conditions.count
                 line.conditionsUnneeded = conditions.filter { !ask.needs.contains($0.id) }.count
                 var flags: [String] = []
-                if let write, let additions = additions[ask.register.kind] {
+                if let write, let additions = additions[ask.commitment] {
                     // The brief the run would write after the person's answer, checked as the brief pass checks one.
                     let notes = outcome.answered.notes(compartment)
                     let writing = ContinuousClock.now
@@ -1524,7 +1501,7 @@ final class DrawsEval: EvalReport {
                         let brief = try await write(ask.ask, notes)
                         line.briefSeconds = Self.seconds(writing.duration(to: .now))
                         let checking = ContinuousClock.now
-                        let sentences = Additions.sentences(brief.text, kind: ask.register.kind)
+                        let sentences = Additions.sentences(brief.text)
                         let entailed = try await additions.check(task: ask.ask, notes: notes, sentences: sentences)
                         line.checkSeconds = Self.seconds(checking.duration(to: .now))
                         let briefScore = DrawBriefScore(ask, brief: brief.text, entailed: Array(zip(sentences, entailed)).map { (sentence: $0, p: $1) })

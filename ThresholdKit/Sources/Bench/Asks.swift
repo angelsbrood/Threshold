@@ -1,3 +1,4 @@
+import Fields
 import Foundation
 import Household
 import Local
@@ -74,13 +75,22 @@ public struct AskItem: SetItem, Equatable {
         self.expects = expects
     }
 
-    /// The register the ask's draw and brief speak in.
-    public var register: Register {
+    /// What the ask's frozen family commits to: a booking, a message or an order.
+    public var commitment: Commitment.Kind {
         switch family {
         case "book": .booking
         case "talk": .message
-        default: .shop
+        default: .order
         }
+    }
+
+    /// The register the ask's draw and brief speak in: the one general register, its fields the
+    /// ones its kind fills (A5 part 3), so a message's fills nothing and has no last mile.
+    public var register: Register { Self.register(commitment) }
+
+    /// The general register for a frozen family of `kind`.
+    public static func register(_ kind: Commitment.Kind) -> Register {
+        Register.general(asked: kind.descriptor.map { $0.fills.sorted() }, commits: kind.descriptor?.commits ?? true)
     }
 
     /// The `never` phrases the brief holds that the ask doesn't carry.
