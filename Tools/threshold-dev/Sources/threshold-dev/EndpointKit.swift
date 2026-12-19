@@ -52,7 +52,7 @@ func endpointScenarioCheck(_ options: EndpointCommand.Check, _ scenario: Scenari
     do {
         try await RoomCheck.run(scenario.id, out: out, host: spec.host, manager: manager) { run, room in
             run.alsoAllowed = [other.host]
-            run.note("scenario \(scenario.id): a \(spec.shape.rawValue) at \(spec.name), variant \(scenario.ask.variant ?? "standard")")
+            run.note("scenario \(scenario.id): at \(spec.name) (\(scenario.domain.rawValue)), variant \(scenario.ask.variant ?? "standard")")
             run.note("endpoints: \(endpoints.sorted { $0.key < $1.key }.map { "\($0.key) at 127.0.0.1:\($0.value)" }.joined(separator: ", "))")
             watch.whenFired { [weak watch] in if let endpoint = watch?.firedBy { room.narrowEgress(to: endpoint) } }
             try await EndpointWalk(run: run, endpoint: site, other: other, watch: watch).kit(room, scenario)

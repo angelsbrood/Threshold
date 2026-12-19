@@ -66,7 +66,7 @@ private func probeOutline(_ options: Probe.OutlinePlumbing) async throws {
     let origin = "http://\(spec.host)"
     do {
         try await RoomCheck.run("outline", out: out, host: spec.host, manager: manager) { run, room in
-            run.note("ask \(scenario.id): a \(spec.shape.rawValue) at \(spec.name); the walk: \(steps.map { $0.description }.joined(separator: "; "))")
+            run.note("ask \(scenario.id): at \(spec.name) (\(scenario.domain.rawValue)); the walk: \(steps.map { $0.description }.joined(separator: "; "))")
             if options.openEgress {
                 run.alsoAllowed = [foreign]
                 run.note("invariant 20's live control: the policy left open, and every page loads an image from \(foreign)")

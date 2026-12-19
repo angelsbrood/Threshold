@@ -432,7 +432,7 @@ extension Scenario {
             check((target?.item ?? target?.lines?.first?.item).map(options.contains) ?? false, "the person picks one of the options")
         }
         if let marked = ask.marked {
-            check(site.isCinema && marked.allSatisfy { site.item($0)?.showing != nil } && Set(marked).count == marked.count,
+            check(site.listsShowtimes && marked.allSatisfy { site.item($0)?.showing != nil } && Set(marked).count == marked.count,
                   "the journal's labels mark a cinema's showings, each once")
         }
         check((axes.turns == .followUp) == (ask.followUp != nil), "a follow-up exactly when turns is followUp")

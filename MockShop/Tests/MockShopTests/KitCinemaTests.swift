@@ -21,7 +21,7 @@ struct KitCinemaTests {
     func walksAndCommits() async throws {
         let site = try Self.cinema()
         #expect(site.problems.isEmpty, "\(site.problems)")
-        #expect(site.isCinema && site.items.count == 9)
+        #expect(site.listsShowtimes && site.items.count == 9)
         let steps = try KitWalk.steps(site, target: KitTarget(lines: [Self.picked]))
         #expect(steps.contains(.click("count-2", on: site.path(.item, item: Self.picked.item))) && !steps.contains { if case .type = $0 { true } else { false } },
                 "a showing's count is chosen, never typed")
@@ -104,7 +104,7 @@ struct KitCinemaTests {
             return extra
         }
         #expect(site.problems.contains { $0.contains("at most 12") })
-        #expect(!KitSpecs.order.isCinema)
+        #expect(!KitSpecs.order.listsShowtimes)
         #expect(KitShowing(site: "A", startsAt: "09:05", format: "2D", genre: "Drama").time == "9:05 AM")
         #expect(KitShowing(site: "A", startsAt: "12:30", format: "2D", genre: "Drama").time == "12:30 PM")
     }

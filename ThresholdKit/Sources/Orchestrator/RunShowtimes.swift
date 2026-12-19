@@ -54,7 +54,7 @@ final class RunShowtimes {
     /// order: nil unless each option is a link to one of its showings.
     static func rows(_ choice: OutlineHandlers.Choice, site: KitSite) -> [ChoiceOption]? {
         let spec = site.spec
-        guard choice.kind == .choice, spec.isCinema, choice.targets.count == choice.options.count, choice.options.count >= 2 else { return nil }
+        guard choice.kind == .choice, spec.listsShowtimes, choice.targets.count == choice.options.count, choice.options.count >= 2 else { return nil }
         let rows = choice.targets.map { target -> ChoiceOption? in
             guard let target, let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }) else { return nil }
             return ShowtimeRows.row(item, host: spec.host, calendar: site.calendar)
@@ -68,7 +68,7 @@ final class RunShowtimes {
     /// advisories. Nil for a choice that isn't a link to one of its showings.
     static func decided(_ choice: OutlineHandlers.Choice, _ index: Int, site: KitSite) -> String? {
         let spec = site.spec
-        guard choice.kind == .choice, spec.isCinema, choice.targets.indices.contains(index), let target = choice.targets[index],
+        guard choice.kind == .choice, spec.listsShowtimes, choice.targets.indices.contains(index), let target = choice.targets[index],
               let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }), let showing = item.showing else { return nil }
         return "\(item.name), tonight at \(showing.time), \(showing.site), \(showing.format)"
     }
@@ -277,7 +277,7 @@ extension RunShowtimes {
         if let phone = showtimes.chooser as? ScriptedPhoneChooser, phone.byExpectations > 0 {
             run.note("\(phone.byExpectations) of the phone's picks were the stand-in's, the first row the scenario's expectations hold: a development run's aid for the person, never the product's pick")
         }
-        guard showtimes.site.spec.isCinema else { return }
+        guard showtimes.site.spec.listsShowtimes else { return }
         let rows = showtimes.asked.first?.count ?? 0
         run.check(showtimes.asked.count == 1 && (2...LinkWire.ChoiceAsk.most).contains(rows),
                   "the showtimes went to the phone once, as \(rows) rows (frames 72–73), each typed from the cinema's own records by its link: "

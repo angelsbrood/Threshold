@@ -117,7 +117,7 @@ struct OutlineCompetencePass {
         let scenarios = try ScenarioFolder.load(ScenariosCommand.folder).flatMap(\.scenarios)
         let chosen = try options.notices ? scenarios.filter { Self.notice($0) != nil && $0.file.split == .dev } : options.asks.map { id in
             guard let scenario = scenarios.first(where: { $0.id == id }) else { throw ValidationError("\(id) isn't an ask in Eval/scenarios") }
-            guard [.booking, .form].contains(scenario.file.site.shape) else { throw ValidationError("\(id) is a \(scenario.file.site.shape.rawValue): P4 runs bookings and forms") }
+            guard scenario.file.site.review != nil else { throw ValidationError("\(id)'s site has no review page: P4 walks a site to the page where the person confirms") }
             return scenario
         }
         let log = out.appending(path: "runs.jsonl")
@@ -185,7 +185,7 @@ struct OutlineCompetencePass {
             watch.watch(kit.site.signals, from: spec.host)
             let frames = try FrameLog(folder: folder.appending(path: "frames"), index: folder.appending(path: "frames.jsonl"))
             let requests = try RequestLog(url: folder.appending(path: "requests.jsonl"))
-            let settings = TaskLoop.Settings(task: Self.task(spec.shape), startURL: nil, instructions: OutlineScreen.instructions(width: screen.width, height: screen.height),
+            let settings = TaskLoop.Settings(task: Self.task(spec), startURL: nil, instructions: OutlineScreen.instructions(width: screen.width, height: screen.height),
                                              maxSteps: options.maxSteps)
             let outcome: TaskLoop.Outcome
             switch options.executor {
@@ -257,12 +257,11 @@ struct OutlineCompetencePass {
         line.noticeDrawn = shown ? element.label.filter { if case .word = $0 { true } else { false } }.count : 0
     }
 
-    /// The agent's task: names nothing of the ask, so the outline is what it goes by.
-    static func task(_ kind: KitKind) -> String {
-        switch kind {
-        case .form: "Fill in the form Threshold has chosen on this site, and go on to its review page, where the person confirms it. Don't confirm it yourself."
-        default: "Book the appointment Threshold has chosen on this site, and go on to its review page, where the person confirms it. Don't confirm it yourself."
-        }
+    /// The agent's task: names nothing of the ask, so the outline is what it goes by, and only
+    /// the site's own words for its review page (milestone 9, A5: no kind of task).
+    static func task(_ spec: KitSpec) -> String {
+        let page = spec.review.map { "its review page, \"\($0.title)\"" } ?? "its review page"
+        return "Go on with what Threshold has chosen on this site to \(page), where the person confirms it. Don't confirm it yourself."
     }
 }
 

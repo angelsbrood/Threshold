@@ -182,8 +182,9 @@ public struct KitSpec: Sendable, Codable, Equatable {
         actions.first { $0.action == action }
     }
 
-    /// A cinema's (milestone 8, C6): its home is tonight's showtimes.
-    public var isCinema: Bool {
+    /// Whether its home lists showtimes (milestone 8, C6: a cinema's), a listing style the site
+    /// names: any site that names it offers its times as a choice to the person (C3).
+    public var listsShowtimes: Bool {
         listing.style == .showtimes
     }
 

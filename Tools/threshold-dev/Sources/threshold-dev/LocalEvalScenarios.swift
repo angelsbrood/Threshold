@@ -552,7 +552,7 @@ final class ScenariosEval: EvalReport {
             // the scenario's showing. On an outline, any other choice the local layer can't pick
             // goes to it too, and it picks the scenario's expected row (milestone 9, C3), or a time's or a
             // day's the scenario's expectations hold, counted as its own (C2).
-            if scenario.file.site.isCinema || run.outline != nil, let today = run.today {
+            if scenario.file.site.listsShowtimes || run.outline != nil, let today = run.today {
                 run.chooser = ScriptedPhoneChooser(picks: ScriptedPhoneChooser.expected(scenario.target), now: today, labels: scenario.ask.marked.map(Set.init),
                                                    expects: scenario.ask.expects ?? [])
             }
