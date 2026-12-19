@@ -120,13 +120,14 @@ struct RunShowtimesTests {
         #expect(byLocal == OutlineHandlers.Pick(index: 1, by: .localLayer))
         #expect(asked.others.isEmpty)
 
-        // Controls: options the records don't account for, or a count, stop the run as before; and
-        // with no expected answer the stand-in picks the first row, counted as its own (C3).
+        // Options the records don't account for go to the person in the site's own words (the
+        // person's review, question 5); a count isn't a choice; and with no expected answer the
+        // stand-in picks the first row, counted as its own (C3).
         var renamed = choice
         renamed.options[0] = "Something else"
         #expect(RunShowtimes.recordRows(renamed, site: site) == nil)
         let unmatched = try await pick(renamed)
-        #expect(unmatched == nil && made.others.count == 1)
+        #expect(unmatched == OutlineHandlers.Pick(index: 0, by: .person) && made.others.count == 2 && made.inSiteWords == 1 && phone.byFirst == 1)
         var count = choice
         count.kind = .count
         #expect(RunShowtimes.recordRows(count, site: site) == nil)
@@ -143,6 +144,84 @@ struct RunShowtimesTests {
         linked.options = linked.options.map { _ in "Not the page's words" }
         let rows = try #require(RunShowtimes.recordRows(linked, site: served.site))
         #expect(rows.map(\.id) == spec.items.map(\.id) && rows.map(\.name) == spec.items.map(\.name) && rows.map(\.priceCents) == spec.items.map(\.priceMinor))
+    }
+
+    /// A stand-in phone that records what it was asked: the question with the options, if any.
+    @MainActor final class Asking: Chooser {
+        var questions: [String?] = []
+        var shown: [[ChoiceOption]] = []
+        let pick: Int?
+        var dropped: Int { 0 }
+        init(pick: Int?) { self.pick = pick }
+        func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? {
+            questions.append(nil)
+            shown.append(options)
+            return pick.map { options[$0].id }
+        }
+        func choose(_ options: [ChoiceOption], task: String, question: String) async throws -> ChoiceOption.ID? {
+            questions.append(question)
+            shown.append(options)
+            return pick.map { options[$0].id }
+        }
+    }
+
+    @Test("A required choice nothing decided and no record types goes to the person in the site's own words, cut to a set length; the pick is theirs, by the site's id where one record names it (the person's review, question 5)")
+    func aChoiceInTheSitesOwnWords() async throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let file = try ScenarioFile.read(Data(contentsOf: root.appending(path: "Eval/scenarios/brook-energy.json")))
+        let folder = FileManager.default.temporaryDirectory.appending(path: "RunShowtimesTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let site = try KitInProcess.start(spec: file.site, log: folder.appending(path: "words.jsonl"), options: KitSite.Options(today: Self.today)).site
+        let long = "Bar counter,   facing the open kitchen\nand the wood-fired oven, first come first served"
+        let choice = OutlineHandlers.Choice(kind: .choice, options: ["Inside", "Terrace", long], whens: [nil, nil, nil], heading: " Seating ")
+        let phone = Asking(pick: 1)
+        let made = RunShowtimes(chooser: phone, site: site, task: "Book a table")
+        let picked = try await made.wrapping { _ in nil }(choice)
+        #expect(picked == OutlineHandlers.Pick(index: 1, by: .person))
+        #expect(phone.questions == ["Seating"])
+        let rows = try #require(phone.shown.first)
+        #expect(rows.map(\.id) == ["page=0", "page=1", "page=2"])
+        #expect(rows.map(\.host) == [file.site.host, file.site.host, file.site.host])
+        #expect(rows.prefix(2).map(\.facts) == [[Fact("Seating", .option("Inside"), origin: .site)], [Fact("Seating", .option("Terrace"), origin: .site)]])
+        guard case .option(let cut)? = rows.last?.facts.first?.value else { Issue.record("the long option's fact"); return }
+        #expect(cut.count == LinkWire.ChoiceAsk.siteWordsLimit && cut.hasSuffix("…") && cut.hasPrefix("Bar counter, facing the open kitchen and"))
+        #expect(made.otherPicks == ["page=1"] && made.inSiteWords == 1 && made.others == [rows])
+
+        // An option that names one of the site's items carries its id; two that name it, neither.
+        let item = try #require(file.site.items.first { item in file.site.items.filter { Rule.folded($0.name) == Rule.folded(item.name) }.count == 1 })
+        var naming = choice
+        naming.options[2] = item.name.uppercased()
+        #expect(RunShowtimes.pageRows(naming, site: site)?.rows.map(\.id) == ["page=0", "page=1", item.id])
+        naming.options[1] = item.name
+        #expect(RunShowtimes.pageRows(naming, site: site)?.rows.map(\.id) == ["page=0", "page=1", "page=2"])
+        // The stand-in picks the expected row by its id, else the first, counted as its own.
+        let expected = ScriptedPhoneChooser(picks: [item.id], now: Self.today)
+        naming.options[1] = "Terrace"
+        #expect(try await RunShowtimes(chooser: expected, site: site, task: "").wrapping { _ in nil }(naming) == OutlineHandlers.Pick(index: 2, by: .person))
+        let first = ScriptedPhoneChooser(picks: [], now: Self.today)
+        #expect(try await RunShowtimes(chooser: first, site: site, task: "").wrapping { _ in nil }(choice) == OutlineHandlers.Pick(index: 0, by: .person))
+        #expect(first.byFirst == 1)
+
+        // Controls, with no one asked: a preset or an optional control keeps the page; an option
+        // with no words, a single option, or a count stops the run as before.
+        let none = Asking(pick: 0)
+        let asking = RunShowtimes(chooser: none, site: site, task: "").wrapping { _ in nil }
+        var preset = choice
+        preset.preset = 0
+        var optional = choice
+        optional.required = false
+        var blank = choice
+        blank.options[1] = "  "
+        var one = choice
+        one.options = ["Inside"]
+        var count = choice
+        count.kind = .count
+        for control in [preset, optional, blank, one, count] {
+            #expect(try await asking(control) == nil)
+        }
+        #expect(none.questions.isEmpty)
+        #expect(RunShowtimes.pageRows(blank, site: site) == nil && RunShowtimes.pageRows(count, site: site) == nil)
     }
 
     @Test("The stand-in's trigger check marks the journal's labels exactly: the 3D and flashing-lights rows, not the very loud one")

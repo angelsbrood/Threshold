@@ -62,6 +62,8 @@ final class MomentsShots: XCTestCase {
     static let gatedLargest: Set<String> = [
         "10-question-profile", "12-question-missing", "15-question-expired", "16-question-withdrawn", "17-question-date",
         "80-choice-open", "81-choice-held", "84-choice-expired", "85-choice-withdrawn",
+        // The site's words under the page's question (question 5): three rows, at medium height.
+        "99-choice-site-words",
     ]
 
     private static var warmed = false
@@ -795,6 +797,22 @@ final class MomentsShots: XCTestCase {
         for name in ["Linen shirt, sand", "Relaxed linen shirt, white", "Linen overshirt, olive"] {
             XCTAssert(reveal(option(name, in: app), in: app), "the option \(name)")
         }
+    }
+
+    /// A choice nothing decided and no record types (the person's review, question 5): the site's
+    /// question and options in its own words, plain text cut to a set length, under Threshold's
+    /// fixed words that say so. Its top is gated; at the largest sizes the frame and the question
+    /// fill it and the rows below don't exist until scrolled to, so they're counted by swiping.
+    func test99ChoiceSiteWords() {
+        let app = launch(.linked)
+        send("Book a table and let me choose the seating", in: app)
+        let frame = app.descendants(matching: .any).matching(identifier: "choice.siteWords").firstMatch
+        XCTAssert(frame.waitForExistence(timeout: 8) && frame.label.contains("in its own words"), "Threshold's fixed words over the site's")
+        XCTAssert(app.staticTexts.matching(identifier: "choice.question").firstMatch.label == "Seating", "the page's question")
+        shoot("99-choice-site-words", app)
+        XCTAssertEqual(counted(in: app), 3, "the site's three options")
+        let cut = app.buttons.matching(NSPredicate(format: "identifier == 'choice.option' AND label ENDSWITH '…'")).firstMatch
+        XCTAssert(reveal(cut, in: app, seconds: 30), "the long option cut, ending in an ellipsis")
     }
 
     /// A time past one ask's rows (milestone 9, C2): the day first, each row the site's date in

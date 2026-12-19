@@ -67,6 +67,9 @@ import Phases
 ///   buyer's order goes with Face ID, as "ordered"'s. With "two shops" the options are compared on
 ///   a list site and bought from the shop, and the ledger's rule held (A6), so the card says no one
 ///   learned both the address and what was looked at; on one shop, the control, it doesn't.
+///   With "a time", a time past one ask's rows; with "seating", a choice nothing decided and no
+///   record types, in the site's own words under the page's question (the person's review,
+///   question 5).
 /// - anything else: completed, order 1000.
 ///
 /// `unreachable` never connects. `-ThresholdFixtureTask <field>` starts the input with a task
@@ -513,6 +516,10 @@ final class Fixture {
             await chooseTime(run)
             return
         }
+        if text.contains("seating") {
+            await chooseInSiteWords(run)
+            return
+        }
         var options = Self.options
         if text.contains("held"), case .text(let street)? = SyntheticProfile.values[.streetAddress] {
             options[2] = ChoiceOption(id: "linen-overshirt", name: "Linen overshirt, olive, from \(street)", priceCents: 7_900, host: "shop.threshold.test")
@@ -579,6 +586,21 @@ final class Fixture {
         }
         guard let time = try? await run.choose(times).pick, times.contains(where: { $0.id == time }) else {
             await run.update(.refused, detail: "no time was picked", reason: .noPick)
+            return
+        }
+        await run.update(.completed, result: "1000")
+    }
+
+    /// A choice nothing the person said decides and no record types (the person's review,
+    /// question 5): the page's question and options as the site writes them, the last longer than
+    /// the phone keeps; the pick ends the run.
+    nonisolated private static func chooseInSiteWords(_ run: LinkDesk.Run) async {
+        let words = ["Inside", "Terrace", "Bar counter, facing the open kitchen and the wood-fired oven, first come first served"]
+        let rows = words.enumerated().map { place, words in
+            ChoiceOption(id: "page=\(place)", host: "pennyfold.threshold.test", facts: [Fact("Seating", .option(LinkWire.ChoiceAsk.cut(words)), origin: .site)])
+        }
+        guard let pick = try? await run.choose(rows, question: "Seating").pick, rows.contains(where: { $0.id == pick }) else {
+            await run.update(.refused, detail: "no option was picked", reason: .noPick)
             return
         }
         await run.update(.completed, result: "1000")

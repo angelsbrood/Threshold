@@ -102,6 +102,33 @@ struct LinkFramesTests {
         #expect([LinkWire.WithdrawnBecause.expired, .cancelled].map(\.rawValue) == ["expired", "cancelled"])
     }
 
+    /// The person's review, question 5 (2026-12-18): a choice in the site's own words carries the
+    /// page's question, cut to a set length as each option's words are, and decodes as it was
+    /// sent; a choice of rows from records carries none, and its bytes are what they were.
+    @Test func aQuestionInTheSitesOwnWordsOnTheWire() throws {
+        let row = ChoiceOption(id: "page=0", host: "pennyfold.threshold.test", facts: [Fact("Seating", .option("Inside"), origin: .site)])
+        let other = ChoiceOption(id: "page=1", host: "pennyfold.threshold.test", facts: [Fact("Seating", .option("Terrace"), origin: .site)])
+        let ask = LinkWire.ChoiceAsk(request: Self.one, task: Self.two, options: [row, other], expires: Date(timeIntervalSinceReferenceDate: 0),
+                                     question: "Seating")
+        let body = try Self.body(ask)
+        #expect(body.contains(#""question":"Seating""#))
+        #expect(try JSONDecoder().decode(LinkWire.ChoiceAsk.self, from: Data(body.utf8)) == ask)
+        let plain = LinkWire.ChoiceAsk(request: Self.one, task: Self.two, options: [row, other], expires: Date(timeIntervalSinceReferenceDate: 0))
+        #expect(plain.question == nil)
+        #expect(try !Self.body(plain).contains("question"))
+        // One line, single spaces, and past the limit cut, ending in an ellipsis; at the limit, kept.
+        #expect(LinkWire.ChoiceAsk.cut("  Where\n would you   like to sit? ") == "Where would you like to sit?")
+        let long = String(repeating: "a", count: LinkWire.ChoiceAsk.siteWordsLimit + 5)
+        #expect(LinkWire.ChoiceAsk.cut(long) == String(repeating: "a", count: LinkWire.ChoiceAsk.siteWordsLimit - 1) + "…")
+        let exact = String(repeating: "b", count: LinkWire.ChoiceAsk.siteWordsLimit)
+        #expect(LinkWire.ChoiceAsk.cut(exact) == exact)
+        #expect(LinkWire.ChoiceAsk(task: Self.two, options: [row, other], expires: .distantFuture, question: long).question?.count == LinkWire.ChoiceAsk.siteWordsLimit)
+        // A longer question decodes cut, as the phone shows it.
+        var sent = try #require(try JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+        sent["question"] = long
+        #expect(try JSONDecoder().decode(LinkWire.ChoiceAsk.self, from: JSONSerialization.data(withJSONObject: sent)).question?.hasSuffix("…") == true)
+    }
+
     /// The person's review (2026-12-18): what the person decided that the site's page has no
     /// place for crosses with the ask and decodes as it was sent; an ask with none doesn't carry
     /// the key, so its bytes are what they were, and an older Mac's ask, without it, reads as none.

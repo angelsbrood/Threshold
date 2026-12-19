@@ -163,8 +163,17 @@ public protocol Chooser: AnyObject {
     /// The person's pick, by id, or nil when they didn't choose (declined, expired, withdrawn).
     /// `options` are what the person may be shown; a chooser that drops one says so in `dropped`.
     func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID?
+    /// The same, with the options in the site's own words under the page's `question` (the
+    /// person's review, question 5): the phone shows them as such. By default, as any options.
+    func choose(_ options: [ChoiceOption], task: String, question: String) async throws -> ChoiceOption.ID?
     /// Options it didn't show, such as a row the link's tripwire stopped.
     var dropped: Int { get }
+}
+
+extension Chooser {
+    public func choose(_ options: [ChoiceOption], task: String, question: String) async throws -> ChoiceOption.ID? {
+        try await choose(options, task: task)
+    }
 }
 
 /// The stand-in's pick: the `pick`th option shown (from 0), or none.
@@ -204,7 +213,15 @@ public final class LinkChooser: Chooser {
     }
 
     public func choose(_ options: [ChoiceOption], task: String) async throws -> ChoiceOption.ID? {
-        let reply = try await run.choose(options)
+        try await ask(options, question: nil)
+    }
+
+    public func choose(_ options: [ChoiceOption], task: String, question: String) async throws -> ChoiceOption.ID? {
+        try await ask(options, question: question)
+    }
+
+    private func ask(_ options: [ChoiceOption], question: String?) async throws -> ChoiceOption.ID? {
+        let reply = try await run.choose(options, question: question)
         asked = reply.ask
         dropped = reply.dropped
         if reply.pick != nil, split { await run.update(split: .buying) }

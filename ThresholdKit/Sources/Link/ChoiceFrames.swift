@@ -25,18 +25,34 @@ extension LinkWire {
         /// were.
         public var dropped: Int
         public var expires: Date
+        /// The page's own question for the choice, when the options are the site's own words too
+        /// (the person's review, question 5, 2026-12-18): a choice nothing the person said decides
+        /// and no record types. The phone shows the question and the options as plain text under
+        /// Threshold's fixed words, "[site] offers these choices, in its own words". Empty when the
+        /// page names no question; nil for rows typed from records, and then not sent.
+        public var question: String?
+        /// The most characters a question or an option in the site's own words keeps (`cut`).
+        public static let siteWordsLimit = 60
 
         /// Options past the first `most` are left out.
-        public init(request: UUID = UUID(), task: UUID, options: [ChoiceOption], dropped: Int = 0, expires: Date) {
+        public init(request: UUID = UUID(), task: UUID, options: [ChoiceOption], dropped: Int = 0, expires: Date, question: String? = nil) {
             self.request = request
             self.task = task
             let kept = Array(options.prefix(Self.most))
             self.options = kept.count > 3 ? kept.map { $0.cut(to: Self.manyTextLimit) } : kept
             self.dropped = dropped
             self.expires = expires
+            self.question = question.map(Self.cut)
         }
 
-        private enum CodingKeys: String, CodingKey { case request, task, options, dropped, expires }
+        /// Words of the site's as the phone shows them: on one line, its spaces runs of one, and
+        /// past `siteWordsLimit` characters cut, ending in "…".
+        public static func cut(_ words: String) -> String {
+            let line = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return line.count > siteWordsLimit ? String(line.prefix(siteWordsLimit - 1)) + "…" : line
+        }
+
+        private enum CodingKeys: String, CodingKey { case request, task, options, dropped, expires, question }
 
         /// A choice with more than `most` options, or the same option twice, doesn't decode.
         public init(from decoder: any Decoder) throws {
@@ -46,6 +62,7 @@ extension LinkWire {
             options = try container.decode([ChoiceOption].self, forKey: .options)
             dropped = try container.decodeIfPresent(Int.self, forKey: .dropped) ?? 0
             expires = try container.decode(Date.self, forKey: .expires)
+            question = try container.decodeIfPresent(String.self, forKey: .question).map(Self.cut)
             guard options.count <= Self.most, Set(options.map(\.id)).count == options.count, dropped >= 0 else {
                 throw DecodingError.dataCorruptedError(forKey: .options, in: container,
                                                        debugDescription: "a choice holds at most \(Self.most) options, each once")
@@ -59,6 +76,7 @@ extension LinkWire {
             try container.encode(options, forKey: .options)
             if dropped > 0 { try container.encode(dropped, forKey: .dropped) }
             try container.encode(expires, forKey: .expires)
+            try container.encodeIfPresent(question, forKey: .question)
         }
 
         /// Whether `answer` is one this choice admits: no pick, or one of the options it showed,

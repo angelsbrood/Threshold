@@ -84,6 +84,19 @@ struct SourcedPickTests {
         #expect(made.sourcedPicks.isEmpty && made.others.count == 1 && made.otherPicks == [RunShowtimes.answerID(question.id, choice.options[2])])
     }
 
+    @Test("The report counts the local layer's picks by what they follow from and the id their rows carry, with no words")
+    func reported() {
+        let items: Set<String> = ["item-1", "item-2"]
+        let picks = [RunShowtimes.SourcedPick(id: "item-1", source: .ask), .init(id: RunShowtimes.answerID("q-1", "Fixed"), source: .decided("Tariff")),
+                     .init(id: nil, source: .decided("Budget"))]
+        let line = RunShowtimes.sourced(picks, items: items)
+        #expect(line == "the local layer picked 3 choices on the outline, 1 from the ask and 2 from a decided fact: 1 by an item's id in the site's records, which the rule reads; "
+                + "1 by a form answer's id; 1 by no id, the option's words not exactly one item's name")
+        for words in ["Fixed", "Tariff", "Budget", "item-1", "q-1"] { #expect(line?.contains(words) == false, "\(words)") }
+        // Control: no pick, no line.
+        #expect(RunShowtimes.sourced([], items: items) == nil)
+    }
+
     @Test("Nothing decided and nothing picked, on a control the site set or one not required: no one is asked")
     func keepsThePage() async throws {
         let (site, choice, _, folder) = try Self.form()

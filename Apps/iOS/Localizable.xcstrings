@@ -60,6 +60,9 @@
     "%@ never sees this site. It sees an outline of each page, with the site's words taken out." : {
       "comment" : "The sign-in sheet's footer. The variable is the agent, such as Claude."
     },
+    "%@ offers these choices, in its own words." : {
+      "comment" : "The choice sheet's header over options shown as the site writes them, with its question. The variable is the site's address."
+    },
     "%@ saw an outline of ^[%lld page](inflect: true), in listed words only." : {
       "comment" : "A task's detail on a site behind a sign-in: the agent saw each page only as an outline in a fixed list of words. The first variable names the agent, such as Claude; the second is a count.",
       "localizations" : {

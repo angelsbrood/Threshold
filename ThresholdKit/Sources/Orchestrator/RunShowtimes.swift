@@ -6,14 +6,17 @@ import MockKit
 import Outlined
 
 /// A choice on an outlined run that goes to the person on the phone (frames 72–73), each row
-/// typed from the site's own records, matched to the page's options on Threshold's side, never
-/// the page's text; the pick comes back alone, and Threshold selects it on the real page.
+/// typed from the site's own records where they type it, matched to the page's options on
+/// Threshold's side, or else in the site's own words under Threshold's fixed frame; the pick comes
+/// back alone, and Threshold selects it on the real page.
 /// - A cinema's showtimes (milestone 8, C6; DESIGN-Outline 8.3) are the person's from the first,
 ///   matched by their links' addresses; the phone's trigger check marks rows on the phone alone.
 /// - Any other choice the local layer can't clearly pick (milestone 9, C3), when the site's
 ///   records account for every option: links to its items, or one of its form questions'
 ///   choices; or times its calendar types (C2), each the facts the time puts in the record, past
-///   twelve by their days first. Without such records the run stops there, as before.
+///   twelve by their days first. Without such records, a required choice nothing decided goes to
+///   the person in the site's own words, under Threshold's fixed frame (the person's review,
+///   question 5, 2026-12-18); one with too few or too many options, or an empty one, still stops.
 @MainActor
 final class RunShowtimes {
     let chooser: any Chooser
@@ -29,6 +32,8 @@ final class RunShowtimes {
     /// The times the person picked by a narrower ask first (milestone 9, C2): their days, or runs
     /// of them, each ask counted in `others`.
     private(set) var narrowedFirst = 0
+    /// Of `others`, the choices sent in the site's own words (question 5): counted, never shown.
+    private(set) var inSiteWords = 0
     /// The local layer's picks, in order, beside the person's (milestone 9, C3; the planner,
     /// 2026-12-18): each option's id in the site's records, when they name it, and what the pick
     /// follows from. A pick that names no source is none, and never here.
@@ -88,6 +93,24 @@ final class RunShowtimes {
         return choice.options.map { ChoiceOption(id: answerID(question.id, $0), name: $0, host: spec.host) }
     }
 
+    /// A choice in the site's own words (the person's review, question 5, 2026-12-18): the page's
+    /// question for it and each option's words as the page gives them, cut to a set length
+    /// (`LinkWire.ChoiceAsk.cut`), each a fact of the site's, "question: option". A row's id is the
+    /// site's id for the option where a record names it and no other row's is the same, else its
+    /// place on the page. Nil for anything but a choice of 2 to 12 options, each with words.
+    static func pageRows(_ choice: OutlineHandlers.Choice, site: KitSite) -> (question: String, rows: [ChoiceOption])? {
+        guard choice.kind == .choice, (2...LinkWire.ChoiceAsk.most).contains(choice.options.count) else { return nil }
+        let words = choice.options.map(LinkWire.ChoiceAsk.cut)
+        guard words.allSatisfy({ !$0.isEmpty }) else { return nil }
+        let question = LinkWire.ChoiceAsk.cut(choice.heading)
+        let ids = choice.options.indices.map { id(of: choice, at: $0, site: site) }
+        let rows = words.enumerated().map { place, words in
+            let id = ids[place].flatMap { id in ids.filter { $0 == id }.count == 1 ? id : nil } ?? "page=\(place)"
+            return ChoiceOption(id: id, host: site.spec.host, facts: [Fact(question, .option(words), origin: .site)])
+        }
+        return (question, rows)
+    }
+
     /// The site's id for a choice's option (milestone 9, C3): a link's item, one of its form
     /// question's answers, or the item an option names itself (`item(named:)`); nil when no record
     /// names it.
@@ -138,10 +161,20 @@ final class RunShowtimes {
             // Nothing decided it: the site's option stays, or an optional control is left (C3).
             if choice.keepsThePage { return nil }
             if let times = Self.timeRows(choice, site: site) { return try await pickTime(times) }
-            guard let rows = Self.recordRows(choice, site: site) else { return nil }
-            others.append(rows)
-            guard let index = try await person(rows) else { return nil }
-            otherPicks.append(rows[index].id)
+            if let rows = Self.recordRows(choice, site: site) {
+                others.append(rows)
+                guard let index = try await person(rows) else { return nil }
+                otherPicks.append(rows[index].id)
+                return OutlineHandlers.Pick(index: index, by: .person)
+            }
+            // No record types it (question 5): the person picks in the site's own words, and the
+            // pick is recorded as theirs, by the site's id for it where a record names one.
+            guard let page = Self.pageRows(choice, site: site) else { return nil }
+            others.append(page.rows)
+            inSiteWords += 1
+            guard let id = try await chooser.choose(page.rows, task: task, question: page.question),
+                  let index = page.rows.firstIndex(where: { $0.id == id }) else { return nil }
+            otherPicks.append(id)
             return OutlineHandlers.Pick(index: index, by: .person)
         }
     }
@@ -263,13 +296,30 @@ public enum ShowtimeRows {
 }
 
 extension RunShowtimes {
+    /// The local layer's picks on the outline in counts (C7's diagnostic 12, 2026-12-18): what each
+    /// follows from, and whether its row carries an id of the site's records that the rule reads.
+    /// Nil when it picked none.
+    static func sourced(_ picks: [SourcedPick], items: Set<ChoiceOption.ID>) -> String? {
+        guard !picks.isEmpty else { return nil }
+        let fromAsk = picks.filter { $0.source == .ask }.count
+        let byItem = picks.filter { $0.id.map(items.contains) == true }.count
+        let byNone = picks.filter { $0.id == nil }.count
+        return "the local layer picked \(picks.count) choice\(picks.count == 1 ? "" : "s") on the outline, \(fromAsk) from the ask and \(picks.count - fromAsk) from a decided fact: "
+            + "\(byItem) by an item's id in the site's records, which the rule reads; \(picks.count - byItem - byNone) by a form answer's id; "
+            + "\(byNone) by no id, the option's words not exactly one item's name"
+    }
+
     /// The choices the person picked in the report, in counts: never a row's words or a mark.
     static func report(_ showtimes: RunShowtimes, signalled: KitSignal?, into run: RoomCheck) {
         if !showtimes.others.isEmpty {
             let rows = showtimes.others.map(\.count)
+            let typed = rows.count - showtimes.inSiteWords
+            let how = showtimes.inSiteWords == 0
+                ? "each typed from the site's own records, none of the page's text"
+                : "\(typed) typed from the site's own records and \(showtimes.inSiteWords) in the site's own words under Threshold's fixed frame (question 5)"
             run.check(showtimes.otherPicks.count == showtimes.others.count,
                       "\(rows.count) choice\(rows.count == 1 ? "" : "s") the local layer didn't pick went to the phone (frames 72–73) as \(rows.map(String.init).joined(separator: ", ")) rows, "
-                      + "each typed from the site's own records, none of the page's text, and the person picked \(showtimes.otherPicks.count == rows.count ? "one each" : "\(showtimes.otherPicks.count)")")
+                      + "\(how), and the person picked \(showtimes.otherPicks.count == rows.count ? "one each" : "\(showtimes.otherPicks.count)")")
         }
         if showtimes.narrowedFirst > 0 {
             run.note("\(showtimes.narrowedFirst) of them a choice of more times than one ask holds: the person picked a day, or a run of times, first, then among those (milestone 9, C2), each ask counted above")
@@ -277,6 +327,7 @@ extension RunShowtimes {
         if let phone = showtimes.chooser as? ScriptedPhoneChooser, phone.byExpectations > 0 {
             run.note("\(phone.byExpectations) of the phone's picks were the stand-in's, the first row the scenario's expectations hold: a development run's aid for the person, never the product's pick")
         }
+        if let line = sourced(showtimes.sourcedPicks, items: Set(showtimes.site.spec.items.map(\.id))) { run.note(line) }
         guard showtimes.site.spec.listsShowtimes else { return }
         let rows = showtimes.asked.first?.count ?? 0
         run.check(showtimes.asked.count == 1 && (2...LinkWire.ChoiceAsk.most).contains(rows),

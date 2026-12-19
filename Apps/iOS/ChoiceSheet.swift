@@ -27,7 +27,9 @@ final class ChoicePrompt: Identifiable {
 /// A task asks which of the options its site offers it goes on with (milestone 7, A5;
 /// DESIGN-Moments 6.3; any choice the local layer can't pick since milestone 9, C3). The title is
 /// the question, "Which one?", and each row is the option's facts from the site's own records,
-/// never a model's words or a page's text, grouped under the site they're on. One tap
+/// never a model's words, grouped under the site they're on; or, for a choice nothing decided and
+/// no record types (the person's review, question 5), the page's question and options as the site
+/// writes them, plain text cut to a set length, under Threshold's fixed words. One tap
 /// sends the pick. Not Now, or swiping the sheet down, puts it off: the card then says it needs
 /// an answer, and a tap opens it again. Stop This Task stops the task. A row that held one of
 /// the person's details never shows, and the footer counts it. While Threshold isn't in front,
@@ -126,6 +128,13 @@ struct ChoiceSheet: View {
         }
         return ForEach(hosts, id: \.self) { host in
             Section {
+                if let question = choice.question, !question.isEmpty {
+                    // The site's own words, as plain text (question 5).
+                    Text(verbatim: question)
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("choice.question")
+                }
                 ForEach(choice.options.filter { $0.host == host }) { option in
                     OptionRow(option: option, marks: marks[option.id] ?? [], picked: picked == option.id && prompt.stage == .sending, busy: busy) {
                         pick(option)
@@ -133,7 +142,13 @@ struct ChoiceSheet: View {
                 }
             } header: {
                 // In words, not the host alone, which reads as a code (C2's moments).
-                Text("Options at \(host)", comment: "The choice sheet's header over a site's options. The variable is the site's address.")
+                if choice.question != nil {
+                    Text("\(host) offers these choices, in its own words.",
+                         comment: "The choice sheet's header over options shown as the site writes them, with its question. The variable is the site's address.")
+                        .accessibilityIdentifier("choice.siteWords")
+                } else {
+                    Text("Options at \(host)", comment: "The choice sheet's header over a site's options. The variable is the site's address.")
+                }
             } footer: {
                 if host == hosts.last {
                     VStack(alignment: .leading, spacing: 6) {
