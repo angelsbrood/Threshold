@@ -1195,8 +1195,8 @@ final class PhoneLink {
 
     /// Signs the release of `values` for `ask` with the release key, through `context`
     /// (evaluated by Face ID), and sends it. The signature covers the ask, the profile it
-    /// names and the split, the commitment the sheet showed, and the approval's time, never a value
-    /// (`ReleaseProof`).
+    /// names and the split, the commitment the sheet showed with what the person decided that the
+    /// site's page has no place for, and the approval's time, never a value (`ReleaseProof`).
     ///
     /// A visit's release (C5) carries the note and summary the sheet showed, and the signature
     /// covers their kinds.
@@ -1207,7 +1207,7 @@ final class PhoneLink {
         guard content.map(\.kind).sorted() == kinds else { throw ContentNotReady() }
         let approvedAt = ReleaseProof.truncated(Date())
         let message = ReleaseProof.message(request: ask.request, profile: ask.profile, nonce: ask.nonce, endpoint: ask.endpoint, fields: ask.fields,
-                                           fromDefault: ask.fromDefault, commitment: ask.commitment, approvedAt: approvedAt)
+                                           fromDefault: ask.fromDefault, commitment: ask.commitment, notHeld: ask.notHeld ?? [], approvedAt: approvedAt)
         let signature = try keychain.signRelease(message, pairing: mac.pairing, context: context)
         try await desk.release(ask.request, profile: ask.profile, fromDefault: ask.fromDefault, approvedAt: approvedAt, signature: signature, values: values,
                                content: content)

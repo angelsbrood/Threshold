@@ -20,9 +20,6 @@ struct PhoneWordsTests {
     /// The shop's own register, by key.
     static let shops: Set<String> = [
         "Buyer",
-        // The split task's buyer, since milestone 9's C2 without "ordered": the role stays the shop's.
-        "Buyer (%@) finished with the one you picked.",
-        "Buyer (%@) worked on the one you picked for %@.",
         "The researcher never saw your details; the buyer never saw your other options.",
         "Size",
         "Delivery",

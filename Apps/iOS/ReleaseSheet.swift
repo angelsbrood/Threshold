@@ -328,6 +328,9 @@ struct ReleaseSheet: View {
                 }
                 if let words = review.words {
                     WordedLines(lines: words.lines, hidden: review.hidesLines, id: "release.line")
+                    if let notHeld = review.ask.notHeld, !notHeld.isEmpty {
+                        NotHeldRows(facts: notHeld)
+                    }
                 }
                 if review.isSignIn {
                     SignInRows(review: review, agent: agent)
@@ -663,6 +666,71 @@ struct WordedLines: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("\(id).\(place)")
             }
+        }
+    }
+}
+
+/// What the person decided that the site's page has no place for (the person's review,
+/// 2026-12-18), after the commitment's lines: each as its decided label, above what was decided,
+/// written by code and never by the on-device model, and under them that the site won't hold it. The release's
+/// signature covers them. They're the person's own words, so they're hidden while Threshold isn't
+/// in front (work item 8).
+struct NotHeldRows: View {
+    @Environment(\.scenePhase) private var phase
+    let facts: [DecidedFact]
+
+    var body: some View {
+        Section {
+            ForEach(Array(facts.enumerated()), id: \.offset) { place, fact in
+                VStack(alignment: .leading, spacing: 2) {
+                    if phase != .active {
+                        Text("Hidden")
+                    } else {
+                        // The decided label above the value, as in the mock the person approved.
+                        Text(verbatim: fact.label)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Text(verbatim: Self.decided(fact))
+                    }
+                    Text("not on the site's page", comment: "Under a row of the release sheet: something the person decided that the site's page has no place for, so the site won't hold it.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("release.notHeld.\(place)")
+            }
+        }
+    }
+
+    /// What was decided, in words: the value for an equal, else the relation's words around the
+    /// values, each rendered as the sheet renders a fact (`Rendering`); a list in the locale's own
+    /// words, with no string of its own.
+    static func decided(_ fact: DecidedFact) -> String {
+        let values = fact.values.map { value in
+            switch value {
+            case .held(let held): Rendering().shown(Fact(fact.label, held, origin: .entered)).shown
+            case .clock(let clock):
+                (Calendar.current.date(bySettingHour: clock.minutes / 60, minute: clock.minutes % 60, second: 0, of: .now) ?? .now)
+                    .formatted(date: .omitted, time: .shortened)
+            }
+        }
+        let first = values.first ?? ""
+        switch fact.relation {
+        case .equal:
+            return values.formatted(.list(type: .and))
+        case .oneOf:
+            return values.formatted(.list(type: .or))
+        case .atMost:
+            return String(localized: "at most \(first)", comment: "A decided value on the release sheet: no more than this, such as at most £90.00.")
+        case .atLeast:
+            return String(localized: "at least \(first)", comment: "A decided value on the release sheet: no less than this, such as at least 2.")
+        case .within where values.count == 2:
+            return String(localized: "\(values[0]) to \(values[1])", comment: "A decided range on the release sheet: from the first value to the second.")
+        case .within:
+            return String(localized: "within \(first)", comment: "A decided value on the release sheet: inside this window or day.")
+        case .noneOf:
+            return String(localized: "not \(values.formatted(.list(type: .or)))", comment: "Decided values on the release sheet: what the person ruled out, such as not Monday or Tuesday.")
         }
     }
 }

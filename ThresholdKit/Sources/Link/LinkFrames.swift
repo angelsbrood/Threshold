@@ -191,9 +191,17 @@ extension LinkWire {
             let made = Set(commitment.made.map(\.made)).sorted()
             return made.isEmpty ? nil : made
         }
+        /// What the person decided that the site's page has no place for (the person's review,
+        /// 2026-12-18), in the brief's order: the sheet shows each under the commitment as "not on
+        /// the site's page", and the release's signature covers them (`ReleaseProof`). Nil for
+        /// none, and then not sent, so an ask without any is the bytes it always was; an older
+        /// Mac's ask decodes as none. A phone that doesn't read it signs without them, and the
+        /// Mac refuses its release.
+        public var notHeld: [DecidedFact]?
 
         public init(request: UUID, task: UUID, endpoint: String, fields: [AutofillField], profile: UUID, label: String,
-                    fromDefault: [AutofillField], commitment: Commitment, nonce: Data, expires: Date) {
+                    fromDefault: [AutofillField], commitment: Commitment, notHeld: [DecidedFact] = [], nonce: Data, expires: Date) {
+            self.notHeld = notHeld.isEmpty ? nil : notHeld
             self.request = request
             self.task = task
             self.endpoint = endpoint

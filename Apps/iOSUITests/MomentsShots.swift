@@ -49,7 +49,7 @@ final class MomentsShots: XCTestCase {
         "40-settings", "41-vault",
         "60-grant-find", "61-grant-free", "62-grant-first-time", "63-grant-asking-ios", "64-grant-answered", "65-grant-not-found",
         "66-grant-no-model", "67-grant-not-permitted", "68-grant-declined", "69-sources", "70-card-calendar", "71-grant-choose",
-        "23-release-booking", "24-release-message", "25-release-form", "26-release-change", "27-release-bid",
+        "23-release-booking", "24-release-message", "25-release-form", "26-release-change", "27-release-bid", "27-release-repair",
         "34-card-answer", "35-card-answer-detail",
         "28-release-sign-in", "29-release-visit",
         "82-choice-picked", "83-choice-put-off", "86-choice-card", "88-message-replied", "89-reply-composer",
@@ -270,6 +270,22 @@ final class MomentsShots: XCTestCase {
         toRelease("Place a bid on the walnut desk for the studio, question, checkout", in: app)
         XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
         shoot("27-release-bid", app)
+    }
+
+    /// A repair whose issue the site's page has no place for (the person's review, 2026-12-18): the
+    /// sheet's lines from the site's facts, then the issue as the person decided it, with "not on
+    /// the site's page" under it. Its top is gated; at the largest sizes the row is below the fold,
+    /// and the form's rows there don't exist until scrolled to, so it's shot again scrolled to it.
+    func test27ReleaseRepair() {
+        let app = launch(.linked, extra: household)
+        toRelease("Book a screen repair for the studio, question, checkout", in: app)
+        XCTAssert(worded(in: app), "the sheet's words: a title and its lines")
+        shoot("27-release-repair", app)
+        let row = app.descendants(matching: .any).matching(identifier: "release.notHeld.0").firstMatch
+        XCTAssert(reveal(row, in: app, seconds: 30), "the row of what the page has no place for")
+        XCTAssert(row.label.contains("Issue") && row.label.contains("not on the site's page"), "its label, its value and the fixed words under it")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "release.notHeld.1").firstMatch.exists, "one row, for the one fact")
+        shoot("27-release-repair-row", app)
     }
 
     /// An answer's card (milestone 7, B4): what it found, the site's own rows, and nothing

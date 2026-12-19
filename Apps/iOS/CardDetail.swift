@@ -230,10 +230,13 @@ struct CardDetail: View {
             return LocalizedStringResource("Researcher (\(engine)) found ^[\(found) option](inflect: true).",
                                            comment: "A task's detail: the researcher's part. The first variable is its engine, such as Claude; the second a count.")
         case "buyer"?:
+            // The agent that acted, by its own name and no role word (the person's review, 2026-12-18).
+            let name = Self.name(of: agent.engine ?? agent.provider)
             return finished
-                ? LocalizedStringResource("Buyer (\(engine)) finished with the one you picked.", comment: "A task's detail: the buyer's part, which ended with a commitment. The variable is its engine, such as Claude.")
-                : LocalizedStringResource("Buyer (\(engine)) worked on the one you picked for \(time).",
-                                          comment: "A task's detail: the buyer's part, which didn't order. The first variable is its engine, such as Claude; the second how long.")
+                ? LocalizedStringResource("\(name) finished with the one you picked.",
+                                          comment: "A task's detail: the part of a split task that acted on the person's pick and ended with a commitment. The variable names the agent, such as Claude.")
+                : LocalizedStringResource("\(name) worked on the one you picked for \(time).",
+                                          comment: "A task's detail: the part of a split task that acted on the person's pick and made no commitment. The first variable names the agent, such as Claude; the second is how long.")
         case let role? where role != "executor":
             return LocalizedStringResource("\(Self.role(role)) (\(engine)) worked for \(time).",
                                            comment: "A task's detail: an agent's part. The first variable is its role, such as Planner; the second its engine, such as Claude; the third how long.")

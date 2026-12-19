@@ -217,6 +217,9 @@ public final class Filler {
     /// The commitment at the threshold signal, which the ask shows the person (2026-12-08). Nil
     /// only for the stub's checks, which ask no phone.
     public let commitment: Commitment?
+    /// What the person decided that the site's page has no place for (the person's review,
+    /// 2026-12-18): the ask shows each with the commitment, and the release signs them.
+    public let notHeld: [DecidedFact]
     private let authorizer: any Authorizer
     private let log: HandoffLog
     private let answerTimeout: Duration
@@ -242,6 +245,7 @@ public final class Filler {
         endpoint: String,
         commitment: Commitment? = nil,
         fulfilment: Set<AutofillField>,
+        notHeld: [DecidedFact] = [],
         authorizer: any Authorizer,
         log: HandoffLog,
         answerTimeout: Duration = .seconds(30),
@@ -252,6 +256,7 @@ public final class Filler {
         self.endpoint = endpoint
         self.commitment = commitment
         self.fulfilment = fulfilment
+        self.notHeld = notHeld
         self.authorizer = authorizer
         self.log = log
         self.answerTimeout = answerTimeout
@@ -396,7 +401,8 @@ public final class Filler {
 
         let content = contentControls(form)
         do {
-            return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: Self.making(commitment, content.map(\.kind)), approvalOnly: fulfilment.isEmpty)) { release in
+            return try await authorizer.withRelease(plan.request(endpoint: endpoint, commitment: Self.making(commitment, content.map(\.kind)), approvalOnly: fulfilment.isEmpty,
+                                                                 notHeld: notHeld)) { release in
                 self.release = release
                 var approved = entry(.authorization)
                 approved.fields = release.authorization.fields

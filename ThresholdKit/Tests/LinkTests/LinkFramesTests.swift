@@ -102,6 +102,29 @@ struct LinkFramesTests {
         #expect([LinkWire.WithdrawnBecause.expired, .cancelled].map(\.rawValue) == ["expired", "cancelled"])
     }
 
+    /// The person's review (2026-12-18): what the person decided that the site's page has no
+    /// place for crosses with the ask and decodes as it was sent; an ask with none doesn't carry
+    /// the key, so its bytes are what they were, and an older Mac's ask, without it, reads as none.
+    @Test func whatThePageHasNoPlaceForOnTheWire() throws {
+        let issue = DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask)
+        let ask = LinkWire.AuthorizationAsk(request: Self.one, task: Self.two, endpoint: "http://mendwick.threshold.test", fields: [.name],
+                                            profile: Self.three, label: "Studio", fromDefault: [], commitment: .shirt, notHeld: [issue],
+                                            nonce: Data([1, 2, 3]), expires: Date(timeIntervalSinceReferenceDate: 0))
+        let body = try Self.body(ask)
+        #expect(body.contains(#""notHeld":[{"label":"Issue","#))
+        let decoded = try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: Data(body.utf8))
+        #expect(decoded == ask)
+        #expect(decoded.notHeld == [issue])
+        var older = try #require(try JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+        older["notHeld"] = nil
+        #expect(try JSONDecoder().decode(LinkWire.AuthorizationAsk.self, from: JSONSerialization.data(withJSONObject: older)).notHeld == nil)
+        let none = LinkWire.AuthorizationAsk(request: Self.one, task: Self.two, endpoint: "http://mendwick.threshold.test", fields: [.name],
+                                             profile: Self.three, label: "Studio", fromDefault: [], commitment: .shirt, notHeld: [],
+                                             nonce: Data([1, 2, 3]), expires: Date(timeIntervalSinceReferenceDate: 0))
+        #expect(none.notHeld == nil)
+        #expect(try !Self.body(none).contains("notHeld"))
+    }
+
     /// Milestone 9, A1's proof: a commitment of facts alone, with labels no test has seen and
     /// something the phone makes, passes the Mac's tripwire, crosses the wire, decodes on the
     /// phone as it was sent, and the phone's `/7` signature over what it decoded verifies on the

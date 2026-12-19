@@ -42,6 +42,9 @@ struct RunHandoff {
     /// The commitment the signal named: what the phone shows before Face ID, and its release
     /// signs. Without a showable one, nothing is filled or asked.
     var commitment: Commitment? { signal?.commitment }
+    /// What the person decided that the page has no place for, as the rule at the signal marked it
+    /// (`RunJudgment.notHeld`): the phone's sheet shows each, and the release signs them.
+    let notHeld: [DecidedFact]
     /// Whether the handoff takes a local frame: only where the screen shows the page, and only
     /// on a site whose page is filled with something. A message's is filled with nothing, so its
     /// screen doesn't change and text recognition has nothing to look for.
@@ -60,8 +63,9 @@ struct RunHandoff {
     let log: HandoffLog
 
     init(run: RoomCheck, room: any RunRoom, seals: [any AgentSeal], checkout: CheckoutWatch, signal: ThresholdSignal?, endpoint: GroundEndpoint, claudes: [ClaudeProvider],
-         authorizer: any Authorizer, options: Options, textRecognition: Task<Duration, Never>) throws {
+         authorizer: any Authorizer, options: Options, textRecognition: Task<Duration, Never>, notHeld: [DecidedFact] = []) throws {
         self.run = run
+        self.notHeld = notHeld
         self.room = room
         self.seals = seals
         self.checkout = checkout
@@ -162,7 +166,7 @@ struct RunHandoff {
         // only where the screen shows the page, and something is filled in.
         var frame: (@MainActor ([AutofillField]) async throws -> LocalFrames)?
         if takesLocalFrame { frame = { @MainActor fields in try await localFrame(fields, browser) } }
-        let filler = Filler(endpoint: endpoint.origin, commitment: commitment, fulfilment: endpoint.family.fills, authorizer: witness, log: log,
+        let filler = Filler(endpoint: endpoint.origin, commitment: commitment, fulfilment: endpoint.family.fills, notHeld: notHeld, authorizer: witness, log: log,
                             hold: { [endpoint] in endpoint.hold(session: session) ?? Commitment(facts: []) },
                             localFrame: frame)
         switch try await filler.run(browser) {

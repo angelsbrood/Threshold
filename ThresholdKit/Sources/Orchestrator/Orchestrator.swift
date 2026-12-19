@@ -1120,7 +1120,8 @@ public enum Orchestrator {
                         // The room's relay serves one pipe at a time: the outline's closes first (C2).
                         outline?.close()
                         let started = try RunHandoff(run: run, room: room, seals: agents.map(\.seal), checkout: checkout, signal: atSignal, endpoint: endpoint,
-                                                     claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition)
+                                                     claudes: claudes, authorizer: authorizer, options: handoffOptions, textRecognition: textRecognition,
+                                                     notHeld: judgment?.notHeld ?? [])
                         handoff = started
                         // The lines the judge was told on the outline, screened against the release
                         // as it's approved (C6): none of its values may be in them.

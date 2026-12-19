@@ -17,8 +17,9 @@ import Link
 /// `.faceID`, with the proof. One that fails throws `.unverified`.
 @MainActor
 public final class PhoneAuthorizer: Authorizer {
-    /// Endpoint, fields, choice, the default's fields, the commitment, and the content the ask names (C5).
-    public typealias Ask = @Sendable (String, [AutofillField], ReleaseChoice, [AutofillField], Commitment) async throws -> LinkDesk.Answer
+    /// Endpoint, fields, choice, the default's fields, the commitment, and what the person decided
+    /// that the site's page has no place for (the person's review, 2026-12-18).
+    public typealias Ask = @Sendable (String, [AutofillField], ReleaseChoice, [AutofillField], Commitment, [DecidedFact]) async throws -> LinkDesk.Answer
 
     public let releaseKey: Data?
     public private(set) var asked: [Authorization.Asked] = []
@@ -29,7 +30,7 @@ public final class PhoneAuthorizer: Authorizer {
     /// For the task `run` is running, with the paired phone's release key (X9.63).
     public convenience init(run: LinkDesk.Run, releaseKey: Data) {
         self.init(releaseKey: releaseKey,
-                  ask: { try await run.ask(endpoint: $0, fields: $1, choice: $2, fromDefault: $3, commitment: $4) },
+                  ask: { try await run.ask(endpoint: $0, fields: $1, choice: $2, fromDefault: $3, commitment: $4, notHeld: $5) },
                   cleared: { await run.cleared($0, held: $1) })
     }
 
@@ -69,7 +70,7 @@ public final class PhoneAuthorizer: Authorizer {
         }
         let answer: LinkDesk.Answer
         do {
-            answer = try await ask(request.endpoint, request.fields, choice, fromDefault, commitment)
+            answer = try await ask(request.endpoint, request.fields, choice, fromDefault, commitment, request.notHeld)
         } catch let error as LinkDesk.AskError {
             switch error {
             case .declined(let reason): throw AuthorizationError.declined(reason)
@@ -79,12 +80,13 @@ public final class PhoneAuthorizer: Authorizer {
         }
         let sent = answer.ask
         asked.append(Authorization.Asked(request: sent.request, nonce: sent.nonce, endpoint: sent.endpoint, fields: sent.fields,
-                                         profile: sent.profile, fromDefault: sent.fromDefault, commitment: sent.commitment, content: sent.content))
+                                         profile: sent.profile, fromDefault: sent.fromDefault, commitment: sent.commitment, content: sent.content,
+                                         notHeld: sent.notHeld))
         let (values, content) = try check(answer, against: request, choice: choice, fromDefault: fromDefault, commitment: commitment)
         let authorization = Authorization(endpoint: sent.endpoint, fields: sent.fields, profile: sent.profile, fromDefault: sent.fromDefault,
                                           commitment: sent.commitment, approvedAt: answer.approvedAt, method: .faceID,
                                           proof: Authorization.Proof(request: sent.request, nonce: sent.nonce, signature: answer.signature),
-                                          content: sent.content)
+                                          content: sent.content, notHeld: sent.notHeld)
         let cleared = cleared
         return Release(authorization: authorization, values: values, content: content) { held in
             Task { await cleared(sent.request, held) }
@@ -99,7 +101,7 @@ public final class PhoneAuthorizer: Authorizer {
                        fromDefault: [AutofillField], commitment: Commitment) throws -> ([AutofillField: ProfileValue], [ReleasedContent]) {
         let sent = answer.ask
         guard sent.endpoint == request.endpoint, sent.fields == request.fields, sent.profile == choice.profile, sent.fromDefault == fromDefault,
-              sent.commitment == commitment, (sent.content ?? []) == request.content
+              sent.commitment == commitment, (sent.content ?? []) == request.content, (sent.notHeld ?? []) == request.notHeld
         else {
             throw AuthorizationError.unverified("the ask it answers isn't this request")
         }
@@ -121,7 +123,7 @@ public final class PhoneAuthorizer: Authorizer {
         }
         guard let releaseKey, ReleaseProof.verify(signature: answer.signature, releaseKey: releaseKey, request: sent.request, profile: sent.profile,
                                                   nonce: sent.nonce, endpoint: sent.endpoint, fields: sent.fields, fromDefault: sent.fromDefault,
-                                                  commitment: sent.commitment, approvedAt: answer.approvedAt)
+                                                  commitment: sent.commitment, notHeld: sent.notHeld ?? [], approvedAt: answer.approvedAt)
         else {
             throw AuthorizationError.unverified("its signature isn't the paired release key's over this ask")
         }

@@ -44,7 +44,7 @@ struct PhoneContentTests {
     /// An authorizer whose phone answers each ask with `reply`, given the ask it was sent.
     func authorizer(_ reply: @escaping @Sendable (LinkWire.AuthorizationAsk) -> LinkDesk.Answer) -> (PhoneAuthorizer, Asked) {
         let asked = Asked()
-        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, ask: { endpoint, fields, choice, fromDefault, commitment in
+        let authorizer = PhoneAuthorizer(releaseKey: Self.key.publicKey.x963Representation, ask: { endpoint, fields, choice, fromDefault, commitment, _ in
             asked.kinds.withLock { $0.append(commitment.made.map(\.made)) }
             let ask = LinkWire.AuthorizationAsk(request: UUID(), task: UUID(), endpoint: endpoint, fields: fields.sorted(), profile: choice.profile, label: choice.label,
                                                 fromDefault: fromDefault.sorted(), commitment: commitment, nonce: Data(repeating: 7, count: 32), expires: .distantFuture)

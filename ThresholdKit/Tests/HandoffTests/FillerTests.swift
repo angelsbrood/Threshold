@@ -105,6 +105,20 @@ private final class Keeping: Authorizer {
     }
 }
 
+/// The stub, keeping each request it was asked.
+@MainActor
+private final class Recording: Authorizer {
+    let stub = StubAuthorizer(now: { FillerTests.clock })
+    private(set) var requests: [AuthorizationRequest] = []
+
+    var answerable: Set<AutofillField> { stub.answerable }
+
+    func authorize(_ request: AuthorizationRequest) async throws -> Release {
+        requests.append(request)
+        return try await stub.authorize(request)
+    }
+}
+
 /// An authorizer that says no.
 @MainActor
 private final class Refusing: Authorizer {
@@ -192,6 +206,22 @@ struct FillerTests {
         #expect(entries[6].status == 200 && entries[6].url == Self.endpoint + "/order")
         #expect(entries[7].outcome == "submitted" && entries[7].release == "cleared")
         #expect(try HandoffLog.read(log.url) == entries)
+    }
+
+    /// What the person decided that the page has no place for goes with the request the filler
+    /// makes (the person's review, 2026-12-18), so the phone shows it and the release signs it.
+    @Test func theRequestCarriesWhatThePageHasNoPlaceFor() async throws {
+        let issue = DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask)
+        let recording = Recording()
+        let log = try HandoffLog(url: FileManager.default.temporaryDirectory.appending(path: "handoff-\(UUID().uuidString).jsonl"))
+        let carrying = Filler(endpoint: Self.endpoint, commitment: .shirt, fulfilment: FieldCheck.fulfilment, notHeld: [issue], authorizer: recording, log: log, now: { Self.clock })
+        let outcome = try await carrying.run(shop())
+        #expect(outcome == .submitted(EndpointAnswer(status: 200, url: Self.endpoint + "/order")))
+        #expect(recording.requests.map(\.notHeld) == [[issue]])
+        // The control: a filler given none asks with none.
+        let none = Recording()
+        _ = try await filler(none).0.run(shop())
+        #expect(none.requests.map(\.notHeld) == [[]])
     }
 
     @Test func theLocalFrameComesOnceTheFormIsCheckedAndBeforeTheSubmit() async throws {

@@ -174,10 +174,14 @@ public struct Footprint: Sendable, Equatable, Codable {
         /// The kinds of the person's own content it carried (milestone 8, C5): a visit's note and
         /// headache summary. Never the words. Nil for none.
         public var content: [ReleaseContentKind]?
+        /// What the person decided that the site's page had no place for, shown with the
+        /// commitment and signed with it (the person's review, 2026-12-18). Nil for none.
+        public var notHeld: [DecidedFact]?
 
         public init(endpoint: String, profile: UUID, fields: [AutofillField], fromDefault: [AutofillField], commitment: Commitment?,
-                    approvedAt: Date, faceID: Bool, content: [ReleaseContentKind]? = nil) {
+                    approvedAt: Date, faceID: Bool, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil) {
             self.content = content?.isEmpty == true ? nil : content
+            self.notHeld = notHeld?.isEmpty == true ? nil : notHeld
             self.endpoint = endpoint
             self.profile = profile
             self.fields = fields
@@ -189,7 +193,8 @@ public struct Footprint: Sendable, Equatable, Codable {
 
         public init(_ approval: Authorization) {
             self.init(endpoint: approval.endpoint, profile: approval.profile, fields: approval.fields, fromDefault: approval.fromDefault,
-                      commitment: approval.commitment, approvedAt: approval.approvedAt, faceID: approval.method == .faceID, content: approval.content)
+                      commitment: approval.commitment, approvedAt: approval.approvedAt, faceID: approval.method == .faceID, content: approval.content,
+                      notHeld: approval.notHeld)
         }
     }
 

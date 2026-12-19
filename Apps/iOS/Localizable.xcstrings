@@ -37,6 +37,9 @@
         }
       }
     },
+    "%@ finished with the one you picked." : {
+      "comment" : "A task's detail: the part of a split task that acted on the person's pick and ended with a commitment. The variable names the agent, such as Claude."
+    },
     "%@ is working on it." : {
       "comment" : "A running card's line. The variable names the agent."
     },
@@ -68,6 +71,17 @@
         }
       }
     },
+    "%@ to %@" : {
+      "comment" : "A decided range on the release sheet: from the first value to the second.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ to %2$@"
+          }
+        }
+      }
+    },
     "%@ worked for %@." : {
       "comment" : "A task's detail. The first variable names the agent, such as Claude; the second is how long, such as 2 minutes.",
       "localizations" : {
@@ -75,6 +89,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ worked for %2$@."
+          }
+        }
+      }
+    },
+    "%@ worked on the one you picked for %@." : {
+      "comment" : "A task's detail: the part of a split task that acted on the person's pick and made no commitment. The first variable names the agent, such as Claude; the second is how long.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ worked on the one you picked for %2$@."
           }
         }
       }
@@ -241,6 +266,12 @@
     "Asks first" : {
       "comment" : "A vault entry's badge: it is marked to ask before it's used."
     },
+    "at least %@" : {
+      "comment" : "A decided value on the release sheet: no less than this, such as at least 2."
+    },
+    "at most %@" : {
+      "comment" : "A decided value on the release sheet: no more than this, such as at most £90.00."
+    },
     "Avoid" : {
       "comment" : "A kind of vault entry: something the person avoids."
     },
@@ -255,20 +286,6 @@
     },
     "Buyer" : {
       "comment" : "An agent's role: it acts on the option the person picked."
-    },
-    "Buyer (%@) finished with the one you picked." : {
-      "comment" : "A task's detail: the buyer's part, which ended with a commitment. The variable is its engine, such as Claude."
-    },
-    "Buyer (%@) worked on the one you picked for %@." : {
-      "comment" : "A task's detail: the buyer's part, which didn't order. The first variable is its engine, such as Claude; the second how long.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Buyer (%1$@) worked on the one you picked for %2$@."
-          }
-        }
-      }
     },
     "Calendar" : {
       "comment" : "Settings, Sources: the calendar as a source Threshold can ask."
@@ -750,6 +767,9 @@
     "None yet: choose below. Nothing is read until you do." : {
       "comment" : "The grant's Looks At row, when no calendar is switched on; the switches follow."
     },
+    "not %@" : {
+      "comment" : "Decided values on the release sheet: what the person ruled out, such as not Monday or Tuesday."
+    },
     "Not allowed" : {
       "comment" : "Settings, Sources: calendar access is off in iOS Settings.\nThe grant sheet, after Don't Allow."
     },
@@ -761,6 +781,9 @@
     },
     "Not Now" : {
       "comment" : "A button on the question sheet that puts the question off; the card keeps it."
+    },
+    "not on the site's page" : {
+      "comment" : "Under a row of the release sheet: something the person decided that the site's page has no place for, so the site won't hold it."
     },
     "Not paired" : {
       "comment" : "Settings: no Mac is paired."
@@ -1447,6 +1470,9 @@
     },
     "Which profile should this use? Your notes don't have a detail this task needs, so it goes on without it." : {
       "comment" : "Siri's question for a task's profile, when the vault also lacks a detail the task needs."
+    },
+    "within %@" : {
+      "comment" : "A decided value on the release sheet: inside this window or day."
     },
     "Working" : {
       "comment" : "A card's phase: the agent is working on the task."

@@ -316,6 +316,56 @@ struct ReleaseProofTests {
                              commitment: commitment, approvedAt: approvedAt)
     }
 
+    /// What the person decided that the page has no place for (the person's review, 2026-12-18):
+    /// with none, the bytes are the ones a release always signed; with any, a 1, their count and
+    /// each one's label, relation and values come before the time, and every part of them is
+    /// signed. A phone that signed without them doesn't verify against an ask that has them.
+    @Test func whatThePageHasNoPlaceForIsSignedOnlyWhenThereIsAny() throws {
+        let issue = DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask)
+        let after = DecidedFact("Time", .atLeast, values: [.clock(try #require(ClockTime(hour: 16, minute: 0)))], source: .ask)
+        func signed(_ notHeld: [DecidedFact]) -> Data {
+            ReleaseProof.message(request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [],
+                                 commitment: Self.order, notHeld: notHeld, approvedAt: Self.approvedAt)
+        }
+        let none = signed([])
+        #expect(none == Self.signed(Self.order), "with none, the bytes don't change")
+        let time = none.suffix(8)
+        var expected = none.dropLast(8)
+        expected += [1, 0, 0, 0, 2]
+        expected += [0, 0, 0, 5] + Data("Issue".utf8) + [0, 0, 0, 5] + Data("equal".utf8) + [0, 0, 0, 1]
+        expected += [1, 1] + [0, 0, 0, 13] + Data("Cracked glass".utf8)
+        expected += [0, 0, 0, 4] + Data("Time".utf8) + [0, 0, 0, 7] + Data("atLeast".utf8) + [0, 0, 0, 1]
+        expected += [2, 0, 0, 0x03, 0xC0]
+        expected += time
+        #expect(signed([issue, after]) == expected)
+        var changed: [(String, [DecidedFact])] = [("one fewer", [issue]), ("the order", [after, issue])]
+        var other = issue
+        other.label = "Issues"
+        changed.append(("a label", [other, after]))
+        other = issue
+        other.relation = .oneOf
+        changed.append(("a relation", [other, after]))
+        other = issue
+        other.values = [.held(.text("Cracked glas"))]
+        changed.append(("a value", [other, after]))
+        other = issue
+        other.values = [.held(.option("Cracked glass"))]
+        changed.append(("a value's type", [other, after]))
+        for (what, notHeld) in changed {
+            #expect(signed(notHeld) != signed([issue, after]), "\(what) changes the bytes")
+        }
+        // A phone that doesn't show them signs without them: the Mac's check, with them, refuses it.
+        let key = P256.Signing.PrivateKey()
+        func verifies(_ signedOver: Data, _ notHeld: [DecidedFact]) throws -> Bool {
+            ReleaseProof.verify(signature: try key.signature(for: signedOver).derRepresentation, releaseKey: key.publicKey.x963Representation,
+                                request: Self.request, profile: Self.profile, nonce: Self.nonce, endpoint: "e", fields: [.name], fromDefault: [],
+                                commitment: Self.order, notHeld: notHeld, approvedAt: Self.approvedAt)
+        }
+        #expect(try !verifies(none, [issue]))
+        #expect(try verifies(signed([issue]), [issue]), "the control: signed with them, it verifies")
+        #expect(try verifies(none, []), "the control: none, signed without")
+    }
+
     /// An old phone signs `/6`, which signed the commitment's kind and typed parts, with the
     /// content's kinds after the time: the Mac's check, at `/7`, refuses it, though its order is
     /// the same.

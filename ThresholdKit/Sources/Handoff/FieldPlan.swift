@@ -137,8 +137,8 @@ public struct FieldPlan: Sendable, Equatable {
     /// Whether the form can be submitted once the plan is filled.
     public var canSubmit: Bool { blocking.isEmpty }
 
-    public func request(endpoint: String, commitment: Commitment? = nil, approvalOnly: Bool = false) -> AuthorizationRequest {
-        AuthorizationRequest(endpoint: endpoint, fields: fields, commitment: commitment, approvalOnly: approvalOnly)
+    public func request(endpoint: String, commitment: Commitment? = nil, approvalOnly: Bool = false, notHeld: [DecidedFact] = []) -> AuthorizationRequest {
+        AuthorizationRequest(endpoint: endpoint, fields: fields, commitment: commitment, approvalOnly: approvalOnly, notHeld: notHeld)
     }
 }
 

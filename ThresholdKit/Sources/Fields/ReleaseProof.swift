@@ -19,7 +19,14 @@ import Foundation
 /// names none or a 1 and the words, length-prefixed; its facts' count (a `UInt32`) and each fact
 /// in the site's order, as its canonical form (`Fact.appendCanonical`: label, group, origin's
 /// byte, type's byte, value); and what the phone makes, its count and each one's label and id,
-/// length-prefixed. Then the approval time in whole milliseconds since 1970, a big-endian `Int64`.
+/// length-prefixed. Then, only when the sheet showed any, what the person decided that the site's
+/// page has no place for (the person's review, 2026-12-18): a 1, their count (a `UInt32`) and each
+/// in the brief's order, as its label (length-prefixed), its relation's name (length-prefixed),
+/// its values' count and each value (a 1, its type's byte and `Fact.Value.appendCanonical`; or a 2
+/// and a time of day's minutes as a `UInt32`). With none, nothing is added, so an ask without any
+/// signs the bytes it always did; a phone that can't show them signs without them, and the Mac's
+/// check of its release fails. Then the approval time in whole milliseconds since 1970, a
+/// big-endian `Int64`.
 /// A kind, which a commitment keeps until A5, isn't signed: the facts carry everything a sheet
 /// shows. `/6`, which signed a kind's typed parts and the content's kinds after the time, and
 /// every earlier version, are no longer accepted.
@@ -27,7 +34,7 @@ public enum ReleaseProof {
     public static let context = "threshold-release/7"
 
     public static func message(request: UUID, profile: UUID, nonce: Data, endpoint: String, fields: [AutofillField],
-                               fromDefault: [AutofillField], commitment: Commitment, approvedAt: Date) -> Data {
+                               fromDefault: [AutofillField], commitment: Commitment, notHeld: [DecidedFact] = [], approvedAt: Date) -> Data {
         var message = Data(context.utf8)
         message.append(0)
         message.append(contentsOf: withUnsafeBytes(of: request.uuid) { Array($0) })
@@ -37,6 +44,13 @@ public enum ReleaseProof {
         append(fields, to: &message)
         append(fromDefault, to: &message)
         append(commitment, to: &message)
+        if !notHeld.isEmpty {
+            message.append(1)
+            append(UInt32(notHeld.count), to: &message)
+            for fact in notHeld {
+                append(fact, to: &message)
+            }
+        }
         append(UInt64(bitPattern: milliseconds(approvedAt)), to: &message)
         return message
     }
@@ -54,12 +68,14 @@ public enum ReleaseProof {
     /// True if `signature` (ECDSA P-256 over SHA-256, DER, as the Secure Enclave makes it) is
     /// `releaseKey`'s over this release. `releaseKey` is the X9.63 public key pairing kept.
     public static func verify(signature: Data, releaseKey: Data, request: UUID, profile: UUID, nonce: Data, endpoint: String,
-                              fields: [AutofillField], fromDefault: [AutofillField], commitment: Commitment, approvedAt: Date) -> Bool {
+                              fields: [AutofillField], fromDefault: [AutofillField], commitment: Commitment, notHeld: [DecidedFact] = [],
+                              approvedAt: Date) -> Bool {
         guard let key = try? P256.Signing.PublicKey(x963Representation: releaseKey),
               let signature = try? P256.Signing.ECDSASignature(derRepresentation: signature)
         else { return false }
         return key.isValidSignature(signature, for: message(request: request, profile: profile, nonce: nonce, endpoint: endpoint,
-                                                            fields: fields, fromDefault: fromDefault, commitment: commitment, approvedAt: approvedAt))
+                                                            fields: fields, fromDefault: fromDefault, commitment: commitment, notHeld: notHeld,
+                                                            approvedAt: approvedAt))
     }
 
     private static func append(_ fields: [AutofillField], to message: inout Data) {
@@ -82,6 +98,24 @@ public enum ReleaseProof {
         for made in commitment.made {
             append(Data(made.label.utf8), to: &message)
             append(Data(made.made.rawValue.utf8), to: &message)
+        }
+    }
+
+    /// A decided fact: its label, its relation's name, and its values, each after its kind's byte.
+    private static func append(_ fact: DecidedFact, to message: inout Data) {
+        append(Data(fact.label.utf8), to: &message)
+        append(Data(fact.relation.rawValue.utf8), to: &message)
+        append(UInt32(fact.values.count), to: &message)
+        for value in fact.values {
+            switch value {
+            case .held(let held):
+                message.append(1)
+                message.append(held.type.rawValue)
+                held.appendCanonical(to: &message)
+            case .clock(let clock):
+                message.append(2)
+                append(UInt32(clamping: clock.minutes), to: &message)
+            }
         }
     }
 

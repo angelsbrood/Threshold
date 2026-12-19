@@ -25,6 +25,8 @@ import Phases
 ///   the ask is a booking's, with "message" a message's, which asks for no detail (milestone 6
 ///   breadth); with " form" a form's, and starting "Move " a change's (milestone 7, B4). With
 ///   " bid" the probe's bid at an auction, a commitment of facts alone (milestone 9, C2); with
+///   " repair" a screen repair whose issue, which the person decided, the site's page has no
+///   place for (the person's review, 2026-12-18); with
 ///   "sign in" the ask is the clinic's sign-in, from the vault's sign-ins entry for the site
 ///   (milestone 8, C3); with "visit" the clinic's visit, which carries the person's note and
 ///   their journal's summary, made on the phone with the standing Health grant on (C5).
@@ -613,6 +615,23 @@ final class Fixture {
         ])
     }
 
+    /// A screen repair (the person's review, 2026-12-18): the site's page holds the service and the
+    /// time, and has no place for the issue the person decided, which the sheet shows under them as
+    /// not on the site's page.
+    nonisolated static var repair: Commitment {
+        let at = Calendar.current.date(byAdding: .day, value: 3, to: Calendar.current.startOfDay(for: Date()))!.addingTimeInterval(10.5 * 3600)
+        return Commitment(site: "Mendwick Repairs", action: "Book repair", facts: [
+            Fact("Service", .text("Screen repair"), origin: .chosen),
+            Fact("Appointment", .time(at, zone: TimeZone.current.identifier), origin: .chosen),
+            Fact("Price", .money(Money(minorUnits: 8900, currency: "USD")), origin: .site),
+        ])
+    }
+
+    /// What the person decided that the page `text` picks has no place for: a repair's issue.
+    nonisolated static func notHeld(for text: String) -> [DecidedFact] {
+        text.contains(" repair") ? [DecidedFact("Issue", .equal, [.text("Cracked glass")], source: .ask)] : []
+    }
+
     nonisolated static let clinicSignIn = Commitment(kind: .signIn, parts: [Commitment.Part(Commitment.Role.at, .party("Ferrowyn Clinic")),
                                                                          Commitment.Part(Commitment.Role.subject, .text("a reason, a doctor and a time"))])
     nonisolated static var visit: Commitment {
@@ -640,6 +659,9 @@ final class Fixture {
         }
         if text.contains(" bid") {
             return ("http://auction.threshold.test", [.name, .email], bid)
+        }
+        if text.contains(" repair") {
+            return ("http://mendwick.threshold.test", [.name, .tel], repair)
         }
         if text.contains("visit") {
             return (clinic, [.tel], visit)
@@ -695,7 +717,10 @@ final class Fixture {
         }
         // The person's own content the commitment makes, a visit's note and summary (C5), rides
         // in the commitment (milestone 9, A1).
-        let ask = { try await run.ask(endpoint: endpoint.url, fields: fields, choice: choice, fromDefault: fromDefault, commitment: endpoint.commitment) }
+        let ask = {
+            try await run.ask(endpoint: endpoint.url, fields: fields, choice: choice, fromDefault: fromDefault, commitment: endpoint.commitment,
+                              notHeld: notHeld(for: text))
+        }
         if withdraws {
             // Not awaited: the runner returns, and the desk withdraws what it left open.
             Task { _ = try? await ask() }
@@ -709,7 +734,7 @@ final class Fixture {
             await run.cleared(answer.ask.request, held: .milliseconds(300))
             let release = Footprint.Release(endpoint: answer.ask.endpoint, profile: answer.profile, fields: answer.ask.fields,
                                             fromDefault: answer.fromDefault, commitment: answer.ask.commitment, approvedAt: answer.approvedAt, faceID: true,
-                                            content: answer.ask.commitment.makes)
+                                            content: answer.ask.commitment.makes, notHeld: answer.ask.notHeld)
             await run.update(footprint: footprint(brief(for: text), draw: draw, releases: [release], checksPassed: true))
             await run.update(.completed, result: "1000")
         } catch is CancellationError {

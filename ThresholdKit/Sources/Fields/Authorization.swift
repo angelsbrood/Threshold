@@ -21,12 +21,17 @@ public struct AuthorizationRequest: Sendable, Equatable {
     /// (milestone 9, A5): marked by the filler, whose fill set is the site's, and only then may
     /// the request name no field (`asksOnlyForApproval`).
     public let approvalOnly: Bool
+    /// What the person decided that the site's page has no place for (the person's review,
+    /// 2026-12-18): the sheet shows each under the commitment as "not on the site's page", and
+    /// the release's signature covers them. In the brief's order; empty for most asks.
+    public let notHeld: [DecidedFact]
 
-    public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil, approvalOnly: Bool = false) {
+    public init(endpoint: String, fields: some Sequence<AutofillField>, commitment: Commitment? = nil, approvalOnly: Bool = false, notHeld: [DecidedFact] = []) {
         self.endpoint = endpoint
         self.fields = Set(fields).sorted()
         self.commitment = commitment
         self.approvalOnly = approvalOnly
+        self.notHeld = notHeld
     }
 }
 
@@ -67,9 +72,13 @@ public struct Authorization: Sendable, Equatable, Codable {
         public let commitment: Commitment
         /// The content it asked the phone to make (C5); nil for none.
         public let content: [ReleaseContentKind]?
+        /// What the person decided that the site's page has no place for, shown with the
+        /// commitment; nil for none.
+        public let notHeld: [DecidedFact]?
 
         public init(request: UUID, nonce: Data, endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField],
-                    commitment: Commitment, content: [ReleaseContentKind]? = nil) {
+                    commitment: Commitment, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil) {
+            self.notHeld = notHeld?.isEmpty == true ? nil : notHeld
             self.request = request
             self.nonce = nonce
             self.endpoint = endpoint
@@ -96,10 +105,14 @@ public struct Authorization: Sendable, Equatable, Codable {
     public let proof: Proof?
     /// The kinds of the person's own content released with it (C5), never the words; nil for none.
     public let content: [ReleaseContentKind]?
+    /// What the person decided that the site's page has no place for, approved with the
+    /// commitment and signed with it; nil for none.
+    public let notHeld: [DecidedFact]?
 
     public init(endpoint: String, fields: [AutofillField], profile: UUID, fromDefault: [AutofillField] = [], commitment: Commitment? = nil,
-                approvedAt: Date, method: Method, proof: Proof? = nil, content: [ReleaseContentKind]? = nil) {
+                approvedAt: Date, method: Method, proof: Proof? = nil, content: [ReleaseContentKind]? = nil, notHeld: [DecidedFact]? = nil) {
         self.content = content?.isEmpty == true ? nil : content
+        self.notHeld = notHeld?.isEmpty == true ? nil : notHeld
         self.endpoint = endpoint
         self.fields = fields
         self.profile = profile
