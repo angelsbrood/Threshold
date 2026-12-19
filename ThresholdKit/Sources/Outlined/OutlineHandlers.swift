@@ -336,7 +336,15 @@ public final class OutlineHandlers {
             let structure = elements[index].structure
             if structure.control == "textarea" { take(.note, [index]) }
             else if structure.control == "file" || elements[index].kind == .field(.file) { take(.attachment, [index]) }
-            else if let field = Self.field(structure), !Self.signInFields.contains(field) { take(.details, [index]) }
+            else if let field = Self.field(structure), !Self.signInFields.contains(field) {
+                // A menu of the person's details takes its options with it: the handoff fills it
+                // from the release, so they're no one's choice (milestone 9, C3: a country menu's
+                // options, none of their words on the list, read as a choice no one could make
+                // and stopped three sites' runs).
+                let options = structure.control == "select" && structure.group != nil
+                    ? elements.indices.filter { $0 != index && elements[$0].structure.group == structure.group } : []
+                take(.details, [index], options: options)
+            }
         }
 
         // A date or time field, then the choices: a select, a radio group or a list of links or
@@ -427,7 +435,7 @@ public final class OutlineHandlers {
             }
             switch item.kind {
             case .note, .attachment, .details:
-                for index in item.elements { marks[index] = .filledByThreshold }
+                for index in item.elements + item.options { marks[index] = .filledByThreshold }
                 if decided[key] == nil {
                     log(item, by: .handoff, .afterRelease)
                     decided[key] = Pick(index: 0, by: .handoff)

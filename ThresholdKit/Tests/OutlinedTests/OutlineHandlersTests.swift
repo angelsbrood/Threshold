@@ -90,6 +90,40 @@ struct OutlineHandlersTests {
         #expect(told.kinds.count == 4)
     }
 
+    /// A select and its options as the page reader gives them: the menu a field with the select's
+    /// group, each option an option in it.
+    static func menu(_ label: String, autocomplete: [String] = [], group: Int, options: [String]) -> [PageElement] {
+        [PageElement(kind: .field(.choice), text: label, value: .text(""), structure: PageStructure(autocomplete: autocomplete, control: "select", form: 0, group: group))]
+            + options.map { PageElement(kind: .option, text: $0, value: .selected(false), depth: 1, structure: PageStructure(group: group)) }
+    }
+
+    @Test("A menu of the person's details takes its options with it to the handoff: no choice is left of them, and a menu with no detail's token stays a choice (milestone 9, C3)")
+    func detailsMenuTakesItsOptions() async throws {
+        let handlers = try Self.handlers()
+        // None of the countries' words is on the list: alone, they'd be a choice no one could make.
+        let country = Self.menu("Country", autocomplete: ["country"], group: 7, options: ["Aldovia", "Brennmark", "Corvanne"])
+        let found = try handlers.find(Self.page(country))
+        #expect(Self.kinds(found) == [.details])
+        #expect(found.first?.elements == [0] && found.first?.options == [1, 2, 3])
+
+        // Running it: the menu and its options are the handoff's, marked, and nothing is chosen
+        // on the outline.
+        final class Told { var kinds: [String] = [] }
+        let told = Told()
+        let running = try Self.handlers(deciders: .init(handedOff: { kind, field in told.kinds.append("\(kind.rawValue) \(field?.rawValue ?? "-")") }))
+        let page = Self.page(country)
+        let site = Site(page)
+        let after = try await running.run(on: page, site: site)
+        #expect(told.kinds == ["details country"])
+        #expect(site.calls.isEmpty && after.elements.allSatisfy { $0.handled == .filledByThreshold })
+
+        // A menu with no detail's token, the same options: still a choice no one could make.
+        #expect(Self.kinds(try handlers.find(Self.page(Self.menu("Pick one", group: 7, options: ["Aldovia", "Brennmark", "Corvanne"])))) == [.choice])
+        // Another group beside the country menu isn't taken with it.
+        let beside = country + Self.menu("Pick one", group: 8, options: ["Aldovia", "Brennmark"])
+        #expect(Self.kinds(try handlers.find(Self.page(beside))) == [.details, .choice])
+    }
+
     // MARK: - Choices, times and counts
 
     static func option(_ text: String, group: Int, when: String? = nil, kind: OutlineKind = .option) -> PageElement {
