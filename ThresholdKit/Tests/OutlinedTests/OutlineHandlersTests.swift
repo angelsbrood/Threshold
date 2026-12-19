@@ -126,8 +126,9 @@ struct OutlineHandlersTests {
 
     // MARK: - Choices, times and counts
 
-    static func option(_ text: String, group: Int, when: String? = nil, kind: OutlineKind = .option) -> PageElement {
-        PageElement(kind: kind, text: text, value: kind == .option ? .selected(false) : .none, structure: PageStructure(control: kind == .option ? "radio" : "", group: group, when: when))
+    static func option(_ text: String, group: Int, when: String? = nil, kind: OutlineKind = .option, required: Bool = false, selected: Bool = false) -> PageElement {
+        PageElement(kind: kind, text: text, value: kind == .option ? .selected(selected) : .none,
+                    structure: PageStructure(control: kind == .option ? "radio" : "", required: required, group: group, when: when))
     }
 
     @Test("A choice fires on a group with an option the agent can't read; a readable group is the agent's")
@@ -235,9 +236,68 @@ struct OutlineHandlersTests {
         await #expect(throws: OutlineHandlers.Stop(description: "the sign-in was declined")) {
             try await declined.run(on: Self.page(Self.signInPage), site: Site(Self.page(Self.signInPage)))
         }
-        let choice = [Self.option("Ferrowyn review", group: 0), Self.option("Quillon visit", group: 0)]
+        let choice = [Self.option("Ferrowyn review", group: 0, required: true), Self.option("Quillon visit", group: 0, required: true)]
         await #expect(throws: OutlineHandlers.Stop(description: "nothing picked a choice the agent can't read")) {
             try await Self.handlers().run(on: Self.page(choice), site: Site(Self.page(choice)))
+        }
+    }
+
+    @Test("Nothing decided and nothing picked (milestone 9, C3): the site's option stays and an optional control is left, no one asked and nothing clicked; a required one with nothing set stops; after pairing, the site's option doesn't stand")
+    func keepsThePage() async throws {
+        final class Asked { var choices: [OutlineHandlers.Choice] = [] }
+        let asked = Asked()
+        let nothing = OutlineHandlers.Deciders(pick: { choice in asked.choices.append(choice); return nil }, offered: { _ in .unchecked })
+        // The site set the second: it stays, marked, with nothing clicked, and the pick was told so.
+        let preset = [Self.option("Ferrowyn review", group: 0, required: true), Self.option("Quillon visit", group: 0, required: true, selected: true)]
+        let handlers = try Self.handlers(deciders: nothing)
+        let site = Site(Self.page(preset))
+        let kept = try await handlers.run(on: site.page, site: site)
+        #expect(site.calls.isEmpty && kept.elements.map(\.handled) == [.handledElsewhere, .chosenByThreshold])
+        #expect(handlers.fired.map(\.decidedBy) == [.site] && asked.choices.first?.preset == 1 && asked.choices.first?.keepsThePage == true)
+        // Read again, it isn't asked again.
+        _ = try await handlers.run(on: site.page, site: site)
+        #expect(asked.choices.count == 1)
+        // Optional, nothing set: left as it is.
+        let optional = [Self.option("Ferrowyn review", group: 0), Self.option("Quillon visit", group: 0)]
+        let left = try await Self.handlers(deciders: nothing).run(on: Self.page(optional), site: Site(Self.page(optional)))
+        #expect(left.elements.allSatisfy { $0.handled == .handledElsewhere })
+        // Required, nothing set: the run stops, as before.
+        let required = [Self.option("Ferrowyn review", group: 0, required: true), Self.option("Quillon visit", group: 0, required: true)]
+        await #expect(throws: OutlineHandlers.Stop(description: "nothing picked a choice the agent can't read")) {
+            try await Self.handlers(deciders: nothing).run(on: Self.page(required), site: Site(Self.page(required)))
+        }
+        // Mutation: something decided pairs with it and the check narrowed it; nothing picks: the
+        // site's option doesn't stand, and the run stops.
+        let paired = OutlineHandlers.Deciders(pick: { _ in nil }, offered: { _ in .narrowed([0, 1]) })
+        await #expect(throws: OutlineHandlers.Stop(description: "nothing picked a choice the agent can't read")) {
+            try await Self.handlers(deciders: paired).run(on: Self.page(preset), site: Site(Self.page(preset)))
+        }
+        // Links need a pick to go on: never left.
+        let links = [Self.option("Ferrowyn review", group: 0, kind: .link), Self.option("Quillon visit", group: 0, kind: .link)]
+        await #expect(throws: OutlineHandlers.Stop(description: "nothing picked a choice the agent can't read")) {
+            try await Self.handlers(deciders: nothing).run(on: Self.page(links), site: Site(Self.page(links)))
+        }
+    }
+
+    @Test("A free field nothing decides (milestone 9, C3): a value the site set stays, an optional empty one is left; a required empty one stops")
+    func freeFieldKeepsThePage() async throws {
+        func number(_ value: String, required: Bool) -> [PageElement] {
+            [PageElement(kind: .field(.number), text: "Quillon", value: .text(value), structure: PageStructure(control: "number", required: required, form: 0))]
+        }
+        let none = OutlineHandlers.Deciders(value: { _, _, _ in nil })
+        let set = number("1", required: true)
+        let handlers = try Self.handlers(deciders: none)
+        let site = Site(Self.page(set))
+        let kept = try await handlers.run(on: site.page, site: site)
+        #expect(site.calls.isEmpty && kept.elements[0].handled == .handledElsewhere && handlers.fired.map(\.decidedBy) == [.site])
+        let again = try await handlers.run(on: site.page, site: site)
+        #expect(again.elements[0].handled == .handledElsewhere && handlers.fired.count == 1)
+        let empty = number("", required: false)
+        #expect(try await Self.handlers(deciders: none).run(on: Self.page(empty), site: Site(Self.page(empty))).elements[0].handled == .handledElsewhere)
+        // Mutation: required and empty.
+        let needed = number("", required: true)
+        await #expect(throws: OutlineHandlers.Stop(description: "nothing decided a count the agent can't fill")) {
+            try await Self.handlers(deciders: none).run(on: Self.page(needed), site: Site(Self.page(needed)))
         }
     }
 

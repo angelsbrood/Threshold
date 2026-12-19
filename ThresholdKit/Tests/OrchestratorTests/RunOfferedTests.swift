@@ -379,20 +379,25 @@ struct RunOfferedTests {
         }
     }
 
-    @Test("The decided fact a free field takes is the one the chooser picks among the decided labels; none, or two close, stops")
+    @Test("A free field takes the one decided fact of a type it takes, by code; only when several fit, the one the chooser picks among them; none, or two close, is nil (milestone 9, C3)")
     func paired() async throws {
         let decided = [DecidedFact("Reason", .equal, [.text("Off sick")], source: .ask), DecidedFact("Months", .equal, [.count(3)], source: .ask)]
         let chooser = RunChooser((chooser: ScriptedOptionChooser(), wire: nil))
         let zone = TimeZone(identifier: "UTC")!
         let decide = FreeFields.decider(decided: decided, ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone)
-        // The stand-in picks by the ask's words: "months" alone is shared with one label.
+        // One decided fact a number field takes, the count: by its type, the chooser not asked.
         #expect(try await decide(.count, .number, "For how many months?") == .fill("3"))
+        #expect(chooser.asked == 0)
+        // A date field takes neither: nil, and the page keeps the site's value or the run stops.
+        #expect(try await decide(.dateAndTime, .date, "From when?") == nil)
+        // Two counts fit: the chooser picks among them by the ask's words, "months" with one label.
+        let two = decided + [DecidedFact("Visits", .equal, [.count(8)], source: .ask)]
+        #expect(try await FreeFields.decider(decided: two, ask: "Freeze my pass for 3 months while I'm off sick", chooser: chooser, zone: zone)(.count, .number, "For how many months?") == .fill("3"))
         #expect(chooser.asked == 1)
-        // Mutation: two decided counts the ask names alike, and the chooser picks neither.
+        // Mutation: two decided counts the ask names alike, and the chooser picks neither: nil.
         let close = [DecidedFact("Adults", .equal, [.count(2)], source: .ask), DecidedFact("Children", .equal, [.count(2)], source: .ask)]
         let tied = FreeFields.decider(decided: close, ask: "Two adults and two children", chooser: chooser, zone: zone)
-        await #expect(throws: OutlineHandlers.Stop(description: "no decided fact pairs with the number field the agent can't fill")) {
-            try await tied(.count, .number, "How many?")
-        }
+        #expect(try await tied(.count, .number, "How many?") == nil)
+        #expect(chooser.asked == 2)
     }
 }

@@ -350,7 +350,8 @@ extension OutlinedWalk {
 extension OutlineHandlers.Deciders {
     /// The stand-in's deciders on a kit site (C3), in the local layer's place: what the kit's
     /// walk chooses, as P4's stand-ins did. A choice is the walk's item or service by its name,
-    /// a time the first free one the scenario's window admits; nothing else is decided.
+    /// a time the first free one the scenario's window admits, and a free number field the
+    /// scenario's count, from its line (milestone 9, C3); nothing else is decided.
     @MainActor
     ///
     /// With the run's grants (C5), a time is chosen as a model's run chooses it: by code, from the
@@ -382,6 +383,8 @@ extension OutlineHandlers.Deciders {
             }
             let place = choice.options.firstIndex { option in names.contains { option == $0 || option.hasPrefix($0 + " ") } }
             return place.map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
+        }, value: { _, field, _ in
+            field == .number ? line.map { .fill("\($0.quantity)") } : nil
         })
     }
 }
@@ -400,8 +403,24 @@ final class RunChooser {
         wire = made.wire
     }
 
-    func pick(ask: String, _ choice: OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
-        try await choose(ask: ask, question: choice.heading, options: choice.options).map { OutlineHandlers.Pick(index: $0, by: .localLayer) }
+    /// The local layer's pick among a choice's options (milestone 9, C3; the planner, 2026-12-18),
+    /// the one sourced call: the ask and the facts the brief decided, read together, the pick
+    /// naming what it follows from, the ask or a decided fact by its label. None when nothing
+    /// given names a source, or the scores pick none: the ask's silence never picks an option.
+    func pick(ask: String, decided: [DecidedFact] = [], _ choice: OutlineHandlers.Choice) async throws -> OutlineHandlers.Pick? {
+        asked += 1
+        let made = try await chooser.choose(OptionRequest(ask: ask, question: choice.heading, options: choice.options, notes: decided.map(Self.words)))
+        guard let index = made.picked, choice.options.indices.contains(index), let source = made.source else { return nil }
+        if source == 0 { return OutlineHandlers.Pick(index: index, by: .localLayer, source: .ask) }
+        guard decided.indices.contains(source - 1) else { return nil }
+        return OutlineHandlers.Pick(index: index, by: .localLayer, source: .decided(decided[source - 1].label))
+    }
+
+    /// A decided fact as the chooser reads it, inside the trust domain: "Size: Medium",
+    /// "Maximum price ≤ $40.00", "Day none of Monday, Tuesday".
+    static func words(_ fact: DecidedFact) -> String {
+        let values = fact.values.map(\.shown).joined(separator: ", ")
+        return fact.relation == .equal ? "\(fact.label): \(values)" : "\(fact.label) \(fact.relation.symbol) \(values)"
     }
 
     /// The option picked at C3's bar, by its place, or nil: a choice's, or the decided fact a free

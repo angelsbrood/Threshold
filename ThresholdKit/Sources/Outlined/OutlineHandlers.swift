@@ -22,6 +22,12 @@ public final class OutlineHandlers {
         case person
         /// Nothing is decided on the outline: the handoff fills it after the release's Face ID.
         case handoff
+        /// Nothing decided it, and the page keeps what the site set, or leaves an optional control
+        /// as it is (milestone 9, C3): no one's pick, and the rule checks the site's value.
+        case site
+        /// In evaluation only: the scripted stand-in's pick, never the product's (milestone 9,
+        /// C3), counted apart.
+        case standIn = "stand-in"
     }
 
     /// What the site learns of a firing, and when (section 6.1).
@@ -142,15 +148,27 @@ public final class OutlineHandlers {
         /// the planner's condition): the chooser's to pick among, by a source it names, or the
         /// person's, never code's.
         public var narrowed: Bool
+        /// The option the site set, by place, or nil (milestone 9, C3): with nothing decided it
+        /// stays, so no one is asked.
+        public var preset: Int?
+        /// Whether the page requires a pick: an optional control nothing decided is left as it is.
+        public var required: Bool
 
-        public init(kind: Kind, options: [String], whens: [String?], heading: String, targets: [String?]? = nil, narrowed: Bool = false) {
+        public init(kind: Kind, options: [String], whens: [String?], heading: String, targets: [String?]? = nil, narrowed: Bool = false,
+                    preset: Int? = nil, required: Bool = true) {
             self.kind = kind
             self.options = options
             self.whens = whens
             self.heading = heading
             self.targets = targets ?? options.map { _ in nil }
             self.narrowed = narrowed
+            self.preset = preset
+            self.required = required
         }
+
+        /// Whether nothing decided leaves it as the page has it: an option the site set, or no
+        /// pick required. The person isn't asked.
+        public var keepsThePage: Bool { preset != nil || !required }
     }
 
     public struct Pick: Sendable, Equatable {
@@ -159,11 +177,22 @@ public final class OutlineHandlers {
         /// How code picked it, when code did: a choice Threshold makes for the person, not one
         /// they made, so the run's record says which (milestone 9, C3; the planner, 2026-12-17).
         public var rule: Rule?
+        /// What the local layer's pick follows from (milestone 9, C3): the ask, or a decided
+        /// fact by its label. A pick with no source is none.
+        public var source: Source?
 
-        public init(index: Int, by: Decider, rule: Rule? = nil) {
+        public init(index: Int, by: Decider, rule: Rule? = nil, source: Source? = nil) {
             self.index = index
             self.by = by
             self.rule = rule
+            self.source = source
+        }
+
+        public enum Source: Sendable, Equatable {
+            /// The person's ask, in its own words.
+            case ask
+            /// A fact the brief decided, by its label in the person's terms.
+            case decided(String)
         }
 
         public enum Rule: String, Sendable, Codable {
@@ -411,9 +440,10 @@ public final class OutlineHandlers {
             return try await pick(all)
         }
         let narrowed = Choice(kind: choice.kind, options: places.map { choice.options[$0] }, whens: places.map { choice.whens[$0] }, heading: choice.heading,
-                              targets: places.map { choice.targets[$0] }, narrowed: byChooser)
+                              targets: places.map { choice.targets[$0] }, narrowed: byChooser, preset: choice.preset.flatMap { places.firstIndex(of: $0) },
+                              required: choice.required)
         guard let made = try await pick(narrowed), places.indices.contains(made.index) else { return nil }
-        return Pick(index: places[made.index], by: made.by, rule: made.rule)
+        return Pick(index: places[made.index], by: made.by, rule: made.rule, source: made.source)
     }
 
     /// Finds each handler's structure on the page, has it decided and applied on the real page,
@@ -461,7 +491,7 @@ public final class OutlineHandlers {
                 if item.options.isEmpty {
                     // A free field: a value of its kind.
                     guard let index = item.elements.first, case .field(let field) = page.elements[index].kind else { continue }
-                    marks[index] = .filledByThreshold
+                    marks[index] = decided[key]?.by == .site ? .handledElsewhere : .filledByThreshold
                     guard decided[key] == nil else { continue }
                     // The field's label as the page writes it, on Threshold's side (milestone 9,
                     // C3): what its value is decided against.
@@ -479,7 +509,17 @@ public final class OutlineHandlers {
                         }
                         (words, by) = (options[made.index], made.by)
                     case nil:
-                        throw Stop(description: "nothing decided a \(item.kind == .count ? "count" : "date or time") the agent can't fill")
+                        // Nothing decided pairs with it (milestone 9, C3): a value the site set
+                        // stays, and an optional field is left empty; a required empty one stops.
+                        var set = false
+                        if case .text(let words) = page.elements[index].value { set = !words.trimmingCharacters(in: .whitespaces).isEmpty }
+                        guard set || !page.elements[index].structure.required else {
+                            throw Stop(description: "nothing decided a \(item.kind == .count ? "count" : "date or time") the agent can't fill")
+                        }
+                        marks[index] = .handledElsewhere
+                        decided[key] = Pick(index: 0, by: .site)
+                        log(item, by: .site, .draft)
+                        continue
                     }
                     try await site.focus(index)
                     try await site.insert(words)
@@ -497,7 +537,7 @@ public final class OutlineHandlers {
                     // The choice's own question when the page writes one (a legend: "How many"),
                     // else the heading above it.
                     let heading = page.elements[item.options[0]].structure.legend ?? Self.heading(above: item.options[0], in: page)
-                    let choice = Choice(kind: item.kind, options: item.options.map { page.elements[$0].text }, whens: item.options.map { page.elements[$0].structure.when },
+                    var choice = Choice(kind: item.kind, options: item.options.map { page.elements[$0].text }, whens: item.options.map { page.elements[$0].structure.when },
                                         heading: heading, targets: item.options.map { page.elements[$0].structure.target })
                     // Threshold's check of the offered options against what the person decided
                     // (milestone 9, C3): one that holds is chosen; several go to the pick alone;
@@ -517,8 +557,16 @@ public final class OutlineHandlers {
                         byChooser = true
                     case .none(let fact):
                         throw Stop(description: "no option the page offers holds what the person decided: \(fact)")
-                    case .one, .unchecked:
+                    case .one:
                         break
+                    case .unchecked:
+                        // Nothing decided pairs with it (milestone 9, C3): a form's control keeps
+                        // what the site set, or an optional one is left as it is, once nothing
+                        // picks it from the ask; links and buttons need a pick to go on.
+                        if item.options.allSatisfy({ page.elements[$0].kind == .option }) {
+                            choice.preset = item.options.firstIndex { page.elements[$0].value == .selected(true) }
+                            choice.required = (item.elements + item.options).contains { page.elements[$0].structure.required }
+                        }
                     }
                     if item.readable, checked == nil {
                         leftToAgent.insert(key)
@@ -532,6 +580,16 @@ public final class OutlineHandlers {
                         found = try await Self.pick(among: places, of: choice, narrowed: byChooser, by: deciders.pick)
                         // The earliest of those that hold, when several do.
                         if held, found?.rule == .earliest { found?.rule = .earliestHolding }
+                    }
+                    if found == nil, choice.keepsThePage {
+                        // Nothing decided it and nothing picked it: the site's option stays, or
+                        // an optional control is left, with nothing clicked.
+                        let kept = Pick(index: choice.preset ?? -1, by: .site)
+                        decided[key] = kept
+                        log(item, by: .site, .draft)
+                        for (place, index) in item.options.enumerated() { marks[index] = place == kept.index ? .chosenByThreshold : .handledElsewhere }
+                        for index in item.elements { marks[index] = .handledElsewhere }
+                        continue
                     }
                     guard let made = found, item.options.indices.contains(made.index) else {
                         throw Stop(description: "nothing picked a \(item.kind == .choice ? "choice" : item.kind == .count ? "count" : "time") the agent can't read")

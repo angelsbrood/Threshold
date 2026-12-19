@@ -121,7 +121,7 @@ struct RunShowtimesTests {
         #expect(asked.others.isEmpty)
 
         // Controls: options the records don't account for, or a count, stop the run as before; and
-        // with no expected answer the stand-in picks none.
+        // with no expected answer the stand-in picks the first row, counted as its own (C3).
         var renamed = choice
         renamed.options[0] = "Something else"
         #expect(RunShowtimes.recordRows(renamed, site: site) == nil)
@@ -130,9 +130,10 @@ struct RunShowtimesTests {
         var count = choice
         count.kind = .count
         #expect(RunShowtimes.recordRows(count, site: site) == nil)
-        let none = RunShowtimes(chooser: ScriptedPhoneChooser(picks: [], now: Self.today), site: site, task: "")
+        let firstPicker = ScriptedPhoneChooser(picks: [], now: Self.today)
+        let none = RunShowtimes(chooser: firstPicker, site: site, task: "")
         let unpicked = try await none.wrapping { _ in nil }(choice)
-        #expect(unpicked == nil && none.others.count == 1 && none.otherPicks.isEmpty)
+        #expect(unpicked == OutlineHandlers.Pick(index: 0, by: .person) && none.others.count == 1 && firstPicker.byFirst == 1)
 
         // Links to a site's items: each row its record's name and price, by the link's address.
         let (served, cinemaFolder) = try Self.served()

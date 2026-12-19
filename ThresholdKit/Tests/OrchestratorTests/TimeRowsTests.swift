@@ -80,9 +80,12 @@ struct TimeRowsTests {
         let byLocal = RunShowtimes(chooser: phone, site: site, task: "")
         #expect(try await byLocal.wrapping { _ in OutlineHandlers.Pick(index: 2, by: .localLayer) }(choice) == OutlineHandlers.Pick(index: 2, by: .localLayer))
         #expect(byLocal.others.isEmpty)
-        // Mutation: no expectation holds a row, and the stand-in picks none: the run stops there.
-        let none = RunShowtimes(chooser: ScriptedPhoneChooser(picks: [], now: site.calendar.today), site: site, task: "")
-        #expect(try await none.wrapping { _ in nil }(choice) == nil && none.others.count == 1 && none.otherPicks.isEmpty)
+        // No expectation holds a row: the stand-in picks the first (milestone 9, C3), counted as
+        // its own, never by expectations.
+        let firstPicker = ScriptedPhoneChooser(picks: [], now: site.calendar.today)
+        let none = RunShowtimes(chooser: firstPicker, site: site, task: "")
+        #expect(try await none.wrapping { _ in nil }(choice) == OutlineHandlers.Pick(index: 0, by: .person) && none.others.count == 1)
+        #expect(firstPicker.byFirst == 1 && firstPicker.byExpectations == 0)
     }
 
     @Test("Past twelve times, the person picks the day first, each row the day as a date, then among that day's times")

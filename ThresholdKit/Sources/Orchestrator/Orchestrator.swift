@@ -718,7 +718,10 @@ public enum Orchestrator {
                     let made = RunChooser(try local.optionChooser(log: out.appending(path: "local-choices.jsonl")))
                     chooser = made
                     let ask = options.task
-                    choose = { choice in try await made.pick(ask: ask, choice) }
+                    // The sourced pick reads the ask with the facts the brief decided (milestone
+                    // 9, C3), never the act; none without them.
+                    let decided = brief?.factsDecided == true ? brief?.decidedForPages ?? [] : []
+                    choose = { choice in try await made.pick(ask: ask, decided: decided, choice) }
                 }
                 outlineDeciders = .forRun(free: free, avoid: grants?.health?.hours, choose: choose)
             }

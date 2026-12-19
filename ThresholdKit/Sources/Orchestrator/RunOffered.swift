@@ -106,9 +106,28 @@ final class OfferedCheck {
         return verdict
     }
 
+    /// Each option's facts as the site's records type them, else as the page offers them (milestone
+    /// 9, C3: an item's own options, a menu no record lists); nil when neither does.
+    static func typed(_ choice: OutlineHandlers.Choice, spec: KitSpec, calendar: KitCalendar) -> [[Fact]]? {
+        recorded(choice, spec: spec, calendar: calendar) ?? fromPage(choice)
+    }
+
+    /// Each option as the page offers it, when the site's records don't type the options (milestone
+    /// 9, C3; the planner, 2026-12-18): the fact "question: option", the question as the page
+    /// writes it (a legend, a menu's label, the heading above) and the option's own words, a
+    /// choice's label as the site gives it. The rule compares a decided fact with it as with any
+    /// held value: equal after folding, else by meaning for a decided text; no new comparison.
+    /// Nil for a group with no question to name it by, or one of times or counts.
+    static func fromPage(_ choice: OutlineHandlers.Choice) -> [[Fact]]? {
+        let question = choice.heading.trimmingCharacters(in: .whitespacesAndNewlines)
+        let options = choice.options.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard choice.kind == .choice, !question.isEmpty, !options.isEmpty, !options.contains(where: \.isEmpty) else { return nil }
+        return options.map { [Fact(question, .option($0), origin: .site)] }
+    }
+
     /// Each option's facts as the site's records type them, or nil when they don't type every
     /// option, or one types to nothing the record holds.
-    static func typed(_ choice: OutlineHandlers.Choice, spec: KitSpec, calendar: KitCalendar) -> [[Fact]]? {
+    static func recorded(_ choice: OutlineHandlers.Choice, spec: KitSpec, calendar: KitCalendar) -> [[Fact]]? {
         let question = spec.questions.first { $0.style == .choice && $0.choices == choice.options }
         var all: [[Fact]] = []
         for place in choice.options.indices {
@@ -197,13 +216,16 @@ final class OfferedCheck {
     }
 }
 
-/// The value decider for a free field on an outline (milestone 9, C3; the planner, 2026-12-17):
-/// the decided fact for the field is the one the local layer's OptionChooser picks, its question
-/// the field's label as the page writes it, on Threshold's side, its options the decided facts'
-/// labels, and none, at C3's bar (at least 0.5 and above none, so two close scores are none, not
-/// a guess). Then by code: "=" with one value of a type the field takes fills it; a count bounded
-/// at most, within or one of a few goes down the choice path; anything else stops, naming the
-/// decided fact's label and relation and the field's type. A new domain needs no code here.
+/// The value decider for a free field on an outline (milestone 9, C3; the planner, 2026-12-17 and
+/// 2026-12-18): the decided fact for the field is the one whose type the field takes, by code
+/// (a number field and the one decided count); only when several do, the one the local layer's
+/// OptionChooser picks among them, its question the field's label as the page writes it, on
+/// Threshold's side, its options their labels, and none, at C3's bar (at least 0.5 and above
+/// none, so two close scores are none, not a guess). None that fits, or none picked: nil, and the
+/// page keeps the site's value or the run stops there. Then by code: "=" with one value of a type
+/// the field takes fills it; a count bounded at most, within or one of a few goes down the choice
+/// path; anything else stops, naming the decided fact's label and relation and the field's type.
+/// A new domain needs no code here: types only, no words.
 enum FreeFields {
     /// The most options a bounded count sends down the choice path.
     static let most = 20
@@ -211,11 +233,24 @@ enum FreeFields {
     static func decider(decided: [DecidedFact], ask: String, chooser: RunChooser, zone: TimeZone)
         -> @MainActor (OutlineHandlers.Kind, OutlineFieldKind, String) async throws -> OutlineHandlers.FreeValue? {
         { _, field, label in
-            guard !decided.isEmpty else { return nil }
-            guard let index = try await chooser.choose(ask: ask, question: label, options: decided.map(\.label)), decided.indices.contains(index) else {
-                throw OutlineHandlers.Stop(description: "no decided fact pairs with the \(words(field)) field the agent can't fill")
+            let fitting = decided.filter { fits($0, field: field) }
+            guard fitting.count > 1 else { return try fitting.first.map { try value($0, field: field, zone: zone) } }
+            guard let index = try await chooser.choose(ask: ask, question: label, options: fitting.map(\.label)), fitting.indices.contains(index) else { return nil }
+            return try value(fitting[index], field: field, zone: zone)
+        }
+    }
+
+    /// Whether every value of `fact` is of a type a field of `field`'s kind takes, whatever its
+    /// relation: a count, a number, an amount or a quantity in a number field; a day or an instant
+    /// in a date field; a time of day or an instant in a time field.
+    static func fits(_ fact: DecidedFact, field: OutlineFieldKind) -> Bool {
+        !fact.values.isEmpty && fact.values.allSatisfy { value in
+            switch (field, value) {
+            case (.number, .held(.count)), (.number, .held(.number)), (.number, .held(.quantity)), (.number, .held(.money)): true
+            case (.date, .held(.date)), (.date, .held(.time)): true
+            case (.time, .clock), (.time, .held(.time)): true
+            default: false
             }
-            return try value(decided[index], field: field, zone: zone)
         }
     }
 

@@ -1,0 +1,144 @@
+import Bench
+import Fields
+import Foundation
+import Local
+import MockKit
+import Outline
+import Outlined
+import Testing
+@testable import Orchestrator
+
+/// Milestone 9, C3 (the planner, 2026-12-18): the local layer's pick on an outline is the one
+/// sourced call, the ask and the brief's decided facts read together, and it's recorded beside the
+/// person's picks with what it follows from; a pick that names no source is none and goes on as
+/// before. A row typed from the page carries the site's item id only when its name is exactly one
+/// item's. Nothing decided keeps the page as the site set it, and no one is asked.
+@MainActor
+struct SourcedPickTests {
+    /// A chooser that answers with one sourced choice, and keeps what it was asked.
+    final class Fixed: OptionChooser, @unchecked Sendable {
+        let name = "fixed"
+        let made: SourcedChoice
+        private(set) var requests: [OptionRequest] = []
+        init(_ made: SourcedChoice) { self.made = made }
+        func choose(ask: String, question: String, options: [String]) async throws -> OptionChoice { made.scores }
+        func choose(_ request: OptionRequest) async throws -> SourcedChoice {
+            requests.append(request)
+            return made
+        }
+    }
+
+    /// The second of three options, from source `source` of `count` (nil: nothing given names one).
+    static func second(source: Int?, of count: Int) -> SourcedChoice {
+        SourcedChoice(scores: OptionChoice(options: [0, 0.9, 0.1], none: 0), sources: (0..<count).map { $0 == source ? 0.8 : 0.1 }, unsourced: source == nil ? 0.9 : 0.1)
+    }
+
+    /// A form's choice question on a development site, served, and its choice as the handler gives it.
+    static func form() throws -> (site: KitSite, choice: OutlineHandlers.Choice, question: KitQuestion, folder: URL) {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let file = try ScenarioFile.read(Data(contentsOf: root.appending(path: "Eval/scenarios/brook-energy.json")))
+        let folder = FileManager.default.temporaryDirectory.appending(path: "SourcedPickTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let site = try KitInProcess.start(spec: file.site, log: folder.appending(path: "form.jsonl"), options: KitSite.Options(today: RunShowtimesTests.today)).site
+        let question = try #require(file.site.questions.first { $0.style == .choice && ($0.choices?.count ?? 0) >= 3 })
+        let choices = try #require(question.choices)
+        return (site, OutlineHandlers.Choice(kind: .choice, options: Array(choices.prefix(3)), whens: [nil, nil, nil], heading: question.label), question, folder)
+    }
+
+    @Test("A pick from the ask is recorded beside the person's, by the site's id for the option, and the person isn't asked")
+    func fromTheAsk() async throws {
+        let (site, choice, question, folder) = try Self.form()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let chooser = Fixed(Self.second(source: 0, of: 1))
+        let local = RunChooser((chooser: chooser, wire: nil))
+        let phone = ScriptedPhoneChooser(picks: [], now: RunShowtimesTests.today)
+        let made = RunShowtimes(chooser: phone, site: site, task: "Switch my energy")
+        let picked = try await made.wrapping { try await local.pick(ask: "Switch my energy", $0) }(choice)
+        #expect(picked == OutlineHandlers.Pick(index: 1, by: .localLayer, source: .ask))
+        #expect(made.sourcedPicks == [.init(id: RunShowtimes.answerID(question.id, choice.options[1]), source: .ask)])
+        #expect(made.others.isEmpty && made.otherPicks.isEmpty && phone.sent == nil)
+    }
+
+    @Test("The brief's decided facts reach the pick as notes, and a pick one leads to names it by its label")
+    func fromADecidedFact() async throws {
+        let (site, choice, _, folder) = try Self.form()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let decided = [DecidedFact("Tariff", .equal, [.text("Fixed")], source: .ask), DecidedFact("Budget", .atMost, [.money(Money(minorUnits: 9000, currency: "GBP"))], source: .ask)]
+        let chooser = Fixed(Self.second(source: 2, of: 3))
+        let local = RunChooser((chooser: chooser, wire: nil))
+        let made = RunShowtimes(chooser: ScriptedPhoneChooser(picks: [], now: RunShowtimesTests.today), site: site, task: "")
+        let picked = try await made.wrapping { try await local.pick(ask: "Switch my energy", decided: decided, $0) }(choice)
+        #expect(picked?.source == .decided("Budget") && made.sourcedPicks.map(\.source) == [.decided("Budget")])
+        #expect(chooser.requests.first?.notes == ["Tariff: Fixed", "Budget ≤ £90.00"] && chooser.requests.first?.ask == "Switch my energy")
+    }
+
+    @Test("A pick that names no source is none: not recorded, and the choice goes to the person as before")
+    func unsourced() async throws {
+        let (site, choice, question, folder) = try Self.form()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let local = RunChooser((chooser: Fixed(Self.second(source: nil, of: 1)), wire: nil))
+        let phone = ScriptedPhoneChooser(picks: [RunShowtimes.answerID(question.id, choice.options[2])], now: RunShowtimesTests.today)
+        let made = RunShowtimes(chooser: phone, site: site, task: "")
+        let picked = try await made.wrapping { try await local.pick(ask: "Switch my energy", $0) }(choice)
+        #expect(picked == OutlineHandlers.Pick(index: 2, by: .person))
+        #expect(made.sourcedPicks.isEmpty && made.others.count == 1 && made.otherPicks == [RunShowtimes.answerID(question.id, choice.options[2])])
+    }
+
+    @Test("Nothing decided and nothing picked, on a control the site set or one not required: no one is asked")
+    func keepsThePage() async throws {
+        let (site, choice, _, folder) = try Self.form()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let phone = ScriptedPhoneChooser(picks: [], now: RunShowtimesTests.today)
+        let made = RunShowtimes(chooser: phone, site: site, task: "")
+        var preset = choice
+        preset.preset = 0
+        #expect(try await made.wrapping { _ in nil }(preset) == nil)
+        var optional = choice
+        optional.required = false
+        #expect(try await made.wrapping { _ in nil }(optional) == nil)
+        #expect(made.others.isEmpty && phone.sent == nil)
+        // Control: required with nothing set, the person is asked as before.
+        #expect(try await made.wrapping { _ in nil }(choice) == OutlineHandlers.Pick(index: 0, by: .person) && made.others.count == 1)
+    }
+
+    @Test("A row typed from the page carries the site's item id when its name is exactly one item's after folding; none or two, no id")
+    func itemByName() throws {
+        let (spec, _) = try RunShowtimesTests.scenario()
+        func sharing(_ name: String, in spec: KitSpec) -> Int { spec.items.filter { Rule.folded($0.name) == Rule.folded(name) }.count }
+        let item = try #require(spec.items.first { sharing($0.name, in: spec) == 1 })
+        #expect(RunShowtimes.item(named: item.name, in: spec) == item.id)
+        // A film shown more than once shares its name among items: no id.
+        let shown = try #require(spec.items.first { sharing($0.name, in: spec) > 1 })
+        #expect(RunShowtimes.item(named: shown.name, in: spec) == nil)
+        // Folding case, accents and spacing only.
+        #expect(RunShowtimes.item(named: "  " + item.name.uppercased() + " ", in: spec) == item.id)
+        #expect(RunShowtimes.item(named: item.name + " extra", in: spec) == nil)
+        #expect(RunShowtimes.item(named: "Nothing on the menu", in: spec) == nil)
+        // Mutation: two items with the name: no id.
+        var twice = spec
+        var copy = item
+        copy.id = item.id + "-again"
+        twice.items.append(copy)
+        #expect(RunShowtimes.item(named: item.name, in: twice) == nil)
+    }
+
+    @Test("Options the site's records don't type are typed from the page as \"question: option\", and the rule checks the decided facts against them")
+    func typedFromThePage() async throws {
+        let file = try RunOfferedTests.clinic()
+        let choice = OutlineHandlers.Choice(kind: .choice, options: ["Small", "Medium", "Large"], whens: [nil, nil, nil], heading: "Size")
+        #expect(OfferedCheck.typed(choice, spec: file.site, calendar: file.calendar) == ["Small", "Medium", "Large"].map { [Fact("Size", .option($0), origin: .site)] })
+        // A decided text equal after folding holds by code: the one chosen.
+        let text = OfferedCheck(decided: [DecidedFact("Size", .equal, [.text("medium")], source: .ask)], pairer: ScriptedPairer(), spec: file.site, calendar: file.calendar)
+        #expect(try await text.check(choice) == .one(1))
+        // A decided option the page doesn't offer fails by code: the run stops, naming it.
+        let missing = OfferedCheck(decided: [DecidedFact("Size", .equal, [.option("Extra large")], source: .ask)], pairer: ScriptedPairer(), spec: file.site, calendar: file.calendar)
+        #expect(try await missing.check(choice) == .none("Size ="))
+        // No question to name it by, or a group of counts: not typed, and unchecked as before.
+        var unnamed = choice
+        unnamed.heading = " "
+        #expect(OfferedCheck.typed(unnamed, spec: file.site, calendar: file.calendar) == nil)
+        var counts = choice
+        counts.kind = .count
+        #expect(OfferedCheck.typed(counts, spec: file.site, calendar: file.calendar) == nil)
+    }
+}

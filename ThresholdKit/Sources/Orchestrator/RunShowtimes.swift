@@ -29,6 +29,16 @@ final class RunShowtimes {
     /// The times the person picked by a narrower ask first (milestone 9, C2): their days, or runs
     /// of them, each ask counted in `others`.
     private(set) var narrowedFirst = 0
+    /// The local layer's picks, in order, beside the person's (milestone 9, C3; the planner,
+    /// 2026-12-18): each option's id in the site's records, when they name it, and what the pick
+    /// follows from. A pick that names no source is none, and never here.
+    private(set) var sourcedPicks: [SourcedPick] = []
+
+    struct SourcedPick: Equatable {
+        /// The site's id for the option: its item's, or a form answer's; nil when no record names it.
+        var id: ChoiceOption.ID?
+        var source: OutlineHandlers.Pick.Source
+    }
 
     /// The brief by code on a cinema (C6), in listed words: the count, the ticket type and the
     /// showing are Threshold's and the person's, never the agent's.
@@ -78,6 +88,31 @@ final class RunShowtimes {
         return choice.options.map { ChoiceOption(id: answerID(question.id, $0), name: $0, host: spec.host) }
     }
 
+    /// The site's id for a choice's option (milestone 9, C3): a link's item, one of its form
+    /// question's answers, or the item an option names itself (`item(named:)`); nil when no record
+    /// names it.
+    static func id(of choice: OutlineHandlers.Choice, at index: Int, site: KitSite) -> ChoiceOption.ID? {
+        let spec = site.spec
+        guard choice.options.indices.contains(index) else { return nil }
+        if let target = choice.targets.indices.contains(index) ? choice.targets[index] : nil,
+           let item = spec.items.first(where: { spec.path(.item, item: $0.id) == target }) {
+            return item.id
+        }
+        if let question = spec.questions.first(where: { $0.style == .choice && $0.choices == choice.options }) {
+            return answerID(question.id, choice.options[index])
+        }
+        return item(named: choice.options[index], in: spec)
+    }
+
+    /// The site's item an option typed from the page names (the planner, 2026-12-18): the one item
+    /// whose name equals the option's words after folding case, accents and spacing; nil for none
+    /// or several. Exact equality with the site's own data: no word list, no likeness.
+    static func item(named words: String, in spec: KitSpec) -> ChoiceOption.ID? {
+        let folded = Rule.folded(words)
+        let named = spec.items.filter { Rule.folded($0.name) == folded }
+        return named.count == 1 ? named[0].id : nil
+    }
+
     /// A form question's choice as a row's id: the question's id and the choice.
     nonisolated static func answerID(_ question: String, _ choice: String) -> ChoiceOption.ID {
         "\(question)=\(choice)"
@@ -94,7 +129,14 @@ final class RunShowtimes {
                 pick = rows[index].id
                 return OutlineHandlers.Pick(index: index, by: .person)
             }
-            if let picked = try await decided?(choice) { return picked }
+            if let picked = try await decided?(choice) {
+                if picked.by == .localLayer, let source = picked.source {
+                    sourcedPicks.append(SourcedPick(id: Self.id(of: choice, at: picked.index, site: site), source: source))
+                }
+                return picked
+            }
+            // Nothing decided it: the site's option stays, or an optional control is left (C3).
+            if choice.keepsThePage { return nil }
             if let times = Self.timeRows(choice, site: site) { return try await pickTime(times) }
             guard let rows = Self.recordRows(choice, site: site) else { return nil }
             others.append(rows)
@@ -264,7 +306,8 @@ extension RunShowtimes {
 /// and any other choice the local layer can't pick (milestone 9, C3). Its trigger check marks
 /// showings from the scripted journal on its own side, as the phone's does, and the person's
 /// stand-in picks the scenario's expected row: the showing, else the first unmarked one; any
-/// other choice's expected item or answer, else none. Its answer crosses the link's frame as the
+/// other choice's expected item or answer, else the row the expectations hold, else the first
+/// (milestone 9, C3: a form question nothing decided), each of those counted as the stand-in's. Its answer crosses the link's frame as the
 /// phone sends it, so the Mac gets the pick alone; what it marked stays here, for the scenario's
 /// check against the journal's labels.
 @MainActor
@@ -285,6 +328,8 @@ public final class ScriptedPhoneChooser: Chooser {
     /// made by them: the stand-in's, never the product's.
     let expects: [KitExpected]
     public private(set) var byExpectations = 0
+    /// The picks of the first row, nothing expected naming one (milestone 9, C3): the stand-in's.
+    public private(set) var byFirst = 0
 
     public convenience init(pick: ChoiceOption.ID?, now: Date, timeZone: TimeZone = .current, labels: Set<String>? = nil) {
         self.init(picks: Set([pick].compactMap(\.self)), now: now, timeZone: timeZone, labels: labels)
@@ -330,8 +375,11 @@ public final class ScriptedPhoneChooser: Chooser {
             let samples = ScriptedHealth.samples(now: now, calendar: ScriptedHealth.calendar(timeZone))
             marked = Set(options.filter { !HealthJournal.triggerCheck($0.showing?.advisories ?? [], samples, now: now).isEmpty }.map(\.id))
             chosen = expected ?? options.first { !marked.contains($0.id) }?.id
-        } else {
+        } else if let expected {
             chosen = expected
+        } else {
+            chosen = options.first?.id
+            if chosen != nil { byFirst += 1 }
         }
         let body = try JSONEncoder().encode(LinkWire.ChoiceAnswer(request: UUID(), pick: chosen))
         let answer = try JSONDecoder().decode(LinkWire.ChoiceAnswer.self, from: body)
