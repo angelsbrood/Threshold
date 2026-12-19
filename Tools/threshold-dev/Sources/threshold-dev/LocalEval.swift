@@ -740,7 +740,7 @@ final class BriefsEval: EvalReport {
             // A task here has no site: the needs judge reads what a kit site of its kind asks the
             // person to enter or choose, the kind's commonest template, as a run reads its routed site's.
             let sites = try ScenarioFolder.load(ScenariosCommand.folder).map(\.site)
-            let asked = Dictionary(grouping: sites.map { ($0.shape.rawValue, $0.asked) }, by: \.0).mapValues { lists in
+            let asked = Dictionary(grouping: sites.map { (ScenarioSample.stratum($0), $0.asked) }, by: \.0).mapValues { lists in
                 Dictionary(grouping: lists.map(\.1), by: { $0 }).max { $0.value.count < $1.value.count || ($0.value.count == $1.value.count && $0.key.joined() > $1.key.joined()) }?.key ?? []
             }
             // Read in the person's zone, the Mac's, as a run reads them.

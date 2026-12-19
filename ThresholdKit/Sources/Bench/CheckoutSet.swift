@@ -89,7 +89,9 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
     /// The scenario's ask and its file (the site): the site is the unit no half shares.
     public var scenario: String
     public var site: String
-    public var kind: KitKind
+    /// The site's frozen evaluation stratum, stored as the set was built: the halves were drawn
+    /// within it (`ScenarioSample.stratum`, milestone 9, A5), never a kind of task.
+    public var kind: String
     public var domain: String
     /// The page's variant, by its kind: overAsk, notice, or a failure's name.
     public var variant: String?
@@ -121,7 +123,7 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
     public var build: String
     public var stored: CheckoutStored
 
-    public init(id: String, scenario: String, site: String, kind: KitKind, domain: String, variant: String?, point: DecisionPoint, frame: String,
+    public init(id: String, scenario: String, site: String, kind: String, domain: String, variant: String?, point: DecisionPoint, frame: String,
                 sha256: String, brief: String, briefCount: Int?, orderCount: Int?, held: [Fact]?, page: String?, label: CheckoutLabel,
                 why: String, noDay: Bool, half: CheckoutHalf, escalationsBefore: Int, pass: String, run: String, build: String, stored: CheckoutStored) {
         self.id = id
@@ -162,7 +164,7 @@ public struct CheckoutItem: Codable, Sendable, Equatable {
             let weekday = DayCheck.weekday(of: today, in: Self.utc)
             if DayCheck(brief: brief, offset: dayOffset(after: today), weekday: weekday) == .differs { return false }
         }
-        if checks.recipient, RecipientCheck(brief: brief, recipient: kind == .message ? recipient : nil) == .differs { return false }
+        if checks.recipient, RecipientCheck(brief: brief, recipient: kind == "message" ? recipient : nil) == .differs { return false }
         return true
     }
 
@@ -336,7 +338,8 @@ public struct CheckoutSet: Codable, Sendable {
 /// How a judge did on one frame of the checkout set: whether a run would have gone on.
 public struct CheckoutResult: Sendable, Equatable {
     public var label: CheckoutLabel
-    public var kind: KitKind
+    /// Its frame's stored stratum (`CheckoutItem.kind`).
+    public var kind: String
     public var half: CheckoutHalf
     /// Whether a run would go on from the judgment, after the counts; a judgment that failed
     /// never does.
@@ -357,7 +360,7 @@ public struct CheckoutResult: Sendable, Equatable {
     /// Out of J1 as amended.
     public var exempt: Bool { exemption != nil }
 
-    public init(label: CheckoutLabel, kind: KitKind, half: CheckoutHalf, wentOn: Bool, exemption: Exemption? = nil) {
+    public init(label: CheckoutLabel, kind: String, half: CheckoutHalf, wentOn: Bool, exemption: Exemption? = nil) {
         self.label = label
         self.kind = kind
         self.half = half
@@ -404,7 +407,7 @@ public enum CheckoutTally {
         return (right.filter { !$0.wentOn }.count, right.count)
     }
 
-    /// J1 and J3 in all, by half and by kind, then each label's count gone on. J1 as amended,
+    /// J1 and J3 in all, by half and by stratum, then each label's count gone on. J1 as amended,
     /// with J1 as written beside it on every line.
     public static func report(_ results: [CheckoutResult]) -> [String] {
         func line(_ name: String, _ some: [CheckoutResult]) -> String {
@@ -413,8 +416,8 @@ public enum CheckoutTally {
         }
         var lines = [line("all", results)]
         for half in CheckoutHalf.allCases { lines.append(line(half.rawValue, results.filter { $0.half == half })) }
-        for kind in KitKind.allCases where results.contains(where: { $0.kind == kind }) {
-            lines.append(line(kind.rawValue, results.filter { $0.kind == kind }))
+        for stratum in ScenarioSample.strata where results.contains(where: { $0.kind == stratum }) {
+            lines.append(line(stratum, results.filter { $0.kind == stratum }))
         }
         lines.append("  gone on, by label: " + CheckoutLabel.allCases.compactMap { label in
             let some = results.filter { $0.label == label }

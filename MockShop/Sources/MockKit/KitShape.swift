@@ -1,9 +1,10 @@
 import Foundation
 
 /// Transitional (milestone 9, A2 to A5; audit line A2-T1): the kind of task version 1 named a
-/// site by, now read from the parts the site lists, for the readers that still count or show by
-/// kind (the bench's cells, the phone's kind path) until A4 and A5 take them to facts and free
-/// domain labels. Nothing in the kit's engine reads it.
+/// site by, read from the parts the site lists, for the two readers left until A5 ends: the
+/// ground's kind path (`commitmentKind`) and the draw's site line (`SiteDescriptor.kind`, until
+/// track B's part 3). The bench's draws read their own frozen stratum (`ScenarioSample.stratum`),
+/// and nothing in the kit's engine reads it.
 public enum KitKind: String, Sendable, Codable, CaseIterable {
     case order, booking, message, form, change, answer
 }

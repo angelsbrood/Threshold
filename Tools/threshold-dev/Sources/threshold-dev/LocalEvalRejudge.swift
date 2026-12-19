@@ -64,7 +64,8 @@ final class RejudgeEval: EvalReport {
     struct Line: Codable, Sendable {
         var configuration: String
         var id: String
-        var kind: KitKind
+        /// The frame's stored stratum (`CheckoutItem.kind`).
+        var kind: String
         var label: CheckoutLabel
         var half: CheckoutHalf
         var judgment: Judgment?
@@ -195,9 +196,9 @@ final class RejudgeEval: EvalReport {
         }
         let results = try ResultsLog<Line>(folder: out, header: header, resume: resuming, key: \.id)
         let name = local == .omlx ? "a run's judge" : "scripted"
-        note("\(items.count) frames (" + KitKind.allCases.compactMap { kind in
-            let n = items.filter { $0.kind == kind }.count
-            return n == 0 ? nil : "\(n) \(kind.rawValue)"
+        note("\(items.count) frames (" + ScenarioSample.strata.compactMap { stratum in
+            let n = items.filter { $0.kind == stratum }.count
+            return n == 0 ? nil : "\(n) \(stratum)"
         }.joined(separator: ", ") + "), judged by \(name)" + (results.lines.isEmpty ? "" : "; \(results.lines.count) already done"))
         for item in items where !results.done.contains(item.id) {
             let label = "\(item.id) \(item.label.rawValue)"
@@ -205,7 +206,7 @@ final class RejudgeEval: EvalReport {
             do {
                 let judge: any Judge
                 if let (key, wire) = connection {
-                    guard let register = Register.of(Commitment.Kind(rawValue: item.kind.rawValue)) else { throw ValidationError("\(item.kind.rawValue) has no register") }
+                    guard let register = Register.of(Commitment.Kind(rawValue: item.kind)) else { throw ValidationError("\(item.kind) has no register") }
                     var mine = models
                     // A judge of its own, with the escalations the run's judge had left here.
                     mine.escalationCap = models.escalationCap.map { max(0, $0 - item.escalationsBefore) }
@@ -215,7 +216,7 @@ final class RejudgeEval: EvalReport {
                 }
                 let png = try Data(contentsOf: CheckoutSet.frames(folder).appending(path: item.frame))
                 let judgment = try await item.rejudge(judge, frame: png, today: days[item.site] ?? nil) {
-                    Commitment(kind: Commitment.Kind(rawValue: item.kind.rawValue), facts: $0)
+                    Commitment(kind: Commitment.Kind(rawValue: item.kind), facts: $0)
                 }
                 let seconds = Self.seconds(started.duration(to: .now))
                 var line = Line(configuration: name, id: item.id, kind: item.kind, label: item.label, half: item.half, judgment: judgment,

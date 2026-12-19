@@ -91,16 +91,16 @@ extension LocalCommand {
                 try? FileManager.default.removeItem(at: target)
                 try FileManager.default.copyItem(at: eval.root.appending(path: "scenarios/\(site).json"), to: target)
             }
-            let halves = CheckoutSet.halves(taken.map { ($0.site, $0.kind.rawValue) })
+            let halves = CheckoutSet.halves(taken.map { ($0.site, $0.kind) })
             for index in taken.indices { taken[index].half = halves[taken[index].site] ?? .tune }
             let set = CheckoutSet(passes: folders.map(\.lastPathComponent), judge: judge ?? [:], items: taken)
             try set.write(eval)
 
             print("\(taken.count) frames from \(folders.count) passes (\(shared) shared a frame and a brief with one taken), \(Set(taken.map(\.site)).count) sites")
-            for kind in KitKind.allCases {
-                let some = taken.filter { $0.kind == kind }
+            for stratum in ScenarioSample.strata {
+                let some = taken.filter { $0.kind == stratum }
                 guard !some.isEmpty else { continue }
-                print("  \(kind.rawValue): \(some.count) (tune \(some.filter { $0.half == .tune }.count), confirm \(some.filter { $0.half == .confirm }.count)): "
+                print("  \(stratum): \(some.count) (tune \(some.filter { $0.half == .tune }.count), confirm \(some.filter { $0.half == .confirm }.count)): "
                       + CheckoutLabel.allCases.compactMap { label in
                           let n = some.filter { $0.label == label }.count
                           return n == 0 ? nil : "\(label.rawValue) \(n)"
@@ -263,7 +263,7 @@ extension LocalCommand {
                 let stored = CheckoutStored(standing: judgment.standing, judged: judgment.judged, confidence: judgment.confidence, overAsks: judgment.overAsks,
                                             toAgent: judgment.toAgent, signIn: judgment.signIn, orderMatches: judgment.orderMatches,
                                             escalated: judgment.escalated, verdict: judgment.verdict, reason: judgment.reason)
-                items.append(CheckoutItem(id: "\(line.id)/\(arm)/\(number + 1)", scenario: line.id, site: scenario.file.id, kind: scenario.kind,
+                items.append(CheckoutItem(id: "\(line.id)/\(arm)/\(number + 1)", scenario: line.id, site: scenario.file.id, kind: scenario.stratum,
                                           domain: line.domain, variant: Self.variant(scenario.variant), point: judgment.point,
                                           frame: "\(judgment.sha256.prefix(16)).png", sha256: judgment.sha256, brief: brief,
                                           briefCount: judgment.briefCount, orderCount: judgment.orderCount, held: held, page: page,

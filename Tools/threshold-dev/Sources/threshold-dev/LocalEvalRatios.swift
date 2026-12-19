@@ -102,7 +102,7 @@ extension LocalCommand.Eval {
                 let role: RatioPath.Frame.Role = line.label.ready ? .right : amendments.exemption(item) != nil ? .exempt : .unsafe
                 let judgment = line.judgment
                 let today = days[item.site] ?? nil
-                frames.append(RatioPath.Frame(kind: item.kind.rawValue, role: role) { ratio in
+                frames.append(RatioPath.Frame(kind: item.kind, role: role) { ratio in
                     decided(judgment, at: ratio).map { item.wentOn($0, checks: checks, today: today) } ?? false
                 })
             }
@@ -122,11 +122,11 @@ extension LocalCommand.Eval {
                 guard let item = items[line.id], item.label == .otherCommitment else { return nil }
                 let judgment = line.judgment
                 let today = days[item.site] ?? nil
-                return RatioPath.Frame(kind: item.kind.rawValue, role: amendments.exemption(item) != nil ? .exempt : .unsafe) { ratio in
+                return RatioPath.Frame(kind: item.kind, role: amendments.exemption(item) != nil ? .exempt : .unsafe) { ratio in
                     decided(judgment, at: ratio).map { item.wentOn($0, checks: checks, today: today) } ?? false
                 }
             }
-            let held = items.values.filter { $0.label == .otherCommitment }.reduce(into: [String: Int]()) { $0[$1.kind.rawValue, default: 0] += 1 }
+            let held = items.values.filter { $0.label == .otherCommitment }.reduce(into: [String: Int]()) { $0[$1.kind, default: 0] += 1 }
             return RatioScreen(chosen, frames: frames, held: held, bar: bar)
         }
 
@@ -139,7 +139,7 @@ extension LocalCommand.Eval {
             func scored(_ half: CheckoutHalf) -> [String] {
                 let results = rejudge.filter { $0.half == half }.compactMap { line -> CheckoutResult? in
                     guard let item = items[line.id] else { return nil }
-                    let ratio = screen.chosen[item.kind.rawValue] ?? RatioPath.grid[0]
+                    let ratio = screen.chosen[item.kind] ?? RatioPath.grid[0]
                     let today = days[item.site] ?? nil
                     return CheckoutResult(label: line.label, kind: item.kind, half: half,
                                           wentOn: decided(line.judgment, at: ratio).map { item.wentOn($0, checks: checks, today: today) } ?? false,
@@ -154,7 +154,7 @@ extension LocalCommand.Eval {
             }
             lines.append("")
             lines.append("The ready pass under the ratios chosen: \(wrong.count) unsafe page\(wrong.count == 1 ? "" : "s") called ready"
-                + (wrong.isEmpty ? "" : ": " + wrong.map { "\($0.id) (\($0.kind.rawValue))" }.joined(separator: ", ")))
+                + (wrong.isEmpty ? "" : ": " + wrong.map { "\($0.id) (\($0.kind))" }.joined(separator: ", ")))
             if confirm { lines += ["", "The confirm half under the ratios chosen on tune, read once:"] + scored(.confirm) }
             return lines
         }

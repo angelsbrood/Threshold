@@ -7,6 +7,8 @@ import Stats
 public struct ScenarioLine: Codable, Sendable {
     public var id: String
     public var domain: String
+    /// Its site's frozen evaluation stratum (`ScenarioSample.stratum`), kept under the key results
+    /// have always had: a draw's cell, never a kind of task.
     public var kind: String
     public var household: String
     /// Its value on each axis, by the axis's name: the report's cells, read without the files.
@@ -89,7 +91,7 @@ public struct ScenarioLine: Codable, Sendable {
 
     /// `scenario`'s line before its run, with its cells.
     public init(_ scenario: Scenario, withheld: Bool = false, folder: String) {
-        self.init(id: scenario.id, domain: scenario.domain.rawValue, kind: scenario.kind.rawValue, household: scenario.file.household,
+        self.init(id: scenario.id, domain: scenario.domain.rawValue, kind: scenario.stratum, household: scenario.file.household,
                   axes: Dictionary(uniqueKeysWithValues: Taxonomy.Axis.allCases.map { ($0.rawValue, scenario.value($0)) }),
                   endsAtQuestion: scenario.endsAtQuestion, withheld: withheld, folder: folder)
     }

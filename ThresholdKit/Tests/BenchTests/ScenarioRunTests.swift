@@ -215,7 +215,7 @@ struct ScenarioRunTests {
         #expect(text.contains { $0.contains("linden-clinic-a1") && $0.contains("; a need not in the brief's words") })
         #expect(!text.contains { $0.contains("the brief dropped a need") }, "a drop the word rule can't tell from a paraphrase is never stated as one")
         #expect(text.contains { $0.hasSuffix("need not in the brief's words (at most dropped)") })
-        #expect(text.contains { $0.hasPrefix("  \(linden.kind.rawValue) ") && $0.hasSuffix("1/2") }, "\(text.filter { $0.hasPrefix("  \(linden.kind.rawValue) ") })")
+        #expect(text.contains { $0.hasPrefix("  \(linden.stratum) ") && $0.hasSuffix("1/2") }, "\(text.filter { $0.hasPrefix("  \(linden.stratum) ") })")
         #expect(ScenarioReport.briefNeedsTally([line(unread)]) == "1 run with no brief to read (refused, or stopped before it)")
         #expect(ScenarioReport.briefNeedsTally([line(unmeasurable)]) == "1 need not measurable (nothing to look for)")
         // A line from before the count: it drew for a need but can't say whether the writer got it.
@@ -335,7 +335,7 @@ struct ScenarioRunTests {
         #expect(text.contains("needs met, every needed entry drawn (runs that drew): 1/1 (100.0%; Wilson [20.7%, 100.0%]); 1 run made no draw"))
         #expect(text.contains("over-drawn, an entry drawn the scenario neither needs nor allows: 0/2 (0.0%; Wilson [0.0%, 65.8%]) runs that drew;"))
         #expect(text.contains("the counterparty at the signal is the scenario's: 1/1; the brief named it: 1/1"))
-        #expect(lines.contains("by domain:") && lines.contains("by kind:") && lines.contains("by failure:"))
+        #expect(lines.contains("by domain:") && lines.contains("by stratum:") && lines.contains("by failure:"))
         #expect(lines.contains { $0.hasPrefix("  appointments") || $0.hasPrefix("  care") || $0.hasPrefix("  bills") })
         #expect(text.contains("needs withheld (the scenario's needed entries left out of its household): success 1/1, against 1/1 with them"))
         #expect(text.contains("  succeeded without its needs: linden-clinic-a1"))
@@ -446,28 +446,28 @@ struct ScenarioCompareTests {
 
     @Test("By kind, with the kinds from the data; the step caps, the bounced runs and the cost of a success; the question-ended apart")
     func kinds() throws {
-        let order = try #require(Self.scenarios.first { $0.kind == .order && !$0.endsAtQuestion })
-        let answer = try #require(Self.scenarios.first { $0.kind == .answer })
+        let order = try #require(Self.scenarios.first { $0.stratum == "order" && !$0.endsAtQuestion })
+        let answer = try #require(Self.scenarios.first { $0.stratum == "answer" })
         let question = try #require(Self.scenarios.first { $0.endsAtQuestion })
         let a = ScenarioCompare.Arm(name: "fast", lines: [Self.line(order, success: true, steps: 12, seconds: 30, requests: 6, bounced: true),
                                                          Self.line(answer, success: false, steps: 30), Self.line(question, success: true, steps: 0, seconds: 1, requests: 0)], maxSteps: 30)
         let b = ScenarioCompare.Arm(name: "slow", lines: [Self.line(order, success: false, steps: 30, seconds: 90),
                                                          Self.line(answer, success: true, steps: 25, seconds: 90, requests: 20), Self.line(question, success: false, steps: 0, seconds: 1, requests: 0)], maxSteps: 20)
         let text = ScenarioCompare.lines([a, b])
-        #expect(text.contains("\(order.kind.rawValue):") && text.contains("\(answer.kind.rawValue):"))
+        #expect(text.contains("\(order.stratum):") && text.contains("\(answer.stratum):"))
         #expect(text.contains { $0.contains("1 end at the question, apart from S1") })
         #expect(text.contains("  ending at the question: fast 1/1, slow 0/1"))
         #expect(text.contains { $0.contains("their step limits differ: fast 30, slow 20") })
         // Caps up to the smaller limit: fast's success took 12 steps, so 10 misses it.
         #expect(text.contains { $0.hasPrefix("  fast") && $0.contains("10: 0, 15: 1, 20: 1 of 2;") && $0.contains("42.0 steps, 70.0 s, 16.0 Claude requests") && $0.contains("1 went back after ending a turn") })
         #expect(text.contains { $0.hasPrefix("  slow") && $0.contains("10: 0, 15: 0, 20: 0 of 2;") })
-        let rows = ScenarioCompare.rows([a, b], over: ScenarioCompare.shared([a, b]), kind: answer.kind.rawValue)
+        let rows = ScenarioCompare.rows([a, b], over: ScenarioCompare.shared([a, b]), kind: answer.stratum)
         #expect(rows.map(\.successes) == [0, 1] && rows.map(\.front) == [true, true])
     }
 
     @Test("The judgment's turn-downs: apart from the executor's misses, by kind, with the steps and requests after, and S1 read both ways")
     func turnedDown() throws {
-        let some = Array(Self.scenarios.filter { !$0.endsAtQuestion && $0.kind != .answer }.prefix(4))
+        let some = Array(Self.scenarios.filter { !$0.endsAtQuestion && $0.stratum != "answer" }.prefix(4))
         var lines = some.enumerated().map { Self.line($1, success: $0 == 0) }
         // The second missed after the judgment turned its expected pick down; the third succeeded after one turn-down.
         lines[1].turnedDown = ScenarioTurnDown(times: 1, stepsAfter: 5, requestsAfter: 7)
@@ -477,7 +477,7 @@ struct ScenarioCompareTests {
         let b = ScenarioCompare.Arm(name: "L·–·I", lines: some.map { Self.line($0, success: false) }, maxSteps: 30)
         let rows = ScenarioCompare.rows([a, b], over: ScenarioCompare.shared([a, b]))
         #expect(rows.map(\.successes) == [2, 0] && rows.map(\.turnedDown) == [1, 0])
-        let kind = some[1].kind.rawValue
+        let kind = some[1].stratum
         #expect(ScenarioCompare.rows([a, b], over: ScenarioCompare.shared([a, b]), kind: kind).first?.turnedDown == 1)
         let text = ScenarioCompare.lines([a, b])
         #expect(text.contains { $0.hasPrefix("  L·–·C") && $0.contains("2 runs (1 not completed), then 7 steps and 10 Claude requests after; S1 with them counted as successes 3/4") })

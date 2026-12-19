@@ -67,7 +67,7 @@ struct ScenarioRoomTests {
         options.local = .scripted
         options.today = ScenarioCheck.today(scenario)
         options.context = context
-        if scenario.kind != .answer { options.kitExpect = scenario.ask.expects }
+        if scenario.file.site.review != nil { options.kitExpect = scenario.ask.expects }
         if scenario.ask.stops != nil { options.kitEnd = .stopped }
         let phrases = household.listening(scenario)
         if watching { options.watch = { ScenarioHousehold.heard(phrases, in: $0) } }

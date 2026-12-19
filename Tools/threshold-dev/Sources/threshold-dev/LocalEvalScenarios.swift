@@ -535,7 +535,7 @@ final class ScenariosEval: EvalReport {
             if scenario.ask.stops != nil { run.kitEnd = .stopped }
             let phrases = household.listening(scenario)
             run.watch = { ScenarioHousehold.heard(phrases, in: $0) }
-            run.notes = ["milestone 7's scenario \(scenario.id) (\(scenario.domain.rawValue), \(scenario.kind.rawValue)) on \(scenario.file.site.host)"
+            run.notes = ["milestone 7's scenario \(scenario.id) (\(scenario.domain.rawValue), \(scenario.stratum)) on \(scenario.file.site.host)"
                          + (plan.withheld ? ", its needed entries withheld" : "")]
             // The stub takes the household's profiles, the synthetic values standing in for theirs.
             let stub = StubAuthorizer(standingIn: Set(read.file.profiles.map(\.id)))

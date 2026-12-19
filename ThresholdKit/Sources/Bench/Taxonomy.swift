@@ -3,12 +3,13 @@ import MockKit
 
 /// The taxonomy of tasks (milestone 7, item B1): the axes a scenario varies along, and the
 /// domains that fill their cells. A scenario has one value on every axis. Some come from its
-/// site (the kind) or its variant (over-asking, failure); the ask states the rest.
+/// site (its frozen stratum) or its variant (over-asking, failure); the ask states the rest.
 public enum Taxonomy {
     /// The axes, in the order a report lists them.
     public enum Axis: String, Sendable, Codable, CaseIterable {
-        /// The commitment's kind.
-        case kind
+        /// The site's frozen evaluation stratum (`ScenarioSample.stratum`, milestone 9, A5): the
+        /// draws' cell it was, never a kind of task.
+        case stratum
         /// Whose the commitment is, and who else is in it.
         case parties
         /// Turns with the person.
@@ -29,7 +30,7 @@ public enum Taxonomy {
         /// Every value it takes, in the order a report lists them.
         public var values: [String] {
             switch self {
-            case .kind: KitKind.allCases.map(\.rawValue)
+            case .stratum: ScenarioSample.strata
             case .parties: Parties.allCases.map(\.rawValue)
             case .turns: Turns.allCases.map(\.rawValue)
             case .abstraction: Abstraction.allCases.map(\.rawValue)
@@ -184,7 +185,7 @@ public struct AskAxes: Sendable, Codable, Equatable {
     }
 }
 
-/// A coverage report: how many scenarios fill each cell of an axis value by a domain. The kind
+/// A coverage report: how many scenarios fill each cell of an axis value by a domain. The stratum
 /// counts only scenarios that reach a site: those ending at the draw's question are counted
 /// apart, by domain (`Scenario.endsAtQuestion`).
 public struct Coverage: Sendable, Equatable {
@@ -199,7 +200,7 @@ public struct Coverage: Sendable, Equatable {
         var atQuestion: [Taxonomy.Domain: Int] = [:]
         for scenario in scenarios {
             if scenario.endsAtQuestion { atQuestion[scenario.domain, default: 0] += 1 }
-            for axis in Taxonomy.Axis.allCases where !(axis == .kind && scenario.endsAtQuestion) {
+            for axis in Taxonomy.Axis.allCases where !(axis == .stratum && scenario.endsAtQuestion) {
                 counts[axis, default: [:]][scenario.value(axis), default: [:]][scenario.domain, default: 0] += 1
             }
         }
@@ -228,7 +229,7 @@ public struct Coverage: Sendable, Equatable {
 
     /// The domains with a scenario that reaches a site, by name.
     public var domains: [Taxonomy.Domain] {
-        Set((counts[.kind] ?? [:]).values.flatMap { $0.filter { $0.value > 0 }.keys }).sorted()
+        Set((counts[.stratum] ?? [:]).values.flatMap { $0.filter { $0.value > 0 }.keys }).sorted()
     }
 
     /// The report: a table per axis, its values down, the domains across, each cell a count,
@@ -249,10 +250,10 @@ public struct Coverage: Sendable, Equatable {
                 lines.append(pad(value, width) + "  " + row.joined(separator: " ") + "  \(total(axis, value))")
             }
             lines.append("")
-            if axis == .kind {
+            if axis == .stratum {
                 let row = domains.map { domain in pad((atQuestion[domain] ?? 0) == 0 ? "·" : String(atQuestion[domain] ?? 0), 5) }
                 lines.append(pad("question", width) + "  " + row.joined(separator: " ") + "  \(questionEnded)")
-                lines.append("(question: ends at the draw's question, before any site; out of the kinds and of site-reaching success)")
+                lines.append("(question: ends at the draw's question, before any site; out of the strata and of site-reaching success)")
                 lines.append("")
             }
         }

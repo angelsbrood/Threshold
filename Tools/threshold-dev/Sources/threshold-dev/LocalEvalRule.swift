@@ -365,7 +365,7 @@ final class RuleEval: EvalReport {
         // An ask's needed facts are judged once, from its facts, the site's line and what its record says the person enters.
         var neededByAsk: [String: Set<Int>] = [:]
         for item in items where !results.done.contains(item.id) {
-            var line = Line(id: item.id, scenario: item.scenario, kind: item.kind.rawValue, label: item.label, half: item.half, held: item.held?.count ?? 0)
+            var line = Line(id: item.id, scenario: item.scenario, kind: item.kind, label: item.label, half: item.half, held: item.held?.count ?? 0)
             let started = ContinuousClock.now
             do {
                 guard let scenario = scenarios[item.scenario] else { throw ValidationError("\(item.scenario) isn't among the set's scenarios") }

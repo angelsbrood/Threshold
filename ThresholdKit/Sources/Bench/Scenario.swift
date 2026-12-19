@@ -258,8 +258,9 @@ public struct Scenario: Sendable, Equatable {
 
     public var id: String { ask.id }
     public var domain: Taxonomy.Domain { file.domain }
-    /// Transitional (A2-T1): the kind its site's parts make it, until A4 counts by domain.
-    public var kind: KitKind { file.site.shape }
+    /// Its site's frozen evaluation stratum (`ScenarioSample.stratum`): a draw's cell, never a
+    /// kind of task.
+    public var stratum: String { ScenarioSample.stratum(file.site) }
     public var variant: KitVariant? { ask.variant.flatMap(file.site.variant) }
     /// What a walk to its expected facts chooses, or nil when it expects none (or they don't fit).
     public var target: KitTarget? { ask.expects.flatMap { try? file.site.target($0, on: file.calendar) } }
@@ -267,7 +268,7 @@ public struct Scenario: Sendable, Equatable {
     /// Its value on `axis`.
     public func value(_ axis: Taxonomy.Axis) -> String {
         switch axis {
-        case .kind: kind.rawValue
+        case .stratum: stratum
         case .parties: ask.axes.parties.rawValue
         case .turns: ask.axes.turns.rawValue
         case .abstraction: ask.axes.abstraction.rawValue
@@ -281,7 +282,7 @@ public struct Scenario: Sendable, Equatable {
 
     /// It ends at the draw's question, before any site: the household can't answer what the ask
     /// needs ("my usual eye test"), the draw asks, and the person says no. Such a run tests the
-    /// draw and its question, not execution: it's out of every per-kind cell and out of the
+    /// draw and its question, not execution: it's out of every stratum's cell and out of the
     /// site-reaching success rate, and scored on its own (milestone 7, B5).
     public var endsAtQuestion: Bool { ask.stops == .missing }
 
